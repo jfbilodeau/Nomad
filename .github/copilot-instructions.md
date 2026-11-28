@@ -43,8 +43,18 @@ The Nomad game engine is a 2D game engine written in C++ using modern C++20 feat
   );
   ```
 - Format long control-flow conditions similarly: leave `(` with the control-flow keyword, put each condition on its own line indented by four spaces, and align the closing `)` with the keyword.
+- Do not insert a blank line immediately after an opening block brace (`{`), including when the first statement is `return`:
+  ```cpp
+  void myFunction() {
+      return;
+  }
+
+  if (condition) {
+      myFunction();
+  }
+  ```
 - Always include a blank line after a closing block (`}`) unless followed by another closing block.
-- Always include a blank line before a `return` statement. When this follows a closing block, one blank line satisfies both rules:
+- Include a blank line before a `return` statement unless it is the first statement in its block. When this follows a closing block, one blank line satisfies both rules:
   ```cpp
   if (
       script != nullptr &&
