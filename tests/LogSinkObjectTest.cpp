@@ -176,7 +176,7 @@ BOOST_AUTO_TEST_CASE(registers_closed_sink_type_with_native_live_properties) {
     BOOST_REQUIRE(type != nullptr);
     BOOST_TEST(type->getTypeName() == "log.FileSink");
     BOOST_TEST(!type->isOpen());
-    BOOST_TEST(type->getVariableCount() == 6U);
+    BOOST_TEST(type->getPropertyCount() == 6U);
     BOOST_TEST(type->getConstructors().empty());
     BOOST_TEST(type->getMethods().empty());
     const auto* active = type->getProperty("active");
@@ -205,7 +205,7 @@ BOOST_AUTO_TEST_CASE(registers_closed_sink_type_with_native_live_properties) {
     BOOST_TEST(consoleType != type);
     BOOST_TEST(!consoleType->isOpen());
     BOOST_TEST(consoleType->getConstructors().empty());
-    BOOST_TEST(consoleType->getVariableCount() == 2U);
+    BOOST_TEST(consoleType->getPropertyCount() == 2U);
     BOOST_TEST(consoleType->getProperty("level") != nullptr);
     BOOST_TEST(consoleType->getProperty("active") != nullptr);
     BOOST_TEST(consoleType->getProperty("rotationMode") == nullptr);
@@ -223,19 +223,19 @@ BOOST_AUTO_TEST_CASE(native_active_property_reads_current_state_and_controls_del
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     RuntimeValue result;
-    machine->getProperty(activeId, receiver, result);
+    machine->getNativeProperty(activeId, receiver, result);
     BOOST_TEST(result.getBooleanValue());
-    machine->setVariable(activeId, receiver, RuntimeValue(false));
+    machine->setNativeProperty(activeId, receiver, RuntimeValue(false));
     BOOST_TEST(!logger.getSink(sinkId)->getActive());
     logger.info("disabled record");
     logger.flush();
     BOOST_TEST(static_cast<MemorySink*>(logger.getSink(sinkId))->getEntries().empty());
-    machine->getProperty(activeId, receiver, result);
+    machine->getNativeProperty(activeId, receiver, result);
     BOOST_TEST(!result.getBooleanValue());
     logger.getSink(sinkId)->setActive(true);
-    machine->getProperty(activeId, receiver, result);
+    machine->getNativeProperty(activeId, receiver, result);
     BOOST_TEST(result.getBooleanValue());
-    machine->setVariable(activeId, receiver, RuntimeValue(true));
+    machine->setNativeProperty(activeId, receiver, RuntimeValue(true));
     logger.info("enabled record");
     logger.flush();
     const auto& entries = static_cast<MemorySink*>(logger.getSink(sinkId))->getEntries();
@@ -256,11 +256,11 @@ BOOST_AUTO_TEST_CASE(native_active_property_rejects_removed_sink_without_touchin
     logger.removeSink(sinkId);
     const auto replacementId = logger.createMemorySink();
     RuntimeValue result;
-    BOOST_CHECK_EXCEPTION(machine->getProperty(activeId, receiver, result), NomadException,
+    BOOST_CHECK_EXCEPTION(machine->getNativeProperty(activeId, receiver, result), NomadException,
         [](const NomadException& error) {
             return NomadString(error.what()).find("Unknown or removed log sink ID:") != NomadString::npos;
         });
-    BOOST_CHECK_THROW(machine->setVariable(activeId, receiver, RuntimeValue(false)), NomadException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(activeId, receiver, RuntimeValue(false)), NomadException);
     BOOST_TEST(logger.getSink(replacementId)->getActive());
 }
 
@@ -276,8 +276,8 @@ BOOST_AUTO_TEST_CASE(native_active_property_rejects_cleared_sink) {
     receiver.setObjectValue(object.get());
     logger.clearAllSinks();
     RuntimeValue result;
-    BOOST_CHECK_THROW(machine->getProperty(activeId, receiver, result), NomadException);
-    BOOST_CHECK_THROW(machine->setVariable(activeId, receiver, RuntimeValue(true)), NomadException);
+    BOOST_CHECK_THROW(machine->getNativeProperty(activeId, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(activeId, receiver, RuntimeValue(true)), NomadException);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

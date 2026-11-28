@@ -6,38 +6,38 @@
 #include <nomad/compiler/Tokenizer.hpp>
 
 #include <nomad/script/Callable.hpp>
-#include <nomad/script/Property.hpp>
+#include <nomad/script/Variable.hpp>
 
 namespace nomad {
 
-enum class ClassMemberKind {
+enum class CompositeMemberKind {
     Variable = 1,
     Constructor,
     Method,
     Property
 };
 
-struct ClassMemberSourceLine {
+struct CompositeMemberSourceLine {
     NomadIndex line;
     std::vector<Token> tokens;
 };
 
-class ClassMemberDeclaration final : public AstNode {
+class CompositeMemberDeclaration final : public AstNode {
 public:
-    ClassMemberDeclaration(
+    CompositeMemberDeclaration(
         NomadIndex line,
         NomadIndex column,
-        ClassMemberKind kind,
+        CompositeMemberKind kind,
         NomadString name,
         std::vector<Parameter> parameters,
-        std::vector<ClassMemberSourceLine> sourceLines
+        std::vector<CompositeMemberSourceLine> sourceLines
     );
 
-    [[nodiscard]] ClassMemberKind getKind() const;
+    [[nodiscard]] CompositeMemberKind getKind() const;
     [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] const std::vector<Parameter>& getParameters() const;
     // Field initializer tokens or callable body tokens, excluding the callable header and its closing end.
-    [[nodiscard]] const std::vector<ClassMemberSourceLine>& getSourceLines() const;
+    [[nodiscard]] const std::vector<CompositeMemberSourceLine>& getSourceLines() const;
     [[nodiscard]] CallableId getCallableId() const;
     void setCallableId(CallableId id);
     [[nodiscard]] const Expression* getInitializer() const;
@@ -49,10 +49,10 @@ public:
     void setSetterLine(NomadIndex line);
 
 private:
-    ClassMemberKind m_kind;
+    CompositeMemberKind m_kind;
     NomadString m_name;
     std::vector<Parameter> m_parameters;
-    std::vector<ClassMemberSourceLine> m_sourceLines;
+    std::vector<CompositeMemberSourceLine> m_sourceLines;
     CallableId m_callableId{};
     MemberVariableId m_memberId;
     std::unique_ptr<Expression> m_initializer;

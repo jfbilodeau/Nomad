@@ -35,6 +35,8 @@ public:
     [[nodiscard]] virtual const Type* getValueType() const;
     [[nodiscard]] const NomadString& getDoc() const;
     [[nodiscard]] virtual const NativeProperty* asNativeProperty() const;
+    [[nodiscard]] virtual bool hasGetterMethod() const noexcept;
+    [[nodiscard]] virtual bool hasSetterMethod() const noexcept;
     [[nodiscard]] virtual CallableId getGetterMethodId() const noexcept;
     [[nodiscard]] virtual CallableId getSetterMethodId() const noexcept;
 

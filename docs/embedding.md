@@ -2091,7 +2091,14 @@ reference, struct, and empty-struct values use the existing typed method-call
 contracts, including independent struct arguments/results and synchronous
 aggregate calls.
 
-Use `InterpreterObjectReceiver::getProperty`/`setProperty`, context receiver
+`Property::hasGetterMethod()` and `hasSetterMethod()` report whether the
+corresponding accessor is a method, for both script and native properties.
+Use `getGetterMethodId()` or `getSetterMethodId()` to retrieve its callable ID.
+Callback-only native accessors report `false` for these queries; use
+`NativeProperty::hasGetterCallback()` and `hasSetterCallback()` to inspect
+their callbacks.
+
+Use `InterpreterObjectReceiver::getMemberValue`/`setMemberValue`, context receiver
 setters, or interpreted source after registering the methods. Getters produce
 owned snapshots. Whole-property assignment invokes the setter after evaluating
 the RHS. Setting a field or calling a mutating method through a getter result

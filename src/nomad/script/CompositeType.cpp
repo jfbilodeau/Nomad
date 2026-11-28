@@ -161,7 +161,7 @@ PropertyId CompositeType::registerProperty(
     const auto deferred = native != nullptr && !native->isTypeResolved() &&
         valueType != nullptr && valueType->getRuntime() == getRuntime();
     const auto inferredAccessor = property != nullptr && native == nullptr &&
-        property->getGetterMethodId().isValid();
+        property->hasGetterMethod();
     if (
         property == nullptr ||
         (native == nullptr && !inferredAccessor) ||

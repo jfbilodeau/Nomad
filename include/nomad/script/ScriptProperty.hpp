@@ -17,6 +17,8 @@ public:
     );
 
     [[nodiscard]] const Type* getValueType() const override;
+    [[nodiscard]] bool hasGetterMethod() const noexcept override;
+    [[nodiscard]] bool hasSetterMethod() const noexcept override;
     [[nodiscard]] CallableId getGetterMethodId() const noexcept override;
     [[nodiscard]] CallableId getSetterMethodId() const noexcept override;
 

@@ -2,14 +2,14 @@
 
 #include <nomad/compiler/ClassFieldInitializerStatement.hpp>
 
-#include <nomad/compiler/ClassMemberDeclaration.hpp>
+#include <nomad/compiler/CompositeMemberDeclaration.hpp>
 #include <nomad/compiler/Compiler.hpp>
 
 #include <nomad/script/Type.hpp>
 
 namespace nomad {
 
-ClassFieldInitializerStatement::ClassFieldInitializerStatement(ClassMemberDeclaration* member):
+ClassFieldInitializerStatement::ClassFieldInitializerStatement(CompositeMemberDeclaration* member):
     Statement(member->getLine(), member->getColumn()),
     m_member(member)
 {}

@@ -652,7 +652,7 @@ void VirtualMachine::getNativeProperty(
     const auto* property = m_runtime->getNativeProperty(propertyId);
     if (
         property != nullptr &&
-        (property->getGetterMethodId().isValid() || property->getSetterMethodId().isValid())
+        (property->hasGetterMethod() || property->hasSetterMethod())
     ) {
         fault("Method-backed native properties require typed interpreter access");
     }
@@ -727,7 +727,7 @@ void VirtualMachine::setNativeProperty(
     const auto* property = m_runtime->getNativeProperty(propertyId);
     if (
         property != nullptr &&
-        (property->getGetterMethodId().isValid() || property->getSetterMethodId().isValid())
+        (property->hasGetterMethod() || property->hasSetterMethod())
     ) {
         fault("Method-backed native properties require typed interpreter access");
     }

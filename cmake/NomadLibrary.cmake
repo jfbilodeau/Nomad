@@ -5,11 +5,12 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CallNode.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/ClassDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/ClassFieldInitializerStatement.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/compiler/ClassMemberDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Compilation.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Compiler.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CompilerContext.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CompilerDiagnostic.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/CompositeDeclaration.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/CompositeMemberDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/DeferredType.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Expression.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FormatStringCompiler.cpp
@@ -24,7 +25,6 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/StorageLocation.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/StructDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/StructFieldInitializerStatement.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/compiler/StructMemberDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/SyntaxTree.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Tokenizer.cpp
 

@@ -332,14 +332,14 @@ callbacks, and the root scene hub remain subsequent reviewable increments.
 
 ## Language: properties and private declarations
 
-Status: design agreed; full class/struct property blocks are the first increment.
+Status: full class/struct property blocks and compiler consolidation are in place.
 Entity geometry bridging is paused until these language features are reviewed.
 
-Current increment is in progress. The independent variable/property metadata and
-ID catalogs compile in the engine, but the test executable still has dependent
-API/ID call sites to migrate. Validation stopped after two build attempts.
-Full property runtime validation, grammar regeneration, and public guide updates
-remain pending; do not treat this increment as complete.
+The independent variable/property catalogs and dependent test API/ID migrations
+are validated. Language, tooling, remaining unit tests, compiler exports, and the
+LSP process checks pass, as do the SDK build and strict documentation check.
+The property language-guide updates and grammar regeneration remain pending
+before closing the original language increment.
 
 Agreed contracts:
 
@@ -387,3 +387,24 @@ Implementation increments:
    native geometry bridging and the object-script game migration.
 
 The deferred VM fault-temporary cleanup issue remains outside this scope.
+
+### Compiler consolidation follow-up
+
+Status: implemented and validated; awaiting review.
+
+- Share member kinds and metadata through `CompositeMemberDeclaration`.
+- Share definition parsing, signature registration, callable-body parsing, and
+  declaration resolution through `CompositeDeclaration`.
+- Keep typed class/struct entry points and distinct field-initialization and
+  runtime storage paths. Variables and properties remain separate catalogs.
+- Add `hasGetterMethod()` and `hasSetterMethod()` to property metadata, with
+  script-property overrides, and use them for accessor-presence checks.
+- Complete the dependent test API/ID migration. Preserve typed interpreter
+  read-only/write-only errors and use separate raw result slots when test calls
+  return different types.
+
+The language/tooling/remaining CTest groups, compiler-export and LSP-process
+checks, SDK build, and strict MkDocs validation passed. No new VM instructions
+or runtime ownership redesign were introduced. No manual gameplay validation
+was performed. Privacy, hub properties, shortcuts, and geometry conversion
+remain separate increments.

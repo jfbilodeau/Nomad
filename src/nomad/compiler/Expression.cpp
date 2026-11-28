@@ -856,7 +856,7 @@ bool NativeMemberExpression::resolveAssignmentTarget(
     const auto* propertyId = std::get_if<PropertyId>(&m_memberId);
     const auto* property = propertyId != nullptr ? runtime->getProperty(*propertyId) : nullptr;
     if (property != nullptr && property->asNativeProperty() == nullptr) {
-        if (property->getSetterMethodId().isInvalid()) {
+        if (!property->hasSetterMethod()) {
             reportError(context, function, "Property '" + m_qualifiedName + "' is read-only");
 
             return false;
@@ -1187,7 +1187,7 @@ InterpreterValue NativeMemberExpression::onEvaluate(InterpreterContext& context)
         if (
             native != nullptr &&
             getType()->isStruct() &&
-            native->getGetterMethodId().isInvalid()
+            !native->hasGetterMethod()
         ) {
             raiseException("Struct member values are not supported by the interpreter");
         }
@@ -1259,7 +1259,7 @@ InterpreterValue NativeMemberExpression::evaluateAssignment(
         if (
             native != nullptr &&
             getType()->isStruct() &&
-            native->getSetterMethodId().isInvalid()
+            !native->hasSetterMethod()
         ) {
             raiseException("Struct member values are not supported by the interpreter");
         }

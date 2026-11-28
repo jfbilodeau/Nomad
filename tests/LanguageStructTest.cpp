@@ -40,7 +40,6 @@ using namespace nomad;
 static_assert(std::is_same_v<decltype(std::declval<const ClassDeclaration&>().getType()), const ClassType*>);
 static_assert(std::is_same_v<decltype(std::declval<const StructDeclaration&>().getType()), const StructType*>);
 static_assert(!std::is_base_of_v<ClassDeclaration, StructDeclaration>);
-static_assert(!std::is_base_of_v<ClassMemberDeclaration, StructMemberDeclaration>);
 
 BOOST_AUTO_TEST_SUITE(language_structs)
 
@@ -1047,19 +1046,19 @@ BOOST_AUTO_TEST_CASE(struct_declarations_have_specialized_ast_members_and_source
     BOOST_TEST(declaration->getEndLine() == 9U);
     const auto& members = declaration->getMembers();
     BOOST_REQUIRE(members.size() == 3U);
-    BOOST_TEST((members[0]->getKind() == StructMemberKind::Variable));
+    BOOST_TEST((members[0]->getKind() == CompositeMemberKind::Variable));
     BOOST_TEST(members[0]->getName() == "label");
     BOOST_TEST(members[0]->getLine() == 2U);
     BOOST_TEST(members[0]->getColumn() == 5U);
     BOOST_REQUIRE(members[0]->getSourceLines().size() == 1U);
     BOOST_TEST(members[0]->getSourceLines()[0].tokens[0].textValue == "point");
     BOOST_REQUIRE(members[0]->getInitializer() != nullptr);
-    BOOST_TEST((members[1]->getKind() == StructMemberKind::Constructor));
+    BOOST_TEST((members[1]->getKind() == CompositeMemberKind::Constructor));
     BOOST_TEST(members[1]->getCallableId().isValid());
     BOOST_REQUIRE(members[1]->getParameters().size() == 1U);
     BOOST_TEST(members[1]->getParameters()[0].type == runtime.getIntegerType());
     BOOST_TEST(members[1]->getEndLine() == 5U);
-    BOOST_TEST((members[2]->getKind() == StructMemberKind::Method));
+    BOOST_TEST((members[2]->getKind() == CompositeMemberKind::Method));
     BOOST_REQUIRE(members[2]->getParameters().size() == 1U);
     BOOST_TEST(members[2]->getParameters()[0].type == declaration->getType());
     BOOST_TEST(declaration->getType()->getConstructors().size() == 1U);
@@ -1118,10 +1117,10 @@ BOOST_AUTO_TEST_CASE(struct_member_scanning_balances_blocks_callbacks_and_loop_c
     BOOST_TEST(!context.hasError());
     const auto& members = declaration->getMembers();
     BOOST_REQUIRE(members.size() == 4U);
-    BOOST_TEST((members[1]->getKind() == StructMemberKind::Constructor));
+    BOOST_TEST((members[1]->getKind() == CompositeMemberKind::Constructor));
     BOOST_REQUIRE(members[1]->getSourceLines().size() == 3U);
     BOOST_TEST(members[1]->getSourceLines().back().tokens[0].textValue == "end");
-    BOOST_TEST((members[2]->getKind() == StructMemberKind::Method));
+    BOOST_TEST((members[2]->getKind() == CompositeMemberKind::Method));
     BOOST_TEST(members[2]->getSourceLines().front().tokens[0].textValue == "while");
     BOOST_TEST(members[2]->getSourceLines().back().tokens[0].textValue == "return");
     BOOST_TEST(members[3]->getName() == "last");

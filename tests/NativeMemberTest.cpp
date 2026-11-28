@@ -21,6 +21,8 @@ static_assert(std::is_same_v<decltype(NativeIndexerInfo{}.id), IndexerId>);
 static_assert(!std::is_convertible_v<NomadId, IndexerId>);
 static_assert(!std::is_convertible_v<IndexerId, NomadId>);
 static_assert(!std::is_convertible_v<IndexerId, PropertyId>);
+static_assert(!std::is_convertible_v<MemberVariableId, PropertyId>);
+static_assert(!std::is_convertible_v<PropertyId, MemberVariableId>);
 static_assert(!std::is_convertible_v<IndexerId, CallableId>);
 static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getNativeIndexers()),
     const std::vector<const NativeIndexerInfo*>&>);
@@ -373,11 +375,9 @@ BOOST_AUTO_TEST_CASE(runtime_native_properties_preserve_catalog_identity_and_fro
     BOOST_TEST(setterCalls == 0);
     BOOST_TEST(owner->isFieldLayoutFinalized());
     BOOST_TEST(owner->getFieldStorageSize() == 1U);
-    BOOST_TEST(owner->getFieldIndex(id) == NOMAD_INVALID_INDEX);
-    BOOST_CHECK_THROW((void)owner->getFieldOffset(id), NomadException);
+    BOOST_TEST(owner->getVariable("managed") == nullptr);
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
     BOOST_CHECK_THROW(runtime.catalogNativeProperty(id), NomadException);
-    BOOST_CHECK_THROW(runtime.catalogNativeProperty(storedId), NomadException);
     BOOST_CHECK_THROW(runtime.catalogNativeProperty(PropertyId::INVALID), NomadException);
     BOOST_TEST(runtime.getNativeMemberOverloadCount("managed") == 1U);
     const auto info = property->getInfo();
@@ -423,7 +423,7 @@ BOOST_AUTO_TEST_CASE(runtime_native_property_rejections_do_not_publish_members) 
     const auto storedId = manager.registerScriptClassVariable(ownerId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(storedId.isValid());
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
-    BOOST_TEST(runtime.getNativeProperty(storedId) == nullptr);
+    BOOST_TEST(owner->getProperty("stored") == nullptr);
     BOOST_TEST(runtime.getNativeMemberOverloadCount("stored") == 0U);
     BOOST_TEST(owner->getVariableCount() == 1U);
 }
@@ -442,10 +442,13 @@ BOOST_AUTO_TEST_CASE(native_catalog_duplicate_checks_preserve_typed_ids_and_same
     const auto* lastOwner = runtime.getType(lastOwnerId).value()->asClassType();
     const auto callableId = runtime.getNextCallableId();
     while (manager.getNextPropertyId().id < callableId.id) {
-        BOOST_REQUIRE(manager.registerScriptClassVariable(
+        BOOST_REQUIRE(runtime.registerNativeClassProperty(
             firstOwnerId,
-            "padding" + std::to_string(manager.getNextPropertyId().id),
-            runtime.getIntegerType()
+            {
+                .valueType = runtime.getIntegerType(),
+                .name = "padding" + std::to_string(manager.getNextPropertyId().id),
+                .getter = propertyGetter()
+            }
         ).isValid());
     }
 
@@ -525,7 +528,7 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_invalid_definitions_without_partial_re
     BOOST_TEST(runtime.registerNativeClassProperty(typeId, std::move(inaccessibleDefinition)).isInvalid());
 
     BOOST_TEST(type->getProperty("value") == nullptr);
-    BOOST_TEST(type->getVariables().size() == 1u);
+    BOOST_TEST(type->getProperties().size() == 1u);
     std::vector<MemberReference> membersAfter;
     runtime.getNativeMembers(membersAfter);
     BOOST_TEST(membersAfter == membersBefore);
@@ -585,7 +588,8 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_duplicate_and_conflicting_members) {
     BOOST_TEST(original->doc == "Original documentation.");
     BOOST_TEST(static_cast<bool>(original->getFn));
     BOOST_TEST(static_cast<bool>(original->setFn));
-    BOOST_TEST(type->getVariables().size() == 3u);
+    BOOST_TEST(type->getVariables().size() == 1u);
+    BOOST_TEST(type->getProperties().size() == 2u);
     std::vector<MemberReference> membersAfter;
     runtime.getNativeMembers(membersAfter);
     BOOST_TEST(membersAfter == membersBefore);
@@ -736,10 +740,10 @@ BOOST_AUTO_TEST_CASE(method_backed_properties_validate_accessor_signatures_and_p
     definition.getterMethodId = CallableId::INVALID;
     BOOST_TEST(runtime.getNativePropertyInfo(id)->getterMethodId == getter);
     BOOST_TEST(owner->getFieldStorageSize() == 0U);
-    BOOST_TEST(owner->getFieldIndex(id) == NOMAD_INVALID_INDEX);
+    BOOST_TEST(owner->getVariables().empty());
     BOOST_TEST(owner->isFieldLayoutFinalized());
-    BOOST_TEST(runtime.getNativePropertyInfo(readOnlyId)->setterMethodId.isInvalid());
-    BOOST_TEST(runtime.getNativePropertyInfo(writeOnlyId)->getterMethodId.isInvalid());
+    BOOST_TEST(!runtime.getProperty(readOnlyId)->hasSetterMethod());
+    BOOST_TEST(!runtime.getProperty(writeOnlyId)->hasGetterMethod());
     std::ostringstream documentation;
     generateMemberDocumentation(&runtime, documentation);
     BOOST_TEST(documentation.str().find("#### `methodValue` (*read/write property*)") != NomadString::npos);

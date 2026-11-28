@@ -472,8 +472,8 @@ BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
             reference->failCopyAt = 1;
             context.setVariableProperty("root", siblingId, number);
             context.setVariableProperty("root", "leaf.number", number);
-            rootReceiver->setVariable("leaf.number", number);
-            leafReceiver->setVariable(numberId, number);
+            rootReceiver->setMemberValue("leaf.number", number);
+            leafReceiver->setMemberValue(numberId, number);
             objectReceiver->setMemberValue("value.leaf.number", number);
             interpreter.setVariable(*root, storage, "leaf.number", number);
             interpreter.setVariable(*leaf, storage.first(leaf->getSize()), numberId, number);

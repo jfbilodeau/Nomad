@@ -594,7 +594,6 @@ BOOST_AUTO_TEST_CASE(script_property_apis_enforce_owner_categories_and_value_con
         BOOST_REQUIRE(property != nullptr);
         BOOST_TEST(property->getOwnerType() == owner);
         BOOST_TEST(property->getValueType() == runtime.getIntegerType());
-        BOOST_TEST(property->asNativeProperty() == nullptr);
         BOOST_TEST(!property->hasExplicitInitializer());
         BOOST_TEST(registerField(ownerId, "value", runtime.getIntegerType()) == fieldId);
         BOOST_TEST(registerField(ownerId, "value", runtime.getFloatType()).isInvalid());
@@ -674,22 +673,23 @@ BOOST_AUTO_TEST_CASE(script_fields_reject_native_and_script_member_collisions) {
     logger.setLogLevel(LogLevel::Debug);
     auto* sink = static_cast<MemorySink*>(logger.getSink(sinkId));
     BOOST_REQUIRE(sink != nullptr);
-    const auto nextPropertyId = manager.getNextMemberVariableId();
+    const auto nextVariableId = manager.getNextMemberVariableId();
     for (const auto* name : {"nativeProperty", "nativeMethod", "scriptMethod", "unindexedMethod"}) {
         sink->clear();
         BOOST_TEST(manager.registerScriptClassVariable(classId, name, runtime.getIntegerType()).isInvalid());
-        BOOST_TEST(manager.getNextMemberVariableId() == nextPropertyId);
+        BOOST_TEST(manager.getNextMemberVariableId() == nextVariableId);
         logger.flush();
         BOOST_REQUIRE(sink->getEntries().size() == 1U);
         BOOST_TEST((sink->getEntries().front().level == LogLevel::Error));
         if (NomadStringView{name} != "nativeProperty") {
             BOOST_TEST(sink->getEntries().front().message.find(
-                "Cannot register property: invalid owner, value type, or duplicate definition"
+                "Cannot register variable: invalid owner, value type, duplicate definition, or finalized layout"
             ) != NomadString::npos);
         }
     }
 
-    BOOST_TEST(owner->getVariableCount() == 1U);
+    BOOST_TEST(owner->getVariableCount() == 0U);
+    BOOST_TEST(owner->getPropertyCount() == 1U);
     BOOST_TEST(owner->getFieldStorageSize() == 0U);
     BOOST_TEST(runtime.getNativeProperty(nativeProperty) != nullptr);
     const auto fieldId = manager.registerScriptClassVariable(classId, "stored", runtime.getIntegerType());
@@ -699,7 +699,7 @@ BOOST_AUTO_TEST_CASE(script_fields_reject_native_and_script_member_collisions) {
         .name = "stored",
         .getter = [](VirtualMachine*, RuntimeValue&) {}
     }).isInvalid());
-    BOOST_TEST(owner->getVariableCount() == 2U);
+    BOOST_TEST(owner->getVariableCount() == 1U);
     BOOST_TEST(owner->getFieldIndex(fieldId) == 0U);
 }
 
@@ -724,7 +724,7 @@ BOOST_AUTO_TEST_CASE(native_member_registration_does_not_validate_identifier_syn
             .getter = [](VirtualMachine*, RuntimeValue&) {}
         });
         BOOST_REQUIRE(propertyId.isValid());
-        BOOST_TEST(propertyRuntime.getVariable(propertyId)->getName() == name);
+        BOOST_TEST(propertyRuntime.getProperty(propertyId)->getName() == name);
     }
 }
 

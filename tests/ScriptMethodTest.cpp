@@ -51,7 +51,7 @@ BOOST_AUTO_TEST_CASE(full_properties_use_accessors_and_do_not_allocate_variable_
         BOOST_TEST(setter->getName() == "Counter$width$set");
         BOOST_TEST(setter->getParameters()[0].type == runtime.getFloatType());
         BOOST_TEST(setter->getReturnType() == runtime.getVoidType());
-        BOOST_TEST(owner->getProperty("doubled")->getSetterMethodId().isInvalid());
+        BOOST_TEST(!owner->getProperty("doubled")->hasSetterMethod());
     }
 }
 
@@ -234,9 +234,10 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
     machine->executeFunction(runtime.getScriptFunctionId("main"), {}, result);
     BOOST_TEST(result.getIntegerValue() == 8);
     BOOST_REQUIRE(saved != nullptr);
-    machine->executeFunction(saved.get(), {}, result);
-    BOOST_TEST(result.getStringValue() == "stored 7 value 8 width 8");
-    result.freeObjectValue();
+    RuntimeValue callbackResult;
+    machine->executeFunction(saved.get(), {}, callbackResult);
+    BOOST_TEST(callbackResult.getStringValue() == "stored 7 value 8 width 8");
+    callbackResult.freeObjectValue();
     saved.reset();
     BOOST_TEST(NomadObject::getLiveObjectCount() == before);
 }
@@ -745,7 +746,7 @@ BOOST_AUTO_TEST_CASE(interpreter_and_host_object_methods_copy_struct_arguments_a
                 const auto shared = interpreter.getVariable(argument, "leaf.shared");
                 const auto sharedReceiver = interpreter.createObjectReceiver(
                     *shared.getType()->asClassType(), shared.getValue().getObjectValue());
-                BOOST_TEST(sharedReceiver->getVariable("number").getValue().getIntegerValue() == 10);
+                BOOST_TEST(sharedReceiver->getMemberValue("number").getValue().getIntegerValue() == 10);
                 const auto copied = interpreter.runObjectMethod(*owner, receiver.getValue().getObjectValue(),
                     consume.id, {&argument, 1});
                 BOOST_TEST(copied.getType()->isVoid());

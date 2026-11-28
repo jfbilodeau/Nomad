@@ -144,7 +144,7 @@ struct LogConfigurationFixture {
 
 const RuntimeValue& field(const ScriptObject& object, const NomadString& name) {
     const auto* type = object.getClassType();
-    return object.getField(type->getFieldIndex(type->getProperty(name)->getId()));
+    return object.getField(type->getFieldIndex(type->getVariable(name)->getId()));
 }
 
 } // namespace
@@ -203,25 +203,25 @@ BOOST_AUTO_TEST_CASE(logger_properties_use_the_receiver_and_reject_missing_insta
     auto machine = runtime.createVirtualMachine();
     RuntimeValue receiver;
     RuntimeValue result;
-    BOOST_CHECK_THROW(machine->getProperty(levelId, receiver, result), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->setVariable(levelId, receiver,
+    BOOST_CHECK_THROW(machine->getNativeProperty(levelId, receiver, result), VirtualMachineException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(levelId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug))), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->getProperty(deliveryId, receiver, result), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->setVariable(deliveryId, receiver,
+    BOOST_CHECK_THROW(machine->getNativeProperty(deliveryId, receiver, result), VirtualMachineException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(deliveryId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogDeliveryMode::Synchronous))), VirtualMachineException);
     Logger otherLogger;
     otherLogger.setLogLevel(LogLevel::Warning);
     receiver.setObjectValue(new LoggerObject(otherLogger));
-    machine->getProperty(levelId, receiver, result);
+    machine->getNativeProperty(levelId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogLevel::Warning));
-    machine->setVariable(levelId, receiver, RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug)));
-    machine->getProperty(levelId, receiver, result);
+    machine->setNativeProperty(levelId, receiver, RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug)));
+    machine->getNativeProperty(levelId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogLevel::Debug));
-    machine->getProperty(deliveryId, receiver, result);
+    machine->getNativeProperty(deliveryId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogDeliveryMode::Buffered));
-    machine->setVariable(deliveryId, receiver,
+    machine->setNativeProperty(deliveryId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogDeliveryMode::Synchronous)));
-    machine->getProperty(deliveryId, receiver, result);
+    machine->getNativeProperty(deliveryId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogDeliveryMode::Synchronous));
     BOOST_TEST((logger.getLogLevel() == LogLevel::Info));
     BOOST_TEST((logger.getDeliveryMode() == LogDeliveryMode::Synchronous));

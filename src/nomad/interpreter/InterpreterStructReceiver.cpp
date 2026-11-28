@@ -35,7 +35,7 @@ InterpreterValue InterpreterStructReceiver::getMemberValue(const MemberReference
             throw std::invalid_argument("Property does not match the struct type");
         }
 
-        if (accessor->getGetterMethodId().isInvalid()) {
+        if (!accessor->hasGetterMethod()) {
             throw std::invalid_argument("Property '" + accessor->getName() + "' is write-only");
         }
 
@@ -95,7 +95,7 @@ void InterpreterStructReceiver::setMemberValue(const MemberReference& member, co
             throw std::invalid_argument("Property does not match the struct type");
         }
 
-        if (property->getSetterMethodId().isInvalid()) {
+        if (!property->hasSetterMethod()) {
             throw std::invalid_argument("Property '" + property->getName() + "' is read-only");
         }
 

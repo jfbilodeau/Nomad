@@ -158,7 +158,7 @@ BOOST_AUTO_TEST_CASE(module_registers_sink_type_and_active_property) {
             BOOST_REQUIRE(classType != nullptr);
             BOOST_TEST(classType->getConstructors().empty());
             const auto expectedProperties = NomadStringView(name) == "log.FileSink" ? 6U : 2U;
-            BOOST_TEST(classType->getVariableCount() == expectedProperties);
+            BOOST_TEST(classType->getPropertyCount() == expectedProperties);
             const auto* active = classType->getProperty("active");
             BOOST_REQUIRE(active != nullptr);
             BOOST_TEST(active->getValueType() == runtime.getBooleanType());
@@ -166,7 +166,7 @@ BOOST_AUTO_TEST_CASE(module_registers_sink_type_and_active_property) {
         const auto* loggerType = runtime.getTypeByName("log.Logger");
         BOOST_REQUIRE(loggerType != nullptr);
         BOOST_TEST(loggerType->asClassType()->getConstructors().empty());
-        BOOST_TEST(loggerType->asClassType()->getVariableCount() == 2U);
+        BOOST_TEST(loggerType->asClassType()->getPropertyCount() == 2U);
         const auto* member = hub->getMember("logger");
         BOOST_REQUIRE(member != nullptr);
         const auto* loggerId = std::get_if<ConstantId>(member);

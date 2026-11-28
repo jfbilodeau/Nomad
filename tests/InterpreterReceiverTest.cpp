@@ -209,17 +209,17 @@ BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and
             InterpreterStorage copiedStorage(root, original.getStorage());
             InterpreterStructReceiver copied(interpreter, *root, copiedStorage.getMutableStorage().data());
             const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}});
-            borrowed.setVariable("leaf.number", number);
+            borrowed.setMemberValue("leaf.number", number);
             BOOST_TEST(storage[0].getIntegerValue() == 29);
             BOOST_TEST(original.getStorage()[0].getIntegerValue() == 17);
-            BOOST_TEST(copied.getVariable("leaf.number").getValue().getIntegerValue() == 17);
+            BOOST_TEST(copied.getMemberValue("leaf.number").getValue().getIntegerValue() == 17);
             const auto snapshot = borrowed.getValue();
             BOOST_TEST(snapshot.getStorage().data() != storage.data());
             RuntimeValue textSource{NomadString{"copied"}};
             const InterpreterValue text(runtime.getStringType(), textSource);
             textSource.freeObjectValue();
-            copied.setVariable("leaf.text", text);
-            BOOST_TEST(copied.getVariable("leaf.text").getValue().getStringValue() == "copied");
+            copied.setMemberValue("leaf.text", text);
+            BOOST_TEST(copied.getMemberValue("leaf.text").getValue().getStringValue() == "copied");
             BOOST_TEST(storage[1].getStringValue() == "borrowed");
             BOOST_TEST(snapshot.getStorage()[1].getStringValue() == "borrowed");
             InterpreterStructReceiver borrowedEmpty(interpreter, *empty, nullptr);
@@ -228,11 +228,11 @@ BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and
             InterpreterStructReceiver copiedEmpty(interpreter, *empty, emptyStorage.getMutableStorage().data());
             BOOST_TEST(emptyValue.getType() == empty);
             BOOST_TEST(copiedEmpty.getValue().getStorage().empty());
-            borrowed.setVariable(emptyProperty, emptyValue);
-            BOOST_TEST(borrowed.getVariable(emptyProperty).getType() == empty);
-            BOOST_TEST(borrowed.getVariable(leafProperty).getStorage()[0].getIntegerValue() == 29);
-            BOOST_CHECK_THROW(static_cast<void>(borrowed.getVariable("leaf.")), std::invalid_argument);
-            BOOST_CHECK_THROW(static_cast<void>(borrowed.getVariable("missing")), std::invalid_argument);
+            borrowed.setMemberValue(emptyProperty, emptyValue);
+            BOOST_TEST(borrowed.getMemberValue(emptyProperty).getType() == empty);
+            BOOST_TEST(borrowed.getMemberValue(leafProperty).getStorage()[0].getIntegerValue() == 29);
+            BOOST_CHECK_THROW(static_cast<void>(borrowed.getMemberValue("leaf.")), std::invalid_argument);
+            BOOST_CHECK_THROW(static_cast<void>(borrowed.getMemberValue("missing")), std::invalid_argument);
             BOOST_CHECK_THROW((InterpreterStructReceiver{interpreter, *root, nullptr}), std::invalid_argument);
         }
         BOOST_TEST(storage[1].getObjectValue()->getReferenceCount() == 1U);
@@ -282,21 +282,21 @@ BOOST_AUTO_TEST_CASE(object_wrappers_share_identity_and_support_stored_and_nativ
         InterpreterObjectReceiver wrapper(interpreter, *owner, object);
         BOOST_TEST(object->getReferenceCount() == 2U);
         const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{41}});
-        wrapper.setVariable(numberProperty, number);
-        BOOST_TEST(wrapper.getVariable(numberProperty).getValue().getIntegerValue() == 41);
+        wrapper.setMemberValue(numberProperty, number);
+        BOOST_TEST(wrapper.getMemberValue(numberProperty).getValue().getIntegerValue() == 41);
         {
             const auto snapshot = wrapper.getValue();
             BOOST_TEST(snapshot.getValue().getObjectValue() == object);
             BOOST_TEST(object->getReferenceCount() == 3U);
-            wrapper.setVariable(nativeProperty, number);
+            wrapper.setMemberValue(nativeProperty, number);
             BOOST_TEST(snapshot.getValue().asObject<ScriptObject>()->getField(
                 owner->getFieldIndex(numberProperty)).getIntegerValue() == 41);
         }
-        wrapper.setVariable("leaf.number", number);
-        BOOST_TEST(wrapper.getVariable("leaf.number").getValue().getIntegerValue() == 41);
-        BOOST_TEST(wrapper.getVariable(leafProperty).getType() == leaf);
-        BOOST_TEST(wrapper.getVariable("nativeNumber").getValue().getIntegerValue() == 41);
-        BOOST_CHECK_THROW(static_cast<void>(wrapper.getVariable(failureProperty)), NomadException);
+        wrapper.setMemberValue("leaf.number", number);
+        BOOST_TEST(wrapper.getMemberValue("leaf.number").getValue().getIntegerValue() == 41);
+        BOOST_TEST(wrapper.getMemberValue(leafProperty).getType() == leaf);
+        BOOST_TEST(wrapper.getMemberValue("nativeNumber").getValue().getIntegerValue() == 41);
+        BOOST_CHECK_THROW(static_cast<void>(wrapper.getMemberValue(failureProperty)), NomadException);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
     }
@@ -339,7 +339,7 @@ BOOST_AUTO_TEST_CASE(struct_property_copy_failures_preserve_original_and_caller_
             field->failCopyAt = 0;
             auto successful = create();
             field->copyCount = 0;
-            successful->setVariable(firstProperty, replacement);
+            successful->setMemberValue(firstProperty, replacement);
             const auto copyStages = field->copyCount;
             successful.reset();
             copiedStorage.reset();
@@ -668,7 +668,7 @@ BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke
                 };
                 execute("owner = makeAccessorMethodOwner\nsource = makeAccessorMethodValue\nowner.value = source\ncopy = owner.value");
                 const auto wrapper = interpreter.createObjectReceiver(*owner, context.getVariableValue("owner")->getObjectValue());
-                retained = wrapper->getVariable(propertyId);
+                retained = wrapper->getMemberValue(propertyId);
                 const auto settersBeforeMutation = setterCalls;
                 const auto gettersBeforeMutation = getterCalls;
                 execute("owner.value.number = 31\nowner.value.bump\nowner.readOnly.number = 53\nowner.readOnly.bump\nowner.value.number");
@@ -678,8 +678,8 @@ BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke
                 execute("copy.shared.number = 29\nowner.value.shared.number");
                 BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 29);
                 const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{41}});
-                wrapper->setVariable("value.number", number);
-                BOOST_TEST(wrapper->getVariable(numberProperty).getValue().getIntegerValue() == 7);
+                wrapper->setMemberValue("value.number", number);
+                BOOST_TEST(wrapper->getMemberValue(numberProperty).getValue().getIntegerValue() == 7);
                 BOOST_TEST(setterCalls == settersBeforeMutation);
                 execute("copy.number");
                 BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 7);
@@ -694,9 +694,9 @@ BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke
                 BOOST_TEST(!interpreter.execute("owner.writeOnly", context));
                 BOOST_REQUIRE(context.hasError());
                 BOOST_TEST(context.getFirstError()->message.find("write-only") != NomadString::npos);
-                BOOST_CHECK_THROW(wrapper->setVariable(readOnlyId, *retained), std::invalid_argument);
-                BOOST_CHECK_THROW(static_cast<void>(wrapper->getVariable(writeOnlyId)), std::invalid_argument);
-                BOOST_CHECK_THROW(wrapper->setVariable(propertyId, number), std::invalid_argument);
+                BOOST_CHECK_THROW(wrapper->setMemberValue(readOnlyId, *retained), std::invalid_argument);
+                BOOST_CHECK_THROW(static_cast<void>(wrapper->getMemberValue(writeOnlyId)), std::invalid_argument);
+                BOOST_CHECK_THROW(wrapper->setMemberValue(propertyId, number), std::invalid_argument);
                 execute("owner.empty = makeAccessorMethodEmpty\nowner.empty");
                 BOOST_TEST(context.getResult()->getType() == emptyType);
                 BOOST_TEST(context.getResult()->getStorage().data() == nullptr);

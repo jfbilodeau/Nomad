@@ -319,33 +319,33 @@ BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances
     auto firstReceiver = interpreter.createObjectReceiver(*type, first.getSceneObject());
     auto aliasReceiver = interpreter.createObjectReceiver(*type, alias.getValue().getObjectValue());
     auto secondReceiver = interpreter.createObjectReceiver(*type, second.getSceneObject());
-    BOOST_TEST(firstReceiver->getVariable("counter").getValue().getIntegerValue() == 0);
-    BOOST_TEST(firstReceiver->getVariable("label").getValue().getStringValue() == "");
-    BOOST_TEST(firstReceiver->getVariable("state.number").getValue().getIntegerValue() == 0);
+    BOOST_TEST(firstReceiver->getMemberValue("counter").getValue().getIntegerValue() == 0);
+    BOOST_TEST(firstReceiver->getMemberValue("label").getValue().getStringValue() == "");
+    BOOST_TEST(firstReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 0);
     BOOST_TEST(interpreter.runObjectMethod(firstReference, initializer, {}).getValue().getIntegerValue() == 10);
     const auto advance = runtime.resolveMethod(type, "advance", {});
     BOOST_REQUIRE(advance.isResolved());
     BOOST_TEST(interpreter.runObjectMethod(alias, advance.id, {}).getValue().getIntegerValue() == 11);
-    BOOST_TEST(firstReceiver->getVariable("counter").getValue().getIntegerValue() == 11);
-    BOOST_TEST(aliasReceiver->getVariable("state.number").getValue().getIntegerValue() == 5);
-    BOOST_TEST(aliasReceiver->getVariable("state.text").getValue().getStringValue() == "compiled state");
-    BOOST_TEST(secondReceiver->getVariable("counter").getValue().getIntegerValue() == 0);
-    BOOST_TEST(secondReceiver->getVariable("label").getValue().getStringValue() == "");
+    BOOST_TEST(firstReceiver->getMemberValue("counter").getValue().getIntegerValue() == 11);
+    BOOST_TEST(aliasReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 5);
+    BOOST_TEST(aliasReceiver->getMemberValue("state.text").getValue().getStringValue() == "compiled state");
+    BOOST_TEST(secondReceiver->getMemberValue("counter").getValue().getIntegerValue() == 0);
+    BOOST_TEST(secondReceiver->getMemberValue("label").getValue().getStringValue() == "");
 
-    const auto state = firstReceiver->getVariable("state");
-    secondReceiver->setVariable("state", state);
+    const auto state = firstReceiver->getMemberValue("state");
+    secondReceiver->setMemberValue("state", state);
     const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{99}});
-    secondReceiver->setVariable("state.number", number);
-    BOOST_TEST(firstReceiver->getVariable("state.number").getValue().getIntegerValue() == 5);
-    BOOST_TEST(secondReceiver->getVariable("state.number").getValue().getIntegerValue() == 99);
+    secondReceiver->setMemberValue("state.number", number);
+    BOOST_TEST(firstReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 5);
+    BOOST_TEST(secondReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 99);
     InterpreterContext context(interpreter);
     context.setVariable("current", type, firstValue);
     BOOST_REQUIRE(interpreter.execute("current.counter = 25", context));
     BOOST_REQUIRE(interpreter.execute("current.state.add 4", context));
     BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 9);
-    BOOST_TEST(aliasReceiver->getVariable("counter").getValue().getIntegerValue() == 25);
-    BOOST_TEST(aliasReceiver->getVariable("state.number").getValue().getIntegerValue() == 9);
-    BOOST_TEST(secondReceiver->getVariable("state.number").getValue().getIntegerValue() == 99);
+    BOOST_TEST(aliasReceiver->getMemberValue("counter").getValue().getIntegerValue() == 25);
+    BOOST_TEST(aliasReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 9);
+    BOOST_TEST(secondReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 99);
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retained_self_references) {
@@ -445,31 +445,31 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     auto firstReceiver = interpreter.createObjectReceiver(*type, first->getEntityObject());
     auto aliasReceiver = interpreter.createObjectReceiver(*type, alias.getValue().getObjectValue());
     auto secondReceiver = interpreter.createObjectReceiver(*type, second->getEntityObject());
-    BOOST_TEST(firstReceiver->getVariable("counter").getValue().getIntegerValue() == 0);
-    BOOST_TEST(firstReceiver->getVariable("label").getValue().getStringValue() == "");
-    BOOST_TEST(firstReceiver->getVariable("state.number").getValue().getIntegerValue() == 0);
+    BOOST_TEST(firstReceiver->getMemberValue("counter").getValue().getIntegerValue() == 0);
+    BOOST_TEST(firstReceiver->getMemberValue("label").getValue().getStringValue() == "");
+    BOOST_TEST(firstReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 0);
     BOOST_TEST(interpreter.runObjectMethod(firstReference, initializer, {}).getValue().getIntegerValue() == 10);
     const auto advance = runtime.resolveMethod(type, "advance", {});
     BOOST_REQUIRE(advance.isResolved());
     BOOST_TEST(interpreter.runObjectMethod(alias, advance.id, {}).getValue().getIntegerValue() == 11);
-    BOOST_TEST(firstReceiver->getVariable("counter").getValue().getIntegerValue() == 11);
-    BOOST_TEST(aliasReceiver->getVariable("state.number").getValue().getIntegerValue() == 5);
-    BOOST_TEST(secondReceiver->getVariable("counter").getValue().getIntegerValue() == 0);
-    const auto state = firstReceiver->getVariable("state");
-    secondReceiver->setVariable("state", state);
+    BOOST_TEST(firstReceiver->getMemberValue("counter").getValue().getIntegerValue() == 11);
+    BOOST_TEST(aliasReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 5);
+    BOOST_TEST(secondReceiver->getMemberValue("counter").getValue().getIntegerValue() == 0);
+    const auto state = firstReceiver->getMemberValue("state");
+    secondReceiver->setMemberValue("state", state);
     const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{99}});
-    secondReceiver->setVariable("state.number", number);
-    BOOST_TEST(firstReceiver->getVariable("state.number").getValue().getIntegerValue() == 5);
-    BOOST_TEST(secondReceiver->getVariable("state.number").getValue().getIntegerValue() == 99);
+    secondReceiver->setMemberValue("state.number", number);
+    BOOST_TEST(firstReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 5);
+    BOOST_TEST(secondReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 99);
 
     InterpreterContext context(interpreter);
     context.setVariable("current", type, firstValue);
     BOOST_REQUIRE(interpreter.execute("current.counter = 25", context));
     BOOST_REQUIRE(interpreter.execute("current.state.add 4", context));
     BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 9);
-    BOOST_TEST(aliasReceiver->getVariable("counter").getValue().getIntegerValue() == 25);
-    BOOST_TEST(aliasReceiver->getVariable("state.number").getValue().getIntegerValue() == 9);
-    BOOST_TEST(secondReceiver->getVariable("state.number").getValue().getIntegerValue() == 99);
+    BOOST_TEST(aliasReceiver->getMemberValue("counter").getValue().getIntegerValue() == 25);
+    BOOST_TEST(aliasReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 9);
+    BOOST_TEST(secondReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 99);
     BOOST_TEST(first->getX() == 7.0f);
     BOOST_TEST(second->getX() == 11.0f);
     BOOST_TEST(runtime.getDynamicVariableId("this.x").isValid());
@@ -508,7 +508,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     auto firstReceiver = interpreter.createObjectReceiver(*type, first->getEntityObject());
     auto secondReceiver = interpreter.createObjectReceiver(*type, second->getEntityObject());
     (void)interpreter.runObjectMethod(firstReference, initializer, {});
-    BOOST_TEST(firstReceiver->getVariable("label").getValue().getStringValue() == "entity-42");
+    BOOST_TEST(firstReceiver->getMemberValue("label").getValue().getStringValue() == "entity-42");
     scene->removeEntity(first);
     BOOST_TEST(scene->getEntityById(1) == nullptr);
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsWithSecond + 1);
@@ -528,14 +528,14 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
             NomadString::npos;
     };
     BOOST_CHECK_EXCEPTION(
-        (void)firstReceiver->getVariable("counter"), NomadException, reportsMissingStorage
+        (void)firstReceiver->getMemberValue("counter"), NomadException, reportsMissingStorage
     );
     const InterpreterValue replacement(runtime.getIntegerType(), RuntimeValue{NomadInteger{1}});
     BOOST_CHECK_EXCEPTION(
-        firstReceiver->setVariable("counter", replacement), NomadException, reportsMissingStorage
+        firstReceiver->setMemberValue("counter", replacement), NomadException, reportsMissingStorage
     );
     (void)interpreter.runObjectMethod(secondReference, initializer, {});
-    BOOST_TEST(secondReceiver->getVariable("counter").getValue().getIntegerValue() == 42);
+    BOOST_TEST(secondReceiver->getMemberValue("counter").getValue().getIntegerValue() == 42);
     scene.reset();
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 2);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
@@ -545,7 +545,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
         reportsRemovedEntity
     );
     BOOST_CHECK_EXCEPTION(
-        (void)secondReceiver->getVariable("counter"), NomadException, reportsMissingStorage
+        (void)secondReceiver->getMemberValue("counter"), NomadException, reportsMissingStorage
     );
 }
 
@@ -563,7 +563,7 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
     auto existing = interpreter.createObjectReceiver(*type, scene.getEntityById(1)->getEntityObject());
     auto fresh = interpreter.createObjectReceiver(*type, scene.getEntityById(2)->getEntityObject());
     BOOST_CHECK_EXCEPTION(
-        (void)existing->getVariable("counter"),
+        (void)existing->getMemberValue("counter"),
         NomadException,
         [](const NomadException& error) {
 
@@ -634,7 +634,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
     auto requests = interpreter.createObjectReceiver(
         *runtime.getTypeByName("SceneRequests")->asClassType(), requestsValue.getObjectValue()
     );
-    BOOST_TEST(requests->getVariable("completed").getValue().getIntegerValue() == 3);
+    BOOST_TEST(requests->getMemberValue("completed").getValue().getIntegerValue() == 3);
 }
 
 BOOST_AUTO_TEST_CASE(window_aliases_and_child_views_mutate_live_game_state) {
@@ -722,8 +722,8 @@ BOOST_AUTO_TEST_CASE(retained_window_and_child_references_reject_use_after_game_
     auto windowReceiver = interpreter.createObjectReceiver(
         *window.getType()->asClassType(), window.getValue().getObjectValue()
     );
-    const auto mouse = windowReceiver->getVariable("mouse");
-    const auto resolution = windowReceiver->getVariable("resolution");
+    const auto mouse = windowReceiver->getMemberValue("mouse");
+    const auto resolution = windowReceiver->getMemberValue("resolution");
     auto mouseReceiver = interpreter.createObjectReceiver(
         *mouse.getType()->asClassType(), mouse.getValue().getObjectValue()
     );
@@ -743,13 +743,13 @@ BOOST_AUTO_TEST_CASE(retained_window_and_child_references_reject_use_after_game_
         return NomadString(error.what()).find("Window is no longer available") != NomadString::npos;
     };
     BOOST_CHECK_EXCEPTION(
-        (void)windowReceiver->getVariable("width"), NomadException, reportsUnavailableWindow
+        (void)windowReceiver->getMemberValue("width"), NomadException, reportsUnavailableWindow
     );
     BOOST_CHECK_EXCEPTION(
-        (void)mouseReceiver->getVariable("x"), NomadException, reportsUnavailableWindow
+        (void)mouseReceiver->getMemberValue("x"), NomadException, reportsUnavailableWindow
     );
     BOOST_CHECK_EXCEPTION(
-        (void)resolutionReceiver->getVariable("width"), NomadException, reportsUnavailableWindow
+        (void)resolutionReceiver->getMemberValue("width"), NomadException, reportsUnavailableWindow
     );
     const InterpreterValue fps(runtime.getIntegerType(), RuntimeValue{NomadInteger{60}});
     BOOST_CHECK_EXCEPTION(

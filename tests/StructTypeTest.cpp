@@ -7,7 +7,7 @@
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/StructFieldInitializerStatement.hpp>
-#include <nomad/compiler/StructMemberDeclaration.hpp>
+#include <nomad/compiler/CompositeMemberDeclaration.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
@@ -4597,12 +4597,12 @@ BOOST_AUTO_TEST_CASE(struct_creation_initializes_properties_before_bodies_and_pr
         scriptType->asCompositeType()->getInitializerName(), {}, "", "");
     BOOST_REQUIRE(nativeInitializer.isValid());
     BOOST_REQUIRE(scriptInitializer.isValid());
-    auto nativeDeclaration = std::make_unique<StructMemberDeclaration>(
-        0, 0, StructMemberKind::Variable, "number", std::vector<Parameter>{}, std::vector<StructMemberSourceLine>{});
+    auto nativeDeclaration = std::make_unique<CompositeMemberDeclaration>(
+        0, 0, CompositeMemberKind::Variable, "number", std::vector<Parameter>{}, std::vector<CompositeMemberSourceLine>{});
     nativeDeclaration->setMemberId(nativeNumber);
     nativeDeclaration->setInitializer(std::make_unique<FunctionCallExpression>(nullptr, 0, 0, "initialNumber"));
-    auto scriptDeclaration = std::make_unique<StructMemberDeclaration>(
-        0, 0, StructMemberKind::Variable, "number", std::vector<Parameter>{}, std::vector<StructMemberSourceLine>{});
+    auto scriptDeclaration = std::make_unique<CompositeMemberDeclaration>(
+        0, 0, CompositeMemberKind::Variable, "number", std::vector<Parameter>{}, std::vector<CompositeMemberSourceLine>{});
     scriptDeclaration->setMemberId(scriptNumber);
     scriptDeclaration->setInitializer(std::make_unique<FunctionCallExpression>(nullptr, 0, 0, "initialNumber"));
     fixture.addFunction("createCopy",

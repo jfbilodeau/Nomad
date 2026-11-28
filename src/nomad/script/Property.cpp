@@ -56,11 +56,23 @@ const NativeProperty* Property::asNativeProperty() const {
     return nullptr;
 }
 
+bool Property::hasGetterMethod() const noexcept {
+
+    return getGetterMethodId().isValid();
+}
+
+bool Property::hasSetterMethod() const noexcept {
+
+    return getSetterMethodId().isValid();
+}
+
 CallableId Property::getGetterMethodId() const noexcept {
+
     return CallableId::INVALID;
 }
 
 CallableId Property::getSetterMethodId() const noexcept {
+
     return CallableId::INVALID;
 }
 

@@ -251,7 +251,7 @@ BOOST_AUTO_TEST_CASE(member_declarations_retain_typed_headers_initializers_and_b
     BOOST_REQUIRE(declaration != nullptr);
     const auto& members = declaration->getMembers();
     BOOST_REQUIRE(members.size() == 5u);
-    BOOST_TEST((members[0]->getKind() == ClassMemberKind::Variable));
+    BOOST_TEST((members[0]->getKind() == CompositeMemberKind::Variable));
     BOOST_TEST(members[0]->getName() == "name");
     BOOST_TEST(members[0]->getLine() == 2u);
     BOOST_TEST(members[0]->getColumn() == 5u);
@@ -264,7 +264,7 @@ BOOST_AUTO_TEST_CASE(member_declarations_retain_typed_headers_initializers_and_b
     BOOST_TEST(initializer[0].tokens[0].column == 12u);
     BOOST_REQUIRE(members[1]->getSourceLines()[0].tokens.size() == 3u);
     BOOST_TEST(members[1]->getSourceLines()[0].tokens[2].integerValue == 10);
-    BOOST_TEST((members[2]->getKind() == ClassMemberKind::Constructor));
+    BOOST_TEST((members[2]->getKind() == CompositeMemberKind::Constructor));
     BOOST_TEST(members[2]->getParameters().empty());
     BOOST_REQUIRE(members[2]->getSourceLines().size() == 1u);
     BOOST_TEST(members[2]->getSourceLines()[0].tokens[2].floatValue == 0.0f);
@@ -273,7 +273,7 @@ BOOST_AUTO_TEST_CASE(member_declarations_retain_typed_headers_initializers_and_b
     BOOST_TEST(members[3]->getParameters()[0].name == "x");
     BOOST_TEST(members[3]->getParameters()[1].name == "y");
     BOOST_TEST(members[3]->getParameters()[0].type == runtime.getFloatType());
-    BOOST_TEST((members[4]->getKind() == ClassMemberKind::Method));
+    BOOST_TEST((members[4]->getKind() == CompositeMemberKind::Method));
     BOOST_TEST(members[4]->getName() == "move");
     BOOST_REQUIRE(members[4]->getParameters().size() == 1u);
     BOOST_TEST(members[4]->getParameters()[0].type == declaration->getType());
@@ -689,7 +689,7 @@ BOOST_AUTO_TEST_CASE(field_slots_are_owner_local_stable_and_distinct_from_catalo
         .documentation = ""
     });
     BOOST_REQUIRE(nativeId.isValid());
-    BOOST_TEST(first->getFieldIndex(nativeId) == NOMAD_INVALID_INDEX);
+    BOOST_TEST(first->getVariable("nativeValue") == nullptr);
     const auto lastId = runtime.getTypeManager().registerScriptClassVariable(first->getId(), "last", runtime.getBooleanType());
     BOOST_REQUIRE(lastId.isValid());
     BOOST_TEST(first->getFieldIndex(lastId) == 3u);
@@ -976,7 +976,7 @@ BOOST_AUTO_TEST_CASE(external_fields_work_on_native_open_types_and_preserve_nati
     const auto* type = runtime.getTypeByName("Host")->asClassType();
     BOOST_REQUIRE(type->getVariable("extra") != nullptr);
     BOOST_TEST(type->getFieldIndex(type->getVariable("extra")->getId()) == 0u);
-    BOOST_TEST(type->getFieldIndex(type->getVariable("nativeValue")->getId()) == NOMAD_INVALID_INDEX);
+    BOOST_TEST(type->getVariable("nativeValue") == nullptr);
 }
 
 BOOST_AUTO_TEST_CASE(external_fields_resolve_nested_receivers_and_captured_aliases)

@@ -566,7 +566,7 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
             const auto native = property->asNativeProperty() != nullptr;
             NomadString access = "read/write";
             if (!native) {
-                access = property->getSetterMethodId().isValid() ? "read/write" : "read-only";
+                access = property->hasSetterMethod() ? "read/write" : "read-only";
             }
 
             if (native) {

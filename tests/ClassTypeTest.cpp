@@ -199,14 +199,14 @@ BOOST_AUTO_TEST_CASE(explicit_finalization_freezes_stored_fields_but_not_values_
     BOOST_REQUIRE(method.isValid());
     BOOST_REQUIRE(constructor.isValid());
     BOOST_TEST(owner->isFieldLayoutFinalized());
-    BOOST_TEST(owner->getVariableCount() == 3U);
+    BOOST_TEST(owner->getVariableCount() == 2U);
+    BOOST_TEST(owner->getPropertyCount() == 1U);
     BOOST_TEST(owner->getLayoutSize() == 2U);
     BOOST_TEST(owner->getFieldLayouts().size() == fields.size());
     BOOST_TEST(owner->getFieldLayouts().data() == fields.data());
     BOOST_TEST(owner->getFieldStorageSize() == 2U);
     BOOST_TEST(owner->getFieldIndex(second) == 1U);
     BOOST_TEST(owner->getFieldOffset(second) == 1U);
-    BOOST_CHECK_THROW((void)owner->getFieldOffset(native), NomadException);
     BOOST_TEST(callbackCalls == 0);
 }
 
@@ -492,19 +492,21 @@ BOOST_AUTO_TEST_CASE(composite_and_class_views_share_member_ownership_and_layout
     BOOST_TEST(composite->getMethod("stored") == nullptr);
     BOOST_TEST(composite->getMethod("Fields") == nullptr);
     BOOST_TEST(composite->getConstructors().front() == runtime.getConstructor(constructor));
-    for (const auto id : {stored, native}) {
-        const auto* property = composite->getVariable(id);
-        BOOST_REQUIRE(property != nullptr);
-        BOOST_TEST(property == runtime.getVariable(id));
-        BOOST_TEST(property->getOwnerType() == composite);
-        BOOST_TEST(property->getClassType() == owner);
-    }
-    BOOST_TEST(composite->getVariableCount() == 2U);
+    const auto* variable = composite->getVariable(stored);
+    BOOST_REQUIRE(variable != nullptr);
+    BOOST_TEST(variable == runtime.getVariable(stored));
+    BOOST_TEST(variable->getOwnerType() == composite);
+    BOOST_TEST(variable->getClassType() == owner);
+    const auto* property = composite->getProperty(native);
+    BOOST_REQUIRE(property != nullptr);
+    BOOST_TEST(property == runtime.getProperty(native));
+    BOOST_TEST(property->getOwnerType() == composite);
+    BOOST_TEST(property->getClassType() == owner);
+    BOOST_TEST(composite->getVariableCount() == 1U);
+    BOOST_TEST(composite->getPropertyCount() == 1U);
     BOOST_TEST(composite->getFieldIndex(stored) == 0U);
     BOOST_TEST(composite->getFieldOffset(stored) == 0U);
     BOOST_TEST(composite->getFieldStorageSize() == 1U);
-    BOOST_TEST(composite->getFieldIndex(native) == NOMAD_INVALID_INDEX);
-    BOOST_CHECK_THROW((void)composite->getFieldOffset(native), NomadException);
     BOOST_TEST(callbackCalls == 0);
 
     Variable unowned(MemberVariableId{}, nullptr, "unowned", runtime.getIntegerType());
@@ -608,10 +610,9 @@ BOOST_AUTO_TEST_CASE(field_layout_separates_logical_indices_from_physical_slots)
     }
     for (const auto id : {nativeBefore, nativeBetween, nativeAfter}) {
         BOOST_REQUIRE(id.isValid());
-        BOOST_TEST(owner->getFieldIndex(id) == NOMAD_INVALID_INDEX);
-        BOOST_CHECK_THROW((void)owner->getFieldOffset(id), NomadException);
     }
-    BOOST_TEST(owner->getVariableCount() == 9U);
+    BOOST_TEST(owner->getVariableCount() == 6U);
+    BOOST_TEST(owner->getPropertyCount() == 3U);
     BOOST_TEST(owner->getFieldStorageSize() == 5U);
     BOOST_TEST(owner->getSize() == 1U);
 
@@ -621,7 +622,7 @@ BOOST_AUTO_TEST_CASE(field_layout_separates_logical_indices_from_physical_slots)
     BOOST_TEST(owner->getFieldIndex(appended) == 6U);
     BOOST_TEST(owner->getFieldOffset(appended) == 5U);
     BOOST_TEST(owner->getFieldStorageSize() == 8U);
-    BOOST_TEST(owner->getVariableCount() == 10U);
+    BOOST_TEST(owner->getVariableCount() == 7U);
     BOOST_TEST(owner->getVariable("point")->getId() == point);
     BOOST_TEST(owner->getVariable(point) == pointProperty);
     for (auto index = NomadIndex{0}; index < fields.size(); ++index) {
@@ -644,10 +645,10 @@ BOOST_AUTO_TEST_CASE(empty_and_native_only_field_layouts_use_no_storage) {
         .getter = [&](VirtualMachine*, RuntimeValue&) { ++getterCalls; }
     });
     BOOST_REQUIRE(native.isValid());
-    BOOST_TEST(owner->getVariableCount() == 1U);
+    BOOST_TEST(owner->getVariableCount() == 0U);
+    BOOST_TEST(owner->getPropertyCount() == 1U);
     BOOST_TEST(owner->getFieldStorageSize() == 0U);
     BOOST_TEST(owner->getSize() == 1U);
-    BOOST_CHECK_THROW((void)owner->getFieldOffset(native), NomadException);
     BOOST_TEST(getterCalls == 0);
 }
 
@@ -674,7 +675,7 @@ BOOST_AUTO_TEST_CASE(field_layout_queries_follow_size_resolution) {
     BOOST_TEST(owner->getFieldOffset(pending) == 1U);
     BOOST_CHECK_THROW((void)owner->getFieldOffset(following), NomadException);
     BOOST_CHECK_THROW((void)owner->getFieldStorageSize(), NomadException);
-    for (const auto id : {native, MemberVariableId::INVALID, MemberVariableId{NOMAD_ID_MAX}}) {
+    for (const auto id : {MemberVariableId::INVALID, MemberVariableId{NOMAD_ID_MAX}}) {
         BOOST_CHECK_EXCEPTION((void)owner->getFieldOffset(id), NomadException, [](const NomadException& error) {
             return std::string(error.what()).find("property ID does not identify a stored field") != std::string::npos;
         });
@@ -825,8 +826,8 @@ BOOST_AUTO_TEST_CASE(explicit_initializer_metadata_is_owned_by_each_stored_prope
         .getter = [](VirtualMachine*, RuntimeValue& result) { result.setIntegerValue(42); }
     });
     BOOST_REQUIRE(nativeId.isValid());
-    BOOST_CHECK_THROW(runtime.setVariableHasExplicitInitializer(nativeId, true), NomadBug);
-    BOOST_TEST(runtime.getVariable(nativeId) == nullptr);
+    BOOST_TEST(type->getVariable("native") == nullptr);
+    BOOST_REQUIRE(type->getProperty(nativeId) != nullptr);
     for (const auto id : {MemberVariableId::INVALID, MemberVariableId{-2}, MemberVariableId{NOMAD_ID_MAX}}) {
         BOOST_CHECK_THROW(runtime.setVariableHasExplicitInitializer(id, true), NomadBug);
     }
@@ -849,7 +850,7 @@ BOOST_AUTO_TEST_CASE(null_property_type_is_rejected) {
     BOOST_TEST(type->getVariable("x") == nullptr);
 }
 
-BOOST_AUTO_TEST_CASE(native_and_script_properties_share_a_stable_type_owned_catalog) {
+BOOST_AUTO_TEST_CASE(variables_and_native_properties_have_separate_stable_type_owned_catalogs) {
     Runtime runtime;
     const auto* first = createTestType(runtime, "First", ClassMode::Opened);
     const auto* second = createTestType(runtime, "Second", ClassMode::Opened);
@@ -863,20 +864,19 @@ BOOST_AUTO_TEST_CASE(native_and_script_properties_share_a_stable_type_owned_cata
     });
     BOOST_REQUIRE(scriptId.isValid());
     BOOST_REQUIRE(nativeId.isValid());
-    BOOST_TEST(scriptId != nativeId);
+    BOOST_TEST(MemberReference{scriptId} != MemberReference{nativeId});
     const auto* scriptProperty = runtime.getVariable(scriptId);
     const auto* nativeProperty = runtime.getNativeProperty(nativeId);
     BOOST_REQUIRE(scriptProperty != nullptr);
     BOOST_REQUIRE(nativeProperty != nullptr);
     BOOST_TEST(first->getVariable(scriptId) == scriptProperty);
-    BOOST_TEST(second->getVariable(nativeId) == nativeProperty);
-    BOOST_TEST(first->getVariable(nativeId) == nullptr);
-    BOOST_TEST(runtime.getVariable(nativeId) == nativeProperty);
-    BOOST_TEST(runtime.getNativeProperty(scriptId) == nullptr);
+    BOOST_TEST(second->getProperty(nativeId) == nativeProperty);
+    BOOST_TEST(first->getProperty(nativeId) == nullptr);
+    BOOST_TEST(runtime.getProperty(nativeId) == nativeProperty);
     BOOST_TEST((runtime.getMemberType(scriptId) == MemberType::Variable));
     BOOST_TEST(nativeProperty->getDoc() == "Native value");
     BOOST_TEST(first->getVariables() == std::vector<const Variable*>({scriptProperty}));
-    BOOST_TEST(std::holds_alternative<MemberVariableId>(runtime.getNativeMemberId(second, "value").value()));
+    BOOST_TEST(std::holds_alternative<PropertyId>(runtime.getNativeMemberId(second, "value").value()));
     const auto info = runtime.getNativePropertyInfo(nativeId);
     BOOST_REQUIRE(info.has_value());
     BOOST_TEST(info->id == nativeId);
@@ -890,8 +890,12 @@ BOOST_AUTO_TEST_CASE(native_and_script_properties_share_a_stable_type_owned_cata
     BOOST_TEST(first->getVariable(scriptId) == scriptProperty);
     for (const auto id : {MemberVariableId::INVALID, MemberVariableId{-2}, MemberVariableId{NOMAD_ID_MAX - 1}, MemberVariableId{NOMAD_ID_MAX}}) {
         BOOST_TEST(runtime.getVariable(id) == nullptr);
-        BOOST_TEST(runtime.getNativeProperty(id) == nullptr);
         BOOST_TEST(first->getVariable(id) == nullptr);
+    }
+    for (const auto id : {PropertyId::INVALID, PropertyId{-2}, PropertyId{NOMAD_ID_MAX - 1}, PropertyId{NOMAD_ID_MAX}}) {
+        BOOST_TEST(runtime.getProperty(id) == nullptr);
+        BOOST_TEST(runtime.getNativeProperty(id) == nullptr);
+        BOOST_TEST(second->getProperty(id) == nullptr);
     }
 }
 
@@ -938,7 +942,8 @@ BOOST_AUTO_TEST_CASE(properties_require_registered_owners_and_types_and_reject_m
     });
     BOOST_REQUIRE(nativeId.isValid());
     BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "native", runtime.getIntegerType()).isInvalid());
-    BOOST_TEST(type->getVariableCount() == 2u);
+    BOOST_TEST(type->getVariableCount() == 1u);
+    BOOST_TEST(type->getPropertyCount() == 1u);
     BOOST_TEST(runtime.getTypeManager().registerVariable(
         nullptr, std::make_unique<Variable>(runtime.getTypeManager().getNextMemberVariableId(), type, "standalone", runtime.getIntegerType())
     ).isInvalid());

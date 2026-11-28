@@ -48,10 +48,19 @@ InterpreterValue InterpreterObjectReceiver::getMemberValue(const MemberReference
             throw std::invalid_argument("Invalid interpreter property getter");
         }
 
-        const auto getterMethodId = property->getGetterMethodId();
-        if (getterMethodId.isValid()) {
+        if (property->hasGetterMethod()) {
 
-            return getInterpreter().runObjectMethod(*getType()->asClassType(), m_object, getterMethodId, {});
+            return getInterpreter().runObjectMethod(
+                *getType()->asClassType(), m_object, property->getGetterMethodId(), {}
+            );
+        }
+
+        if (property->hasSetterMethod()) {
+            throw std::invalid_argument("Property '" + property->getName() + "' is write-only");
+        }
+
+        if (property->getValueType()->isStruct()) {
+            throw std::invalid_argument("Struct properties require a getter method");
         }
 
         RuntimeValue receiver;
@@ -130,12 +139,15 @@ void InterpreterObjectReceiver::setMemberValue(const MemberReference& member, co
             throw std::invalid_argument("Invalid interpreter property setter");
         }
 
-        const auto setterMethodId = property->getSetterMethodId();
-        if (setterMethodId.isValid()) {
+        if (property->hasSetterMethod()) {
             static_cast<void>(getInterpreter().runObjectMethod(
-                *getType()->asClassType(), m_object, setterMethodId, {&value, 1}));
+                *getType()->asClassType(), m_object, property->getSetterMethodId(), {&value, 1}));
 
             return;
+        }
+
+        if (property->hasGetterMethod()) {
+            throw std::invalid_argument("Property '" + property->getName() + "' is read-only");
         }
 
         RuntimeValue receiver;

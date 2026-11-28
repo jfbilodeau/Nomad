@@ -3,13 +3,13 @@
 #include <nomad/compiler/StructFieldInitializerStatement.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
-#include <nomad/compiler/StructMemberDeclaration.hpp>
+#include <nomad/compiler/CompositeMemberDeclaration.hpp>
 
 #include <nomad/script/Type.hpp>
 
 namespace nomad {
 
-StructFieldInitializerStatement::StructFieldInitializerStatement(StructMemberDeclaration* member):
+StructFieldInitializerStatement::StructFieldInitializerStatement(CompositeMemberDeclaration* member):
     Statement(member->getLine(), member->getColumn()),
     m_member(member)
 {}

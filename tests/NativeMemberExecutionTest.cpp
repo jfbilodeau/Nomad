@@ -369,7 +369,7 @@ BOOST_AUTO_TEST_CASE(raw_property_callbacks_keep_registered_state_and_snapshot_c
     const Interpreter interpreter(machine);
     {
         InterpreterObjectReceiver interpretedReceiver(interpreter, *type, secondReceiver.getObjectValue());
-        const auto interpreted = interpretedReceiver.getProperty(propertyId);
+        const auto interpreted = interpretedReceiver.getMemberValue(propertyId);
         BOOST_TEST(interpreted.getValue().getIntegerValue() == 4);
         auto snapshot = runtime.getNativePropertyInfo(propertyId).value();
         snapshot.getFn(nullptr, result);
@@ -387,7 +387,7 @@ BOOST_AUTO_TEST_CASE(raw_property_callbacks_keep_registered_state_and_snapshot_c
         machine.setNativeProperty(propertyId, firstReceiver, RuntimeValue{NomadInteger{40}});
         BOOST_TEST(lastWrite == 43);
         const InterpreterValue assignedValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{50}});
-        interpretedReceiver.setVariable(propertyId, assignedValue);
+        interpretedReceiver.setMemberValue(propertyId, assignedValue);
         BOOST_TEST(lastWrite == 54);
     }
 
@@ -1126,9 +1126,9 @@ BOOST_AUTO_TEST_CASE(native_property_reentry_restores_outer_receivers_on_success
             BOOST_TEST(machine->getThis() == outerReceiver.getObjectValue());
             RuntimeValue nested;
             if (failInner) {
-                BOOST_CHECK_THROW(machine->getProperty(innerProperty, innerReceiver, nested), NomadException);
+                BOOST_CHECK_THROW(machine->getNativeProperty(innerProperty, innerReceiver, nested), NomadException);
             } else {
-                machine->getProperty(innerProperty, innerReceiver, nested);
+                machine->getNativeProperty(innerProperty, innerReceiver, nested);
                 BOOST_TEST(nested.getIntegerValue() == 17);
             }
 
@@ -1148,9 +1148,9 @@ BOOST_AUTO_TEST_CASE(native_property_reentry_restores_outer_receivers_on_success
             auto machine = runtime.createVirtualMachine();
             RuntimeValue result;
             if (failOuter) {
-                BOOST_CHECK_THROW(machine->getProperty(outerProperty, outerReceiver, result), NomadException);
+                BOOST_CHECK_THROW(machine->getNativeProperty(outerProperty, outerReceiver, result), NomadException);
             } else {
-                machine->getProperty(outerProperty, outerReceiver, result);
+                machine->getNativeProperty(outerProperty, outerReceiver, result);
                 BOOST_TEST(result.getIntegerValue() == 41);
             }
 
