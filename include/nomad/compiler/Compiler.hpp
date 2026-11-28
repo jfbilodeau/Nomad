@@ -115,6 +115,15 @@ public:
     IdentifierType getIdentifierType(const NomadString& name, const ScriptCallableBase* function) const;
     // Definition resolution identifies exact members; unknown context members remain Unknown.
     void getIdentifierDefinition(const NomadString& name, const ScriptCallableBase* function, IdentifierDefinition& definition) const;
+    [[nodiscard]] bool checkMemberAccess(
+        CompilerContext* context,
+        const ScriptCallableBase* function,
+        const MemberReference& member,
+        const NomadString& name,
+        NomadIndex line,
+        NomadIndex column,
+        bool assignment = false
+    ) const;
     [[nodiscard]] const Variable* resolveClassField(
         CompilerContext* context,
         ScriptCallableBase* function,

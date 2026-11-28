@@ -332,7 +332,8 @@ callbacks, and the root scene hub remain subsequent reviewable increments.
 
 ## Language: properties and private declarations
 
-Status: public full class/struct properties are implemented, documented, and validated; awaiting review.
+Status: public full class/struct properties and instance-member privacy are
+implemented, documented, and validated; awaiting review.
 Entity geometry bridging is paused until these language features are reviewed.
 
 The independent variable/property catalogs and dependent test API/ID migrations
@@ -349,6 +350,20 @@ grammar regeneration, and strict MkDocs validation passed. Both property-guide
 examples were compile-checked without execution; existing language tests cover
 getter/setter runtime behavior. No manual editor or gameplay validation was
 performed.
+
+Instance-member privacy now supports private class/struct variables, methods,
+properties, and setters. Constructors, methods/accessors, receiver-bound object
+scripts, and their nested callbacks/format expressions retain lexical access to
+the declaring type. Ordinary interpreter expressions reject private access;
+active member frames retain it. Trusted host member APIs remain unrestricted.
+Completion, hover, and signature help respect that lexical scope; public exports
+omit private members and treat private setters as externally read-only.
+
+Language, tooling, remaining-unit, compiler-export, and LSP-process CTests passed.
+The runtime/compiler/LSP/manager build, 10 editor checks, byte-identical grammar
+regeneration, and strict MkDocs validation also passed. The private-member guide
+example was compile-checked; runtime behavior is covered by regression tests.
+No manual editor or gameplay validation was performed.
 
 Agreed contracts:
 
@@ -389,8 +404,16 @@ Implementation increments:
 1. Completed: separate stored variables from properties in runtime metadata and host APIs.
    Full getter/read-write blocks for classes and structs, type inference,
    ordinary accessor calls, and focused regression coverage. Stop for review.
-2. Next: private declaration/accessor metadata and visibility, file-local identities,
-   public type-exposure checks, and scoped tooling behavior. Stop for review.
+2. Privacy, split into two approved review boundaries:
+   - Completed: private class/struct variables, methods, properties, and setters.
+     Cover lexical access in closures/object scripts, interpreter expressions,
+     completion/hover/signatures, and public exports. Select the best method
+     overload normally, then reject inaccessible private selections rather than
+     falling back to a different public overload. Defer `private init`.
+     Stop for review.
+   - Following: file-local declarations and hub members, path-qualified private
+     identities, public type-exposure checks, and their scoped tooling behavior.
+     Stop for review.
 3. Hub properties and shortcut getter/setter declarations. Stop for review.
 4. Convert suitable Point/Rectangle methods to properties, then resume minimal
    native geometry bridging and the object-script game migration.

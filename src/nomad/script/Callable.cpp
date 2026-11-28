@@ -88,6 +88,14 @@ const NomadString& Callable::getName() const {
     return m_name;
 }
 
+MemberVisibility Callable::getVisibility() const {
+    return m_visibility;
+}
+
+void Callable::setVisibility(const MemberVisibility visibility) {
+    m_visibility = visibility;
+}
+
 CallableType Callable::getType() const {
     return m_type;
 }

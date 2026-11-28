@@ -60,6 +60,7 @@ std::vector<const Callable*> findCallables(
     Runtime& runtime,
     CompilerContext& context,
     Tokenizer& tokens,
+    const Type* declaringType,
     const std::function<const Type*(const NomadString&)>& findValueType
 ) {
     std::vector<const Callable*> callables;
@@ -98,7 +99,8 @@ std::vector<const Callable*> findCallables(
             const auto member = name.substr(separator + 1);
             for (auto index = NomadIndex{0}; index < runtime.getCallableCount(); ++index) {
                 const auto* method = runtime.getMethod(CallableId{toNomadId(index)});
-                if (method == nullptr || method->getClassType() != receiver || method->getName() != member) continue;
+                if (method == nullptr || method->getClassType() != receiver || method->getName() != member ||
+                    !runtime.canAccessMember(method->getId(), declaringType)) continue;
                 const auto* composite = receiver->asCompositeType();
                 if (composite != nullptr && member == composite->getInitializerName()) continue;
                 callables.push_back(method);
@@ -170,12 +172,14 @@ json::value createSignatureHelp(
 ) {
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get(), CompilerMode::Interpreter);
-    if (const auto* callable = runtime.getScriptCallableAtLine(sourceName, line)) {
-        context.setHub(callable->getHub());
+    const auto* enclosingCallable = runtime.getScriptCallableAtLine(sourceName, line);
+    const auto* declaringType = compiler->getReceiverType(enclosingCallable);
+    if (enclosingCallable != nullptr) {
+        context.setHub(enclosingCallable->getHub());
     }
     Tokenizer source(&context, sourceName, linePrefix);
     if (!source.nextLine() || context.hasError()) return nullptr;
-    for (const auto* declaration : {"fun", "init", "class", "struct", "open", "hub", "enum", "const", "end"}) {
+    for (const auto* declaration : {"fun", "init", "class", "struct", "open", "hub", "enum", "const", "end", "private"}) {
         if (source.is(declaration)) return nullptr;
     }
     const auto* receiver = findValueType("this");
@@ -202,7 +206,7 @@ json::value createSignatureHelp(
         Tokenizer tokens(&context, sourceName, linePrefix);
         if (!tokens.nextLine()) continue;
         for (auto skipped = NomadIndex{0}; skipped < index; ++skipped) tokens.next();
-        auto callables = findCallables(runtime, context, tokens, findValueType);
+        auto callables = findCallables(runtime, context, tokens, declaringType, findValueType);
         if (callables.empty()) {
             const auto& name = source.getTokenAt(index);
             if (findValueType(name) == nullptr && runtime.getTypeByName(name) == nullptr &&

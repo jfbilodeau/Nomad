@@ -1701,6 +1701,27 @@ stored variable, property, or method, including script and unindexed methods.
 returns the variable/property value type, or `nullptr` for methods or invalid
 members. Use `resolveMethod` to select a method overload.
 
+Stored variables, properties, and method callables expose `getVisibility()` and
+`setVisibility(MemberVisibility)`. Include `<nomad/script/MemberVisibility.hpp>`
+for `MemberVisibility::Public` and `MemberVisibility::Private`; members are public
+by default. Properties also provide `getSetterVisibility()` and
+`setSetterVisibility()`. A private property's effective setter visibility is
+always private.
+
+`Runtime::canAccessMember(member, declaringType, assignment)` queries language
+visibility without reading or writing a value. `declaringType` defaults to
+`nullptr`, meaning an external caller; `assignment` defaults to `false` and
+selects setter visibility when `true`. Private access requires the lexical
+declaring type, not merely the type of an available receiver. Invalid members
+return `false`. Presence of a getter/setter is a separate contract.
+
+Metadata lookup and overload resolution still return private members.
+Trusted host member/callable APIs do not enforce language privacy; use the query
+when presenting script-visible members. Interpreter source expressions enforce
+privacy, with lexical access retained when evaluating an active compiled
+member or nested callback frame. See
+[private instance members](language.md#private-instance-members) for source rules.
+
 Source `prop` declarations expose `ScriptProperty` metadata after compilation.
 Their type comes from the getter's return value; it may be unresolved before
 type inference completes. `getGetterMethodId()` and `getSetterMethodId()` expose the accessor

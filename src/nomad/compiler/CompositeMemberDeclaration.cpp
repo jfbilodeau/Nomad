@@ -34,19 +34,25 @@ bool readCallableBody(
     Tokenizer* tokens,
     const NomadStringView ownerDescription,
     std::vector<CompositeMemberSourceLine>& sourceLines,
+    MemberVisibility& setterVisibility,
     NomadIndex* setterLine = nullptr
 ) {
     auto depth = NomadIndex{1};
     while (tokens->nextLine()) {
-        if (depth == 1 && setterLine != nullptr && tokens->is("set")) {
+        if (depth == 1 && setterLine != nullptr && parser::isPropertySetterHeader(tokens)) {
             *setterLine = tokens->getLineIndex();
+            if (tokens->is("private")) {
+                setterVisibility = MemberVisibility::Private;
+                tokens->next();
+            }
+
             tokens->next();
             if (!parser::expectEndOfLine(context, function, tokens)) {
 
                 return false;
             }
 
-            return readCallableBody(context, function, tokens, ownerDescription, sourceLines);
+            return readCallableBody(context, function, tokens, ownerDescription, sourceLines, setterVisibility);
         }
 
         if (tokens->is(TokenType::Identifier) && tokens->is("end")) {
@@ -237,6 +243,22 @@ const NomadString& CompositeMemberDeclaration::getName() const {
     return m_name;
 }
 
+MemberVisibility CompositeMemberDeclaration::getVisibility() const {
+    return m_visibility;
+}
+
+void CompositeMemberDeclaration::setVisibility(const MemberVisibility visibility) {
+    m_visibility = visibility;
+}
+
+MemberVisibility CompositeMemberDeclaration::getSetterVisibility() const {
+    return m_visibility == MemberVisibility::Private ? m_visibility : m_setterVisibility;
+}
+
+void CompositeMemberDeclaration::setSetterVisibility(const MemberVisibility visibility) {
+    m_setterVisibility = visibility;
+}
+
 const std::vector<Parameter>& CompositeMemberDeclaration::getParameters() const {
 
     return m_parameters;
@@ -292,9 +314,24 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
         return nullptr;
     }
 
+    auto visibility = MemberVisibility::Public;
+    if (tokens->is("private")) {
+        visibility = MemberVisibility::Private;
+        tokens->next();
+        if (!tokens->expect(TokenType::Identifier)) {
+            return nullptr;
+        }
+    }
+
     auto kind = CompositeMemberKind::Variable;
     NomadString name;
     if (tokens->is("init")) {
+        if (visibility == MemberVisibility::Private) {
+            context->addError("Private constructors are not supported", tokens);
+
+            return nullptr;
+        }
+
         kind = CompositeMemberKind::Constructor;
         name = tokens->next().textValue;
     } else {
@@ -321,6 +358,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     std::vector<Parameter> parameters;
     std::vector<CompositeMemberSourceLine> sourceLines;
     auto setterLine = NOMAD_INVALID_INDEX;
+    auto setterVisibility = visibility;
     if (kind == CompositeMemberKind::Variable) {
         if (!tokens->expect("=")) {
 
@@ -377,6 +415,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
             tokens,
             ownerDescription,
             sourceLines,
+            setterVisibility,
             kind == CompositeMemberKind::Property ? &setterLine : nullptr
         )) {
 
@@ -387,6 +426,8 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     auto member = std::make_unique<CompositeMemberDeclaration>(
         line, column, kind, std::move(name), std::move(parameters), std::move(sourceLines)
     );
+    member->setVisibility(visibility);
+    member->setSetterVisibility(setterVisibility);
     member->setSetterLine(setterLine);
     member->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
 
@@ -415,6 +456,10 @@ bool parseCompositeMemberBody(
     if (member.getKind() == CompositeMemberKind::Variable) {
         Tokenizer tokens(context, source->getSourceName(), source->getSource());
         while (tokens.nextLine() && tokens.getLineIndex() < member.getLine()) {}
+        if (tokens.is("private")) {
+            tokens.next();
+        }
+
         tokens.next();
         if (!tokens.expect("=")) {
 

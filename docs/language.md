@@ -406,6 +406,65 @@ Properties currently use full blocks inside classes and structs, not hubs.
 The interpreter can access properties of compiled types, but cannot declare
 properties.
 
+## Private instance members
+
+Class and struct members are public by default. Prefix a stored variable,
+method, or property with `private` to restrict it to the declaring type:
+
+```nomad
+class Gauge
+    private _storedWidth = 0.0
+
+    prop width
+        return this._storedWidth + 1.0
+    private set
+        this._storedWidth = value - 1.0
+    end
+
+    private fun reset
+        this._storedWidth = 0.0
+    end
+
+    fun resize width:float
+        this.reset
+        this.width = width
+    end
+end
+
+gauge = new Gauge
+gauge.resize 8.0
+assert gauge.width == 8.0
+```
+
+`private set` keeps the getter public while restricting assignments to the
+declaring type. A `private prop` restricts both accessors automatically, including
+an ordinary `set` section.
+
+The declaring type's constructors, methods, and accessors may use its private
+members on any instance of that same type. Receiver-bound object scripts have
+the same access rights, and nested callbacks and format expressions retain their
+lexical declaring type. Explicit `this` is still required for the current
+receiver. Possessing an instance, or declaring a free function in the same file,
+does not grant access to its private members.
+
+Method overload selection still chooses the best signature before checking
+visibility. An inaccessible private match is an error, not a request to choose
+a different public overload.
+
+The interpreter follows the same rules: ordinary console expressions cannot
+access private members, while evaluation in an active member frame retains
+that frame's lexical access rights. Privacy is not a security boundary against
+trusted embedding hosts.
+
+Private setters do not change struct snapshot behavior. Mutating a struct
+returned by a public getter remains allowed and does not write back to the owner.
+Public API exports omit private members and describe properties with private
+setters as read-only for external callers.
+
+This syntax currently applies to class/struct variables, methods, properties,
+and property setters. Private constructors, file-private types/declarations,
+and private hub members are not yet supported.
+
 ## Object scripts
 
 An embedding host can associate source directories with a class receiver.

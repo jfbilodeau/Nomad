@@ -102,6 +102,74 @@ NomadString symbolRequest(
 
 BOOST_AUTO_TEST_SUITE(language_server)
 
+BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexical_owner) {
+    TestDirectory directory("nomad_lsp_private_members");
+    const auto uri = uriFor(directory.getPath() / "members.nomad");
+    for (const auto* declaration : {"class", "struct"}) {
+        BOOST_TEST_CONTEXT(declaration) {
+            const auto source = NomadString{declaration} + " Counter\nprivate stored = 1\n"
+                "prop width\nreturn this.stored + 1\nprivate set\nthis.stored = value - 1\nend\n"
+                "private prop secret\nreturn this.stored\nend\n"
+                "private fun read number:int\nreturn this.stored + number\nend\n"
+                "fun read text:string\nreturn text\nend\n"
+                "fun inspect\nsaved = this.stored\nreturn this.read 1\nend\nend\n"
+                "counter = new Counter\nvisible = counter.width\ntext = counter.read \"visible\"\n"
+                "blockedValue = counter.stored\nblockedProperty = counter.secret\n";
+            const auto query = [&](const int id, const char* method, const NomadString& word, const std::size_t offset) {
+                return symbolRequest(id, method, uri, source, word, offset);
+            };
+            std::istringstream input(start() + frame(openDocument(uri, source)) +
+                query(10, "textDocument/completion", "counter.width", 8) +
+                query(11, "textDocument/hover", "counter.stored", 10) +
+                query(12, "textDocument/hover", "counter.secret", 10) +
+                query(13, "textDocument/hover", "counter.read \"visible\"", 10) +
+                query(14, "textDocument/signatureHelp", "counter.read \"visible\"", 13) +
+                query(15, "textDocument/completion", "saved = this.stored", 13) +
+                query(16, "textDocument/signatureHelp", "this.read 1", 10) +
+                query(17, "textDocument/hover", "this.stored = value - 1", 7) +
+                query(18, "textDocument/completion", "return this.stored\n", 12) + finish());
+            std::ostringstream output;
+            std::ostringstream errors;
+            BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+            BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+            std::map<std::int64_t, json::object> replies;
+            for (const auto& message : responses(output.str())) {
+                if (message.contains("id")) replies.emplace(message.at("id").as_int64(), message);
+            }
+
+            for (const auto id : {10, 15, 18}) {
+                std::set<NomadString> names;
+                std::set<NomadString> readSignatures;
+                for (const auto& item : replies.at(id).at("result").as_object().at("items").as_array()) {
+                    const auto& symbol = item.as_object();
+                    names.emplace(symbol.at("label").as_string());
+                    if (symbol.at("label").as_string() == "read") {
+                        readSignatures.emplace(symbol.at("detail").as_string());
+                    }
+                }
+
+                BOOST_TEST(names.contains("width"));
+                BOOST_TEST(names.contains("stored") == (id != 10));
+                BOOST_TEST(names.contains("secret") == (id != 10));
+                BOOST_TEST(readSignatures.contains("Counter.read text:string -> string"));
+                BOOST_TEST(readSignatures.contains("Counter.read number:int -> int") == (id != 10));
+            }
+
+            BOOST_TEST(replies.at(11).at("result").is_null());
+            BOOST_TEST(replies.at(12).at("result").is_null());
+            const auto publicHover = json::serialize(replies.at(13).at("result"));
+            BOOST_TEST(publicHover.find("Counter.read text:string -> string") != NomadString::npos);
+            BOOST_TEST(publicHover.find("Counter.read number:int") == NomadString::npos);
+            BOOST_TEST(!replies.at(17).at("result").is_null());
+            const auto& publicSignatures = replies.at(14).at("result").as_object().at("signatures").as_array();
+            BOOST_REQUIRE(publicSignatures.size() == 1u);
+            BOOST_TEST(publicSignatures[0].as_object().at("label").as_string() == "Counter.read text:string -> string");
+            const auto& internalSignatures = replies.at(16).at("result").as_object().at("signatures").as_array();
+            BOOST_TEST(internalSignatures.size() == 2u);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_headers)
 {
     TestDirectory directory("nomad_lsp_contextual_init");

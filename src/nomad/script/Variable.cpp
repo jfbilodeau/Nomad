@@ -63,6 +63,14 @@ bool Variable::hasExplicitInitializer() const {
     return m_hasExplicitInitializer;
 }
 
+MemberVisibility Variable::getVisibility() const {
+    return m_visibility;
+}
+
+void Variable::setVisibility(const MemberVisibility visibility) {
+    m_visibility = visibility;
+}
+
 void Variable::setHasExplicitInitializer(const bool hasExplicitInitializer) {
     m_hasExplicitInitializer = hasExplicitInitializer;
 }

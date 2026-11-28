@@ -71,6 +71,7 @@ std::unique_ptr<FunctionNode> parseThenBody(
 // Statement parsers. Errors are reported to the tokenizer's context; pre-parse functions return false and parse
 // functions return nullptr on error.
 std::unique_ptr<Statement> parsePropertyStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
+std::unique_ptr<Statement> parsePrivateStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 [[nodiscard]] bool isFunStatementBlock(const Tokenizer* tokens);
 [[nodiscard]] bool isIfStatementBlock(const Tokenizer* tokens);
 [[nodiscard]] bool isOpenStatementBlock(const Tokenizer* tokens);

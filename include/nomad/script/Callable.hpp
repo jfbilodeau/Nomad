@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <nomad/script/Documentation.hpp>
+#include <nomad/script/MemberVisibility.hpp>
 
 #include <optional>
 #include <variant>
@@ -96,6 +97,8 @@ public:
     // for native factories (e.g. `Array` creating `Array1<int>`). Null for functions.
     [[nodiscard]] const Type* getClassType() const;
     [[nodiscard]] const NomadString& getDoc() const;
+    [[nodiscard]] MemberVisibility getVisibility() const;
+    void setVisibility(MemberVisibility visibility);
     [[nodiscard]] virtual ScriptCallableBase* asScriptCallable();
     [[nodiscard]] virtual const ScriptCallableBase* asScriptCallable() const;
 
@@ -123,6 +126,7 @@ private:
     const Type* m_returnType;
     const Type* m_classType;
     NomadString m_doc;
+    MemberVisibility m_visibility = MemberVisibility::Public;
 };
 
 // A callable that does not need a receiver.

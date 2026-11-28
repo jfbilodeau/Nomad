@@ -3,6 +3,7 @@
 #include <LanguageTestFixture.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
+#include <nomad/interpreter/InterpreterReceiver.hpp>
 
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/ScriptObject.hpp>
@@ -18,6 +19,156 @@ using namespace nomad;
 using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
+
+BOOST_AUTO_TEST_CASE(private_members_allow_access_from_the_declaring_type_on_any_receiver) {
+    for (const auto& declaration : {"class", "struct"}) {
+        const auto outcome = runSource(
+            NomadString{declaration} + " Counter\nprivate stored = 1\n"
+            "init start:int\nthis.stored = start\nend\n"
+            "private prop internalWidth\nreturn this.stored + 1\nset\nthis.stored = value - 1\nend\n"
+            "prop width\nreturn this.internalWidth\nprivate set # owner-only write\nthis.internalWidth = value\nend\n"
+            "private fun advance\nthis.width = this.width + 1\nend\n"
+            "fun update other:Counter\nother.stored = 3\nthis.width = 8\nthis.advance\n"
+            "return other.internalWidth + this.width\nend\nend\n"
+            "counter = new Counter 1\nother = new Counter 1\nassert counter.width == 2\n"
+            "assert (counter.update other) == 13\nassert other.width == " +
+            (NomadStringView{declaration} == "class" ? "4" : "2") + "\nreturn counter.width"
+        );
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 9);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(private_member_access_is_not_granted_by_an_instance_or_a_shared_file) {
+    for (const auto& declaration : {"class", "struct"}) {
+        const auto definitions = NomadString{declaration} + " Counter\nprivate stored = 1\n"
+            "private prop secret\nreturn this.stored\nset\nthis.stored = value\nend\n"
+            "prop width\nreturn this.stored\nprivate set\nthis.stored = value\nend\n"
+            "private fun hidden\nreturn this.stored\nend\n"
+            "private fun choose number:int\nreturn number + 1\nend\n"
+            "fun choose number:float\nreturn number + 0.5\nend\n"
+            "fun callPrivate\nreturn this.choose 2\nend\nend\n";
+        for (const auto* body : {
+            "return owner.stored\n", "owner.stored = 7\n",
+            "return owner.secret\n", "owner.secret = 7\n",
+            "return owner.hidden\n", "owner.width = 7\n", "return owner.choose 1\n",
+            "return $\"{owner.stored}\"\n",
+            "fun steal value:Counter\nreturn value.stored\nend\nreturn steal owner\n",
+            "class Outsider\ntarget = new Counter\nfun steal\nreturn this.target.hidden\nend\nend\n"
+                "return (new Outsider).steal\n"
+        }) {
+            BOOST_TEST_CONTEXT(declaration << ": " << body) {
+                LanguageTestFixture fixture;
+                fixture.addFunction("main", definitions + "owner = new Counter\n" + body);
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(fixture.hasError("Cannot access private"), fixture.getDiagnostics());
+            }
+        }
+
+        const auto outcome = runSource(definitions +
+            "owner = new Counter\nassert (owner.callPrivate) == 3\nreturn owner.choose 1.0\n");
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.floatValue == 1.5);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(private_setters_do_not_restrict_edits_to_public_struct_snapshots) {
+    for (const auto& declaration : {"class", "struct"}) {
+        const auto outcome = runSource(
+            "struct Point\nx = 1\nfun move\nthis.x = 9\nend\nend\n" +
+            NomadString{declaration} + " Owner\nprivate stored = new Point\n"
+            "prop position\nreturn this.stored\nprivate set\nthis.stored = value\nend\nend\n"
+            "owner = new Owner\nowner.position.x = 7\nowner.position.move\nreturn owner.position.x\n"
+        );
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 1);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(interpreter_privacy_uses_lexical_frames_without_restricting_trusted_host_receivers) {
+    for (const auto& declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "inspectPrivateFrame",
+            [](VirtualMachine* machine) {
+                const auto* callable = machine->getCurrentCallable();
+                BOOST_REQUIRE(callable != nullptr);
+                const Interpreter interpreter(*machine);
+                InterpreterContext frame(interpreter, *callable);
+                BOOST_REQUIRE(interpreter.execute("this.stored = 5", frame));
+                BOOST_REQUIRE(interpreter.execute("this.width = 8", frame));
+                BOOST_REQUIRE(interpreter.execute("this.hidden", frame));
+                machine->setIntegerResult(frame.getResult()->getValue().getIntegerValue());
+            },
+            {},
+            runtime.getIntegerType(),
+            ""
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Counter\nprivate stored = 1\n"
+            "prop width\nreturn this.stored + 1\nprivate set\nthis.stored = value - 1\nend\n"
+            "private fun hidden\nreturn this.stored\nend\n"
+            "fun inspect\nreturn inspectPrivateFrame\nend\nend\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("owner = new Counter", context));
+        for (const auto* expression : {
+            "owner.stored", "owner.stored = 19", "owner.hidden", "owner.width = 19"
+        }) {
+            BOOST_TEST_CONTEXT(declaration << ": " << expression) {
+                BOOST_TEST(!interpreter.execute(expression, context));
+                BOOST_REQUIRE(context.getFirstError().has_value());
+                BOOST_TEST(context.getFirstError()->message.find("Cannot access private") != NomadString::npos);
+                BOOST_REQUIRE(interpreter.execute("owner.width", context));
+                BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 2);
+            }
+        }
+
+        BOOST_REQUIRE(interpreter.execute("owner.inspect", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 7);
+        BOOST_REQUIRE(interpreter.execute("owner.width", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
+        const auto* ownerType = runtime.getTypeByName("Counter")->asCompositeType();
+        std::unique_ptr<InterpreterReceiver> receiver;
+        if (ownerType->isClass()) {
+            receiver = interpreter.createObjectReceiver(
+                *ownerType->asClassType(), context.getVariableValue("owner")->getObjectValue()
+            );
+        } else {
+            receiver = interpreter.createStructReceiver(
+                *ownerType->asStructType(),
+                context.getMutableVariableStorageById(context.getCallable()->getVariableId("owner")).data()
+            );
+        }
+
+        BOOST_TEST(receiver->getMemberValue("stored").getValue().getIntegerValue() == 7);
+        const InterpreterValue replacement(runtime.getIntegerType(), RuntimeValue{NomadInteger{19}});
+        receiver->setMemberValue("width", replacement);
+        BOOST_TEST(receiver->getMemberValue("width").getValue().getIntegerValue() == 19);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(private_modifiers_reject_unsupported_declarations_and_malformed_setters) {
+    for (const auto* body : {
+        "private\n", "private init\nend\n", "private fun init\nend\n",
+        "private private stored = 1\n",
+        "prop width\nreturn 1\nprivate set extra\nend\n",
+        "prop width\nreturn 1\nprivate set\nprivate set\nend\n"
+    }) {
+        const auto errors = compileErrors(NomadString{"class Owner\n"} + body + "end\n");
+        BOOST_TEST(!errors.empty());
+        BOOST_TEST(errors.find("Internal error") == NomadString::npos);
+    }
+
+    BOOST_TEST(!compileErrors("private class Owner\nend\n").empty());
+    BOOST_TEST(!compileErrors("hub shared\nprivate value = 1\nend\n").empty());
+}
 
 BOOST_AUTO_TEST_CASE(full_properties_use_accessors_and_do_not_allocate_variable_storage) {
     for (const auto& declaration : {"class", "struct"}) {
@@ -222,11 +373,12 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
         runtime.getVoidType(), ""
     ).isValid());
     fixture.addFunction("main",
-        "class Owner\nbacking = 1\n"
+        "class Owner\nprivate backing = 1\n"
         "prop width\nreturn evaluate then\nreturn this.backing + 1\n"
-        "set\nthis.backing = value - 1\n"
+        "private set\nthis.backing = value - 1\n"
         "save fun\nreturn $\"stored {this.backing} value {value} width {this.width}\"\nend\n"
-        "end\nend\nowner = new Owner\nowner.width = 8\nreturn owner.width"
+        "end\nfun changeWidth amount:int\nthis.width = amount\nend\nend\n"
+        "owner = new Owner\nowner.changeWidth 8\nreturn owner.width"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto before = NomadObject::getLiveObjectCount();
@@ -478,7 +630,7 @@ BOOST_AUTO_TEST_CASE(dynamic_formatting_reads_constructor_method_and_captured_re
         runtime.getVoidType(), ""
     ).isValid());
     fixture.addFunction("main",
-        "class Counter\nvalue = 0\n"
+        "class Counter\nprivate value = 0\n"
         "init amount:int\nlocal = amount + 1\nthis.value = local\n"
         "this.text = $(\"ctor {amount} {local} {this.value}\")\nend\n"
         "fun read amount:int\nlocal = this.value + amount\n"

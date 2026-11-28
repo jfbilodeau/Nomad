@@ -732,7 +732,9 @@ bool NativeMemberExpression::resolveMember(
         m_memberId = declaredProperty->getId();
         m_memberType = MemberType::Property;
 
-        return true;
+        return context->getCompiler()->checkMemberAccess(
+            context, function, m_memberId, m_qualifiedName, getLine(), getColumn(), assignment
+        );
     }
 
     if (
@@ -770,6 +772,12 @@ bool NativeMemberExpression::resolveMember(
                 reportError(context, function, "Struct property '" + m_qualifiedName + "' does not take arguments");
                 return false;
             }
+            if (!context->getCompiler()->checkMemberAccess(
+                context, function, property->getId(), m_qualifiedName, getLine(), getColumn(), assignment
+            )) {
+                return false;
+            }
+
             if (context->getMode() == CompilerMode::Interpreter ||
                 (context->getMode() == CompilerMode::Script && function != nullptr)) {
                 auto storage = m_receiver->getStorageLocation();
@@ -814,6 +822,12 @@ bool NativeMemberExpression::resolveMember(
                     reportError(context, function, "Class field '" + m_qualifiedName + "' does not take arguments");
                     return false;
                 }
+                if (!context->getCompiler()->checkMemberAccess(
+                    context, function, property->getId(), m_qualifiedName, getLine(), getColumn(), assignment
+                )) {
+                    return false;
+                }
+
                 if ((context->getMode() == CompilerMode::Interpreter ||
                      (context->getMode() == CompilerMode::Script && function != nullptr)) &&
                     property->getValueType() != nullptr && property->getValueType()->isStruct()) {
@@ -835,7 +849,9 @@ bool NativeMemberExpression::resolveMember(
         return false;
     }
 
-    return true;
+    return context->getCompiler()->checkMemberAccess(
+        context, function, m_memberId, m_qualifiedName, getLine(), getColumn(), assignment
+    );
 }
 
 bool NativeMemberExpression::resolveAssignmentTarget(
@@ -990,6 +1006,17 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
 
         m_method = runtime->getMethod(resolution.id);
         m_memberId = resolution.id;
+        if (!context->getCompiler()->checkMemberAccess(
+            context, 
+            function, 
+            m_memberId, 
+            m_qualifiedName, 
+            getLine(), 
+            getColumn()
+        )) {
+            return;
+        }
+
         const auto* returnType = m_method->getReturnType();
         if (!resolveMethodReceiver(context, function)) {
 
@@ -1928,6 +1955,17 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
             reportError(context, function, "Unknown class field '" + m_identifier.substr(5) + "'");
             return;
         }
+        if (!context->getCompiler()->checkMemberAccess(
+            context, 
+            function, 
+            property->getId(), 
+            m_identifier, 
+            getLine(), 
+            getColumn()
+        )) {
+            return;
+        }
+
         IdentifierDefinition receiver;
         if (!resolveIdentifier("this", context->getCompiler(), function, receiver)) {
             reportError(context, function, "Cannot capture the class receiver 'this'");

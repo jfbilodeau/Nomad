@@ -16,9 +16,13 @@ file(WRITE "${PROJECT}/nomad.toml"
 set(SCRIPT "${PROJECT}/res/scripts/main.nomad")
 file(WRITE "${SCRIPT}"
     "struct ExportEmpty\nend\n"
-    "struct ExportPoint\ntext = \"export\"\ninit number:int\nthis.number = number\nend\n"
+    "struct ExportPoint\ntext = \"export\"\nprivate internalNumber = 1\n"
+    "init number:int\nthis.number = number\nend\n"
     "fun read delta:int\nreturn this.number + delta\nend\n"
     "prop doubled\nreturn this.number * 2\nset\nthis.number = value / 2\nend\n"
+    "prop guarded\nreturn this.internalNumber\nprivate set\nthis.internalNumber = value\nend\n"
+    "private prop internalLabel\nreturn this.text\nend\n"
+    "private fun internalRead\nreturn this.internalNumber\nend\n"
     "prop label\nreturn this.text.toUpper\nend\nend\n"
     "fun exportedStruct value:ExportPoint empty:ExportEmpty\nreturn value\nend\n"
     "fun exportedAnswer\nreturn 42\nend\nfun otherAnswer\nreturn 1\nend\nassert false\nreturn exportedAnswer\n")
@@ -54,6 +58,7 @@ foreach(EXPECTED IN ITEMS
     "Constructor: `new ExportPoint number:int` -> `ExportPoint`"
     "#### `number`" "`read delta:int -> int`" "value:ExportPoint" "empty:ExportEmpty"
     "#### `doubled` (*read/write property*)" "`doubled:int`"
+    "#### `guarded` (*read-only property*)" "`guarded:int`"
     "#### `label` (*read-only property*)" "`label:string`")
     string(FIND "${CONTENTS}" "${EXPECTED}" POSITION)
     if(POSITION EQUAL -1)
@@ -61,10 +66,11 @@ foreach(EXPECTED IN ITEMS
     endif()
 endforeach()
 foreach(INTERNAL_ACCESSOR IN ITEMS
-    "ExportPoint$doubled$get" "ExportPoint$doubled$set" "ExportPoint$label$get")
+    "ExportPoint$doubled$get" "ExportPoint$doubled$set" "ExportPoint$label$get"
+    "internalNumber" "internalLabel" "internalRead")
     string(FIND "${CONTENTS}" "${INTERNAL_ACCESSOR}" POSITION)
     if(NOT POSITION EQUAL -1)
-        message(FATAL_ERROR "Documentation exposed an internal property accessor: ${INTERNAL_ACCESSOR}")
+        message(FATAL_ERROR "Documentation exposed a private member or internal accessor: ${INTERNAL_ACCESSOR}")
     endif()
 endforeach()
 

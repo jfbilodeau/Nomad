@@ -188,6 +188,7 @@ Runtime::Runtime():
     registerKeyword("class", NomadDoc("Declares a closed class type"));
     registerKeyword("struct", NomadDoc("Declares a closed struct"));
     registerKeyword("prop", NomadDoc("Declares a computed instance property"));
+    registerKeyword("private", NomadDoc("Restricts an instance member or property setter to its declaring type"));
     registerKeyword("hub", NomadDoc("Declare a hub"));
     registerKeyword("open", NomadDoc("Declares an extensible class, struct or hub"));
     registerKeyword("new", NomadDoc("Constructs a new object"));
@@ -2664,6 +2665,39 @@ const Type* Runtime::getMemberValueType(const MemberReference& member) const {
     }
 
     return nullptr;
+}
+
+bool Runtime::canAccessMember(
+    const MemberReference& member,
+    const Type* declaringType,
+    const bool assignment
+) const {
+    if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
+        const auto* variable = getVariable(*variableId);
+
+        return variable != nullptr && (
+            variable->getVisibility() == MemberVisibility::Public ||
+            variable->getOwnerType() == declaringType
+        );
+    }
+
+    if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
+        const auto* property = getProperty(*propertyId);
+        if (property == nullptr) {
+            return false;
+        }
+
+        const auto visibility = assignment ? property->getSetterVisibility() : property->getVisibility();
+
+        return visibility == MemberVisibility::Public || property->getOwnerType() == declaringType;
+    }
+
+    const auto* method = getMethod(std::get<CallableId>(member));
+
+    return method != nullptr && (
+        method->getVisibility() == MemberVisibility::Public ||
+        method->getClassType() == declaringType
+    );
 }
 
 MemberType Runtime::getMemberType(const MemberReference& member) const {

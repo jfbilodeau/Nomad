@@ -92,6 +92,7 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
     registerParseStatementFn(
         "prop", StatementAvailability::Compiler, parsePropertyStatement, nullptr, StatementBlockMode::Statement
     );
+    registerParseStatementFn("private", StatementAvailability::Compiler, parsePrivateStatement);
     registerParseStatementFn(
         "if",
         StatementAvailability::Both,
@@ -259,7 +260,7 @@ bool Compiler::statementOpensBlock(const Tokenizer* tokens, const NomadIndex tok
     case StatementBlockMode::None:
         return false;
     case StatementBlockMode::Statement:
-        if (tokenIndex != 0) {
+        if (tokenIndex != 0 && !(tokenIndex == 1 && tokens->getTokenAt(0) == "private")) {
             return false;
         }
         break;
@@ -564,6 +565,33 @@ void Compiler::getIdentifierDefinition(const NomadString& name, const ScriptCall
     definition.identifierType = IdentifierType::Unknown;
 }
 
+bool Compiler::checkMemberAccess(
+    CompilerContext* context,
+    const ScriptCallableBase* function,
+    const MemberReference& member,
+    const NomadString& name,
+    const NomadIndex line,
+    const NomadIndex column,
+    const bool assignment
+) const {
+    if (m_runtime->canAccessMember(member, getReceiverType(function), assignment)) {
+        return true;
+    }
+
+    const auto* propertyId = std::get_if<PropertyId>(&member);
+    const auto* property = propertyId != nullptr ? m_runtime->getProperty(*propertyId) : nullptr;
+    const auto privateSetter = assignment && property != nullptr &&
+        property->getVisibility() == MemberVisibility::Public;
+    context->addError(
+        (privateSetter ? "Cannot access private setter of property '" : "Cannot access private member '") + name + "'",
+        function != nullptr ? function->getPath() : NomadString{},
+        line,
+        column
+    );
+
+    return false;
+}
+
 const Variable* Compiler::resolveClassField(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -619,6 +647,12 @@ const Variable* Compiler::resolveObjectField(
         }
     }
     const auto* property = owner->getVariable(name);
+    if (property != nullptr && !checkMemberAccess(
+        context, function, property->getId(), owner->getTypeName() + "." + name, line, column, true
+    )) {
+        return nullptr;
+    }
+
     if (property == nullptr && !allowDeclaration) {
         report("Unknown class field '" + name + "'");
         return nullptr;

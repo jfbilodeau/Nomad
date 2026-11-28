@@ -63,6 +63,7 @@ namespace parser {
     NomadIndex statementLine = NOMAD_INVALID_INDEX
 );
 [[nodiscard]] bool hasAssignmentOperator(const Tokenizer* tokens);
+[[nodiscard]] bool isPropertySetterHeader(const Tokenizer* tokens);
 
 IdentifierType getIdentifierType(const Compiler* compiler, const NomadString& name, const ScriptCallableBase* function = nullptr);
 [[nodiscard]] bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase* function,

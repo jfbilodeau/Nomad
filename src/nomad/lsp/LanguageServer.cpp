@@ -181,6 +181,9 @@ ApiAnalysis analyzeApiSymbols(
         return diagnostic.sourceName == uri && diagnostic.line == line &&
             diagnostic.severity == CompilerDiagnosticSeverity::Error;
     });
+    const auto* declaringType = runtime->createCompiler()->getReceiverType(
+        runtime->getScriptCallableAtLine(uri, line)
+    );
     std::vector<ApiSymbol> symbols;
     if (compositeMemberPosition) {
         symbols.push_back({"init", CompletionItemKind::Keyword, "init [name:Type ...]",
@@ -201,6 +204,7 @@ ApiAnalysis analyzeApiSymbols(
         const auto* composite = type->asCompositeType();
         if (composite == nullptr || type->isInternal()) continue;
         for (const auto* variable : composite->getVariables()) {
+            if (!runtime->canAccessMember(variable->getId(), declaringType)) continue;
             const auto* valueType = variable->getValueType();
             const auto value = valueType ? valueType->getTypeName() : "unknown";
             symbols.push_back({variable->getName(), CompletionItemKind::Variable,
@@ -208,7 +212,13 @@ ApiAnalysis analyzeApiSymbols(
                 variable->getDoc(), valueType ? value : NomadString{}, type->getTypeName()});
         }
         for (const auto* property : composite->getProperties()) {
-            if (property->asNativeProperty() != nullptr) continue;
+            if (
+                property->asNativeProperty() != nullptr ||
+                !runtime->canAccessMember(property->getId(), declaringType)
+            ) {
+                continue;
+            }
+
             const auto* valueType = property->getValueType();
             const auto value = valueType ? valueType->getTypeName() : "unknown";
             symbols.push_back({property->getName(), CompletionItemKind::Property,
@@ -216,7 +226,14 @@ ApiAnalysis analyzeApiSymbols(
                 property->getDoc(), valueType ? value : NomadString{}, type->getTypeName()});
         }
         for (const auto* method : composite->getMethods()) {
-            if (method->asScriptMethod() == nullptr || method->getName().find('$') != NomadString::npos) continue;
+            if (
+                method->asScriptMethod() == nullptr || 
+                method->getName().find('$') != NomadString::npos ||
+                !runtime->canAccessMember(method->getId(), declaringType)
+            ) {
+                continue;
+            }
+
             symbols.push_back(createMethodSymbol(*method));
         }
     }
@@ -266,6 +283,7 @@ ApiAnalysis analyzeApiSymbols(
     std::vector<MemberReference> members;
     runtime->getNativeMembers(members);
     for (const auto id : members) {
+        if (!runtime->canAccessMember(id, declaringType)) continue;
         if (runtime->getMemberType(id) == MemberType::Property) {
             const auto info = runtime->getNativePropertyInfo(id);
             if (!info) {

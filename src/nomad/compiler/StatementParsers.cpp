@@ -422,6 +422,16 @@ std::unique_ptr<Statement> parsePropertyStatement(
     return nullptr;
 }
 
+std::unique_ptr<Statement> parsePrivateStatement(
+    CompilerContext* context,
+    ScriptCallableBase*,
+    Tokenizer* tokens
+) {
+    context->addError("Private declarations may only appear inside a class or struct", tokens);
+
+    return nullptr;
+}
+
 std::unique_ptr<FunctionNode> parseThenBody(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -438,12 +448,15 @@ std::unique_ptr<FunctionNode> parseThenBody(
     while (
         !tokens->isEndOfFile() &&
         !(endsAtEnd && tokens->is("end")) &&
-        !(endsAtSet && tokens->is("set"))
+        !(endsAtSet && parser::isPropertySetterHeader(tokens))
     ) {
         auto statement = parser::parseLine(context, function, tokens);
         thenBody->addStatement(std::move(statement));
 
-        if ((endsAtEnd && tokens->is("end")) || (endsAtSet && tokens->is("set"))) {
+        if ((
+            endsAtEnd && tokens->is("end")) || 
+            (endsAtSet && parser::isPropertySetterHeader(tokens)
+        )) {
             break;
         }
         if (!tokens->nextLine()) {

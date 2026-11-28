@@ -49,6 +49,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
     members.reserve(memberIds.size());
 
     for (const auto memberId : memberIds) {
+        if (!runtime->canAccessMember(memberId)) continue;
         switch (runtime->getMemberType(memberId)) {
         case MemberType::Property: {
             if (const auto info = runtime->getNativePropertyInfo(memberId)) {
@@ -79,17 +80,19 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
             const auto* composite = type->asCompositeType();
             if (composite == nullptr || type->isInternal()) continue;
             for (const auto* variable : composite->getVariables()) {
+                if (!runtime->canAccessMember(variable->getId())) continue;
                 members.emplace_back(variable->getId(), MemberType::Variable, type, variable->getName());
             }
             for (const auto* property : composite->getProperties()) {
-                if (property->asNativeProperty() != nullptr) continue;
+                if (property->asNativeProperty() != nullptr || !runtime->canAccessMember(property->getId())) continue;
                 members.emplace_back(
                     property->getId(), MemberType::Property,
                     type, property->getName()
                 );
             }
             for (const auto* method : composite->getMethods()) {
-                if (method->asScriptMethod() == nullptr || method->getName().find('$') != NomadString::npos) continue;
+                if (method->asScriptMethod() == nullptr || method->getName().find('$') != NomadString::npos ||
+                    !runtime->canAccessMember(method->getId())) continue;
                 members.emplace_back(method->getId(), MemberType::Method, type, method->getName(),
                     getCallableSignature(runtime, *method));
             }
@@ -566,7 +569,8 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
             const auto native = property->asNativeProperty() != nullptr;
             NomadString access = "read/write";
             if (!native) {
-                access = property->hasSetterMethod() ? "read/write" : "read-only";
+                access = property->hasSetterMethod() && runtime->canAccessMember(member.id, nullptr, true) ?
+                    "read/write" : "read-only";
             }
 
             if (native) {
@@ -575,7 +579,8 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                     throw NomadException("Registered native property is unavailable");
                 }
                 const auto canRead = static_cast<bool>(info->getFn) || info->getterMethodId.isValid();
-                const auto canWrite = static_cast<bool>(info->setFn) || info->setterMethodId.isValid();
+                const auto canWrite = (static_cast<bool>(info->setFn) || info->setterMethodId.isValid()) &&
+                    runtime->canAccessMember(member.id, nullptr, true);
                 access = canRead ? (canWrite ? "read/write" : "read-only") : "write-only";
             }
 
@@ -830,14 +835,15 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     repository["constructors"] = createPatternRepositoryEntry(std::move(constructor));
 
     object propertyDeclaration;
-    propertyDeclaration["begin"] = "^\\s*(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s*(?:#|$))";
+    propertyDeclaration["begin"] = "^\\s*(?:(private)\\s+)?(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s*(?:#|$))";
     propertyDeclaration["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
-        {"2", object({{"name", "variable.other.property.nomad"}})}
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "variable.other.property.nomad"}})}
     });
     propertyDeclaration["end"] = "^\\s*end\\b";
     auto propertyPatterns = array({
-        createMatchPattern("keyword.control.nomad", "^\\s*set\\b(?=\\s*(?:#|$))")
+        createMatchPattern("keyword.control.nomad", "^\\s*(?:private\\s+)?set\\b(?=\\s*(?:#|$))")
     });
     for (const auto& pattern : ordinaryPatterns) {
         propertyPatterns.push_back(pattern);

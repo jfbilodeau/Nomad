@@ -367,6 +367,14 @@ bool hasAssignmentOperator(const Tokenizer* tokens) {
     return false;
 }
 
+bool isPropertySetterHeader(const Tokenizer* tokens) {
+    return tokens->is("set") || (
+        tokens->is("private") &&
+        tokens->getTokenCount() > 1 &&
+        tokens->getTokenAt(1) == "set"
+    );
+}
+
 bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase* function, const NomadString& name) {
     if (!splitMemberName(name)) {
         return false;
@@ -468,6 +476,14 @@ bool parseBlock(
     StatementList* statements
 ) {
     const auto errorCount = context->getErrorCount();
+    const auto isBlockEnd = [&] {
+        auto endReached = std::ranges::find(endTokens, tokens->currentToken().textValue) != endTokens.end();
+        return endReached ||
+            (
+                std::ranges::find(endTokens, "set") != endTokens.end() &&
+                isPropertySetterHeader(tokens)
+            );
+    };
 
     while (true) {
         if (tokens->isEndOfFile()) {
@@ -476,9 +492,7 @@ bool parseBlock(
             return false;
         }
 
-        const auto& token = tokens->currentToken();
-
-        if (std::ranges::find(endTokens, token.textValue) != endTokens.end()) {
+        if (isBlockEnd()) {
             return context->getErrorCount() == errorCount;
         }
 
@@ -489,8 +503,7 @@ bool parseBlock(
             statements->addStatement(std::move(statement));
         }
 
-        if (!tokens->endOfLine() && tokens->getLineIndex() != statementLine &&
-            std::ranges::find(endTokens, tokens->currentToken().textValue) != endTokens.end()) {
+        if (!tokens->endOfLine() && tokens->getLineIndex() != statementLine && isBlockEnd()) {
             return context->getErrorCount() == errorCount;
         }
         tokens->nextLine();
@@ -1049,11 +1062,18 @@ bool expectEndOfLine(
     Tokenizer* tokens,
     NomadIndex statementLine
 ) {
-    if (statementLine != NOMAD_INVALID_INDEX && tokens->getLineIndex() != statementLine &&
-        tokens->getTokenCount() == 1 && context->isFunctionRoot(function) &&
+    if (
+        statementLine != NOMAD_INVALID_INDEX &&
+        tokens->getLineIndex() != statementLine &&
+        context->isFunctionRoot(function) &&
         (
-            (tokens->is("end") && context->currentBodyEndsAtEnd()) ||
-            (tokens->is("set") && context->currentBodyEndsAtSet())
+            (
+                tokens->getTokenCount() == 1 && tokens->is("end") && 
+                context->currentBodyEndsAtEnd()
+            ) || (
+                isPropertySetterHeader(tokens) && 
+                context->currentBodyEndsAtSet()
+            )
         )) {
         return true;
     }

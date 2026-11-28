@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <nomad/script/MemberVisibility.hpp>
 #include <nomad/script/Type.hpp>
 
 #include <nomad/Nomad.hpp>
@@ -33,6 +34,8 @@ public:
     [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] const Type* getValueType() const;
     [[nodiscard]] const NomadString& getDoc() const;
+    [[nodiscard]] MemberVisibility getVisibility() const;
+    void setVisibility(MemberVisibility visibility);
     [[nodiscard]] bool hasExplicitInitializer() const;
     void setHasExplicitInitializer(bool hasExplicitInitializer);
 
@@ -42,6 +45,7 @@ private:
     NomadString m_name;
     const Type* m_valueType;
     NomadString m_doc;
+    MemberVisibility m_visibility = MemberVisibility::Public;
     bool m_hasExplicitInitializer = false;
 };
 

@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/MemberVisibility.hpp>
 
 namespace nomad {
 
@@ -34,6 +35,10 @@ public:
     [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] virtual const Type* getValueType() const;
     [[nodiscard]] const NomadString& getDoc() const;
+    [[nodiscard]] MemberVisibility getVisibility() const;
+    void setVisibility(MemberVisibility visibility);
+    [[nodiscard]] MemberVisibility getSetterVisibility() const;
+    void setSetterVisibility(MemberVisibility visibility);
     [[nodiscard]] virtual const NativeProperty* asNativeProperty() const;
     [[nodiscard]] virtual bool hasGetterMethod() const noexcept;
     [[nodiscard]] virtual bool hasSetterMethod() const noexcept;
@@ -49,6 +54,8 @@ private:
     NomadString m_name;
     const Type* m_valueType;
     NomadString m_doc;
+    MemberVisibility m_visibility = MemberVisibility::Public;
+    MemberVisibility m_setterVisibility = MemberVisibility::Public;
 };
 
 } // namespace nomad

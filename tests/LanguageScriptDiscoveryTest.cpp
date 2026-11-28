@@ -174,6 +174,43 @@ BOOST_AUTO_TEST_CASE(object_script_receiver_and_method_errors_preserve_class_rul
     }
 }
 
+BOOST_AUTO_TEST_CASE(object_scripts_and_retained_callbacks_can_use_private_receiver_members) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    std::unique_ptr<Closure> callback;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "keepPrivateCallback",
+        [&](VirtualMachine* machine) {
+            callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+        },
+        {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    fixture.addSources({{
+        {"types", {"types.nomad",
+            "class Entity\nprivate stored = 3\n"
+            "prop width\nreturn this.stored + 1\nprivate set\nthis.stored = value - 1\nend\n"
+            "private fun advance\nthis.stored = this.stored + 1\nreturn this.stored\nend\nend"}},
+        {"entities.player", {"editor:player",
+            "this.width = 7\nfun reset\nthis.stored = 0\nreturn this.advance\nend\n"
+            "keepPrivateCallback fun\nreturn this.stored\nend\nreturn this.width"}, {}, {}, "Entity"}
+    }, {}});
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
+    const auto initializer = runtime.resolveMethod(type, "entities.player", {});
+    const auto reset = runtime.resolveMethod(type, "reset", {});
+    BOOST_REQUIRE(initializer.isResolved());
+    BOOST_REQUIRE(reset.isResolved());
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    const auto entity = interpreter.construct(type->getConstructors().front()->getId(), {});
+    BOOST_TEST(interpreter.runObjectMethod(entity, initializer.id, {}).getValue().getIntegerValue() == 7);
+    BOOST_REQUIRE(callback != nullptr);
+    BOOST_TEST(interpreter.runFunction(*callback, {}).getValue().getIntegerValue() == 6);
+    BOOST_TEST(interpreter.runObjectMethod(entity, reset.id, {}).getValue().getIntegerValue() == 1);
+    BOOST_TEST(interpreter.runFunction(*callback, {}).getValue().getIntegerValue() == 1);
+}
+
 BOOST_AUTO_TEST_CASE(object_script_mappings_preserve_editor_snapshots_and_reject_conflicting_receivers) {
     TestDirectory directory("nomad_object_script_snapshots");
     directory.write("types.nomad", "class Entity\nend\nclass Other\nend");

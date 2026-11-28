@@ -6,6 +6,7 @@
 #include <nomad/compiler/Tokenizer.hpp>
 
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/MemberVisibility.hpp>
 #include <nomad/script/Variable.hpp>
 
 namespace nomad {
@@ -37,6 +38,10 @@ public:
 
     [[nodiscard]] CompositeMemberKind getKind() const;
     [[nodiscard]] const NomadString& getName() const;
+    [[nodiscard]] MemberVisibility getVisibility() const;
+    void setVisibility(MemberVisibility visibility);
+    [[nodiscard]] MemberVisibility getSetterVisibility() const;
+    void setSetterVisibility(MemberVisibility visibility);
     [[nodiscard]] const std::vector<Parameter>& getParameters() const;
     [[nodiscard]] bool conflictsWith(const CompositeMemberDeclaration& other) const;
     // Field initializer tokens or callable body tokens, excluding the callable header and its closing end.
@@ -54,6 +59,8 @@ public:
 private:
     CompositeMemberKind m_kind;
     NomadString m_name;
+    MemberVisibility m_visibility = MemberVisibility::Public;
+    MemberVisibility m_setterVisibility = MemberVisibility::Public;
     std::vector<Parameter> m_parameters;
     std::vector<CompositeMemberSourceLine> m_sourceLines;
     CallableId m_callableId{};

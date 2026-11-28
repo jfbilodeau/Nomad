@@ -28,6 +28,8 @@ public:
     }
     [[nodiscard]] const Type* getReturnType() const override { return Base::getReturnType(); }
     [[nodiscard]] const Type* getClassType() const override { return Base::getClassType(); }
+    [[nodiscard]] MemberVisibility getVisibility() const override { return Base::getVisibility(); }
+    void setVisibility(const MemberVisibility visibility) override { Base::setVisibility(visibility); }
     void setReturnType(const Type* returnType) override { Base::setReturnType(returnType); }
     [[nodiscard]] ScriptCallableBase* asScriptCallable() override { return this; }
     [[nodiscard]] const ScriptCallableBase* asScriptCallable() const override { return this; }

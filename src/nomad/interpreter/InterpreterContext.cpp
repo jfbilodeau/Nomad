@@ -101,6 +101,7 @@ InterpreterContext::InterpreterContext(
 
     m_function->setHub(function.getHub());
     m_function->setParentId(function.getParentId());
+    m_function->setVisibility(function.getVisibility());
 
     for (NomadIndex index = 0; index < m_frameVariableCount; ++index) {
         const auto id = VariableId{toNomadId(index)};

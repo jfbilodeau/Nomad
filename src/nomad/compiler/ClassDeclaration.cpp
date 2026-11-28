@@ -147,22 +147,37 @@ bool registerClassMemberSignatures(
                 auto* setter = runtime->getScriptCallable(setterId);
                 setter->addParameter("value", nullptr, "");
                 setter->setHub(context->getHub());
+                setter->setVisibility(member->getSetterVisibility());
                 context->getCompiler()->registerMemberCompilation(
                     setterId, function->getId(), CompilationCallableTarget::PropertySetter
                 );
             }
 
-            if (getterId.isInvalid() || runtime->registerScriptAccessorProperty(
-                type->getId(), member->getName(), getterId, setterId
-            ).isInvalid()) {
+            const auto propertyId = getterId.isValid() ? 
+                runtime->registerScriptAccessorProperty(
+                    type->getId(), 
+                    member->getName(), 
+                    getterId, 
+                    setterId
+                ) : 
+                PropertyId::INVALID;
+
+            if (propertyId.isInvalid()) {
                 context->addError("Cannot register property '" + member->getName() + "'", tokens);
 
                 return false;
             }
 
-            runtime->getScriptCallable(getterId)->setHub(context->getHub());
+            auto* property = runtime->getTypeManager().getMutableProperty(propertyId);
+            property->setVisibility(member->getVisibility());
+            property->setSetterVisibility(member->getSetterVisibility());
+            auto* getter = runtime->getScriptCallable(getterId);
+            getter->setHub(context->getHub());
+            getter->setVisibility(member->getVisibility());
             context->getCompiler()->registerMemberCompilation(
-                getterId, function->getId(), CompilationCallableTarget::PropertyGetter
+                getterId, 
+                function->getId(), 
+                CompilationCallableTarget::PropertyGetter
             );
             continue;
         }
@@ -213,6 +228,10 @@ bool registerClassMemberSignatures(
 
         auto* callable = runtime->getScriptCallable(id);
         callable->setHub(context->getHub());
+        if (member->getKind() == CompositeMemberKind::Method) {
+            callable->setVisibility(member->getVisibility());
+        }
+
         callable->setSourceLineRange(member->getLine(), member->getEndLine());
         const auto kind = member->getKind() == CompositeMemberKind::Variable ?
             CompilationCallableTarget::VariableInitializer :
@@ -321,6 +340,9 @@ void ClassDeclaration::onResolve(CompilerContext* context, ScriptCallableBase*) 
                 if (variable != nullptr) {
                     member->setMemberId(variable->getId());
                     context->getRuntime()->setVariableHasExplicitInitializer(variable->getId(), true);
+                    context->getRuntime()->getTypeManager().getMutableVariable(variable->getId())->setVisibility(
+                        member->getVisibility()
+                    );
                 }
             }
         }

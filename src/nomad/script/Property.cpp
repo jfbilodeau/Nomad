@@ -52,6 +52,22 @@ const NomadString& Property::getDoc() const {
     return m_doc;
 }
 
+MemberVisibility Property::getVisibility() const {
+    return m_visibility;
+}
+
+void Property::setVisibility(const MemberVisibility visibility) {
+    m_visibility = visibility;
+}
+
+MemberVisibility Property::getSetterVisibility() const {
+    return m_visibility == MemberVisibility::Private ? m_visibility : m_setterVisibility;
+}
+
+void Property::setSetterVisibility(const MemberVisibility visibility) {
+    m_setterVisibility = visibility;
+}
+
 const NativeProperty* Property::asNativeProperty() const {
     return nullptr;
 }
