@@ -133,7 +133,7 @@ BOOST_AUTO_TEST_CASE(runtime_registers_member_ids_without_publishing_rejected_me
     auto* owner = manager.getMutableCompositeType(ownerId);
     auto* other = manager.getMutableCompositeType(otherId);
     BOOST_REQUIRE(owner != nullptr && other != nullptr);
-    BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "field", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "field", runtime.getIntegerType()).isValid());
     const auto initialCount = runtime.getCallableCount();
     BOOST_TEST(runtime.registerMethod(owner, nullptr).isInvalid());
     BOOST_TEST(runtime.registerMethod(other, std::make_unique<ScriptMethod>(
@@ -224,7 +224,7 @@ BOOST_AUTO_TEST_CASE(local_layout_metadata_is_shared_across_script_callable_cate
     const auto* empty = runtime.getTypeByName("EmptyLocal")->asStructType();
     const auto* point = runtime.getTypeByName("PointLocal")->asStructType();
     for (const auto* name : {"x", "y", "z"}) {
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pointId, name, runtime.getFloatType()).isValid());
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pointId, name, runtime.getFloatType()).isValid());
     }
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(pointId);
@@ -423,8 +423,8 @@ BOOST_AUTO_TEST_CASE(hidden_call_layout_excludes_descriptors_from_explicit_param
     const auto emptyId = runtime.registerStruct("HiddenEmpty");
     const auto* point = runtime.getTypeByName("HiddenPoint");
     const auto* empty = runtime.getTypeByName("HiddenEmpty");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pointId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pointId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pointId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pointId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(pointId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     const std::vector<Parameter> parameters{
@@ -516,7 +516,7 @@ BOOST_AUTO_TEST_CASE(call_site_stack_counts_reject_overflow_before_layout_is_bui
     const auto payloadId = runtime.registerStruct("MaximumArgumentPayload");
     BOOST_REQUIRE(payloadId.isValid());
     auto& manager = runtime.getTypeManager();
-    BOOST_REQUIRE(manager.registerScriptStructProperty(payloadId, "field", maximumType).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(payloadId, "field", maximumType).isValid());
     manager.finalizeCompositeFieldLayout(payloadId);
     const auto* payload = runtime.getType(payloadId).value();
     ArgumentList arguments;

@@ -31,10 +31,22 @@ bool readCallableBody(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    std::vector<ClassMemberSourceLine>& sourceLines
+    std::vector<ClassMemberSourceLine>& sourceLines,
+    NomadIndex* setterLine = nullptr
 ) {
     auto depth = NomadIndex{1};
     while (tokens->nextLine()) {
+        if (depth == 1 && setterLine != nullptr && tokens->is("set")) {
+            *setterLine = tokens->getLineIndex();
+            tokens->next();
+            if (!parser::expectEndOfLine(context, function, tokens)) {
+
+                return false;
+            }
+
+            return readCallableBody(context, function, tokens, sourceLines);
+        }
+
         if (tokens->is(TokenType::Identifier) && tokens->is("end")) {
             if (--depth == 0) {
                 tokens->next();
@@ -71,13 +83,16 @@ std::unique_ptr<ClassMemberDeclaration> parseMember(
     if (!tokens->expect(TokenType::Identifier)) {
         return nullptr;
     }
-    auto kind = ClassMemberKind::Field;
+    auto kind = ClassMemberKind::Variable;
     NomadString name;
     if (tokens->is("init")) {
         kind = ClassMemberKind::Constructor;
         name = tokens->next().textValue;
     } else {
-        if (tokens->is("fun")) {
+        if (tokens->is("prop")) {
+            tokens->next();
+            kind = ClassMemberKind::Property;
+        } else if (tokens->is("fun")) {
             tokens->next();
             kind = ClassMemberKind::Method;
         }
@@ -92,7 +107,8 @@ std::unique_ptr<ClassMemberDeclaration> parseMember(
 
     std::vector<Parameter> parameters;
     std::vector<ClassMemberSourceLine> sourceLines;
-    if (kind == ClassMemberKind::Field) {
+    auto setterLine = NOMAD_INVALID_INDEX;
+    if (kind == ClassMemberKind::Variable) {
         if (!tokens->expect("=")) {
             return nullptr;
         }
@@ -115,7 +131,12 @@ std::unique_ptr<ClassMemberDeclaration> parseMember(
             sourceLines.push_back(takeSourceLine(tokens));
         }
     } else {
-        if (resolveParameters) {
+        if (kind == ClassMemberKind::Property) {
+            if (!parser::expectEndOfLine(context, function, tokens)) {
+
+                return nullptr;
+            }
+        } else if (resolveParameters) {
             if (!parser::parseParameters(context, tokens, parameters)) {
                 return nullptr;
             }
@@ -124,13 +145,17 @@ std::unique_ptr<ClassMemberDeclaration> parseMember(
                 tokens->next();
             }
         }
-        if (!readCallableBody(context, function, tokens, sourceLines)) {
+        if (!readCallableBody(
+            context, function, tokens, sourceLines,
+            kind == ClassMemberKind::Property ? &setterLine : nullptr
+        )) {
             return nullptr;
         }
     }
     auto member = std::make_unique<ClassMemberDeclaration>(
         line, column, kind, std::move(name), std::move(parameters), std::move(sourceLines)
     );
+    member->setSetterLine(setterLine);
     member->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
     return member;
 }
@@ -169,7 +194,8 @@ bool parseClassDefinition(
                     if (existing->getName() != member->getName()) {
                         continue;
                     }
-                    if (existing->getKind() == ClassMemberKind::Field || member->getKind() == ClassMemberKind::Field ||
+                    if (existing->getKind() == ClassMemberKind::Variable || member->getKind() == ClassMemberKind::Variable ||
+                        existing->getKind() == ClassMemberKind::Property || member->getKind() == ClassMemberKind::Property ||
                         std::ranges::equal(existing->getParameters(), member->getParameters(),
                             [](const auto& first, const auto& second) { return first.type == second.type; })) {
                         context->addError(
@@ -228,6 +254,45 @@ bool registerMemberSignatures(
         return method->getName() == initializerName;
     });
     for (const auto& member : members) {
+        if (member->getKind() == ClassMemberKind::Property) {
+            const auto prefix = type->getTypeName() + "$" + member->getName();
+            const auto getterId = runtime->registerScriptClassMethod(
+                type->getId(), prefix + "$get", {}, tokens->getSourceName(), tokens->getSource()
+            );
+            auto setterId = CallableId::INVALID;
+            if (member->getSetterLine() != NOMAD_INVALID_INDEX) {
+                setterId = runtime->registerScriptClassMethod(
+                    type->getId(), prefix + "$set", {}, tokens->getSourceName(), tokens->getSource()
+                );
+                if (setterId.isInvalid()) {
+                    context->addError("Cannot register setter for property '" + member->getName() + "'", tokens);
+
+                    return false;
+                }
+
+                auto* setter = runtime->getScriptCallable(setterId);
+                setter->addParameter("value", nullptr, "");
+                setter->setHub(context->getHub());
+                context->getCompiler()->registerMemberCompilation(
+                    setterId, function->getId(), CompilationCallableTarget::PropertySetter
+                );
+            }
+
+            if (getterId.isInvalid() || runtime->registerScriptAccessorProperty(
+                type->getId(), member->getName(), getterId, setterId
+            ).isInvalid()) {
+                context->addError("Cannot register property '" + member->getName() + "'", tokens);
+
+                return false;
+            }
+
+            runtime->getScriptCallable(getterId)->setHub(context->getHub());
+            context->getCompiler()->registerMemberCompilation(
+                getterId, function->getId(), CompilationCallableTarget::PropertyGetter
+            );
+            continue;
+        }
+
         for (const auto& parameter : member->getParameters()) {
             if (parameter.name == "this") {
                 context->addError("'this' names the class receiver and cannot be a parameter",
@@ -236,7 +301,7 @@ bool registerMemberSignatures(
             }
         }
         CallableId id;
-        if (member->getKind() == ClassMemberKind::Field) {
+        if (member->getKind() == ClassMemberKind::Variable) {
             if (initializerRegistered) continue;
             initializerRegistered = true;
             id = runtime->registerScriptClassMethod(
@@ -259,10 +324,10 @@ bool registerMemberSignatures(
         auto* callable = runtime->getScriptCallable(id);
         callable->setHub(context->getHub());
         callable->setSourceLineRange(member->getLine(), member->getEndLine());
-        const auto kind = member->getKind() == ClassMemberKind::Field ? CompilationCallableTarget::PropertyInitializer :
+        const auto kind = member->getKind() == ClassMemberKind::Variable ? CompilationCallableTarget::VariableInitializer :
             member->getKind() == ClassMemberKind::Constructor ? CompilationCallableTarget::Constructor : CompilationCallableTarget::Function;
         context->getCompiler()->registerMemberCompilation(id, function->getId(), kind);
-        if (member->getKind() == ClassMemberKind::Field) {
+        if (member->getKind() == ClassMemberKind::Variable) {
             auto body = std::make_unique<FunctionNode>(member->getLine(), member->getColumn());
             body->setEndSpan(member->getEndLine(), member->getEndColumn());
             context->getCompiler()->setFunctionBody(id, std::move(body));
@@ -278,7 +343,7 @@ bool registerMemberSignatures(
         }
         auto* callable = runtime->getScriptCallable(id);
         callable->setHub(context->getHub());
-        context->getCompiler()->registerMemberCompilation(id, function->getId(), CompilationCallableTarget::PropertyInitializer);
+        context->getCompiler()->registerMemberCompilation(id, function->getId(), CompilationCallableTarget::VariableInitializer);
         context->getCompiler()->setFunctionBody(id, std::make_unique<FunctionNode>(0, 0));
     }
     if (type->getConstructors().empty()) {
@@ -297,7 +362,11 @@ bool registerMemberSignatures(
 }
 
 CallableId findMemberCallable(const ClassType* type, const ClassMemberDeclaration& member) {
-    if (member.getKind() == ClassMemberKind::Constructor) {
+    if (member.getKind() == ClassMemberKind::Property) {
+        const auto* property = type->getProperty(member.getName());
+
+        return property != nullptr ? property->getGetterMethodId() : CallableId::INVALID;
+    } else if (member.getKind() == ClassMemberKind::Constructor) {
         for (const auto* constructor : type->getConstructors()) {
             if (std::ranges::equal(constructor->getParameters(), member.getParameters(),
                 [](const auto& first, const auto& second) { return first.type == second.type; })) {
@@ -305,9 +374,9 @@ CallableId findMemberCallable(const ClassType* type, const ClassMemberDeclaratio
             }
         }
     } else {
-        const auto& name = member.getKind() == ClassMemberKind::Field ? type->getInitializerName() : member.getName();
+        const auto& name = member.getKind() == ClassMemberKind::Variable ? type->getInitializerName() : member.getName();
         for (const auto* method : type->getMethods()) {
-            if (method->getName() == name && (member.getKind() == ClassMemberKind::Field ||
+            if (method->getName() == name && (member.getKind() == ClassMemberKind::Variable ||
                 std::ranges::equal(method->getParameters(), member.getParameters(),
                     [](const auto& first, const auto& second) { return first.type == second.type; }))) {
                 return method->getId();
@@ -315,6 +384,45 @@ CallableId findMemberCallable(const ClassType* type, const ClassMemberDeclaratio
         }
     }
     return CallableId::INVALID;
+}
+
+bool parseCallableBody(
+    CompilerContext* context,
+    ScriptCallableBase* callable,
+    const Tokenizer* source,
+    const NomadIndex startLine,
+    const NomadIndex endLine,
+    const bool endsAtSet
+) {
+    Tokenizer tokens(context, source->getSourceName(), source->getSource());
+    while (tokens.nextLine() && tokens.getLineIndex() < startLine) {}
+    while (tokens.nextLine() && tokens.getLineIndex() < endLine) {
+        const auto statement = tokens.next().textValue;
+        PreParseStatementFn preParser = nullptr;
+        if (statement == "class" || statement == "struct" || statement == "hub" || statement == "open") continue;
+        ParseStatementFn parser = nullptr;
+        StatementAvailability availability;
+        if (context->getCompiler()->getParseStatementFn(statement, parser, availability) &&
+            availability != StatementAvailability::Interpreter &&
+            context->getCompiler()->getPreParseStatementFn(statement, preParser) && preParser != nullptr &&
+            !preParser(context, callable, &tokens, PreParsePhase::Signatures)) {
+
+            return false;
+        }
+    }
+
+    tokens.reset();
+    while (tokens.nextLine() && tokens.getLineIndex() < startLine) {}
+    tokens.nextLine();
+    auto body = parseFunBody(context, callable, &tokens, startLine, endsAtSet);
+    if (!body) {
+
+        return false;
+    }
+
+    context->getCompiler()->setFunctionBody(callable->getId(), std::move(body));
+
+    return true;
 }
 
 bool parseMemberBodies(
@@ -342,7 +450,7 @@ bool parseMemberBodies(
         member->setCallableId(id);
         Tokenizer tokens(context, source->getSourceName(), source->getSource());
         while (tokens.nextLine() && tokens.getLineIndex() < member->getLine()) {}
-        if (member->getKind() == ClassMemberKind::Field) {
+        if (member->getKind() == ClassMemberKind::Variable) {
             tokens.next();
             if (!tokens.expect("=")) return false;
             const ParserBlockScope scope(*context, callable, nullptr, true, true);
@@ -353,26 +461,25 @@ bool parseMemberBodies(
             member->setInitializer(std::move(initializer));
             initializerBody->addStatement(std::make_unique<ClassFieldInitializerStatement>(member.get()));
         } else {
-            while (tokens.nextLine() && tokens.getLineIndex() < member->getEndLine()) {
-                const auto statement = tokens.next().textValue;
-                PreParseStatementFn preParser = nullptr;
-                // Class/hub declarations are rejected by their ordinary parsers in a callable body.
-                if (statement == "class" || statement == "struct" || statement == "hub" || statement == "open") continue;
-                ParseStatementFn parser = nullptr;
-                StatementAvailability availability;
-                if (context->getCompiler()->getParseStatementFn(statement, parser, availability) &&
-                    availability != StatementAvailability::Interpreter &&
-                    context->getCompiler()->getPreParseStatementFn(statement, preParser) && preParser != nullptr &&
-                    !preParser(context, callable, &tokens, PreParsePhase::Signatures)) {
+            const auto property = member->getKind() == ClassMemberKind::Property;
+            const auto setterLine = member->getSetterLine();
+            if (!parseCallableBody(
+                context, callable, source, member->getLine(),
+                property && setterLine != NOMAD_INVALID_INDEX ? setterLine : member->getEndLine(), property
+            )) {
+
+                return false;
+            }
+
+            if (property && setterLine != NOMAD_INVALID_INDEX) {
+                auto* setter = context->getRuntime()->getScriptCallable(
+                    type->getProperty(member->getName())->getSetterMethodId()
+                );
+                if (!parseCallableBody(context, setter, source, setterLine, member->getEndLine(), false)) {
+
                     return false;
                 }
             }
-            tokens.reset();
-            while (tokens.nextLine() && tokens.getLineIndex() < member->getLine()) {}
-            tokens.nextLine();
-            auto body = parseFunBody(context, callable, &tokens, member->getLine());
-            if (!body) return false;
-            context->getCompiler()->setFunctionBody(id, std::move(body));
         }
     }
     context->getCompiler()->setFunctionBody(initializerId, std::move(initializerBody));
@@ -419,8 +526,8 @@ void ClassDeclaration::onResolve(CompilerContext* context, ScriptCallableBase* /
                     member->getColumn()
                 );
                 if (property != nullptr) {
-                    member->setPropertyId(property->getId());
-                    context->getRuntime()->setPropertyHasExplicitInitializer(property->getId(), true);
+                    member->setMemberId(property->getId());
+                    context->getRuntime()->setVariableHasExplicitInitializer(property->getId(), true);
                 }
             }
         }

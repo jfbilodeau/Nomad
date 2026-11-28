@@ -178,12 +178,12 @@ BOOST_AUTO_TEST_CASE(runtime_rejects_descriptors_with_forged_registered_ids) {
     ClassType impostor(&runtime, id, "ActualOwner", ClassMode::Closed);
     ClassType foreign(&other, id, "ActualOwner", ClassMode::Closed);
     for (auto* candidate : {&impostor, &foreign}) {
-        BOOST_TEST(runtime.getTypeManager().registerProperty(candidate,
-            std::make_unique<Property>(runtime.getTypeManager().getNextPropertyId(), candidate, "value", runtime.getIntegerType())).isInvalid());
-        BOOST_TEST(candidate->getProperties().empty());
+        BOOST_TEST(runtime.getTypeManager().registerVariable(candidate,
+            std::make_unique<Variable>(runtime.getTypeManager().getNextMemberVariableId(), candidate, "value", runtime.getIntegerType())).isInvalid());
+        BOOST_TEST(candidate->getVariables().empty());
     }
     BOOST_TEST(runtime.getType(id).value() == actual);
-    BOOST_TEST(actual->getProperties().empty());
+    BOOST_TEST(actual->getVariables().empty());
 }
 
 BOOST_AUTO_TEST_CASE(runtime_parameterized_factories_preserve_reservations_and_reject_wrong_ids) {
@@ -270,7 +270,7 @@ BOOST_AUTO_TEST_CASE(runtime_parameterized_callbacks_receive_the_owner_and_regis
             BOOST_REQUIRE(type.has_value());
             BOOST_TEST((*type)->getRuntime() == owningRuntime);
             BOOST_TEST(owningRuntime->getTypeByName("AssociatedBox<int>") == *type);
-            BOOST_REQUIRE(owningRuntime->getTypeManager().registerScriptClassProperty(id, "value", runtime.getIntegerType()).isValid());
+            BOOST_REQUIRE(owningRuntime->getTypeManager().registerScriptClassVariable(id, "value", runtime.getIntegerType()).isValid());
         }
     ));
 
@@ -278,7 +278,7 @@ BOOST_AUTO_TEST_CASE(runtime_parameterized_callbacks_receive_the_owner_and_regis
     BOOST_REQUIRE(type != nullptr);
     BOOST_TEST(type->getRuntime() == &runtime);
     BOOST_TEST(initializedId == runtime.getTypeId("AssociatedBox<int>"));
-    BOOST_TEST(static_cast<const ClassType*>(type)->getProperty("value") != nullptr);
+    BOOST_TEST(static_cast<const ClassType*>(type)->getVariable("value") != nullptr);
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("AssociatedBox", {runtime.getIntegerType()}) == type);
     BOOST_TEST(factoryCalls == 1);
     BOOST_TEST(initializerCalls == 1);

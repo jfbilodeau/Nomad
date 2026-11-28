@@ -355,6 +355,12 @@ public:
         TypeId ownerId,
         NativePropertyDefinition definition
     );
+    [[nodiscard]] PropertyId registerScriptAccessorProperty(
+        TypeId ownerId,
+        NomadString name,
+        CallableId getterId,
+        CallableId setterId = CallableId::INVALID
+    );
 
     // Native members
     [[nodiscard]] IndexerId getNativeIndexerId(const Type* classType, NomadIndex indexCount) const;
@@ -363,12 +369,15 @@ public:
     [[nodiscard]] const NativeIndexerInfo* getNativeIndexerInfo(IndexerId indexerId) const;
     [[nodiscard]] const std::vector<const NativeIndexerInfo*>& getNativeIndexers() const;
 
-    void setPropertyHasExplicitInitializer(PropertyId id, bool hasExplicitInitializer);
+    void setVariableHasExplicitInitializer(MemberVariableId id, bool hasExplicitInitializer);
+    [[nodiscard]] const Variable* getVariable(MemberVariableId id) const;
     [[nodiscard]] const Property* getProperty(PropertyId id) const;
     [[nodiscard]] const NativeProperty* getNativeProperty(PropertyId id) const;
     [[nodiscard]] NativeProperty* getMutableNativeProperty(PropertyId id);
     // Indexes an already registered native property for native-member lookup.
     void catalogNativeProperty(PropertyId id);
+    [[nodiscard]] std::optional<MemberReference> getMemberId(const Type* owner, NomadStringView name) const;
+    [[nodiscard]] const Type* getMemberValueType(const MemberReference& member) const;
     void catalogNativeMethod(CallableId id);
     [[nodiscard]] bool canRegisterNativeMember(
         const Type* classType,

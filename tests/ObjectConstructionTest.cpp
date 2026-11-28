@@ -1823,7 +1823,7 @@ BOOST_AUTO_TEST_CASE(host_script_construction_preserves_native_method_context_an
             BOOST_TEST(object->getReferenceCount() == 1u);
             for (const auto* name : {"text", "after"}) {
                 const auto* type = object->getClassType();
-                const auto slot = type->getFieldIndex(type->getProperty(name)->getId());
+                const auto slot = type->getFieldIndex(type->getVariable(name)->getId());
                 BOOST_TEST(object->getField(slot).getStringObject()->getString() == "BORROWED");
             }
             BOOST_TEST(machine->getThis() == receiver);

@@ -17,6 +17,7 @@
 #include <nomad/script/RegisterRangeType.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/ScriptProperty.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -186,6 +187,7 @@ Runtime::Runtime():
     registerKeyword("fun", NomadDoc("Function declaration"));
     registerKeyword("class", NomadDoc("Declares a closed class type"));
     registerKeyword("struct", NomadDoc("Declares a closed struct"));
+    registerKeyword("prop", NomadDoc("Declares a computed instance property"));
     registerKeyword("hub", NomadDoc("Declare a hub"));
     registerKeyword("open", NomadDoc("Declares an extensible class, struct or hub"));
     registerKeyword("new", NomadDoc("Constructs a new object"));
@@ -1009,6 +1011,53 @@ PropertyId Runtime::registerNativeClassProperty(
     catalogNativeProperty(propertyId);
 
     return propertyId;
+}
+
+PropertyId Runtime::registerScriptAccessorProperty(
+    const TypeId ownerId,
+    NomadString name,
+    const CallableId getterId,
+    const CallableId setterId
+) {
+    auto* owner = m_typeManager.getMutableCompositeType(ownerId);
+    const auto* getter = getMethod(getterId);
+    const auto* setter = getMethod(setterId);
+    const auto* getterType = getter != nullptr ? getter->getReturnType() : nullptr;
+    
+    if (
+        owner == nullptr ||
+        name.empty() ||
+        getter == nullptr ||
+        getter->asScriptMethod() == nullptr ||
+        getter->getClassType() != owner ||
+        getter->getParameterCount() != 0 ||
+        (getterType != nullptr && getterType->isVoid()) ||
+        (
+            setterId.isValid() &&
+            (
+                setter == nullptr ||
+                setter->asScriptMethod() == nullptr ||
+                setter->getClassType() != owner ||
+                setter->getParameterCount() != 1 ||
+                (setter->getReturnType() != nullptr && !setter->getReturnType()->isVoid()) ||
+                (
+                    getterType != nullptr && setter->getParameters()[0].type != nullptr &&
+                    setter->getParameters()[0].type != getterType
+                )
+            )
+        )
+    ) {
+        log::error("Cannot register script property '" + name + "': invalid owner or accessor");
+
+        return PropertyId::INVALID;
+    }
+
+    return m_typeManager.registerProperty(
+        owner,
+        std::make_unique<ScriptProperty>(
+            m_typeManager.getNextPropertyId(), owner, std::move(name), getter, setter
+        )
+    );
 }
 
 CallableId Runtime::registerScriptClassMethod(
@@ -2231,7 +2280,8 @@ bool Runtime::canRegisterNativeMember(const Type* classType, const NomadString& 
     }
 
     if (
-        owner->getProperty(name) != nullptr || 
+        owner->getVariable(name) != nullptr ||
+        owner->getProperty(name) != nullptr ||
         getNativeMemberId(classType, name).has_value()
     ) {
         error = "the type already has a member with that name";
@@ -2429,18 +2479,24 @@ const std::vector<const NativeIndexerInfo*>& Runtime::getNativeIndexers() const 
     return m_nativeIndexers;
 }
 
-void Runtime::setPropertyHasExplicitInitializer(
-    const PropertyId id,
+void Runtime::setVariableHasExplicitInitializer(
+    const MemberVariableId id,
     const bool hasExplicitInitializer
 ) {
-    const auto* property = getProperty(id);
-    if (property == nullptr || property->asNativeProperty() != nullptr) {
-        throw NomadBug("Explicit initializer metadata requires a stored property");
+    auto* variable = m_typeManager.getMutableVariable(id);
+    if (variable == nullptr) {
+        throw NomadBug("Explicit initializer metadata requires a stored variable");
     }
-    m_typeManager.getMutableProperty(id)->setHasExplicitInitializer(hasExplicitInitializer);
+    variable->setHasExplicitInitializer(hasExplicitInitializer);
+}
+
+const Variable* Runtime::getVariable(const MemberVariableId id) const {
+
+    return m_typeManager.getVariable(id);
 }
 
 const Property* Runtime::getProperty(const PropertyId id) const {
+
     return m_typeManager.getProperty(id);
 }
 
@@ -2561,6 +2617,7 @@ std::optional<MemberReference> Runtime::getNativeMemberId(
         }
 
         case MemberType::Unknown:
+        case MemberType::Variable:
             break;
         }
     }
@@ -2568,8 +2625,55 @@ std::optional<MemberReference> Runtime::getNativeMemberId(
     return std::nullopt;
 }
 
-MemberType Runtime::getMemberType(const MemberReference& member) const {
+std::optional<MemberReference> Runtime::getMemberId(const Type* owner, const NomadStringView name) const {
+    const auto* composite = owner != nullptr ? owner->asCompositeType() : nullptr;
+    if (composite == nullptr) {
+
+        return std::nullopt;
+    }
+
+    if (const auto* variable = composite->getVariable(name)) {
+
+        return variable->getId();
+    }
+
+    if (const auto* property = composite->getProperty(name)) {
+
+        return property->getId();
+    }
+
+    if (const auto* method = composite->getMethod(name)) {
+
+        return method->getId();
+    }
+
+    return std::nullopt;
+}
+
+const Type* Runtime::getMemberValueType(const MemberReference& member) const {
+    if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
+        const auto* variable = getVariable(*variableId);
+
+        return variable != nullptr ? variable->getValueType() : nullptr;
+    }
+
     if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
+        const auto* property = getProperty(*propertyId);
+
+        return property != nullptr ? property->getValueType() : nullptr;
+    }
+
+    return nullptr;
+}
+
+MemberType Runtime::getMemberType(const MemberReference& member) const {
+    if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
+
+        return getVariable(*variableId) == nullptr ? MemberType::Unknown : MemberType::Variable;
+    }
+
+    if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
+
         return getProperty(*propertyId) == nullptr ? MemberType::Unknown : MemberType::Property;
     }
     return getMethod(std::get<CallableId>(member)) == nullptr ? MemberType::Unknown : MemberType::Method;

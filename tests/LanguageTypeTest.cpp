@@ -168,11 +168,11 @@ BOOST_AUTO_TEST_CASE(class_value_size_is_independent_of_its_field_count)
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value();
     BOOST_TEST(type->getSize() == 1u);
-    BOOST_TEST(type->asClassType()->getPropertyCount() == 0u);
+    BOOST_TEST(type->asClassType()->getVariableCount() == 0u);
 
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(typeId, "x", runtime.getFloatType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(typeId, "y", runtime.getFloatType()).isValid());
-    BOOST_TEST(type->asClassType()->getPropertyCount() == 2u);
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(typeId, "x", runtime.getFloatType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(typeId, "y", runtime.getFloatType()).isValid());
+    BOOST_TEST(type->asClassType()->getVariableCount() == 2u);
     BOOST_TEST(type->getSize() == 1u);
 }
 

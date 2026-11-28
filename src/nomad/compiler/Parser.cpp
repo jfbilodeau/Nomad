@@ -1050,8 +1050,11 @@ bool expectEndOfLine(
     NomadIndex statementLine
 ) {
     if (statementLine != NOMAD_INVALID_INDEX && tokens->getLineIndex() != statementLine &&
-        tokens->is("end") && tokens->getTokenCount() == 1 &&
-        context->isFunctionRoot(function) && context->currentBodyEndsAtEnd()) {
+        tokens->getTokenCount() == 1 && context->isFunctionRoot(function) &&
+        (
+            (tokens->is("end") && context->currentBodyEndsAtEnd()) ||
+            (tokens->is("set") && context->currentBodyEndsAtSet())
+        )) {
         return true;
     }
     if (!tokens->endOfLine()) {
@@ -1107,6 +1110,9 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     const auto column = tokens->getColumnIndex();
     if (context->getCompiler()->getReceiverType(function) != nullptr && tokens->is(TokenType::Identifier)) {
         const auto& target = tokens->currentToken().textValue;
+        const auto* receiverType = context->getCompiler()->getReceiverType(function);
+        const auto* property = target.starts_with("this.") ?
+            receiverType->asCompositeType()->getProperty(target.substr(5)) : nullptr;
         if (target == "this") {
             context->addError("Cannot reassign the class receiver 'this'", tokens);
             return nullptr;
@@ -1116,6 +1122,7 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
             context->getCompiler()->getReceiverType(function)->isClass() &&
             target.starts_with("this.") &&
             target.find('.', 5) == NomadString::npos &&
+            property == nullptr &&
             !context->getRuntime()->getNativeMemberId(
                 context->getCompiler()->getReceiverType(function),
                 target.substr(5)

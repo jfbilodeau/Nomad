@@ -568,8 +568,8 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     const auto counterEnd = members.find("\n### `", counterStart + 1);
     BOOST_REQUIRE(counterEnd != NomadString::npos);
     const auto counter = members.substr(counterStart, counterEnd - counterStart);
-    BOOST_TEST(counter.find("#### `label` (*read/write field*)\n\n`label:string`") != NomadString::npos);
-    BOOST_TEST(counter.find("#### `value` (*read/write field*)\n\n`value:int`") != NomadString::npos);
+    BOOST_TEST(counter.find("#### `label` (*read/write variable*)\n\n`label:string`") != NomadString::npos);
+    BOOST_TEST(counter.find("#### `value` (*read/write variable*)\n\n`value:int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read -> int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read delta:int -> int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read delta:float -> float`") != NomadString::npos);
@@ -619,7 +619,7 @@ BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_exec
         "probe\nreturn 0");
     Runtime runtime;
     const auto hostType = runtime.registerStruct("HostDocumented", "A host-registered struct.");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(hostType, "hostNumber", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(hostType, "hostNumber", runtime.getIntegerType()).isValid());
     auto callbackCalls = 0;
     runtime.registerNativeFunction("probe", [&](VirtualMachine*) { ++callbackCalls; },
         {}, runtime.getVoidType(), "");
@@ -636,11 +636,11 @@ BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_exec
         "Constructor: `new model.Leaf number:int` -> `model.Leaf`",
         "Constructor: `new model.Leaf text:string` -> `model.Leaf`",
         "Constructor: `new model.Container` -> `model.Container`",
-        "#### `hostNumber` (*read/write field*)\n\n`hostNumber:int`",
-        "#### `empty` (*read/write field*)\n\n`empty:model.Empty`",
-        "#### `leaf` (*read/write field*)\n\n`leaf:model.Leaf`",
-        "#### `number` (*read/write field*)\n\n`number:int`",
-        "#### `text` (*read/write field*)\n\n`text:string`",
+        "#### `hostNumber` (*read/write variable*)\n\n`hostNumber:int`",
+        "#### `empty` (*read/write variable*)\n\n`empty:model.Empty`",
+        "#### `leaf` (*read/write variable*)\n\n`leaf:model.Leaf`",
+        "#### `number` (*read/write variable*)\n\n`number:int`",
+        "#### `text` (*read/write variable*)\n\n`text:string`",
         "`read delta:int -> int`", "`read suffix:string -> string`",
         "`copy value:model.Leaf empty:model.Empty -> model.Leaf`", "`clear -> void`",
         "- `value:model.Container`", "- `empty:model.Empty`", "`returns model.Container`"

@@ -90,6 +90,9 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
     );
     registerParseStatementFn("assert", StatementAvailability::Compiler, parseAssertStatement);
     registerParseStatementFn(
+        "prop", StatementAvailability::Compiler, parsePropertyStatement, nullptr, StatementBlockMode::Statement
+    );
+    registerParseStatementFn(
         "if",
         StatementAvailability::Both,
         parseIfStatement,
@@ -561,7 +564,7 @@ void Compiler::getIdentifierDefinition(const NomadString& name, const ScriptCall
     definition.identifierType = IdentifierType::Unknown;
 }
 
-const Property* Compiler::resolveClassField(
+const Variable* Compiler::resolveClassField(
     CompilerContext* context,
     ScriptCallableBase* function,
     const NomadString& name,
@@ -592,7 +595,7 @@ const Property* Compiler::resolveClassField(
     return property;
 }
 
-const Property* Compiler::resolveObjectField(
+const Variable* Compiler::resolveObjectField(
     CompilerContext* context,
     ScriptCallableBase* function,
     const ClassType* owner,
@@ -615,7 +618,7 @@ const Property* Compiler::resolveObjectField(
             return nullptr;
         }
     }
-    const auto* property = owner->getProperty(name);
+    const auto* property = owner->getVariable(name);
     if (property == nullptr && !allowDeclaration) {
         report("Unknown class field '" + name + "'");
         return nullptr;
@@ -636,16 +639,16 @@ const Property* Compiler::resolveObjectField(
         }
         return property;
     }
-    const auto id = m_runtime->getTypeManager().registerScriptClassProperty(owner->getId(), name, valueType);
+    const auto id = m_runtime->getTypeManager().registerScriptClassVariable(owner->getId(), name, valueType);
     if (id.isInvalid()) {
         report("Cannot register class field '" + name + "'");
         return nullptr;
     }
     m_externalFields.push_back({id, function != nullptr ? function->getPath() : NomadString{}, line, column});
-    return m_runtime->getProperty(id);
+    return m_runtime->getVariable(id);
 }
 
-const Property* Compiler::resolveStructField(
+const Variable* Compiler::resolveStructField(
     CompilerContext* context,
     ScriptCallableBase* function,
     const NomadString& name,
@@ -677,7 +680,7 @@ const Property* Compiler::resolveStructField(
             return nullptr;
         }
     }
-    const auto* property = owner->getProperty(name);
+    const auto* property = owner->getVariable(name);
     if (property == nullptr && !allowDeclaration) {
         report("Unknown struct field '" + name + "'");
         return nullptr;
@@ -698,16 +701,16 @@ const Property* Compiler::resolveStructField(
         }
         return property;
     }
-    const auto id = m_runtime->getTypeManager().registerScriptStructProperty(owner->getId(), name, valueType);
+    const auto id = m_runtime->getTypeManager().registerScriptStructVariable(owner->getId(), name, valueType);
     if (id.isInvalid()) {
         report("Cannot register struct field '" + name + "'");
         return nullptr;
     }
     m_internalFields.insert(id);
-    return m_runtime->getProperty(id);
+    return m_runtime->getVariable(id);
 }
 
-void Compiler::recordFieldRead(const PropertyId id) {
+void Compiler::recordFieldRead(const MemberVariableId id) {
     m_readFields.insert(id);
 }
 
@@ -716,7 +719,7 @@ void Compiler::reportFieldDiagnostics(CompilerContext* context) const {
         if (m_internalFields.contains(field.id) || m_readFields.contains(field.id)) {
             continue;
         }
-        const auto* property = m_runtime->getProperty(field.id);
+        const auto* property = m_runtime->getVariable(field.id);
         context->addWarning(
             "Externally introduced field '" + property->getOwnerType()->getTypeName() + "." +
                 property->getName() + "' is assigned but never read",
@@ -757,6 +760,7 @@ bool Compiler::getNativeMemberConflict(const NomadString& identifier, const Type
         }
 
         case MemberType::Unknown:
+        case MemberType::Variable:
             reportInternalError("Invalid native member id: " +
                 std::visit([](const auto id) { return toString(id.id); }, memberId));
         }
@@ -1397,6 +1401,54 @@ void Compiler::addObjectSetterCall(
     addOpCode(OpCodes::op_pop_this);
 }
 
+void Compiler::addStructSetterCall(
+    const CallableId methodId,
+    ScriptCallableBase* function,
+    const StorageLocation& receiver,
+    Expression& value,
+    const VariableId stagingId
+) {
+    const auto* method = m_runtime->getMethod(methodId);
+    const auto* valueType = value.getType();
+    if (
+        method == nullptr || function == nullptr || receiver.getType() == nullptr ||
+        !receiver.getType()->isStruct() || method->getClassType() != receiver.getType() ||
+        method->getParameterCount() != 1 || method->getParameters()[0].type != valueType ||
+        method->getReturnType() == nullptr || !method->getReturnType()->isVoid()
+    ) {
+        reportInternalError("Struct setter call requires matching receiver storage and one-argument void method");
+    }
+
+    receiver.validate(function);
+    const auto layout = method->getCallStorageLayout(valueType->getSize());
+    receiver.emitRetainOwner(*this, function);
+    if (layout.receiverOffset.has_value()) {
+        receiver.emitAddress(*this, function);
+    }
+
+    if (valueType->isStruct()) {
+        if (stagingId.isInvalid() || function->getVariableType(stagingId) != valueType) {
+            reportInternalError("Struct setter call requires a matching reserved struct staging local");
+        }
+
+        value.compileIntoLocal(this, function, stagingId);
+        const auto offset = function->getVariableOffset(stagingId);
+        valueType->emitPushFunctionVariable(*this, offset);
+        valueType->emitFreeFunctionVariable(*this, offset);
+    } else {
+        value.compile(this, function, ExpressionTarget::Stack);
+    }
+
+    addMethodCallInstruction(method);
+    valueType->emitFreeStackValue(*this, 0);
+    if (layout.stackSlotCount != 0) {
+        addOpCode(OpCodes::op_pop_n);
+        addIndex(layout.stackSlotCount);
+    }
+
+    receiver.emitFreeOwner(*this, function);
+}
+
 void Compiler::addFreeArguments(const ArgumentList* arguments) {
     const auto stackCount = arguments->getStackCount();
 
@@ -1692,6 +1744,31 @@ void Compiler::parseFunction(CompilerContext* context, ScriptCompilation& file) 
 }
 
 bool Compiler::resolveFunction(CompilerContext* context, const FunctionCompilation& source) {
+    if (source.kind == CompilationCallableTarget::PropertySetter) {
+        const auto* owner = source.function->getClassType()->asCompositeType();
+        const auto properties = owner->getProperties();
+        const auto property = std::ranges::find_if(properties, [&source](const auto* candidate) {
+
+            return candidate->getSetterMethodId() == source.function->getId();
+        });
+        if (property == properties.end()) {
+            reportInternalError("Property setter has no property declaration");
+        }
+
+        const auto* type = (*property)->getValueType();
+        if (type == nullptr || type->isVoid()) {
+            context->addError(
+                "Cannot determine the type of property '" + (*property)->getName() + "'",
+                source.function->getPath(), source.ast->getLine(), source.ast->getColumn()
+            );
+
+            return false;
+        }
+
+        source.function->addParameter("value", type, "");
+        source.function->setReturnType(m_runtime->getVoidType());
+    }
+
     if (source.kind == CompilationCallableTarget::HubInitializer) {
         CompilerContext initializerContext(this, context->getMode(), nullptr, true);
         initializerContext.setHub(source.function->getHub());
@@ -1705,6 +1782,16 @@ bool Compiler::resolveFunction(CompilerContext* context, const FunctionCompilati
 void Compiler::checkReturnPaths(CompilerContext* context, const FunctionCompilation& source) const {
     if (source.kind == CompilationCallableTarget::Constructor) return;
     const auto* returnType = source.function->getReturnType();
+
+    if (source.kind == CompilationCallableTarget::PropertyGetter &&
+        (returnType == nullptr || returnType->isVoid())) {
+        context->addError(
+            "Property getters must return a non-void value on every path",
+            source.function->getPath(), source.ast->getLine(), source.ast->getColumn()
+        );
+
+        return;
+    }
 
     if (returnType == nullptr || returnType->isVoid() || source.ast->alwaysReturns()) {
         return;
@@ -1767,7 +1854,7 @@ std::vector<const Type*> Compiler::collectInferredTypes() const {
     for (const auto& source: m_functions) {
         types.push_back(source.function->getReturnType());
         if (const auto* receiver = source.function->getClassType()) {
-            for (const auto* property : receiver->asCompositeType()->getProperties()) {
+            for (const auto* property : receiver->asCompositeType()->getVariables()) {
                 types.push_back(property->getValueType());
             }
         }
@@ -1788,7 +1875,7 @@ std::vector<const Type*> Compiler::collectInferredTypes() const {
     }
 
     for (const auto& field : m_externalFields) {
-        types.push_back(m_runtime->getProperty(field.id)->getValueType());
+        types.push_back(m_runtime->getVariable(field.id)->getValueType());
     }
 
     return types;
@@ -1813,7 +1900,8 @@ void Compiler::recordLocalAssignment(
 void Compiler::prepareNamedReturn(const FunctionCompilation& source) {
     auto* function = source.function;
     const auto* type = function->getReturnType();
-    if (source.kind != CompilationCallableTarget::Function || type == nullptr ||
+    if ((source.kind != CompilationCallableTarget::Function &&
+         source.kind != CompilationCallableTarget::PropertyGetter) || type == nullptr ||
         !type->isStruct() || type->getSize() == 0) {
         return;
     }
@@ -1881,34 +1969,41 @@ void Compiler::compileFunction(const FunctionCompilation& source) {
     function->setFunctionEnd(m_instructions.size());
 }
 
+void Compiler::addLoadVariable(const MemberVariableId id) {
+    addVariableAccess(id, false);
+}
+
+void Compiler::addStoreVariable(const MemberVariableId id) {
+    addVariableAccess(id, true);
+}
+
 void Compiler::addLoadProperty(const PropertyId id) {
-    addPropertyAccess(id, false);
+    addOpCode(OpCodes::op_native_property_get);
+    addId(id.id);
 }
 
 void Compiler::addStoreProperty(const PropertyId id) {
-    addPropertyAccess(id, true);
+    addOpCode(OpCodes::op_native_property_set);
+    addId(id.id);
 }
 
-void Compiler::addPropertyAccess(const PropertyId id, const bool write) {
-    const auto* property = m_runtime->getProperty(id);
+void Compiler::addVariableAccess(const MemberVariableId id, const bool write) {
+    const auto* property = m_runtime->getVariable(id);
     if (property == nullptr) {
         reportInternalError("Invalid property for compiled access");
     }
 
     const auto* type = property->getValueType();
     
-    if (property->asNativeProperty() == nullptr && type->isStruct()) {
+    if (type->isStruct()) {
         reportInternalError("Struct property access requires storage addressing");
     }
 
     if (
-        property->asNativeProperty() != nullptr ||
-         property->getClassType() == nullptr ||
+        property->getClassType() == nullptr ||
         type->getSize() != 1
     ) {
-        addOpCode(write ? OpCodes::op_native_property_set : OpCodes::op_native_property_get);
-        addId(id.id);
-        return;
+        reportInternalError("Stored variable access requires class-owned scalar storage");
     }
 
     if (type->getStorage() == TypeStorage::Object) {
@@ -1919,14 +2014,14 @@ void Compiler::addPropertyAccess(const PropertyId id, const bool write) {
     addIndex(property->getClassType()->getFieldOffset(id));
 }
 
-void Compiler::compilePropertyInitializer(const FunctionCompilation& source) {
+void Compiler::compileVariableInitializer(const FunctionCompilation& source) {
     auto* function = source.function;
     const auto* owner = function->getClassType()->asCompositeType();
     function->setFunctionStart(m_instructions.size());
     addFunctionEntry(function);
     source.ast->compile(this, function);
-    for (const auto* property : owner->getProperties()) {
-        if (property->asNativeProperty() != nullptr || property->hasExplicitInitializer()) {
+    for (const auto* property : owner->getVariables()) {
+        if (property->hasExplicitInitializer()) {
             continue;
         }
         if (owner->isStruct()) {
@@ -1934,7 +2029,7 @@ void Compiler::compilePropertyInitializer(const FunctionCompilation& source) {
                 IdentifierDefinition receiver;
                 receiver.identifierType = IdentifierType::Receiver;
                 receiver.valueType = owner;
-                StorageLocation(receiver).getProperty(*property).emitAddress(*this, function);
+                StorageLocation(receiver).getVariable(*property).emitAddress(*this, function);
                 addOpCode(OpCodes::op_pop_i);
                 property->getValueType()->emitInitStorage(*this, 0);
             }
@@ -1954,7 +2049,7 @@ void Compiler::compilePropertyInitializer(const FunctionCompilation& source) {
         addOpCode(OpCodes::op_code_load_default_r);
         addId(property->getValueType()->getId().id);
         addLoadReceiver(function, ExpressionTarget::Intermediate);
-        addStoreProperty(property->getId());
+        addStoreVariable(property->getId());
         property->getValueType()->emitFreeResult(*this);
         owner->emitFreeIntermediate(*this);
     }
@@ -2244,13 +2339,20 @@ bool Compiler::isObjectScriptInitializer(const ScriptCallableBase* function) con
 bool Compiler::isFieldInitializer(const ScriptCallableBase* function) const {
     while (function != nullptr) {
         if (std::ranges::any_of(m_functions, [&](const auto& source) {
-            return source.function == function && source.kind == CompilationCallableTarget::PropertyInitializer;
+            return source.function == function && source.kind == CompilationCallableTarget::VariableInitializer;
         })) {
             return true;
         }
         function = m_runtime->getScriptCallable(function->getParentId());
     }
     return false;
+}
+
+bool Compiler::isPropertySetter(const ScriptCallableBase* function) const {
+    return std::ranges::any_of(m_functions, [function](const auto& source) {
+
+        return source.function == function && source.kind == CompilationCallableTarget::PropertySetter;
+    });
 }
 
 const ScriptSource& Compiler::getScript(const NomadId scriptId) const {
@@ -2615,7 +2717,7 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
 
     for (const auto& source : m_functions) {
         const auto* owner = source.function->getClassType();
-        if (source.kind != CompilationCallableTarget::PropertyInitializer ||
+        if (source.kind != CompilationCallableTarget::VariableInitializer ||
             owner == nullptr || !owner->isStruct()) {
             continue;
         }
@@ -2653,13 +2755,15 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
 
         reportExceptions(source.function->getPath(), [&] {
             switch (source.kind) {
-                case CompilationCallableTarget::PropertyInitializer:
-                    compilePropertyInitializer(source);
+                case CompilationCallableTarget::VariableInitializer:
+                    compileVariableInitializer(source);
                     break;
                 case CompilationCallableTarget::Constructor:
                     compileConstructor(source);
                     break;
                 case CompilationCallableTarget::Function:
+                case CompilationCallableTarget::PropertyGetter:
+                case CompilationCallableTarget::PropertySetter:
                 case CompilationCallableTarget::HubInitializer:
                     compileFunction(source);
                     break;

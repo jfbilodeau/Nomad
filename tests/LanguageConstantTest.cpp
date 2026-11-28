@@ -46,7 +46,7 @@ BOOST_AUTO_TEST_CASE(unsupported_constant_types_do_not_publish_or_retain_values)
         const auto* type = manager.getType(id).value();
         if (fieldCount < 3) {
             for (auto index = 0; index < fieldCount; ++index) {
-                BOOST_REQUIRE(manager.registerScriptStructProperty(
+                BOOST_REQUIRE(manager.registerScriptStructVariable(
                     id, "field" + std::to_string(index), runtime.getIntegerType()
                 ).isValid());
             }

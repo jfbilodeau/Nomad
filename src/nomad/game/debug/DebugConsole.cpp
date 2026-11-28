@@ -1299,7 +1299,7 @@ void DebugConsole::collectObjectPropertyRows(
             continue;
         }
 
-        const auto value = object->getProperty(property->getId());
+        const auto value = object->getMemberValue(property->getId());
         
         if (objectProperty) {
             collectObjectPropertyRows(value, name, rows);
@@ -1406,7 +1406,7 @@ bool DebugConsole::applyVariableEdit(const VariableRow& row, const NomadString& 
             *row.receiver->getType()->asClassType(),
             row.receiver->getValue().getObjectValue()
         );
-        receiver->setProperty(row.propertyId, assignedValue);
+        receiver->setMemberValue(row.propertyId, assignedValue);
 
         return true;
     }

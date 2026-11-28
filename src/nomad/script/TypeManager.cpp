@@ -211,7 +211,7 @@ void TypeManager::finalizeCompositeFieldLayout(const TypeId id) {
     owner->finalizeFieldLayout();
 }
 
-PropertyId TypeManager::registerScriptClassProperty(
+MemberVariableId TypeManager::registerScriptClassVariable(
     const TypeId ownerId,
     const NomadString& name,
     const Type* valueType
@@ -219,10 +219,10 @@ PropertyId TypeManager::registerScriptClassProperty(
     auto* owner = getMutableCompositeType(ownerId);
     const auto isClassOwner = owner != nullptr && owner->isClass();
     auto* classOwner = isClassOwner ? owner : nullptr;
-    return registerScriptProperty(classOwner, name, valueType);
+    return registerScriptVariable(classOwner, name, valueType);
 }
 
-PropertyId TypeManager::registerScriptStructProperty(
+MemberVariableId TypeManager::registerScriptStructVariable(
     const TypeId ownerId,
     const NomadString& name,
     const Type* valueType
@@ -230,10 +230,10 @@ PropertyId TypeManager::registerScriptStructProperty(
     auto* owner = getMutableCompositeType(ownerId);
     const auto isStructOwner = owner != nullptr && owner->isStruct();
     auto* structOwner = isStructOwner ? owner : nullptr;
-    return registerScriptProperty(structOwner, name, valueType);
+    return registerScriptVariable(structOwner, name, valueType);
 }
 
-PropertyId TypeManager::registerScriptProperty(
+MemberVariableId TypeManager::registerScriptVariable(
     CompositeType* owner,
     const NomadString& name,
     const Type* valueType
@@ -242,22 +242,21 @@ PropertyId TypeManager::registerScriptProperty(
         !valueType->isVoid() && !valueType->isInternal();
     if (owner == nullptr || !hasValidValueType) {
         log::error("Cannot register property '" + name + "': invalid owner or value type");
-        return PropertyId::INVALID;
+        return MemberVariableId::INVALID;
     }
-    if (const auto* existing = owner->getProperty(name)) {
-        const auto isMatchingStoredProperty = existing->asNativeProperty() == nullptr &&
-            existing->getValueType() == valueType;
+    if (const auto* existing = owner->getVariable(name)) {
+        const auto isMatchingStoredProperty = existing->getValueType() == valueType;
         if (isMatchingStoredProperty) {
             return existing->getId();
         }
         log::error("Cannot register property '" + name + "': conflicting definition");
-        return PropertyId::INVALID;
+        return MemberVariableId::INVALID;
     }
 
-    return registerProperty(
+    return registerVariable(
         owner,
-        std::make_unique<Property>(
-            getNextPropertyId(),
+        std::make_unique<Variable>(
+            getNextMemberVariableId(),
             owner,
             name,
             valueType
@@ -265,17 +264,49 @@ PropertyId TypeManager::registerScriptProperty(
     );
 }
 
+MemberVariableId TypeManager::registerVariable(
+    CompositeType* owner,
+    std::unique_ptr<Variable> variable
+) {
+    const auto id = getNextMemberVariableId();
+    if (
+        !ownsType(owner) || 
+        variable == nullptr || 
+        id.isInvalid() || 
+        variable->getId() != id
+    ) {
+        log::error("Cannot register property: invalid owner, identity, or property capacity");
+
+        return MemberVariableId::INVALID;
+    }
+
+    if (m_variables.size() == m_variables.capacity()) {
+        m_variables.reserve(std::max(std::size_t{1}, m_variables.size() * 2));
+    }
+
+    auto* registered = variable.get();
+    if (owner->registerVariable(*this, std::move(variable)).isInvalid()) {
+        return MemberVariableId::INVALID;
+    }
+
+    m_variables.push_back(registered);
+
+    return id;
+}
+
+MemberVariableId TypeManager::getNextMemberVariableId() const {
+    if (m_variables.size() >= toNomadIndex(NOMAD_ID_MAX)) {
+        return MemberVariableId::INVALID;
+    }
+    return MemberVariableId{toNomadId(m_variables.size())};
+}
+
 PropertyId TypeManager::registerProperty(
     CompositeType* owner,
     std::unique_ptr<Property> property
 ) {
     const auto id = getNextPropertyId();
-    if (
-        !ownsType(owner) || 
-        property == nullptr || 
-        id.isInvalid() || 
-        property->getId() != id
-    ) {
+    if (!ownsType(owner) || property == nullptr || id.isInvalid() || property->getId() != id) {
         log::error("Cannot register property: invalid owner, identity, or property capacity");
 
         return PropertyId::INVALID;
@@ -287,6 +318,7 @@ PropertyId TypeManager::registerProperty(
 
     auto* registered = property.get();
     if (owner->registerProperty(*this, std::move(property)).isInvalid()) {
+
         return PropertyId::INVALID;
     }
 
@@ -297,16 +329,33 @@ PropertyId TypeManager::registerProperty(
 
 PropertyId TypeManager::getNextPropertyId() const {
     if (m_properties.size() >= toNomadIndex(NOMAD_ID_MAX)) {
+
         return PropertyId::INVALID;
     }
+
     return PropertyId{toNomadId(m_properties.size())};
 }
 
+std::vector<const Variable*> TypeManager::getVariables() const {
+
+    return {m_variables.begin(), m_variables.end()};
+}
+
+const Variable* TypeManager::getVariable(const MemberVariableId id) const {
+    return isIdInRange(id.id, m_variables.size()) ? m_variables[toNomadIndex(id.id)] : nullptr;
+}
+
+Variable* TypeManager::getMutableVariable(const MemberVariableId id) {
+    return isIdInRange(id.id, m_variables.size()) ? m_variables[toNomadIndex(id.id)] : nullptr;
+}
+
 const Property* TypeManager::getProperty(const PropertyId id) const {
+
     return isIdInRange(id.id, m_properties.size()) ? m_properties[toNomadIndex(id.id)] : nullptr;
 }
 
 Property* TypeManager::getMutableProperty(const PropertyId id) {
+
     return isIdInRange(id.id, m_properties.size()) ? m_properties[toNomadIndex(id.id)] : nullptr;
 }
 

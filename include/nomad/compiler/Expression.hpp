@@ -166,6 +166,7 @@ private:
     std::optional<StorageLocation> m_storage;
     VariableId m_stagingVariable = VariableId::INVALID;
     bool m_allowVoid = false;
+    [[nodiscard]] bool resolveMethodReceiver(CompilerContext* context, ScriptCallableBase* function);
 };
 
 class IndexerExpression final : public Expression {

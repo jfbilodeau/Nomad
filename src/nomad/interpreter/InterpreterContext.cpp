@@ -257,7 +257,7 @@ std::span<RuntimeValue> InterpreterContext::getMutableReceiverStorage() {
 }
 
 void InterpreterContext::setReceiverProperty(
-    const PropertyId propertyId,
+    const MemberReference& propertyId,
     const InterpreterValue& value
 ) {
     const auto guard = beginEvaluation();
@@ -265,7 +265,7 @@ void InterpreterContext::setReceiverProperty(
     if (receiver == nullptr) {
         throw NomadBug("Receiver property assignment requires an active composite frame");
     }
-    receiver->setProperty(propertyId, value);
+    receiver->setMemberValue(propertyId, value);
 }
 
 void InterpreterContext::setReceiverProperty(
@@ -277,7 +277,7 @@ void InterpreterContext::setReceiverProperty(
     if (receiver == nullptr) {
         throw NomadBug("Receiver property assignment requires an active composite frame");
     }
-    receiver->setProperty(propertyPath, value);
+    receiver->setMemberValue(propertyPath, value);
 }
 
 // --- Result ---
@@ -456,12 +456,12 @@ void InterpreterContext::setVariable(
 
 void InterpreterContext::setVariableProperty(
     const NomadString& name,
-    const PropertyId propertyId,
+    const MemberVariableId propertyId,
     const InterpreterValue& value
 ) {
     const auto guard = beginEvaluation();
     const auto [type, storage] = resolveVariablePropertyStorage(name);
-    m_interpreter.setProperty(*type, storage, propertyId, value);
+    m_interpreter.setVariable(*type, storage, propertyId, value);
 }
 
 void InterpreterContext::setVariableProperty(
@@ -471,7 +471,7 @@ void InterpreterContext::setVariableProperty(
 ) {
     const auto guard = beginEvaluation();
     const auto [type, storage] = resolveVariablePropertyStorage(name);
-    m_interpreter.setProperty(*type, storage, propertyPath, value);
+    m_interpreter.setVariable(*type, storage, propertyPath, value);
 }
 
 void InterpreterContext::clearVariableValue(const NomadString& name) {

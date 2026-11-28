@@ -103,12 +103,12 @@ BOOST_AUTO_TEST_CASE(object_script_roots_compile_receiver_bound_initializers_and
     BOOST_TEST(result.getValue().getStringValue() == "entity:13");
     auto firstReceiver = interpreter.createObjectReceiver(*type, first.getValue().getObjectValue());
     auto secondReceiver = interpreter.createObjectReceiver(*type, second.getValue().getObjectValue());
-    BOOST_TEST(firstReceiver->getProperty("x").getValue().getIntegerValue() == 13);
-    BOOST_TEST(secondReceiver->getProperty("x").getValue().getIntegerValue() == 0);
+    BOOST_TEST(firstReceiver->getVariable("x").getValue().getIntegerValue() == 13);
+    BOOST_TEST(secondReceiver->getVariable("x").getValue().getIntegerValue() == 0);
     BOOST_TEST(interpreter.runObjectMethod(first, moveOther.id, {&start, 1})
         .getValue().getIntegerValue() == 24);
     BOOST_TEST(interpreter.runObjectMethod(first, moveHome.id, {}).getValue().getIntegerValue() == 0);
-    BOOST_TEST(secondReceiver->getProperty("x").getValue().getIntegerValue() == 0);
+    BOOST_TEST(secondReceiver->getVariable("x").getValue().getIntegerValue() == 0);
 }
 
 BOOST_AUTO_TEST_CASE(object_script_inline_callbacks_capture_the_live_receiver) {
@@ -140,7 +140,7 @@ BOOST_AUTO_TEST_CASE(object_script_inline_callbacks_capture_the_live_receiver) {
     BOOST_REQUIRE(callback != nullptr);
     auto receiver = interpreter.createObjectReceiver(*type, entity.getValue().getObjectValue());
     const InterpreterValue value(runtime.getIntegerType(), RuntimeValue{NomadInteger{49}});
-    receiver->setProperty("value", value);
+    receiver->setMemberValue("value", value);
     BOOST_TEST(interpreter.runFunction(*callback, {}).getValue().getIntegerValue() == 49);
 }
 

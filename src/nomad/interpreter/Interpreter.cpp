@@ -164,15 +164,15 @@ struct StoredPropertySelection {
 
 StoredPropertySelection resolveStoredProperty(
     const Type* type,
-    const PropertyId propertyId
+    const MemberVariableId propertyId
 ) {
     if (type == nullptr || !type->isStruct()) {
         throw std::invalid_argument("Stored property paths require struct owners");
     }
 
     const auto* owner = type->asCompositeType();
-    const auto* property = owner->getProperty(propertyId);
-    if (property == nullptr || property->asNativeProperty() != nullptr) {
+    const auto* property = owner->getVariable(propertyId);
+    if (property == nullptr) {
         throw std::invalid_argument("Stored property path does not match the struct type");
     }
 
@@ -193,8 +193,8 @@ StoredPropertySelection resolveStoredPropertyPath(const Type* type, const NomadS
             throw std::invalid_argument("Stored property paths require struct owners");
         }
         const auto* owner = type->asCompositeType();
-        const auto* property = owner->getProperty(name);
-        if (property == nullptr || property->asNativeProperty() != nullptr) {
+        const auto* property = owner->getVariable(name);
+        if (property == nullptr) {
             throw std::invalid_argument("Unknown stored property '" + NomadString{name} +
                 "' on type '" + type->getTypeName() + "'");
         }
@@ -496,24 +496,24 @@ InterpreterValue Interpreter::construct(
     return InterpreterValue(type, value);
 }
 
-InterpreterValue Interpreter::getProperty(
+InterpreterValue Interpreter::getVariable(
     const InterpreterValue& receiver,
-    const PropertyId propertyId
+    const MemberVariableId propertyId
 ) const {
     return getStoredProperty(receiver, resolveStoredProperty(receiver.getType(), propertyId));
 }
 
-InterpreterValue Interpreter::getProperty(
+InterpreterValue Interpreter::getVariable(
     const InterpreterValue& receiver,
     const NomadStringView propertyPath
 ) const {
     return getStoredProperty(receiver, resolveStoredPropertyPath(receiver.getType(), propertyPath));
 }
 
-void Interpreter::setProperty(
+void Interpreter::setVariable(
     const StructType& type,
     const std::span<RuntimeValue> receiverStorage,
-    const PropertyId propertyId,
+    const MemberVariableId propertyId,
     const InterpreterValue& value
 ) const {
     if (receiverStorage.size() != type.getSize()) {
@@ -525,7 +525,7 @@ void Interpreter::setProperty(
     assignStoredProperty(receiverStorage, property, value);
 }
 
-void Interpreter::setProperty(
+void Interpreter::setVariable(
     const StructType& type,
     const std::span<RuntimeValue> receiverStorage,
     const NomadStringView propertyPath,

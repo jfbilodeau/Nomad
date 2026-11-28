@@ -19,6 +19,228 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
 
+BOOST_AUTO_TEST_CASE(full_properties_use_accessors_and_do_not_allocate_variable_storage) {
+    for (const auto& declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            NomadString{declaration} + " Counter\nbacking = 2.0\nreads = 0\n"
+            "prop width\nthis.reads = this.reads + 1\nreturn this.backing + 1.0\n"
+            "set\nvalue = value - 1.0\nthis.backing = value\nreturn\nend\n"
+            "prop doubled\nreturn this.width * 2.0\nend\nend\n"
+            "owner = new Counter\nowner.width = 8.0\n"
+            "assert owner.backing == 7.0\nassert owner.width == 8.0\nassert owner.doubled == 16.0\n"
+            "return owner.reads"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 2);
+        auto& runtime = fixture.getRuntime();
+        const auto* owner = runtime.getTypeByName("Counter")->asCompositeType();
+        BOOST_TEST(owner->getVariables().size() == 2u);
+        BOOST_TEST(owner->getProperties().size() == 2u);
+        BOOST_TEST(owner->getFieldStorageSize() == 2);
+        BOOST_TEST(owner->getProperty("backing") == nullptr);
+        BOOST_TEST(owner->getVariable("width") == nullptr);
+        const auto* width = owner->getProperty("width");
+        BOOST_REQUIRE(width != nullptr);
+        BOOST_TEST((runtime.getMemberType(width->getId()) == MemberType::Property));
+        BOOST_TEST((runtime.getMemberType(owner->getVariable("backing")->getId()) == MemberType::Variable));
+        BOOST_TEST(runtime.getMethod(width->getGetterMethodId())->getName() == "Counter$width$get");
+        const auto* setter = runtime.getMethod(width->getSetterMethodId());
+        BOOST_TEST(setter->getName() == "Counter$width$set");
+        BOOST_TEST(setter->getParameters()[0].type == runtime.getFloatType());
+        BOOST_TEST(setter->getReturnType() == runtime.getVoidType());
+        BOOST_TEST(owner->getProperty("doubled")->getSetterMethodId().isInvalid());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(property_inference_follows_forward_getters_and_functions) {
+    const auto outcome = runSource(
+        "struct Measure\nstored = 0.0\n"
+        "prop width\nreturn this.height + (offset)\nset\nthis.stored = value - (offset)\nend\n"
+        "prop height\nreturn this.stored\nend\nend\n"
+        "fun offset\nreturn 1.5\nend\n"
+        "measure = new Measure\nmeasure.width = 4.5\nassert measure.height == 3.0\nreturn measure.width"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.floatValue == 4.5);
+}
+
+BOOST_AUTO_TEST_CASE(property_getters_and_setters_enforce_return_and_member_contracts) {
+    const std::array invalidBodies{
+        "prop width\nend\n",
+        "prop width\nreturn\nend\n",
+        "prop width\nif true\nreturn 1\nend\nend\n",
+        "prop width\nif true\nreturn 1\nelse\nreturn 1.0\nend\nend\n",
+        "prop width\nreturn 1\nset\nreturn value\nend\n",
+        "width = 1\nprop width\nreturn 1\nend\n",
+        "prop width\nreturn 1\nend\nfun width\nreturn 2\nend\n",
+        "fun width number:int\nreturn number\nend\nprop width\nreturn 1\nend\n",
+        "prop width\nreturn 1\nend\nprop width\nreturn 2\nend\n",
+        "prop width\nreturn backing\nend\n",
+        "prop width\nreturn 1\nset\nvalue = \"wrong\"\nend\n",
+        "prop width\nreturn 1\nset\nset\nend\n"
+    };
+    for (const auto& declaration : {"class", "struct"}) {
+        for (const auto* body : invalidBodies) {
+            const auto outcome = runSource(NomadString{declaration} + " Measure\nbacking = 1\n" + body + "end\n");
+            BOOST_TEST_CONTEXT(declaration << ": " << body) {
+                BOOST_TEST(!outcome.compiled);
+                BOOST_TEST(!outcome.diagnostics.empty());
+            }
+        }
+        for (const auto* assignment : {"measure.width = 1\n", "measure.readOnly = 2.0\n"}) {
+            const auto outcome = runSource(
+                NomadString{declaration} + " Measure\nbacking = 1.0\n"
+                "prop width\nreturn this.backing\nset\nthis.backing = value\nend\n"
+                "prop readOnly\nreturn this.backing + 1.0\nend\nend\n"
+                "measure = new Measure\n" + assignment
+            );
+            BOOST_TEST(!outcome.compiled);
+            BOOST_TEST(!outcome.diagnostics.empty());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(property_returned_structs_are_snapshots_with_explicit_whole_value_writeback) {
+    for (const auto& declaration : {"class", "struct"}) {
+        const auto outcome = runSource(
+            "struct Point\nx = 1\ntext = \"owned\"\n"
+            "fun move\nthis.x = this.x + 1\nend\nend\n" +
+            NomadString{declaration} + " Owner\nbacking = new Point\nwrites = 0\n"
+            "prop position\nreturn this.backing\n"
+            "set\nthis.writes = this.writes + 1\nthis.backing = value\nend\n"
+            "prop view\nreturn this.backing\nend\nend\n"
+            "owner = new Owner\ncopy = owner.position\ncopy.x = 5\n"
+            "owner.position.x = 8\nowner.position.move\nowner.view.x = 9\n"
+            "assert owner.backing.x == 1\nassert owner.writes == 0\n"
+            "owner.position = copy\ncopy.text = \"changed\"\n"
+            "assert owner.backing.x == 5\nassert owner.backing.text == \"owned\"\n"
+            "assert owner.writes == 1\nreturn owner.position.x"
+        );
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 5);
+        BOOST_TEST(outcome.leakedStrings == 0);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(properties_on_empty_and_temporary_structs_use_ordinary_receiver_semantics) {
+    const auto outcome = runSource(
+        "struct Empty\nprop ready\nreturn true\nend\nend\n"
+        "struct Counter\nstored = 1\n"
+        "prop copy\nreturn this\nend\n"
+        "prop width\nreturn this.stored\nset\nthis.stored = value\nend\nend\n"
+        "fun change value:Counter\nvalue.width = 20\nend\n"
+        "assert (new Empty).ready\ncounter = new Counter\nchange counter\n"
+        "assert counter.width == 1\ncopy = counter.copy\ncopy.width = 5\n"
+        "counter.copy.width = 7\nassert counter.width == 1\n"
+        "assert (new Counter).width == 1\n(new Counter).width = 8\nreturn counter.width"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 1);
+}
+
+BOOST_AUTO_TEST_CASE(interpreter_properties_borrow_stored_receivers_and_copy_returned_values) {
+    for (const auto& declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            "struct Point\nx = 2\n"
+            "prop next\nthis.x = this.x + 1\nreturn this.x\nset\nthis.x = value - 1\nend\nend\n" +
+            NomadString{declaration} + " Owner\nbacking = new Point\nwrites = 0\n"
+            "prop position\nreturn this.backing\n"
+            "set\nthis.writes = this.writes + 1\nthis.backing = value\nend\n"
+            "prop width\nreturn this.backing.x\nset\nthis.backing.x = value\nend\nend\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        auto& runtime = fixture.getRuntime();
+        auto machine = runtime.createVirtualMachine();
+        const Interpreter interpreter(*machine);
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("owner = new Owner", context));
+        BOOST_REQUIRE(interpreter.execute("owner.width = 7", context));
+        BOOST_REQUIRE(interpreter.execute("owner.backing.next", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
+        BOOST_REQUIRE(interpreter.execute("owner.position.next", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 9);
+        BOOST_REQUIRE(interpreter.execute("owner.width", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
+        BOOST_REQUIRE(interpreter.execute("owner.position.x = 50", context));
+        BOOST_REQUIRE(interpreter.execute("owner.width", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
+        BOOST_REQUIRE(interpreter.execute("replacement = owner.position", context));
+        BOOST_REQUIRE(interpreter.execute("replacement.x = 12", context));
+        BOOST_REQUIRE(interpreter.execute("owner.position = replacement", context));
+        BOOST_REQUIRE(interpreter.execute("owner.width", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 12);
+        BOOST_REQUIRE(interpreter.execute("owner.writes", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 1);
+        const auto* ownerType = runtime.getTypeByName("Owner")->asCompositeType();
+        if (ownerType->isClass()) {
+            const auto* receiver = context.getVariableValue("owner");
+            BOOST_REQUIRE(receiver != nullptr);
+            auto bound = interpreter.createObjectReceiver(*ownerType->asClassType(), receiver->getObjectValue());
+            BOOST_TEST(bound->getMemberValue("backing.next").getValue().getIntegerValue() == 13);
+            BOOST_TEST(bound->getMemberValue("width").getValue().getIntegerValue() == 13);
+            BOOST_TEST(bound->getMemberValue("position.next").getValue().getIntegerValue() == 14);
+            BOOST_TEST(bound->getMemberValue("width").getValue().getIntegerValue() == 13);
+        } else {
+            auto bound = interpreter.createStructReceiver(*ownerType->asStructType(),
+                context.getMutableVariableStorageById(context.getCallable()->getVariableId("owner")).data());
+            BOOST_TEST(bound->getMemberValue("backing.next").getValue().getIntegerValue() == 13);
+            BOOST_TEST(bound->getMemberValue("width").getValue().getIntegerValue() == 13);
+            BOOST_TEST(bound->getMemberValue("position.next").getValue().getIntegerValue() == 14);
+            BOOST_TEST(bound->getMemberValue("width").getValue().getIntegerValue() == 13);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_callbacks_and_formats) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    auto* machine = &fixture.getVirtualMachine();
+    std::unique_ptr<Closure> saved;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "evaluate",
+        [&](VirtualMachine* active) {
+            const auto closure = active->createClosure(&runtime, active->getCallableIdParameter(0));
+            const auto result = Interpreter(*active).runFunction(*closure, {});
+            active->setIntegerResult(result.getValue().getIntegerValue());
+        },
+        {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
+        runtime.getIntegerType(), ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "save",
+        [&](VirtualMachine* active) {
+            saved = active->createClosure(&runtime, active->getCallableIdParameter(0));
+        },
+        {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), "")},
+        runtime.getVoidType(), ""
+    ).isValid());
+    fixture.addFunction("main",
+        "class Owner\nbacking = 1\n"
+        "prop width\nreturn evaluate then\nreturn this.backing + 1\n"
+        "set\nthis.backing = value - 1\n"
+        "save fun\nreturn $\"stored {this.backing} value {value} width {this.width}\"\nend\n"
+        "end\nend\nowner = new Owner\nowner.width = 8\nreturn owner.width"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto before = NomadObject::getLiveObjectCount();
+    RuntimeValue result;
+    machine->executeFunction(runtime.getScriptFunctionId("main"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 8);
+    BOOST_REQUIRE(saved != nullptr);
+    machine->executeFunction(saved.get(), {}, result);
+    BOOST_TEST(result.getStringValue() == "stored 7 value 8 width 8");
+    result.freeObjectValue();
+    saved.reset();
+    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+}
+
 BOOST_AUTO_TEST_CASE(overloads_resolve_by_owner_arity_and_argument_type) {
     const auto outcome = runSource(
         "class Calculator\nbase = 10\n"
@@ -130,7 +352,7 @@ BOOST_AUTO_TEST_CASE(returning_a_temporary_receiver_retains_it_and_releases_fina
         BOOST_REQUIRE(object != nullptr);
         BOOST_TEST(object->getReferenceCount() == 1u);
         const auto* type = object->getClassType();
-        const auto slot = type->getFieldIndex(type->getProperty("label")->getId());
+        const auto slot = type->getFieldIndex(type->getVariable("label")->getId());
         BOOST_TEST(object->getField(slot).getStringObject()->getString() == "VALUE");
         result.freeObjectValue();
         BOOST_TEST(NomadObject::getLiveObjectCount() == before);
@@ -516,22 +738,22 @@ BOOST_AUTO_TEST_CASE(interpreter_and_host_object_methods_copy_struct_arguments_a
                 machine->setIntegerResult(41);
                 machine->setIntegerIntermediate(43);
                 retained = interpreter.runObjectMethod(receiver, exchange.id, arguments);
-                BOOST_TEST(interpreter.getProperty(argument, "leaf.number").getValue().getIntegerValue() == 7);
-                BOOST_TEST(interpreter.getProperty(argument, "leaf.text").getValue().getStringValue() == "initial");
-                BOOST_TEST(interpreter.getProperty(*retained, "leaf.number").getValue().getIntegerValue() == 10);
-                BOOST_TEST(interpreter.getProperty(*retained, "leaf.text").getValue().getStringValue() == "updated");
-                const auto shared = interpreter.getProperty(argument, "leaf.shared");
+                BOOST_TEST(interpreter.getVariable(argument, "leaf.number").getValue().getIntegerValue() == 7);
+                BOOST_TEST(interpreter.getVariable(argument, "leaf.text").getValue().getStringValue() == "initial");
+                BOOST_TEST(interpreter.getVariable(*retained, "leaf.number").getValue().getIntegerValue() == 10);
+                BOOST_TEST(interpreter.getVariable(*retained, "leaf.text").getValue().getStringValue() == "updated");
+                const auto shared = interpreter.getVariable(argument, "leaf.shared");
                 const auto sharedReceiver = interpreter.createObjectReceiver(
                     *shared.getType()->asClassType(), shared.getValue().getObjectValue());
-                BOOST_TEST(sharedReceiver->getProperty("number").getValue().getIntegerValue() == 10);
+                BOOST_TEST(sharedReceiver->getVariable("number").getValue().getIntegerValue() == 10);
                 const auto copied = interpreter.runObjectMethod(*owner, receiver.getValue().getObjectValue(),
                     consume.id, {&argument, 1});
                 BOOST_TEST(copied.getType()->isVoid());
                 BOOST_TEST(interpreter.runObjectMethod(receiver, read.id, {&argument, 1})
                     .getValue().getIntegerValue() == 7);
                 const auto objectReceiver = interpreter.createObjectReceiver(*owner, receiver.getValue().getObjectValue());
-                objectReceiver->setProperty("value.leaf.number", delta);
-                BOOST_TEST(interpreter.getProperty(*retained, "leaf.number").getValue().getIntegerValue() == 10);
+                objectReceiver->setMemberValue("value.leaf.number", delta);
+                BOOST_TEST(interpreter.getVariable(*retained, "leaf.number").getValue().getIntegerValue() == 10);
                 BOOST_TEST(machine->getIntegerResult() == 41);
                 BOOST_TEST(machine->getIntegerIntermediate() == 43);
                 BOOST_TEST(machine->peekStack(0).getIntegerValue() == 1234);
@@ -544,7 +766,7 @@ BOOST_AUTO_TEST_CASE(interpreter_and_host_object_methods_copy_struct_arguments_a
                     "owner.value.leaf.number = 99\nresult.leaf.number", context),
                     (context.getFirstError().has_value() ? context.getFirstError()->message : ""));
                 BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 12);
-                BOOST_TEST(interpreter.getProperty(
+                BOOST_TEST(interpreter.getVariable(
                     InterpreterValue(type, context.getVariableStorage("argument")), "leaf.number")
                     .getValue().getIntegerValue() == 7);
                 BOOST_REQUIRE(interpreter.execute("owner.consume argument\nowner.read argument", context));
@@ -554,7 +776,7 @@ BOOST_AUTO_TEST_CASE(interpreter_and_host_object_methods_copy_struct_arguments_a
                 BOOST_TEST(context.getResult()->getStorage().data() == nullptr);
                 BOOST_REQUIRE(interpreter.execute(
                     "(new ObjectMethodOwner).exchange argument (new ObjectMethodEmpty) 1", context));
-                BOOST_TEST(interpreter.getProperty(*context.getResult(), "leaf.number").getValue().getIntegerValue() == 8);
+                BOOST_TEST(interpreter.getVariable(*context.getResult(), "leaf.number").getValue().getIntegerValue() == 8);
             }
             BOOST_TEST(retained->getStorage()[0].getIntegerValue() == 10);
             BOOST_TEST(retained->getStorage()[1].getStringValue() == "updated");

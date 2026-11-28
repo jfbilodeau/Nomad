@@ -56,7 +56,8 @@ std::unique_ptr<FunctionNode> parseFunBody(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    NomadIndex startLine
+    NomadIndex startLine,
+    bool endsAtSet = false
 );
 
 // Helper to compile the body of a `then` callback (consumes remaining function body). Returns nullptr on error.
@@ -69,6 +70,7 @@ std::unique_ptr<FunctionNode> parseThenBody(
 
 // Statement parsers. Errors are reported to the tokenizer's context; pre-parse functions return false and parse
 // functions return nullptr on error.
+std::unique_ptr<Statement> parsePropertyStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 [[nodiscard]] bool isFunStatementBlock(const Tokenizer* tokens);
 [[nodiscard]] bool isIfStatementBlock(const Tokenizer* tokens);
 [[nodiscard]] bool isOpenStatementBlock(const Tokenizer* tokens);

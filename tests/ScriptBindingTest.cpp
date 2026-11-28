@@ -131,11 +131,11 @@ BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_st
         BOOST_TEST(configuration.getMaxSizeBytes() == 120);
         auto* object = dynamic_cast<ScriptObject*>(configuration.getObject());
         BOOST_REQUIRE(object != nullptr);
-        const auto* nameField = object->getClassType()->getProperty("name");
+        const auto* nameField = object->getClassType()->getVariable("name");
         BOOST_TEST(object->getField(
             object->getClassType()->getFieldIndex(nameField->getId())
         ).getObjectValue()->getReferenceCount() == 1U);
-        const auto* field = object->getClassType()->getProperty("maxFiles");
+        const auto* field = object->getClassType()->getVariable("maxFiles");
         BOOST_TEST(object->getField(object->getClassType()->getFieldIndex(field->getId())).getIntegerValue() == 4);
         object->setField(object->getClassType()->getFieldIndex(field->getId()), RuntimeValue(NomadInteger{7}));
         BOOST_TEST(configuration.getMaxFiles() == 7);
@@ -200,7 +200,7 @@ BOOST_AUTO_TEST_CASE(runtime_local_ids_and_wrong_runtime_receiver_and_machine_ar
     BOOST_TEST(&firstObject.getBinding() == &log_SinkConfiguration::bind(firstBindings));
     BOOST_TEST(&secondObject.getBinding() == &log_SinkConfiguration::bind(secondBindings));
     BOOST_TEST(&firstObject.getBinding() != &secondObject.getBinding());
-    BOOST_CHECK(firstObject.getBinding().getPropertyId(0) != secondObject.getBinding().getPropertyId(0));
+    BOOST_CHECK(firstObject.getBinding().getMemberId(0) != secondObject.getBinding().getMemberId(0));
     BOOST_TEST(firstObject.getBinding().getFieldIndex(0, BindingValueKind::Boolean) !=
         secondObject.getBinding().getFieldIndex(0, BindingValueKind::Boolean));
     BOOST_CHECK(firstObject.getLevel() == secondObject.getLevel());
@@ -292,7 +292,7 @@ BOOST_AUTO_TEST_CASE(enum_accessors_round_trip_named_and_unnamed_values_without_
         BOOST_TEST(fileConfiguration.getRotationModeAsInteger() == value);
     }
     auto* object = dynamic_cast<ScriptObject*>(configuration.getObject());
-    const auto* field = object->getClassType()->getProperty("level");
+    const auto* field = object->getClassType()->getVariable("level");
     object->setField(object->getClassType()->getFieldIndex(field->getId()), RuntimeValue(NomadInteger{999}));
     BOOST_TEST(configuration.getLevelAsInteger() == 999);
     BOOST_CHECK(configuration.getLevel() == log_LevelFromInteger(999));
@@ -349,7 +349,7 @@ BOOST_AUTO_TEST_CASE(resolved_bindings_are_shared_and_keep_stable_slots_without_
     VirtualMachine machine(&runtime);
     const auto& binding = log_SinkConfiguration::bind(bindings);
     BOOST_TEST(&log_SinkConfiguration::bind(bindings) == &binding);
-    const auto activeId = binding.getPropertyId(0);
+    const auto activeId = binding.getMemberId(0);
     const auto activeIndex = binding.getFieldIndex(0, BindingValueKind::Boolean);
     auto first = log_SinkConfiguration::create(bindings, machine);
     auto second = log_SinkConfiguration::create(bindings, machine);
@@ -358,10 +358,10 @@ BOOST_AUTO_TEST_CASE(resolved_bindings_are_shared_and_keep_stable_slots_without_
     BOOST_TEST(&second.getBinding() == &binding);
     BOOST_TEST(&wrapped.getBinding() == &binding);
 
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(
         binding.getClassType()->getId(), "extension", runtime.getIntegerType()
     ).isValid());
-    BOOST_TEST(binding.getPropertyId(0) == activeId);
+    BOOST_TEST(binding.getMemberId(0) == activeId);
     BOOST_TEST(binding.getFieldIndex(0, BindingValueKind::Boolean) == activeIndex);
     for (auto index = 0; index < 10; ++index) {
         first.setActive(index % 2 == 0);

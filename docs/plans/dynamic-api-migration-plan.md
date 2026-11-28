@@ -329,3 +329,61 @@ writeback behavior before implementation.
 
 Entity nested views/methods, directory configuration, factory binding, named
 callbacks, and the root scene hub remain subsequent reviewable increments.
+
+## Language: properties and private declarations
+
+Status: design agreed; full class/struct property blocks are the first increment.
+Entity geometry bridging is paused until these language features are reviewed.
+
+Current increment is in progress. The independent variable/property metadata and
+ID catalogs compile in the engine, but the test executable still has dependent
+API/ID call sites to migrate. Validation stopped after two build attempts.
+Full property runtime validation, grammar regeneration, and public guide updates
+remain pending; do not treat this increment as complete.
+
+Agreed contracts:
+
+- Variables own storage and have no getter/setter code. Properties consist only
+  of accessors and own no storage. Separate their runtime metadata, member kinds,
+  and host registration/query APIs in the first increment.
+  Use independent `Variable`/`Property` metadata and `MemberVariableId`/`PropertyId`
+  catalogs; do not retain a shared `ValueMember` base or ID. Shared resolution
+  returns a tagged `MemberReference`.
+- Require explicit `this` for instance members and qualified names for hub
+  members. Do not introduce implicit field lookup.
+- Support properties and private declarations for classes, structs, and hubs.
+- Class/struct private members are accessible to that type's methods/accessors,
+  including object scripts. Hub and top-level private declarations are file-local.
+  Closures retain their declaration's access rights.
+- File-private names may repeat. Private classes use `fileName$className`, with
+  a path-qualified source identity to distinguish files.
+- Externally accessible parameters, returns, fields, and properties cannot
+  expose private types. Private backing fields may use private types.
+- Getters are mandatory and return one consistent non-void type on every path.
+  The setter's implicit `value` parameter has that type; setters return nothing.
+- Properties are not overloadable and conflict with fields and ordinary methods.
+  A private setter cannot be more accessible than its property; a private
+  property's setter is private automatically.
+- Keep `set` contextual. Full syntax is `prop name ... [set ...] end`; shortcuts
+  attach a setter only to the immediately preceding property declaration,
+  allowing intervening comments/blank lines.
+- Accessors borrow the receiver, without cloning it. A struct returned by a
+  getter is still a copied value; persist changes by assigning the whole property.
+  Do not add automatic nested-property writeback.
+- Accessor callables use `Owner$property$get` and `Owner$property$set`. Reuse
+  ordinary callable execution rather than adding specialized VM instructions.
+- Privacy is language access control, not a security boundary against C++ hosts.
+  Cover expression, format, callback, interpreter, and tooling resolution.
+
+Implementation increments:
+
+1. Separate stored variables from properties in runtime metadata and host APIs.
+   Full getter/read-write blocks for classes and structs, type inference,
+   ordinary accessor calls, and focused regression coverage. Stop for review.
+2. Private declaration/accessor metadata and visibility, file-local identities,
+   public type-exposure checks, and scoped tooling behavior. Stop for review.
+3. Hub properties and shortcut getter/setter declarations. Stop for review.
+4. Convert suitable Point/Rectangle methods to properties, then resume minimal
+   native geometry bridging and the object-script game migration.
+
+The deferred VM fault-temporary cleanup issue remains outside this scope.

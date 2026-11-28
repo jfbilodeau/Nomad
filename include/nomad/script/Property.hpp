@@ -4,6 +4,8 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/Callable.hpp>
+
 namespace nomad {
 
 class NativeProperty;
@@ -30,11 +32,12 @@ public:
     [[nodiscard]] const ClassType* getClassType() const;
     [[nodiscard]] const CompositeType* getOwnerType() const;
     [[nodiscard]] const NomadString& getName() const;
-    [[nodiscard]] const Type* getValueType() const;
+    [[nodiscard]] virtual const Type* getValueType() const;
     [[nodiscard]] const NomadString& getDoc() const;
-    [[nodiscard]] bool hasExplicitInitializer() const;
-    void setHasExplicitInitializer(bool hasExplicitInitializer);
     [[nodiscard]] virtual const NativeProperty* asNativeProperty() const;
+    [[nodiscard]] virtual CallableId getGetterMethodId() const noexcept;
+    [[nodiscard]] virtual CallableId getSetterMethodId() const noexcept;
+
 protected:
     void setValueType(const Type* valueType);
 
@@ -44,7 +47,6 @@ private:
     NomadString m_name;
     const Type* m_valueType;
     NomadString m_doc;
-    bool m_hasExplicitInitializer = false;
 };
 
 } // namespace nomad

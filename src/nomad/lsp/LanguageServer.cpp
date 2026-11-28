@@ -200,6 +200,13 @@ ApiAnalysis analyzeApiSymbols(
         }
         const auto* composite = type->asCompositeType();
         if (composite == nullptr || type->isInternal()) continue;
+        for (const auto* variable : composite->getVariables()) {
+            const auto* valueType = variable->getValueType();
+            const auto value = valueType ? valueType->getTypeName() : "unknown";
+            symbols.push_back({variable->getName(), CompletionItemKind::Variable,
+                type->getTypeName() + "." + variable->getName() + ":" + value,
+                variable->getDoc(), valueType ? value : NomadString{}, type->getTypeName()});
+        }
         for (const auto* property : composite->getProperties()) {
             if (property->asNativeProperty() != nullptr) continue;
             const auto* valueType = property->getValueType();
@@ -209,7 +216,7 @@ ApiAnalysis analyzeApiSymbols(
                 property->getDoc(), valueType ? value : NomadString{}, type->getTypeName()});
         }
         for (const auto* method : composite->getMethods()) {
-            if (method->asScriptMethod() == nullptr || method->getName() == composite->getInitializerName()) continue;
+            if (method->asScriptMethod() == nullptr || method->getName().find('$') != NomadString::npos) continue;
             symbols.push_back(createMethodSymbol(*method));
         }
     }

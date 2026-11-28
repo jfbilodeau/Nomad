@@ -1020,7 +1020,8 @@ BOOST_AUTO_TEST_CASE(script_member_completion_filters_owners_and_hover_lists_all
         "init number:int\nthis.value = number\nend\n"
         "fun read\nreturn this.value\nend\n"
         "fun read delta:int\nreturn this.value + delta\nend\n"
-        "fun read suffix:string\nreturn $\"{this.label}{suffix}\"\nend\nend\n"
+        "fun read suffix:string\nreturn $\"{this.label}{suffix}\"\nend\n"
+        "prop doubled\nreturn this.value * 2\nset\nthis.value = value / 2\nend\nend\n"
         "class Other\notherOnly = true\n"
         "fun read factor:float\nreturn factor + 0.5\nend\nend\n"
         "class Owner\nchild = new Counter 2\nend\n"
@@ -1072,12 +1073,17 @@ BOOST_AUTO_TEST_CASE(script_member_completion_filters_owners_and_hover_lists_all
                 methodDetails.emplace(candidate.at("detail").as_string());
             }
             if (name == "value") {
-                BOOST_TEST(candidate.at("kind").as_int64() == 10);
+                BOOST_TEST(candidate.at("kind").as_int64() == 6);
                 BOOST_TEST(candidate.at("detail").as_string() == "Counter.value:int");
+            }
+            if (name == "doubled") {
+                BOOST_TEST(candidate.at("kind").as_int64() == 10);
+                BOOST_TEST(candidate.at("detail").as_string() == "Counter.doubled:int");
             }
         }
         BOOST_TEST(methodDetails == signatures, boost::test_tools::per_element());
         BOOST_TEST(names.contains("value"));
+        BOOST_TEST(names.contains("doubled"));
         BOOST_TEST(names.contains("label"));
         BOOST_TEST(!names.contains("otherOnly"));
         BOOST_TEST(!names.contains("trim"));

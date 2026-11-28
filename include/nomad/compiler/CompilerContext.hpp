@@ -70,17 +70,20 @@ public:
         LoopStatement* loop;
         bool functionRoot;
         bool endsAtEnd;
+        bool endsAtSet;
     };
     void enterBlock(
         const ScriptCallableBase* function,
         LoopStatement* loop = nullptr,
         bool functionRoot = false,
-        bool endsAtEnd = false
+        bool endsAtEnd = false,
+        bool endsAtSet = false
     );
     void leaveBlock();
     [[nodiscard]] bool isFunctionRoot(const ScriptCallableBase* function) const;
     [[nodiscard]] LoopStatement* getEnclosingLoop(const ScriptCallableBase* function) const;
     [[nodiscard]] bool currentBodyEndsAtEnd() const;
+    [[nodiscard]] bool currentBodyEndsAtSet() const;
 
 private:
     void report(
@@ -109,7 +112,8 @@ public:
         const ScriptCallableBase* function,
         LoopStatement* loop = nullptr,
         bool functionRoot = false,
-        bool endsAtEnd = false
+        bool endsAtEnd = false,
+        bool endsAtSet = false
     );
     ParserBlockScope(const ParserBlockScope&) = delete;
     ParserBlockScope& operator=(const ParserBlockScope&) = delete;

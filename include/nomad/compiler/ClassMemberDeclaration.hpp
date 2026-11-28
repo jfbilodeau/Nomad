@@ -11,9 +11,10 @@
 namespace nomad {
 
 enum class ClassMemberKind {
-    Field = 1,
+    Variable = 1,
     Constructor,
-    Method
+    Method,
+    Property
 };
 
 struct ClassMemberSourceLine {
@@ -42,8 +43,10 @@ public:
     [[nodiscard]] const Expression* getInitializer() const;
     [[nodiscard]] Expression* getInitializer();
     void setInitializer(std::unique_ptr<Expression> initializer);
-    [[nodiscard]] PropertyId getPropertyId() const;
-    void setPropertyId(PropertyId id);
+    [[nodiscard]] MemberVariableId getMemberId() const;
+    void setMemberId(MemberVariableId id);
+    [[nodiscard]] NomadIndex getSetterLine() const;
+    void setSetterLine(NomadIndex line);
 
 private:
     ClassMemberKind m_kind;
@@ -51,8 +54,9 @@ private:
     std::vector<Parameter> m_parameters;
     std::vector<ClassMemberSourceLine> m_sourceLines;
     CallableId m_callableId{};
-    PropertyId m_propertyId;
+    MemberVariableId m_memberId;
     std::unique_ptr<Expression> m_initializer;
+    NomadIndex m_setterLine = NOMAD_INVALID_INDEX;
 };
 
 } // namespace nomad

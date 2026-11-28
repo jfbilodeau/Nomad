@@ -699,7 +699,7 @@ bool NativeMemberExpression::resolveMember(
     const Type* valueType,
     const bool assignment
 ) {
-    m_memberId = PropertyId::INVALID;
+    m_memberId = MemberVariableId::INVALID;
     m_memberType = MemberType::Unknown;
     m_method = nullptr;
     m_storage.reset();
@@ -721,6 +721,20 @@ bool NativeMemberExpression::resolveMember(
 
     const auto* owner = m_receiver->getType()->asClassType();
     const auto* composite = m_receiver->getType()->asCompositeType();
+    const auto* declaredProperty = composite != nullptr ? composite->getProperty(m_memberName) : nullptr;
+    if (declaredProperty != nullptr) {
+        if (!m_arguments.getArguments().empty()) {
+            reportError(context, function, "Property '" + m_qualifiedName + "' does not take arguments");
+
+            return false;
+        }
+
+        m_memberId = declaredProperty->getId();
+        m_memberType = MemberType::Property;
+
+        return true;
+    }
+
     if (
         m_memberType == MemberType::Method ||
         (
@@ -734,7 +748,7 @@ bool NativeMemberExpression::resolveMember(
 
     if (!nativeMember) {
         if (m_receiver->getType()->isStruct()) {
-            const auto* property = composite->getProperty(m_memberName);
+            const auto* property = composite->getVariable(m_memberName);
             if (assignment && context->getMode() == CompilerMode::Script) {
                 const auto* identifier = dynamic_cast<const IdentifierExpression*>(m_receiver.get());
                 if (identifier != nullptr && identifier->getIdentifier() == "this" &&
@@ -770,14 +784,14 @@ bool NativeMemberExpression::resolveMember(
                         storage = StorageLocation(m_receiver.get(), m_receiverVariable);
                     }
                 }
-                m_storage = storage->getProperty(*property);
+                m_storage = storage->getVariable(*property);
             }
             m_memberId = property->getId();
-            m_memberType = MemberType::Property;
+            m_memberType = MemberType::Variable;
             return true;
         }
         if (owner != nullptr) {
-            const auto* property = owner->getProperty(m_memberName);
+            const auto* property = owner->getVariable(m_memberName);
             if (assignment && context->getMode() == CompilerMode::Script) {
                 auto* compiler = context->getCompiler();
                 const auto* identifier = m_receiver->asIdentifierExpression();
@@ -802,12 +816,11 @@ bool NativeMemberExpression::resolveMember(
                 }
                 if ((context->getMode() == CompilerMode::Interpreter ||
                      (context->getMode() == CompilerMode::Script && function != nullptr)) &&
-                    property->getValueType() != nullptr && property->getValueType()->isStruct() &&
-                    property->asNativeProperty() == nullptr) {
+                    property->getValueType() != nullptr && property->getValueType()->isStruct()) {
                     m_storage = StorageLocation(m_receiver.get(), property);
                 }
                 m_memberId = property->getId();
-                m_memberType = MemberType::Property;
+                m_memberType = MemberType::Variable;
                 return true;
             }
             if (!assignment || context->getMode() != CompilerMode::Script) {
@@ -840,13 +853,44 @@ bool NativeMemberExpression::resolveAssignmentTarget(
         return false;
     }
 
+    const auto* propertyId = std::get_if<PropertyId>(&m_memberId);
+    const auto* property = propertyId != nullptr ? runtime->getProperty(*propertyId) : nullptr;
+    if (property != nullptr && property->asNativeProperty() == nullptr) {
+        if (property->getSetterMethodId().isInvalid()) {
+            reportError(context, function, "Property '" + m_qualifiedName + "' is read-only");
+
+            return false;
+        }
+
+        setType(property->getValueType());
+        if (getType() == nullptr) {
+            reportError(context, function, "Cannot determine type of property '" + m_qualifiedName + "'");
+
+            return false;
+        }
+
+        m_method = runtime->getMethod(property->getSetterMethodId());
+        if (!resolveMethodReceiver(context, function)) {
+
+            return false;
+        }
+
+        if (context->getMode() == CompilerMode::Script && getType()->isStruct() && m_stagingVariable.isInvalid()) {
+            m_stagingVariable = function->registerVariable(
+                "$property" + std::to_string(function->getVariableCount()), getType()
+            );
+        }
+
+        return true;
+    }
+
     const auto info = runtime->getNativePropertyInfo(m_memberId);
     if (!info) {
-        const auto* property = runtime->getProperty(std::get<PropertyId>(m_memberId));
-        if (property == nullptr) {
-            context->getCompiler()->reportInternalError("Invalid property: " + m_qualifiedName);
+        const auto* variable = runtime->getVariable(std::get<MemberVariableId>(m_memberId));
+        if (variable == nullptr) {
+            context->getCompiler()->reportInternalError("Invalid variable: " + m_qualifiedName);
         }
-        setType(property->getValueType());
+        setType(variable->getValueType());
         if (context->getMode() == CompilerMode::Script && m_storage.has_value() &&
             getType()->isStruct() && m_stagingVariable.isInvalid()) {
             m_stagingVariable = function->registerVariable(
@@ -882,17 +926,32 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
 
     auto* runtime = context->getRuntime();
     switch (m_memberType) {
+    case MemberType::Variable: {
+        const auto id = std::get<MemberVariableId>(m_memberId);
+        const auto* variable = runtime->getVariable(id);
+        setType(variable->getValueType());
+        context->getCompiler()->recordFieldRead(id);
+
+        return;
+    }
+
     case MemberType::Property: {
+        const auto* property = runtime->getProperty(std::get<PropertyId>(m_memberId));
+        if (property != nullptr && property->asNativeProperty() == nullptr) {
+            m_method = runtime->getMethod(property->getGetterMethodId());
+            if (!resolveMethodReceiver(context, function)) {
+
+                return;
+            }
+
+            setType(property->getValueType());
+
+            return;
+        }
+
         const auto info = runtime->getNativePropertyInfo(m_memberId);
         if (!info) {
-            const auto id = std::get<PropertyId>(m_memberId);
-            const auto* property = runtime->getProperty(id);
-            if (property == nullptr) {
-                context->getCompiler()->reportInternalError("Invalid property: " + m_qualifiedName);
-            }
-            setType(property->getValueType());
-            context->getCompiler()->recordFieldRead(id);
-            return;
+            context->getCompiler()->reportInternalError("Invalid native property: " + m_qualifiedName);
         }
 
         if (!info->getFn && info->getterMethodId.isInvalid()) {
@@ -931,52 +990,10 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
 
         m_method = runtime->getMethod(resolution.id);
         m_memberId = resolution.id;
-        const auto* script = m_method->asScriptCallable();
         const auto* returnType = m_method->getReturnType();
-        auto* compiler = context->getCompiler();
-        if (
-            script != nullptr && 
-            context->getMode() == CompilerMode::Script && 
-            function != nullptr
-        ) {
-            compiler->addFunctionCallDependency(function->getId(), script->getId());
-        }
-        
-        if (returnType == nullptr) {
-            const auto recursive = script != nullptr && function != nullptr &&
-                compiler->isRecursiveFunctionCall(function->getId(), script->getId());
-            reportError(
-                context, 
-                function, 
-                recursive ? 
-                    "Cannot infer return type of recursive method '" + m_qualifiedName + "': it needs a `return` whose type does not depend on a recursive call" : 
-                    "Cannot determine return type of method '" + m_qualifiedName + "'"
-            );
+        if (!resolveMethodReceiver(context, function)) {
 
             return;
-        }
-        if (script != nullptr && context->getMode() != CompilerMode::Script &&
-            script->getFunctionStart() == NOMAD_INVALID_INDEX) {
-            reportError(context, function, "Method '" + m_qualifiedName + "' has not been compiled");
-            return;
-        }
-        if (m_receiver->getType()->isStruct() && context->getMode() == CompilerMode::Script) {
-            m_structReceiver = m_receiver->getStorageLocation();
-            if (!m_structReceiver.has_value()) {
-                if (function == nullptr) {
-                    reportError(context, function, "Struct method calls require a resolved caller");
-                    return;
-                }
-                if (m_receiverVariable.isInvalid()) {
-                    m_receiverVariable = function->registerVariable(
-                        "$methodReceiver" + std::to_string(function->getVariableCount()), m_receiver->getType());
-                }
-                IdentifierDefinition receiver;
-                receiver.identifierType = IdentifierType::FunctionVariable;
-                receiver.variableId = m_receiverVariable;
-                receiver.valueType = m_receiver->getType();
-                m_structReceiver = StorageLocation(receiver);
-            }
         }
         for (NomadIndex index = 0; index < arguments.size(); ++index) {
             arguments[index]->setType(m_method->getParameters()[index].type);
@@ -1002,6 +1019,59 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
     }
 }
 
+bool NativeMemberExpression::resolveMethodReceiver(CompilerContext* context, ScriptCallableBase* function) {
+    const auto* script = m_method->asScriptCallable();
+    auto* compiler = context->getCompiler();
+    if (script != nullptr && context->getMode() == CompilerMode::Script && function != nullptr) {
+        compiler->addFunctionCallDependency(function->getId(), script->getId());
+    }
+
+    if (m_method->getReturnType() == nullptr) {
+        const auto recursive = script != nullptr && function != nullptr &&
+            compiler->isRecursiveFunctionCall(function->getId(), script->getId());
+        reportError(
+            context, function, recursive ?
+                "Cannot infer return type of recursive method '" + m_qualifiedName +
+                    "': it needs a `return` whose type does not depend on a recursive call" :
+                "Cannot determine return type of method '" + m_qualifiedName + "'"
+        );
+
+        return false;
+    }
+
+    if (script != nullptr && context->getMode() != CompilerMode::Script &&
+        script->getFunctionStart() == NOMAD_INVALID_INDEX) {
+        reportError(context, function, "Method '" + m_qualifiedName + "' has not been compiled");
+
+        return false;
+    }
+
+    if (m_receiver->getType()->isStruct() && context->getMode() == CompilerMode::Script) {
+        m_structReceiver = m_receiver->getStorageLocation();
+        if (!m_structReceiver.has_value()) {
+            if (function == nullptr) {
+                reportError(context, function, "Struct method calls require a resolved caller");
+
+                return false;
+            }
+
+            if (m_receiverVariable.isInvalid()) {
+                m_receiverVariable = function->registerVariable(
+                    "$methodReceiver" + std::to_string(function->getVariableCount()), m_receiver->getType()
+                );
+            }
+
+            IdentifierDefinition receiver;
+            receiver.identifierType = IdentifierType::FunctionVariable;
+            receiver.variableId = m_receiverVariable;
+            receiver.valueType = m_receiver->getType();
+            m_structReceiver = StorageLocation(receiver);
+        }
+    }
+
+    return true;
+}
+
 void NativeMemberExpression::onCompile(Compiler* compiler, ScriptCallableBase* function, const ExpressionTarget target) {
     if (m_memberType == MemberType::Unknown) {
         compiler->reportInternalError("Native member has not been resolved: " + m_qualifiedName);
@@ -1014,7 +1084,7 @@ void NativeMemberExpression::onCompile(Compiler* compiler, ScriptCallableBase* f
         m_storage->emitLoad(*compiler, function, target);
         return;
     }
-    if (m_memberType == MemberType::Method && receiverType->isStruct()) {
+    if (m_method != nullptr && receiverType->isStruct()) {
         if (m_receiverVariable.isValid()) {
             m_receiver->compileIntoLocal(compiler, function, m_receiverVariable);
         }
@@ -1028,13 +1098,17 @@ void NativeMemberExpression::onCompile(Compiler* compiler, ScriptCallableBase* f
         return;
     }
 
-    if (m_memberType != MemberType::Property || m_method != nullptr) {
+    if (m_method != nullptr) {
         compiler->addOpCode(OpCodes::op_push_this);
     }
     m_receiver->compile(compiler, function, ExpressionTarget::Intermediate);
 
-    if (m_memberType == MemberType::Property && m_method == nullptr) {
-        compiler->addLoadProperty(std::get<PropertyId>(m_memberId));
+    if ((m_memberType == MemberType::Variable || m_memberType == MemberType::Property) && m_method == nullptr) {
+        if (m_memberType == MemberType::Variable) {
+            compiler->addLoadVariable(std::get<MemberVariableId>(m_memberId));
+        } else {
+            compiler->addLoadProperty(std::get<PropertyId>(m_memberId));
+        }
         receiverType->emitFreeIntermediate(*compiler);
         compiler->addMoveResult(getType(), target);
         return;
@@ -1070,7 +1144,7 @@ void NativeMemberExpression::onCompileIntoLocal(
         compiler->addObjectMethodCallIntoLocal(m_method->getId(), function, &m_arguments, *m_receiver, destination);
         return;
     }
-    if (m_memberType != MemberType::Method || !m_receiver->getType()->isStruct()) {
+    if (m_method == nullptr || !m_receiver->getType()->isStruct()) {
         compiler->reportError("Struct local destinations currently require a struct method receiver");
     }
     if (m_receiverVariable.isValid()) {
@@ -1107,13 +1181,10 @@ InterpreterValue NativeMemberExpression::onEvaluate(InterpreterContext& context)
     if (m_memberType == MemberType::Unknown) {
         raiseException("Native member has not been resolved: " + m_qualifiedName);
     }
-    if (m_memberType == MemberType::Property) {
-        const auto* property = context.getRuntime()->getProperty(std::get<PropertyId>(m_memberId));
-        if (property == nullptr) {
-            raiseException("Invalid property getter: " + m_qualifiedName);
-        }
+    if (m_memberType == MemberType::Variable || m_memberType == MemberType::Property) {
+        const auto* propertyId = std::get_if<PropertyId>(&m_memberId);
+        const auto* native = propertyId != nullptr ? context.getRuntime()->getNativeProperty(*propertyId) : nullptr;
         if (
-            const auto* native = property->asNativeProperty();
             native != nullptr &&
             getType()->isStruct() &&
             native->getGetterMethodId().isInvalid()
@@ -1122,7 +1193,7 @@ InterpreterValue NativeMemberExpression::onEvaluate(InterpreterContext& context)
         }
         const auto location = m_receiver->getStorageLocation().value_or(StorageLocation(m_receiver.get()));
         return location.withReceiver(context, [&](InterpreterReceiver& receiver) {
-            return receiver.getProperty(property->getId());
+            return receiver.getMemberValue(m_memberId);
         });
     }
     if (m_receiver->getType()->asCompositeType() == nullptr && getType()->isStruct()) {
@@ -1147,6 +1218,21 @@ void NativeMemberExpression::compileAssignment(Compiler* compiler, ScriptCallabl
         return;
     }
     if (m_method != nullptr) {
+        if (receiverType->isStruct()) {
+            if (m_receiverVariable.isValid()) {
+                m_receiver->compileIntoLocal(compiler, function, m_receiverVariable);
+            }
+
+            compiler->addStructSetterCall(
+                m_method->getId(), function, *m_structReceiver, *expression, m_stagingVariable
+            );
+            if (m_receiverVariable.isValid()) {
+                receiverType->emitFreeFunctionVariable(*compiler, function->getVariableOffset(m_receiverVariable));
+            }
+
+            return;
+        }
+
         compiler->addObjectSetterCall(m_method->getId(), function, *m_receiver, *expression, m_stagingVariable);
         return;
     }
@@ -1154,7 +1240,11 @@ void NativeMemberExpression::compileAssignment(Compiler* compiler, ScriptCallabl
     compiler->addPushIntermediate(receiverType);
     expression->compile(compiler, function, ExpressionTarget::Result);
     compiler->addPopIntermediate(receiverType);
-    compiler->addStoreProperty(std::get<PropertyId>(m_memberId));
+    if (m_memberType == MemberType::Variable) {
+        compiler->addStoreVariable(std::get<MemberVariableId>(m_memberId));
+    } else {
+        compiler->addStoreProperty(std::get<PropertyId>(m_memberId));
+    }
     propertyType->emitFreeResult(*compiler);
     receiverType->emitFreeIntermediate(*compiler);
 }
@@ -1163,13 +1253,10 @@ InterpreterValue NativeMemberExpression::evaluateAssignment(
     InterpreterContext& context,
     const Expression* expression
 ) const {
-    const auto* property = context.getRuntime()->getProperty(std::get<PropertyId>(m_memberId));
-    if (property == nullptr) {
-        raiseException("Invalid property setter: " + m_qualifiedName);
-    }
+    const auto* propertyId = std::get_if<PropertyId>(&m_memberId);
+    const auto* native = propertyId != nullptr ? context.getRuntime()->getNativeProperty(*propertyId) : nullptr;
     if (m_receiver->getType()->asCompositeType() != nullptr) {
         if (
-            const auto* native = property->asNativeProperty();
             native != nullptr &&
             getType()->isStruct() &&
             native->getSetterMethodId().isInvalid()
@@ -1179,14 +1266,15 @@ InterpreterValue NativeMemberExpression::evaluateAssignment(
         const auto location = m_receiver->getStorageLocation().value_or(StorageLocation(m_receiver.get()));
         std::optional<InterpreterValue> assignedValue;
         return location.withReceiver(context, [&](InterpreterReceiver& receiver) {
-            receiver.setProperty(property->getId(), *assignedValue);
+            receiver.setMemberValue(m_memberId, *assignedValue);
             return std::move(*assignedValue);
         }, [&]() { assignedValue = expression->evaluate(context); });
     }
     const auto receiver = m_receiver->evaluate(context);
     auto assignedValue = expression->evaluate(context);
-    context.getVirtualMachine()->setProperty(property->getId(), receiver.getValue(), assignedValue.getValue());
-    return InterpreterValue(property->getValueType(), assignedValue.getValue());
+    context.getVirtualMachine()->setNativeProperty(std::get<PropertyId>(m_memberId), receiver.getValue(), assignedValue.getValue());
+
+    return InterpreterValue(getType(), assignedValue.getValue());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1835,7 +1923,7 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
             reportError(context, function, "Struct property access is not yet supported");
             return;
         }
-        const auto* property = owner->getProperty(m_identifier.substr(5));
+        const auto* property = owner->getVariable(m_identifier.substr(5));
         if (property == nullptr) {
             reportError(context, function, "Unknown class field '" + m_identifier.substr(5) + "'");
             return;

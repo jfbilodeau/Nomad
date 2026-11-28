@@ -12,11 +12,12 @@ ParserBlockScope::ParserBlockScope(
     const ScriptCallableBase* function,
     LoopStatement* loop,
     bool functionRoot,
-    bool endsAtEnd
+    bool endsAtEnd,
+    bool endsAtSet
 ):
     m_context(context)
 {
-    m_context.enterBlock(function, loop, functionRoot, endsAtEnd);
+    m_context.enterBlock(function, loop, functionRoot, endsAtEnd, endsAtSet);
 }
 
 ParserBlockScope::~ParserBlockScope() {
@@ -27,9 +28,10 @@ void CompilerContext::enterBlock(
     const ScriptCallableBase* function,
     LoopStatement* loop,
     bool functionRoot,
-    bool endsAtEnd
+    bool endsAtEnd,
+    bool endsAtSet
 ) {
-    m_blocks.push_back({function, loop, functionRoot, endsAtEnd});
+    m_blocks.push_back({function, loop, functionRoot, endsAtEnd, endsAtSet});
 }
 
 void CompilerContext::leaveBlock() {
@@ -42,6 +44,10 @@ bool CompilerContext::isFunctionRoot(const ScriptCallableBase* function) const {
 
 bool CompilerContext::currentBodyEndsAtEnd() const {
     return !m_blocks.empty() && m_blocks.back().endsAtEnd;
+}
+
+bool CompilerContext::currentBodyEndsAtSet() const {
+    return !m_blocks.empty() && m_blocks.back().endsAtSet;
 }
 
 LoopStatement* CompilerContext::getEnclosingLoop(const ScriptCallableBase* function) const {

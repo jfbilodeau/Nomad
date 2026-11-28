@@ -1473,8 +1473,8 @@ BOOST_AUTO_TEST_CASE(bytecode_calls_forward_hidden_pointers_and_release_only_own
     auto virtualMachine = runtime.createVirtualMachine();
     const auto typeId = runtime.registerStruct("CallStorage");
     const auto* type = runtime.getTypeByName("CallStorage")->asStructType();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(typeId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(typeId, "label", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "label", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(typeId);
     const auto callerId = runtime.registerScriptFunction("storageCaller", "storage.nomad", "");
     const auto calleeId = runtime.registerScriptFunction("storageCallee", "storage.nomad", "");
@@ -1974,7 +1974,7 @@ BOOST_AUTO_TEST_CASE(native_catalog_publication_survives_allocation_failures_and
                         }
 
                         auto property = std::make_unique<NativeProperty>(
-                            manager.getNextPropertyId(),
+                            manager.getNextMemberVariableId(),
                             owner,
                             name,
                             runtime.getIntegerType(),
@@ -1985,13 +1985,13 @@ BOOST_AUTO_TEST_CASE(native_catalog_publication_survives_allocation_failures_and
                             NativePropertySetFn{},
                             ""
                         );
-                        const auto id = manager.registerProperty(manager.getMutableClassType(owner), std::move(property));
+                        const auto id = manager.registerVariable(manager.getMutableClassType(owner), std::move(property));
                         BOOST_REQUIRE(id.isValid());
 
                         return id;
                     };
                     const auto catalog = [&](const MemberReference& member) {
-                        if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
+                        if (const auto* propertyId = std::get_if<MemberVariableId>(&member)) {
                             runtime.catalogNativeProperty(*propertyId);
                         } else {
                             runtime.catalogNativeMethod(std::get<CallableId>(member));
@@ -2071,12 +2071,12 @@ BOOST_AUTO_TEST_CASE(native_catalog_publication_survives_allocation_failures_and
                             BOOST_TEST(method->getClassType() == owner);
                             BOOST_TEST(owner->getMethods().front() == method);
                         } else {
-                            const auto id = std::get<PropertyId>(targets[index]);
+                            const auto id = std::get<MemberVariableId>(targets[index]);
                             const auto* property = runtime.getNativeProperty(id);
                             BOOST_REQUIRE(property != nullptr);
                             BOOST_TEST(property->getId() == id);
                             BOOST_TEST(property->getClassType() == owner);
-                            BOOST_TEST(owner->getProperty(name) == property);
+                            BOOST_TEST(owner->getVariable(name) == property);
                         }
                     }
 
@@ -2103,7 +2103,7 @@ BOOST_AUTO_TEST_CASE(native_catalog_publication_survives_allocation_failures_and
                             BOOST_TEST(machine->getIntegerResult() == 42);
                         } else {
                             RuntimeValue value;
-                            runtime.getNativeProperty(std::get<PropertyId>(member))->getValue(machine.get(), value);
+                            runtime.getNativeProperty(std::get<MemberVariableId>(member))->getValue(machine.get(), value);
                             BOOST_TEST(value.getIntegerValue() == 42);
                         }
                     }

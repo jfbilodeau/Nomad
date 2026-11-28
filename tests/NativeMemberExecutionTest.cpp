@@ -387,7 +387,7 @@ BOOST_AUTO_TEST_CASE(raw_property_callbacks_keep_registered_state_and_snapshot_c
         machine.setNativeProperty(propertyId, firstReceiver, RuntimeValue{NomadInteger{40}});
         BOOST_TEST(lastWrite == 43);
         const InterpreterValue assignedValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{50}});
-        interpretedReceiver.setProperty(propertyId, assignedValue);
+        interpretedReceiver.setVariable(propertyId, assignedValue);
         BOOST_TEST(lastWrite == 54);
     }
 

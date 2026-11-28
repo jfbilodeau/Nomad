@@ -383,12 +383,19 @@ std::unique_ptr<FunctionNode> parseFunBody(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const NomadIndex startLine
+    const NomadIndex startLine,
+    const bool endsAtSet
 ) {
     auto fun = std::make_unique<FunctionNode>(startLine, 0);
 
-    const ParserBlockScope bodyScope(*context, function, nullptr, true, true);
-    const auto valid = parser::parseBlock(context, function, tokens, {"end"}, fun->getStatements());
+    const ParserBlockScope bodyScope(*context, function, nullptr, true, true, endsAtSet);
+    const auto valid = parser::parseBlock(
+        context, 
+        function, 
+        tokens, 
+        endsAtSet ? std::vector<NomadString>{"end", "set"} : std::vector<NomadString>{"end"},
+        fun->getStatements()
+    );
 
     if (tokens->isEndOfFile()) {
         return nullptr;
@@ -396,7 +403,6 @@ std::unique_ptr<FunctionNode> parseFunBody(
 
     fun->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
 
-    // Consume `end` token
     tokens->next();
 
     if (!valid) {
@@ -404,6 +410,16 @@ std::unique_ptr<FunctionNode> parseFunBody(
     }
 
     return fun;
+}
+
+std::unique_ptr<Statement> parsePropertyStatement(
+    CompilerContext* context,
+    ScriptCallableBase*,
+    Tokenizer* tokens
+) {
+    context->addError("Properties may only be declared inside a class or struct", tokens);
+
+    return nullptr;
 }
 
 std::unique_ptr<FunctionNode> parseThenBody(
@@ -417,12 +433,17 @@ std::unique_ptr<FunctionNode> parseThenBody(
     auto thenBody = std::make_unique<FunctionNode>(startLine, 0);
 
     const auto endsAtEnd = context->currentBodyEndsAtEnd();
-    const ParserBlockScope bodyScope(*context, function, nullptr, true, endsAtEnd);
-    while (!tokens->isEndOfFile() && !(endsAtEnd && tokens->is("end"))) {
+    const auto endsAtSet = context->currentBodyEndsAtSet();
+    const ParserBlockScope bodyScope(*context, function, nullptr, true, endsAtEnd, endsAtSet);
+    while (
+        !tokens->isEndOfFile() &&
+        !(endsAtEnd && tokens->is("end")) &&
+        !(endsAtSet && tokens->is("set"))
+    ) {
         auto statement = parser::parseLine(context, function, tokens);
         thenBody->addStatement(std::move(statement));
 
-        if (endsAtEnd && tokens->is("end")) {
+        if ((endsAtEnd && tokens->is("end")) || (endsAtSet && tokens->is("set"))) {
             break;
         }
         if (!tokens->nextLine()) {

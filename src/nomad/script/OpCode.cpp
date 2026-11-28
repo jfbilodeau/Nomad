@@ -298,13 +298,13 @@ void op_create_native_struct(VirtualMachine* interpreter) {
 void op_native_property_get(VirtualMachine* interpreter) {
     const auto memberId = PropertyId{interpreter->nextId()};
     RuntimeValue result;
-    interpreter->getProperty(memberId, interpreter->getIntermediate(), result);
+    interpreter->getNativeProperty(memberId, interpreter->getIntermediate(), result);
     interpreter->setResult(result);
 }
 
 void op_native_property_set(VirtualMachine* interpreter) {
     const auto memberId = PropertyId{interpreter->nextId()};
-    interpreter->setProperty(memberId, interpreter->getIntermediate(), interpreter->getResult());
+    interpreter->setNativeProperty(memberId, interpreter->getIntermediate(), interpreter->getResult());
 }
 
 void op_native_index_get(VirtualMachine* interpreter) {

@@ -293,11 +293,11 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsN
     const auto outerId = manager.registerStruct("GuardOuter");
     const auto* inner = runtime.getTypeByName("GuardInner");
     const auto* outer = runtime.getTypeByName("GuardOuter");
-    BOOST_REQUIRE(manager.registerScriptStructProperty(innerId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(innerId, "text", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(outerId, "text", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(outerId, "inner", inner).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(outerId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(innerId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(innerId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(outerId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(outerId, "inner", inner).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(outerId, "number", runtime.getIntegerType()).isValid());
     manager.finalizeCompositeFieldLayout(outerId);
     BOOST_REQUIRE(outer->getSize() == 4U);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();

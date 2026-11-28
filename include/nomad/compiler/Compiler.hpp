@@ -44,7 +44,9 @@ enum class CompilationCallableTarget {
     Function = 1,
     Constructor,
     HubInitializer,
-    PropertyInitializer
+    VariableInitializer,
+    PropertyGetter,
+    PropertySetter
 };
 
 class Compiler : public OpCodeEmitter {
@@ -113,7 +115,7 @@ public:
     IdentifierType getIdentifierType(const NomadString& name, const ScriptCallableBase* function) const;
     // Definition resolution identifies exact members; unknown context members remain Unknown.
     void getIdentifierDefinition(const NomadString& name, const ScriptCallableBase* function, IdentifierDefinition& definition) const;
-    [[nodiscard]] const Property* resolveClassField(
+    [[nodiscard]] const Variable* resolveClassField(
         CompilerContext* context,
         ScriptCallableBase* function,
         const NomadString& name,
@@ -122,7 +124,7 @@ public:
         NomadIndex line,
         NomadIndex column
     );
-    [[nodiscard]] const Property* resolveObjectField(
+    [[nodiscard]] const Variable* resolveObjectField(
         CompilerContext* context,
         ScriptCallableBase* function,
         const ClassType* owner,
@@ -132,7 +134,7 @@ public:
         NomadIndex line,
         NomadIndex column
     );
-    [[nodiscard]] const Property* resolveStructField(
+    [[nodiscard]] const Variable* resolveStructField(
         CompilerContext* context,
         ScriptCallableBase* function,
         const NomadString& name,
@@ -141,7 +143,7 @@ public:
         NomadIndex line,
         NomadIndex column
     );
-    void recordFieldRead(PropertyId id);
+    void recordFieldRead(MemberVariableId id);
     [[nodiscard]] bool getNativeMemberConflict(const NomadString& identifier, const Type* type,
                                                   const ScriptCallableBase* function,
                                                   NomadString& conflictingIdentifier) const;
@@ -157,6 +159,8 @@ public:
     [[nodiscard]] static NomadIndex computeReservedStackSlots(const Runtime& runtime, const ScriptCallableBase& callable);
     void addLoadReceiver(ScriptCallableBase* function, ExpressionTarget target);
     void addStoreParameter(NomadIndex offset, const Type* type);
+    void addLoadVariable(MemberVariableId id);
+    void addStoreVariable(MemberVariableId id);
     void addLoadProperty(PropertyId id);
     void addStoreProperty(PropertyId id);
     NomadIndex addId(NomadId id) override;
@@ -239,6 +243,13 @@ public:
         Expression& value,
         VariableId stagingId = VariableId::INVALID
     );
+    void addStructSetterCall(
+        CallableId methodId,
+        ScriptCallableBase* function,
+        const StorageLocation& receiver,
+        Expression& value,
+        VariableId stagingId = VariableId::INVALID
+    );
     NomadIndex addScriptMethodCall(CallableId memberId, ScriptCallableBase* function, const ArgumentList* arguments);
     NomadIndex addScriptObjectCreation(
         CallableId constructorId,
@@ -294,6 +305,7 @@ public:
     [[nodiscard]] const Type* getReceiverType(const ScriptCallableBase* function) const;
     [[nodiscard]] const ClassType* getObjectScriptClass(const ScriptCallableBase* function) const;
     [[nodiscard]] bool isObjectScriptInitializer(const ScriptCallableBase* function) const;
+    [[nodiscard]] bool isPropertySetter(const ScriptCallableBase* function) const;
     [[nodiscard]] bool isFieldInitializer(const ScriptCallableBase* function) const;
     void registerScriptInitializer(
         CompilerContext* context,
@@ -346,7 +358,7 @@ public:
 
 private:
     [[nodiscard]] IdentifierType getReservedIdentifierType(const NomadString& name) const;
-    void addPropertyAccess(PropertyId id, bool write);
+    void addVariableAccess(MemberVariableId id, bool write);
     std::vector<std::unique_ptr<DeferredType>> m_deferredTypes;
     std::vector<std::unique_ptr<DeferredTypeTarget>> m_deferredTypeTargets;
 
@@ -387,7 +399,7 @@ private:
     [[nodiscard]] std::vector<const Type*> collectInferredTypes() const;
     void compileFunction(const FunctionCompilation& function);
     void prepareNamedReturn(const FunctionCompilation& function);
-    void compilePropertyInitializer(const FunctionCompilation& initializer);
+    void compileVariableInitializer(const FunctionCompilation& initializer);
     void compileConstructor(const FunctionCompilation& constructor);
     void addFunctionCallInstruction(const Function* function);
     void addMethodCallInstruction(const Method* method);
@@ -423,14 +435,14 @@ private:
     std::vector<FunctionCompilation> m_functions;
     std::vector<PendingFormatString> m_pendingFormatStrings;
     struct ExternalFieldDeclaration {
-        PropertyId id;
+        MemberVariableId id;
         NomadString sourceName;
         NomadIndex line;
         NomadIndex column;
     };
     std::vector<ExternalFieldDeclaration> m_externalFields;
-    std::unordered_set<PropertyId, IdHash> m_internalFields;
-    std::unordered_set<PropertyId, IdHash> m_readFields;
+    std::unordered_set<MemberVariableId, IdHash> m_internalFields;
+    std::unordered_set<MemberVariableId, IdHash> m_readFields;
     std::vector<HubInitializerStatement*> m_scriptInitializers;
     std::unordered_set<NomadString> m_hubVariableDeclarations;
     bool m_allowInitialValueLookup = false;

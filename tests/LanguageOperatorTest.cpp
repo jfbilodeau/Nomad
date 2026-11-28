@@ -23,7 +23,7 @@ static_assert(std::is_same_v<decltype(OpCodeDefinition{}.id), OpCodeId>);
 static_assert(!std::is_convertible_v<NomadId, OpCodeId>);
 static_assert(!std::is_convertible_v<OpCodeId, NomadId>);
 static_assert(!std::is_convertible_v<OpCodeId, CallableId>);
-static_assert(!std::is_convertible_v<OpCodeId, PropertyId>);
+static_assert(!std::is_convertible_v<OpCodeId, MemberVariableId>);
 static_assert(!std::is_convertible_v<OpCodeId, IndexerId>);
 
 namespace {

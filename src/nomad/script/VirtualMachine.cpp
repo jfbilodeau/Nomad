@@ -664,18 +664,14 @@ void VirtualMachine::getNativeProperty(
     invokeNativeMember([&](VirtualMachine* machine) { property->getValue(machine, result); }, receiver);
 }
 
-void VirtualMachine::getProperty(
-    const PropertyId propertyId,
+void VirtualMachine::getVariable(
+    const MemberVariableId propertyId,
     const RuntimeValue& receiver,
     RuntimeValue& result
 ) {
-    const auto* property = m_runtime->getProperty(propertyId);
+    const auto* property = m_runtime->getVariable(propertyId);
     if (property == nullptr) {
         fault("Invalid property getter");
-    }
-    if (property->asNativeProperty() != nullptr) {
-        getNativeProperty(propertyId, receiver, result);
-        return;
     }
     auto* instance = receiver.getObjectValue();
     auto* object = instance != nullptr ? instance->asScriptObject() : nullptr;
@@ -686,18 +682,14 @@ void VirtualMachine::getProperty(
     property->getValueType()->copyValue(&object->getField(index), &result);
 }
 
-void VirtualMachine::setProperty(
-    const PropertyId propertyId,
+void VirtualMachine::setVariable(
+    const MemberVariableId propertyId,
     const RuntimeValue& receiver,
     const RuntimeValue& value
 ) {
-    const auto* property = m_runtime->getProperty(propertyId);
+    const auto* property = m_runtime->getVariable(propertyId);
     if (property == nullptr) {
         fault("Invalid property setter");
-    }
-    if (property->asNativeProperty() != nullptr) {
-        setNativeProperty(propertyId, receiver, value);
-        return;
     }
     auto* instance = receiver.getObjectValue();
     auto* object = instance != nullptr ? instance->asScriptObject() : nullptr;

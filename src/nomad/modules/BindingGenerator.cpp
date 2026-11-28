@@ -322,10 +322,14 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
                 generatorError("unsupported class shape '" + classType->getTypeName() +
                     "' (expected stored fields and one zero-argument script constructor)");
             }
+            if (classType->getPropertyCount() != 0) {
+                generatorError("unsupported accessor properties on class '" + classType->getTypeName() + "'");
+            }
+
             BindingClass description{classType->getTypeName(), {}, {}};
-            for (const auto* property : classType->getProperties()) {
+            for (const auto* property : classType->getVariables()) {
                 const auto* fieldType = property->getValueType();
-                if (property->asNativeProperty() != nullptr || fieldType == nullptr ||
+                if (fieldType == nullptr ||
                     (!isPrimitive(fieldType->getTypeName()) && fieldType->asEnum() == nullptr)) {
                     generatorError("unsupported stored field '" + classType->getTypeName() + "." +
                         property->getName() + "'");

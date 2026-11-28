@@ -10,6 +10,7 @@
 #include <nomad/script/Member.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/Property.hpp>
+#include <nomad/script/Variable.hpp>
 #include <nomad/script/Type.hpp>
 
 #include <concepts>
@@ -139,23 +140,31 @@ public:
     void finalizeCompositeFieldLayout(TypeId id);
     [[nodiscard]] const ClassType* getIteratorType(const Type* valueType);
     [[nodiscard]] std::optional<IterableInfo> getIterableInfo(const Type* sourceType) const;
-    [[nodiscard]] PropertyId registerScriptClassProperty(
+    [[nodiscard]] MemberVariableId registerScriptClassVariable(
         TypeId ownerId,
         const NomadString& name,
         const Type* valueType
     );
-    [[nodiscard]] PropertyId registerScriptStructProperty(
+    [[nodiscard]] MemberVariableId registerScriptStructVariable(
         TypeId ownerId,
         const NomadString& name,
         const Type* valueType
+    );
+    [[nodiscard]] MemberVariableId registerVariable(
+        CompositeType* owner,
+        std::unique_ptr<Variable> variable
     );
     [[nodiscard]] PropertyId registerProperty(
         CompositeType* owner,
         std::unique_ptr<Property> property
     );
+    [[nodiscard]] MemberVariableId getNextMemberVariableId() const;
     [[nodiscard]] PropertyId getNextPropertyId() const;
+    [[nodiscard]] const Variable* getVariable(MemberVariableId id) const;
+    [[nodiscard]] Variable* getMutableVariable(MemberVariableId id);
     [[nodiscard]] const Property* getProperty(PropertyId id) const;
     [[nodiscard]] Property* getMutableProperty(PropertyId id);
+    [[nodiscard]] std::vector<const Variable*> getVariables() const;
     [[nodiscard]] std::vector<const Property*> getProperties() const;
 
     // Reserves an unused catalog slot; invalid when the type ID space is exhausted.
@@ -191,7 +200,7 @@ private:
         ClassMode mode,
         std::unique_ptr<ClassType> type
     );
-    [[nodiscard]] PropertyId registerScriptProperty(
+    [[nodiscard]] MemberVariableId registerScriptVariable(
         CompositeType* owner,
         const NomadString& name,
         const Type* valueType
@@ -199,6 +208,7 @@ private:
     Runtime& m_runtime;
     std::vector<std::unique_ptr<Type>> m_types;
     std::vector<std::unique_ptr<EventDefinition>> m_events;
+    std::vector<Variable*> m_variables;
     std::vector<Property*> m_properties;
     std::vector<ParameterizedTypeRegistration> m_parameterizedTypes;
     std::vector<TypeSpecialization> m_typeSpecializations;

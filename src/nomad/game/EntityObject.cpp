@@ -29,11 +29,7 @@ EntityObject::EntityObject(Entity& entity) : m_entity(&entity) {
 
     m_storage.reset(new ScriptObject(classType));
     auto fieldIndex = NomadIndex{0};
-    for (const auto* property : classType->getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
-
+    for (const auto* property : classType->getVariables()) {
         const auto field = m_storage->getFieldStorage(fieldIndex++);
         if (!field.empty()) {
             property->getValueType()->initValue(field.data());

@@ -45,12 +45,12 @@ void StructMemberDeclaration::setCallableId(const CallableId id) {
     m_callableId = id;
 }
 
-PropertyId StructMemberDeclaration::getPropertyId() const {
-    return m_propertyId;
+MemberVariableId StructMemberDeclaration::getMemberId() const {
+    return m_memberId;
 }
 
-void StructMemberDeclaration::setPropertyId(const PropertyId id) {
-    m_propertyId = id;
+void StructMemberDeclaration::setMemberId(const MemberVariableId id) {
+    m_memberId = id;
 }
 
 const Expression* StructMemberDeclaration::getInitializer() const {
@@ -63,6 +63,15 @@ Expression* StructMemberDeclaration::getInitializer() {
 
 void StructMemberDeclaration::setInitializer(std::unique_ptr<Expression> initializer) {
     m_initializer = std::move(initializer);
+}
+
+NomadIndex StructMemberDeclaration::getSetterLine() const {
+
+    return m_setterLine;
+}
+
+void StructMemberDeclaration::setSetterLine(const NomadIndex line) {
+    m_setterLine = line;
 }
 
 } // namespace nomad

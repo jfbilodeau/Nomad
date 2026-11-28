@@ -67,6 +67,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
         }
 
         case MemberType::Unknown:
+        case MemberType::Variable:
             break;
         }
     }
@@ -77,12 +78,18 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
         for (const auto* type : types) {
             const auto* composite = type->asCompositeType();
             if (composite == nullptr || type->isInternal()) continue;
+            for (const auto* variable : composite->getVariables()) {
+                members.emplace_back(variable->getId(), MemberType::Variable, type, variable->getName());
+            }
             for (const auto* property : composite->getProperties()) {
                 if (property->asNativeProperty() != nullptr) continue;
-                members.emplace_back(property->getId(), MemberType::Property, type, property->getName());
+                members.emplace_back(
+                    property->getId(), MemberType::Property,
+                    type, property->getName()
+                );
             }
             for (const auto* method : composite->getMethods()) {
-                if (method->asScriptMethod() == nullptr || method->getName() == composite->getInitializerName()) continue;
+                if (method->asScriptMethod() == nullptr || method->getName().find('$') != NomadString::npos) continue;
                 members.emplace_back(method->getId(), MemberType::Method, type, method->getName(),
                     getCallableSignature(runtime, *method));
             }
@@ -538,7 +545,19 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
 
         out << "#### `" << member.name << "`";
 
-        if (member.memberType == MemberType::Property) {
+        if (member.memberType == MemberType::Variable) {
+            const auto* variable = runtime->getVariable(std::get<MemberVariableId>(member.id));
+            if (variable == nullptr) {
+                throw NomadException("Registered variable is unavailable");
+            }
+
+            out << " (*read/write variable*)" << std::endl << std::endl;
+            out << "`" << member.name << ":" << getDocumentedTypeName(runtime, variable->getValueType()) << "`"
+                << std::endl << std::endl;
+            if (!variable->getDoc().empty()) {
+                out << variable->getDoc() << std::endl << std::endl;
+            }
+        } else if (member.memberType == MemberType::Property) {
             const auto* property = runtime->getProperty(std::get<PropertyId>(member.id));
             if (property == nullptr) {
                 throw NomadException("Registered property is unavailable");
@@ -546,6 +565,10 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
 
             const auto native = property->asNativeProperty() != nullptr;
             NomadString access = "read/write";
+            if (!native) {
+                access = property->getSetterMethodId().isValid() ? "read/write" : "read-only";
+            }
+
             if (native) {
                 const auto info = runtime->getNativePropertyInfo(member.id);
                 if (!info) {
@@ -556,7 +579,8 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                 access = canRead ? (canWrite ? "read/write" : "read-only") : "write-only";
             }
 
-            out << " (*" << access << (native ? " property*)" : " field*)") << std::endl;
+            out << " (*" << access << (member.memberType == MemberType::Property ? " property*)" : " variable*)")
+                << std::endl;
             out << std::endl;
             out << "`" << member.name << ":" << getDocumentedTypeName(runtime, property->getValueType()) << "`"
                 << std::endl;
@@ -862,7 +886,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     );
 
     root["repository"] = std::move(repository);
-    root["foldingStartMarker"] = "\\b(class|struct|fun|hub|if|else|enum)\\b|^\\s*init\\b";
+    root["foldingStartMarker"] = "\\b(class|struct|fun|hub|if|else|enum|prop)\\b|^\\s*init\\b";
     root["foldingStopMarker"] = "\\bend\\b";
     out << boost::json::serialize(root) << std::endl;
 }

@@ -29,7 +29,7 @@ PropertyId Property::getId() const {
 }
 
 const ClassType* Property::getClassType() const {
-    return m_ownerType == nullptr ? nullptr : m_ownerType->asClassType();
+    return m_ownerType != nullptr ? m_ownerType->asClassType() : nullptr;
 }
 
 const CompositeType* Property::getOwnerType() const {
@@ -52,16 +52,16 @@ const NomadString& Property::getDoc() const {
     return m_doc;
 }
 
-bool Property::hasExplicitInitializer() const {
-    return m_hasExplicitInitializer;
-}
-
-void Property::setHasExplicitInitializer(const bool hasExplicitInitializer) {
-    m_hasExplicitInitializer = hasExplicitInitializer;
-}
-
 const NativeProperty* Property::asNativeProperty() const {
     return nullptr;
+}
+
+CallableId Property::getGetterMethodId() const noexcept {
+    return CallableId::INVALID;
+}
+
+CallableId Property::getSetterMethodId() const noexcept {
+    return CallableId::INVALID;
 }
 
 } // namespace nomad

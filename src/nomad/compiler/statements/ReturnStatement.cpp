@@ -46,9 +46,15 @@ void ReturnStatementNode::onResolve(CompilerContext* context, ScriptCallableBase
         return;
     }
 
-    if (context->getRuntime()->getConstructor(function->getId()) != nullptr) {
+    if (
+        context->getRuntime()->getConstructor(function->getId()) != nullptr ||
+        context->getCompiler()->isPropertySetter(function)
+    ) {
         if (m_expression != nullptr) {
-            reportError(context, function, "Script constructors cannot return a value");
+            reportError(
+                context, function, context->getCompiler()->isPropertySetter(function) ?
+                    "Property setters cannot return a value" : "Script constructors cannot return a value"
+            );
         }
         return;
     }

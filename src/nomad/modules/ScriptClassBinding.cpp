@@ -47,7 +47,7 @@ ScriptClassBinding::ScriptClassBinding(Runtime& runtime, const BindingClass& con
     const auto* type = runtime.getTypeByName(contract.name);
     m_classType = type == nullptr ? nullptr : type->asClassType();
     if (m_classType == nullptr || m_classType->getRuntime() != &runtime ||
-        m_classType->getProperties().size() != contract.fields.size() || !isScriptBindingClass(*m_classType)) {
+        m_classType->getVariables().size() != contract.fields.size() || !isScriptBindingClass(*m_classType)) {
         bindingError("class shape mismatch for '" + contract.name + "'");
     }
     for (const auto& expected : contract.enums) {
@@ -64,8 +64,8 @@ ScriptClassBinding::ScriptClassBinding(Runtime& runtime, const BindingClass& con
         }
     }
     for (const auto& expected : contract.fields) {
-        const auto* field = m_classType->getProperty(expected.name);
-        if (field == nullptr || field->asNativeProperty() != nullptr || field->getValueType() == nullptr ||
+        const auto* field = m_classType->getVariable(expected.name);
+        if (field == nullptr || field->getValueType() == nullptr ||
             field->getValueType() != runtime.getTypeByName(expected.type) ||
             m_classType->getFieldIndex(field->getId()) == NOMAD_INVALID_INDEX) {
             bindingError("stored field mismatch for '" + contract.name + "." + expected.name + "'");
@@ -116,7 +116,7 @@ const ScriptClassBinding::ResolvedField& ScriptClassBinding::getField(NomadIndex
     return m_fields[slot];
 }
 
-PropertyId ScriptClassBinding::getPropertyId(NomadIndex slot) const {
+MemberVariableId ScriptClassBinding::getMemberId(NomadIndex slot) const {
     return getField(slot).propertyId;
 }
 

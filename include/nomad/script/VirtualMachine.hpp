@@ -144,8 +144,8 @@ public:
 
     void getNativeProperty(PropertyId propertyId, const RuntimeValue& receiver, RuntimeValue& result);
     void setNativeProperty(PropertyId propertyId, const RuntimeValue& receiver, const RuntimeValue& value);
-    void getProperty(PropertyId propertyId, const RuntimeValue& receiver, RuntimeValue& result);
-    void setProperty(PropertyId propertyId, const RuntimeValue& receiver, const RuntimeValue& value);
+    void getVariable(MemberVariableId variableId, const RuntimeValue& receiver, RuntimeValue& result);
+    void setVariable(MemberVariableId variableId, const RuntimeValue& receiver, const RuntimeValue& value);
     [[nodiscard]] RuntimeValue& getStoredProperty(NomadIndex offset);
     // The compiler supplies ordered, nonempty inclusive bounds; the owner remains retained by the caller.
     [[nodiscard]] RuntimeValue* getStoredPropertyAddress(

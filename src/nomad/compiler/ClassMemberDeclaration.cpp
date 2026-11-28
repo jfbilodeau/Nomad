@@ -14,12 +14,12 @@ void ClassMemberDeclaration::setCallableId(const CallableId id) {
     m_callableId = id;
 }
 
-PropertyId ClassMemberDeclaration::getPropertyId() const {
-    return m_propertyId;
+MemberVariableId ClassMemberDeclaration::getMemberId() const {
+    return m_memberId;
 }
 
-void ClassMemberDeclaration::setPropertyId(const PropertyId id) {
-    m_propertyId = id;
+void ClassMemberDeclaration::setMemberId(const MemberVariableId id) {
+    m_memberId = id;
 }
 
 const Expression* ClassMemberDeclaration::getInitializer() const {
@@ -63,6 +63,14 @@ const std::vector<Parameter>& ClassMemberDeclaration::getParameters() const {
 
 const std::vector<ClassMemberSourceLine>& ClassMemberDeclaration::getSourceLines() const {
     return m_sourceLines;
+}
+
+NomadIndex ClassMemberDeclaration::getSetterLine() const {
+    return m_setterLine;
+}
+
+void ClassMemberDeclaration::setSetterLine(const NomadIndex line) {
+    m_setterLine = line;
 }
 
 } // namespace nomad

@@ -212,7 +212,7 @@ BOOST_AUTO_TEST_CASE(add_method_rejects_conflicts_and_preserves_compatible_recei
     BOOST_REQUIRE(secondMethodId.isValid());
     BOOST_TEST(runtime.registerNativeClassMethod(secondId, definition).isInvalid());
     definition.name = "stored";
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(first->getId(), "stored", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(first->getId(), "stored", runtime.getIntegerType()).isValid());
     BOOST_TEST(runtime.registerNativeClassMethod(firstId, definition).isInvalid());
     definition.name = "native";
     BOOST_REQUIRE(runtime.registerNativeClassProperty(firstId, {
@@ -335,7 +335,7 @@ BOOST_AUTO_TEST_CASE(runtime_native_properties_preserve_catalog_identity_and_fro
     auto& manager = runtime.getTypeManager();
     const auto ownerId = runtime.registerClass("ManagedProperties", ClassMode::Closed);
     const auto* owner = manager.getTypeByName("ManagedProperties")->asClassType();
-    const auto storedId = manager.registerScriptClassProperty(ownerId, "stored", runtime.getIntegerType());
+    const auto storedId = manager.registerScriptClassVariable(ownerId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(storedId.isValid());
     manager.finalizeCompositeFieldLayout(ownerId);
     auto getterCalls = 0;
@@ -412,7 +412,7 @@ BOOST_AUTO_TEST_CASE(runtime_native_property_rejections_do_not_publish_members) 
         .documentation = ""
     }).isValid());
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
-    BOOST_TEST(owner->getProperties().empty());
+    BOOST_TEST(owner->getVariables().empty());
     BOOST_TEST(!runtime.getNativeMemberId(owner, "candidate").has_value());
     BOOST_TEST(runtime.getNativeMemberOverloadCount("candidate") == 1U);
     definition.name = "noAccessors";
@@ -420,12 +420,12 @@ BOOST_AUTO_TEST_CASE(runtime_native_property_rejections_do_not_publish_members) 
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
     definition.name = "stored";
     definition.getter = propertyGetter();
-    const auto storedId = manager.registerScriptClassProperty(ownerId, "stored", runtime.getIntegerType());
+    const auto storedId = manager.registerScriptClassVariable(ownerId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(storedId.isValid());
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
     BOOST_TEST(runtime.getNativeProperty(storedId) == nullptr);
     BOOST_TEST(runtime.getNativeMemberOverloadCount("stored") == 0U);
-    BOOST_TEST(owner->getPropertyCount() == 1U);
+    BOOST_TEST(owner->getVariableCount() == 1U);
 }
 
 BOOST_AUTO_TEST_CASE(native_catalog_duplicate_checks_preserve_typed_ids_and_same_name_order) {
@@ -442,7 +442,7 @@ BOOST_AUTO_TEST_CASE(native_catalog_duplicate_checks_preserve_typed_ids_and_same
     const auto* lastOwner = runtime.getType(lastOwnerId).value()->asClassType();
     const auto callableId = runtime.getNextCallableId();
     while (manager.getNextPropertyId().id < callableId.id) {
-        BOOST_REQUIRE(manager.registerScriptClassProperty(
+        BOOST_REQUIRE(manager.registerScriptClassVariable(
             firstOwnerId,
             "padding" + std::to_string(manager.getNextPropertyId().id),
             runtime.getIntegerType()
@@ -525,7 +525,7 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_invalid_definitions_without_partial_re
     BOOST_TEST(runtime.registerNativeClassProperty(typeId, std::move(inaccessibleDefinition)).isInvalid());
 
     BOOST_TEST(type->getProperty("value") == nullptr);
-    BOOST_TEST(type->getProperties().size() == 1u);
+    BOOST_TEST(type->getVariables().size() == 1u);
     std::vector<MemberReference> membersAfter;
     runtime.getNativeMembers(membersAfter);
     BOOST_TEST(membersAfter == membersBefore);
@@ -557,7 +557,7 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_duplicate_and_conflicting_members) {
     readOnlyDefinition.name = "readOnly";
     readOnlyDefinition.setter = {};
     BOOST_REQUIRE(runtime.registerNativeClassProperty(typeId, std::move(readOnlyDefinition)).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "stored", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "stored", runtime.getIntegerType()).isValid());
     BOOST_REQUIRE(runtime.registerNativeClassMethod(type->getId(), {
         .name = "method",
         .parameters = {},
@@ -585,7 +585,7 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_duplicate_and_conflicting_members) {
     BOOST_TEST(original->doc == "Original documentation.");
     BOOST_TEST(static_cast<bool>(original->getFn));
     BOOST_TEST(static_cast<bool>(original->setFn));
-    BOOST_TEST(type->getProperties().size() == 3u);
+    BOOST_TEST(type->getVariables().size() == 3u);
     std::vector<MemberReference> membersAfter;
     runtime.getNativeMembers(membersAfter);
     BOOST_TEST(membersAfter == membersBefore);
@@ -675,7 +675,7 @@ BOOST_AUTO_TEST_CASE(method_backed_properties_validate_accessor_signatures_and_p
     const auto* owner = runtime.getTypeByName("MethodPropertyOwner")->asClassType();
     const auto valueId = runtime.registerStruct("MethodPropertyValue");
     const auto* valueType = runtime.getTypeByName("MethodPropertyValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     auto calls = 0;

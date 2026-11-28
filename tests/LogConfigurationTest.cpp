@@ -204,22 +204,22 @@ BOOST_AUTO_TEST_CASE(logger_properties_use_the_receiver_and_reject_missing_insta
     RuntimeValue receiver;
     RuntimeValue result;
     BOOST_CHECK_THROW(machine->getProperty(levelId, receiver, result), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->setProperty(levelId, receiver,
+    BOOST_CHECK_THROW(machine->setVariable(levelId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug))), VirtualMachineException);
     BOOST_CHECK_THROW(machine->getProperty(deliveryId, receiver, result), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->setProperty(deliveryId, receiver,
+    BOOST_CHECK_THROW(machine->setVariable(deliveryId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogDeliveryMode::Synchronous))), VirtualMachineException);
     Logger otherLogger;
     otherLogger.setLogLevel(LogLevel::Warning);
     receiver.setObjectValue(new LoggerObject(otherLogger));
     machine->getProperty(levelId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogLevel::Warning));
-    machine->setProperty(levelId, receiver, RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug)));
+    machine->setVariable(levelId, receiver, RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug)));
     machine->getProperty(levelId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogLevel::Debug));
     machine->getProperty(deliveryId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogDeliveryMode::Buffered));
-    machine->setProperty(deliveryId, receiver,
+    machine->setVariable(deliveryId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogDeliveryMode::Synchronous)));
     machine->getProperty(deliveryId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogDeliveryMode::Synchronous));

@@ -475,7 +475,7 @@ void AssignmentStatement::onCompile(Compiler* compiler, ScriptCallableBase* func
     if (m_stagingVariable.isValid()) {
         if (const auto* receiver = compiler->getReceiverType(function);
             receiver != nullptr && m_identifier.starts_with("this.")) {
-            const auto* property = receiver->asClassType()->getProperty(m_identifier.substr(5));
+            const auto* property = receiver->asClassType()->getVariable(m_identifier.substr(5));
             StorageLocation(property).emitAssignment(*compiler, function, *m_expression, m_stagingVariable);
             return;
         }
@@ -501,12 +501,12 @@ void AssignmentStatement::onCompile(Compiler* compiler, ScriptCallableBase* func
 
     if (const auto* receiverType = compiler->getReceiverType(function);
         receiverType != nullptr && m_identifier.starts_with("this.")) {
-        const auto* property = receiverType->asClassType()->getProperty(m_identifier.substr(5));
+        const auto* property = receiverType->asClassType()->getVariable(m_identifier.substr(5));
         if (property == nullptr) {
             compiler->reportInternalError("Unresolved class field: " + m_identifier);
         }
         compiler->addLoadReceiver(function, ExpressionTarget::Intermediate);
-        compiler->addStoreProperty(property->getId());
+        compiler->addStoreVariable(property->getId());
         m_expression->getType()->emitFreeResult(*compiler);
         receiverType->emitFreeIntermediate(*compiler);
         return;

@@ -50,7 +50,7 @@ public:
     [[nodiscard]] Runtime& getRuntime() const;
     [[nodiscard]] const BindingClass& getContract() const;
     [[nodiscard]] const ClassType* getClassType() const;
-    [[nodiscard]] PropertyId getPropertyId(NomadIndex slot) const;
+    [[nodiscard]] MemberVariableId getMemberId(NomadIndex slot) const;
     [[nodiscard]] NomadIndex getFieldIndex(NomadIndex slot, BindingValueKind kind) const;
     [[nodiscard]] NomadObject* construct(VirtualMachine& machine) const;
 
@@ -59,7 +59,7 @@ private:
     ScriptClassBinding(Runtime& runtime, const BindingClass& contract);
 
     struct ResolvedField {
-        PropertyId propertyId;
+        MemberVariableId propertyId;
         NomadIndex index;
         BindingValueKind kind;
     };
