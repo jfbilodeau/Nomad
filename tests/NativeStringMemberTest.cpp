@@ -77,6 +77,67 @@ BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_fold
     BOOST_TEST(seenStruct);
 }
 
+BOOST_AUTO_TEST_CASE(textmate_property_blocks_highlight_names_and_keep_set_contextual) {
+    Runtime runtime;
+    std::ostringstream output;
+    generateTextMateGrammar(&runtime, output);
+    const auto grammar = boost::json::parse(output.str()).as_object();
+    const auto& repository = grammar.at("repository").as_object();
+    const auto& property = repository.at("properties").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex header{property.at("begin").as_string().c_str()};
+    std::cmatch captures;
+    BOOST_REQUIRE(std::regex_search("    prop width # computed", captures, header));
+    BOOST_TEST(captures[1].str() == "prop");
+    BOOST_TEST(captures[2].str() == "width");
+    BOOST_TEST(property.at("beginCaptures").as_object().at("2").as_object().at("name").as_string() ==
+        "variable.other.property.nomad");
+    BOOST_TEST(property.at("end").as_string() == "^\\s*end\\b");
+    for (const auto* invalid : {"owner.prop width", "prop width 1.0", "prop width.extra", "private prop width"}) {
+        BOOST_TEST(!std::regex_search(invalid, header));
+    }
+
+    const auto& propertyPatterns = property.at("patterns").as_array();
+    const auto& setter = propertyPatterns[0].as_object();
+    const std::regex setterPattern{setter.at("match").as_string().c_str()};
+    BOOST_REQUIRE(std::regex_search("    set # assignment", captures, setterPattern));
+    BOOST_TEST(captures.str().find('#') == NomadString::npos);
+    BOOST_TEST(setter.at("name").as_string() == "keyword.control.nomad");
+    for (const auto* invalid : {"set = 2", "value.set", "setter", "private set", "\"set\""}) {
+        BOOST_TEST(!std::regex_search(invalid, setterPattern));
+    }
+
+    const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex keywordPattern{keywords.at("match").as_string().c_str()};
+    BOOST_TEST(std::regex_match("prop", keywordPattern));
+    BOOST_TEST(!std::regex_match("set", keywordPattern));
+    BOOST_TEST(std::regex_search("prop width", std::regex(grammar.at("foldingStartMarker").as_string().c_str())));
+    BOOST_TEST(std::ranges::any_of(propertyPatterns, [](const auto& pattern) {
+        const auto& entry = pattern.as_object();
+
+        return entry.contains("include") && entry.at("include").as_string() == "#blocks";
+    }));
+
+    for (const auto* name : {"classes", "structs"}) {
+        const auto& memberPatterns = repository.at(name).as_object().at("patterns").as_array()[0]
+            .as_object().at("patterns").as_array();
+        BOOST_TEST(std::ranges::any_of(memberPatterns, [](const auto& pattern) {
+            return pattern.as_object().at("include").as_string() == "#properties";
+        }));
+    }
+
+    for (const auto* name : {"blocks", "constructors"}) {
+        const auto& patterns = repository.at(name).as_object().at("patterns").as_array()[0]
+            .as_object().at("patterns").as_array();
+        for (const auto& pattern : patterns) {
+            BOOST_TEST(pattern.as_object().at("include").as_string() != "#properties");
+        }
+    }
+
+    for (const auto& pattern : grammar.at("patterns").as_array()) {
+        BOOST_TEST(pattern.as_object().at("include").as_string() != "#properties");
+    }
+}
+
 namespace {
 
 CallableId compileFunction(Runtime& runtime, const NomadString& source) {

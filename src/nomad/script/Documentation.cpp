@@ -829,6 +829,23 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     constructor["patterns"] = ordinaryPatterns;
     repository["constructors"] = createPatternRepositoryEntry(std::move(constructor));
 
+    object propertyDeclaration;
+    propertyDeclaration["begin"] = "^\\s*(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s*(?:#|$))";
+    propertyDeclaration["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "variable.other.property.nomad"}})}
+    });
+    propertyDeclaration["end"] = "^\\s*end\\b";
+    auto propertyPatterns = array({
+        createMatchPattern("keyword.control.nomad", "^\\s*set\\b(?=\\s*(?:#|$))")
+    });
+    for (const auto& pattern : ordinaryPatterns) {
+        propertyPatterns.push_back(pattern);
+    }
+
+    propertyDeclaration["patterns"] = std::move(propertyPatterns);
+    repository["properties"] = createPatternRepositoryEntry(std::move(propertyDeclaration));
+
     object classDeclaration;
     classDeclaration["begin"] = "^\\s*(?:(open)\\s+)?(class)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
     classDeclaration["beginCaptures"] = object({
@@ -837,7 +854,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
         {"3", object({{"name", "entity.name.type.nomad"}})}
     });
     classDeclaration["end"] = "^\\s*end\\b";
-    auto classPatterns = array({createInclude("constructors")});
+    auto classPatterns = array({createInclude("constructors"), createInclude("properties")});
     for (const auto& pattern : ordinaryPatterns) classPatterns.push_back(pattern);
     classDeclaration["patterns"] = std::move(classPatterns);
     auto structDeclaration = classDeclaration;

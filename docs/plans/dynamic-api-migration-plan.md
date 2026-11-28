@@ -332,14 +332,23 @@ callbacks, and the root scene hub remain subsequent reviewable increments.
 
 ## Language: properties and private declarations
 
-Status: full class/struct property blocks and compiler consolidation are in place.
+Status: public full class/struct properties are implemented, documented, and validated; awaiting review.
 Entity geometry bridging is paused until these language features are reviewed.
 
 The independent variable/property catalogs and dependent test API/ID migrations
 are validated. Language, tooling, remaining unit tests, compiler exports, and the
 LSP process checks pass, as do the SDK build and strict documentation check.
-The property language-guide updates and grammar regeneration remain pending
-before closing the original language increment.
+The language guide now covers full getter/setter blocks, type inference,
+explicit receivers, and struct-valued snapshots. Embedding documentation
+describes the separate variable/property metadata and host APIs. The generated
+grammar highlights `prop` declarations and contextual `set` without making
+`set` a global keyword.
+
+The language and compiler-export CTests, editor checks, SDK build, byte-identical
+grammar regeneration, and strict MkDocs validation passed. Both property-guide
+examples were compile-checked without execution; existing language tests cover
+getter/setter runtime behavior. No manual editor or gameplay validation was
+performed.
 
 Agreed contracts:
 
@@ -377,10 +386,10 @@ Agreed contracts:
 
 Implementation increments:
 
-1. Separate stored variables from properties in runtime metadata and host APIs.
+1. Completed: separate stored variables from properties in runtime metadata and host APIs.
    Full getter/read-write blocks for classes and structs, type inference,
    ordinary accessor calls, and focused regression coverage. Stop for review.
-2. Private declaration/accessor metadata and visibility, file-local identities,
+2. Next: private declaration/accessor metadata and visibility, file-local identities,
    public type-exposure checks, and scoped tooling behavior. Stop for review.
 3. Hub properties and shortcut getter/setter declarations. Stop for review.
 4. Convert suitable Point/Rectangle methods to properties, then resume minimal

@@ -150,8 +150,8 @@ auto sameObject = Settings(bindings, settings.getObject());
   wrapping an existing receiver, and copying a wrapper do not run initializers.
 - The first `bind(bindings)`, construction, or wrapping validates the runtime-local class, exact stored-field
   names and types, ordinary zero-argument constructor, and referenced enum
-  names/numeric mappings. Native properties and unsupported shapes are rejected.
-  The helper caches the resolved class, constructor ID, property IDs, field
+  names/numeric mappings. Accessor properties and unsupported shapes are rejected.
+  The helper caches the resolved class, constructor ID, member-variable IDs, field
   indexes. Equivalent contracts share one immutable binding in
   that helper, never global mutable IDs. Subsequent wrappers reuse it. Separate
   helpers have independent caches, even when associated with the same runtime.
@@ -491,7 +491,7 @@ Classes and structs are composite types; an empty struct is still a struct and
 not `void`. Use `asClassType()`, `asStructType()`, or `asCompositeType()` when you
 need the corresponding descriptor instead of a boolean result.
 
-`CompositeType::getProperty(name)` and `getMethod(name)` return borrowed
+`CompositeType::getVariable(name)`, `getProperty(name)`, and `getMethod(name)` return borrowed
 descriptors or `nullptr` when absent. Method lookup includes native and script
 declarations owned by the composite, even when not indexed for native-member
 lookup. It returns the first declaration for an overloaded name without
@@ -539,7 +539,7 @@ inference permits omitted arguments for the hidden source shapes (`$file`,
 The existing Runtime lookup methods remain available with the same behavior.
 Finalize layouts through `runtime.getTypeManager().finalizeCompositeFieldLayout(id)`.
 Declare stored fields with
-`TypeManager::registerScriptClassProperty` or `registerScriptStructProperty`.
+`TypeManager::registerScriptClassVariable` or `registerScriptStructVariable`.
 Register native class accessors with `Runtime::registerNativeClassProperty`.
 Register class methods and constructors with the explicit
 native/script class APIs on Runtime. The runtime also exposes
@@ -557,9 +557,9 @@ same owner constructor catalog.
 The former TypeManager execution-member registration entry points have no
 forwarding aliases. Register methods, constructors, native properties, indexers,
 and iterable factories directly on Runtime. Type declarations, stored-field
-declarations, layout finalization, and type/property catalogs remain on TypeManager.
-Property IDs still come from that catalog; registered properties are available
-through both TypeManager and Runtime lookups.
+declarations, layout finalization, and variable/property catalogs remain on TypeManager.
+Member-variable and property IDs come from separate catalogs; both categories
+are available through TypeManager and Runtime lookups.
 
 Struct constructor callables return `void`; `Constructor::getConstructedType()`
 identifies the struct value produced by construction. Their call layout includes
@@ -570,14 +570,14 @@ Class factories still return their declared constructed class type.
 
 Registered native and script struct constructors support `new` expressions into
 local destinations, including staged assignments, argument copies, returns,
-and class property initializers. Compiled source can declare closed structs with
+and class field initializers. Compiled source can declare closed structs with
 field initializers, constructor-inferred fields, overloaded `init` bodies, and
 methods. Structs may be nested inline in structs and classes. Copies, ordinary
 parameters, and returns have independent struct storage; contained class fields
 retain reference semantics. Methods mutate their stored receiver. Empty structs
 occupy no slots but still run constructor and method side effects. The interpreter
 supports owned struct values, construction, and free-function arguments/results;
-it can also read and assign stored struct properties through named, frame-backed,
+it can also read and assign stored struct variables through named, frame-backed,
 nested, class-owned, and temporary roots. Interpreted method calls borrow named, frame-backed,
 nested, object-owned, and temporary struct receivers. Host snapshot-based
 struct-method calls return explicit updated receiver/result values.
@@ -585,15 +585,18 @@ struct-method calls return explicit updated receiver/result values.
 Use `Runtime::registerClass`, `registerStruct`, `createEnum`, and
 `registerOpaqueIdType` when declaring public APIs. They coordinate type
 registration and namespace publication. TypeManager owns the type and event
-catalogs, allocates type/property/event IDs, and provides catalog-only creation
-APIs. Callable IDs belong to Runtime.
-`TypeManager::getProperty(id)` and `Runtime::getProperty(id)` return the same
-borrowed property descriptor, or `nullptr` for an invalid or unregistered ID.
+catalogs, allocates type/member-variable/property/event IDs, and provides
+catalog-only creation APIs. Callable IDs belong to Runtime.
+`TypeManager::getVariable(id)` and `Runtime::getVariable(id)` expose the same
+stored-variable descriptor; their `getProperty(id)` counterparts expose accessor
+properties. Invalid or unregistered IDs return `nullptr`.
 For custom member descriptors, construct them with the ID from
-`Runtime::getNextCallableId()` (methods and constructors) or
-`TypeManager::getNextPropertyId()` (properties), then pass them to
+`Runtime::getNextCallableId()` (methods and constructors),
+`TypeManager::getNextMemberVariableId()` (stored variables), or
+`TypeManager::getNextPropertyId()` (accessor properties), then pass them to
 `Runtime::registerMethod(owner, method)`, `registerConstructor(owner, constructor)`,
-or `TypeManager::registerProperty(owner, property)`. IDs are fixed at construction
+`TypeManager::registerVariable(owner, variable)`, or
+`TypeManager::registerProperty(owner, property)`. IDs are fixed at construction
 and cannot be changed. These calls transfer descriptor ownership to the declaring
 type and return an invalid ID on rejection without publishing a catalog entry.
 
@@ -1340,13 +1343,13 @@ changes the caller's enclosing object receiver. Empty results execute the call
 without a destination pointer; one-slot structs still use struct return storage.
 
 Compiled native/script class methods can return structs for local values,
-arguments, property initializers, staged assignments, discarded calls, and
+arguments, field initializers, staged assignments, discarded calls, and
 temporary-rooted field access. Returned structs own independent field storage;
 contained class references retain ordinary shared reference semantics.
 
 Compiled member expressions can call registered struct methods on locals,
 ordinary parameters, a struct method's `this`, and nested struct properties
-rooted in that storage. They can also borrow stored struct properties from
+rooted in that storage. They can also borrow stored struct variables from
 class objects, including nested structs and temporary class-object results.
 The object expression is evaluated once before explicit arguments, and its
 owned reference remains on the stack until argument and descriptor cleanup
@@ -1368,11 +1371,11 @@ the same rules. Interpreter struct construction and member calls remain separate
 Stored struct properties rooted in locals, ordinary struct parameters,
 borrowed struct `this`, class objects, or temporary struct values can be read
 and assigned in compiled scripts.
-Nested scalar/reference properties load and store directly. Struct property
+Nested scalar/reference fields load and store directly. Struct field
 values can be copied into locals, passed as ordinary arguments, or returned.
-Aggregate property assignments evaluate the complete right-hand side in reserved
-local storage before replacing the property, including self-assignment and
-method calls that mutate the target. Reference properties retain ordinary
+Aggregate field assignments evaluate the complete right-hand side in reserved
+local storage before replacing the field, including self-assignment and
+method calls that mutate the target. Reference fields retain ordinary
 reference semantics. Empty property calls and assignment expressions still
 execute their side effects.
 
@@ -1384,7 +1387,7 @@ fields are released. Extracted strings, class references, and struct copies
 remain independently owned. Assigning to or calling a mutating method on a
 temporary field changes only that temporary, except for shared class references
 stored in its fields. Empty fields still evaluate and release their root.
-The interpreter can read stored struct properties through these roots and owns
+The interpreter can read stored struct variables through these roots and owns
 the extracted value. It can invoke methods on stored and temporary struct
 receivers and assign their stored fields. Method-backed native struct-valued
 properties support interpreter access; their getters return owned temporaries,
@@ -1398,8 +1401,8 @@ stage the complete value before replacement, including self-assignment and
 RHS method calls that mutate the destination. Reference properties keep their
 ordinary reference semantics.
 
-Class properties can have struct-valued explicit initializers, and constructor
-assignments can infer struct-valued properties. Their default initialization
+Class variables can have struct-valued explicit initializers, and constructor
+assignments can infer struct-valued variables. Their default initialization
 uses existing type defaults recursively; copying or initializing storage does
 not run a struct constructor. Existing initializer restrictions on user-written
 `this` expressions remain unchanged.
@@ -1414,7 +1417,7 @@ structs; contained class references remain shared. See
 stored struct property. Its logical root remains stable until physical offsets
 are computed during emission. Types and nested property layouts must be
 finalized before deriving properties or emitting storage operations.
-`getProperty(property)` derives same-owner stored struct property storage.
+`getVariable(variable)` derives same-owner stored struct field storage.
 `emitLoad` loads scalar/reference registers or pushes owned aggregate copies;
 `emitStoreResult` replaces a scalar/reference leaf and transfers ownership of
 the result register. `emitCopyToLocal` and `emitCopyFromLocal` require same-type
@@ -1428,11 +1431,11 @@ complete assignment lowering. The expression must be resolved and same-type;
 struct assignments require a same-type reserved staging local disjoint from
 the destination and source. Scalar/reference assignments need no staging local.
 
-`StorageLocation(ownerExpression, property)` describes a stored struct property
-of a resolved class expression. The expression must have the property's owner
-type and remain alive through emission; native properties are not supported.
-`getProperty` can further select nested stored struct properties.
-`StorageLocation(property)` instead selects the enclosing class receiver; the
+`StorageLocation(ownerExpression, variable)` describes a stored struct field
+of a resolved class expression. The expression must have the variable's owner
+type and remain alive through emission; accessor properties are not supported.
+`getVariable` can further select nested stored struct variables.
+`StorageLocation(variable)` instead selects the enclosing class receiver; the
 caller must have the matching resolved receiver type.
 Both forms support receiver addresses, value loads, local copies, and assignments.
 `emitRetainOwner` evaluates the class expression into one owned stack slot;
@@ -1451,7 +1454,7 @@ use `emitAssignment` to prepare and clean up that scope.
 `StorageLocation(valueExpression, variableId)` describes a resolved temporary
 struct in a same-type reserved local. The expression must remain alive through
 emission, and the local must be disjoint from destinations and argument storage.
-`getProperty` preserves this root's lifetime across nested field selection.
+`getVariable` preserves this root's lifetime across nested field selection.
 `emitRetainOwner(compiler, caller)` evaluates the root into the local;
 `emitFreeOwner(compiler, caller)` releases the complete root's owned fields.
 Value loads, local copies, assignments, and struct method calls sequence these
@@ -1637,76 +1640,114 @@ for class types and their subclasses, including strings, or `nullptr` for other 
 descriptor as a borrowed `const CompositeType*` for classes, their subclasses,
 and structs,
 or `nullptr` for types without composite metadata. The composite view exposes the type
-name, openness, initializer name, properties, constructors, methods, and field
-layout queries. It refers to the same member catalog and IDs as the class view.
+name, openness, initializer name, variables, properties, constructors, methods,
+and field layout queries. Its descriptors and IDs are the same as the class view.
 Existing `ClassType` member APIs remain available through
 `<nomad/script/ClassType.hpp>`. Class values retain their one-slot reference and
 ownership behavior.
 
-Register the owner type with the runtime before declaring its properties.
-`TypeManager::registerScriptClassProperty(ownerTypeId, name, valueType)` declares a stored/script
-property and returns a `PropertyId`, or `PropertyId::INVALID` on failure.
-The owner ID is resolved within the manager's runtime and must identify a class type.
-The value type must also be registered with the same runtime and must be public
-and non-void. Repeating a declaration with the same name and type returns its
-existing ID. Conflicting declarations are logged and rejected without changing
-the type's properties. Host declarations are permitted on both open and closed
-types; openness controls whether scripts may add external declarations.
+Variables own stored field values. Properties have accessor code and no field
+storage. These categories have separate metadata and ID types.
 
-`registerScriptStructProperty(ownerTypeId, name, valueType)` provides the same
+Register the owner type with the runtime before declaring its members.
+`TypeManager::registerScriptClassVariable(ownerTypeId, name, valueType)` declares
+a stored class variable and returns a `MemberVariableId`, or
+`MemberVariableId::INVALID` on failure. The owner ID must identify a class type
+in the manager's runtime. The value type must be registered with that runtime,
+non-internal, and non-void. Repeating a declaration with the same name and type
+returns its existing ID. Conflicting definitions are logged and rejected without
+changing the type. Host declarations are permitted on open and closed types;
+openness controls whether scripts may add external fields.
+
+`registerScriptStructVariable(ownerTypeId, name, valueType)` provides the same
 stored-field contract for struct owners. Each operation rejects the other
 owner category, invalid or unused IDs, and invalid value types with a logged
 error. Field names are stored as supplied; identifier syntax is validated by
-the compiler, not by these registration operations. These declarations create storage metadata,
-not native accessor callbacks. Names already used by native properties or
+the compiler, not by these registration operations. These declarations create
+`Variable` metadata, not accessor callbacks. Names already used by properties or
 native/script methods are rejected by the declaring type's member catalog,
 including methods not indexed for Runtime native-member lookup. Method-name
-collisions use the catalog's property-duplicate diagnostic. Register stored fields
+collisions are logged as conflicting variable declarations. Register stored fields
 through TypeManager's explicit
 class or struct operation; the owner category is selected by the host.
 
-`Runtime::getProperty(id)` returns metadata for native or script properties;
-`getNativeProperty(id)` returns only native properties. Invalid or unregistered
-IDs return `nullptr`. Include `<nomad/script/Property.hpp>` for `PropertyId`
-and common metadata, and `<nomad/script/NativeProperty.hpp>` for native metadata.
-Use `getId()`, `getClassType()`, `getName()`, `getValueType()`, and `getDoc()`
-to inspect a class property. `getOwnerType()` returns its borrowed
-`const CompositeType*` owner; `getClassType()` retains the class-specific view.
-`hasExplicitInitializer()` reports whether a stored field
-has a declaration initializer; assignments inside constructor bodies do not set
-this flag. `Runtime::setPropertyHasExplicitInitializer(propertyId, value)` updates
-that metadata for a stored property and rejects invalid IDs and native properties.
-`ClassType::getProperty(name)`, `getProperty(id)`, and `getProperties()` expose
-the owner's properties as borrowed const pointers. IDs and pointers remain
-stable as more properties are registered and are valid for the owning runtime's
-lifetime. Property IDs are runtime-wide, not per-object field offsets.
+`Runtime::getVariable(id)` accepts `MemberVariableId` and returns stored-variable
+metadata. `Runtime::getProperty(id)` accepts `PropertyId` and returns native or
+script accessor metadata; `getNativeProperty(id)` returns only native properties.
+Invalid or unregistered IDs return `nullptr`. Include
+`<nomad/script/Variable.hpp>` for `Variable`/`MemberVariableId`,
+`<nomad/script/Property.hpp>` for `Property`/`PropertyId`, and
+`<nomad/script/NativeProperty.hpp>` for native accessors.
+
+Both descriptors provide `getId()`, `getClassType()`, `getOwnerType()`,
+`getName()`, `getValueType()`, and `getDoc()`. `getOwnerType()` returns a borrowed
+`const CompositeType*`; `getClassType()` is `nullptr` for struct owners.
+Only `Variable` provides `hasExplicitInitializer()`: constructor assignments do
+not set this flag. `Runtime::setVariableHasExplicitInitializer(variableId, value)`
+updates it for a valid stored variable.
+
+`CompositeType::getVariable(name)`, `getVariable(id)`, and `getVariables()` expose
+stored members. `getProperty(name)`, `getProperty(id)`, and `getProperties()`
+expose accessors only. The corresponding counts are `getVariableCount()` and
+`getPropertyCount()`. Returned pointers are borrowed and remain stable until
+runtime destruction, including when more members are declared. IDs are
+runtime-wide within their separate catalogs, not field indices; do not convert
+between `MemberVariableId` and `PropertyId`. Member-variable IDs are also distinct
+from the `VariableId` used for callable locals.
+
+`Runtime::getMemberId(type, name)` returns an optional `MemberReference` for a
+stored variable, property, or method, including script and unindexed methods.
+`getMemberType(member)` distinguishes the category. `getMemberValueType(member)`
+returns the variable/property value type, or `nullptr` for methods or invalid
+members. Use `resolveMethod` to select a method overload.
+
+Source `prop` declarations expose `ScriptProperty` metadata after compilation.
+Their type comes from the getter's return value; it may be unresolved before
+type inference completes. `getGetterMethodId()` and `getSetterMethodId()` expose the accessor
+callables, with `CallableId::INVALID` for an absent setter.
+`hasGetterMethod()`/`hasSetterMethod()` report method presence without executing
+the accessor. Accessors borrow the existing class or struct receiver and
+return ordinary owned values. A returned struct is a snapshot; nested edits
+do not call a setter automatically.
+
+`Runtime::registerScriptAccessorProperty(ownerId, name, getterId, setterId)`
+also declares a property from registered script methods without compiling their
+bodies. The getter must belong to the exact class/struct owner, take no explicit
+arguments, and return a non-void value. An optional setter belongs to the same
+owner, takes one argument matching the getter's type, and returns `void`.
+Finish compilation and type inference before invoking the accessors.
+Invalid owners, signatures, and member-name collisions are logged and return
+`PropertyId::INVALID`. Source-defined write-only properties are not supported.
+See [computed properties](language.md#computed-properties) for source syntax.
 
 The name overload on `CompositeType` (including class and struct descriptors)
 accepts a borrowed `NomadStringView`; names need not be null-terminated and are
 not retained. Existing string arguments remain valid. Rebuild C++ hosts and
 native modules against the updated name-lookup signature.
 
-`ClassType::getFieldIndex(id)` returns the zero-based owner-local logical index
-for a stored/script property. Indices remain stable when properties are appended.
-Native properties do not occupy field indices; native, invalid, and other owners'
-property IDs return `NOMAD_INVALID_INDEX`. Index order follows successful
+`ClassType::getFieldIndex(id)` accepts a `MemberVariableId` and returns its
+zero-based owner-local logical field index. Indices remain stable as variables
+are appended. Properties have no member-variable ID or field index.
+Invalid and other owners' variable IDs return `NOMAD_INVALID_INDEX`.
+Index order follows successful
 registration order, not necessarily source declaration order.
 
 `ClassType::getFieldOffset(id)` returns the stored field's zero-based physical
 offset in `RuntimeValue` slots. It sums the current `Type::getSize()` values of
 preceding stored fields. `getFieldStorageSize()` sums all stored field sizes.
-Native properties contribute no slots, even when their value types are unresolved;
+Properties contribute no slots, even when their value types are unresolved;
 these queries do not invoke property callbacks. Empty and native-only field
 layouts have storage size zero, while the class's reference size remains one.
 
 Without explicit finalization, offsets and storage size are calculated on demand.
 A zero-width field retains
-its logical index and property ID and can share an offset with another field.
+its logical index and member-variable ID and can share an offset with another field.
 Offsets require resolved sizes only for preceding stored fields; total storage
 size requires all stored field sizes. Required unresolved-size errors propagate,
 and arithmetic overflow raises `NomadException`. Unlike `getFieldIndex()`, the
-offset query raises `NomadException` for native, missing, or other owners'
-property IDs. Representable offsets, including the maximum `NomadIndex`, are
+offset query raises `NomadException` for missing or other owners'
+variable IDs. `PropertyId` is not accepted by either field query.
+Representable offsets, including the maximum `NomadIndex`, are
 valid results rather than invalid-ID sentinels. These metadata queries do not
 allocate or resize object storage; use physical offsets or complete field views
 rather than assuming one slot per stored field.
@@ -1716,7 +1757,7 @@ layout using an ID from the owning runtime. Invalid IDs and non-composite types
 raise `NomadException`. Type descriptors remain available through const pointers;
 `isFieldLayoutFinalized()` reports whether finalization succeeded. It recursively
 finalizes stored inline-struct dependencies, but does not traverse class-reference
-fields or native properties. Direct and indirect inline cycles, required
+fields or accessor properties. Direct and indirect inline cycles, required
 unresolved sizes, and arithmetic overflow raise `NomadException`. A failed owner
 remains unfinalized and can be retried after its metadata is corrected;
 successfully finalized dependencies remain finalized.
@@ -1728,16 +1769,16 @@ through the existing queries, and a class's reference size remains one.
 the total slot count and each stored field's type, offset, and width. They
 require a finalized layout; calling either before successful finalization
 terminates the process. Empty stored fields are included with width zero;
-native properties are excluded. The views remain valid for the descriptor's
+properties are excluded. The views remain valid for the descriptor's
 lifetime, including repeated finalization and later native-member registration.
 Repeated finalization is a no-op. New stored-field registrations are logged and
 rejected after finalization; redeclaring an existing field with the same name and
-type retains its ID. Native properties, methods, constructors, initializer flags,
+type retains its ID. Properties, methods, constructors, initializer flags,
 and stored field values may still change without altering the layout.
 Finalization is explicit: ordinary compilation does not automatically finalize
 existing class layouts.
 
-Compiled code and the interpreter can read and assign stored properties on
+Compiled code and the interpreter can read and assign stored variables on
 host-provided, initialized `ScriptObject` instances, as well as instances created
 with `new`. Script construction runs field initialization before the selected
 source `init` body. Classes without a source `init` have a parameterless constructor.
@@ -1747,7 +1788,7 @@ source `init` body. Classes without a source `init` have a parameterless constru
 `StructType` is declared in `<nomad/script/StructType.hpp>` and derives from
 `CompositeType`, not `ClassType`. Register a closed descriptor with
 `Runtime::registerStruct(name, documentation = {})`, add stored fields with
-`runtime.getTypeManager().registerScriptStructProperty(ownerId, name, valueType)`,
+`runtime.getTypeManager().registerScriptStructVariable(ownerId, name, valueType)`,
 then call `runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId)`.
 Invalid or reserved names are logged and registration returns `TypeId::INVALID`.
 Use `Type::asStructType()` to inspect its category.
@@ -1832,27 +1873,27 @@ aggregate calls. Use typed invocation APIs for complete struct values.
 ### Script object storage
 
 `ScriptObject` (include `<nomad/script/ScriptObject.hpp>`) provides fixed
-instance storage for stored properties. Construct it with a `const ClassType*`
+instance storage for stored variables. Construct it with a `const ClassType*`
 whose field layout has been resolved. The runtime and its type descriptors must
-outlive the object. Native properties do not occupy storage slots.
+outlive the object. Properties do not occupy storage slots.
 
 Direct allocation snapshots each stored field's type, physical offset, and size.
 Inline struct layouts must be finalized before allocation; allocation does not
 freeze an enclosing open class. Each instance's storage remains fixed if fields
-are later added to that class. Native properties have no stored-field index.
+are later added to that class. Properties have no stored-field index.
 `getFieldCount()` counts logical stored fields, not physical slots.
 `getField(index)` and `setField(index, value)` use logical stored-field indices
 and support only single-slot, non-struct fields. Their physical offsets may
 differ from their indices when an earlier field is a struct.
 
-Compiled single-slot scalar/reference stored-property access uses specialized
+Compiled single-slot scalar/reference stored-variable access uses specialized
 opcodes with full-width physical offsets. The compiler selects stored versus
 native access and the field's ownership behavior; execution does not resolve
-property IDs, field indices, declared types, or stored-field widths.
+member-variable IDs, field indices, declared types, or stored-field widths.
 Reference writes copy/retain the result before releasing the previous field;
 the result remains owned by the caller. Self-assignment preserves ownership.
 Explicit initializers, inferred defaults, constructor writes, and ordinary
-property reads/assignments use the same compiler selection path.
+field reads/assignments use the same compiler selection path.
 
 `NomadObject::asScriptObject()` returns a borrowed `ScriptObject` pointer, or
 `nullptr` for objects without script field storage. Mutable and const overloads
@@ -1961,16 +2002,16 @@ Destinations may be on the fixed VM stack or in caller-owned heap storage.
 The caller owns their field values and eventually calls the struct type's
 `freeValue`. Assignment must stage creation before replacing a live destination.
 
-Registered generated property initializers run before native or script struct
-constructor bodies. They evaluate explicit property initializers in order and
-default-initialize remaining properties. Without a registered property initializer,
+Registered field initializers run before native or script struct
+constructor bodies. They evaluate explicit variable initializers in order and
+default-initialize remaining variables. Without a registered field initializer,
 creation supplies ordinary type defaults before the constructor body.
 Copying a nested struct does not execute its constructor.
 
 The low-level VM creation entry points allocate no argument or bookkeeping storage.
 Native factories and script objects allocate their actual object storage;
 initializer and constructor code can itself allocate values. Struct lifecycle
-operations traverse properties without allocating temporary catalogs.
+operations traverse stored variables without allocating temporary catalogs.
 Interpreter construction evaluates arguments right-to-left, copies complete
 argument values, and keeps destination storage alive through initialization and
 the constructor body.
@@ -1995,7 +2036,7 @@ and binds it as `this`; it does not invoke a constructor.
 returns a borrowed const value; `setField(index, value)` copies a value of the
 field's declared type, retaining object references and releasing the previous
 value. Callers must supply the correct value type. Both use owner-local
-`NomadIndex` slots, not `PropertyId` values. Out-of-range slots throw
+`NomadIndex` slots, not `MemberVariableId` or `PropertyId` values. Out-of-range slots throw
 `NomadException`. Raw storage is accessible immediately; the compiler ensures
 that script construction populates every field before the source constructor
 body runs. A raw null string slot is not an initialized empty string.
@@ -2005,17 +2046,20 @@ Instances never resize when type metadata changes. Finish field discovery
 before creating instances. This API does not attach fields to native objects.
 Reference cycles are not collected.
 
-`VirtualMachine::getProperty(id, receiver, result)` and
-`setProperty(id, receiver, value)` dispatch native properties to their registered
-callbacks and stored properties to instance storage. A stored-property receiver
-must be a `ScriptObject` of the property's owning type. Null
-receivers, missing storage, mismatched owners, and invalid property IDs raise
-errors. Getters copy an owned result; callers must release object-valued results
-using the property's value type. Setters retain their own copy without consuming
-the caller's value. Pass empty result storage to a getter.
+`VirtualMachine::getVariable(id, receiver, result)` and
+`setVariable(id, receiver, value)` access a stored class variable using its
+`MemberVariableId`. The receiver must supply initialized `ScriptObject` storage
+for that variable's owner. Null receivers, missing storage, mismatched owners,
+and invalid IDs raise errors. Reads copy an owned result; release object-valued
+results through the variable's value type. Writes retain a copy without consuming
+the caller's value. Pass empty result storage, or a live value of the same return
+type, to a raw getter.
 
-The existing `getNativeProperty` and `setNativeProperty` host APIs remain
-native-only.
+`getNativeProperty`/`setNativeProperty` instead take `PropertyId` and invoke raw
+native accessor callbacks. They do not accept script or method-backed properties.
+Use typed receiver `getMemberValue`/`setMemberValue` operations for those accessors
+and for complete struct-valued fields/results. Raw native getter callbacks
+require cleared result storage.
 
 ### Native property creation
 
@@ -2137,7 +2181,7 @@ unsupported.
 For low-level integration, `Runtime::canRegisterNativeMember` checks registered
 class ownership, collisions, and shared native-member parameter signatures,
 returning an error description on failure. `Runtime::catalogNativeProperty(id)`
-indexes an already registered native property; invalid IDs, stored properties,
+indexes an already registered native property; invalid IDs, stored variables,
 duplicate indexing, and incompatible signatures throw `NomadException`.
 Ordinary host code should use the manager registration API instead.
 
@@ -2323,7 +2367,7 @@ the method's `CallableId`. Their failure results are `PropertyId::INVALID` and
 It returns the first native member matching that owner and name without selecting
 an overload. If the name is absent or no native member belongs to that owner,
 the result is empty without logging. Unwrap a successful result to inspect the member's
-`std::variant<PropertyId, CallableId>` ID category.
+`std::variant<MemberVariableId, PropertyId, CallableId>` ID category.
 Member enumeration and overload APIs use `std::vector<MemberReference>`.
 `getMemberType(member)` returns `MemberType::Property`, `MemberType::Method`,
 or `MemberType::Unknown` for an invalid reference.
@@ -3095,10 +3139,10 @@ copies have independent storage. Strings and class references are retained for
 the value's lifetime; referenced class objects retain their normal mutable
 reference semantics.
 
-`Interpreter::getProperty(receiver, property)` returns an owned field value
+`Interpreter::getVariable(receiver, variable)` returns an owned field value
 without modifying the receiver. It accepts either:
 
-- A runtime-local `PropertyId` for a direct stored field of the receiver's type.
+- A runtime-local `MemberVariableId` for a direct stored field of the receiver's type.
   An ID for a nested field cannot be applied directly to its outer struct.
 - A `NomadStringView` containing a field name or dotted path, such as `"leaf"` or
   `"leaf.number"`, relative to the supplied receiver.
@@ -3113,8 +3157,8 @@ For example:
 
 ```cpp
 const Interpreter interpreter(*machine);
-const auto leaf = interpreter.getProperty(rootValue, "leaf");
-const auto number = interpreter.getProperty(leaf, numberPropertyId);
+const auto leaf = interpreter.getVariable(rootValue, "leaf");
+const auto number = interpreter.getVariable(leaf, numberVariableId);
 ```
 
 Unknown names, invalid or wrong-owner IDs, empty paths/segments, and non-struct
@@ -3122,7 +3166,7 @@ owners throw `std::invalid_argument`. Failed copying releases partial results
 and leaves the receiver unchanged. Reads require no interpreter context and do
 not change a context's result.
 
-`Interpreter::setProperty(structType, storage, property, value)` updates
+`Interpreter::setVariable(structType, storage, variable, value)` updates
 borrowed mutable struct storage. The span must contain exactly
 `structType.getSize()` slots; empty structs use empty spans. The selector accepts
 the same direct IDs and field names/dotted paths described above. The replacement
@@ -3233,11 +3277,14 @@ frames have wrappers, including empty structs. Receiver access validates that
 the originating script frame is still active. The returned wrapper must not be
 used after that frame or context ends.
 
-The common API provides `getType()`, `getValue()`, `getProperty(property)`,
-`setProperty(property, value)`, and `callMethod(methodId, arguments)`.
-Reads and method results return owned typed values. Property
-selectors are IDs or names; dotted paths traverse nested stored struct fields.
-Direct object properties can use registered native accessors. Execution and
+The common API provides `getType()`, `getValue()`, `getMemberValue(member)`,
+`setMemberValue(member, value)`, and `callMethod(methodId, arguments)`.
+Reads and method results return owned typed values. Member
+selectors are `MemberReference` values containing `MemberVariableId` or
+`PropertyId`, or names/dotted paths. Paths traverse stored struct fields and
+property-result snapshots. Source and method-backed native accessors borrow
+the receiver; nested edits to a struct getter result remain temporary.
+Direct object properties may also use raw native callbacks. Execution and
 copy failures throw; general source execution reports them through diagnostics.
 
 For a resolved AST receiver location, include
@@ -3489,9 +3536,11 @@ assignment value.
 
 `InterpreterContext::setVariableProperty(name, property, value)` updates a
 stored field in a named variable or frame parameter/local.
-`setReceiverProperty(property, value)` updates a property through the active
-class or struct receiver wrapper. Each accepts either a direct `PropertyId` or
-a field name/dotted stored-struct path.
+`setReceiverProperty(member, value)` updates a stored variable or accessor
+through the active class or struct receiver wrapper. The named-variable setter
+accepts a `MemberVariableId` or a stored-field path. The receiver setter accepts
+a `MemberReference` containing `MemberVariableId` or `PropertyId`, or a
+member name/dotted path.
 Struct updates assign only the selected field in current storage, so unrelated
 fields are not copied and field changes made during the RHS are preserved.
 Failed field copying before replacement leaves that destination unchanged;
@@ -3500,7 +3549,7 @@ accessor side effects are not rolled back. These setters do not change the
 context's result; source assignment
 statements separately publish their owned assignment snapshots.
 
-Method-backed native struct-valued properties support typed interpreter/host
+Source and method-backed native struct-valued properties support typed interpreter/host
 receiver access and compiled getter/setter calls. Struct captures, typed callback
 invocation, and struct-aware format expressions are supported.
 

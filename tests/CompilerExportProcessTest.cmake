@@ -17,7 +17,9 @@ set(SCRIPT "${PROJECT}/res/scripts/main.nomad")
 file(WRITE "${SCRIPT}"
     "struct ExportEmpty\nend\n"
     "struct ExportPoint\ntext = \"export\"\ninit number:int\nthis.number = number\nend\n"
-    "fun read delta:int\nreturn this.number + delta\nend\nend\n"
+    "fun read delta:int\nreturn this.number + delta\nend\n"
+    "prop doubled\nreturn this.number * 2\nset\nthis.number = value / 2\nend\n"
+    "prop label\nreturn this.text.toUpper\nend\nend\n"
     "fun exportedStruct value:ExportPoint empty:ExportEmpty\nreturn value\nend\n"
     "fun exportedAnswer\nreturn 42\nend\nfun otherAnswer\nreturn 1\nend\nassert false\nreturn exportedAnswer\n")
 
@@ -50,10 +52,19 @@ if(NOT CONTENTS MATCHES "exportedAnswer" OR NOT CONTENTS MATCHES "## Functions")
 endif()
 foreach(EXPECTED IN ITEMS
     "Constructor: `new ExportPoint number:int` -> `ExportPoint`"
-    "#### `number`" "`read delta:int -> int`" "value:ExportPoint" "empty:ExportEmpty")
+    "#### `number`" "`read delta:int -> int`" "value:ExportPoint" "empty:ExportEmpty"
+    "#### `doubled` (*read/write property*)" "`doubled:int`"
+    "#### `label` (*read-only property*)" "`label:string`")
     string(FIND "${CONTENTS}" "${EXPECTED}" POSITION)
     if(POSITION EQUAL -1)
         message(FATAL_ERROR "Documentation omitted a logical struct declaration: ${EXPECTED}")
+    endif()
+endforeach()
+foreach(INTERNAL_ACCESSOR IN ITEMS
+    "ExportPoint$doubled$get" "ExportPoint$doubled$set" "ExportPoint$label$get")
+    string(FIND "${CONTENTS}" "${INTERNAL_ACCESSOR}" POSITION)
+    if(NOT POSITION EQUAL -1)
+        message(FATAL_ERROR "Documentation exposed an internal property accessor: ${INTERNAL_ACCESSOR}")
     endif()
 endforeach()
 
@@ -64,6 +75,10 @@ file(READ "${GRAMMAR}" GRAMMAR_JSON)
 string(JSON STRUCT_PATTERN_TYPE TYPE "${GRAMMAR_JSON}" repository structs patterns)
 if(NOT STRUCT_PATTERN_TYPE STREQUAL "ARRAY")
     message(FATAL_ERROR "TextMate grammar omitted struct declaration patterns")
+endif()
+string(JSON PROPERTY_PATTERN_TYPE TYPE "${GRAMMAR_JSON}" repository properties patterns)
+if(NOT PROPERTY_PATTERN_TYPE STREQUAL "ARRAY")
+    message(FATAL_ERROR "TextMate grammar omitted property declaration patterns")
 endif()
 string(JSON FUNCTION_PATTERN GET "${GRAMMAR_JSON}" repository functions patterns 0 match)
 foreach(EXPECTED IN ITEMS "math\\.ceiling" "math\\.floor" "system\\.exit")

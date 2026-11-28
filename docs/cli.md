@@ -66,6 +66,7 @@ Packaging automatically packs raw sprites; see [Sprites](sprites.md#source-and-c
 | `nomadc check [path]` | Compile-check without running scripts or opening a window. |
 | `nomadc dump [path] [--function <name>]` | Print VM instructions as text without execution. |
 | `nomadc docs [path] --output <file>` | Generate language and engine API Markdown. `-o` aliases `--output`. |
+| `nomadc textmate [path] --output <file>` | Generate the TextMate syntax grammar without executing scripts. |
 | `nomadc version` | Print the compiler version. |
 
 A path may name one `.nomad` file or a directory to compile recursively.
@@ -80,7 +81,7 @@ scripts. Diagnostics include source locations; errors return a nonzero exit code
 Instruction dumps include script functions, methods, constructors, and generated
 class initializers. `--function` limits the dump to a named free function.
 
-Generated API Markdown includes registered types, constructors, fields, methods,
+Generated API Markdown includes registered types, constructors, variables, properties, methods,
 and functions. Documentation generation does not execute scripts.
 
 Project-aware checks also validate sprites and report packing results; see

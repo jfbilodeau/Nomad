@@ -201,7 +201,7 @@ Each class has one declaration block, even when open. Duplicate declarations and
 conflicts with existing identifiers are errors. Classes cannot be declared inside
 functions or control-flow blocks, or through the interpreter.
 
-Classes containing fields, constructors, and methods can be compiled and
+Classes containing fields, constructors, methods, and [properties](#computed-properties) can be compiled and
 instantiated with `new` in compiled code and the interpreter:
 
 ```nomad
@@ -249,7 +249,7 @@ constructor, and cannot name a field or an ordinary method (`fun init`).
 Elsewhere it remains an ordinary identifier, including function names, variables,
 and qualified members such as `example.init`.
 
-Duplicate fields, field/method name conflicts, and duplicate callable signatures
+Duplicate fields, field/property/method name conflicts, and duplicate callable signatures
 are errors. Parameter names do not distinguish signatures.
 
 Inside a member body, explicit `this` refers to the declaring class instance.
@@ -260,7 +260,8 @@ Field types are inferred from explicit initializers and `this.field = value`
 assignments in constructors, including conditional branches and constructor
 overloads. Each field has one type shared by all instances; conflicting
 assignments and field/method name collisions are errors. Methods may read and
-assign existing fields but cannot introduce new fields. Reads of unknown fields
+assign existing fields but cannot introduce new fields. Property accessors follow
+the same rule. Reads of unknown fields
 are errors. These names never fall back to the game's `this.*` context.
 Class initialization evaluates
 explicit field initializers in source order, then gives the remaining fields
@@ -278,7 +279,8 @@ is declared, the class has an implicit parameterless constructor. Declaring any
 new instance.
 Script constructors return `void`: they may use a bare `return` but cannot return
 an expression. An early return still completes `new` with the allocated instance.
-Member parameters are declared in the header, not with a later `params` statement.
+Constructor and method parameters are declared in the header, not with a later
+`params` statement. Property setters supply their implicit `value` parameter.
 
 An assignment through an object reference may introduce a field on an open
 type. The field belongs to the type, so all instances and aliases share its
@@ -312,6 +314,97 @@ Hub members must still be introduced inside a hub block, even for open hubs.
 
 Native objects need host-provided storage to support stored fields; see
 [embedding](embedding.md#script-object-storage).
+
+## Computed properties
+
+Variables store values. Properties compute a value when read and may handle
+assignments through a setter. Declare a full `prop` block inside a class or
+struct:
+
+```nomad
+class Gauge
+    storedWidth = 0.0
+
+    prop width
+        return this.storedWidth + 1.0
+    set
+        this.storedWidth = value - 1.0
+    end
+
+    prop doubledWidth
+        return this.width * 2.0
+    end
+end
+
+gauge = new Gauge
+gauge.width = 8.0
+assert gauge.storedWidth == 7.0
+assert gauge.width == 8.0
+assert gauge.doubledWidth == 16.0
+```
+
+The getter is mandatory. Its return value determines the property's type, and
+every path must return a consistent non-void value. The optional `set` section
+has one implicit parameter, `value`, with that same type. Setters return no
+value; a bare `return` may finish a setter early. The setter follows the getter
+without an intervening `end`, and one `end` closes the complete property.
+
+A property without `set`, such as `doubledWidth`, is read-only. Source properties
+cannot be write-only; use a method for write-only behavior. Properties take no
+arguments and cannot be overloaded. Their names must not conflict with fields,
+methods, or other properties on the same type.
+
+Use explicit `this` to access the receiver's members inside either accessor.
+Bare names are locals or parameters, not implicit receiver members. Getter and
+setter code can modify existing receiver fields, including inside a struct;
+calling an accessor does not replace or clone its receiver. Ordinary arguments
+and returned values still follow the [copy rules](#parameters-and-returns).
+Use an ordinary variable when there is no accessor behavior to add.
+
+### Struct-valued property snapshots
+
+A getter returning a struct produces an independent value. Assigning one of
+that value's fields, or calling a mutating method on it, does not automatically
+invoke the property's setter:
+
+```nomad
+struct Offset
+    x = 0.0
+    y = 0.0
+end
+
+class Widget
+    storedPosition = new Offset
+    positionUpdates = 0
+
+    prop position
+        return this.storedPosition
+    set
+        this.storedPosition = value
+        this.positionUpdates = this.positionUpdates + 1
+    end
+end
+
+widget = new Widget
+widget.position.x = 2.0
+assert widget.position.x == 0.0
+assert widget.positionUpdates == 0
+
+position = widget.position
+position.x = 2.0
+widget.position = position
+assert widget.position.x == 2.0
+assert widget.positionUpdates == 1
+```
+
+Assign the complete replacement property value to persist changes. Getter-only
+struct snapshots may also be modified, but those edits remain temporary. Class
+references contained in a returned struct retain their ordinary shared-reference
+semantics.
+
+Properties currently use full blocks inside classes and structs, not hubs.
+The interpreter can access properties of compiled types, but cannot declare
+properties.
 
 ## Object scripts
 
@@ -376,7 +469,7 @@ control-flow blocks, or other type declarations. Types are available across
 files before callable bodies are compiled. Hub types require fully qualified
 references, including in their own member signatures.
 
-Structs use the same field, `init`, and `fun` syntax as
+Structs use the same field, `init`, `fun`, and [property](#computed-properties) syntax as
 [classes](#class-declarations). Fields are inferred from explicit initializers
 and constructor assignments to `this.field`. Methods can update existing fields
 but cannot introduce new ones. Structs are closed: `open struct` and external
@@ -451,7 +544,8 @@ and invoke compiled methods, but cannot declare new structs or inline callbacks.
 
 An empty struct still has its own type, distinct from `void`. It can be copied,
 passed, captured, returned, and used as a receiver. Its constructors and methods
-still execute; copying does not rerun construction.
+still execute; copying does not rerun construction. Property accessors also
+execute on an empty receiver.
 
 - Structs cannot be type arguments, directly or nested: `List<Point>` and
   `Map<string List<Point>>` are rejected. Constructor inference also rejects
@@ -564,7 +658,8 @@ upperLength = name.toUpper.length
 literalLength = "Nomad".length
 ```
 
-Properties may be read-only, write-only or read/write. Object methods may change
+Native properties may be read-only, write-only, or read/write. Source-defined
+properties always have a getter. Object methods may change
 their instance even when its reference comes from a
 parameter or a temporary; this does not reassign the reference.
 
@@ -575,8 +670,9 @@ back if a property setter or method fails.
 Reassigning a parameter changes only the called function's copy, not the
 caller's variable.
 
-Script classes support construction, methods, and stored-property reads/writes
-in compiled code and the interpreter. See [Class declarations](#class-declarations)
+Script classes and structs support construction, methods, stored fields, and
+computed properties in compiled code and the interpreter. See
+[Class declarations](#class-declarations), [computed properties](#computed-properties),
 and [struct value semantics](#struct-declarations-and-value-semantics).
 
 The available members for each class type are listed in the [engine API](engine-api.md#object-members).
