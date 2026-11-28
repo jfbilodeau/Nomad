@@ -20,6 +20,9 @@ public:
         std::vector<std::unique_ptr<CompositeMemberDeclaration>> members
     );
     [[nodiscard]] const StructType* getType() const;
+
+protected:
+    void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
 };
 
 bool preParseStructStatement(

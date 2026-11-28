@@ -393,8 +393,12 @@ The deferred VM fault-temporary cleanup issue remains outside this scope.
 Status: implemented and validated; awaiting review.
 
 - Share member kinds and metadata through `CompositeMemberDeclaration`.
-- Share definition parsing, signature registration, callable-body parsing, and
-  declaration resolution through `CompositeDeclaration`.
+- Keep `CompositeDeclaration` as shared declaration metadata, with specialized
+  `ClassDeclaration` and `StructDeclaration` subclasses.
+- Use `parseClassDefinition` and `parseStructDefinition` entry points with
+  class/struct-specific registration and field resolution. Share only
+  type-neutral member-token and callable-body parsing helpers, without
+  class-versus-struct keyword/type dispatch in the shared parser code.
 - Keep typed class/struct entry points and distinct field-initialization and
   runtime storage paths. Variables and properties remain separate catalogs.
 - Add `hasGetterMethod()` and `hasSetterMethod()` to property metadata, with

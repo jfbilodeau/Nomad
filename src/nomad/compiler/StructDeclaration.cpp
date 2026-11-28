@@ -2,11 +2,291 @@
 
 #include <nomad/compiler/StructDeclaration.hpp>
 
+#include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/Parser.hpp>
+#include <nomad/compiler/StructFieldInitializerStatement.hpp>
+
+#include <nomad/script/Runtime.hpp>
 #include <nomad/script/StructType.hpp>
 
+#include <algorithm>
 #include <utility>
 
 namespace nomad {
+
+namespace {
+
+bool parseStructDefinition(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    NomadString& name,
+    std::vector<std::unique_ptr<CompositeMemberDeclaration>>& members,
+    const bool resolveParameters
+) {
+    if (!tokens->nextIdentifier(name)) {
+
+        return false;
+    }
+
+    if (context->getRuntime()->getKeywordId(name).isValid()) {
+        context->addError("Struct name '" + name + "' is a reserved keyword", tokens);
+
+        return false;
+    }
+
+    if (!parser::expectEndOfLine(context, function, tokens)) {
+
+        return false;
+    }
+
+    name = context->qualifyDeclaration(name);
+    while (tokens->nextLine()) {
+        if (tokens->is(TokenType::Identifier) && tokens->is("end")) {
+            tokens->next();
+
+            return parser::expectEndOfLine(context, function, tokens);
+        }
+
+        if (tokens->endOfLine()) {
+            continue;
+        }
+
+        auto member = parseCompositeMember(context, function, tokens, "Struct", resolveParameters);
+        if (!member) {
+
+            return false;
+        }
+
+        if (resolveParameters && std::ranges::any_of(members, [&member](const auto& existing) {
+
+            return member->conflictsWith(*existing);
+        })) {
+            context->addError(
+                "Duplicate struct member '" + member->getName() + "'",
+                tokens->getSourceName(), member->getLine(), member->getColumn()
+            );
+
+            return false;
+        }
+
+        members.push_back(std::move(member));
+    }
+
+    context->addError("Unexpected end of file in struct '" + name + "': expected 'end'", tokens);
+
+    return false;
+}
+
+bool preDeclareStruct(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    NomadString name;
+    std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
+    if (!parseStructDefinition(context, function, tokens, name, members, false)) {
+
+        return false;
+    }
+
+    if (
+        context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown ||
+        context->getRuntime()->registerStruct(name).isInvalid()
+    ) {
+        context->addError("Cannot declare struct '" + name + "': identifier is already declared or invalid", tokens);
+
+        return false;
+    }
+
+    return true;
+}
+
+bool registerStructMemberSignatures(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    NomadString name;
+    std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
+    if (!parseStructDefinition(context, function, tokens, name, members, true)) {
+
+        return false;
+    }
+
+    auto* runtime = context->getRuntime();
+    const auto* registeredType = runtime->getTypeByName(name);
+    const auto* type = registeredType != nullptr ? registeredType->asStructType() : nullptr;
+    if (type == nullptr) {
+        context->addError("Struct '" + name + "' has no registered struct type", tokens);
+
+        return false;
+    }
+
+    const auto& initializerName = type->getInitializerName();
+    auto initializerRegistered = type->getInitializer() != nullptr;
+    for (const auto& member : members) {
+        if (member->getKind() == CompositeMemberKind::Property) {
+            const auto prefix = type->getTypeName() + "$" + member->getName();
+            const auto getterId = runtime->registerScriptStructMethod(
+                type->getId(), prefix + "$get", {}, tokens->getSourceName(), tokens->getSource()
+            );
+            auto setterId = CallableId::INVALID;
+            if (member->getSetterLine() != NOMAD_INVALID_INDEX) {
+                setterId = runtime->registerScriptStructMethod(
+                    type->getId(), prefix + "$set", {}, tokens->getSourceName(), tokens->getSource()
+                );
+                if (setterId.isInvalid()) {
+                    context->addError("Cannot register setter for property '" + member->getName() + "'", tokens);
+
+                    return false;
+                }
+
+                auto* setter = runtime->getScriptCallable(setterId);
+                setter->addParameter("value", nullptr, "");
+                setter->setHub(context->getHub());
+                context->getCompiler()->registerMemberCompilation(
+                    setterId, function->getId(), CompilationCallableTarget::PropertySetter
+                );
+            }
+
+            if (getterId.isInvalid() || runtime->registerScriptAccessorProperty(
+                type->getId(), member->getName(), getterId, setterId
+            ).isInvalid()) {
+                context->addError("Cannot register property '" + member->getName() + "'", tokens);
+
+                return false;
+            }
+
+            runtime->getScriptCallable(getterId)->setHub(context->getHub());
+            context->getCompiler()->registerMemberCompilation(
+                getterId, function->getId(), CompilationCallableTarget::PropertyGetter
+            );
+            continue;
+        }
+
+        for (const auto& parameter : member->getParameters()) {
+            if (parameter.name == "this") {
+                context->addError(
+                    "'this' names the struct receiver and cannot be a parameter",
+                    tokens->getSourceName(), member->getLine(), member->getColumn()
+                );
+
+                return false;
+            }
+        }
+
+        CallableId id;
+        if (member->getKind() == CompositeMemberKind::Variable) {
+            if (initializerRegistered) {
+                continue;
+            }
+
+            initializerRegistered = true;
+            id = runtime->registerScriptStructMethod(
+                type->getId(), initializerName, {}, tokens->getSourceName(), tokens->getSource()
+            );
+        } else if (member->getKind() == CompositeMemberKind::Constructor) {
+            id = runtime->registerScriptStructConstructor(
+                type->getId(), member->getParameters(), tokens->getSourceName(), tokens->getSource()
+            );
+        } else {
+            id = runtime->registerScriptStructMethod(
+                type->getId(),
+                member->getName(),
+                member->getParameters(),
+                tokens->getSourceName(),
+                tokens->getSource()
+            );
+        }
+
+        if (id.isInvalid()) {
+            context->addError(
+                "Cannot register struct member '" + member->getName() + "'",
+                tokens->getSourceName(), member->getLine(), member->getColumn()
+            );
+
+            return false;
+        }
+
+        auto* callable = runtime->getScriptCallable(id);
+        callable->setHub(context->getHub());
+        callable->setSourceLineRange(member->getLine(), member->getEndLine());
+        const auto kind = member->getKind() == CompositeMemberKind::Variable ?
+            CompilationCallableTarget::VariableInitializer :
+            member->getKind() == CompositeMemberKind::Constructor ?
+                CompilationCallableTarget::Constructor : CompilationCallableTarget::Function;
+        context->getCompiler()->registerMemberCompilation(id, function->getId(), kind);
+        if (member->getKind() == CompositeMemberKind::Variable) {
+            auto body = std::make_unique<FunctionNode>(member->getLine(), member->getColumn());
+            body->setEndSpan(member->getEndLine(), member->getEndColumn());
+            context->getCompiler()->setFunctionBody(id, std::move(body));
+        }
+    }
+
+    if (!initializerRegistered) {
+        const auto id = runtime->registerScriptStructMethod(
+            type->getId(), initializerName, {}, tokens->getSourceName(), tokens->getSource()
+        );
+        if (id.isInvalid()) {
+            context->addError("Cannot register struct initializer", tokens);
+
+            return false;
+        }
+
+        auto* callable = runtime->getScriptCallable(id);
+        callable->setHub(context->getHub());
+        context->getCompiler()->registerMemberCompilation(
+            id, function->getId(), CompilationCallableTarget::VariableInitializer
+        );
+        context->getCompiler()->setFunctionBody(id, std::make_unique<FunctionNode>(0, 0));
+    }
+
+    if (type->getConstructors().empty()) {
+        const auto id = runtime->registerScriptStructConstructor(
+            type->getId(), {}, tokens->getSourceName(), tokens->getSource()
+        );
+        if (id.isInvalid()) {
+            context->addError("Cannot register default struct constructor", tokens);
+
+            return false;
+        }
+
+        runtime->getScriptCallable(id)->setHub(context->getHub());
+        context->getCompiler()->registerMemberCompilation(
+            id, function->getId(), CompilationCallableTarget::Constructor
+        );
+        context->getCompiler()->setFunctionBody(id, std::make_unique<FunctionNode>(0, 0));
+    }
+
+    return true;
+}
+
+bool parseStructMemberBodies(
+    CompilerContext* context,
+    const StructType* type,
+    const Tokenizer* source,
+    std::vector<std::unique_ptr<CompositeMemberDeclaration>>& members
+) {
+    auto initializerBody = std::make_unique<FunctionNode>(source->getLineIndex(), source->getColumnIndex());
+    for (auto& member : members) {
+        if (!parseCompositeMemberBody(context, type, source, *member, "Struct")) {
+
+            return false;
+        }
+
+        if (member->getKind() == CompositeMemberKind::Variable) {
+            initializerBody->addStatement(std::make_unique<StructFieldInitializerStatement>(member.get()));
+        }
+    }
+
+    context->getCompiler()->setFunctionBody(type->getInitializer()->getId(), std::move(initializerBody));
+
+    return true;
+}
+
+} // namespace
 
 StructDeclaration::StructDeclaration(
     const NomadIndex line,
@@ -23,14 +303,41 @@ const StructType* StructDeclaration::getType() const {
     return getCompositeType()->asStructType();
 }
 
+void StructDeclaration::onResolve(CompilerContext* context, ScriptCallableBase*) {
+    for (const auto& member : getMembers()) {
+        if (auto* initializer = member->getInitializer()) {
+            auto* callable = context->getRuntime()->getScriptCallable(member->getCallableId());
+            if (initializer->resolve(context, callable)) {
+                const auto* variable = context->getCompiler()->resolveStructField(
+                    context,
+                    callable,
+                    member->getName(),
+                    initializer->getType(),
+                    true,
+                    member->getLine(),
+                    member->getColumn()
+                );
+                if (variable != nullptr) {
+                    member->setMemberId(variable->getId());
+                    context->getRuntime()->setVariableHasExplicitInitializer(variable->getId(), true);
+                }
+            }
+        }
+    }
+}
+
 bool preParseStructStatement(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const PreParsePhase phase
 ) {
+    if (phase == PreParsePhase::Declarations) {
 
-    return preParseCompositeStatement(context, function, tokens, "struct", ClassMode::Closed, phase);
+        return preDeclareStruct(context, function, tokens);
+    }
+
+    return registerStructMemberSignatures(context, function, tokens);
 }
 
 std::unique_ptr<Statement> parseStructStatement(
@@ -38,8 +345,44 @@ std::unique_ptr<Statement> parseStructStatement(
     ScriptCallableBase* function,
     Tokenizer* tokens
 ) {
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
+    if (context->currentBodyEndsAtEnd() || !context->isFunctionRoot(function)) {
+        context->addError("Structs may only be declared at script level or inside a hub", tokens);
 
-    return parseCompositeStatement(context, function, tokens, "struct");
+        return nullptr;
+    }
+
+    NomadString name;
+    std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
+    if (!parseStructDefinition(context, function, tokens, name, members, true)) {
+
+        return nullptr;
+    }
+
+    if (context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown) {
+        context->addError("Cannot declare struct '" + name + "': identifier is already declared", tokens);
+
+        return nullptr;
+    }
+
+    const auto* registeredType = context->getRuntime()->getTypeByName(name);
+    const auto* type = registeredType != nullptr ? registeredType->asStructType() : nullptr;
+    if (type == nullptr) {
+        context->addError("Struct '" + name + "' has no registered struct type", tokens);
+
+        return nullptr;
+    }
+
+    if (!parseStructMemberBodies(context, type, tokens, members)) {
+
+        return nullptr;
+    }
+
+    auto declaration = std::make_unique<StructDeclaration>(line, column, type, std::move(members));
+    declaration->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
+
+    return declaration;
 }
 
 } // namespace nomad

@@ -10,6 +10,8 @@
 
 namespace nomad {
 
+class CompositeType;
+
 enum class CompositeMemberKind {
     Variable = 1,
     Constructor,
@@ -36,6 +38,7 @@ public:
     [[nodiscard]] CompositeMemberKind getKind() const;
     [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] const std::vector<Parameter>& getParameters() const;
+    [[nodiscard]] bool conflictsWith(const CompositeMemberDeclaration& other) const;
     // Field initializer tokens or callable body tokens, excluding the callable header and its closing end.
     [[nodiscard]] const std::vector<CompositeMemberSourceLine>& getSourceLines() const;
     [[nodiscard]] CallableId getCallableId() const;
@@ -58,5 +61,21 @@ private:
     std::unique_ptr<Expression> m_initializer;
     NomadIndex m_setterLine = NOMAD_INVALID_INDEX;
 };
+
+std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    NomadStringView ownerDescription,
+    bool resolveParameters
+);
+
+bool parseCompositeMemberBody(
+    CompilerContext* context,
+    const CompositeType* owner,
+    const Tokenizer* source,
+    CompositeMemberDeclaration& member,
+    NomadStringView ownerDescription
+);
 
 } // namespace nomad
