@@ -52,8 +52,10 @@ Use `new Point` or `new Rectangle` for zero-valued fields, or supply all fields
 to the corresponding value constructor. `move deltaX deltaY` shifts a value
 without changing its size.
 
-Rectangle edge reads use `left`, `top`, `right`, and `bottom`. They reflect its
-current fields: `right` is `x + width` and `bottom` is `y + height`. Dimensions
+Rectangle exposes read-only edge properties `left`, `top`, `right`, and `bottom`.
+They reflect its current fields: `left` is `x`, `top` is `y`, `right` is
+`x + width`, and `bottom` is `y + height`. Assign the stored position or size
+fields to change the edges; the edge properties cannot be assigned. Dimensions
 are not normalized or restricted. Struct assignment and arguments copy the
 fields, so changing a copy does not change the original.
 

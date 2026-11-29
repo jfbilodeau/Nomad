@@ -309,13 +309,13 @@ and derived behavior in Nomad before adding more native bindings.
 
 - Add root `Point` and `Rectangle` structs in the game module's scripts.
 - Use float fields; rectangles store top-left `x`/`y` and `width`/`height`.
-- Supply zero/default and value constructors, movement methods, and
-  parameterless rectangle `left`/`top`/`right`/`bottom` methods.
+- Supply zero/default and value constructors and movement methods.
+- Expose rectangle `left`/`top`/`right`/`bottom` as read-only shortcut properties.
 - Keep ordinary struct value semantics and permit unnormalized dimensions.
 - Do not add syntax, compiler rules, or automatic property writeback.
 - Leave native entity members and legacy `this.*`/`other.*` bindings unchanged.
 
-Validation passed for construction, movement, rectangle-edge calculations, value
+Initial geometry validation passed for construction, movement, rectangle-edge calculations, value
 copy independence, and module loading in analysis and executable compilation.
 The build, language/tooling/remaining CTest groups, packaged headless smoke
 project, reproducible grammar generation, and strict MkDocs validation passed.
@@ -470,8 +470,16 @@ Implementation increments:
      `Interpreter::runFunction` and remove the separate static-call entry point.
      Keep the existing receiver, capture, privacy, and ownership contracts.
      Stop for review.
-5. Next after review: convert suitable Point/Rectangle methods to properties, then resume minimal
-   native geometry bridging and the object-script game migration.
+5. Completed: convert all four Rectangle edge reads to read-only shortcut
+   properties. Retain the existing `left`/`top` aliases without adding storage;
+   `right`/`bottom` retain their coordinate-plus-dimension calculations.
+   Keep public stored coordinates/dimensions, movement, constructors, and
+   unnormalized dimensions unchanged. Point needs no artificial properties.
+   The tooling CTest passed, covering property metadata, unchanged compiled and
+   interpreter reads, and rejected edge assignments. Test and SDK builds,
+   strict MkDocs validation, and reproducible grammar generation also passed.
+   Stop for review before selecting the minimal native geometry bridge and
+   resuming the object-script game migration.
 
 The deferred VM fault-temporary cleanup issue remains outside this scope.
 

@@ -19,19 +19,8 @@ struct Rectangle
         this.y = this.y + deltaY
     end
 
-    fun left
-        return this.x
-    end
-
-    fun top
-        return this.y
-    end
-
-    fun right
-        return this.x + this.width
-    end
-
-    fun bottom
-        return this.y + this.height
-    end
+    prop left this.x
+    prop top this.y
+    prop right this.x + this.width
+    prop bottom this.y + this.height
 end

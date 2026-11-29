@@ -120,11 +120,22 @@ BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_
         }
 
         BOOST_REQUIRE_MESSAGE(compilation.succeeded(), diagnostics);
+        auto* runtime = host->getRuntime();
+        const auto* rectangleType = runtime->getTypeByName("Rectangle")->asCompositeType();
+        BOOST_TEST(rectangleType->getVariableCount() == 4u);
+        BOOST_TEST(rectangleType->getFieldStorageSize() == 4u);
+        for (const auto* name : {"left", "top", "right", "bottom"}) {
+            const auto* property = rectangleType->getProperty(name);
+            BOOST_REQUIRE(property != nullptr);
+            BOOST_TEST(property->getValueType() == runtime->getFloatType());
+            BOOST_TEST(!property->hasSetterCallable());
+            BOOST_TEST(rectangleType->getMethod(name) == nullptr);
+        }
+
         if (target == CompilationTarget::Analysis) {
             continue;
         }
 
-        auto* runtime = host->getRuntime();
         runtime->initializeScripts();
         auto machine = runtime->createVirtualMachine();
         RuntimeValue result;
@@ -148,6 +159,35 @@ BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_
         BOOST_REQUIRE(interpreter.execute("rectangle.height = 1.0", context));
         BOOST_REQUIRE(interpreter.execute("rectangle.bottom", context));
         BOOST_TEST(context.getResult()->getValue().getFloatValue() == 6.0f);
+        for (const auto* name : {"left", "top", "right", "bottom"}) {
+            const auto member = "rectangle." + NomadString{name};
+            BOOST_REQUIRE(interpreter.execute(member, context));
+            const auto before = context.getResult()->getValue().getFloatValue();
+            BOOST_TEST(!interpreter.execute(member + " = 100.0", context));
+            BOOST_REQUIRE(context.getFirstError().has_value());
+            BOOST_TEST(context.getFirstError()->message.find("read-only") != NomadString::npos);
+            BOOST_REQUIRE(interpreter.execute(member, context));
+            BOOST_TEST(context.getResult()->getValue().getFloatValue() == before);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(game_module_rectangle_edge_properties_reject_compiled_assignments) {
+    const TestDirectory directory("host-game-read-only-edges");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    for (const auto* name : {"left", "top", "right", "bottom"}) {
+        BOOST_TEST_CONTEXT(name) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const SourceBatch sources{{
+                {"main", {"geometry.nomad", "rectangle = new Rectangle\nrectangle." + NomadString{name} + " = 1.0\n"}}
+            }, {}};
+            const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
+            BOOST_TEST(!compilation.succeeded());
+            BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+                return diagnostic.severity == CompilerDiagnosticSeverity::Error &&
+                    diagnostic.message.find("read-only") != NomadString::npos;
+            }));
+        }
     }
 }
 
