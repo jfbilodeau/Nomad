@@ -13,6 +13,8 @@
 #include "nomad/script/Type.hpp"
 #include "nomad/script/Variable.hpp"
 
+#include <TestGameGeometry.hpp>
+
 #include <sstream>
 
 using namespace nomad;
@@ -926,10 +928,13 @@ BOOST_AUTO_TEST_CASE(runtime_assigns_distinct_global_ids_to_mirrored_entity_vari
 
 BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_without_game_initialization)
 {
+    Runtime runtime;
+    nomad::test::compileGameGeometry(runtime);
+    runtime.initializeScripts();
     VariableMap variableMap;
     Scene scene(1, &variableMap);
 
-    auto entity = std::make_unique<Entity>(&scene, &variableMap, 2, 0.0f, 0.0f, 0);
+    auto entity = std::make_unique<Entity>(runtime, &scene, &variableMap, 2, 0.0f, 0.0f, 0);
     const auto entityPtr = entity.get();
 
     scene.addEntity(std::move(entity));

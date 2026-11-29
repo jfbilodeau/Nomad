@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <TestDirectory.hpp>
+#include <TestGameGeometry.hpp>
 
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Canvas.hpp>
@@ -70,7 +71,9 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     options.resourcePath = directory.getPath().string();
     auto game = Game::createHeadless(options);
     auto* fonts = game->getResources()->getFonts();
-    Entity entity(nullptr, game->getEntityVariables(), 1, 0, 0, 1);
+    compileGameGeometry(*game->getRuntime());
+    game->getRuntime()->initializeScripts();
+    Entity entity(*game->getRuntime(), nullptr, game->getEntityVariables(), 1, 0, 0, 1);
     const auto liveObjects = NomadObject::getLiveObjectCount();
     auto* font = fonts->registerFont("font.ttf", 13.0f);
     BOOST_REQUIRE(font != nullptr);
@@ -121,7 +124,17 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     canvas->renderTexture(texture.get(), {0, 0, width, height}, {0, 0, width, height});
     const auto reference = readTextBounds(canvas);
 
-    Entity entity(nullptr, game->getEntityVariables(), 1, 200.0f, 150.0f, 1);
+    compileGameGeometry(*game->getRuntime());
+    game->getRuntime()->initializeScripts();
+    Entity entity(
+        *game->getRuntime(),
+        nullptr,
+        game->getEntityVariables(),
+        1,
+        200.0f,
+        150.0f,
+        1
+    );
     entity.setFont(font);
     entity.setTextColor(white);
     entity.setText("Anchor");
@@ -229,7 +242,17 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
     const auto black = Color{0, 0, 0, 255};
     constexpr NomadInteger textureWidth = 100;
 
-    Entity entity(nullptr, game->getEntityVariables(), 1, 200.0f, 150.0f, 1);
+    compileGameGeometry(*game->getRuntime());
+    game->getRuntime()->initializeScripts();
+    Entity entity(
+        *game->getRuntime(),
+        nullptr,
+        game->getEntityVariables(),
+        1,
+        200.0f,
+        150.0f,
+        1
+    );
     entity.setFont(font);
     entity.setTextColor(white);
     entity.setText("Aligned");

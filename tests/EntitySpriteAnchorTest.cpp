@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <TestDirectory.hpp>
+#include <TestGameGeometry.hpp>
 
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
@@ -26,7 +27,17 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     auto game = Game::createHeadless(options);
-    Entity entity(nullptr, game->getEntityVariables(), 1, 100.0f, 75.0f, 1);
+    compileGameGeometry(*game->getRuntime());
+    game->getRuntime()->initializeScripts();
+    Entity entity(
+        *game->getRuntime(),
+        nullptr,
+        game->getEntityVariables(),
+        1,
+        100.0f,
+        75.0f,
+        1
+    );
     game->getCurrentContext()->reset(nullptr, &entity);
 
     auto machine = game->getRuntime()->createVirtualMachine();
@@ -46,7 +57,17 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     auto game = Game::createHeadless(options);
-    Entity entity(nullptr, game->getEntityVariables(), 1, 100.0f, 75.0f, 1);
+    compileGameGeometry(*game->getRuntime());
+    game->getRuntime()->initializeScripts();
+    Entity entity(
+        *game->getRuntime(),
+        nullptr,
+        game->getEntityVariables(),
+        1,
+        100.0f,
+        75.0f,
+        1
+    );
     const Sprite sprite("test", nullptr, Rectangle{0, 0, 32, 18}, Rectangle{0, 0, 32, 18});
     entity.setSprite(&sprite);
     game->getCurrentContext()->reset(nullptr, &entity);

@@ -2918,6 +2918,21 @@ for host invocation. The scene still owns the native entity; retaining its refer
 does not prevent removal. `EntityObject::getEntity()` raises `NomadException` after
 the entity has been removed. Entities cannot be constructed with `new game.Entity`.
 
+Native C++ entity construction takes an explicit `Runtime&` before the scene
+argument. The runtime must outlive the entity and provide the compiled Nomad
+`Rectangle` type with stored float `x`, `y`, `width`, and `height` fields and a
+four-float value constructor. The game module compiles its geometry scripts
+automatically; standalone hosts compile them before constructing entities.
+Construction invokes the Nomad rectangle constructor and reports missing fields
+or constructor signatures at that connection point.
+
+The scene argument may be null; a Game-backed scene must use the same runtime.
+`Entity::getPosition()` and `getSize()` return independent `PointF` values, not
+mutable aliases. Position retains its existing anchor/body-coordinate meaning;
+these values are not sprite or collision bounding boxes. Existing coordinate
+setter, movement-destination, and size behavior is unchanged. Rebuild native C++
+consumers for the changed constructor and position-return signatures.
+
 Scene or entity removal releases its stored fields, including owned strings and
 objects. Retained references cannot access those fields after removal. This does
 not guarantee release of temporary values evaluated by a later failing compiled
@@ -2926,8 +2941,8 @@ method.
 Object-script file bodies must still be invoked explicitly by the host; the game factories and
 project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
-Engine entity properties and callbacks are not yet members of `game.Entity`;
-this increment exposes custom stored fields and host-compiled methods only.
+Native `x`, `y`, `width`, and `height` properties are members of `game.Entity`;
+other engine members and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their
 engine members and factory binding have been migrated.
 

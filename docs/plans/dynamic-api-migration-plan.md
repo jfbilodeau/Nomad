@@ -360,6 +360,49 @@ initializer scripts. Structured geometry APIs require a separate writeback
 decision; directory configuration and factory binding follow once the necessary
 native members are available.
 
+## Object scripts: entity rectangle backing
+
+Status: native backing-storage wiring implemented and validated; awaiting review.
+
+- Keep the existing Nomad `Rectangle` as the geometry type. Do not duplicate its
+  declarations in C++ or compile module sources a second time.
+- The game module compiles `Point` and `Rectangle` through normal source loading.
+  Do not add a separate rectangle-validation pass or preparation hook to Game.
+- Standalone C++ Game creation continues to register APIs without compiling
+  scripts. Hosts compile the same module sources without another preparation API.
+- Resolve types, fields, and callable signatures as the native `Rectangle` and
+  `Point` bindings are connected. Report lookup/type failures at those connection
+  sites rather than preflighting the declarations in Game.
+- Preserve additional rectangle properties such as `topLeft` and `size`.
+- Entity owns the constructed Nomad rectangle through existing
+  `InterpreterStorage`. Bind its four float fields to their actual offsets;
+  allow other fields and preserve their constructor execution and ownership.
+- Pass `Runtime&` explicitly to native Entity construction. Preserve detached
+  entities and scenes without a Game; the caller compiles geometry first and
+  keeps the runtime alive. Game-backed scenes use their own runtime.
+- Return native position and size as point values. Do not keep a C++ position/
+  size mirror or execute script accessors every frame. Previous position,
+  velocity, and destination remain distinct engine state.
+- Preserve public scalar properties, coordinate meaning, movement destinations,
+  physics synchronization, unrestricted dimensions, and script initialization.
+
+Focused regressions cover actual Nomad construction, reordered fields and extra
+owned fields, binding failures at entity creation, separate entities, physics
+and bodyless movement, and destination preservation. Existing headless rendering
+and object-script tests use the real module geometry scripts.
+
+The remaining/tooling CTests, compiler exports, packaged graphical smoke under
+SDL dummy drivers, runtime/test/compiler/CLI builds, strict MkDocs validation,
+and byte-identical grammar regeneration passed. No manual gameplay validation
+was performed.
+
+Next after review: decide the public geometry snapshot/writeback contract, or
+select the next entity-member family needed by initializer scripts. Entity
+coordinates remain anchor/body positions, not rendered or collision bounding
+boxes. Do not expose a mutable rectangle member or add automatic writeback
+without another behavioral decision. Directory configuration, factory receiver
+binding, and named callbacks remain subsequent increments.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

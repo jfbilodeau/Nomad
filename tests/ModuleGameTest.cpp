@@ -19,9 +19,14 @@
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <LanguageTestFixture.hpp>
 #include <TestDirectory.hpp>
+#include <TestGameGeometry.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
+
+#include <box2d/box2d.h>
 
 #include <SDL3/SDL.h>
 
@@ -62,6 +67,7 @@ struct ModuleGameFixture {
             NomadDoc("")
         );
         compile("init", "markEntryExecuted\n");
+        compileGameGeometry(runtime);
     }
 
     CallableId compile(const NomadString& name, const NomadString& source) {
@@ -202,10 +208,27 @@ BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_the
         (void)interpreter.runFunction(accessorId, {}), NomadException, reportsNoScene
     );
 
+    runtime.initializeScripts();
     Scene first(game.get(), 1);
     Scene second(game.get(), 2);
-    first.addEntity(std::make_unique<Entity>(&first, game->getEntityVariables(), 1, 0.0f, 0.0f, 0));
-    second.addEntity(std::make_unique<Entity>(&second, game->getEntityVariables(), 1, 0.0f, 0.0f, 0));
+    first.addEntity(std::make_unique<Entity>(
+        runtime,
+        &first,
+        game->getEntityVariables(),
+        1,
+        0.0f,
+        0.0f,
+        0
+    ));
+    second.addEntity(std::make_unique<Entity>(
+        runtime,
+        &second,
+        game->getEntityVariables(),
+        1,
+        0.0f,
+        0.0f,
+        0
+    ));
     game->getCurrentContext()->reset(&first, nullptr);
     const auto firstReference = interpreter.runFunction(accessorId, {});
     const auto alias = interpreter.runFunction(accessorId, {});
@@ -417,6 +440,129 @@ BOOST_AUTO_TEST_CASE(native_scene_field_layouts_do_not_expand_after_creation) {
     BOOST_TEST(interpreter.runObjectMethod(freshReference, initializer, {}).getValue().getIntegerValue() == 42);
 }
 
+BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_honors_nomad_construction_and_owns_extra_fields) {
+    LanguageTestFixture geometry;
+    auto& geometryRuntime = geometry.getRuntime();
+    auto constructions = 0;
+    geometryRuntime.registerNativeFunction(
+        "recordRectangleConstruction",
+        [&constructions](VirtualMachine*) { ++constructions; },
+        {},
+        geometryRuntime.getVoidType(),
+        ""
+    );
+    geometry.addFunction(
+        "geometry",
+        "class GeometryPayload\nend\n"
+        "struct Rectangle\n"
+        "height = 0.0\npayload = new GeometryPayload\nwidth = 0.0\ny = 0.0\nx = 0.0\n"
+        "init x:float y:float width:float height:float\n"
+        "recordRectangleConstruction\nthis.x = x + 100.0\nthis.y = y - 100.0\n"
+        "this.width = width\nthis.height = height\nend\nend"
+    );
+    BOOST_REQUIRE_MESSAGE(geometry.compile(), geometry.getDiagnostics());
+    geometryRuntime.initializeScripts();
+    VariableMap variables;
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    {
+        Entity first(geometryRuntime, nullptr, &variables, 1, 2.0f, 3.0f, 0);
+        Entity second(geometryRuntime, nullptr, &variables, 2, 4.0f, 5.0f, 0);
+        BOOST_TEST(constructions == 2);
+        BOOST_TEST(first.getX() == 102.0f);
+        BOOST_TEST(first.getY() == -97.0f);
+        BOOST_TEST(!first.hasMoved());
+        first.setLocation(-4.0f, 6.0f);
+        first.setSize(-8.0f, 0.0f);
+        BOOST_TEST(first.getPosition().getX() == -4.0f);
+        BOOST_TEST(first.getPosition().getY() == 6.0f);
+        BOOST_TEST(first.getSize().getX() == -8.0f);
+        BOOST_TEST(first.getSize().getY() == 0.0f);
+        BOOST_TEST(second.getX() == 104.0f);
+        BOOST_TEST(second.getY() == -95.0f);
+        BOOST_TEST(second.getWidth() == 0.0f);
+        BOOST_TEST(second.getHeight() == 0.0f);
+        BOOST_TEST(constructions == 2);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(native_entity_reports_geometry_binding_failures_at_construction) {
+    const std::vector<std::pair<NomadString, NomadString>> definitions{
+        {"", "Rectangle must be a compiled Nomad struct"},
+        {"struct Rectangle\nx = 0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
+            "init x:float y:float width:float height:float\nend\nend", "Rectangle.x"},
+        {"struct Rectangle\nx = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\nend",
+            "Cannot construct Entity geometry"}
+    };
+    for (const auto& [source, expected] : definitions) {
+        BOOST_TEST_CONTEXT(expected) {
+            LanguageTestFixture geometry;
+            if (!source.empty()) {
+                geometry.addFunction("geometry", source);
+                BOOST_REQUIRE_MESSAGE(geometry.compile(), geometry.getDiagnostics());
+            }
+
+            auto& geometryRuntime = geometry.getRuntime();
+            geometryRuntime.initializeScripts();
+            VariableMap variables;
+            BOOST_CHECK_EXCEPTION(
+                static_cast<void>(Entity(geometryRuntime, nullptr, &variables, 1, 0.0f, 0.0f, 0)),
+                NomadException,
+                [&expected](const NomadException& error) {
+                    return NomadString(error.what()).find(expected) != NomadString::npos;
+                }
+            );
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_resetting_destinations) {
+    auto game = Game::createForRuntime(&runtime, options, true);
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    auto definition = b2DefaultWorldDef();
+    definition.gravity = {0.0f, 0.0f};
+    const auto world = b2CreateWorld(&definition);
+    BOOST_SCOPE_EXIT_ALL(world) {
+        b2DestroyWorld(world);
+    };
+    Entity entity(runtime, &scene, game->getEntityVariables(), 1, 3.0f, 4.0f, 0);
+    entity.setRectangleBody(BodyType::Dynamic, 2.0f, 2.0f);
+    entity.setDestination(20.0f, 30.0f);
+    entity.beforeSimulationUpdate(world);
+    entity.setLocation(PointF{100.0f, 200.0f});
+    entity.afterSimulationUpdate(world);
+    BOOST_TEST(entity.getX() == 3.0f);
+    BOOST_TEST(entity.getY() == 4.0f);
+    BOOST_TEST(entity.getDestination().getX() == 20.0f);
+    BOOST_TEST(entity.getDestination().getY() == 30.0f);
+    entity.setX(10.0f);
+    entity.setY(-2.0f);
+    entity.setSize(-7.0f, 0.0f);
+    entity.setPreviousPosition(entity.getPosition());
+    entity.setVelocity(3.0f, 4.0f);
+    entity.beforeSimulationUpdate(world);
+    b2World_Step(world, 1.0f, 1);
+    entity.afterSimulationUpdate(world);
+    BOOST_TEST(entity.getX() == 13.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == 2.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getWidth() == -7.0f);
+    BOOST_TEST(entity.getHeight() == 0.0f);
+    BOOST_TEST(entity.getDistanceMoved() == 5.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getDestination().getX() == 10.0f);
+    BOOST_TEST(entity.getDestination().getY() == -2.0f);
+
+    Entity unbodied(runtime, nullptr, game->getEntityVariables(), 2, 1.0f, 2.0f, 0);
+    unbodied.setDestination(50.0f, 60.0f);
+    unbodied.setVelocity(-3.0f, 4.0f);
+    unbodied.afterSimulationUpdate(world);
+    BOOST_TEST(unbodied.getX() == -2.0f);
+    BOOST_TEST(unbodied.getY() == 6.0f);
+    BOOST_TEST(unbodied.getDestination().getX() == 50.0f);
+    BOOST_TEST(unbodied.getDestination().getY() == 60.0f);
+}
+
 BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_preserve_setter_behavior) {
     auto game = Game::createForRuntime(&runtime, options, true);
     const auto initializer = compileObjectScript(
@@ -431,8 +577,24 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_pr
     const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
     BOOST_TEST(type->getVariableCount() == 0u);
     Scene scene(game.get(), 1);
-    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 1, 7.0f, 9.0f, 0));
-    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 2, 11.0f, 13.0f, 0));
+    scene.addEntity(std::make_unique<Entity>(
+        runtime,
+        &scene,
+        game->getEntityVariables(),
+        1,
+        7.0f,
+        9.0f,
+        0
+    ));
+    scene.addEntity(std::make_unique<Entity>(
+        runtime,
+        &scene,
+        game->getEntityVariables(),
+        2,
+        11.0f,
+        13.0f,
+        0
+    ));
     auto* first = scene.getEntityById(1);
     auto* second = scene.getEntityById(2);
     BOOST_REQUIRE(first != nullptr && second != nullptr);
@@ -501,8 +663,24 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     );
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
-    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 1, 7.0f, 9.0f, 0));
-    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 2, 11.0f, 13.0f, 0));
+    scene.addEntity(std::make_unique<Entity>(
+        runtime,
+        &scene,
+        game->getEntityVariables(),
+        1,
+        7.0f,
+        9.0f,
+        0
+    ));
+    scene.addEntity(std::make_unique<Entity>(
+        runtime,
+        &scene,
+        game->getEntityVariables(),
+        2,
+        11.0f,
+        13.0f,
+        0
+    ));
     auto* first = scene.getEntityById(1);
     auto* second = scene.getEntityById(2);
     BOOST_REQUIRE(first != nullptr && second != nullptr);
@@ -561,9 +739,25 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     const auto objectsBefore = NomadObject::getLiveObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     auto scene = std::make_unique<Scene>(game.get(), 1);
-    scene->addEntity(std::make_unique<Entity>(scene.get(), game->getEntityVariables(), 2, 0.0f, 0.0f, 0));
+    scene->addEntity(std::make_unique<Entity>(
+        runtime,
+        scene.get(),
+        game->getEntityVariables(),
+        2,
+        0.0f,
+        0.0f,
+        0
+    ));
     const auto objectsWithSecond = NomadObject::getLiveObjectCount();
-    scene->addEntity(std::make_unique<Entity>(scene.get(), game->getEntityVariables(), 1, 0.0f, 0.0f, 0));
+    scene->addEntity(std::make_unique<Entity>(
+        runtime,
+        scene.get(),
+        game->getEntityVariables(),
+        1,
+        0.0f,
+        0.0f,
+        0
+    ));
     auto* first = scene->getEntityById(1);
     auto* second = scene->getEntityById(2);
     BOOST_REQUIRE(first != nullptr && second != nullptr);
@@ -638,13 +832,30 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
 
 BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
     auto game = Game::createForRuntime(&runtime, options, true);
+    runtime.initializeScripts();
     Scene scene(game.get(), 1);
-    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0));
+    scene.addEntity(std::make_unique<Entity>(
+        runtime,
+        &scene,
+        game->getEntityVariables(),
+        1,
+        0.0f,
+        0.0f,
+        0
+    ));
     const auto initializer = compileObjectScript(
         "game.Entity", "entities.newFields", "this.counter = 42\nreturn this.counter"
     );
     runtime.initializeScripts();
-    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0));
+    scene.addEntity(std::make_unique<Entity>(
+        runtime,
+        &scene,
+        game->getEntityVariables(),
+        2,
+        0.0f,
+        0.0f,
+        0
+    ));
     const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
     const Interpreter interpreter(*virtualMachine);
     auto existing = interpreter.createObjectReceiver(*type, scene.getEntityById(1)->getEntityObject());

@@ -1754,6 +1754,7 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
     } else {
 
         auto entity = std::make_unique<Entity>(
+            *m_runtime,
             scene,
             m_thisEntityVariableMap,
             event.entityId,

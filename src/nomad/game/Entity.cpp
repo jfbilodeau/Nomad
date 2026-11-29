@@ -10,8 +10,12 @@
 
 #include <nomad/geometry/Intersection.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
+
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/StructType.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/game/resource/Animation.hpp>
 #include <nomad/game/resource/Font.hpp>
@@ -20,10 +24,73 @@
 #include <nomad/game/resource/Sprite.hpp>
 
 #include <algorithm>
+#include <array>
 
 namespace nomad {
 
+namespace {
+
+Scene* bindEntityScene(Runtime& runtime, Scene* scene) {
+    if (
+        scene != nullptr &&
+        scene->getGame() != nullptr &&
+        scene->getGame()->getRuntime() != &runtime
+    ) {
+        throw NomadException("Cannot create Entity: its scene belongs to another runtime");
+    }
+
+    return scene;
+}
+
+const StructType* bindRectangleType(Runtime& runtime) {
+    const auto* type = runtime.getTypeByName("Rectangle");
+    const auto* rectangleType = type != nullptr ? type->asStructType() : nullptr;
+    if (rectangleType == nullptr) {
+        throw NomadException("Cannot bind Entity geometry: Rectangle must be a compiled Nomad struct");
+    }
+
+    return rectangleType;
+}
+
+NomadIndex bindRectangleField(const StructType& type, const NomadStringView name) {
+    const auto* field = type.getVariable(name);
+    if (field == nullptr || field->getValueType() != type.getRuntime()->getFloatType()) {
+        throw NomadException("Cannot bind Entity geometry field 'Rectangle." + NomadString(name) +
+            "': expected a stored float");
+    }
+
+    return type.getFieldOffset(field->getId());
+}
+
+InterpreterValue createRectangleValue(
+    Runtime& runtime,
+    const StructType& type,
+    const NomadFloat x,
+    const NomadFloat y
+) {
+    const auto* floatType = runtime.getFloatType();
+    const auto constructor = runtime.resolveConstructor(&type, {floatType, floatType, floatType, floatType});
+    if (!constructor.isResolved()) {
+        throw NomadException("Cannot construct Entity geometry: " +
+            runtime.describeResolveFailure("Rectangle", constructor));
+    }
+
+    auto machine = runtime.createVirtualMachine();
+    const Interpreter interpreter(*machine);
+    const std::array arguments{
+        InterpreterValue(floatType, RuntimeValue{x}),
+        InterpreterValue(floatType, RuntimeValue{y}),
+        InterpreterValue(floatType, RuntimeValue{NomadFloat{0.0f}}),
+        InterpreterValue(floatType, RuntimeValue{NomadFloat{0.0f}})
+    };
+
+    return interpreter.construct(constructor.id, arguments);
+}
+
+} // namespace
+
 Entity::Entity(
+    Runtime& runtime,
     Scene* scene,
     const VariableMap* variableMap,
     const NomadId id,
@@ -32,10 +99,18 @@ Entity::Entity(
     const NomadInteger layer
 ):
     m_id(id),
-    m_scene(scene),
+    m_scene(bindEntityScene(runtime, scene)),
     m_entityObject(new EntityObject(*this), nomad::releaseRef),
-    m_position(x, y),
-    m_previousPosition(x, y),
+    m_rectangleType(bindRectangleType(runtime)),
+    m_rectangleXOffset(bindRectangleField(*m_rectangleType, "x")),
+    m_rectangleYOffset(bindRectangleField(*m_rectangleType, "y")),
+    m_rectangleWidthOffset(bindRectangleField(*m_rectangleType, "width")),
+    m_rectangleHeightOffset(bindRectangleField(*m_rectangleType, "height")),
+    m_rectangleStorage(
+        m_rectangleType,
+        createRectangleValue(runtime, *m_rectangleType, x, y).getStorage()
+    ),
+    m_previousPosition(getPosition()),
     m_layer(layer),
     m_variables(variableMap)
 {
@@ -65,11 +140,12 @@ void Entity::update(const Scene* scene) {
 
     // Update movement.
     if (m_moveToDestination) {
-        const auto distance = m_position.distanceTo(m_destination);
+        const auto position = getPosition();
+        const auto distance = position.distanceTo(m_destination);
         const auto speed = m_speed / static_cast<NomadFloat>(m_scene->getGame()->getFps());
 
         if (distance > speed) {
-            const auto angle = m_position.angleTo(m_destination);
+            const auto angle = position.angleTo(m_destination);
 
             const auto velocity_x = std::cos(angle) * speed;
             const auto velocity_y = std::sin(angle) * speed;
@@ -283,23 +359,23 @@ const NomadString& Entity::getFunctionName() const {
 }
 
 void Entity::setX(const NomadFloat x) {
-    m_position.setX(x);
+    m_rectangleStorage.getMutableStorage()[m_rectangleXOffset].setFloatValue(x);
     m_destination.setX(x);
     m_positionInvalidated = true;
 }
 
 NomadFloat Entity::getX() const {
-    return m_position.getX();
+    return m_rectangleStorage.getStorage()[m_rectangleXOffset].getFloatValue();
 }
 
 void Entity::setY(NomadFloat y) {
-    m_position.setY(y);
+    m_rectangleStorage.getMutableStorage()[m_rectangleYOffset].setFloatValue(y);
     m_destination.setY(y);
     m_positionInvalidated = true;
 }
 
 NomadFloat Entity::getY() const {
-    return m_position.getY();
+    return m_rectangleStorage.getStorage()[m_rectangleYOffset].getFloatValue();
 }
 
 void Entity::setZ(NomadFloat z) {
@@ -311,16 +387,22 @@ NomadFloat Entity::getZ() const {
 }
 
 void Entity::setLocation(NomadFloat x, NomadFloat y) {
-    m_position.set(x, y);
+    setGeometryPosition(x, y);
     m_positionInvalidated = true;
 }
 
 void Entity::setLocation(const PointF& location) {
-    m_position.set(location);
+    setGeometryPosition(location.getX(), location.getY());
 }
 
-const PointF& Entity::getPosition() const {
-    return m_position;
+PointF Entity::getPosition() const {
+    return {getX(), getY()};
+}
+
+void Entity::setGeometryPosition(const NomadFloat x, const NomadFloat y) {
+    auto storage = m_rectangleStorage.getMutableStorage();
+    storage[m_rectangleXOffset].setFloatValue(x);
+    storage[m_rectangleYOffset].setFloatValue(y);
 }
 
 void Entity::setPreviousPosition(const PointF &position) {
@@ -340,43 +422,45 @@ const PointF & Entity::getPreviousPosition() const {
 }
 
 NomadFloat Entity::getDeltaX() const {
-    return m_position.getX() - m_previousPosition.getX();
+    return getX() - m_previousPosition.getX();
 }
 
 NomadFloat Entity::getDeltaY() const {
-    return m_position.getY() - m_previousPosition.getY();
+    return getY() - m_previousPosition.getY();
 }
 
 NomadFloat Entity::getDistanceMoved() const {
-    return m_position.distanceTo(m_previousPosition);
+    return getPosition().distanceTo(m_previousPosition);
 }
 
 NomadBoolean Entity::hasMoved() const {
-    return m_position != m_previousPosition;
+    return getPosition() != m_previousPosition;
 }
 
 void Entity::setSize(const NomadFloat width, const NomadFloat height) {
-    m_size.set(width, height);
+    auto storage = m_rectangleStorage.getMutableStorage();
+    storage[m_rectangleWidthOffset].setFloatValue(width);
+    storage[m_rectangleHeightOffset].setFloatValue(height);
 }
 
 void Entity::setWidth(const NomadFloat width) {
-    m_size.setX(width);
+    m_rectangleStorage.getMutableStorage()[m_rectangleWidthOffset].setFloatValue(width);
 }
 
 NomadFloat Entity::getWidth() const {
-    return m_size.getX();
+    return m_rectangleStorage.getStorage()[m_rectangleWidthOffset].getFloatValue();
 }
 
 void Entity::setHeight(const NomadFloat height) {
-    m_size.setY(height);
+    m_rectangleStorage.getMutableStorage()[m_rectangleHeightOffset].setFloatValue(height);
 }
 
 NomadFloat Entity::getHeight() const {
-    return m_size.getY();
+    return m_rectangleStorage.getStorage()[m_rectangleHeightOffset].getFloatValue();
 }
 
 PointF Entity::getSize() const {
-    return m_size;
+    return {getWidth(), getHeight()};
 }
 
 void Entity::pause() {
@@ -651,8 +735,8 @@ NomadFloat Entity::getBodyRadius() const {
 bool Entity::isTouching(const RectangleF& rectangle) const {
     if (m_bodyShape == BodyShape::Rectangle) {
         const auto entity_rectangle = RectangleF(
-            m_position.getX() - m_bodyWidth / 2,
-            m_position.getY() - m_bodyHeight / 2,
+            getX() - m_bodyWidth / 2,
+            getY() - m_bodyHeight / 2,
             m_bodyWidth,
             m_bodyHeight
             );
@@ -660,8 +744,8 @@ bool Entity::isTouching(const RectangleF& rectangle) const {
         return rectangleRectangleIntersect(entity_rectangle, rectangle);
     } else if (m_bodyShape == BodyShape::Circle) {
         const auto entity_circle = CircleF(
-            m_position.getX(),
-            m_position.getY(),
+            getX(),
+            getY(),
             m_bodyRadius
             );
 
@@ -674,8 +758,8 @@ bool Entity::isTouching(const RectangleF& rectangle) const {
 bool Entity::isTouching(const CircleF& circle) const {
     if (m_bodyShape == BodyShape::Rectangle) {
         const auto entity_rectangle = RectangleF(
-            m_position.getX() - m_bodyWidth / 2,
-            m_position.getY() - m_bodyHeight / 2,
+            getX() - m_bodyWidth / 2,
+            getY() - m_bodyHeight / 2,
             m_bodyWidth,
             m_bodyHeight
             );
@@ -683,8 +767,8 @@ bool Entity::isTouching(const CircleF& circle) const {
         return circleRectangleIntersect(circle, entity_rectangle);
     } else if (m_bodyShape == BodyShape::Circle) {
         const auto entity_circle = CircleF(
-            m_position.getX(),
-            m_position.getY(),
+            getX(),
+            getY(),
             m_bodyRadius
             );
 
@@ -721,8 +805,8 @@ bool Entity::isTouching(const Entity* entity) const {
 
 RectangleF& Entity::getBoundingBox(RectangleF &boundingBox) const {
     boundingBox = RectangleF{
-        m_position.getX(),
-        m_position.getY(),
+        getX(),
+        getY(),
         0.0f,
         0.0f
     };
@@ -737,16 +821,16 @@ RectangleF& Entity::getBoundingBox(RectangleF &boundingBox) const {
         break;
     case BodyShape::Rectangle:
         boundingBox = boundingBox.unionRect({
-            m_position.getX() - m_bodyWidth / 2,
-            m_position.getY() - m_bodyHeight / 2,
+            getX() - m_bodyWidth / 2,
+            getY() - m_bodyHeight / 2,
             m_bodyWidth,
             m_bodyHeight
         });
         break;
     case BodyShape::Circle:
         boundingBox = boundingBox.unionRect({
-            m_position.getX() - m_bodyWidth / 2,
-            m_position.getY() - m_bodyHeight / 2,
+            getX() - m_bodyWidth / 2,
+            getY() - m_bodyHeight / 2,
             m_bodyRadius,
             m_bodyRadius
         });
@@ -917,8 +1001,8 @@ void Entity::beforeSimulationUpdate(const b2WorldId world) {
             b2Body_SetTransform(
                 m_b2Body,
                 b2Vec2{
-                    static_cast<float>(m_position.getX()),
-                    static_cast<float>(m_position.getY())
+                    static_cast<float>(getX()),
+                    static_cast<float>(getY())
                 }, b2Rot_identity
             );
         }
@@ -946,7 +1030,7 @@ void Entity::afterSimulationUpdate(b2WorldId /*world*/) {
     // Update entity position based on physics body.
     if (m_hasBody) {
         auto position = b2Body_GetPosition(m_b2Body);
-        m_position.set(position.x, position.y);
+        setGeometryPosition(position.x, position.y);
 
         // auto contactCount = b2Shape_GetSensorCapacity(m_b2Shape);
         //
@@ -956,7 +1040,7 @@ void Entity::afterSimulationUpdate(b2WorldId /*world*/) {
 
     } else {
         // When no physics body, manually update velocity.
-        m_position.translate(m_velocity);
+        setGeometryPosition(getX() + m_velocity.getX(), getY() + m_velocity.getY());
     }
 }
 

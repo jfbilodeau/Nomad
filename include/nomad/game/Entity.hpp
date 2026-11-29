@@ -16,6 +16,8 @@
 #include <nomad/geometry/PointF.hpp>
 #include <nomad/geometry/RectangleF.hpp>
 
+#include <nomad/interpreter/InterpreterStorage.hpp>
+
 #include <nomad/script/NomadObject.hpp>
 
 #include <box2d/box2d.h>
@@ -31,13 +33,23 @@ class EntityObject;
 class FontObject;
 class Closure;
 class Game;
+class Runtime;
 class Scene;
 class Sprite;
+class StructType;
 class Texture;
 
 class Entity {
 public:
-    explicit Entity(Scene* scene, const VariableMap* variableMap, NomadId id, NomadFloat x, NomadFloat y, NomadInteger layer);
+    explicit Entity(
+        Runtime& runtime,
+        Scene* scene,
+        const VariableMap* variableMap,
+        NomadId id,
+        NomadFloat x,
+        NomadFloat y,
+        NomadInteger layer
+    );
     Entity(const Entity& other) = delete;
     ~Entity();
 
@@ -66,7 +78,7 @@ public:
 
     void setLocation(NomadFloat x, NomadFloat y);
     void setLocation(const PointF& location);
-    [[nodiscard]] const PointF& getPosition() const;
+    [[nodiscard]] PointF getPosition() const;
 
     void setPreviousPosition(const PointF& position);
     void setPreviousX(NomadFloat x);
@@ -308,6 +320,7 @@ public:
     [[nodiscard]] CallableId getOnEndCollisionWith(NomadInteger mask) const;
 
 private: // Functions
+    void setGeometryPosition(NomadFloat x, NomadFloat y);
     void invalidateTextTexture();
     void generateTextTexture(Canvas* canvas);
     void generateBody(b2WorldId);
@@ -322,9 +335,13 @@ private: // Data members
     NomadString m_functionName;
 
     // World position
-    PointF m_position;
+    const StructType* m_rectangleType;
+    NomadIndex m_rectangleXOffset;
+    NomadIndex m_rectangleYOffset;
+    NomadIndex m_rectangleWidthOffset;
+    NomadIndex m_rectangleHeightOffset;
+    InterpreterStorage m_rectangleStorage;
     PointF m_previousPosition;
-    PointF m_size;
     NomadFloat m_z = 0.0;
     NomadInteger m_layer = 0;
 
