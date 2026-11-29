@@ -171,7 +171,7 @@ BOOST_AUTO_TEST_CASE(native_and_script_calls_share_argument_and_construction_byt
     }).isValid());
     compileConstruction(runtime,
         "class ScriptOwner\ninit text:string\nthis.text = text\nend\n"
-        "fun echo text:string\nreturn text\nend\nend\n"
+        "fun echo text:string\nassert this.text == \"value\"\nreturn text\nend\nend\n"
         "fun scriptEcho text:string\nreturn text\nend\n"
         "fun callScript\nreturn scriptEcho \"value\"\nend\n"
         "fun callNative\nreturn nativeEcho \"value\"\nend\n"

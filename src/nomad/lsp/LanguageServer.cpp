@@ -59,6 +59,7 @@ struct ApiSymbol {
     NomadString valueType = {};
     NomadString receiverType = {};
     NomadString overloadKey = {};
+    bool staticMethod = false;
 };
 
 struct ApiCatalogKey {
@@ -95,6 +96,10 @@ ApiSymbol createMethodSymbol(const Method& method) {
     if (const auto* script = method.asScriptCallable()) {
         documentation = "Defined in `" + script->getPath() + "`.";
     }
+    if (method.getReceiverType() == nullptr) {
+        documentation += "\n\nAuto-static method; callable through its type or an instance.";
+    }
+
     for (const auto& parameter : method.getParameters()) {
         const auto typeName = parameter.type ? runtime->getDeclarationName(parameter.type->getTypeName()) : "unknown";
         signature += " " + parameter.name + ":" + typeName;
@@ -104,7 +109,7 @@ ApiSymbol createMethodSymbol(const Method& method) {
     const auto* returnType = method.getReturnType();
     signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getTypeName()) : "unknown");
     return {method.getName(), CompletionItemKind::Method, std::move(signature),
-        std::move(documentation), "", receiver, std::move(overloadKey)};
+        std::move(documentation), "", receiver, std::move(overloadKey), method.getReceiverType() == nullptr};
 }
 
 std::unique_ptr<ModuleHost> createAnalysisSession(const AnalysisGroup& group, const NomadPath& path) {
@@ -161,15 +166,20 @@ ApiAnalysis analyzeApiSymbols(
         }
         break;
     }
+
     if (omitCurrentLine) {
         for (auto& script : batch.sources) {
-            if (script.source.sourceName != uri) continue;
+            if (script.source.sourceName != uri) {
+                continue;
+            }
+
             auto start = std::size_t{0};
             for (auto index = NomadIndex{1}; index < line; ++index) {
                 const auto newline = script.source.text.find('\n', start);
                 if (newline == NomadString::npos) break;
                 start = newline + 1;
             }
+
             const auto newline = script.source.text.find('\n', start);
             const auto end = newline == NomadString::npos ? script.source.text.size() : newline;
             std::fill(script.source.text.begin() + static_cast<std::ptrdiff_t>(start),
@@ -182,7 +192,7 @@ ApiAnalysis analyzeApiSymbols(
         return diagnostic.sourceName == uri && diagnostic.line == line &&
             diagnostic.severity == CompilerDiagnosticSeverity::Error;
     });
-    const auto* declaringType = runtime->createCompiler()->getReceiverType(
+    const auto* declaringType = runtime->createCompiler()->getDeclaringType(
         runtime->getScriptCallableAtLine(uri, line)
     );
     const auto isVisibleDeclaration = [&](const NomadString& name) {
@@ -398,8 +408,8 @@ ApiAnalysis analyzeApiSymbols(
             addLocal(function->getParameterName(toNomadId(index)), function->getParameterType(toNomadId(index)));
         }
 
-        if (function->getClassType() != nullptr) {
-            addLocal("this", function->getClassType());
+        if (function->getReceiverType() != nullptr) {
+            addLocal("this", function->getReceiverType());
         }
     }
     std::set<NomadString> namespaces;
@@ -919,19 +929,43 @@ int runLanguageServer(
                             const auto receiver = separator == NomadString::npos
                                 ? NomadString{} : word.prefix.substr(0, separator);
                             const auto receiverType = symbolValueType(found->second, receiver);
+                            const auto typeQualified = std::ranges::any_of(found->second, [&](const auto& symbol) {
+                                return symbol.receiverType.empty() && symbol.name == receiver &&
+                                    (symbol.kind == CompletionItemKind::Class || symbol.kind == CompletionItemKind::Struct);
+                            });
                             auto namespacePrefix = false;
                             for (const auto& symbol : found->second) {
                                 if (!receiver.empty() && symbol.receiverType.empty() &&
                                     symbol.name.starts_with(receiver + ".")) namespacePrefix = true;
                             }
                             for (const auto& symbol : found->second) {
-                                if (symbol.name == "init" && symbol.kind == CompletionItemKind::Keyword &&
-                                    !word.firstWord) continue;
+                                if (
+                                    symbol.name == "init" &&
+                                    symbol.kind == CompletionItemKind::Keyword &&
+                                    !word.firstWord
+                                ) {
+                                    continue;
+                                }
+
                                 auto replacement = symbol.name;
+                                
                                 if (!symbol.receiverType.empty()) {
-                                    if (separator == NomadString::npos || namespacePrefix) continue;
-                                    if (!receiverType.empty() && symbol.receiverType != receiverType) continue;
-                                    if (!symbol.name.starts_with(word.prefix.substr(separator + 1))) continue;
+                                    if (separator == NomadString::npos || namespacePrefix) {
+                                        continue;
+                                    }
+
+                                    if (typeQualified && !symbol.staticMethod) {
+                                        continue;
+                                    }
+                                    
+                                    if (!receiverType.empty() && symbol.receiverType != receiverType) {
+                                        continue;
+                                    }
+
+                                    if (!symbol.name.starts_with(word.prefix.substr(separator + 1))) {
+                                        continue;
+                                    }
+
                                     replacement = receiver + "." + symbol.name;
                                 } else {
                                     if (!symbol.name.starts_with(word.prefix)) continue;
@@ -954,19 +988,49 @@ int runLanguageServer(
                         const auto separator = word.name.rfind('.');
                         const auto receiverType = separator == NomadString::npos ? NomadString{}
                             : symbolValueType(found->second, word.name.substr(0, separator));
+                        const auto typeQualified = separator != NomadString::npos &&
+                            std::ranges::any_of(found->second, [&](const auto& symbol) {
+                                return symbol.receiverType.empty() && symbol.name == word.name.substr(0, separator) &&
+                                    (symbol.kind == CompletionItemKind::Class || symbol.kind == CompletionItemKind::Struct);
+                            });
                         for (const auto& symbol : found->second) {
-                            if (symbol.name == "init" && symbol.kind == CompletionItemKind::Keyword &&
-                                !word.firstWord) continue;
+                            if (
+                                symbol.name == "init" &&
+                                symbol.kind == CompletionItemKind::Keyword &&
+                                !word.firstWord
+                            ) {
+                                continue;
+                            }
                             if (!symbol.receiverType.empty()) {
+                                if (typeQualified && !symbol.staticMethod) {
+                                    continue;
+                                }
+
                                 if (receiverType != symbol.receiverType ||
-                                    symbol.name != word.name.substr(separator + 1)) continue;
-                            } else if (symbol.name != word.name) continue;
-                            if (!markdown.empty()) markdown += "\n\n---\n\n";
+                                    symbol.name != word.name.substr(separator + 1)) {
+                                        continue;
+                                    }
+                            } else if (symbol.name != word.name) {
+                                continue;
+                            }
+
+                            if (!markdown.empty()) {
+                                markdown += "\n\n---\n\n";
+                            }
+
                             markdown += stringField(symbolDocumentation(symbol), "value");
                         }
                         if (!markdown.empty()) {
-                            result = json::object{{"contents", {{"kind", "markdown"}, {"value", markdown}}},
-                                {"range", word.range}};
+                            result = json::object{
+                                {
+                                    "contents", 
+                                    {
+                                        { "kind", "markdown" }, 
+                                        { "value", markdown }
+                                    }
+                                },
+                                { "range", word.range }
+                            };
                         }
                     }
                     sendMessage(output, {{"jsonrpc", "2.0"}, {"id", id}, {"result", std::move(result)}});

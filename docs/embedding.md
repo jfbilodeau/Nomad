@@ -1798,7 +1798,27 @@ As with other host APIs, direct callable invocation remains trusted.
 Callables expose `getReceiverType()` separately from their declaring owner,
 available through `getClassType()` or `getDeclaringHub()`. Hub-owned functions
 and accessors have no receiver and use the ordinary function-call APIs.
-Class/struct methods are not yet automatically made receiverless.
+Receiver-independent source class/struct methods are automatically static:
+`getClassType()` still identifies their declaring type, while
+`getReceiverType()` returns `nullptr`. Constructors, property accessors, native
+methods, and object-script file bodies retain their receivers.
+
+Static method IDs remain method IDs; `Runtime::getFunction(id)` does not
+reclassify them as free functions. `Interpreter::runStaticMethod(methodId,
+arguments)` invokes a compiled receiverless script method using typed arguments
+and returns an owned `InterpreterValue`, including complete struct results.
+It rejects unknown, receiver-bound, or uncompiled methods and invalid arguments
+with `std::invalid_argument` before execution. Existing object/struct method
+APIs may still invoke static methods through an instance, without providing
+that instance as the callee's receiver.
+
+Language visibility applies to interpreter source calls, not trusted direct
+host invocation. Active static frames retain declaring-type and source-file
+access rights without a `this` binding.
+`VirtualMachine::getScriptReceiver()` returns `nullptr` for static methods and
+free functions, rather than the caller's saved receiver. Host callbacks that
+need an instance receiver must be called from a method that explicitly uses
+`this` in its Nomad source.
 
 The name overload on `CompositeType` (including class and struct descriptors)
 accepts a borrowed `NomadStringView`; names need not be null-terminated and are

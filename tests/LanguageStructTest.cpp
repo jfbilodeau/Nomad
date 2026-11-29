@@ -567,7 +567,10 @@ BOOST_AUTO_TEST_CASE(class_method_struct_results_support_local_and_forwarded_des
         BOOST_TEST(function->getVariableCount() == 0U);
         std::ostringstream dump;
         dumpInstructions(runtime, *function, dump);
-        BOOST_TEST(dump.str().find(OpCodes::op_call_script_method) != NomadString::npos);
+        const auto staticCall = NomadStringView{name} == "forwardClassSingle";
+        BOOST_TEST(dump.str().find(
+            staticCall ? OpCodes::op_call_script_function : OpCodes::op_call_script_method
+        ) != NomadString::npos);
         BOOST_TEST(dump.str().find(OpCodes::op_local_address_push) == NomadString::npos);
         BOOST_TEST(dump.str().find(OpCodes::op_storage_parameter_set) == NomadString::npos);
         BOOST_TEST((dump.str().find(OpCodes::op_storage_parameter_address_push) != NomadString::npos) ==

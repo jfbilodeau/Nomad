@@ -436,8 +436,8 @@ NomadString Compiler::resolveDeclarationName(const NomadString& name, const Scri
 
 IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const ScriptCallableBase* function) const {
     const auto name = resolveDeclarationName(sourceName, function);
-    if (getReceiverType(function) != nullptr) {
-        if (name == "this") return function->getClassType() != nullptr ? IdentifierType::Receiver :
+    if (getDeclaringType(function) != nullptr) {
+        if (name == "this") return function->getReceiverType() != nullptr ? IdentifierType::Receiver :
             (function->getParameterId(name) != NOMAD_INVALID_ID ? IdentifierType::Parameter : IdentifierType::Unknown);
         if (name.starts_with("this.")) return IdentifierType::Unknown;
     }
@@ -494,9 +494,10 @@ IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const 
 
 void Compiler::getIdentifierDefinition(const NomadString& sourceName, const ScriptCallableBase* function, IdentifierDefinition& definition) const {
     const auto name = resolveDeclarationName(sourceName, function);
-    if (const auto* receiverType = getReceiverType(function)) {
+    if (getDeclaringType(function) != nullptr) {
+        const auto* receiverType = getReceiverType(function);
         if (name == "this") {
-            definition.identifierType = function->getClassType() != nullptr ? IdentifierType::Receiver :
+            definition.identifierType = function->getReceiverType() != nullptr ? IdentifierType::Receiver :
                 (function->getParameterId(name) != NOMAD_INVALID_ID ? IdentifierType::Parameter : IdentifierType::Unknown);
             if (definition.identifierType == IdentifierType::Parameter) {
                 definition.parameterId = function->getParameterId(name);
@@ -639,7 +640,7 @@ bool Compiler::checkMemberAccess(
 ) const {
     if (m_runtime->canAccessMember(
         member, 
-        getReceiverType(function), 
+        getDeclaringType(function),
         assignment, 
         function != nullptr ? function->getPath() : context->getSourceName()
     )) {
@@ -669,6 +670,7 @@ const Variable* Compiler::resolveClassField(
     const NomadIndex line,
     const NomadIndex column
 ) {
+    recordReceiverUse(function);
     const auto* receiver = getReceiverType(function);
     const auto* owner = receiver != nullptr ? receiver->asClassType() : nullptr;
     if (owner == nullptr) {
@@ -759,6 +761,7 @@ const Variable* Compiler::resolveStructField(
     const NomadIndex line,
     const NomadIndex column
 ) {
+    recordReceiverUse(function);
     const auto* receiver = getReceiverType(function);
     const auto* owner = receiver != nullptr ? receiver->asStructType() : nullptr;
     if (owner == nullptr) {
@@ -1160,19 +1163,25 @@ NomadIndex Compiler::addScriptFunctionCall(const CallableId targetFunctionId, Sc
     return m_instructions.size() - 1;
 }
 
-void Compiler::addFunctionCallInstruction(const Function* function) {
-    if (function->asScriptFunction() != nullptr) {
+void Compiler::addReceiverlessCallInstruction(const Callable* callable) {
+    if (callable->getReceiverType() != nullptr) {
+        reportInternalError("Receiverless invocation requires a callable without a receiver");
+    }
+
+    if (callable->asScriptCallable() != nullptr) {
         addOpCode(OpCodes::op_call_script_function);
-        addScriptCallTarget(function->getId());
-    } else {
+        addScriptCallTarget(callable->getId());
+    } else if (m_runtime->getNativeFunction(callable->getId()) != nullptr) {
         addOpCode(OpCodes::op_call_native_function);
-        addId(function->getId().id);
+        addId(callable->getId().id);
+    } else {
+        reportInternalError("Unsupported receiverless callable");
     }
 }
 
 void Compiler::addMethodCallInstruction(const Method* method) {
     if (method->asScriptMethod() != nullptr) {
-        addOpCode(OpCodes::op_call_script_method);
+        addOpCode(method->getReceiverType() != nullptr ? OpCodes::op_call_script_method : OpCodes::op_call_script_function);
         addScriptCallTarget(method->getId());
     } else {
         addOpCode(OpCodes::op_call_native_method);
@@ -1186,8 +1195,8 @@ void Compiler::addFunctionCallIntoLocal(
     const ArgumentList* arguments,
     const VariableId destinationId
 ) {
-    const auto* target = m_runtime->getFunction(targetFunctionId);
-    if (target == nullptr || function == nullptr || arguments == nullptr) {
+    const auto* target = m_runtime->getCallable(targetFunctionId);
+    if (target == nullptr || target->getReceiverType() != nullptr || function == nullptr || arguments == nullptr) {
         reportInternalError("Struct destination call requires a resolved function, caller, and arguments");
     }
     const auto* returnType = target->getReturnType();
@@ -1204,7 +1213,7 @@ void Compiler::addFunctionCallIntoLocal(
         addIndex(destinationOffset);
     }
     arguments->compile(this, function);
-    addFunctionCallInstruction(target);
+    addReceiverlessCallInstruction(target);
     addFreeArguments(arguments);
     if (layout.returnOffset.has_value()) {
         addOpCode(OpCodes::op_pop_1);
@@ -1217,8 +1226,8 @@ void Compiler::addFunctionCallIntoReturn(
     ScriptCallableBase* function,
     const ArgumentList* arguments
 ) {
-    const auto* target = m_runtime->getFunction(targetFunctionId);
-    if (target == nullptr || function == nullptr || arguments == nullptr) {
+    const auto* target = m_runtime->getCallable(targetFunctionId);
+    if (target == nullptr || target->getReceiverType() != nullptr || function == nullptr || arguments == nullptr) {
         reportInternalError("Struct return call requires a resolved function, caller, and arguments");
     }
     const auto* returnType = target->getReturnType();
@@ -1238,7 +1247,7 @@ void Compiler::addFunctionCallIntoReturn(
         addIndex(0);
     }
     arguments->compile(this, function);
-    addFunctionCallInstruction(target);
+    addReceiverlessCallInstruction(target);
     addFreeArguments(arguments);
     if (layout.returnOffset.has_value()) {
         addOpCode(OpCodes::op_pop_1);
@@ -1396,8 +1405,11 @@ void Compiler::addObjectMethodCallIntoLocal(
         addIndex(function->getVariableOffset(destinationId));
     }
     arguments->compile(this, function);
-    addOpCode(OpCodes::op_bind_this_from_stack);
-    addIndex(layout.stackSlotCount);
+    if (method->getReceiverType() != nullptr) {
+        addOpCode(OpCodes::op_bind_this_from_stack);
+        addIndex(layout.stackSlotCount);
+    }
+
     addMethodCallInstruction(method);
     addFreeArguments(arguments);
     if (layout.returnOffset.has_value()) {
@@ -1441,8 +1453,11 @@ void Compiler::addObjectMethodCallIntoReturn(
         addIndex(0);
     }
     arguments->compile(this, function);
-    addOpCode(OpCodes::op_bind_this_from_stack);
-    addIndex(layout.stackSlotCount);
+    if (method->getReceiverType() != nullptr) {
+        addOpCode(OpCodes::op_bind_this_from_stack);
+        addIndex(layout.stackSlotCount);
+    }
+
     addMethodCallInstruction(method);
     addFreeArguments(arguments);
     if (layout.returnOffset.has_value()) {
@@ -1698,9 +1713,13 @@ NomadIndex Compiler::addScriptMethodCall(
     const ArgumentList* arguments
 ) {
     arguments->compile(this, function);
-    addOpCode(OpCodes::op_bind_this_from_stack);
-    addIndex(arguments->getArgumentCount());
-    addOpCode(OpCodes::op_call_script_method);
+    const auto* method = m_runtime->getMethod(memberId);
+    if (method->getReceiverType() != nullptr) {
+        addOpCode(OpCodes::op_bind_this_from_stack);
+        addIndex(arguments->getArgumentCount());
+    }
+
+    addOpCode(method->getReceiverType() != nullptr ? OpCodes::op_call_script_method : OpCodes::op_call_script_function);
     addScriptCallTarget(memberId);
 
     addFreeArguments(arguments);
@@ -1961,6 +1980,16 @@ void Compiler::inferTypes(CompilerContext* context) {
     for (const auto& source: m_functions) {
         if (source.function->getReturnType() == nullptr && !m_returningFunctions.contains(source.function->getId())) {
             source.function->setReturnType(m_runtime->getVoidType());
+        }
+    }
+}
+
+void Compiler::inferReceiverRequirements() {
+    for (const auto& source : m_functions) {
+        auto* method = dynamic_cast<ScriptMethod*>(source.function);
+        if (method != nullptr && source.kind == CompilationCallableTarget::Function &&
+            !isObjectScriptInitializer(method)) {
+            method->setReceiverRequired(m_receiverUses.contains(method->getId()));
         }
     }
 }
@@ -2532,6 +2561,46 @@ const Type* Compiler::getReceiverType(const ScriptCallableBase* function) const 
     return nullptr;
 }
 
+const Type* Compiler::getDeclaringType(const ScriptCallableBase* function) const {
+    while (function != nullptr) {
+        if (function->getClassType() != nullptr) {
+            return function->getClassType();
+        }
+
+        function = m_runtime->getScriptCallable(function->getParentId());
+    }
+
+    return nullptr;
+}
+
+const Type* Compiler::getTypeQualifier(const NomadString& name, const ScriptCallableBase* function) const {
+    for (auto* scope = function; scope != nullptr; scope = m_runtime->getScriptCallable(scope->getParentId())) {
+        if (getIdentifierType(name, scope) != IdentifierType::Unknown) {
+            return nullptr;
+        }
+    }
+
+    if (getIdentifierType(name, nullptr) != IdentifierType::Unknown) {
+        return nullptr;
+    }
+
+    const auto* type = m_runtime->getTypeByName(resolveDeclarationName(name, function));
+
+    return type != nullptr && !type->isInternal() && type->asCompositeType() != nullptr ? type : nullptr;
+}
+
+void Compiler::recordReceiverUse(const ScriptCallableBase* function) {
+    while (function != nullptr) {
+        if (function->getReceiverType() != nullptr) {
+            m_receiverUses.insert(function->getId());
+
+            return;
+        }
+
+        function = m_runtime->getScriptCallable(function->getParentId());
+    }
+}
+
 const ClassType* Compiler::getObjectScriptClass(const ScriptCallableBase* function) const {
     if (function == nullptr) {
 
@@ -2788,6 +2857,7 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
         m_returningFunctions.clear();
         m_localAccess.clear();
         m_pendingFormatStrings.clear();
+        m_receiverUses.clear();
     };
     const auto cleanupGuard = std::unique_ptr<Compiler, decltype(cleanup)>(this, cleanup);
 
@@ -2912,6 +2982,8 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
     log::info("Syntax checking functions");
 
     reportExceptions({}, [&] {
+        inferTypes(context);
+        inferReceiverRequirements();
         inferTypes(context);
     });
 

@@ -122,6 +122,16 @@ public:
         ArgumentList arguments,
         bool hasExplicitArguments = true
     );
+    NativeMemberExpression(
+        const Expression* parent,
+        NomadIndex line,
+        NomadIndex column,
+        NomadString qualifiedName,
+        NomadString memberName,
+        const Type* typeQualifier,
+        ArgumentList arguments,
+        bool hasExplicitArguments = true
+    );
 
     [[nodiscard]] bool isTerminal() const override;
     [[nodiscard]] bool isWritable() const override;
@@ -156,6 +166,7 @@ private:
     NomadString m_qualifiedName;
     NomadString m_memberName;
     std::unique_ptr<Expression> m_receiver;
+    const Type* m_typeQualifier = nullptr;
     ArgumentList m_arguments;
     bool m_hasExplicitArguments;
     MemberReference m_memberId;

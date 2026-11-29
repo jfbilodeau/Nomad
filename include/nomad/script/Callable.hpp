@@ -95,9 +95,10 @@ public:
     [[nodiscard]] CallStorageLayout getCallStorageLayout(NomadIndex argumentSlotCount) const;
     // The type of the value the callable yields; void when it yields nothing.
     [[nodiscard]] const Type* getReturnType() const;
-    // Method: the receiver's type. Constructor: the declaring class, which may differ from the constructed type
+    // Method: the declaring type. Constructor: the declaring class, which may differ from the constructed type
     // for native factories (e.g. `Array` creating `Array1<int>`). Null for functions.
     [[nodiscard]] const Type* getClassType() const;
+    // Null for functions and auto-static methods; declaring ownership is unchanged.
     [[nodiscard]] virtual const Type* getReceiverType() const;
     [[nodiscard]] const Hub* getDeclaringHub() const;
     void setDeclaringHub(const Hub* hub);

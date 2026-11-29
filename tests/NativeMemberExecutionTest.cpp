@@ -524,7 +524,7 @@ BOOST_AUTO_TEST_CASE(compiled_method_binding_rejects_null_receivers_from_native_
         ).isValid());
     });
     fixture.addFunction("main",
-        "class NullMethodReceiver\nfun constant\nreturn 42\nend\nend\n"
+        "class NullMethodReceiver\nvalue = 42\nfun constant\nreturn this.value\nend\nend\n"
         "return (missingObject).constant"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
@@ -534,6 +534,36 @@ BOOST_AUTO_TEST_CASE(compiled_method_binding_rejects_null_receivers_from_native_
     BOOST_REQUIRE(outcome.fault.has_value());
     BOOST_TEST(*outcome.fault == "Object method has no instance");
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(auto_static_calls_do_not_require_a_live_instance_in_compiled_or_interpreter_source) {
+    nomad::test::LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Parse) {
+            return;
+        }
+
+        const auto* type = runtime.getTypeByName("NullStaticReceiver");
+        BOOST_REQUIRE(type != nullptr);
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "missingStaticObject",
+            [](VirtualMachine* machine) { machine->getResult().setObjectValue(nullptr); },
+            {}, type, ""
+        ).isValid());
+    });
+    fixture.addFunction("main",
+        "class NullStaticReceiver\nfun constant\nreturn 42\nend\nend\n"
+        "return missingStaticObject.constant\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("missingStaticObject.constant", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 42);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_properties_and_methods_mutate_parameter_instances) {

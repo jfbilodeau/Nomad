@@ -38,13 +38,15 @@ BOOST_AUTO_TEST_CASE(file_private_names_shadow_public_names_and_keep_same_basena
         ""
     ).isValid());
     const auto source = [](const int value) {
-        return "private class Token\nvalue = " + std::to_string(value) + "\nend\n"
+        return "private class Token\nvalue = " + std::to_string(value) +
+            "\nfun number\nreturn " + std::to_string(value) + "\nend\nend\n"
             "private struct State\nchild = new Token\nend\n"
             "private const offset = 2\n"
             "open hub shared\nprivate count = 0\n"
             "private fun compute\nshared.count = shared.count + 1\nreturn shared.count + offset\nend\nend\n"
             "private fun compute\nstate = new State\n"
             "return state.child.value + (shared.compute)\nend\n"
+            "assert (Token.number) == " + std::to_string(value) + "\n"
             "assert (invokePrivate compute) == " + std::to_string(value + 3) + "\n"
             "return compute\n";
     };
@@ -181,6 +183,26 @@ BOOST_AUTO_TEST_CASE(discovered_functions_call_each_other)
 
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     BOOST_TEST(fixture.execute("init").integerValue == 15);
+}
+
+BOOST_AUTO_TEST_CASE(object_script_bodies_remain_bound_while_receiver_independent_helpers_are_auto_static) {
+    LanguageTestFixture fixture;
+    fixture.addSources({{
+        {"types", {"types.nomad", "class Entity\nprivate stored = 7\nend\n"}},
+        {"entities.empty", {"entities/empty.nomad",
+            "fun read target:Entity\nreturn target.stored\nend\nreturn 0\n"}, {}, {}, "Entity"},
+        {"main", {"main.nomad", "owner = new Entity\nreturn Entity.read owner\n"}}
+    }, {}});
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto* type = runtime.getTypeByName("Entity")->asCompositeType();
+    const auto initializer = runtime.resolveMethod(type, "entities.empty", {});
+    BOOST_REQUIRE(initializer.isResolved());
+    BOOST_TEST(runtime.getMethod(initializer.id)->getReceiverType() == type);
+    BOOST_TEST(type->getMethod("read")->getReceiverType() == nullptr);
+    BOOST_TEST(fixture.execute("main").integerValue == 7);
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    BOOST_CHECK_THROW((void)interpreter.runStaticMethod(initializer.id, {}), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_CASE(object_script_roots_compile_receiver_bound_initializers_and_shared_methods) {

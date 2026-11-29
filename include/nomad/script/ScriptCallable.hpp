@@ -90,6 +90,12 @@ public:
     );
 
     [[nodiscard]] const ScriptMethod* asScriptMethod() const override;
+    [[nodiscard]] const Type* getReceiverType() const override;
+    // Set during compilation; receiver requirements must match the emitted body.
+    void setReceiverRequired(bool receiverRequired);
+
+private:
+    bool m_receiverRequired = true;
 };
 
 class ScriptConstructor final : public ScriptCallable<Constructor> {

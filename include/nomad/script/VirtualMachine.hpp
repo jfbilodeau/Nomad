@@ -126,7 +126,7 @@ public:
     [[nodiscard]] const ScriptCallableBase* getCurrentCallable() const;
     [[nodiscard]] NomadIndex getParameterIndex() const { return m_parameterIndex; }
     [[nodiscard]] NomadIndex getVariableIndex() const { return m_variableIndex; }
-    // Borrows the object receiver saved in an active compiled script frame, not a temporary native receiver.
+    // Borrows the active script's object receiver, or null for functions, auto-static methods, and struct receivers.
     [[nodiscard]] NomadObject* getScriptReceiver() const;
 
     void callScriptFunction(

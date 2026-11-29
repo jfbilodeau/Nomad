@@ -622,7 +622,11 @@ void VirtualMachine::callNativeMethod(const CallableId methodId) {
 }
 
 NomadObject* VirtualMachine::getScriptReceiver() const {
-    return m_stack[m_variableIndex - 1].getObjectValue();
+    const auto* callable = getCurrentCallable();
+    const auto* receiverType = callable != nullptr ? callable->getReceiverType() : nullptr;
+
+    return receiverType != nullptr && receiverType->isClass() ?
+        m_stack[m_variableIndex - 1].getObjectValue() : nullptr;
 }
 
 NomadObject* VirtualMachine::getThis() const {

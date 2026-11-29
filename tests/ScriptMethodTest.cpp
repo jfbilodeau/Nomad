@@ -22,6 +22,245 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
 
+BOOST_AUTO_TEST_CASE(auto_static_methods_keep_their_owner_and_support_type_and_instance_calls) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            NomadString{declaration} + " Calculator\nbase = 10\n"
+            "fun add left:int right:int\nreturn left + right\nend\n"
+            "fun add amount:int\nreturn this.base + amount\nend\n"
+            "prop constant\nreturn 7\nend\nend\n"
+            "owner = new Calculator\nassert (Calculator.add 3 4) == 7\n"
+            "assert (owner.add 3 4) == 7\nassert (owner.add 2) == 12\n"
+            "Calculator = new Calculator\nreturn Calculator.add 1\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 11);
+        auto& runtime = fixture.getRuntime();
+        const auto* owner = runtime.getTypeByName("Calculator");
+        const auto staticId = runtime.resolveMethod(owner, "add", {runtime.getIntegerType(), runtime.getIntegerType()}).id;
+        const auto instanceId = runtime.resolveMethod(owner, "add", {runtime.getIntegerType()}).id;
+        const auto* staticMethod = runtime.getMethod(staticId);
+        BOOST_REQUIRE(staticMethod != nullptr);
+        BOOST_TEST(staticMethod->getClassType() == owner);
+        BOOST_TEST(staticMethod->getReceiverType() == nullptr);
+        BOOST_TEST(!staticMethod->getCallStorageLayout().receiverOffset.has_value());
+        BOOST_TEST(runtime.getMethod(instanceId)->getReceiverType() == owner);
+        BOOST_TEST(runtime.getScriptFunctionId("Calculator.add").isInvalid());
+        const auto* property = owner->asCompositeType()->getProperty("constant");
+        BOOST_TEST(runtime.getMethod(property->getGetterMethodId())->getReceiverType() == owner);
+        BOOST_TEST(owner->asCompositeType()->getConstructors().front()->getReceiverType() == owner);
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        const std::array arguments{
+            InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{3}}),
+            InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{4}})
+        };
+        BOOST_TEST(interpreter.runStaticMethod(staticId, arguments).getValue().getIntegerValue() == 7);
+        BOOST_CHECK_THROW((void)interpreter.runStaticMethod(instanceId, {arguments.data(), 1}), std::invalid_argument);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(auto_static_inference_counts_receiver_captures_and_preserves_dynamic_formatting) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "evaluateStaticCapture",
+            [&runtime](VirtualMachine* machine) {
+                const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+                machine->setIntegerResult(Interpreter(*machine).runFunction(*callback, {}).getValue().getIntegerValue());
+            },
+            {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
+            runtime.getIntegerType(), ""
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Counter\nprivate stored = 7\n"
+            "private fun read other:Counter\nreturn other.stored\nend\n"
+            "fun captured other:Counter\nreturn evaluateStaticCapture fun\nreturn Counter.read other\nend\nend\n"
+            "fun boundCapture\nreturn evaluateStaticCapture fun\nreturn this.stored\nend\nend\n"
+            "fun literal value:int\nreturn $\"literal this {value}\"\nend\n"
+            "fun boundLiteral\nreturn $\"{this.stored}\"\nend\n"
+            "fun dynamic pattern:string\nreturn $(pattern)\nend\nend\n"
+            "owner = new Counter\nassert (Counter.captured owner) == 7\n"
+            "assert (owner.boundCapture) == 7\nassert (Counter.literal 2) == \"literal this 2\"\n"
+            "assert (owner.boundLiteral) == \"7\"\nreturn owner.dynamic \"{this.stored}\"\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.text == "7");
+        BOOST_TEST(outcome.leakedStrings == 0);
+        const auto* owner = runtime.getTypeByName("Counter")->asCompositeType();
+        for (const auto* name : {"read", "captured", "literal"}) {
+            BOOST_TEST(owner->getMethod(name)->getReceiverType() == nullptr);
+        }
+
+        for (const auto* name : {"boundCapture", "boundLiteral", "dynamic"}) {
+            BOOST_TEST(owner->getMethod(name)->getReceiverType() == owner);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(auto_static_instance_calls_evaluate_once_and_retain_receivers_through_arguments_and_execution) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    auto liveObjectsBefore = NomadObject::getLiveObjectCount();
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeStaticReceiverLifetime",
+        [&liveObjectsBefore](VirtualMachine* machine) {
+            BOOST_TEST(machine->getScriptReceiver() == nullptr);
+            BOOST_TEST(NomadObject::getLiveObjectCount() == liveObjectsBefore + 1);
+            machine->setIntegerResult(9);
+        },
+        {}, runtime.getIntegerType(), ""
+    ).isValid());
+    fixture.addFunction("main",
+        "hub trace\norder = 0\nend\n"
+        "class Owner\n"
+        "fun answer amount:int\nassert trace.order == 12\nreturn (observeStaticReceiverLifetime) + amount\nend\nend\n"
+        "fun createOwner\ntrace.order = trace.order * 10 + 1\nreturn new Owner\nend\n"
+        "fun argument\ntrace.order = trace.order * 10 + 2\nreturn 3\nend\n"
+        "return createOwner.answer (argument)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    liveObjectsBefore = NomadObject::getLiveObjectCount();
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 12);
+    BOOST_TEST(NomadObject::getLiveObjectCount() == liveObjectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(auto_static_methods_return_owned_structs_through_compiled_and_interpreter_calls) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            "struct Point\nx = 0\ntext = \"\"\n"
+            "init number:int label:string\nthis.x = number\nthis.text = label\nend\nend\n"
+            "struct Empty\nend\n" +
+            NomadString{declaration} + " Factory\n"
+            "fun point number:int label:string\nreturn new Point number label\nend\n"
+            "fun copy value:Point\nvalue.x = value.x + 1\nreturn value\nend\n"
+            "fun empty\nreturn new Empty\nend\nend\n"
+            "fun forward\nreturn Factory.point 4 \"owned\"\nend\n"
+            "owner = new Factory\nfirst = forward\nsecond = owner.copy first\n"
+            "assert first.x == 4\nassert second.x == 5\nassert second.text == \"owned\"\n"
+            "empty = Factory.empty\nreturn Factory.copy second\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("value = Factory.point 7 \"text\"", context));
+        BOOST_REQUIRE(interpreter.execute("copy = Factory.copy value", context));
+        BOOST_REQUIRE(interpreter.execute("value.x", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 7);
+        BOOST_REQUIRE(interpreter.execute("copy.x", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
+        BOOST_REQUIRE(interpreter.execute("empty = Factory.empty", context));
+        const auto result = interpreter.runFunction(fixture.getRuntime().getScriptFunctionId("main"), {});
+        BOOST_TEST(result.getStorage()[0].getIntegerValue() == 6);
+        BOOST_TEST(result.getStorage()[1].getStringValue() == "owned");
+    }
+}
+
+BOOST_AUTO_TEST_CASE(receiver_inference_does_not_depend_on_preceding_static_call_resolution) {
+    const auto outcome = runSource(
+        "class Calculator\nbase = 7\n"
+        "fun offset\nreturn 2\nend\n"
+        "fun ready\nreturn true\nend\n"
+        "fun read\nif Calculator.ready\nreturn (Calculator.offset) + this.base\nend\nreturn 0\nend\n"
+        "fun render pattern:string\nif Calculator.ready\nreturn $(pattern)\nend\nreturn \"\"\nend\nend\n"
+        "owner = new Calculator\nassert (owner.render \"{this.base}\") == \"7\"\nreturn owner.read\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 9);
+}
+
+BOOST_AUTO_TEST_CASE(auto_static_recursive_calls_use_normal_return_inference) {
+    const auto outcome = runSource(
+        "class Calculator\n"
+        "fun factorial value:int\nif value <= 1\nreturn 1\nend\n"
+        "return value * (Calculator.factorial (value - 1))\nend\nend\n"
+        "return Calculator.factorial 5\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 120);
+}
+
+BOOST_AUTO_TEST_CASE(auto_static_frames_retain_private_declaring_authority_without_this) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "inspectAutoStaticFrame",
+            [](VirtualMachine* machine) {
+                const auto* callable = machine->getCurrentCallable();
+                BOOST_REQUIRE(callable != nullptr);
+                BOOST_TEST(callable->getClassType() != nullptr);
+                BOOST_TEST(callable->getReceiverType() == nullptr);
+                BOOST_TEST(machine->getScriptReceiver() == nullptr);
+                const Interpreter interpreter(*machine);
+                InterpreterContext frame(interpreter, *callable);
+                BOOST_TEST(frame.getReceiver() == nullptr);
+                BOOST_REQUIRE(interpreter.execute("other.hidden", frame));
+                const auto value = frame.getResult()->getValue().getIntegerValue();
+                BOOST_TEST(!interpreter.execute("this.stored", frame));
+                BOOST_TEST(!interpreter.execute("this.stored = 4", frame));
+                machine->setIntegerResult(value);
+            },
+            {}, runtime.getIntegerType(), ""
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Counter\nprivate stored = 7\n"
+            "private fun hidden\nreturn this.stored\nend\n"
+            "fun inspect other:Counter\nreturn inspectAutoStaticFrame\nend\n"
+            "fun nested\nanswer = Counter.inspect this\nreturn answer + this.stored\nend\nend\n"
+            "owner = new Counter\nassert (Counter.inspect owner) == 7\nreturn owner.nested\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 14);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(type_qualified_calls_require_static_overloads_and_preserve_private_access_checks) {
+    for (const auto* statement : {
+        "return Counter.read 2\n", "return Counter.secret\n", "Counter.stored = 2\n",
+        "return Counter.stored\n", "return Counter.property\n", "Counter.choose = 2\n"
+    }) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            NomadString{"class Counter\nstored = 7\n"} +
+            "fun read value:int\nreturn this.stored + value\nend\n"
+            "private fun secret\nreturn 1\nend\n"
+            "private fun choose value:int\nreturn value\nend\n"
+            "fun choose value:float\nreturn value\nend\n"
+            "prop property\nreturn 1\nend\nend\n" + statement
+        );
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(!fixture.getDiagnostics().empty());
+    }
+
+    const auto outcome = runSource(
+        "class Counter\nstored = 7\n"
+        "fun choose value:int\nreturn this.stored + value\nend\n"
+        "fun choose value:float\nreturn value\nend\nend\nreturn Counter.choose 2.0\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.floatValue == 2.0);
+    const auto diagnostics = compileErrors(
+        "class Counter\nstored = 7\n"
+        "fun choose value:int\nreturn this.stored + value\nend\n"
+        "fun choose value:float\nreturn value\nend\nend\nreturn Counter.choose 2\n"
+    );
+    BOOST_TEST(diagnostics.find("requires an instance receiver") != NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(shortcut_properties_use_expressions_statements_and_explicit_receivers) {
     for (const auto* declaration : {"class", "struct"}) {
         const auto outcome = runSource(
@@ -183,7 +422,7 @@ BOOST_AUTO_TEST_CASE(interpreter_privacy_uses_lexical_frames_without_restricting
             NomadString{declaration} + " Counter\nprivate stored = 1\n"
             "prop width\nreturn this.stored + 1\nprivate set\nthis.stored = value - 1\nend\n"
             "private fun hidden\nreturn this.stored\nend\n"
-            "fun inspect\nreturn inspectPrivateFrame\nend\nend\n"
+            "fun inspect\nassert this.width == 2\nreturn inspectPrivateFrame\nend\nend\n"
         );
         BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
         const Interpreter interpreter(fixture.getVirtualMachine());

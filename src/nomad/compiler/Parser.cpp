@@ -247,13 +247,14 @@ std::unique_ptr<Expression> createNativeMemberExpression(
 std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* context, ScriptCallableBase* function,
                                                               const Expression* parent, const NomadString& name,
                                                               const NomadIndex line, const NomadIndex column) {
-    const auto* receiverType = context->getCompiler()->getReceiverType(function);
-    if (receiverType != nullptr && name == "this") {
+    const auto* declaringType = context->getCompiler()->getDeclaringType(function);
+    if (declaringType != nullptr && name == "this") {
+        context->getCompiler()->recordReceiverUse(function);
 
         return std::make_unique<IdentifierExpression>(parent, line, column, name);
     }
 
-    if (receiverType == nullptr || !name.starts_with("this.")) {
+    if (declaringType == nullptr || !name.starts_with("this.")) {
         const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
         const auto functionId = context->getRuntime()->getFunctionId(registeredName);
         if (functionId.isValid()) {
@@ -290,6 +291,12 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
     if (!parts) {
         return std::make_unique<IdentifierExpression>(
             parent, line, column, name
+        );
+    }
+
+    if (const auto* type = context->getCompiler()->getTypeQualifier(parts->receiver, function)) {
+        return std::make_unique<NativeMemberExpression>(
+            parent, line, column, name, parts->member, type, ArgumentList{}, false
         );
     }
 
@@ -390,7 +397,7 @@ bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase*
     }
 
     // A lexical receiver shadows runtime "this." contexts, including in closures.
-    if (compiler->getReceiverType(function) != nullptr && name.starts_with("this.")) {
+    if (compiler->getDeclaringType(function) != nullptr && name.starts_with("this.")) {
         return true;
     }
 
@@ -846,6 +853,9 @@ std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* contex
         if (expression == nullptr) {
             return nullptr;
         }
+
+        context->getCompiler()->recordReceiverUse(function);
+
         return std::make_unique<DynamicFormatExpression>(parent, line, token.column, std::move(expression));
     }
 
@@ -1113,6 +1123,20 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
     const auto tokenIndex = tokens->getTokenIndex();
+    if (tokens->is(TokenType::Identifier) &&
+        (tokens->is("this") || tokens->currentToken().textValue.starts_with("this."))) {
+        context->getCompiler()->recordReceiverUse(function);
+    }
+
+    if (context->getCompiler()->getDeclaringType(function) != nullptr &&
+        context->getCompiler()->getReceiverType(function) == nullptr &&
+        tokens->is(TokenType::Identifier) &&
+        (tokens->is("this") || tokens->currentToken().textValue.starts_with("this."))) {
+        context->addError("Auto-static methods have no 'this' receiver", tokens);
+
+        return nullptr;
+    }
+
     if (context->getCompiler()->getReceiverType(function) != nullptr && tokens->is(TokenType::Identifier)) {
         const auto& target = tokens->currentToken().textValue;
         const auto* receiverType = context->getCompiler()->getReceiverType(function);
@@ -1215,6 +1239,26 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
         );
     }
 
+    const auto memberParts = splitMemberName(variableName);
+    if (memberParts) {
+        if (const auto* type = context->getCompiler()->getTypeQualifier(memberParts->receiver, function)) {
+            tokens->next();
+            if (!tokens->expect("=")) {
+                return nullptr;
+            }
+
+            auto target = std::make_unique<NativeMemberExpression>(
+                nullptr, line, column, variableName, memberParts->member, type, ArgumentList{}
+            );
+            auto expression = parseExpression(context, function, tokens);
+            if (expression == nullptr || !expectEndOfLine(context, function, tokens, line)) {
+                return nullptr;
+            }
+
+            return std::make_unique<MemberAssignmentStatement>(line, column, std::move(target), std::move(expression));
+        }
+    }
+
     if (!runtime->getContainingHub(registeredName).empty() &&
         !runtime->isHubVariable(registeredName) &&
         runtime->getConstantId(registeredName).isInvalid() &&
@@ -1229,7 +1273,6 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     IdentifierDefinition identifierDefinition;
     context->getCompiler()->getIdentifierDefinition(variableName, function, identifierDefinition);
 
-    const auto memberParts = splitMemberName(variableName);
     if (memberParts && isNativeMemberCandidate(context->getCompiler(), function, variableName) && hasValueReceiver) {
         tokens->next();
         if (!tokens->expect("=")) {
@@ -1347,7 +1390,9 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
     // auto& identifier = token.textValue;
 
     if (token.type == TokenType::Identifier) {
-        if (context->getCompiler()->getReceiverType(function) != nullptr && token.textValue == "this") {
+        if (context->getCompiler()->getDeclaringType(function) != nullptr && token.textValue == "this") {
+            context->getCompiler()->recordReceiverUse(function);
+
             return std::make_unique<IdentifierExpression>(
                 parent, tokens->getLineIndex(), token.column, token.textValue
             );
@@ -1363,14 +1408,35 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
         const auto constantId = context->getRuntime()->getConstantId(registeredName);
 
         if (constantId.isValid()) {
-            return std::make_unique<ConstantValueExpression>(parent, tokens->getLineIndex(), tokens->getColumnIndex(),
-                                                             token.textValue);
+            return std::make_unique<ConstantValueExpression>(
+                parent, 
+                tokens->getLineIndex(), 
+                tokens->getColumnIndex(),
+                token.textValue
+            );
         }
 
         if (isNativeMemberCandidate(context->getCompiler(), function, token.textValue)) {
             const auto memberParts = splitMemberName(token.textValue);
 
             if (memberParts) {
+                if (const auto* type = context->getCompiler()->getTypeQualifier(memberParts->receiver, function)) {
+                    ArgumentList arguments;
+
+                    if (!parseNativeMemberArguments(context, function, tokens, memberParts->member, type, arguments)) {
+                        return nullptr;
+                    }
+
+                    return std::make_unique<NativeMemberExpression>(
+                        parent, 
+                        tokens->getLineIndex(), 
+                        token.column, 
+                        token.textValue, 
+                        memberParts->member,
+                        type, std::move(arguments)
+                    );
+                }
+
                 auto receiver = createQualifiedReceiverExpression(context, function, parent, memberParts->receiver,
                                                                   tokens->getLineIndex(), tokens->getColumnIndex());
                 if (!receiver) {

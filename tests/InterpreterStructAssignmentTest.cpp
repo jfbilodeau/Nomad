@@ -298,7 +298,7 @@ BOOST_AUTO_TEST_CASE(empty_receiver_writes_preserve_effects_without_storage_poin
     fixture.addFunction("types",
         "struct EmptyAssignment\nend\nstruct EmptyAssignmentReceiver\nempty = new EmptyAssignment\n"
         "init\ninspectEmptyAssignment\nend\n"
-        "fun inspect\ninspectEmptyAssignment\nreturn 17\nend\nend\nreturn 0");
+        "fun inspect\nthis.empty\ninspectEmptyAssignment\nreturn 17\nend\nend\nreturn 0");
     fixture.addFunction("makeEmptyAssignment", "assignmentEmptyEffect\nreturn new EmptyAssignment");
     fixture.addFunction("main", "value = new EmptyAssignmentReceiver\nreturn value.inspect");
     const auto compiled = fixture.compile();

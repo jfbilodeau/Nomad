@@ -234,7 +234,7 @@ syntax as functions. Member names are unqualified. Parameter types must be fully
 qualified, including inside a hub; class types declared in other files are
 available to member signatures regardless of source order.
 
-Call a method through its receiver, such as `point.moveTo 3.0 4.0` or
+Call an instance method through its receiver, such as `point.moveTo 3.0 4.0` or
 `this.moveTo x y`. Methods may be overloaded by parameter count and types;
 selection uses the receiver's type and prefers exact argument types over
 compatible conversions. Method return types are inferred as for functions.
@@ -244,6 +244,44 @@ Arguments follow the same [copy and return rules](#parameters-and-returns) as
 functions. The interpreter can call methods of compiled classes but cannot
 declare new classes.
 
+### Auto-static methods
+
+A named class/struct method that does not use `this`, including in its nested
+callbacks or format expressions, is automatically static. No `static` modifier
+is needed. Call it through the declaring type or through an instance:
+
+```nomad
+class NumberTools
+    fun doubled value:int
+        return value * 2
+    end
+end
+
+assert (NumberTools.doubled 3) == 6
+tools = new NumberTools
+assert (tools.doubled 4) == 8
+```
+
+A type-qualified call does not create or require an instance. An instance-form
+call still evaluates the instance expression once before the arguments and keeps
+its result alive through the call, but does not supply it as `this`.
+Arguments and results retain ordinary copy and ownership rules.
+
+Static methods retain their declaring type's private-member access rights.
+They can use private members on other instances of that type, but have no
+implicit receiver. Native callbacks that evaluate `this` in a method frame
+require the Nomad method to use `this` explicitly.
+
+Method overload selection is unchanged. If a type-qualified call selects an
+overload that uses a receiver, it is an error; selection does not fall back to
+a different static overload.
+
+An ordinary `$"..."` literal with a receiver reference, including `{this}`,
+keeps the enclosing method instance-bound. Methods using dynamic `$(...)`
+formatting also keep a receiver because the runtime string may reference
+`this`. Constructors, field initializers, property accessors, and object-script
+file bodies remain receiver-bound. Native methods are not automatically static.
+
 `init` is contextual: at class-member declaration position it introduces a
 constructor, and cannot name a field or an ordinary method (`fun init`).
 Elsewhere it remains an ordinary identifier, including function names, variables,
@@ -252,7 +290,7 @@ and qualified members such as `example.init`.
 Duplicate fields, field/property/method name conflicts, and duplicate callable signatures
 are errors. Parameter names do not distinguish signatures.
 
-Inside a member body, explicit `this` refers to the declaring class instance.
+Inside a receiver-bound member body, explicit `this` refers to the declaring class instance.
 It is not a declared parameter and cannot be reassigned or used as a parameter
 name. Bare names do not implicitly resolve to fields: `value = 2` creates or
 updates a local, while `this.value = 2` denotes an instance field assignment.
@@ -582,7 +620,8 @@ These object scripts are methods, not free functions. Inside an object script,
 The file body can infer fields from `this.field` assignments, declare parameters
 with `params`, and return values as an ordinary method. Named `fun` declarations
 become shared class methods and can update existing fields, but cannot introduce
-them. Call these methods with an explicit receiver, such as `this.moveHome`.
+them. Receiver-using helpers need an explicit instance, such as `this.moveHome`;
+auto-static helpers may also be called as `ClassName.method`.
 Normal method overload and name-conflict rules apply across object scripts
 targeting the same class.
 

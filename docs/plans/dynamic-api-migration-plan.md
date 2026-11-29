@@ -336,7 +336,8 @@ Status: public full class/struct properties and instance-member privacy are
 implemented, documented, and validated. Core file-private declarations and
 public type-exposure checks are also implemented and validated. Hub properties,
 property shortcuts, and receiverless owned-callable foundations are implemented
-and validated; awaiting review.
+and validated. Auto-static class/struct methods are implemented and validated;
+awaiting review.
 Entity geometry bridging is paused until these language features are reviewed.
 
 The independent variable/property catalogs and dependent test API/ID migrations
@@ -449,12 +450,20 @@ Implementation increments:
    getters/setters use matched forms only; setters accept one ordinary statement.
    Inline `fun` callbacks retain their own `end`; use full blocks for `then`.
    Stop for review.
-4. Next after review: auto-static class/struct methods. Infer receiverlessness when the method and
+4. Completed: auto-static class/struct methods. Infer receiverlessness when the method and
    its captured callbacks do not use `this`. Preserve declaring-type privacy.
    Allow both `Type.method` and existing `instance.method` calls. Constructors
-   and object-script file bodies remain receiver-bound. Reuse the receiverless
+   and object-script file bodies remain receiver-bound, as do property accessors
+   in this increment. Dynamic `$(...)` formatting retains a receiver because its
+   runtime string may access `this`; ordinary format literals use resolved
+   placeholder/capture analysis. Instance expressions are evaluated once before
+   arguments and retained through the call. Native callbacks do not force
+   receiver inference without explicit `this` use in Nomad source.
+   Select overloads normally before checking whether a type-qualified call
+   requires an instance; do not silently fall back to another overload.
+   Reuse the receiverless
    foundations from the hub-property increment. Stop for review.
-5. Convert suitable Point/Rectangle methods to properties, then resume minimal
+5. Next after review: convert suitable Point/Rectangle methods to properties, then resume minimal
    native geometry bridging and the object-script game migration.
 
 The deferred VM fault-temporary cleanup issue remains outside this scope.
@@ -477,6 +486,29 @@ generation, and strict MkDocs validation passed. Both new guide examples were
 compile-checked; runtime behavior is covered by language regressions. Scratch
 files were removed. No new VM instructions or manual gameplay/editor validation
 were introduced.
+
+### Auto-static methods validation
+
+Named source methods without receiver use support type-qualified and existing
+instance calls, while retaining their declaring-type and file-private access
+rights. Receiver references are tracked during parsing and resolution, including
+literal placeholders, callbacks, and dynamic formatting, without depending on
+successful resolution of earlier calls.
+
+Instance expressions retain their evaluation order and lifetimes. Static frames
+have no receiver; the typed interpreter exposes static method invocation and
+preserves ordinary struct argument/result ownership. Constructors, object-script
+file bodies, property accessors, and dynamic-formatting methods remain bound.
+Native frame inspection needs explicit receiver use in the source method.
+
+Focused regressions cover mixed overloads, recursive calls, private types and
+members, receiver captures, empty/owned struct results, interpreter frames, null
+instance expressions, and type-qualified editor queries. The language/tooling/
+remaining CTests, compiler exports, and LSP process checks passed. The
+runtime/compiler/LSP/manager build, 10 editor checks, reproducible grammar
+generation, exact guide example compilation, and strict MkDocs validation also
+passed. Scratch files were removed. No new VM instructions or manual gameplay
+or editor validation were introduced.
 
 ### Compiler consolidation follow-up
 

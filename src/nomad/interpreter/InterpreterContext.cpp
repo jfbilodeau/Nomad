@@ -81,7 +81,7 @@ InterpreterContext::InterpreterContext(
             ""
         );
     } else if (function.getClassType() != nullptr) {
-        m_function = std::make_unique<ScriptMethod>(
+        auto method = std::make_unique<ScriptMethod>(
             CallableId{}, 
             function.getName(), 
             function.getClassType(),
@@ -90,6 +90,8 @@ InterpreterContext::InterpreterContext(
             function.getPath(), 
             ""
         );
+        method->setReceiverRequired(function.getReceiverType() != nullptr);
+        m_function = std::move(method);
     } else {
         m_function = std::make_unique<ScriptFunction>(
             function.getId(),
@@ -119,7 +121,7 @@ InterpreterContext::InterpreterContext(
 
     m_variables.resize(m_frameVariableCount);
 
-    if (const auto* type = function.getClassType()) {
+    if (const auto* type = function.getReceiverType()) {
         if (const auto* owner = type->asStructType()) {
             RuntimeValue* storage = nullptr;
             const auto layout = function.getCallStorageLayout();

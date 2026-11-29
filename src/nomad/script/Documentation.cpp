@@ -629,8 +629,13 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                 throw NomadException("Registered method is unavailable");
             }
 
-            out << " (*method*)" << std::endl;
+            out << (method->getReceiverType() == nullptr ? " (*auto-static method*)" : " (*method*)") << std::endl;
             out << std::endl;
+            if (method->getReceiverType() == nullptr) {
+                out << "Callable through `" << method->getClassType()->getTypeName()
+                    << "." << method->getName() << "` or an instance." << std::endl << std::endl;
+            }
+
             if (method->asScriptMethod() != nullptr) {
                 out << "`" << getCallableSignature(runtime, *method) << " -> "
                     << getDocumentedTypeName(runtime, method->getReturnType()) << "`" << std::endl;

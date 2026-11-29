@@ -29,6 +29,7 @@ file(WRITE "${SCRIPT}"
     "struct ExportPoint\ntext = \"export\"\nprivate internalNumber = 1\n"
     "init number:int\nthis.number = number\nend\n"
     "fun read delta:int\nreturn this.number + delta\nend\n"
+    "fun create number:int\nreturn new ExportPoint number\nend\n"
     "prop doubled\nreturn this.number * 2\nset\nthis.number = value / 2\nend\n"
     "prop guarded\nreturn this.internalNumber\nprivate set\nthis.internalNumber = value\nend\n"
     "private prop internalLabel\nreturn this.text\nend\n"
@@ -69,7 +70,8 @@ foreach(EXPECTED IN ITEMS
     "#### `number`" "`read delta:int -> int`" "value:ExportPoint" "empty:ExportEmpty"
     "#### `doubled` (*read/write property*)" "`doubled:int`"
     "#### `guarded` (*read-only property*)" "`guarded:int`"
-    "#### `label` (*read-only property*)" "`label:string`")
+    "#### `label` (*read-only property*)" "`label:string`"
+    "#### `create` (*auto-static method*)" "Callable through `ExportPoint.create` or an instance.")
     string(FIND "${CONTENTS}" "${EXPECTED}" POSITION)
     if(POSITION EQUAL -1)
         message(FATAL_ERROR "Documentation omitted a logical struct declaration: ${EXPECTED}")

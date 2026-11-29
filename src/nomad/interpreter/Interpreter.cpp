@@ -357,6 +357,23 @@ InterpreterValue Interpreter::runFunction(
     return frame.getResultValue();
 }
 
+InterpreterValue Interpreter::runStaticMethod(
+    const CallableId methodId,
+    const std::span<const InterpreterValue> arguments
+) const {
+    const auto* method = m_virtualMachine.getRuntime()->getMethod(methodId);
+    const auto* script = method != nullptr ? method->asScriptMethod() : nullptr;
+    if (script == nullptr || method->getReceiverType() != nullptr || !script->isCompiled()) {
+        throw std::invalid_argument("Static invocation requires a compiled receiverless script method");
+    }
+
+    validateCallArguments(*m_virtualMachine.getRuntime(), *method, arguments);
+    InterpreterCallFrame frame(m_virtualMachine, *method, arguments, method->getReturnType());
+    runScriptCallable(*script);
+
+    return frame.getResultValue();
+}
+
 void Interpreter::runScriptCallable(
     const ScriptCallableBase& callable,
     const RuntimeValue& receiver
@@ -420,7 +437,7 @@ InterpreterValue Interpreter::runObjectMethod(
     const InterpreterValue receiver(&receiverType, value);
     InterpreterCallFrame frame(m_virtualMachine, method, arguments, method.getReturnType());
     if (const auto* script = method.asScriptMethod()) {
-        runScriptCallable(*script, receiver.getValue());
+        runScriptCallable(*script, method.getReceiverType() != nullptr ? receiver.getValue() : RuntimeValue{});
     } else {
         runNativeCallable(method.asNativeMethod()->getFn(), receiver.getValue());
     }

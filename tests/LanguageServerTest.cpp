@@ -102,6 +102,68 @@ NomadString symbolRequest(
 
 BOOST_AUTO_TEST_SUITE(language_server)
 
+BOOST_AUTO_TEST_CASE(auto_static_method_tooling_distinguishes_type_qualification_and_lexical_privacy) {
+    TestDirectory directory("nomad_lsp_auto_static");
+    const auto uri = uriFor(directory.getPath() / "methods.nomad");
+    for (const auto* declaration : {"class", "struct"}) {
+        const auto source = NomadString{declaration} + " Counter\nprivate stored = 7\n"
+            "private fun hidden value:int\nreturn value + 1\nend\n"
+            "fun choose value:int\nreturn value + 1\nend\n"
+            "fun choose text:string\nreturn $\"{this.stored}{text}\"\nend\n"
+            "fun inspect value:int\nreturn Counter.hidden value\nend\n"
+            "fun read\nreturn this.stored\nend\nprop width this.stored + 1\nend\n"
+            "counter = new Counter\ntypeResult = Counter.choose 2\n"
+            "instanceResult = counter.choose \"text\"\nreturn typeResult\n";
+        const auto query = [&](const int id, const char* method, const NomadString& word, const std::size_t offset) {
+            return symbolRequest(id, method, uri, source, word, offset);
+        };
+        std::istringstream input(start() + frame(openDocument(uri, source)) +
+            query(10, "textDocument/completion", "Counter.choose 2", 8) +
+            query(11, "textDocument/completion", "counter.choose \"text\"", 8) +
+            query(12, "textDocument/hover", "Counter.choose 2", 10) +
+            query(13, "textDocument/signatureHelp", "Counter.choose 2", 16) +
+            query(14, "textDocument/signatureHelp", "counter.choose \"text\"", 15) +
+            query(15, "textDocument/completion", "Counter.hidden value", 8) +
+            query(16, "textDocument/signatureHelp", "Counter.hidden value", 15) + finish());
+        std::ostringstream output;
+        std::ostringstream errors;
+        BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+        BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+        std::map<std::int64_t, json::object> replies;
+        for (const auto& message : responses(output.str())) {
+            if (message.contains("id")) replies.emplace(message.at("id").as_int64(), message);
+        }
+
+        for (const auto id : {10, 11, 15}) {
+            std::set<NomadString> names;
+            auto choices = std::size_t{0};
+            for (const auto& item : replies.at(id).at("result").as_object().at("items").as_array()) {
+                const auto& candidate = item.as_object();
+                names.emplace(candidate.at("label").as_string());
+                if (candidate.at("label").as_string() == "choose") {
+                    ++choices;
+                }
+            }
+
+            BOOST_TEST(names.contains("choose"));
+            BOOST_TEST(names.contains("read") == (id == 11));
+            BOOST_TEST(names.contains("width") == (id == 11));
+            BOOST_TEST(names.contains("hidden") == (id == 15));
+            BOOST_TEST(!names.contains("stored"));
+            BOOST_TEST(choices == (id == 11 ? 2u : 1u));
+        }
+
+        const auto hover = json::serialize(replies.at(12).at("result"));
+        BOOST_TEST(hover.find("Counter.choose value:int") != NomadString::npos);
+        BOOST_TEST(hover.find("Counter.choose text:string") == NomadString::npos);
+        BOOST_TEST(hover.find("Auto-static") != NomadString::npos);
+        for (const auto id : {13, 14, 16}) {
+            const auto& signatures = replies.at(id).at("result").as_object().at("signatures").as_array();
+            BOOST_TEST(signatures.size() == (id == 14 ? 2u : 1u));
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(file_private_completion_hover_and_signature_help_are_source_scoped) {
     TestDirectory directory("nomad_lsp_file_private");
     directory.write("nomad.toml", R"(schema = 1

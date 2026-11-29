@@ -60,6 +60,7 @@ std::vector<const Callable*> findCallables(
     Runtime& runtime,
     CompilerContext& context,
     Tokenizer& tokens,
+    const ScriptCallableBase* scope,
     const Type* declaringType,
     const std::function<const Type*(const NomadString&)>& findValueType
 ) {
@@ -95,14 +96,25 @@ std::vector<const Callable*> findCallables(
         if (callables.empty()) {
             const auto separator = name.rfind('.');
             if (separator == NomadString::npos) return {};
-            const auto* receiver = findValueType(name.substr(0, separator));
+            const auto qualifier = name.substr(0, separator);
+            const auto* typeQualifier = context.getCompiler()->getTypeQualifier(qualifier, scope);
+            const auto* receiver = typeQualifier != nullptr ? typeQualifier : findValueType(qualifier);
             const auto member = name.substr(separator + 1);
             for (auto index = NomadIndex{0}; index < runtime.getCallableCount(); ++index) {
                 const auto* method = runtime.getMethod(CallableId{toNomadId(index)});
                 if (method == nullptr || method->getClassType() != receiver || method->getName() != member ||
                     !runtime.canAccessMember(method->getId(), declaringType, false, context.getSourceName())) continue;
+                if (
+                    typeQualifier != nullptr && 
+                    method->getReceiverType() != nullptr
+                ) {
+                    continue;
+                }
+
                 const auto* composite = receiver->asCompositeType();
-                if (composite != nullptr && member == composite->getInitializerName()) continue;
+                if (composite != nullptr && member == composite->getInitializerName()) {
+                    continue;
+                }
                 callables.push_back(method);
             }
         }
@@ -174,7 +186,7 @@ json::value createSignatureHelp(
     CompilerContext context(compiler.get(), CompilerMode::Interpreter);
     context.setSource(sourceName, sourceName);
     const auto* enclosingCallable = runtime.getScriptCallableAtLine(sourceName, line);
-    const auto* declaringType = compiler->getReceiverType(enclosingCallable);
+    const auto* declaringType = compiler->getDeclaringType(enclosingCallable);
     if (enclosingCallable != nullptr) {
         context.setHub(enclosingCallable->getHub());
     }
@@ -185,18 +197,48 @@ json::value createSignatureHelp(
     }
     const auto* receiver = findValueType("this");
     std::unique_ptr<ScriptCallableBase> scope;
-    if (receiver != nullptr) {
-        scope = std::make_unique<ScriptMethod>(CallableId{}, "$signature", receiver, std::vector<Parameter>{},
+    if (declaringType != nullptr) {
+        auto method = std::make_unique<ScriptMethod>(CallableId{}, "$signature", declaringType, std::vector<Parameter>{},
             runtime.getVoidType(), sourceName, "");
+        method->setReceiverRequired(receiver != nullptr);
+        scope = std::move(method);
     } else {
         scope = std::make_unique<ScriptFunction>(CallableId{}, "$signature", sourceName, "");
     }
     scope->setHub(context.getHub());
+    for (auto* enclosing = enclosingCallable; enclosing != nullptr;
+        enclosing = runtime.getScriptCallable(enclosing->getParentId())) {
+        const auto addLocal = [&](const NomadString& name, const Type* type) {
+            if (
+                name == "this" || 
+                name.find('@') != NomadString::npos || 
+                type == nullptr ||
+                scope->getVariableId(name).isValid()
+            ) {
+                return;
+            }
+
+            scope->registerVariable(name, type);
+        };
+
+        for (auto index = NomadIndex{0}; index < enclosing->getVariableCount(); ++index) {
+            const auto id = VariableId{toNomadId(index)};
+            addLocal(enclosing->getVisibleVariableName(id), enclosing->getVariableType(id));
+        }
+
+        for (const auto& parameter : enclosing->getParameters()) {
+            addLocal(parameter.name, parameter.type);
+        }
+    }
+
     for (auto index = NomadIndex{0}; index < source.getTokenCount(); ++index) {
         const auto& name = source.getTokenAt(index);
         if (source.getTokenTypeAt(index) == TokenType::Identifier && name != "this" &&
             name.find('.') == NomadString::npos) {
-            if (const auto* type = findValueType(name)) scope->registerVariable(name, type);
+            if (const auto* type = findValueType(name);
+                type != nullptr && compiler->getTypeQualifier(name, scope.get()) == nullptr) {
+                scope->registerVariable(name, type);
+            }
         }
     }
     std::vector<std::pair<NomadIndex, std::vector<const Callable*>>> callSites;
@@ -207,7 +249,7 @@ json::value createSignatureHelp(
         Tokenizer tokens(&context, sourceName, linePrefix);
         if (!tokens.nextLine()) continue;
         for (auto skipped = NomadIndex{0}; skipped < index; ++skipped) tokens.next();
-        auto callables = findCallables(runtime, context, tokens, declaringType, findValueType);
+        auto callables = findCallables(runtime, context, tokens, scope.get(), declaringType, findValueType);
         if (callables.empty()) {
             const auto& name = source.getTokenAt(index);
             if (findValueType(name) == nullptr && runtime.getTypeByName(name) == nullptr &&
