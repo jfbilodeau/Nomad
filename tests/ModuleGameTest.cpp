@@ -417,6 +417,76 @@ BOOST_AUTO_TEST_CASE(native_scene_field_layouts_do_not_expand_after_creation) {
     BOOST_TEST(interpreter.runObjectMethod(freshReference, initializer, {}).getValue().getIntegerValue() == 42);
 }
 
+BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_preserve_setter_behavior) {
+    auto game = Game::createForRuntime(&runtime, options, true);
+    const auto initializer = compileObjectScript(
+        "game.Entity",
+        "entities.geometry",
+        "assert this.x == 7.0\nassert this.y == 9.0\n"
+        "assert this.width == 12.0\nassert this.height == 14.0\n"
+        "this.x = 21.5\nthis.y = -2.5\nthis.width = -8.0\nthis.height = 0.0\n"
+        "return this.x + this.y + this.width + this.height"
+    );
+    runtime.initializeScripts();
+    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    BOOST_TEST(type->getVariableCount() == 0u);
+    Scene scene(game.get(), 1);
+    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 1, 7.0f, 9.0f, 0));
+    scene.addEntity(std::make_unique<Entity>(&scene, game->getEntityVariables(), 2, 11.0f, 13.0f, 0));
+    auto* first = scene.getEntityById(1);
+    auto* second = scene.getEntityById(2);
+    BOOST_REQUIRE(first != nullptr && second != nullptr);
+    first->setSize(12.0f, 14.0f);
+    first->setDestination(70.0f, 90.0f);
+    second->setSize(17.0f, 19.0f);
+    second->setDestination(110.0f, 130.0f);
+    game->getCurrentContext()->reset(&scene, second);
+
+    RuntimeValue firstValue;
+    firstValue.setObjectValue(first->getEntityObject());
+    const InterpreterValue firstReference(type, firstValue);
+    const Interpreter interpreter(*virtualMachine);
+    BOOST_TEST(interpreter.runObjectMethod(firstReference, initializer, {}).getValue().getFloatValue() == 11.0f);
+    BOOST_TEST(first->getX() == 21.5f);
+    BOOST_TEST(first->getY() == -2.5f);
+    BOOST_TEST(first->getWidth() == -8.0f);
+    BOOST_TEST(first->getHeight() == 0.0f);
+    BOOST_TEST(first->getDestination().getX() == 21.5f);
+    BOOST_TEST(first->getDestination().getY() == -2.5f);
+    BOOST_TEST(second->getX() == 11.0f);
+    BOOST_TEST(second->getY() == 13.0f);
+    BOOST_TEST(second->getWidth() == 17.0f);
+    BOOST_TEST(second->getHeight() == 19.0f);
+    BOOST_TEST(second->getDestination().getX() == 110.0f);
+    BOOST_TEST(second->getDestination().getY() == 130.0f);
+
+    InterpreterContext context(interpreter);
+    context.setVariable("target", type, firstValue);
+    context.setVariable("alias", type, firstValue);
+    BOOST_REQUIRE(interpreter.execute("target.x = -4.25", context));
+    BOOST_TEST(first->getDestination().getX() == -4.25f);
+    BOOST_TEST(first->getDestination().getY() == -2.5f);
+    BOOST_REQUIRE(interpreter.execute("alias.y = 6.5", context));
+    BOOST_REQUIRE(interpreter.execute("target.width = 0.0", context));
+    BOOST_REQUIRE(interpreter.execute("alias.height = -3.75", context));
+    BOOST_REQUIRE(interpreter.execute("alias.x + target.y + alias.width + target.height", context));
+    BOOST_TEST(context.getResult()->getValue().getFloatValue() == -1.5f);
+    BOOST_TEST(first->getX() == -4.25f);
+    BOOST_TEST(first->getY() == 6.5f);
+    BOOST_TEST(first->getWidth() == 0.0f);
+    BOOST_TEST(first->getHeight() == -3.75f);
+    BOOST_TEST(first->getDestination().getX() == -4.25f);
+    BOOST_TEST(first->getDestination().getY() == 6.5f);
+    BOOST_TEST(second->getX() == 11.0f);
+    BOOST_TEST(second->getY() == 13.0f);
+
+    BOOST_REQUIRE(interpreter.execute("this.x = 77.0", context));
+    BOOST_TEST(second->getX() == 77.0f);
+    BOOST_TEST(second->getDestination().getX() == 77.0f);
+    BOOST_TEST(first->getX() == -4.25f);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == second);
+}
+
 BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instances_independent) {
     auto game = Game::createForRuntime(&runtime, options, true);
     const auto initializer = compileObjectScript(
@@ -547,6 +617,23 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     BOOST_CHECK_EXCEPTION(
         (void)secondReceiver->getMemberValue("counter"), NomadException, reportsMissingStorage
     );
+    const InterpreterValue coordinate(runtime.getFloatType(), RuntimeValue{NomadFloat{1.0f}});
+    for (const auto* name : {"x", "y", "width", "height"}) {
+        BOOST_TEST_CONTEXT(name) {
+            BOOST_CHECK_EXCEPTION(
+                (void)firstReceiver->getMemberValue(name), NomadException, reportsRemovedEntity
+            );
+            BOOST_CHECK_EXCEPTION(
+                firstReceiver->setMemberValue(name, coordinate), NomadException, reportsRemovedEntity
+            );
+            BOOST_CHECK_EXCEPTION(
+                (void)secondReceiver->getMemberValue(name), NomadException, reportsRemovedEntity
+            );
+            BOOST_CHECK_EXCEPTION(
+                secondReceiver->setMemberValue(name, coordinate), NomadException, reportsRemovedEntity
+            );
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {

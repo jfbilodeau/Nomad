@@ -14,13 +14,15 @@ struct Rectangle
         this.height = height
     end
 
-    fun move deltaX:float deltaY:float
-        this.x = this.x + deltaX
-        this.y = this.y + deltaY
-    end
-
     prop left this.x
     prop top this.y
     prop right this.x + this.width
     prop bottom this.y + this.height
+    prop topLeft new Point this.x this.y
+    prop size new Point this.width this.height
+
+    fun move deltaX:float deltaY:float
+        this.x = this.x + deltaX
+        this.y = this.y + deltaY
+    end
 end

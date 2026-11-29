@@ -124,6 +124,23 @@ Scene properties, camera and event APIs, and custom `scene.*` variables retain
 their existing syntax for now. Keep scene references in locals with another name,
 such as `current`, because the `scene.*` prefix still denotes the legacy context.
 
+## Entity geometry
+
+Host-provided `game.Entity` references expose writable `float` properties `x`,
+`y`, `width`, and `height`. Host-bound object scripts can use the same properties
+through their typed `this` receiver. Reads and writes target that entity even
+when another entity is current.
+
+Assigning `x` or `y` also sets the corresponding movement-destination coordinate,
+matching the legacy coordinate setters. Width and height remain unrestricted,
+including zero and negative values. Access through a retained reference after
+its entity or scene is removed raises a runtime error.
+
+Legacy `this.*` and `other.*` APIs retain their existing context and selection
+behavior. Project directory configuration and factory invocation for object
+scripts are not connected yet. This increment does not add native `position`,
+`size`, or bounding-box properties, or automatic geometry writeback.
+
 ## Features and guides
 
 | Feature | Guide |

@@ -228,6 +228,7 @@ private:
 
     void initFunctions();
     void initAudioFunctions();
+    void initEntityProperties();
     void initGameFunctions();
     void initInputFunctions();
     void initOtherEntityFunctions();

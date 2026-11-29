@@ -330,6 +330,36 @@ writeback behavior before implementation.
 Entity nested views/methods, directory configuration, factory binding, named
 callbacks, and the root scene hub remain subsequent reviewable increments.
 
+## Object scripts: native entity scalar geometry
+
+Status: implemented and validated within the approved scalar-first scope; awaiting review.
+
+- Add writable `float` properties `x`, `y`, `width`, and `height` to `game.Entity`.
+- Use the existing native getters/setters on the referenced entity, not the
+  current entity context. Do not allocate shadow stored fields.
+- Preserve `setX`/`setY` behavior: each resets the corresponding movement
+  destination and invalidates position. Keep existing unrestricted size setters.
+- Use the stable `EntityObject` reference's existing removal checks.
+- Preserve legacy `this.*`/`other.*` APIs and selection behavior.
+- Do not introduce structured position/size or native bounding-box properties.
+  `setLocation` does not have the same destination behavior as coordinate
+  setters, and native bounding boxes are not simply position plus size.
+- Do not add compiler/VM instructions, class reopening, directory configuration,
+  factory wiring, or fatal VM cleanup in this increment.
+
+Validation passed for compiled typed receivers without shadow fields,
+interpreter aliases and native storage, destination side effects, zero/negative
+sizes, legacy context independence, and entity/scene removal. The remaining and
+tooling CTests, compiler-export and module-runtime integration checks, test and
+SDK builds, strict MkDocs validation, and byte-identical grammar regeneration
+passed. Generated API output exposes all four members as read/write float
+properties. No manual gameplay validation was performed.
+
+Stop for review before selecting the next entity-member family needed by
+initializer scripts. Structured geometry APIs require a separate writeback
+decision; directory configuration and factory binding follow once the necessary
+native members are available.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

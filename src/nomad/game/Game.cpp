@@ -97,6 +97,7 @@ void Game::initEngine()
     initDynamicVariables();
     initVariableContext();
     initFunctions();
+    initEntityProperties();
     initWindowProperties();
     initResourceManager();
 }
