@@ -5,6 +5,7 @@
 #include <nomad/log/Logger.hpp>
 
 #include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Member.hpp>
 
 #include <nomad/system/String.hpp>
 
@@ -24,7 +25,8 @@ Variable::Variable(
     m_ownerType(ownerType),
     m_name(std::move(name)),
     m_valueType(valueType),
-    m_doc(std::move(doc))
+    m_doc(std::move(doc)),
+    m_visibility(MemberVisibility::Public)
 {
 }
 

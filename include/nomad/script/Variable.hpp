@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <nomad/script/MemberVisibility.hpp>
 #include <nomad/script/Type.hpp>
 
 #include <nomad/Nomad.hpp>
@@ -16,6 +15,7 @@ DeclareId(MemberVariableId);
 
 class ClassType;
 class CompositeType;
+enum class MemberVisibility;
 
 class Variable final {
 public:
@@ -45,7 +45,7 @@ private:
     NomadString m_name;
     const Type* m_valueType;
     NomadString m_doc;
-    MemberVisibility m_visibility = MemberVisibility::Public;
+    MemberVisibility m_visibility;
     bool m_hasExplicitInitializer = false;
 };
 

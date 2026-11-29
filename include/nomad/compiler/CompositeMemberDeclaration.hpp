@@ -5,9 +5,7 @@
 #include <nomad/compiler/SyntaxTree.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
-#include <nomad/script/Callable.hpp>
-#include <nomad/script/MemberVisibility.hpp>
-#include <nomad/script/Variable.hpp>
+#include <nomad/script/Member.hpp>
 
 namespace nomad {
 

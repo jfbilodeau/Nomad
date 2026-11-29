@@ -24,6 +24,11 @@ enum class MemberType {
     Method,
 };
 
+enum class MemberVisibility {
+    Public = 1,
+    Private
+};
+
 struct MemberSignature {
     MemberType type = MemberType::Unknown;
     std::vector<Parameter> parameters;

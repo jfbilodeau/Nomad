@@ -1702,7 +1702,7 @@ returns the variable/property value type, or `nullptr` for methods or invalid
 members. Use `resolveMethod` to select a method overload.
 
 Stored variables, properties, and method callables expose `getVisibility()` and
-`setVisibility(MemberVisibility)`. Include `<nomad/script/MemberVisibility.hpp>`
+`setVisibility(MemberVisibility)`. Include `<nomad/script/Member.hpp>`
 for `MemberVisibility::Public` and `MemberVisibility::Private`; members are public
 by default. Properties also provide `getSetterVisibility()` and
 `setSetterVisibility()`. A private property's effective setter visibility is

@@ -3,6 +3,7 @@
 #include <nomad/script/Property.hpp>
 
 #include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Member.hpp>
 
 #include <utility>
 
@@ -19,7 +20,9 @@ Property::Property(
     m_ownerType(ownerType),
     m_name(std::move(name)),
     m_valueType(valueType),
-    m_doc(std::move(doc))
+    m_doc(std::move(doc)),
+    m_visibility(MemberVisibility::Public),
+    m_setterVisibility(MemberVisibility::Public)
 {}
 
 Property::~Property() = default;

@@ -3,6 +3,7 @@
 #include <nomad/script/Callable.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
+#include <nomad/script/Member.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/Type.hpp>
 
@@ -74,7 +75,8 @@ Callable::Callable(
     m_parameters(std::move(parameters)),
     m_returnType(returnType),
     m_classType(classType),
-    m_doc(std::move(doc))
+    m_doc(std::move(doc)),
+    m_visibility(MemberVisibility::Public)
 {
 }
 

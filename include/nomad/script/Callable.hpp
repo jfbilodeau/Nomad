@@ -5,7 +5,6 @@
 #include <nomad/Nomad.hpp>
 
 #include <nomad/script/Documentation.hpp>
-#include <nomad/script/MemberVisibility.hpp>
 
 #include <optional>
 #include <variant>
@@ -14,6 +13,8 @@
 namespace nomad {
 
 DeclareId(CallableId);
+
+enum class MemberVisibility;
 
 class NativeConstructor;
 class NativeFunction;
@@ -126,7 +127,7 @@ private:
     const Type* m_returnType;
     const Type* m_classType;
     NomadString m_doc;
-    MemberVisibility m_visibility = MemberVisibility::Public;
+    MemberVisibility m_visibility;
 };
 
 // A callable that does not need a receiver.

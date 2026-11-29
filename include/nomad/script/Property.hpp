@@ -5,7 +5,6 @@
 #include <nomad/Nomad.hpp>
 
 #include <nomad/script/Callable.hpp>
-#include <nomad/script/MemberVisibility.hpp>
 
 namespace nomad {
 
@@ -13,6 +12,7 @@ class NativeProperty;
 class ClassType;
 class CompositeType;
 class Type;
+enum class MemberVisibility;
 
 DeclareId(PropertyId);
 
@@ -54,8 +54,8 @@ private:
     NomadString m_name;
     const Type* m_valueType;
     NomadString m_doc;
-    MemberVisibility m_visibility = MemberVisibility::Public;
-    MemberVisibility m_setterVisibility = MemberVisibility::Public;
+    MemberVisibility m_visibility;
+    MemberVisibility m_setterVisibility;
 };
 
 } // namespace nomad
