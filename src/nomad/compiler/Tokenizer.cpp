@@ -190,6 +190,20 @@ void Tokenizer::reset() {
     m_tokens.clear();
 }
 
+std::span<const Token> Tokenizer::peekNextLine() const {
+    for (auto index = m_lineIndex; index < m_lineTokens.size(); ++index) {
+        if (!m_lineTokens[index].empty()) {
+            return m_lineTokens[index];
+        }
+    }
+
+    return {};
+}
+
+NomadIndex Tokenizer::getTokenIndex() const {
+    return m_tokenIndex;
+}
+
 const NomadString& Tokenizer::getSource() const {
     return m_source;
 }

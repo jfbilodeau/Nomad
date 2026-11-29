@@ -16,6 +16,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FormatStringCompiler.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FunctionParameterTypeTarget.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FunctionReturnTypeTarget.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/HubPropertyAssignmentStatement.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/LoopStatement.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/NativePropertyTypeTarget.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Operators.cpp
@@ -86,6 +87,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/script/RuntimeValueGuard.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/ScriptCallableBase.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/ScriptConstructor.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/script/ScriptHubProperty.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/ScriptMethod.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/ScriptObject.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/ScriptProperty.cpp

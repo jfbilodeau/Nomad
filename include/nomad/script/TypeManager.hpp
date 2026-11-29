@@ -161,6 +161,7 @@ public:
     );
     [[nodiscard]] MemberVariableId getNextMemberVariableId() const;
     [[nodiscard]] PropertyId getNextPropertyId() const;
+    [[nodiscard]] PropertyId registerHubProperty(std::unique_ptr<Property> property);
     [[nodiscard]] const Variable* getVariable(MemberVariableId id) const;
     [[nodiscard]] Variable* getMutableVariable(MemberVariableId id);
     [[nodiscard]] const Property* getProperty(PropertyId id) const;
@@ -211,6 +212,7 @@ private:
     std::vector<std::unique_ptr<EventDefinition>> m_events;
     std::vector<Variable*> m_variables;
     std::vector<Property*> m_properties;
+    std::vector<std::unique_ptr<Property>> m_hubProperties;
     std::vector<ParameterizedTypeRegistration> m_parameterizedTypes;
     std::vector<TypeSpecialization> m_typeSpecializations;
     std::vector<ParameterizedConstructorRegistration> m_parameterizedConstructors;

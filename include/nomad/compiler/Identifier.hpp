@@ -21,6 +21,7 @@ enum class IdentifierType {
     Constant,
     DynamicVariable,
     ContextVariable,
+    HubProperty,
     FunctionVariable,
     Parameter,
     Receiver,
@@ -37,6 +38,7 @@ struct IdentifierDefinition {
         ConstantId constantId;
         DynamicVariableId dynamicVariableId;
         ContextVariableId contextVariableId;
+        PropertyId propertyId;
         CallableId functionId;
     };
 };

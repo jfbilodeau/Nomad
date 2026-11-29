@@ -17,6 +17,7 @@
 #include <nomad/script/RegisterRangeType.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/ScriptHubProperty.hpp>
 #include <nomad/script/ScriptProperty.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -655,7 +656,8 @@ void Runtime::rebuildHubMembers() {
     for (const auto* callable : m_callables) {
         if (
             callable->getType() == CallableType::Function &&
-            callable->getSource() == CallableSource::Script
+            callable->getSource() == CallableSource::Script &&
+            !isPropertyAccessor(callable->getId())
         ) {
             add(callable->getName(), HubFunctions{{callable->getId()}});
         }
@@ -666,6 +668,11 @@ void Runtime::rebuildHubMembers() {
     for (const auto* type : m_hubTypes) {
         if (getEventId(type->getTypeName()).isInvalid()) {
             add(type->getTypeName(), type);
+        }
+        for (const auto* property : m_typeManager.getProperties()) {
+            if (property->getDeclaringHub() != nullptr) {
+                add(property->getName(), property->getId());
+            }
         }
     }
     for (const auto id : m_hubEvents) {
@@ -883,6 +890,7 @@ CallableId Runtime::registerNativeFunctionEntry(
         doc,
         pending
     );
+    function->setDeclaringHub(getHub(getHubId(getContainingHub(name))));
 
     return addCallableToTable(std::move(function));
 }
@@ -1087,6 +1095,102 @@ PropertyId Runtime::registerNativeClassProperty(
     catalogNativeProperty(propertyId);
 
     return propertyId;
+}
+
+PropertyId Runtime::registerScriptHubProperty(
+    const NomadString& name,
+    const NomadString& path,
+    const NomadString& source,
+    const bool hasSetter
+) {
+    const auto* hub = getHub(getHubId(getContainingHub(name)));
+    if (
+        hub == nullptr || 
+        !canRegisterHubMember(name) || 
+        m_typeManager.getNextPropertyId().isInvalid()
+    ) {
+        log::error("Cannot register hub property '" + name + "': missing hub or conflicting declaration");
+
+        return PropertyId::INVALID;
+    }
+
+    const auto prefix = hub->getName() + "$" + name.substr(hub->getName().size() + 1);
+    const auto getterId = registerScriptFunctionEntry(prefix + "$get", path, source, hub, false);
+    const auto setterId = hasSetter ?
+        registerScriptFunctionEntry(prefix + "$set", path, source, hub, false) : CallableId::INVALID;
+    if (getterId.isInvalid() || (hasSetter && setterId.isInvalid())) {
+        log::error("Cannot register accessors for hub property '" + name + "'");
+
+        return PropertyId::INVALID;
+    }
+
+    if (hasSetter) {
+        getScriptCallable(setterId)->addParameter("value", nullptr, "");
+    }
+
+    const auto id = m_typeManager.registerHubProperty(
+        std::make_unique<ScriptHubProperty>(
+            m_typeManager.getNextPropertyId(), 
+            hub, 
+            name, 
+            getFunction(getterId), 
+            getFunction(setterId)
+        )
+    );
+
+    if (id.isValid()) {
+        registerHubMember(name, id);
+    }
+
+    return id;
+}
+
+const Property* Runtime::getHubProperty(const NomadString& name) const {
+    const auto* hub = getHub(getHubId(getContainingHub(name)));
+    const auto* member = hub != nullptr ? hub->getMember(name.substr(hub->getName().size() + 1)) : nullptr;
+    const auto* id = member != nullptr ? std::get_if<PropertyId>(member) : nullptr;
+
+    return id != nullptr ? getProperty(*id) : nullptr;
+}
+
+bool Runtime::canAccessHubProperty(
+    const PropertyId id,
+    const NomadString& sourceName,
+    const bool assignment
+) const {
+    const auto* property = getProperty(id);
+
+    if (property == nullptr || property->getDeclaringHub() == nullptr ||
+        !canAccessDeclaration(property->getName(), sourceName)) {
+        return false;
+    }
+
+    const auto visibility = assignment ? property->getSetterVisibility() : property->getVisibility();
+
+    if (visibility == MemberVisibility::Public) {
+        return true;
+    }
+
+    const auto* accessor = getScriptCallable(property->getGetterCallableId());
+
+    return accessor != nullptr && accessor->getPath() == sourceName;
+}
+
+bool Runtime::isPropertyAccessor(const CallableId id) const {
+    if (id.isInvalid()) {
+        return false;
+    }
+
+    for (const auto* property : m_typeManager.getProperties()) {
+        if (
+            property->getGetterCallableId() == id || 
+            property->getSetterCallableId() == id
+        ) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 PropertyId Runtime::registerScriptAccessorProperty(
@@ -2505,7 +2609,11 @@ std::optional<MemberSignature> Runtime::getMemberSignature(const NomadString& na
 
 std::vector<const NativeConstructor*> Runtime::getConstructors() const {
     std::vector<const NativeConstructor*> constructors;
-    for (const auto* callable : m_callables) {
+    for (auto* callable : m_callables) {
+        if (callable->getType() == CallableType::Function && !isPropertyAccessor(callable->getId())) {
+            callable->setDeclaringHub(getHub(getHubId(getContainingHub(callable->getName()))));
+        }
+
         if (callable->getType() == CallableType::Constructor) {
             if (const auto* native = static_cast<const Constructor*>(callable)->asNativeConstructor()) {
                 constructors.push_back(native);
@@ -2761,6 +2869,10 @@ bool Runtime::canAccessMember(
         const auto* property = getProperty(*propertyId);
         if (property == nullptr) {
             return false;
+        }
+
+        if (property->getDeclaringHub() != nullptr) {
+            return canAccessHubProperty(property->getId(), sourceName, assignment);
         }
 
         if (getInaccessibleType(property->getOwnerType(), sourceName) != nullptr) {
@@ -3764,6 +3876,16 @@ CallableId Runtime::registerScriptFunction(
     const NomadString& path,
     const NomadString& source
     ) {
+    return registerScriptFunctionEntry(name, path, source, getHub(getHubId(getContainingHub(name))), true);
+}
+
+CallableId Runtime::registerScriptFunctionEntry(
+    const NomadString& name,
+    const NomadString& path,
+    const NomadString& source,
+    const Hub* declaringHub,
+    const bool publish
+) {
     if (!canRegisterHubMember(name, true)) {
         log::error("Function registration failed for '" + name + "' due to hub name conflict.");
         return CallableId::INVALID;
@@ -3775,11 +3897,11 @@ CallableId Runtime::registerScriptFunction(
         return CallableId::INVALID;
     }
 
-    const auto id = addCallableToTable(
-        std::make_unique<ScriptFunction>(getNextCallableId(), name, path, source)
-    );
+    auto function = std::make_unique<ScriptFunction>(getNextCallableId(), name, path, source);
+    function->setDeclaringHub(declaringHub);
+    const auto id = addCallableToTable(std::move(function));
 
-    if (id.isValid()) {
+    if (id.isValid() && publish) {
         registerHubMember(name, HubFunctions{{id}});
     }
 

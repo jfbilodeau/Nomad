@@ -7,6 +7,8 @@
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
 
+#include <nomad/compiler/statements/ReturnStatement.hpp>
+
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/Runtime.hpp>
 
@@ -139,20 +141,35 @@ CallableId findMemberCallable(const CompositeType* owner, const CompositeMemberD
     return CallableId::INVALID;
 }
 
-bool parseCallableBody(
+bool preParseCallableLines(
     CompilerContext* context,
     ScriptCallableBase* callable,
     const Tokenizer* source,
     const NomadIndex startLine,
     const NomadIndex endLine,
-    const bool endsAtSet
+    const bool shortcut = false,
+    const bool getter = false
 ) {
     Tokenizer tokens(context, source->getSourceName(), source->getSource());
     while (tokens.nextLine() && tokens.getLineIndex() < startLine) {}
-    while (tokens.nextLine() && tokens.getLineIndex() < endLine) {
+    if (!shortcut) {
+        tokens.nextLine();
+    } else {
+        if (tokens.is("private")) {
+            tokens.next();
+        }
+
+        tokens.next();
+        if (getter) {
+            tokens.next();
+        }
+    }
+
+    while (!tokens.isEndOfFile() && tokens.getLineIndex() < endLine + (shortcut ? 1 : 0)) {
         const auto statement = tokens.next().textValue;
         PreParseStatementFn preParser = nullptr;
         if (statement == "class" || statement == "struct" || statement == "hub" || statement == "open") {
+            tokens.nextLine();
             continue;
         }
 
@@ -168,9 +185,26 @@ bool parseCallableBody(
 
             return false;
         }
+
+        tokens.nextLine();
     }
 
-    tokens.reset();
+    return true;
+}
+
+bool parseCallableBody(
+    CompilerContext* context,
+    ScriptCallableBase* callable,
+    const Tokenizer* source,
+    const NomadIndex startLine,
+    const NomadIndex endLine,
+    const bool endsAtSet
+) {
+    if (!preParseCallableLines(context, callable, source, startLine, endLine)) {
+        return false;
+    }
+
+    Tokenizer tokens(context, source->getSourceName(), source->getSource());
     while (tokens.nextLine() && tokens.getLineIndex() < startLine) {}
     tokens.nextLine();
     auto body = parseFunBody(context, callable, &tokens, startLine, endsAtSet);
@@ -184,7 +218,183 @@ bool parseCallableBody(
     return true;
 }
 
+bool readShortcutBody(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    std::vector<CompositeMemberSourceLine>& sourceLines
+) {
+    auto depth = parser::countBlockOpenings(context->getCompiler(), tokens);
+    sourceLines.push_back(takeSourceLine(tokens));
+    while (depth > 0) {
+        if (!tokens->nextLine()) {
+            context->addError("Unexpected end of file in property shortcut callback: expected 'end'", tokens);
+
+            return false;
+        }
+
+        if (tokens->is("end")) {
+            --depth;
+        } else {
+            depth += parser::countBlockOpenings(context->getCompiler(), tokens);
+        }
+
+        sourceLines.push_back(takeSourceLine(tokens));
+    }
+
+    return true;
+}
+
+bool parseShortcutBody(
+    CompilerContext* context,
+    ScriptCallableBase* callable,
+    const Tokenizer* source,
+    const NomadIndex startLine,
+    const NomadIndex endLine,
+    const bool getter
+) {
+    if (!preParseCallableLines(context, callable, source, startLine, endLine, true, getter)) {
+        return false;
+    }
+
+    Tokenizer tokens(context, source->getSourceName(), source->getSource());
+    while (tokens.nextLine() && tokens.getLineIndex() < startLine) {}
+    if (tokens.is("private")) {
+        tokens.next();
+    }
+
+    tokens.next();
+    if (getter) {
+        tokens.next();
+    }
+
+    const ParserBlockScope scope(*context, callable, nullptr, false);
+    auto body = std::make_unique<FunctionNode>(startLine, 0);
+    if (getter) {
+        auto expression = parser::parseExpression(context, callable, &tokens);
+        if (!expression || !parser::expectEndOfLine(context, callable, &tokens, startLine)) {
+            return false;
+        }
+
+        body->addStatement(std::make_unique<ReturnStatementNode>(startLine, 0, std::move(expression)));
+    } else {
+        auto statement = parser::parseLine(context, callable, &tokens);
+        if (!statement || !parser::expectEndOfLine(context, callable, &tokens, startLine)) {
+            return false;
+        }
+
+        body->addStatement(std::move(statement));
+    }
+
+    body->setEndSpan(endLine, tokens.getColumnIndex());
+    context->getCompiler()->setFunctionBody(callable->getId(), std::move(body));
+
+    return true;
+}
+
 } // namespace
+
+bool CompositeMemberDeclaration::isShortcut() const {
+    return m_shortcut;
+}
+
+void CompositeMemberDeclaration::setShortcut(const bool shortcut, const NomadIndex getterEndLine) {
+    m_shortcut = shortcut;
+    m_getterEndLine = getterEndLine;
+}
+
+NomadIndex CompositeMemberDeclaration::getGetterEndLine() const {
+    return m_shortcut ? m_getterEndLine :
+        (m_setterLine != NOMAD_INVALID_INDEX ? m_setterLine : getEndLine());
+}
+
+std::unique_ptr<CompositeMemberDeclaration> parsePropertyMember(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const NomadStringView ownerDescription,
+    const MemberVisibility visibility,
+    const NomadIndex line,
+    const NomadIndex column
+) {
+    NomadString name;
+    if (!readMemberName(context, tokens, ownerDescription, name)) {
+        return nullptr;
+    }
+
+    const auto shortcut = !tokens->endOfLine();
+    std::vector<CompositeMemberSourceLine> sourceLines;
+    auto setterLine = NOMAD_INVALID_INDEX;
+    auto setterVisibility = visibility;
+    auto getterEndLine = NOMAD_INVALID_INDEX;
+    if (shortcut) {
+        if (!readShortcutBody(context, tokens, sourceLines)) {
+            return nullptr;
+        }
+
+        getterEndLine = tokens->getLineIndex();
+        const auto next = tokens->peekNextLine();
+        const auto setterIndex = !next.empty() && next[0].textValue == "private" ? NomadIndex{1} : NomadIndex{0};
+        if (next.size() > setterIndex && next[setterIndex].textValue == "set" &&
+            (next.size() == setterIndex + 1 || next[setterIndex + 1].textValue != "=")) {
+            tokens->nextLine();
+            setterLine = tokens->getLineIndex();
+            if (setterIndex != 0) {
+                setterVisibility = MemberVisibility::Private;
+                tokens->next();
+            }
+
+            tokens->next();
+            if (tokens->endOfLine()) {
+                context->addError("A shortcut property requires a shortcut setter statement", tokens);
+
+                return nullptr;
+            }
+
+            if (!readShortcutBody(context, tokens, sourceLines)) {
+                return nullptr;
+            }
+        }
+    } else if (!readCallableBody(
+        context, function, tokens, ownerDescription, sourceLines, setterVisibility, &setterLine
+    )) {
+        return nullptr;
+    }
+
+    auto member = std::make_unique<CompositeMemberDeclaration>(
+        line, column, CompositeMemberKind::Property, std::move(name), std::vector<Parameter>{}, std::move(sourceLines)
+    );
+    member->setVisibility(visibility);
+    member->setSetterVisibility(setterVisibility);
+    member->setSetterLine(setterLine);
+    member->setShortcut(shortcut, getterEndLine);
+    member->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
+
+    return member;
+}
+
+bool parsePropertyBodies(
+    CompilerContext* context,
+    ScriptCallableBase* getter,
+    ScriptCallableBase* setter,
+    const Tokenizer* source,
+    CompositeMemberDeclaration& member
+) {
+    if (member.isShortcut()) {
+        if (!parseShortcutBody(context, getter, source, member.getLine(), member.getGetterEndLine(), true)) {
+            return false;
+        }
+
+        return setter == nullptr ||
+            parseShortcutBody(context, setter, source, member.getSetterLine(), member.getEndLine(), false);
+    }
+
+    if (!parseCallableBody(context, getter, source, member.getLine(), member.getGetterEndLine(), true)) {
+        return false;
+    }
+
+    return setter == nullptr ||
+        parseCallableBody(context, setter, source, member.getSetterLine(), member.getEndLine(), false);
+}
 
 CallableId CompositeMemberDeclaration::getCallableId() const {
 
@@ -337,7 +547,8 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     } else {
         if (tokens->is("prop")) {
             tokens->next();
-            kind = CompositeMemberKind::Property;
+
+            return parsePropertyMember(context, function, tokens, ownerDescription, visibility, line, column);
         } else if (tokens->is("fun")) {
             tokens->next();
             kind = CompositeMemberKind::Method;
@@ -479,30 +690,15 @@ bool parseCompositeMemberBody(
     }
 
     const auto property = member.getKind() == CompositeMemberKind::Property;
-    const auto setterLine = member.getSetterLine();
-    if (!parseCallableBody(
-        context,
-        callable,
-        source,
-        member.getLine(),
-        property && setterLine != NOMAD_INVALID_INDEX ? setterLine : member.getEndLine(),
-        property
-    )) {
-
-        return false;
-    }
-
-    if (property && setterLine != NOMAD_INVALID_INDEX) {
+    if (property) {
         auto* setter = context->getRuntime()->getScriptCallable(
             owner->getProperty(member.getName())->getSetterMethodId()
         );
-        if (!parseCallableBody(context, setter, source, setterLine, member.getEndLine(), false)) {
 
-            return false;
-        }
+        return parsePropertyBodies(context, callable, setter, source, member);
     }
 
-    return true;
+    return parseCallableBody(context, callable, source, member.getLine(), member.getEndLine(), false);
 }
 
 } // namespace nomad

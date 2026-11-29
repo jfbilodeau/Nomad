@@ -42,7 +42,12 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         addOpCode(OpCodes::op_stop);
     }
 
-    registerParseStatementFn("const", StatementAvailability::Compiler, parseConstStatement, preParseConstStatement);
+    registerParseStatementFn(
+        "const", 
+        StatementAvailability::Compiler, 
+        parseConstStatement, 
+        preParseConstStatement
+    );
     registerParseStatementFn(
         "enum",
         StatementAvailability::Compiler,
@@ -50,7 +55,11 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         preParseEnumStatement,
         StatementBlockMode::Statement
     );
-    registerParseStatementFn("event", StatementAvailability::Compiler, parseEventStatement, preParseEventStatement);
+    registerParseStatementFn("event", 
+        StatementAvailability::Compiler, 
+        parseEventStatement, 
+        preParseEventStatement
+    );
     registerParseStatementFn(
         "fun",
         StatementAvailability::Compiler,
@@ -88,11 +97,23 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         StatementBlockMode::Statement,
         isOpenStatementBlock
     );
-    registerParseStatementFn("assert", StatementAvailability::Compiler, parseAssertStatement);
-    registerParseStatementFn(
-        "prop", StatementAvailability::Compiler, parsePropertyStatement, nullptr, StatementBlockMode::Statement
+    registerParseStatementFn("assert", 
+        StatementAvailability::Compiler, 
+        parseAssertStatement
     );
-    registerParseStatementFn("private", StatementAvailability::Compiler, parsePrivateStatement, preParsePrivateStatement);
+    registerParseStatementFn(
+        "prop", 
+        StatementAvailability::Compiler, 
+        parsePropertyStatement, 
+        preParsePropertyStatement,
+        StatementBlockMode::Statement, 
+        isPropertyStatementBlock
+    );
+    registerParseStatementFn("private", 
+        StatementAvailability::Compiler, 
+        parsePrivateStatement, 
+        preParsePrivateStatement
+    );
     registerParseStatementFn(
         "if",
         StatementAvailability::Both,
@@ -101,8 +122,15 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         StatementBlockMode::Statement,
         isIfStatementBlock
     );
-    registerParseStatementFn("params", StatementAvailability::Compiler, nullptr, preParseParamsStatement);
-    registerParseStatementFn("return", StatementAvailability::Compiler, parseReturnStatement);
+    registerParseStatementFn("params", 
+        StatementAvailability::Compiler, 
+        nullptr, 
+        preParseParamsStatement
+    );
+    registerParseStatementFn("return", 
+        StatementAvailability::Compiler, 
+        parseReturnStatement
+    );
     registerParseStatementFn(
         "while",
         StatementAvailability::Both,
@@ -124,8 +152,14 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         nullptr,
         StatementBlockMode::Statement
     );
-    registerParseStatementFn("break", StatementAvailability::Both, parseBreakStatement);
-    registerParseStatementFn("continue", StatementAvailability::Both, parseContinueStatement);
+    registerParseStatementFn("break", 
+        StatementAvailability::Both, 
+        parseBreakStatement
+    );
+    registerParseStatementFn("continue", 
+        StatementAvailability::Both, 
+        parseContinueStatement
+    );
     registerParseStatementFn(
         "for",
         StatementAvailability::Both,
@@ -414,6 +448,10 @@ IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const 
         return reservedType;
     }
 
+    if (m_runtime->getHubProperty(name) != nullptr) {
+        return IdentifierType::HubProperty;
+    }
+
     const auto* callable = m_runtime->getFunction(m_runtime->getFunctionId(name));
 
     if (callable != nullptr && callable->asNativeFunction() != nullptr) {
@@ -487,6 +525,14 @@ void Compiler::getIdentifierDefinition(const NomadString& sourceName, const Scri
     definition.identifierType = getReservedIdentifierType(name);
 
     if (definition.identifierType != IdentifierType::Unknown) {
+
+        return;
+    }
+
+    if (const auto* property = m_runtime->getHubProperty(name)) {
+        definition.identifierType = IdentifierType::HubProperty;
+        definition.propertyId = property->getId();
+        definition.valueType = property->getValueType();
 
         return;
     }
@@ -1817,11 +1863,10 @@ void Compiler::parseFunction(CompilerContext* context, ScriptCompilation& file) 
 
 bool Compiler::resolveFunction(CompilerContext* context, const FunctionCompilation& source) {
     if (source.kind == CompilationCallableTarget::PropertySetter) {
-        const auto* owner = source.function->getClassType()->asCompositeType();
-        const auto properties = owner->getProperties();
+        const auto properties = m_runtime->getTypeManager().getProperties();
         const auto property = std::ranges::find_if(properties, [&source](const auto* candidate) {
 
-            return candidate->getSetterMethodId() == source.function->getId();
+            return candidate->getSetterCallableId() == source.function->getId();
         });
         if (property == properties.end()) {
             reportInternalError("Property setter has no property declaration");
@@ -2005,6 +2050,17 @@ void Compiler::checkPublicTypeExposure(CompilerContext* context) const {
                 "Public hub variable '" + initializer->getIdentifier() + "' exposes private type '" +
                     m_runtime->getDeclarationName(privateType->getTypeName()) + "'",
                 initializer->getSourceName(), initializer->getLine(), initializer->getColumn()
+            );
+        }
+
+    }
+
+    for (const auto* property : m_runtime->getTypeManager().getProperties()) {
+        if (property->getDeclaringHub() != nullptr && property->getVisibility() == MemberVisibility::Public &&
+            m_runtime->canAccessDeclaration(property->getName())) {
+            reportExposure(
+                property->getValueType(), "hub property '" + property->getName() + "'",
+                m_runtime->getScriptCallable(property->getGetterCallableId())
             );
         }
     }
@@ -2460,7 +2516,8 @@ void Compiler::registerMemberCompilation(
     const CompilationCallableTarget kind
 ) {
     auto* member = m_runtime->getScriptCallable(memberId);
-    if (member == nullptr || member->getClassType() == nullptr) {
+    const auto* callable = m_runtime->getCallable(memberId);
+    if (member == nullptr || (member->getClassType() == nullptr && callable->getDeclaringHub() == nullptr)) {
         reportInternalError("Invalid script member compilation");
     }
     const auto scriptId = getScriptId(sourceFunctionId);
@@ -2469,7 +2526,7 @@ void Compiler::registerMemberCompilation(
 
 const Type* Compiler::getReceiverType(const ScriptCallableBase* function) const {
     while (function != nullptr) {
-        if (function->getClassType() != nullptr) return function->getClassType();
+        if (function->getReceiverType() != nullptr) return function->getReceiverType();
         function = m_runtime->getScriptCallable(function->getParentId());
     }
     return nullptr;

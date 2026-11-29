@@ -318,8 +318,8 @@ Native objects need host-provided storage to support stored fields; see
 ## Computed properties
 
 Variables store values. Properties compute a value when read and may handle
-assignments through a setter. Declare a full `prop` block inside a class or
-struct:
+assignments through a setter. Declare a full `prop` block inside a class,
+struct, or hub:
 
 ```nomad
 class Gauge
@@ -402,9 +402,62 @@ struct snapshots may also be modified, but those edits remain temporary. Class
 references contained in a returned struct retain their ordinary shared-reference
 semantics.
 
-Properties currently use full blocks inside classes and structs, not hubs.
-The interpreter can access properties of compiled types, but cannot declare
-properties.
+The interpreter can read and assign compiled properties, but cannot declare them.
+
+### Property shortcuts
+
+A getter expression may follow the property name. An optional setter statement
+follows on the next nonempty, noncomment line:
+
+```nomad
+class Slider
+    private _fraction = 0.0
+
+    prop percent this._fraction * 100.0
+    private set this._fraction = value / 100.0
+
+    fun update amount:float
+        this.percent = amount
+    end
+end
+
+slider = new Slider
+slider.update 25.0
+assert slider.percent == 25.0
+```
+
+The expression is the getter's return value. The setter accepts one ordinary
+statement, such as an assignment or a void method call. It attaches only to the
+immediately preceding shortcut property; another declaration breaks the
+association. Blank lines and comments do not.
+
+Use matched forms: a block getter has a block setter, while a shortcut getter
+has a shortcut setter. Inline `fun` callbacks in a shortcut expression or
+statement retain their own `end`. A `then` continuation requires a full accessor
+block. Shortcut properties retain the same typing, privacy, receiver, and
+snapshot rules as full properties.
+
+### Hub properties
+
+Hubs support the same full blocks and shortcuts. Access their members with
+qualified names, not `this`; hub accessors have no instance receiver:
+
+```nomad
+hub settings
+    private _fraction = 0.0
+
+    prop percent settings._fraction * 100.0
+    set settings._fraction = value / 100.0
+end
+
+settings.percent = 75.0
+assert settings.percent == 75.0
+```
+
+Hub properties have no variable storage. Private hub properties and private
+setters are accessible only in their declaring source file. A public hub
+property cannot expose a private type. Struct-valued hub getters produce
+snapshots and require whole-property assignment to write back changes.
 
 ## Private instance members
 
@@ -518,8 +571,7 @@ members of a private class or struct may also use private types, because the
 owner itself is not externally accessible. Public API exports omit file-private
 declarations.
 
-Private enum, hub, and event declarations remain unsupported. Hub properties
-and shortcut property declarations remain separate features.
+Private enum, hub, and event declarations remain unsupported.
 
 ## Object scripts
 

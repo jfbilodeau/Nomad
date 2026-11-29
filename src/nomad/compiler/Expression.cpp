@@ -1988,6 +1988,28 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
 
     compiler->getIdentifierDefinition(m_identifier, function, m_identifierDefinition);
 
+    if (m_identifierDefinition.identifierType == IdentifierType::HubProperty) {
+        auto* runtime = context->getRuntime();
+        const auto* property = runtime->getProperty(m_identifierDefinition.propertyId);
+        if (!runtime->canAccessHubProperty(property->getId(), function != nullptr ? function->getPath() : context->getSourceName())) {
+            reportError(context, function, "Cannot access private hub property '" + m_identifier + "'");
+
+            return;
+        }
+
+        if (!m_hubGetter) {
+            m_hubGetter = std::make_unique<FunctionCallExpression>(
+                this, getLine(), getColumn(), runtime->getFunction(property->getGetterCallableId())->getName()
+            );
+        }
+
+        if (m_hubGetter->resolve(context, function)) {
+            setType(m_hubGetter->getType());
+        }
+
+        return;
+    }
+
     // Check for invalid identifier type.
     switch (m_identifierDefinition.identifierType) {
         case IdentifierType::Unknown:
@@ -2110,6 +2132,12 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
 }
 
 void IdentifierExpression::onCompile(Compiler* compiler, ScriptCallableBase* function, const ExpressionTarget target) {
+    if (m_hubGetter) {
+        m_hubGetter->compile(compiler, function, target);
+
+        return;
+    }
+
     switch (m_identifierDefinition.identifierType) {
         case IdentifierType::Receiver:
             compiler->addLoadReceiver(function, target);
@@ -2166,6 +2194,12 @@ void IdentifierExpression::onCompileIntoLocal(
     ScriptCallableBase* function,
     const VariableId destination
 ) {
+    if (m_hubGetter) {
+        m_hubGetter->compileIntoLocal(compiler, function, destination);
+
+        return;
+    }
+
     if (!getType()->isStruct()) {
         Expression::onCompileIntoLocal(compiler, function, destination);
         return;
@@ -2175,6 +2209,16 @@ void IdentifierExpression::onCompileIntoLocal(
         compiler->reportError("Struct local destinations currently support only local variable or parameter sources");
     }
     storage->emitCopyToLocal(*compiler, function, destination);
+}
+
+void IdentifierExpression::onCompileIntoReturn(Compiler* compiler, ScriptCallableBase* function) {
+    if (m_hubGetter) {
+        m_hubGetter->compileIntoReturn(compiler, function);
+
+        return;
+    }
+
+    Expression::onCompileIntoReturn(compiler, function);
 }
 
 std::unique_ptr<InterpreterValue> IdentifierExpression::getInitialValue(Compiler* compiler) const {
@@ -2254,6 +2298,10 @@ void IdentifierExpression::evaluateStore(InterpreterContext& context, const Runt
 }
 
 InterpreterValue IdentifierExpression::onEvaluate(InterpreterContext& context) const {
+    if (m_hubGetter) {
+        return m_hubGetter->evaluate(context);
+    }
+
     switch (m_identifierDefinition.identifierType) {
     case IdentifierType::Receiver: {
         const auto* receiver = context.getReceiver();

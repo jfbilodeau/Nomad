@@ -22,6 +22,75 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
 
+BOOST_AUTO_TEST_CASE(shortcut_properties_use_expressions_statements_and_explicit_receivers) {
+    for (const auto* declaration : {"class", "struct"}) {
+        const auto outcome = runSource(
+            NomadString{declaration} + " Measure\nprivate stored = 1\n"
+            "fun change amount:int\nthis.stored = amount - 1\nend\n"
+            "prop width this.stored + 1\n"
+            "# comments and blank lines do not detach a setter\n\n"
+            "set this.change value\n"
+            "private prop secret this.stored\nset this.stored = value\n"
+            "prop doubled this.width * 2\n"
+            "prop protectedWidth this.stored + 1\nprivate set this.stored = value - 1\n"
+            "fun reset\nthis.protectedWidth = 4\nthis.secret = 3\nend\nend\n"
+            "owner = new Measure\nowner.width = 8\nassert owner.doubled == 16\n"
+            "owner.reset\nreturn owner.width\n"
+        );
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 4);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(shortcut_getters_and_setters_allow_inline_fun_callbacks) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "evaluateShortcut",
+            [&runtime](VirtualMachine* machine) {
+                const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+                machine->setIntegerResult(Interpreter(*machine).runFunction(*callback, {}).getValue().getIntegerValue());
+            },
+            {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
+            runtime.getIntegerType(),
+            ""
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Measure\nstored = 1\n"
+            "prop width evaluateShortcut fun\nreturn this.stored + 1\nend\n"
+            "set this.stored = evaluateShortcut fun\nreturn value - 1\nend\n"
+            "prop next this.width + 1\nend\n"
+            "owner = new Measure\nowner.width = 8\nreturn owner.next\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 9);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(shortcut_properties_reject_detached_setters_mixed_forms_and_invalid_bodies) {
+    for (const auto* body : {
+        "prop width 1\nother = 0\nset this.other = value\n",
+        "prop width 1\nset\nthis.stored = value\nend\n",
+        "prop width\nreturn 1\nset this.stored = value\nend\n",
+        "prop width print \"void\"\n",
+        "prop width stored + 1\n",
+        "prop width 1\nset return value\n",
+        "prop width 1\nset this.stored = \"wrong\"\n",
+        "prop width 1\nprivate set this.stored = value\n"
+            "fun update\nthis.width = 2\nend\n"
+    }) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main", NomadString{"class Measure\nstored = 1\n"} + body +
+            "end\nowner = new Measure\nowner.width = 3\n");
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(!fixture.getDiagnostics().empty());
+    }
+}
+
 BOOST_AUTO_TEST_CASE(private_members_allow_access_from_the_declaring_type_on_any_receiver) {
     for (const auto& declaration : {"class", "struct"}) {
         const auto outcome = runSource(

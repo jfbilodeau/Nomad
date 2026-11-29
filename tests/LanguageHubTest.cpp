@@ -38,6 +38,110 @@ static_assert(std::is_same_v<std::variant_alternative_t<6, HubMember>, HubTypeFa
 
 BOOST_AUTO_TEST_SUITE(language_hubs)
 
+BOOST_AUTO_TEST_CASE(hub_properties_use_receiverless_owned_accessors_without_variable_storage) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "hub measure\nprivate stored = 1\nreads = 0\nwrites = 0\n"
+        "prop width\nmeasure.reads = measure.reads + 1\nreturn measure.stored + 1\n"
+        "set\nmeasure.writes = measure.writes + 1\nmeasure.stored = value - 1\nend\n"
+        "prop doubled measure.width * 2\nend\n"
+        "measure.width = 8\nassert measure.width == 8\nassert measure.doubled == 16\n"
+        "return measure.reads + measure.writes\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 3);
+    auto& runtime = fixture.getRuntime();
+    const auto* hub = runtime.getHub(runtime.getHubId("measure"));
+    const auto* property = runtime.getHubProperty("measure.width");
+    BOOST_REQUIRE(property != nullptr);
+    BOOST_TEST(std::holds_alternative<PropertyId>(*hub->getMember("width")));
+    BOOST_TEST(runtime.getContextVariableId("measure.width").isInvalid());
+    BOOST_TEST(runtime.getScriptFunctionId("measure.width").isInvalid());
+    BOOST_TEST(!property->hasGetterMethod());
+    BOOST_TEST(property->hasGetterCallable());
+    const auto* getter = runtime.getFunction(property->getGetterCallableId());
+    BOOST_TEST(getter->getName() == "measure$width$get");
+    BOOST_TEST(getter->getClassType() == nullptr);
+    BOOST_TEST(getter->getReceiverType() == nullptr);
+    BOOST_TEST(getter->getDeclaringHub() == hub);
+    BOOST_TEST(runtime.getFunction(property->getSetterCallableId())->getName() == "measure$width$set");
+}
+
+BOOST_AUTO_TEST_CASE(hub_properties_return_struct_snapshots_and_set_whole_values_in_compiler_and_interpreter) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "struct Point\nx = 1\ntext = \"owned\"\nfun move\nthis.x = 9\nend\nend\n"
+        "class State\npoint = new Point\nend\n"
+        "hub data\nprivate state = new State\nwrites = 0\n"
+        "prop position data.state.point\n"
+        "set data.state.point = value\n"
+        "prop view data.state.point\nend\n"
+        "data.position.x = 7\ndata.view.move\ncopy = data.position\ncopy.x = 8\n"
+        "assert data.position.x == 1\ndata.position = copy\ncopy.text = \"other\"\n"
+        "assert data.position.text == \"owned\"\nreturn data.position.x\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 8);
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("data.position.x = 20", context));
+    BOOST_REQUIRE(interpreter.execute("data.position.x", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
+    BOOST_REQUIRE(interpreter.execute("replacement = data.position", context));
+    BOOST_REQUIRE(interpreter.execute("replacement.x = 12", context));
+    BOOST_REQUIRE(interpreter.execute("data.position = replacement", context));
+    BOOST_REQUIRE(interpreter.execute("data.position.x", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 12);
+}
+
+BOOST_AUTO_TEST_CASE(hub_property_privacy_and_private_setters_are_file_scoped) {
+    for (const auto* body : {"return data.hidden\n", "data.width = 9\nreturn 0\n"}) {
+        LanguageTestFixture fixture;
+        fixture.addSources({{
+            {"definitions", {"definitions.nomad",
+                "hub data\nprivate stored = 1\n"
+                "private prop hidden data.stored\n"
+                "prop width data.stored + 1\nprivate set data.stored = value - 1\n"
+                "fun change amount:int\ndata.width = amount\nend\nend\n"}},
+            {"consumer", {"consumer.nomad", body}}
+        }, {}});
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(!fixture.getDiagnostics().empty());
+    }
+
+    const auto outcome = runSource(
+        "hub data\nprivate stored = 1\n"
+        "private prop hidden data.stored\nset data.stored = value\n"
+        "prop width data.hidden + 1\nprivate set data.hidden = value - 1\n"
+        "fun change amount:int\ndata.width = amount\nend\nend\n"
+        "data.change 8\nreturn data.width\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 8);
+}
+
+BOOST_AUTO_TEST_CASE(hub_property_contracts_reject_conflicts_read_only_writes_and_private_type_exposure) {
+    for (const auto* source : {
+        "hub data\nwidth = 1\nprop width 2\nend\n",
+        "hub data\nprop width 1\nprop width 2\nend\n",
+        "hub data\nprop width 1\nfun width\nreturn 2\nend\nend\n",
+        "hub data\nprop width 1\nend\ndata.width = 2\n",
+        "hub data\nprop width\nreturn\nend\nend\n",
+        "hub data\nstored = 1\nprop width data.stored\nset data.stored = value\nend\ndata.width = \"wrong\"\n",
+        "private class Secret\nend\nhub data\nprop secret new Secret\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            const auto diagnostics = compileErrors(source);
+            BOOST_TEST(!diagnostics.empty());
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(invalid_hub_owners_share_one_qualification_diagnostic) {
     Runtime runtime;
     auto& logger = log::getLogger();

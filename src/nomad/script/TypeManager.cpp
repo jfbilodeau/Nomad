@@ -367,6 +367,24 @@ PropertyId TypeManager::getNextPropertyId() const {
     return PropertyId{toNomadId(m_properties.size())};
 }
 
+PropertyId TypeManager::registerHubProperty(std::unique_ptr<Property> property) {
+    const auto id = getNextPropertyId();
+    if (property == nullptr || property->getDeclaringHub() == nullptr ||
+        id.isInvalid() || property->getId() != id) {
+        log::error("Cannot register hub property: invalid owner, identity, or property capacity");
+
+        return PropertyId::INVALID;
+    }
+
+    m_properties.reserve(m_properties.size() + 1);
+    m_hubProperties.reserve(m_hubProperties.size() + 1);
+    auto* registered = property.get();
+    m_hubProperties.push_back(std::move(property));
+    m_properties.push_back(registered);
+
+    return id;
+}
+
 std::vector<const Variable*> TypeManager::getVariables() const {
 
     return {m_variables.begin(), m_variables.end()};

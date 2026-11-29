@@ -12,6 +12,7 @@ class NativeProperty;
 class ClassType;
 class CompositeType;
 class Type;
+class Hub;
 enum class MemberVisibility;
 
 DeclareId(PropertyId);
@@ -32,6 +33,7 @@ public:
     [[nodiscard]] PropertyId getId() const;
     [[nodiscard]] const ClassType* getClassType() const;
     [[nodiscard]] const CompositeType* getOwnerType() const;
+    [[nodiscard]] virtual const Hub* getDeclaringHub() const;
     [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] virtual const Type* getValueType() const;
     [[nodiscard]] const NomadString& getDoc() const;
@@ -44,6 +46,10 @@ public:
     [[nodiscard]] virtual bool hasSetterMethod() const noexcept;
     [[nodiscard]] virtual CallableId getGetterMethodId() const noexcept;
     [[nodiscard]] virtual CallableId getSetterMethodId() const noexcept;
+    [[nodiscard]] virtual CallableId getGetterCallableId() const noexcept;
+    [[nodiscard]] virtual CallableId getSetterCallableId() const noexcept;
+    [[nodiscard]] bool hasGetterCallable() const noexcept;
+    [[nodiscard]] bool hasSetterCallable() const noexcept;
 
 protected:
     void setValueType(const Type* valueType);

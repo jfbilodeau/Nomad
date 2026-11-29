@@ -127,11 +127,14 @@ BOOST_AUTO_TEST_CASE(textmate_property_blocks_highlight_names_and_keep_set_conte
         return entry.contains("include") && entry.at("include").as_string() == "#blocks";
     }));
 
-    for (const auto* name : {"classes", "structs"}) {
+    for (const auto* name : {"classes", "structs", "hubs"}) {
         const auto& memberPatterns = repository.at(name).as_object().at("patterns").as_array()[0]
             .as_object().at("patterns").as_array();
         BOOST_TEST(std::ranges::any_of(memberPatterns, [](const auto& pattern) {
             return pattern.as_object().at("include").as_string() == "#properties";
+        }));
+        BOOST_TEST(std::ranges::any_of(memberPatterns, [](const auto& pattern) {
+            return pattern.as_object().at("include").as_string() == "#propertyShortcuts";
         }));
     }
 
@@ -146,6 +149,28 @@ BOOST_AUTO_TEST_CASE(textmate_property_blocks_highlight_names_and_keep_set_conte
     for (const auto& pattern : grammar.at("patterns").as_array()) {
         BOOST_TEST(pattern.as_object().at("include").as_string() != "#properties");
     }
+}
+
+BOOST_AUTO_TEST_CASE(textmate_property_shortcuts_keep_setters_scoped_and_support_hub_bodies) {
+    Runtime runtime;
+    std::ostringstream output;
+    generateTextMateGrammar(&runtime, output);
+    const auto grammar = boost::json::parse(output.str()).as_object();
+    const auto& repository = grammar.at("repository").as_object();
+    const auto& shortcut = repository.at("propertyShortcuts").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex header{shortcut.at("begin").as_string().c_str()};
+    BOOST_TEST(std::regex_search("prop width this.stored + 1", header));
+    BOOST_TEST(std::regex_search("private prop width data.stored * 2", header));
+    BOOST_TEST(!std::regex_search("prop width # block", header));
+    const std::regex end{shortcut.at("end").as_string().c_str()};
+    BOOST_TEST(!std::regex_search(" # comment", end));
+    BOOST_TEST(!std::regex_search(" private set this.stored = value", end));
+    BOOST_TEST(std::regex_search(" next = 1", end));
+    BOOST_TEST(std::regex_search(" set = 1", end));
+    const auto& hub = repository.at("hubs").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex hubHeader{hub.at("begin").as_string().c_str()};
+    BOOST_TEST(std::regex_search("open hub settings", hubHeader));
+    BOOST_TEST(std::regex_search("hub settings.graphics", hubHeader));
 }
 
 namespace {

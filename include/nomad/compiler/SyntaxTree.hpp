@@ -361,6 +361,18 @@ private:
     CallableId m_functionId = CallableId{};
 };
 
+class PropertyDeclaration final : public Statement {
+public:
+    PropertyDeclaration(NomadIndex line, NomadIndex column, NomadString name, PropertyId id);
+    [[nodiscard]] const NomadString& getName() const;
+    [[nodiscard]] PropertyId getPropertyId() const;
+    [[nodiscard]] NomadBoolean isDeclaration() const override;
+
+private:
+    NomadString m_name;
+    PropertyId m_propertyId;
+};
+
 class EventDeclaration : public Statement {
 public:
     EventDeclaration(NomadIndex line, NomadIndex column, NomadString name);

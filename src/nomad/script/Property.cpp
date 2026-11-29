@@ -39,6 +39,26 @@ const CompositeType* Property::getOwnerType() const {
     return m_ownerType;
 }
 
+const Hub* Property::getDeclaringHub() const {
+    return nullptr;
+}
+
+CallableId Property::getGetterCallableId() const noexcept {
+    return getGetterMethodId();
+}
+
+CallableId Property::getSetterCallableId() const noexcept {
+    return getSetterMethodId();
+}
+
+bool Property::hasGetterCallable() const noexcept {
+    return getGetterCallableId().isValid();
+}
+
+bool Property::hasSetterCallable() const noexcept {
+    return getSetterCallableId().isValid();
+}
+
 const NomadString& Property::getName() const {
     return m_name;
 }

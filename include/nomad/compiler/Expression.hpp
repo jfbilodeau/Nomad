@@ -358,6 +358,7 @@ protected:
         ScriptCallableBase* function,
         VariableId destination
     ) override;
+    void onCompileIntoReturn(Compiler* compiler, ScriptCallableBase* function) override;
     [[nodiscard]] InterpreterValue onEvaluate(InterpreterContext& context) const override;
 
 private:
@@ -365,6 +366,7 @@ private:
 
     NomadString m_identifier;
     IdentifierDefinition m_identifierDefinition = {};
+    std::unique_ptr<FunctionCallExpression> m_hubGetter;
     bool m_writable = false;
 };
 

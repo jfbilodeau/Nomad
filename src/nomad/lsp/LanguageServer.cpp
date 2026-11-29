@@ -314,45 +314,90 @@ ApiAnalysis analyzeApiSymbols(
             symbols.push_back(createMethodSymbol(*method));
         }
     }
+
     std::vector<ScriptFunction*> scriptFunctions;
+
+    for (const auto* property : runtime->getTypeManager().getProperties()) {
+        if (property->getDeclaringHub() == nullptr || !isVisibleDeclaration(property->getName()) ||
+            !runtime->canAccessHubProperty(property->getId(), uri)) continue;
+        const auto name = runtime->getDeclarationName(property->getName());
+        const auto* valueType = property->getValueType();
+        const auto value = valueType != nullptr ? valueType->getTypeName() : "unknown";
+        symbols.push_back({name, CompletionItemKind::Property, name + ":" + runtime->getDeclarationName(value),
+            property->getDoc(), valueType != nullptr ? value : NomadString{}});
+    }
+
     runtime->getScriptFunctions(scriptFunctions);
     for (const auto* function : scriptFunctions) {
-        if (function->isNested() || function->getName().starts_with('$') ||
-            !isVisibleDeclaration(function->getName())) continue;
+        if (
+            function->isNested() || 
+            function->getName().starts_with('$') ||
+            runtime->isPropertyAccessor(function->getId()) ||
+            !isVisibleDeclaration(function->getName())
+        ) {
+            continue;
+        } 
+
         const auto name = runtime->getDeclarationName(function->getName());
         auto signature = name;
+
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
             const auto parameterId = toNomadId(index);
-            signature += " " + function->getParameterName(parameterId) + ":" +
+            signature += 
+                " " + 
+                function->getParameterName(parameterId) +
+                 ":" +
                 runtime->getDeclarationName(function->getParameterType(parameterId)->getTypeName());
         }
+
         const auto* returnType = function->getReturnType();
         signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getTypeName()) : "unknown");
-        symbols.push_back({name, CompletionItemKind::Function,
-            std::move(signature), "Defined in `" + function->getPath() + "`."});
+        symbols.push_back({
+            name, 
+            CompletionItemKind::Function,
+            std::move(signature), 
+            "Defined in `" + function->getPath() + "`."
+        });
     }
+
     std::set<NomadString> localNames;
+
     for (const auto* function = runtime->getScriptCallableAtLine(uri, line); function;
         function = runtime->getScriptCallable(function->getParentId())) {
         const auto addLocal = [&](const NomadString& name, const Type* type) {
-            if (name.empty() || name.find('@') != NomadString::npos) return;
-            if (!localNames.insert(name).second) return;
+            if (name.empty() || name.find('@') != NomadString::npos) {
+                return;
+            }
+
+            if (!localNames.insert(name).second) {
+                return;
+            }
+
             const auto typeName = type ? type->getTypeName() : "unknown";
             std::erase_if(symbols, [&](const auto& symbol) {
                 return symbol.receiverType.empty() && symbol.name == name;
             });
-            symbols.push_back({name, CompletionItemKind::Variable, name + ":" + runtime->getDeclarationName(typeName),
-                "Local to `" + function->getName() + "`.", type ? typeName : NomadString{}});
+
+            symbols.push_back({
+                name, 
+                CompletionItemKind::Variable, 
+                name + ":" + runtime->getDeclarationName(typeName),
+                "Local to `" + function->getName() + "`.", 
+                type ? typeName : NomadString{}
+            });
         };
+
         for (auto index = NomadIndex{0}; index < function->getVariableCount(); ++index) {
             addLocal(
                 function->getVisibleVariableName(VariableId{toNomadId(index)}),
                 function->getVariableType(VariableId{toNomadId(index)})
             );
         }
+
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
             addLocal(function->getParameterName(toNomadId(index)), function->getParameterType(toNomadId(index)));
         }
+
         if (function->getClassType() != nullptr) {
             addLocal("this", function->getClassType());
         }

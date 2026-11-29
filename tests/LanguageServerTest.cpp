@@ -123,10 +123,13 @@ directory = "res"
         "private const secret = 2\n"
         "private fun helper amount:int\nreturn amount + secret\nend\n"
         "open hub shared\nprivate counter = 1\n"
+        "prop doubled shared.counter * 2\nset shared.counter = value / 2\n"
+        "prop guarded shared.counter + 1\nprivate set shared.counter = value - 1\n"
+        "private prop hidden shared.counter\n"
         "fun read\nreturn shared.counter\nend\nend\n"
         "owner = new Hidden\nanswer = helper secret\nreturn owner.value + answer\n";
     const NomadString consumer =
-        "value = shared.read\nhelper = 11\nsecret = 12\nHidden = 13\n"
+        "value = shared.read\ndoubled = shared.doubled\nhelper = 11\nsecret = 12\nHidden = 13\n"
         "return helper + secret + Hidden + value\n";
     const auto definitionsUri = uriFor(directory.write("res/scripts/definitions.nomad", definitions));
     const auto consumerUri = uriFor(directory.write("res/scripts/consumer.nomad", consumer));
@@ -144,7 +147,8 @@ directory = "res"
         symbolRequest(19, "textDocument/completion", definitionsUri, definitions, "new Hidden", 5) +
         symbolRequest(20, "textDocument/completion", consumerUri, consumer, "Hidden = 13", 1) +
         symbolRequest(21, "textDocument/completion", definitionsUri, definitions, "helper secret", 8) +
-        symbolRequest(22, "textDocument/completion", consumerUri, consumer, "secret = 12", 1) + finish());
+        symbolRequest(22, "textDocument/completion", consumerUri, consumer, "secret = 12", 1) +
+        symbolRequest(23, "textDocument/hover", consumerUri, consumer, "shared.doubled", 10) + finish());
     std::ostringstream output;
     std::ostringstream errors;
     BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
@@ -184,11 +188,20 @@ directory = "res"
     for (const auto id : {12, 13}) {
         std::set<NomadString> names;
         for (const auto& item : replies.at(id).at("result").as_object().at("items").as_array()) {
-            names.emplace(item.as_object().at("label").as_string());
+            const auto& candidate = item.as_object();
+            const NomadString name{candidate.at("label").as_string()};
+            names.emplace(name);
+            BOOST_TEST(name.find('$') == NomadString::npos);
+            if (name == "shared.doubled") {
+                BOOST_TEST(candidate.at("kind").as_int64() == 10);
+            }
         }
 
         BOOST_TEST(names.contains("shared.read"));
         BOOST_TEST(names.contains("shared.counter") == (id == 12));
+        BOOST_TEST(names.contains("shared.doubled"));
+        BOOST_TEST(names.contains("shared.guarded"));
+        BOOST_TEST(names.contains("shared.hidden") == (id == 12));
     }
 
     const auto& signatures = replies.at(14).at("result").as_object().at("signatures").as_array();
@@ -200,6 +213,7 @@ directory = "res"
     const auto& constructors = replies.at(18).at("result").as_object().at("signatures").as_array();
     BOOST_REQUIRE(constructors.size() == 1u);
     BOOST_TEST(constructors[0].as_object().at("label").as_string() == "new Hidden -> Hidden");
+    BOOST_TEST(json::serialize(replies.at(23).at("result")).find("shared.doubled:int") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexical_owner) {

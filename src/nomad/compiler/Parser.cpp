@@ -7,6 +7,7 @@
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/FormatStringCompiler.hpp>
+#include <nomad/compiler/HubPropertyAssignmentStatement.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
 #include <nomad/compiler/SyntaxTree.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
@@ -302,15 +303,16 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
 }
 
 bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* function, const Tokenizer* tokens) {
-    if (tokens->getTokenCount() == 0) {
+    if (tokens->endOfLine()) {
         return false;
     }
 
-    if (context->getCompiler()->isStatement(tokens->getTokenAt(0))) {
+    const auto& first = tokens->currentToken();
+    if (context->getCompiler()->isStatement(first.textValue)) {
         return false;
     }
-    if (tokens->getTokenTypeAt(0) == TokenType::Identifier) {
-        const auto kind = context->getCompiler()->getIdentifierType(tokens->getTokenAt(0), function);
+    if (first.type == TokenType::Identifier) {
+        const auto kind = context->getCompiler()->getIdentifierType(first.textValue, function);
         if (kind == IdentifierType::NativeFunction || kind == IdentifierType::ScriptFunction) {
             return false;
         }
@@ -322,8 +324,8 @@ bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* f
         }
     }
 
-    if (tokens->getTokenTypeAt(0) == TokenType::Identifier) {
-        const auto name = tokens->getTokenAt(0);
+    if (first.type == TokenType::Identifier) {
+        const auto name = first.textValue;
         if (context->getCompiler()->getIdentifierType(name, function) != IdentifierType::Unknown) {
             return false;
         }
@@ -375,7 +377,7 @@ bool hasAssignmentOperator(const Tokenizer* tokens) {
 }
 
 bool isPropertySetterHeader(const Tokenizer* tokens) {
-    return tokens->is("set") || (
+    return (tokens->is("set") && (tokens->getTokenCount() == 1 || tokens->getTokenAt(1) != "=")) || (
         tokens->is("private") &&
         tokens->getTokenCount() > 1 &&
         tokens->getTokenAt(1) == "set"
@@ -456,11 +458,13 @@ std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBas
         return nullptr;
     }
 
-    if (hasAssignmentOperator(tokenizer) && !context->getCompiler()->isStatement(tokenizer->getTokenAt(0))) {
+    if (hasAssignmentOperator(tokenizer) &&
+        !context->getCompiler()->isStatement(tokenizer->currentToken().textValue)) {
         return parseAssignmentStatement(context, function, tokenizer);
     }
 
-    if (isPotentialMemberExpression(context, function, tokenizer)) {
+    if (isPotentialMemberExpression(context, function, tokenizer) ||
+        context->getCompiler()->getIdentifierType(tokenizer->currentToken().textValue, function) == IdentifierType::HubProperty) {
         const auto statementLine = tokenizer->getLineIndex();
         auto expression = parseStatementExpression(context, function, tokenizer, statementLine);
         if (expression == nullptr) {
@@ -1108,6 +1112,7 @@ IdentifierType getIdentifierType(const Compiler* compiler, const NomadString& na
 std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
+    const auto tokenIndex = tokens->getTokenIndex();
     if (context->getCompiler()->getReceiverType(function) != nullptr && tokens->is(TokenType::Identifier)) {
         const auto& target = tokens->currentToken().textValue;
         const auto* receiverType = context->getCompiler()->getReceiverType(function);
@@ -1127,8 +1132,8 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
                 context->getCompiler()->getReceiverType(function),
                 target.substr(5)
             ).has_value() &&
-            tokens->getTokenCount() >= 3 &&
-            tokens->getTokenAt(1) == "="
+            tokens->getTokenCount() >= tokenIndex + 3 &&
+            tokens->getTokenAt(tokenIndex + 1) == "="
         ) {
             auto name = tokens->next().textValue;
             tokens->next();
@@ -1140,8 +1145,8 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
         }
     }
 
-    const auto isDirectIdentifier = tokens->getTokenCount() >= 3 &&
-                                    tokens->getTokenTypeAt(0) == TokenType::Identifier && tokens->getTokenAt(1) == "=";
+    const auto isDirectIdentifier = tokens->getTokenCount() >= tokenIndex + 3 &&
+        tokens->currentToken().type == TokenType::Identifier && tokens->getTokenAt(tokenIndex + 1) == "=";
 
     if (!isDirectIdentifier) {
         auto target = parseExpression(context, function, tokens);
@@ -1188,6 +1193,28 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
         }
     }
     const auto registeredName = context->getCompiler()->resolveDeclarationName(variableName, function);
+    if (const auto* property = runtime->getHubProperty(registeredName)) {
+        if (!property->hasSetterCallable()) {
+            context->addError("Hub property '" + variableName + "' is read-only", tokens);
+
+            return nullptr;
+        }
+
+        tokens->next();
+        if (!tokens->expect("=")) {
+            return nullptr;
+        }
+
+        auto value = parseExpression(context, function, tokens);
+        if (value == nullptr || !expectEndOfLine(context, function, tokens, line)) {
+            return nullptr;
+        }
+
+        return std::make_unique<HubPropertyAssignmentStatement>(
+            line, column, *property, *runtime, std::move(value)
+        );
+    }
+
     if (!runtime->getContainingHub(registeredName).empty() &&
         !runtime->isHubVariable(registeredName) &&
         runtime->getConstantId(registeredName).isInvalid() &&

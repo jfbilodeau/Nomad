@@ -1766,6 +1766,40 @@ Invalid owners, signatures, and member-name collisions are logged and return
 `PropertyId::INVALID`. Source-defined write-only properties are not supported.
 See [computed properties](language.md#computed-properties) for source syntax.
 
+Hub properties use the same `PropertyId` catalog. Their
+`getDeclaringHub()` identifies the borrowed hub owner; `getOwnerType()` and
+`getClassType()` return `nullptr`. Instance properties instead return
+`nullptr` from `getDeclaringHub()`.
+
+`Runtime::getHubProperty(qualifiedName)` returns hub-property metadata, including
+private declarations when their registered name is supplied. A hub's
+`getMember(name)` exposes its `PropertyId` in `HubMember`. Properties do not
+have context-variable IDs or add stored hub values.
+
+`getGetterCallableId()`/`getSetterCallableId()` and
+`hasGetterCallable()`/`hasSetterCallable()` cover method-backed instance
+properties and function-backed hub properties. Absent accessors return invalid
+IDs. Callback-only native accessors still use their native getter/setter
+callbacks rather than callable IDs.
+
+`Runtime::registerScriptHubProperty(qualifiedName, path, source, hasSetter)`
+declares a property in an existing hub and its receiverless script accessor
+functions. The getter's inferred result supplies the property's type; the
+optional setter's `value` parameter uses that type and its result is `void`.
+Missing hubs and conflicting names are logged and return `PropertyId::INVALID`.
+Compile the accessor bodies before invocation. The host can use
+`Interpreter::runFunction` with the accessor IDs; returned structs retain
+ordinary owned-value semantics.
+
+`canAccessHubProperty(propertyId, sourceName, assignment)` queries file-scoped
+read or setter visibility. Supply an empty source name for an external caller.
+As with other host APIs, direct callable invocation remains trusted.
+
+Callables expose `getReceiverType()` separately from their declaring owner,
+available through `getClassType()` or `getDeclaringHub()`. Hub-owned functions
+and accessors have no receiver and use the ordinary function-call APIs.
+Class/struct methods are not yet automatically made receiverless.
+
 The name overload on `CompositeType` (including class and struct descriptors)
 accepts a borrowed `NomadStringView`; names need not be null-terminated and are
 not retained. Existing string arguments remain valid. Rebuild C++ hosts and

@@ -182,6 +182,30 @@ const Expression* AssignmentStatement::getExpression() const {
     return m_expression.get();
 }
 
+PropertyDeclaration::PropertyDeclaration(
+    const NomadIndex line,
+    const NomadIndex column,
+    NomadString name,
+    const PropertyId id
+):
+    Statement(line, column),
+    m_name(std::move(name)),
+    m_propertyId(id)
+{
+}
+
+const NomadString& PropertyDeclaration::getName() const {
+    return m_name;
+}
+
+PropertyId PropertyDeclaration::getPropertyId() const {
+    return m_propertyId;
+}
+
+NomadBoolean PropertyDeclaration::isDeclaration() const {
+    return true;
+}
+
 VariableId AssignmentStatement::getStagingVariable() const {
     return m_stagingVariable;
 }

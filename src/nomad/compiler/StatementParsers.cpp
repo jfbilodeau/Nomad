@@ -7,6 +7,7 @@
 #include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/CompositeMemberDeclaration.hpp>
 #include <nomad/compiler/LoopStatement.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/StructDeclaration.hpp>
@@ -141,6 +142,12 @@ bool isFunStatementBlock(const Tokenizer* tokens) {
     return tokens->getTokenTypeAt(0) != TokenType::Identifier || tokens->getTokenAt(0) != "end";
 }
 
+bool isPropertyStatementBlock(const Tokenizer* tokens) {
+    const auto index = tokens->getTokenAt(0) == "private" ? NomadIndex{1} : NomadIndex{0};
+
+    return tokens->getTokenCount() == index + 2;
+}
+
 bool isIfStatementBlock(const Tokenizer* tokens) {
     for (auto index = NomadIndex{0}; index < tokens->getTokenCount(); ++index) {
         if (tokens->getTokenTypeAt(index) == TokenType::Identifier &&
@@ -260,6 +267,7 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
             !tokens->is("struct") && 
             !tokens->is("hub") && 
             !tokens->is("fun") && 
+            !tokens->is("prop") &&
             !tokens->is("const") &&
             !tokens->is("enum") && 
             !tokens->is("event")
@@ -448,12 +456,98 @@ std::unique_ptr<FunctionNode> parseFunBody(
 
 std::unique_ptr<Statement> parsePropertyStatement(
     CompilerContext* context,
-    ScriptCallableBase*,
+    ScriptCallableBase* function,
     Tokenizer* tokens
 ) {
-    context->addError("Properties may only be declared inside a class or struct", tokens);
+    if (context->getHub().empty() || context->currentBodyEndsAtEnd() || !context->isFunctionRoot(function)) {
+        context->addError("Properties may only be declared inside a class, struct, or hub", tokens);
 
-    return nullptr;
+        return nullptr;
+    }
+
+    const auto visibility = context->consumePrivateDeclaration() ? MemberVisibility::Private : MemberVisibility::Public;
+    auto member = parsePropertyMember(
+        context, function, tokens, "Hub", visibility, tokens->getLineIndex(), tokens->getColumnIndex()
+    );
+    if (!member) {
+        return nullptr;
+    }
+
+    const CompilerDeclarationScope declarationScope(*context, visibility == MemberVisibility::Private);
+    const auto name = context->getCompiler()->getDeclarationName(context, member->getName());
+    const auto* property = context->getRuntime()->getHubProperty(name);
+    if (property == nullptr) {
+        context->addError("Hub property '" + name + "' has no registered declaration", tokens);
+
+        return nullptr;
+    }
+
+    if (!parsePropertyBodies(
+        context,
+        context->getRuntime()->getScriptCallable(property->getGetterCallableId()),
+        context->getRuntime()->getScriptCallable(property->getSetterCallableId()),
+        tokens,
+        *member
+    )) {
+        return nullptr;
+    }
+
+    auto declaration = std::make_unique<PropertyDeclaration>(member->getLine(), member->getColumn(), name, property->getId());
+    declaration->setEndSpan(member->getEndLine(), member->getEndColumn());
+
+    return declaration;
+}
+
+bool preParsePropertyStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const PreParsePhase phase
+) {
+    if (context->getHub().empty()) {
+        context->addError("Properties may only be declared inside a class, struct, or hub", tokens);
+
+        return false;
+    }
+
+    const auto visibility = context->consumePrivateDeclaration() ? MemberVisibility::Private : MemberVisibility::Public;
+    auto member = parsePropertyMember(
+        context, function, tokens, "Hub", visibility, tokens->getLineIndex(), tokens->getColumnIndex()
+    );
+    if (!member) {
+        return false;
+    }
+
+    if (phase == PreParsePhase::Declarations) {
+        return true;
+    }
+
+    const CompilerDeclarationScope declarationScope(*context, visibility == MemberVisibility::Private);
+    auto* compiler = context->getCompiler();
+    auto* runtime = context->getRuntime();
+    const auto name = compiler->getDeclarationName(context, member->getName());
+    const auto id = runtime->registerScriptHubProperty(
+        name, tokens->getSourceName(), tokens->getSource(), member->getSetterLine() != NOMAD_INVALID_INDEX
+    );
+    if (id.isInvalid()) {
+        context->addError("Cannot register hub property '" + member->getName() + "'", tokens);
+
+        return false;
+    }
+
+    auto* property = runtime->getTypeManager().getMutableProperty(id);
+    property->setVisibility(visibility);
+    property->setSetterVisibility(member->getSetterVisibility());
+    auto* getter = runtime->getScriptCallable(property->getGetterCallableId());
+    getter->setHub(context->getHub());
+    compiler->registerMemberCompilation(getter->getId(), function->getId(), CompilationCallableTarget::PropertyGetter);
+    if (property->hasSetterCallable()) {
+        auto* setter = runtime->getScriptCallable(property->getSetterCallableId());
+        setter->setHub(context->getHub());
+        compiler->registerMemberCompilation(setter->getId(), function->getId(), CompilationCallableTarget::PropertySetter);
+    }
+
+    return true;
 }
 
 std::unique_ptr<Statement> parsePrivateStatement(
@@ -484,6 +578,11 @@ std::unique_ptr<Statement> parsePrivateStatement(
         tokens->next();
 
         return parseConstStatement(context, function, tokens);
+    }
+    if (tokens->is("prop")) {
+        tokens->next();
+
+        return parsePropertyStatement(context, function, tokens);
     }
 
     context->addError("Expected class, struct, fun, or const after 'private'", tokens);
@@ -520,6 +619,11 @@ bool preParsePrivateStatement(
         tokens->next();
 
         return preParseConstStatement(context, function, tokens, phase);
+    }
+    if (tokens->is("prop")) {
+        tokens->next();
+
+        return preParsePropertyStatement(context, function, tokens, phase);
     }
 
     context->addError("Expected class, struct, fun, or const after 'private'", tokens);

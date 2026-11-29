@@ -358,6 +358,25 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     generateMemberDocumentation(runtime, out);
 
+    std::vector<const Property*> hubProperties;
+    for (const auto* property : runtime->getTypeManager().getProperties()) {
+        if (property->getDeclaringHub() != nullptr && runtime->canAccessHubProperty(property->getId(), {})) {
+            hubProperties.push_back(property);
+        }
+    }
+
+    if (!hubProperties.empty()) {
+        out << "## Hub Properties" << std::endl << std::endl;
+        std::ranges::sort(hubProperties, {}, &Property::getName);
+        for (const auto* property : hubProperties) {
+            const auto writable = property->hasSetterCallable() && runtime->canAccessHubProperty(property->getId(), {}, true);
+            out << "### `" << property->getName() << "` (*" << (writable ? "read/write" : "read-only")
+                << " property*)" << std::endl << std::endl;
+            out << "`" << property->getName() << ":" << property->getValueType()->getTypeName() << "`"
+                << std::endl << std::endl;
+        }
+    }
+
     out << "## Functions" << std::endl;
 
     enum class FunctionType {
@@ -398,6 +417,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     for (auto function: scriptFunctions) {
         if (function->isNested() || function->getName().starts_with("$") ||
+            runtime->isPropertyAccessor(function->getId()) ||
             !runtime->canAccessDeclaration(function->getName())) continue;
         std::vector<Parameter> parameters;
 
@@ -740,6 +760,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
         "numbers",
         "classes",
         "structs",
+        "hubs",
         "blocks",
         "keywords",
         "literals",
@@ -859,6 +880,19 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     }
 
     propertyDeclaration["patterns"] = std::move(propertyPatterns);
+    auto shortcutProperty = propertyDeclaration;
+    shortcutProperty["begin"] =
+        "^\\s*(?:(private)\\s+)?(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s+[^#\\s])";
+    shortcutProperty["end"] = "^(?!\\s*(?:#|$|(?:private\\s+)?set\\b(?!\\s*=)))";
+    auto shortcutPatterns = array({
+        createMatchPattern("keyword.control.nomad", "^\\s*(?:private\\s+)?set\\b(?=\\s+[^#\\s=])")
+    });
+    for (const auto& pattern : ordinaryPatterns) {
+        shortcutPatterns.push_back(pattern);
+    }
+
+    shortcutProperty["patterns"] = std::move(shortcutPatterns);
+    repository["propertyShortcuts"] = createPatternRepositoryEntry(std::move(shortcutProperty));
     repository["properties"] = createPatternRepositoryEntry(std::move(propertyDeclaration));
 
     object classDeclaration;
@@ -869,7 +903,9 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
         {"3", object({{"name", "entity.name.type.nomad"}})}
     });
     classDeclaration["end"] = "^\\s*end\\b";
-    auto classPatterns = array({createInclude("constructors"), createInclude("properties")});
+    auto classPatterns = array({
+        createInclude("constructors"), createInclude("properties"), createInclude("propertyShortcuts")
+    });
     for (const auto& pattern : ordinaryPatterns) classPatterns.push_back(pattern);
     classDeclaration["patterns"] = std::move(classPatterns);
     auto structDeclaration = classDeclaration;
@@ -880,6 +916,25 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     });
     repository["classes"] = createPatternRepositoryEntry(std::move(classDeclaration));
     repository["structs"] = createPatternRepositoryEntry(std::move(structDeclaration));
+
+    object hubDeclaration;
+    hubDeclaration["begin"] = "^\\s*(?:(open)\\s+)?(hub)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
+    hubDeclaration["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "entity.name.namespace.nomad"}})}
+    });
+    hubDeclaration["end"] = "^\\s*end\\b";
+    auto hubPatterns = array({
+        createInclude("classes"), createInclude("structs"), createInclude("hubs"),
+        createInclude("properties"), createInclude("propertyShortcuts")
+    });
+    for (const auto& pattern : ordinaryPatterns) {
+        hubPatterns.push_back(pattern);
+    }
+
+    hubDeclaration["patterns"] = std::move(hubPatterns);
+    repository["hubs"] = createPatternRepositoryEntry(std::move(hubDeclaration));
 
     repository["literals"] = createPatternRepositoryEntry(
         createMatchPattern("constant.language.boolean.nomad", createWordPattern({"true", "false"}))

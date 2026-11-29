@@ -21,6 +21,10 @@ file(WRITE "${SCRIPT}"
     "private fun fileHelper\nreturn fileSecret\nend\n"
     "open hub fileShared\nprivate fileCounter = 0\n"
     "fun readCount\nreturn fileShared.fileCounter\nend\nend\n"
+    "hub exportedHub\nprivate stored = 1\n"
+    "prop doubled exportedHub.stored * 2\nset exportedHub.stored = value / 2\n"
+    "prop guarded exportedHub.stored + 1\nprivate set exportedHub.stored = value - 1\n"
+    "private prop hidden exportedHub.stored\nend\n"
     "struct ExportEmpty\nend\n"
     "struct ExportPoint\ntext = \"export\"\nprivate internalNumber = 1\n"
     "init number:int\nthis.number = number\nend\n"
@@ -71,10 +75,20 @@ foreach(EXPECTED IN ITEMS
         message(FATAL_ERROR "Documentation omitted a logical struct declaration: ${EXPECTED}")
     endif()
 endforeach()
+foreach(EXPECTED IN ITEMS
+    "## Hub Properties"
+    "### `exportedHub.doubled` (*read/write property*)"
+    "### `exportedHub.guarded` (*read-only property*)")
+    string(FIND "${CONTENTS}" "${EXPECTED}" POSITION)
+    if(POSITION EQUAL -1)
+        message(FATAL_ERROR "Documentation omitted a hub property: ${EXPECTED}")
+    endif()
+endforeach()
 foreach(INTERNAL_ACCESSOR IN ITEMS
     "ExportPoint$doubled$get" "ExportPoint$doubled$set" "ExportPoint$label$get"
     "internalNumber" "internalLabel" "internalRead"
-    "FileHidden" "FileState" "fileSecret" "fileHelper" "fileCounter")
+    "FileHidden" "FileState" "fileSecret" "fileHelper" "fileCounter"
+    "exportedHub.hidden" "exportedHub$doubled$get" "exportedHub$doubled$set")
     string(FIND "${CONTENTS}" "${INTERNAL_ACCESSOR}" POSITION)
     if(NOT POSITION EQUAL -1)
         message(FATAL_ERROR "Documentation exposed a private member or internal accessor: ${INTERNAL_ACCESSOR}")

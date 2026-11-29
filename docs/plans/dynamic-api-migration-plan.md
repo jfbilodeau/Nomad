@@ -334,7 +334,9 @@ callbacks, and the root scene hub remain subsequent reviewable increments.
 
 Status: public full class/struct properties and instance-member privacy are
 implemented, documented, and validated. Core file-private declarations and
-public type-exposure checks are also implemented and validated; awaiting review.
+public type-exposure checks are also implemented and validated. Hub properties,
+property shortcuts, and receiverless owned-callable foundations are implemented
+and validated; awaiting review.
 Entity geometry bridging is paused until these language features are reviewed.
 
 The independent variable/property catalogs and dependent test API/ID migrations
@@ -441,12 +443,40 @@ Implementation increments:
      may use private types. Use source-scoped aliases with existing registrations.
      Private enum, hub, and event declarations remain deferred.
      Stop for review.
-3. Next after review: hub properties and shortcut getter/setter declarations.
+3. Completed: hub properties and shortcut getter/setter declarations, using
+   receiverless owned-callable foundations and ordinary function execution.
+   Keep declaring ownership separate from receiver requirements. Shortcut
+   getters/setters use matched forms only; setters accept one ordinary statement.
+   Inline `fun` callbacks retain their own `end`; use full blocks for `then`.
    Stop for review.
-4. Convert suitable Point/Rectangle methods to properties, then resume minimal
+4. Next after review: auto-static class/struct methods. Infer receiverlessness when the method and
+   its captured callbacks do not use `this`. Preserve declaring-type privacy.
+   Allow both `Type.method` and existing `instance.method` calls. Constructors
+   and object-script file bodies remain receiver-bound. Reuse the receiverless
+   foundations from the hub-property increment. Stop for review.
+5. Convert suitable Point/Rectangle methods to properties, then resume minimal
    native geometry bridging and the object-script game migration.
 
 The deferred VM fault-temporary cleanup issue remains outside this scope.
+
+### Hub properties and shortcuts validation
+
+Full and shortcut hub properties use accessor-only metadata in the shared
+PropertyId catalog and ordinary receiverless function calls. Stored variables
+remain separate. Declaring hub/type ownership and callable receiver queries are
+distinct, without automatically changing existing class/struct methods.
+
+Matched shortcuts, ordinary setter statements, inline callback capture,
+file-scoped hub privacy/private setters, type-exposure checks, and struct-valued
+snapshot/writeback behavior have focused regression coverage. Editor completion
+and public exports expose properties without their internal accessor functions.
+
+The language/tooling/remaining CTests, compiler-export and LSP-process checks,
+runtime/compiler/LSP/manager build, 10 editor checks, reproducible grammar
+generation, and strict MkDocs validation passed. Both new guide examples were
+compile-checked; runtime behavior is covered by language regressions. Scratch
+files were removed. No new VM instructions or manual gameplay/editor validation
+were introduced.
 
 ### Compiler consolidation follow-up
 

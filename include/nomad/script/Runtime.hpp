@@ -70,7 +70,7 @@ struct HubTypeFamily {
 };
 
 using HubMember = std::variant<
-    VariableId, HubFunctions, ConstantId, const Type*, EventId, DynamicVariableId, HubTypeFamily
+    VariableId, HubFunctions, ConstantId, const Type*, EventId, DynamicVariableId, HubTypeFamily, PropertyId
 >;
 
 struct KeywordDefinition {
@@ -380,6 +380,19 @@ public:
         CallableId getterId,
         CallableId setterId = CallableId::INVALID
     );
+    [[nodiscard]] PropertyId registerScriptHubProperty(
+        const NomadString& name,
+        const NomadString& path,
+        const NomadString& source,
+        bool hasSetter
+    );
+    [[nodiscard]] const Property* getHubProperty(const NomadString& name) const;
+    [[nodiscard]] bool canAccessHubProperty(
+        PropertyId id,
+        const NomadString& sourceName,
+        bool assignment = false
+    ) const;
+    [[nodiscard]] bool isPropertyAccessor(CallableId id) const;
 
     // Native members
     [[nodiscard]] IndexerId getNativeIndexerId(const Type* classType, NomadIndex indexCount) const;
@@ -839,6 +852,13 @@ private:
     [[nodiscard]] bool canRegisterHubMember(const NomadString& name, bool function = false) const;
     [[nodiscard]] const Hub* getHubVariableOwner(const NomadString& name) const;
     void rebuildHubMembers();
+    [[nodiscard]] CallableId registerScriptFunctionEntry(
+        const NomadString& name,
+        const NomadString& path,
+        const NomadString& source,
+        const Hub* declaringHub,
+        bool publish
+    );
 
     // Context variables
     ContextVariableId internContextVariable(VariableContextId contextId, VariableId localVariableId);

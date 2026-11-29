@@ -53,6 +53,9 @@ public:
     void setMemberId(MemberVariableId id);
     [[nodiscard]] NomadIndex getSetterLine() const;
     void setSetterLine(NomadIndex line);
+    [[nodiscard]] bool isShortcut() const;
+    void setShortcut(bool shortcut, NomadIndex getterEndLine);
+    [[nodiscard]] NomadIndex getGetterEndLine() const;
 
 private:
     CompositeMemberKind m_kind;
@@ -65,6 +68,8 @@ private:
     MemberVariableId m_memberId;
     std::unique_ptr<Expression> m_initializer;
     NomadIndex m_setterLine = NOMAD_INVALID_INDEX;
+    bool m_shortcut = false;
+    NomadIndex m_getterEndLine = NOMAD_INVALID_INDEX;
 };
 
 std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
@@ -81,6 +86,24 @@ bool parseCompositeMemberBody(
     const Tokenizer* source,
     CompositeMemberDeclaration& member,
     NomadStringView ownerDescription
+);
+
+std::unique_ptr<CompositeMemberDeclaration> parsePropertyMember(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    NomadStringView ownerDescription,
+    MemberVisibility visibility,
+    NomadIndex line,
+    NomadIndex column
+);
+
+bool parsePropertyBodies(
+    CompilerContext* context,
+    ScriptCallableBase* getter,
+    ScriptCallableBase* setter,
+    const Tokenizer* source,
+    CompositeMemberDeclaration& member
 );
 
 } // namespace nomad

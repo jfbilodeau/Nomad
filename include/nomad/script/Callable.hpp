@@ -25,6 +25,7 @@ class ScriptFunction;
 class ScriptMethod;
 class Runtime;
 class Type;
+class Hub;
 
 struct Parameter {
     NomadString name;
@@ -97,6 +98,9 @@ public:
     // Method: the receiver's type. Constructor: the declaring class, which may differ from the constructed type
     // for native factories (e.g. `Array` creating `Array1<int>`). Null for functions.
     [[nodiscard]] const Type* getClassType() const;
+    [[nodiscard]] virtual const Type* getReceiverType() const;
+    [[nodiscard]] const Hub* getDeclaringHub() const;
+    void setDeclaringHub(const Hub* hub);
     [[nodiscard]] const NomadString& getDoc() const;
     [[nodiscard]] MemberVisibility getVisibility() const;
     void setVisibility(MemberVisibility visibility);
@@ -128,6 +132,7 @@ private:
     const Type* m_classType;
     NomadString m_doc;
     MemberVisibility m_visibility;
+    const Hub* m_declaringHub = nullptr;
 };
 
 // A callable that does not need a receiver.

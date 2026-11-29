@@ -153,8 +153,13 @@ CallStorageLayout Callable::getCallStorageLayout(const NomadIndex argumentSlotCo
             throw NomadException("Cannot calculate call storage layout: receiver type of '" + m_name + "' is unresolved");
         }
 
-        const auto receiverSize = m_classType->getSize();
-        if (m_classType->isStruct() && receiverSize != 0) {
+        const auto* receiverType = getReceiverType();
+        const auto receiverSize = receiverType != nullptr ? receiverType->getSize() : 0;
+        if (
+            receiverType != nullptr &&
+            receiverType->isStruct() && 
+            receiverSize != 0
+        ) {
             layout.receiverOffset = appendPointer();
         }
     }
@@ -188,6 +193,18 @@ const Type* Callable::getReturnType() const {
 
 const Type* Callable::getClassType() const {
     return m_classType;
+}
+
+const Type* Callable::getReceiverType() const {
+    return m_type == CallableType::Function ? nullptr : m_classType;
+}
+
+const Hub* Callable::getDeclaringHub() const {
+    return m_declaringHub;
+}
+
+void Callable::setDeclaringHub(const Hub* hub) {
+    m_declaringHub = hub;
 }
 
 const NomadString& Callable::getDoc() const {
