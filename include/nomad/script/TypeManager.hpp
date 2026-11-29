@@ -131,6 +131,7 @@ public:
     [[nodiscard]] TypeId getTypeId(const NomadString& name) const;
     [[nodiscard]] std::optional<const Type*> getType(TypeId id) const;
     [[nodiscard]] const Type* getTypeByName(const NomadString& name) const;
+    [[nodiscard]] std::vector<const Type*> getTypeArguments(const Type* type) const;
     void getTypes(std::vector<const Type*>& types) const;
     [[nodiscard]] NomadIndex getTypeCount() const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
@@ -213,7 +214,7 @@ private:
     std::vector<ParameterizedTypeRegistration> m_parameterizedTypes;
     std::vector<TypeSpecialization> m_typeSpecializations;
     std::vector<ParameterizedConstructorRegistration> m_parameterizedConstructors;
-    std::vector<NomadString> m_constructorSpecializations;
+    std::vector<TypeSpecialization> m_constructorSpecializations;
 };
 
 } // namespace nomad

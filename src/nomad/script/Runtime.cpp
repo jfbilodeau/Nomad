@@ -188,7 +188,7 @@ Runtime::Runtime():
     registerKeyword("class", NomadDoc("Declares a closed class type"));
     registerKeyword("struct", NomadDoc("Declares a closed struct"));
     registerKeyword("prop", NomadDoc("Declares a computed instance property"));
-    registerKeyword("private", NomadDoc("Restricts an instance member or property setter to its declaring type"));
+    registerKeyword("private", NomadDoc("Restricts a declaration to its source file or an instance member to its declaring type"));
     registerKeyword("hub", NomadDoc("Declare a hub"));
     registerKeyword("open", NomadDoc("Declares an extensible class, struct or hub"));
     registerKeyword("new", NomadDoc("Constructs a new object"));
@@ -235,6 +235,81 @@ bool Runtime::isDebug() const {
 
 const std::vector<Instruction>& Runtime::getInstructions() const {
     return m_instructions;
+}
+
+NomadString Runtime::registerPrivateDeclarationName(
+    const NomadString& name,
+    const NomadString& sourceName,
+    const NomadString& sourceIdentity
+) {
+    if (name.empty() || sourceName.empty() || sourceIdentity.empty()) {
+        log::error("Private declarations require a name and source identity");
+
+        return {};
+    }
+
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.name == name && declaration.sourceName == sourceName) {
+            return declaration.registeredName;
+        }
+    }
+
+    const auto separator = name.rfind('.');
+    const auto prefix = separator == NomadString::npos ? NomadString{} : name.substr(0, separator + 1);
+    const auto localName = separator == NomadString::npos ? name : name.substr(separator + 1);
+    const auto identity = sourceIdentity.starts_with('$') ? "file:" + sourceIdentity : sourceIdentity;
+    auto registeredName = prefix + identity + "$" + localName;
+    m_privateDeclarationNames.push_back({name, sourceName, registeredName});
+
+    return registeredName;
+}
+
+NomadString Runtime::resolveDeclarationName(const NomadString& name, const NomadString& sourceName) const {
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.name == name && declaration.sourceName == sourceName) {
+            return declaration.registeredName;
+        }
+    }
+
+    return name;
+}
+
+NomadString Runtime::getDeclarationName(const NomadString& registeredName) const {
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.registeredName == registeredName) {
+            return declaration.name;
+        }
+    }
+
+    return registeredName;
+}
+
+bool Runtime::canAccessDeclaration(const NomadString& registeredName, const NomadString& sourceName) const {
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.registeredName == registeredName) {
+            return declaration.sourceName == sourceName;
+        }
+    }
+
+    return true;
+}
+
+const Type* Runtime::getInaccessibleType(const Type* type, const NomadString& sourceName) const {
+    if (type == nullptr) {
+        return nullptr;
+    }
+
+    if (!canAccessDeclaration(type->getTypeName(), sourceName)) {
+        return type;
+    }
+
+    for (const auto* argument : m_typeManager.getTypeArguments(type)) {
+        if (const auto* inaccessible = getInaccessibleType(argument, sourceName)) {
+            return inaccessible;
+        }
+    }
+
+    return nullptr;
 }
 
 std::optional<NomadString> Runtime::qualifyHubMemberName(const HubId hubId, const NomadString& name) const {
@@ -2670,12 +2745,13 @@ const Type* Runtime::getMemberValueType(const MemberReference& member) const {
 bool Runtime::canAccessMember(
     const MemberReference& member,
     const Type* declaringType,
-    const bool assignment
+    const bool assignment,
+    const NomadString& sourceName
 ) const {
     if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
         const auto* variable = getVariable(*variableId);
 
-        return variable != nullptr && (
+        return variable != nullptr && getInaccessibleType(variable->getOwnerType(), sourceName) == nullptr && (
             variable->getVisibility() == MemberVisibility::Public ||
             variable->getOwnerType() == declaringType
         );
@@ -2687,6 +2763,10 @@ bool Runtime::canAccessMember(
             return false;
         }
 
+        if (getInaccessibleType(property->getOwnerType(), sourceName) != nullptr) {
+            return false;
+        }
+
         const auto visibility = assignment ? property->getSetterVisibility() : property->getVisibility();
 
         return visibility == MemberVisibility::Public || property->getOwnerType() == declaringType;
@@ -2694,7 +2774,7 @@ bool Runtime::canAccessMember(
 
     const auto* method = getMethod(std::get<CallableId>(member));
 
-    return method != nullptr && (
+    return method != nullptr && getInaccessibleType(method->getClassType(), sourceName) == nullptr && (
         method->getVisibility() == MemberVisibility::Public ||
         method->getClassType() == declaringType
     );

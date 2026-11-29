@@ -2,6 +2,8 @@
 
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/collections/RegisterArrayType.hpp>
+
 #include <nomad/interpreter/Interpreter.hpp>
 #include <nomad/interpreter/InterpreterReceiver.hpp>
 
@@ -166,8 +168,65 @@ BOOST_AUTO_TEST_CASE(private_modifiers_reject_unsupported_declarations_and_malfo
         BOOST_TEST(errors.find("Internal error") == NomadString::npos);
     }
 
-    BOOST_TEST(!compileErrors("private class Owner\nend\n").empty());
-    BOOST_TEST(!compileErrors("hub shared\nprivate value = 1\nend\n").empty());
+    BOOST_TEST(!compileErrors("private hub shared\nend\n").empty());
+    BOOST_TEST(!compileErrors("private enum Choice\nfirst\nend\n").empty());
+    BOOST_TEST(!compileErrors("hub shared\nprivate event changed\nend\n").empty());
+}
+
+BOOST_AUTO_TEST_CASE(private_types_are_allowed_in_private_backing_members_and_private_owner_apis) {
+    const auto outcome = runSource(
+        "private class Secret\nvalue = 7\nend\n"
+        "private struct State\nchild = new Secret\n"
+        "fun read value:Secret\nreturn value.value\nend\n"
+        "prop item\nreturn this.child\nend\nend\n"
+        "class Owner\nprivate state = new State\n"
+        "private fun read value:Secret\nreturn value.value\nend\n"
+        "private prop item\nreturn this.state.item\nend\n"
+        "fun read\nreturn this.item.value\nend\nend\n"
+        "return (new Owner).read\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 7);
+}
+
+BOOST_AUTO_TEST_CASE(public_signatures_and_inferred_members_cannot_expose_private_types) {
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto* body : {
+            "fun leak value:Secret\nreturn 0\nend\n",
+            "fun leak\nreturn new Secret\nend\n",
+            "class Owner\nvalue = new Secret\nend\n",
+            "class Owner\nprivate value = new Secret\nprop item\nreturn this.value\nend\nend\n",
+            "class Owner\ninit value:Secret\nend\nend\n",
+            "class Owner\nfun accept value:Secret\nreturn 0\nend\nend\n",
+            "open hub shared\nvalue = new Secret\nend\n",
+            "event changed value:Secret\n"
+        }) {
+            BOOST_TEST_CONTEXT(declaration << ": " << body) {
+                LanguageTestFixture fixture;
+                fixture.addFunction("main", NomadString{"private "} + declaration + " Secret\nend\n" + body + "return 0\n");
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(fixture.hasError("exposes private type 'Secret'"), fixture.getDiagnostics());
+            }
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(public_apis_cannot_expose_private_types_nested_in_parameterized_types) {
+    for (const auto* body : {
+        "fun leak values:Array1<Secret>\nreturn 0\nend\n",
+        "fun leak values:Array1<Array1<Secret>>\nreturn 0\nend\n",
+        "fun leak\nreturn new Array<Secret> 1\nend\n",
+        "class Owner\nvalues = new Array<Secret> 1\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(body) {
+            LanguageTestFixture fixture;
+            registerArrayType(&fixture.getRuntime());
+            fixture.addFunction("main", NomadString{"private class Secret\nend\n"} + body + "return 0\n");
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(fixture.hasError("exposes private type 'Secret'"), fixture.getDiagnostics());
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(full_properties_use_accessors_and_do_not_allocate_variable_storage) {

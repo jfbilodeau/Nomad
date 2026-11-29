@@ -110,6 +110,25 @@ public:
     void setDebug(bool debug);
     [[nodiscard]] bool isDebug() const;
 
+    [[nodiscard]] NomadString registerPrivateDeclarationName(
+        const NomadString& name,
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity
+    );
+    [[nodiscard]] NomadString resolveDeclarationName(
+        const NomadString& name,
+        const NomadString& sourceName
+    ) const;
+    [[nodiscard]] NomadString getDeclarationName(const NomadString& registeredName) const;
+    [[nodiscard]] bool canAccessDeclaration(
+        const NomadString& registeredName,
+        const NomadString& sourceName = {}
+    ) const;
+    [[nodiscard]] const Type* getInaccessibleType(
+        const Type* type,
+        const NomadString& sourceName = {}
+    ) const;
+
     // Instructions
     [[nodiscard]] const std::vector<Instruction>& getInstructions() const;
 
@@ -382,7 +401,8 @@ public:
     [[nodiscard]] bool canAccessMember(
         const MemberReference& member,
         const Type* declaringType = nullptr,
-        bool assignment = false
+        bool assignment = false,
+        const NomadString& sourceName = {}
     ) const;
     void catalogNativeMethod(CallableId id);
     [[nodiscard]] bool canRegisterNativeMember(
@@ -701,6 +721,13 @@ public:
     std::unique_ptr<VirtualMachine> createVirtualMachine();
 
 private:
+    struct PrivateDeclarationName {
+        NomadString name;
+        NomadString sourceName;
+        NomadString registeredName;
+    };
+    std::vector<PrivateDeclarationName> m_privateDeclarationNames;
+
     // Nested types
     struct UnaryOperatorRegistration {
         UnaryOperator op;

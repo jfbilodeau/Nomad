@@ -81,11 +81,17 @@ const Type* parseTypeName(
         context->addError("Type arguments required for parameterized type '" + name + "'", tokens);
         return nullptr;
     }
-    const auto* type = runtime->getTypeByName(name);
+    const auto sourceName = context->getSourceName().empty() ? tokens->getSourceName() : context->getSourceName();
+    const auto registeredName = runtime->resolveDeclarationName(name, sourceName);
+    const auto* type = runtime->getTypeByName(registeredName);
     if (type == nullptr) {
         context->addError("Unknown type '" + name + "' for parameter", tokens);
     } else if (type->isInternal()) {
         context->addError("Internal type '" + name + "' cannot be used for parameter", tokens);
+        return nullptr;
+    } else if (const auto* inaccessible = runtime->getInaccessibleType(type, sourceName)) {
+        context->addError("Cannot access private type '" + runtime->getDeclarationName(inaccessible->getTypeName()) + "'", tokens);
+
         return nullptr;
     }
     return type;
@@ -247,7 +253,8 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
     }
 
     if (receiverType == nullptr || !name.starts_with("this.")) {
-        const auto functionId = context->getRuntime()->getFunctionId(name);
+        const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+        const auto functionId = context->getRuntime()->getFunctionId(registeredName);
         if (functionId.isValid()) {
             const auto* targetFunction = context->getRuntime()->getFunction(functionId);
             if (targetFunction->getParameterCount() != 0) {
@@ -259,7 +266,7 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
             return std::make_unique<FunctionCallExpression>(parent, line, column, name);
         }
 
-        if (context->getRuntime()->getConstantId(name).isValid()) {
+        if (context->getRuntime()->getConstantId(registeredName).isValid()) {
 
             return std::make_unique<ConstantValueExpression>(parent, line, column, name);
         }
@@ -547,7 +554,9 @@ std::unique_ptr<Statement> parseStatement(
     }
 
     const auto qualifiedName = statementName;
-    const auto functionId = context->getRuntime()->getFunctionId(qualifiedName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(qualifiedName, function)
+    );
 
     if (functionId.isValid()) {
         const auto callLine = tokens->getLineIndex();
@@ -632,7 +641,9 @@ CallableId parseCallbackParameter(
         return CallableId::INVALID;
     }
 
-    const auto funId = context->getRuntime()->getScriptFunctionId(funName);
+    const auto funId = context->getRuntime()->getScriptFunctionId(
+        context->getCompiler()->resolveDeclarationName(funName, function)
+    );
 
     if (funId.isInvalid()) {
         context->addError("Unknown callback function name '" + funName + "'", tokens);
@@ -672,7 +683,9 @@ std::unique_ptr<Statement> parseFunctionCall(
         functionName
     );
 
-    const auto functionId = context->getRuntime()->getFunctionId(functionName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(functionName, function)
+    );
 
     if (functionId.isInvalid()) {
         context->addError("Unknown function name: '" + functionName + "'", tokens);
@@ -950,6 +963,8 @@ std::unique_ptr<Expression> parseNewExpression(
         if (!tokens->nextIdentifier(sourceName)) {
             return nullptr;
         }
+
+        constructorName = context->getCompiler()->resolveDeclarationName(constructorName, function);
     }
     const Constructor* shape = nullptr;
     const auto* classType = runtime->getTypeByName(constructorName);
@@ -1087,42 +1102,7 @@ bool expectEndOfLine(
 }
 
 IdentifierType getIdentifierType(const Compiler* compiler, const NomadString& name, const ScriptCallableBase* function) {
-    if (compiler->getReceiverType(function) != nullptr && (name == "this" || name.starts_with("this."))) {
-        return compiler->getIdentifierType(name, function);
-    }
-    if (compiler->getRuntime()->getKeywordId(name).isValid()) {
-        return IdentifierType::Keyword;
-    }
-
-    if (compiler->isStatement(name)) {
-        return IdentifierType::Statement;
-    }
-
-    if (compiler->getRuntime()->getNativeFunction(name) != nullptr) {
-        return IdentifierType::NativeFunction;
-    }
-
-    if (compiler->getRuntime()->getConstantId(name).isValid()) {
-        return IdentifierType::Constant;
-    }
-
-    if (compiler->getRuntime()->getScriptFunctionId(name).isValid()) {
-        return IdentifierType::ScriptFunction;
-    }
-
-    if (compiler->getRuntime()->getDynamicVariableId(name).isValid()) {
-        return IdentifierType::DynamicVariable;
-    }
-
-    if (compiler->getRuntime()->getVariableContextIdByPrefix(name).isValid()) {
-        return IdentifierType::ContextVariable;
-    }
-
-    if (function && function->getVariableId(name).isValid()) {
-        return IdentifierType::FunctionVariable;
-    }
-
-    return IdentifierType::Unknown;
+    return compiler->getIdentifierType(name, function);
 }
 
 std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
@@ -1207,12 +1187,13 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
             receiver.resize(separator);
         }
     }
-    if (!runtime->getContainingHub(variableName).empty() &&
-        !runtime->isHubVariable(variableName) &&
-        runtime->getConstantId(variableName).isInvalid() &&
-        !runtime->functionExists(variableName) &&
-        runtime->getDynamicVariableId(variableName).isInvalid() &&
-        runtime->getTypeByName(variableName) == nullptr &&
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(variableName, function);
+    if (!runtime->getContainingHub(registeredName).empty() &&
+        !runtime->isHubVariable(registeredName) &&
+        runtime->getConstantId(registeredName).isInvalid() &&
+        !runtime->functionExists(registeredName) &&
+        runtime->getDynamicVariableId(registeredName).isInvalid() &&
+        runtime->getTypeByName(registeredName) == nullptr &&
         !hasValueReceiver) {
         context->addError("Hub members must be declared inside a hub block: '" + variableName + "'", tokens);
         return nullptr;
@@ -1344,14 +1325,15 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
                 parent, tokens->getLineIndex(), token.column, token.textValue
             );
         }
-        const auto functionId = context->getRuntime()->getFunctionId(token.textValue);
+        const auto registeredName = context->getCompiler()->resolveDeclarationName(token.textValue, function);
+        const auto functionId = context->getRuntime()->getFunctionId(registeredName);
 
         if (functionId.isValid()) {
             return parseFunctionCallExpression(context, function, tokens, parent, token.textValue);
         }
 
         // Constant?
-        const auto constantId = context->getRuntime()->getConstantId(token.textValue);
+        const auto constantId = context->getRuntime()->getConstantId(registeredName);
 
         if (constantId.isValid()) {
             return std::make_unique<ConstantValueExpression>(parent, tokens->getLineIndex(), tokens->getColumnIndex(),
@@ -1418,7 +1400,9 @@ std::unique_ptr<Expression> parseFunctionCallExpression(
         functionName
     );
 
-    const auto functionId = context->getRuntime()->getFunctionId(functionName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(functionName, function)
+    );
     const auto* targetFunction = context->getRuntime()->getFunction(functionId);
 
     if (targetFunction == nullptr) {

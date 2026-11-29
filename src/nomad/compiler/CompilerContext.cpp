@@ -3,7 +3,10 @@
 #include <nomad/compiler/CompilerContext.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/Source.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
+
+#include <nomad/system/Path.hpp>
 
 namespace nomad {
 
@@ -75,6 +78,45 @@ CompilerContext::CompilerContext(Compiler* compiler, const CompilerMode mode,
 }
 
 CompilerContext::~CompilerContext() = default;
+
+CompilerSourceScope::CompilerSourceScope(CompilerContext& context, const SourceText& source):
+    m_context(context),
+    m_previousName(context.getSourceName()),
+    m_previousIdentity(context.getSourceIdentity())
+{
+    auto identity = source.filePath ?
+        pathToGenericUtf8(std::filesystem::absolute(*source.filePath).lexically_normal()) : source.sourceName;
+    m_context.setSource(source.sourceName, std::move(identity));
+}
+
+CompilerSourceScope::~CompilerSourceScope() {
+    m_context.setSource(std::move(m_previousName), std::move(m_previousIdentity));
+}
+
+const NomadString& CompilerContext::getSourceName() const {
+    return m_sourceName;
+}
+
+const NomadString& CompilerContext::getSourceIdentity() const {
+    return m_sourceIdentity;
+}
+
+void CompilerContext::setSource(NomadString sourceName, NomadString sourceIdentity) {
+    m_sourceName = std::move(sourceName);
+    m_sourceIdentity = std::move(sourceIdentity);
+}
+
+bool CompilerContext::isPrivateDeclaration() const {
+    return m_privateDeclaration;
+}
+
+void CompilerContext::setPrivateDeclaration(const bool privateDeclaration) {
+    m_privateDeclaration = privateDeclaration;
+}
+
+bool CompilerContext::consumePrivateDeclaration() {
+    return std::exchange(m_privateDeclaration, false);
+}
 
 Compiler* CompilerContext::getCompiler() const {
     return m_compiler;

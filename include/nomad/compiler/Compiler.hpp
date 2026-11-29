@@ -56,6 +56,11 @@ public:
     ~Compiler() override;
 
     [[nodiscard]] Runtime* getRuntime() const;
+    [[nodiscard]] NomadString getDeclarationName(CompilerContext* context, const NomadString& name) const;
+    [[nodiscard]] NomadString resolveDeclarationName(
+        const NomadString& name,
+        const ScriptCallableBase* function
+    ) const;
 
     // Error reporting
     [[noreturn]]
@@ -405,6 +410,7 @@ private:
     void checkReturnPaths(CompilerContext* context, const FunctionCompilation& function) const;
     void inferTypes(CompilerContext* context);
     void reportFieldDiagnostics(CompilerContext* context) const;
+    void checkPublicTypeExposure(CompilerContext* context) const;
     [[nodiscard]] std::vector<const Type*> collectInferredTypes() const;
     void compileFunction(const FunctionCompilation& function);
     void prepareNamedReturn(const FunctionCompilation& function);

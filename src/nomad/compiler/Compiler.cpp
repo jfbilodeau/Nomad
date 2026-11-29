@@ -92,7 +92,7 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
     registerParseStatementFn(
         "prop", StatementAvailability::Compiler, parsePropertyStatement, nullptr, StatementBlockMode::Statement
     );
-    registerParseStatementFn("private", StatementAvailability::Compiler, parsePrivateStatement);
+    registerParseStatementFn("private", StatementAvailability::Compiler, parsePrivateStatement, preParsePrivateStatement);
     registerParseStatementFn(
         "if",
         StatementAvailability::Both,
@@ -385,7 +385,23 @@ IdentifierType Compiler::getReservedIdentifierType(const NomadString& name) cons
     return IdentifierType::Unknown;
 }
 
-IdentifierType Compiler::getIdentifierType(const NomadString& name, const ScriptCallableBase* function) const {
+NomadString Compiler::getDeclarationName(CompilerContext* context, const NomadString& name) const {
+    const auto qualifiedName = context->qualifyDeclaration(name);
+    if (!context->consumePrivateDeclaration()) {
+        return qualifiedName;
+    }
+
+    return m_runtime->registerPrivateDeclarationName(
+        qualifiedName, context->getSourceName(), context->getSourceIdentity()
+    );
+}
+
+NomadString Compiler::resolveDeclarationName(const NomadString& name, const ScriptCallableBase* function) const {
+    return m_runtime->resolveDeclarationName(name, function != nullptr ? function->getPath() : NomadString{});
+}
+
+IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const ScriptCallableBase* function) const {
+    const auto name = resolveDeclarationName(sourceName, function);
     if (getReceiverType(function) != nullptr) {
         if (name == "this") return function->getClassType() != nullptr ? IdentifierType::Receiver :
             (function->getParameterId(name) != NOMAD_INVALID_ID ? IdentifierType::Parameter : IdentifierType::Unknown);
@@ -438,7 +454,8 @@ IdentifierType Compiler::getIdentifierType(const NomadString& name, const Script
     return IdentifierType::Unknown;
 }
 
-void Compiler::getIdentifierDefinition(const NomadString& name, const ScriptCallableBase* function, IdentifierDefinition& definition) const {
+void Compiler::getIdentifierDefinition(const NomadString& sourceName, const ScriptCallableBase* function, IdentifierDefinition& definition) const {
+    const auto name = resolveDeclarationName(sourceName, function);
     if (const auto* receiverType = getReceiverType(function)) {
         if (name == "this") {
             definition.identifierType = function->getClassType() != nullptr ? IdentifierType::Receiver :
@@ -460,7 +477,7 @@ void Compiler::getIdentifierDefinition(const NomadString& name, const ScriptCall
         return;
     }
 
-    const auto firstCharacter = static_cast<unsigned char>(name[0]);
+    const auto firstCharacter = static_cast<unsigned char>(sourceName[0]);
     if (!(std::isalpha(firstCharacter) || firstCharacter == '_')) {
         definition.identifierType = IdentifierType::Unknown;
 
@@ -574,7 +591,12 @@ bool Compiler::checkMemberAccess(
     const NomadIndex column,
     const bool assignment
 ) const {
-    if (m_runtime->canAccessMember(member, getReceiverType(function), assignment)) {
+    if (m_runtime->canAccessMember(
+        member, 
+        getReceiverType(function), 
+        assignment, 
+        function != nullptr ? function->getPath() : context->getSourceName()
+    )) {
         return true;
     }
 
@@ -1689,6 +1711,7 @@ void Compiler::setIndex(NomadIndex index, NomadIndex value) {
 
 void Compiler::preParseFunction(CompilerContext* context, ScriptCompilation& scriptFile, const bool hubsOnly) {
     const CompilerHubScope scriptScope(*context, {});
+    const CompilerSourceScope sourceScope(*context, scriptFile.script.source);
     auto function = m_runtime->getScriptCallable(scriptFile.functionId);
     auto& tokens = *scriptFile.tokens;
 
@@ -1701,6 +1724,32 @@ void Compiler::preParseFunction(CompilerContext* context, ScriptCompilation& scr
     std::vector<DeclarationBlock> blocks;
     while (tokens.nextLine()) {
         const auto statement = tokens.next().textValue;
+        const auto variableIndex = statement == "private" ? NomadIndex{1} : NomadIndex{0};
+        const auto hubVariable = !blocks.empty() && blocks.back().isHub &&
+            tokens.getTokenCount() >= variableIndex + 3 &&
+            tokens.getTokenTypeAt(variableIndex) == TokenType::Identifier &&
+            tokens.getTokenAt(variableIndex + 1) == "=";
+        if (hubVariable) {
+            if (hubsOnly) {
+                const CompilerDeclarationScope declarationScope(*context, statement == "private");
+                const auto variableName = tokens.getTokenAt(variableIndex);
+                const auto name = getDeclarationName(context, variableName);
+                if (variableName.find('.') != NomadString::npos) {
+                    context->addError("Hub variable declarations require an unqualified member name", &tokens);
+                } else if (!m_hubVariableDeclarations.insert(name).second) {
+                    context->addError("Hub variable '" + variableName + "' has more than one initializer", &tokens);
+                } else if (m_runtime->registerHubVariable(name).isInvalid()) {
+                    context->addError("Hub member '" + variableName + "' is already declared or conflicts with an identifier", &tokens);
+                }
+            }
+
+            for (auto count = parser::countBlockOpenings(this, &tokens); count > 0; --count) {
+                blocks.push_back({context->getHub(), false});
+            }
+
+            continue;
+        }
+
         if (statement == "end") {
             if (!blocks.empty()) {
                 context->setHub(std::move(blocks.back().hub));
@@ -1731,18 +1780,6 @@ void Compiler::preParseFunction(CompilerContext* context, ScriptCompilation& scr
             while (tokens.nextLine() && !tokens.is("end")) {}
             continue;
         }
-        if (hubsOnly && !blocks.empty() && blocks.back().isHub &&
-            tokens.getTokenCount() >= 3 && tokens.getTokenTypeAt(0) == TokenType::Identifier &&
-            tokens.getTokenAt(1) == "=") {
-            const auto name = context->qualifyDeclaration(statement);
-            if (statement.find('.') != NomadString::npos) {
-                context->addError("Hub variable declarations require an unqualified member name", &tokens);
-            } else if (!m_hubVariableDeclarations.insert(name).second) {
-                context->addError("Hub variable '" + name + "' has more than one initializer", &tokens);
-            } else if (m_runtime->registerHubVariable(name).isInvalid()) {
-                context->addError("Hub member '" + name + "' is already declared or conflicts with an identifier", &tokens);
-            }
-        }
         if (statement == "enum") {
             continue; // Enum pre-parsing consumes its own closing end.
         }
@@ -1756,6 +1793,7 @@ void Compiler::preParseFunction(CompilerContext* context, ScriptCompilation& scr
 
 void Compiler::parseFunction(CompilerContext* context, ScriptCompilation& file) {
     const CompilerHubScope scriptScope(*context, {});
+    const CompilerSourceScope sourceScope(*context, file.script.source);
     auto ast = std::make_unique<FunctionNode>(0, 0);
     auto& tokens = *file.tokens;
 
@@ -1878,6 +1916,96 @@ void Compiler::inferTypes(CompilerContext* context) {
     for (const auto& source: m_functions) {
         if (source.function->getReturnType() == nullptr && !m_returningFunctions.contains(source.function->getId())) {
             source.function->setReturnType(m_runtime->getVoidType());
+        }
+    }
+}
+
+void Compiler::checkPublicTypeExposure(CompilerContext* context) const {
+    const auto reportExposure = [&](const Type* type, const NomadString& declaration, const ScriptCallableBase* source) {
+        if (const auto* privateType = m_runtime->getInaccessibleType(type)) {
+            context->addError(
+                "Public " + 
+                declaration + 
+                " exposes private type '" +
+                m_runtime->getDeclarationName(privateType->getTypeName()) + 
+                "'",
+                source != nullptr ? source->getPath() : NomadString{},
+                source != nullptr ? source->getSourceStartLine() : NOMAD_INVALID_INDEX,
+                0
+            );
+        }
+    };
+
+    for (const auto& source : m_functions) {
+        const auto* function = source.function;
+        if (
+            function->isNested() ||
+            function->getVisibility() == MemberVisibility::Private ||
+            function->getName().starts_with('$') ||
+            !m_runtime->canAccessDeclaration(function->getName()) ||
+            m_runtime->getInaccessibleType(function->getClassType()) != nullptr ||
+            source.kind == CompilationCallableTarget::VariableInitializer ||
+            source.kind == CompilationCallableTarget::PropertyGetter ||
+            source.kind == CompilationCallableTarget::PropertySetter ||
+            source.kind == CompilationCallableTarget::HubInitializer
+        ) {
+            continue;
+        }
+
+        for (const auto& parameter : function->getParameters()) {
+            reportExposure(parameter.type, "parameter '" + function->getName() + "." + parameter.name + "'", function);
+        }
+
+        reportExposure(function->getReturnType(), "return of '" + function->getName() + "'", function);
+    }
+
+    std::vector<const Type*> types;
+    m_runtime->getTypes(types);
+    for (const auto* type : types) {
+        const auto* owner = type->asCompositeType();
+        if (owner == nullptr || type->isInternal() || m_runtime->getInaccessibleType(type) != nullptr) {
+            continue;
+        }
+
+        const ScriptCallableBase* declarationSource = nullptr;
+        for (const auto& source : m_functions) {
+            if (source.function->getClassType() == type) {
+                declarationSource = source.function;
+                break;
+            }
+        }
+
+        for (const auto* variable : owner->getVariables()) {
+            if (variable->getVisibility() == MemberVisibility::Public) {
+                reportExposure(
+                    variable->getValueType(), "variable '" + type->getTypeName() + "." + variable->getName() + "'",
+                    declarationSource
+                );
+            }
+        }
+
+        for (const auto* property : owner->getProperties()) {
+            if (property->getVisibility() == MemberVisibility::Public) {
+                reportExposure(
+                    property->getValueType(), "property '" + type->getTypeName() + "." + property->getName() + "'",
+                    m_runtime->getScriptCallable(property->getGetterMethodId())
+                );
+            }
+        }
+    }
+
+    for (const auto* initializer : m_scriptInitializers) {
+        if (!m_runtime->canAccessDeclaration(initializer->getIdentifier())) {
+            continue;
+        }
+
+        const auto id = m_runtime->getContextVariableId(initializer->getIdentifier());
+        if (const auto* privateType = m_runtime->getInaccessibleType(m_runtime->getContextVariableType(id))) {
+            context->addError(
+                "Public hub variable '" + initializer->getIdentifier() + "' exposes private type '" +
+                    m_runtime->getDeclarationName(privateType->getTypeName()) + "'",
+                initializer->getSourceName(), initializer->getLine(), initializer->getColumn()
+            );
         }
     }
 }
@@ -2247,7 +2375,8 @@ void Compiler::registerObjectScript(CompilerContext* context, const NomadId scri
     auto& file = m_scripts[toNomadIndex(scriptId)];
     const auto& script = file.script;
     const auto* type = m_runtime->getTypeByName(script.receiverTypeName);
-    const auto* owner = type != nullptr && !type->isInternal() ? type->asClassType() : nullptr;
+    const auto* owner = type != nullptr && !type->isInternal() && m_runtime->getInaccessibleType(type) == nullptr ?
+        type->asClassType() : nullptr;
     if (owner == nullptr) {
         context->addError(
             "Object script requires a registered public class receiver: '" + script.receiverTypeName + "'",
@@ -2745,6 +2874,7 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
     }
 
     reportFieldDiagnostics(context);
+    checkPublicTypeExposure(context);
     if (hasNewErrors()) {
         return false;
     }

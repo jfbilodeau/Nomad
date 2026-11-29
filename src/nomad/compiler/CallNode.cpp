@@ -239,8 +239,9 @@ const Function* resolveFunctionCallArguments(
     NomadString& error
 ) {
     const auto* runtime = context->getRuntime();
-    if (runtime->getFunctionOverloadCount(name) <= 1) {
-        const auto* selected = runtime->getFunction(runtime->getFunctionId(name));
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+    if (runtime->getFunctionOverloadCount(registeredName) <= 1) {
+        const auto* selected = runtime->getFunction(runtime->getFunctionId(registeredName));
         if (selected == nullptr) {
             error = "Unknown function '" + name + "'";
         }
@@ -255,7 +256,7 @@ const Function* resolveFunctionCallArguments(
         argumentTypes.push_back(argument->resolveOverloadType(context, function));
     }
 
-    const auto selected = runtime->resolveFunction(name, argumentTypes);
+    const auto selected = runtime->resolveFunction(registeredName, argumentTypes);
 
     if (!selected.isResolved()) {
         error = runtime->describeResolveFailure(name, selected);

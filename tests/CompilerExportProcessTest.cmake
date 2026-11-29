@@ -15,6 +15,12 @@ file(WRITE "${PROJECT}/nomad.toml"
     "[scripts]\ndirectories = [\"res/scripts\"]\n[resources]\ndirectory = \"res\"\n")
 set(SCRIPT "${PROJECT}/res/scripts/main.nomad")
 file(WRITE "${SCRIPT}"
+    "private class FileHidden\nvalue = 1\nend\n"
+    "private struct FileState\nvalue = 1\nend\n"
+    "private const fileSecret = 7\n"
+    "private fun fileHelper\nreturn fileSecret\nend\n"
+    "open hub fileShared\nprivate fileCounter = 0\n"
+    "fun readCount\nreturn fileShared.fileCounter\nend\nend\n"
     "struct ExportEmpty\nend\n"
     "struct ExportPoint\ntext = \"export\"\nprivate internalNumber = 1\n"
     "init number:int\nthis.number = number\nend\n"
@@ -67,7 +73,8 @@ foreach(EXPECTED IN ITEMS
 endforeach()
 foreach(INTERNAL_ACCESSOR IN ITEMS
     "ExportPoint$doubled$get" "ExportPoint$doubled$set" "ExportPoint$label$get"
-    "internalNumber" "internalLabel" "internalRead")
+    "internalNumber" "internalLabel" "internalRead"
+    "FileHidden" "FileState" "fileSecret" "fileHelper" "fileCounter")
     string(FIND "${CONTENTS}" "${INTERNAL_ACCESSOR}" POSITION)
     if(NOT POSITION EQUAL -1)
         message(FATAL_ERROR "Documentation exposed a private member or internal accessor: ${INTERNAL_ACCESSOR}")

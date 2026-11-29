@@ -39,15 +39,15 @@ std::vector<const Parameter*> visibleParameters(const Runtime& runtime, const Ca
 }
 
 NomadString typeName(const Type* type) {
-    return type ? type->getTypeName() : "unknown";
+    return type ? type->getRuntime()->getDeclarationName(type->getTypeName()) : "unknown";
 }
 
 NomadString callableLabel(const Runtime& runtime, const Callable& callable) {
-    auto label = callable.getName();
+    auto label = runtime.getDeclarationName(callable.getName());
     if (callable.getType() == CallableType::Constructor) {
         label = "new " + label;
     } else if (callable.getType() == CallableType::Method) {
-        label = callable.getClassType()->getTypeName() + "." + label;
+        label = runtime.getDeclarationName(callable.getClassType()->getTypeName()) + "." + label;
     }
     for (const auto* parameter : visibleParameters(runtime, callable)) {
         label += " " + parameter->name + ":" + typeName(parameter->type);
@@ -90,7 +90,7 @@ std::vector<const Callable*> findCallables(
         for (const auto* constructor : composite->getConstructors()) callables.push_back(constructor);
     } else {
         std::vector<CallableId> overloads;
-        runtime.getFunctionIds(name, overloads);
+        runtime.getFunctionIds(runtime.resolveDeclarationName(name, context.getSourceName()), overloads);
         for (const auto id : overloads) callables.push_back(runtime.getFunction(id));
         if (callables.empty()) {
             const auto separator = name.rfind('.');
@@ -100,7 +100,7 @@ std::vector<const Callable*> findCallables(
             for (auto index = NomadIndex{0}; index < runtime.getCallableCount(); ++index) {
                 const auto* method = runtime.getMethod(CallableId{toNomadId(index)});
                 if (method == nullptr || method->getClassType() != receiver || method->getName() != member ||
-                    !runtime.canAccessMember(method->getId(), declaringType)) continue;
+                    !runtime.canAccessMember(method->getId(), declaringType, false, context.getSourceName())) continue;
                 const auto* composite = receiver->asCompositeType();
                 if (composite != nullptr && member == composite->getInitializerName()) continue;
                 callables.push_back(method);
@@ -172,6 +172,7 @@ json::value createSignatureHelp(
 ) {
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get(), CompilerMode::Interpreter);
+    context.setSource(sourceName, sourceName);
     const auto* enclosingCallable = runtime.getScriptCallableAtLine(sourceName, line);
     const auto* declaringType = compiler->getReceiverType(enclosingCallable);
     if (enclosingCallable != nullptr) {

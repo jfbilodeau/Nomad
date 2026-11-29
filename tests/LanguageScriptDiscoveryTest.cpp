@@ -23,6 +23,127 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_discovery)
 
+BOOST_AUTO_TEST_CASE(file_private_names_shadow_public_names_and_keep_same_basename_files_distinct) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "invokePrivate",
+        [&runtime](VirtualMachine* machine) {
+            const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            const auto result = Interpreter(*machine).runFunction(*callback, {});
+            machine->setIntegerResult(result.getValue().getIntegerValue());
+        },
+        {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
+        runtime.getIntegerType(),
+        ""
+    ).isValid());
+    const auto source = [](const int value) {
+        return "private class Token\nvalue = " + std::to_string(value) + "\nend\n"
+            "private struct State\nchild = new Token\nend\n"
+            "private const offset = 2\n"
+            "open hub shared\nprivate count = 0\n"
+            "private fun compute\nshared.count = shared.count + 1\nreturn shared.count + offset\nend\nend\n"
+            "private fun compute\nstate = new State\n"
+            "return state.child.value + (shared.compute)\nend\n"
+            "assert (invokePrivate compute) == " + std::to_string(value + 3) + "\n"
+            "return compute\n";
+    };
+    fixture.addSources({{
+        {"first", {"editor:first", source(4), NomadPath{"first"} / "definitions.nomad"}},
+        {"second", {"editor:second", source(9), NomadPath{"second"} / "definitions.nomad"}},
+        {"public", {"public.nomad",
+            "class Token\nvalue = 100\nend\nconst offset = 50\n"
+            "fun compute\nreturn 200\nend\nreturn (new Token).value + offset + (compute)\n"}}
+    }, {}});
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    BOOST_TEST(fixture.execute("first").integerValue == 8);
+    BOOST_TEST(fixture.execute("second").integerValue == 13);
+    BOOST_TEST(fixture.execute("public").integerValue == 350);
+    const auto firstName = runtime.resolveDeclarationName("Token", "editor:first");
+    const auto secondName = runtime.resolveDeclarationName("Token", "editor:second");
+    BOOST_TEST(firstName != secondName);
+    BOOST_TEST(firstName.find("first/definitions.nomad$Token") != NomadString::npos);
+    BOOST_TEST(secondName.find("second/definitions.nomad$Token") != NomadString::npos);
+    BOOST_TEST(runtime.getTypeByName(firstName) != runtime.getTypeByName(secondName));
+    BOOST_TEST(!runtime.getTypeByName(firstName)->isInternal());
+}
+
+BOOST_AUTO_TEST_CASE(file_private_types_functions_constants_and_hub_variables_are_not_visible_elsewhere) {
+    for (const auto* body : {
+        "return hidden\n",
+        "return shared.count\n",
+        "return secret\n",
+        "return $\"{secret}\"\n",
+        "value = new Hidden\nreturn 0\n",
+        "fun read value:Hidden\nreturn 0\nend\nreturn 0\n",
+        "fun use value:State\nreturn 0\nend\nreturn 0\n"
+    }) {
+        BOOST_TEST_CONTEXT(body) {
+            LanguageTestFixture fixture;
+            fixture.addSources({{
+                {"definitions", {"definitions.nomad",
+                    "private class Hidden\nend\nprivate struct State\nvalue = 1\nend\n"
+                    "private const secret = 7\nprivate fun hidden\nreturn secret\nend\n"
+                    "open hub shared\nprivate count = 3\nend\n"}},
+                {"consumer", {"consumer.nomad", body}}
+            }, {}});
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(!fixture.getDiagnostics().empty());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(file_private_interpreter_lookup_uses_active_frames_not_supplied_source_labels) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "inspectFileFrame",
+        [](VirtualMachine* machine) {
+            const auto* callable = machine->getCurrentCallable();
+            BOOST_REQUIRE(callable != nullptr);
+            const Interpreter interpreter(*machine);
+            InterpreterContext frame(interpreter, *callable);
+            BOOST_REQUIRE(interpreter.execute("shared.count = shared.count + secret", frame));
+            BOOST_REQUIRE(interpreter.execute("local = new Hidden", frame));
+            BOOST_REQUIRE(interpreter.execute("hidden", frame));
+            machine->setIntegerResult(frame.getResult()->getValue().getIntegerValue());
+        },
+        {},
+        runtime.getIntegerType(),
+        ""
+    ).isValid());
+    fixture.addFunction("main",
+        "private class Hidden\nend\nprivate const secret = 4\n"
+        "private fun hidden\nreturn shared.count\nend\n"
+        "open hub shared\nprivate count = 1\nend\nreturn inspectFileFrame\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    BOOST_TEST(fixture.execute("main").integerValue == 5);
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    InterpreterContext console(interpreter);
+    for (const auto* expression : {"hidden", "secret", "shared.count", "new Hidden"}) {
+        BOOST_TEST_CONTEXT(expression) {
+            BOOST_TEST(!interpreter.execute(SourceText{"main.nomad", expression}, console));
+            BOOST_TEST(console.hasError());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(file_private_hub_reference_initializers_and_qualified_member_calls_execute_normally) {
+    const auto outcome = runSource(
+        "private class CounterState\nvalue = 0\nend\n"
+        "private const increment = 2\n"
+        "open hub counters\nprivate state = new CounterState\n"
+        "private fun advance\n"
+        "counters.state.value = counters.state.value + increment\nreturn counters.state.value\nend\n"
+        "fun next\nreturn counters.advance\nend\nend\n"
+        "assert (counters.next) == 2\nassert (counters.next) == 4\nreturn counters.next\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 6);
+}
+
 BOOST_AUTO_TEST_CASE(script_names_are_derived_from_relative_paths)
 {
     TestDirectory directory("nomad_language_test_names");

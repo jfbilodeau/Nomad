@@ -41,7 +41,7 @@ bool parseClassDefinition(
         return false;
     }
 
-    name = context->qualifyDeclaration(name);
+    name = context->getCompiler()->getDeclarationName(context, name);
     while (tokens->nextLine()) {
         if (tokens->is(TokenType::Identifier) && tokens->is("end")) {
             tokens->next();

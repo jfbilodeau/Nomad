@@ -62,6 +62,9 @@ BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_fold
     BOOST_TEST(declaration.at("beginCaptures").as_object().at("2").as_object().at("name").as_string() ==
         "entity.name.type.nomad");
     BOOST_TEST(declaration.at("end").as_string() == "^\\s*end\\b");
+    BOOST_REQUIRE(std::regex_match("    private struct Hidden", captures, header));
+    BOOST_TEST(captures[1].str() == "struct");
+    BOOST_TEST(captures[2].str() == "Hidden");
     for (const auto* invalid : {"open struct Point", "fun struct", "point.struct", "struct Point extra"}) {
         BOOST_TEST(!std::regex_match(invalid, header));
     }

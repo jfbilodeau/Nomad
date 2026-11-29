@@ -461,9 +461,65 @@ returned by a public getter remains allowed and does not write back to the owner
 Public API exports omit private members and describe properties with private
 setters as read-only for external callers.
 
-This syntax currently applies to class/struct variables, methods, properties,
-and property setters. Private constructors, file-private types/declarations,
-and private hub members are not yet supported.
+This member syntax applies to class/struct variables, methods, properties,
+and property setters. Private constructors are not yet supported.
+
+## File-private declarations
+
+Prefix a class, struct, function, or constant declaration with `private` to
+make its name available only in its source file. Inside a hub, `private` may
+also prefix a stored variable declaration:
+
+```nomad
+private class CounterState
+    value = 0
+end
+
+private const increment = 2
+
+open hub counters
+    private state = new CounterState
+
+    private fun advance
+        counters.state.value = counters.state.value + increment
+        return counters.state.value
+    end
+
+    fun next
+        return counters.advance
+    end
+end
+
+assert (counters.next) == 2
+assert (counters.next) == 4
+```
+
+Other files can call `counters.next`, but cannot name `CounterState`, `increment`,
+`counters.state`, or `counters.advance`. Hub members still require qualified
+names, including within the declaring file. Ordinary top-level assignments
+remain script locals and do not need a `private` modifier.
+
+Private names may repeat across files, including files with the same basename
+in different directories. A file-private name takes precedence over a public
+name with the same spelling within its source file; other files retain the
+public name. Class and struct types with the same private spelling in different
+files remain distinct types.
+
+Functions, methods, callbacks, and format expressions retain their source-file
+access rights. Interpreter evaluation in an active compiled frame has those
+rights too; ordinary console input does not acquire them by supplying a source
+filename. A `private fun` in an object script is instead a private method of
+its receiver type, following the instance-member rules.
+
+Public parameters, inferred returns, stored members, properties, and hub
+variables cannot expose private types, including private types nested in
+parameterized types. Private backing members may use private types. The public
+members of a private class or struct may also use private types, because the
+owner itself is not externally accessible. Public API exports omit file-private
+declarations.
+
+Private enum, hub, and event declarations remain unsupported. Hub properties
+and shortcut property declarations remain separate features.
 
 ## Object scripts
 

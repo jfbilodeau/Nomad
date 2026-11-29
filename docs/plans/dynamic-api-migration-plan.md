@@ -333,7 +333,8 @@ callbacks, and the root scene hub remain subsequent reviewable increments.
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
-implemented, documented, and validated; awaiting review.
+implemented, documented, and validated. Core file-private declarations and
+public type-exposure checks are the current approved increment.
 Entity geometry bridging is paused until these language features are reviewed.
 
 The independent variable/property catalogs and dependent test API/ID migrations
@@ -413,6 +414,12 @@ Implementation increments:
      Stop for review.
    - Following: file-local declarations and hub members, path-qualified private
      identities, public type-exposure checks, and their scoped tooling behavior.
+     The approved forms are class/struct declarations, free functions, constants,
+     and stored hub variables. A private function in an object script remains
+     type-private. Private names shadow public homonyms within their source.
+     Check effective external visibility: public members of private owner types
+     may use private types. Use source-scoped aliases with existing registrations.
+     Private enum, hub, and event declarations remain deferred.
      Stop for review.
 3. Hub properties and shortcut getter/setter declarations. Stop for review.
 4. Convert suitable Point/Rectangle methods to properties, then resume minimal

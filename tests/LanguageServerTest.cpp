@@ -102,6 +102,93 @@ NomadString symbolRequest(
 
 BOOST_AUTO_TEST_SUITE(language_server)
 
+BOOST_AUTO_TEST_CASE(file_private_completion_hover_and_signature_help_are_source_scoped) {
+    TestDirectory directory("nomad_lsp_file_private");
+    const NomadString definitions =
+        "private class Hidden\nvalue = 7\nend\n"
+        "private const secret = 2\n"
+        "private fun helper amount:int\nreturn amount + secret\nend\n"
+        "open hub shared\nprivate counter = 1\n"
+        "fun read\nreturn shared.counter\nend\nend\n"
+        "owner = new Hidden\nanswer = helper secret\nreturn owner.value + answer\n";
+    const NomadString consumer =
+        "value = shared.read\nhelper = 11\nsecret = 12\nHidden = 13\n"
+        "return helper + secret + Hidden + value\n";
+    const auto definitionsUri = uriFor(directory.write("definitions.nomad", definitions));
+    const auto consumerUri = uriFor(directory.write("consumer.nomad", consumer));
+    std::istringstream input(start() +
+        frame(openDocument(definitionsUri, definitions)) + frame(openDocument(consumerUri, consumer)) +
+        symbolRequest(10, "textDocument/completion", definitionsUri, definitions, "owner = new Hidden", 0) +
+        symbolRequest(11, "textDocument/completion", consumerUri, consumer, "value = shared.read", 0) +
+        symbolRequest(12, "textDocument/completion", definitionsUri, definitions, "shared.counter", 7) +
+        symbolRequest(13, "textDocument/completion", consumerUri, consumer, "shared.read", 7) +
+        symbolRequest(14, "textDocument/signatureHelp", definitionsUri, definitions, "helper secret", 7) +
+        symbolRequest(15, "textDocument/signatureHelp", consumerUri, consumer, "helper = 11", 7) +
+        symbolRequest(16, "textDocument/hover", definitionsUri, definitions, "new Hidden", 6) +
+        symbolRequest(17, "textDocument/hover", consumerUri, consumer, "Hidden = 13", 3) +
+        symbolRequest(18, "textDocument/signatureHelp", definitionsUri, definitions, "new Hidden", 10) +
+        symbolRequest(19, "textDocument/completion", definitionsUri, definitions, "new Hidden", 5) +
+        symbolRequest(20, "textDocument/completion", consumerUri, consumer, "Hidden = 13", 1) +
+        symbolRequest(21, "textDocument/completion", definitionsUri, definitions, "helper secret", 8) +
+        symbolRequest(22, "textDocument/completion", consumerUri, consumer, "secret = 12", 1) + finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) replies.emplace(message.at("id").as_int64(), message);
+    }
+
+    for (const auto id : {10, 11}) {
+        std::map<NomadString, std::int64_t> kinds;
+        for (const auto& item : replies.at(id).at("result").as_object().at("items").as_array()) {
+            const auto& symbol = item.as_object();
+            const NomadString name{symbol.at("label").as_string()};
+            BOOST_TEST(name.find('$') == NomadString::npos);
+            kinds.emplace(name, symbol.at("kind").as_int64());
+        }
+
+        BOOST_REQUIRE(kinds.contains("helper"));
+        BOOST_TEST(kinds.at("helper") == (id == 10 ? 3 : 6));
+    }
+
+    for (const auto id : {19, 20, 21, 22}) {
+        std::map<NomadString, std::int64_t> kinds;
+        for (const auto& item : replies.at(id).at("result").as_object().at("items").as_array()) {
+            const auto& symbol = item.as_object();
+            kinds.emplace(symbol.at("label").as_string(), symbol.at("kind").as_int64());
+        }
+
+        const auto name = id <= 20 ? "Hidden" : "secret";
+        BOOST_REQUIRE_MESSAGE(
+            kinds.contains(name), "Completion request " + std::to_string(id) + ": " + json::serialize(replies.at(id))
+        );
+        BOOST_TEST(kinds.at(name) == (id == 19 ? 7 : id == 21 ? 21 : 6));
+    }
+
+    for (const auto id : {12, 13}) {
+        std::set<NomadString> names;
+        for (const auto& item : replies.at(id).at("result").as_object().at("items").as_array()) {
+            names.emplace(item.as_object().at("label").as_string());
+        }
+
+        BOOST_TEST_MESSAGE("Hub completion request " + std::to_string(id) + ": " + json::serialize(replies.at(id)));
+        BOOST_TEST(names.contains("shared.read"));
+        BOOST_TEST(names.contains("shared.counter") == (id == 12));
+    }
+
+    const auto& signatures = replies.at(14).at("result").as_object().at("signatures").as_array();
+    BOOST_REQUIRE(signatures.size() == 1u);
+    BOOST_TEST(signatures[0].as_object().at("label").as_string() == "helper amount:int -> int");
+    BOOST_TEST(replies.at(15).at("result").is_null());
+    BOOST_TEST(json::serialize(replies.at(16).at("result")).find("Hidden") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(17).at("result")).find("Hidden:int") != NomadString::npos);
+    const auto& constructors = replies.at(18).at("result").as_object().at("signatures").as_array();
+    BOOST_REQUIRE(constructors.size() == 1u);
+    BOOST_TEST(constructors[0].as_object().at("label").as_string() == "new Hidden -> Hidden");
+}
+
 BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexical_owner) {
     TestDirectory directory("nomad_lsp_private_members");
     const auto uri = uriFor(directory.getPath() / "members.nomad");

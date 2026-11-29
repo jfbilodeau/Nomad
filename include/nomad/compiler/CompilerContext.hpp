@@ -19,6 +19,7 @@ class LoopStatement;
 class Runtime;
 class ScriptCallableBase;
 class Tokenizer;
+struct SourceText;
 
 // Script: compiled source. Interpreter: AST evaluation without changing compiled function definitions.
 enum class CompilerMode {
@@ -44,6 +45,12 @@ public:
     [[nodiscard]] const NomadString& getHub() const;
     void setHub(NomadString hub);
     [[nodiscard]] NomadString qualifyDeclaration(const NomadString& name) const;
+    [[nodiscard]] const NomadString& getSourceName() const;
+    [[nodiscard]] const NomadString& getSourceIdentity() const;
+    void setSource(NomadString sourceName, NomadString sourceIdentity);
+    [[nodiscard]] bool isPrivateDeclaration() const;
+    void setPrivateDeclaration(bool privateDeclaration);
+    [[nodiscard]] bool consumePrivateDeclaration();
 
     void addDiagnostic(const CompilerDiagnostic& diagnostic);
     void addDiagnostics(std::span<const CompilerDiagnostic> diagnostics);
@@ -103,6 +110,9 @@ private:
     NomadIndex m_warningCount = 0;
     std::vector<Block> m_blocks;
     NomadString m_hub;
+    NomadString m_sourceName;
+    NomadString m_sourceIdentity;
+    bool m_privateDeclaration = false;
 };
 
 class ParserBlockScope {
@@ -138,6 +148,36 @@ public:
 private:
     CompilerContext& m_context;
     NomadString m_previous;
+};
+
+class CompilerSourceScope {
+public:
+    CompilerSourceScope(CompilerContext& context, const SourceText& source);
+    CompilerSourceScope(const CompilerSourceScope&) = delete;
+    CompilerSourceScope& operator=(const CompilerSourceScope&) = delete;
+    ~CompilerSourceScope();
+
+private:
+    CompilerContext& m_context;
+    NomadString m_previousName;
+    NomadString m_previousIdentity;
+};
+
+class CompilerDeclarationScope {
+public:
+    CompilerDeclarationScope(CompilerContext& context, const bool privateDeclaration):
+        m_context(context),
+        m_previous(context.isPrivateDeclaration())
+    {
+        m_context.setPrivateDeclaration(privateDeclaration);
+    }
+    CompilerDeclarationScope(const CompilerDeclarationScope&) = delete;
+    CompilerDeclarationScope& operator=(const CompilerDeclarationScope&) = delete;
+    ~CompilerDeclarationScope() { m_context.setPrivateDeclaration(m_previous); }
+
+private:
+    CompilerContext& m_context;
+    bool m_previous;
 };
 
 } // namespace nomad

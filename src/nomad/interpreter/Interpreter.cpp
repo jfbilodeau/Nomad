@@ -672,6 +672,7 @@ NomadBoolean Interpreter::execute(const SourceText& source, InterpreterContext& 
         auto* runtime = evaluation.getRuntime();
         auto compiler = runtime->createCompiler();
         CompilerContext compilerContext(compiler.get(), CompilerMode::Interpreter, &evaluation);
+        compilerContext.setSource(callable->getPath(), callable->getPath());
         Tokenizer tokenizer(&compilerContext, source.sourceName, source.text);
         if (compilerContext.hasError()) {
             evaluation.copyCompilerDiagnostic(compilerContext.getDiagnostics(), source.sourceName);
@@ -688,7 +689,7 @@ NomadBoolean Interpreter::execute(const SourceText& source, InterpreterContext& 
         const auto isStatement = firstToken.type == TokenType::Identifier &&
             compiler->isStatement(firstToken.textValue);
         const auto functionId = firstToken.type == TokenType::Identifier ?
-            runtime->getFunctionId(firstToken.textValue) : CallableId{};
+            runtime->getFunctionId(compiler->resolveDeclarationName(firstToken.textValue, callable)) : CallableId{};
         const auto* function = runtime->getFunction(functionId);
         const auto isValueReturningCall =
             function != nullptr &&

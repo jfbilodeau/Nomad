@@ -60,6 +60,21 @@ bool preParseEventStatement(
             return false;
         }
 
+        if (const auto* privateType = context->getRuntime()->getInaccessibleType(type)) {
+            context->addError(
+                "Public event parameter '" + 
+                    eventName + 
+                    "." + 
+                    parameterName + 
+                    "' exposes private type '" +
+                    context->getRuntime()->getDeclarationName(privateType->getTypeName()) + 
+                    "'",
+                tokens
+            );
+
+            return false;
+        }
+
         const auto typeName = type->getTypeName();
         const auto typeId = context->getRuntime()->getTypeId(typeName);
         parameters.emplace_back(parameterName, typeId, typeName);

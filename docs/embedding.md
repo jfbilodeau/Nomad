@@ -1708,12 +1708,14 @@ by default. Properties also provide `getSetterVisibility()` and
 `setSetterVisibility()`. A private property's effective setter visibility is
 always private.
 
-`Runtime::canAccessMember(member, declaringType, assignment)` queries language
+`Runtime::canAccessMember(member, declaringType, assignment, sourceName)` queries language
 visibility without reading or writing a value. `declaringType` defaults to
 `nullptr`, meaning an external caller; `assignment` defaults to `false` and
 selects setter visibility when `true`. Private access requires the lexical
 declaring type, not merely the type of an available receiver. Invalid members
-return `false`. Presence of a getter/setter is a separate contract.
+return `false`. The optional `sourceName` grants access to file-private owner
+types only in their declaring source. Presence of a getter/setter is a separate
+contract.
 
 Metadata lookup and overload resolution still return private members.
 Trusted host member/callable APIs do not enforce language privacy; use the query
@@ -1721,6 +1723,29 @@ when presenting script-visible members. Interpreter source expressions enforce
 privacy, with lexical access retained when evaluating an active compiled
 member or nested callback frame. See
 [private instance members](language.md#private-instance-members) for source rules.
+
+File-private declarations retain normal type, callable, constant, and context
+variable IDs. Their registered names are path-qualified and distinct from the
+names used in source code. `Runtime::resolveDeclarationName(name, sourceName)`
+returns the private registered name visible in that source, or the supplied
+name when no private declaration shadows it. Use the returned name with the
+ordinary catalog lookups. `getDeclarationName(registeredName)` returns the
+original source spelling.
+
+`canAccessDeclaration(registeredName, sourceName)` checks file visibility;
+an omitted source name denotes an external caller.
+`getInaccessibleType(type, sourceName)` returns the first private type unavailable
+to that source, including one nested in a parameterized or callback type, or
+`nullptr` when none is inaccessible. The queried types must belong to the runtime.
+`TypeManager::getTypeArguments(type)` returns the registered type arguments,
+including callback parameters and return types, without traversing stored fields.
+
+`registerPrivateDeclarationName(name, sourceName, sourceIdentity)` reserves a
+source-scoped name alias, not a type or execution ID. The identity should be the
+full backing path when available, or a unique virtual-source identity otherwise.
+The operation returns the registered name, reuses an existing alias for the same
+source/name, and logs and returns an empty string for missing names or identities.
+It does not register the declaration itself.
 
 Source `prop` declarations expose `ScriptProperty` metadata after compilation.
 Their type comes from the getter's return value; it may be unresolved before

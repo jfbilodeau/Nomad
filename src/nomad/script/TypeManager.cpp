@@ -132,6 +132,37 @@ const Type* TypeManager::getTypeByName(const NomadString& name) const {
     return type.has_value() ? *type : nullptr;
 }
 
+std::vector<const Type*> TypeManager::getTypeArguments(const Type* type) const {
+    if (type == nullptr) {
+        return {};
+    }
+
+    if (const auto* callback = type->asCallback()) {
+        std::vector<const Type*> arguments;
+        for (auto index = NomadIndex{0}; index < callback->getParameterCount(); ++index) {
+            arguments.push_back(callback->getParameterType(index));
+        }
+
+        arguments.push_back(callback->getReturnType());
+
+        return arguments;
+    }
+
+    for (const auto& specialization : m_typeSpecializations) {
+        if (specialization.type == type) {
+            return specialization.arguments;
+        }
+    }
+
+    for (const auto& specialization : m_constructorSpecializations) {
+        if (specialization.type == type) {
+            return specialization.arguments;
+        }
+    }
+
+    return {};
+}
+
 void TypeManager::getTypes(std::vector<const Type*>& types) const {
     types.reserve(types.size() + m_types.size());
     for (const auto& type : m_types) {
@@ -466,7 +497,7 @@ NomadString TypeManager::getParameterizedConstructorName(
         specializedName += arguments[index]->getTypeName();
     }
     specializedName += ">";
-    const auto isCached = std::ranges::find(m_constructorSpecializations, specializedName) !=
+    const auto isCached = std::ranges::find(m_constructorSpecializations, specializedName, &TypeSpecialization::name) !=
         m_constructorSpecializations.end();
     if (isCached) {
         return specializedName;
@@ -479,7 +510,7 @@ NomadString TypeManager::getParameterizedConstructorName(
         log::error("No constructors registered for '" + specializedName + "'");
         return {};
     }
-    m_constructorSpecializations.push_back(specializedName);
+    m_constructorSpecializations.push_back({specializedName, arguments, getTypeByName(specializedName)});
     return specializedName;
 }
 

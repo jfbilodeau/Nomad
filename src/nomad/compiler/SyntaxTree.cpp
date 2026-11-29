@@ -417,6 +417,23 @@ void AssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase
         // Make sure type is unknown or the same as the expression.
         const auto variableType = runtime->getContextVariableType(identifier.contextVariableId);
 
+        const auto registeredName = compiler->resolveDeclarationName(m_identifier, function);
+        if (context->isHubInitializer() && runtime->canAccessDeclaration(registeredName)) {
+            if (const auto* privateType = runtime->getInaccessibleType(expressionType)) {
+                reportError(
+                    context, 
+                    function, 
+                    "Public hub variable '" + 
+                        runtime->getDeclarationName(registeredName) +
+                        "' exposes private type '" + 
+                        runtime->getDeclarationName(privateType->getTypeName()) + 
+                        "'"
+                );
+
+                return;
+            }
+        }
+
         if (variableType != nullptr && variableType != expressionType) {
             reportError(
                 context,
@@ -428,7 +445,7 @@ void AssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase
         }
 
         if (variableType == nullptr) {
-            runtime->registerOrUpdateContextVariable(m_identifier, expressionType);
+            runtime->registerOrUpdateContextVariable(registeredName, expressionType);
         }
         break;
     }

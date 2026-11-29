@@ -198,6 +198,11 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     while (constantId.isValid()) {
         auto name = runtime->getConstantName(constantId);
+        if (!runtime->canAccessDeclaration(name)) {
+            constantId = runtime->getNextConstantId(constantId);
+            continue;
+        }
+
         auto type = runtime->getConstantType(constantId);
         RuntimeValue value;
         runtime->getConstantValue(constantId, value);
@@ -314,7 +319,9 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             auto name = context->getVariableName(variableId);
             auto type = context->getVariableType(variableId);
 
-            variables.emplace_back(name, type, VariableType::Context);
+            if (runtime->canAccessDeclaration(name)) {
+                variables.emplace_back(name, type, VariableType::Context);
+            }
 
             variableId = context->getNextVariableId(variableId);
         }
@@ -390,7 +397,8 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
     runtime->getScriptFunctions(scriptFunctions);
 
     for (auto function: scriptFunctions) {
-        if (function->isNested() || function->getName().starts_with("$")) continue;
+        if (function->isNested() || function->getName().starts_with("$") ||
+            !runtime->canAccessDeclaration(function->getName())) continue;
         std::vector<Parameter> parameters;
 
         for (NomadIndex i = 0; i < function->getParameterCount(); i++) {
@@ -500,7 +508,8 @@ void generateTypeDocumentation(const Runtime* runtime, std::ostream& out) {
         return getCallableSignature(runtime, *left) < getCallableSignature(runtime, *right);
     });
     std::erase_if(types, [&](const Type* type) {
-        return type->isInternal() || (type->getDocumentation().empty() && !scriptTypes.contains(type));
+        return type->isInternal() || runtime->getInaccessibleType(type) != nullptr ||
+            (type->getDocumentation().empty() && !scriptTypes.contains(type));
     });
     std::ranges::sort(types, {}, &Type::getTypeName);
 
@@ -853,7 +862,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     repository["properties"] = createPatternRepositoryEntry(std::move(propertyDeclaration));
 
     object classDeclaration;
-    classDeclaration["begin"] = "^\\s*(?:(open)\\s+)?(class)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
+    classDeclaration["begin"] = "^\\s*(?:(open|private)\\s+)?(class)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
     classDeclaration["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "keyword.control.nomad"}})},
@@ -864,7 +873,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     for (const auto& pattern : ordinaryPatterns) classPatterns.push_back(pattern);
     classDeclaration["patterns"] = std::move(classPatterns);
     auto structDeclaration = classDeclaration;
-    structDeclaration["begin"] = "^\\s*(struct)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
+    structDeclaration["begin"] = "^\\s*(?:private\\s+)?(struct)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
     structDeclaration["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "entity.name.type.nomad"}})}
@@ -899,7 +908,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     std::vector<NomadString> typeNames;
     typeNames.reserve(types.size());
     for (const auto* type : types) {
-        if (!type->isInternal()) {
+        if (!type->isInternal() && runtime->getInaccessibleType(type) == nullptr) {
             typeNames.push_back(type->getTypeName());
         }
     }

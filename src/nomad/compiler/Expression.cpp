@@ -1553,6 +1553,15 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
             return;
         }
     }
+
+    if (const auto* privateType = runtime->getInaccessibleType(
+        classType, function != nullptr ? function->getPath() : context->getSourceName()
+    )) {
+        reportError(context, function, "Cannot access private type '" + runtime->getDeclarationName(privateType->getTypeName()) + "'");
+
+        return;
+    }
+
     const auto resolution = runtime->resolveConstructor(classType, argumentTypes);
     if (resolution.status != ResolveStatus::Resolved) {
         reportError(context, function, runtime->describeResolveFailure(m_constructorName, resolution));
@@ -1672,7 +1681,7 @@ ConstantValueExpression::ConstantValueExpression(
 
 void ConstantValueExpression::onResolve(CompilerContext* context, ScriptCallableBase* function) {
     auto* runtime = context->getRuntime();
-    m_constantId = runtime->getConstantId(m_constantName);
+    m_constantId = runtime->getConstantId(context->getCompiler()->resolveDeclarationName(m_constantName, function));
 
     if (m_constantId.isInvalid()) {
         reportError(context, function, "Unknown constant: " + m_constantName);
@@ -2172,7 +2181,9 @@ std::unique_ptr<InterpreterValue> IdentifierExpression::getInitialValue(Compiler
     if (isParsed()) {
         return Expression::getInitialValue(compiler);
     }
-    const auto* value = compiler->getHubInitialValue(m_identifier);
+    const auto registeredName = m_identifierDefinition.identifierType == IdentifierType::ContextVariable ?
+        compiler->getRuntime()->getContextVariableName(m_identifierDefinition.contextVariableId) : m_identifier;
+    const auto* value = compiler->getHubInitialValue(registeredName);
     return value != nullptr ? std::make_unique<InterpreterValue>(*value) : nullptr;
 }
 
@@ -2293,7 +2304,9 @@ InterpreterValue IdentifierExpression::onEvaluate(InterpreterContext& context) c
 
     case IdentifierType::ContextVariable: {
         auto* runtime = context.getRuntime();
-        const auto contextId = runtime->getVariableContextIdByPrefix(m_identifier);
+        const auto contextId = runtime->getVariableContextIdByPrefix(
+            runtime->getContextVariableName(m_identifierDefinition.contextVariableId)
+        );
         if (contextId.isInvalid()) {
             raiseException("Unknown context for variable '" + m_identifier + "'");
         }
