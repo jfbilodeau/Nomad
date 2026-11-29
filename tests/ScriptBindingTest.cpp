@@ -5,19 +5,30 @@
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 
+#include <nomad/game/NomadPoint.hpp>
+#include <nomad/game/NomadRectangle.hpp>
+
+#include <nomad/interpreter/Interpreter.hpp>
+
+#include <nomad/modules/ObjectTypeWrapper.hpp>
 #include <nomad/modules/ScriptBindings.hpp>
 
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <BindingTestFixture.hpp>
+#include <TestGameGeometry.hpp>
 
 #include <boost/test/unit_test.hpp>
 
 #include <limits>
+#include <memory>
+#include <optional>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 using namespace nomad;
 using namespace nomad::test;
@@ -451,6 +462,283 @@ BOOST_AUTO_TEST_CASE(helpers_keep_independent_caches_without_owning_the_runtime)
         wrapped.setActive(true);
     }
     BOOST_TEST(settings.getActive());
+}
+
+BOOST_AUTO_TEST_CASE(geometry_wrappers_share_adapters_and_distinguish_live_storage_from_snapshots) {
+    Runtime runtime;
+    compileGameGeometry(runtime);
+    runtime.initializeScripts();
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    const auto& pointAdapter = NomadPoint::bind(bindings);
+    const auto& rectangleAdapter = NomadRectangle::bind(bindings);
+    BOOST_TEST(&NomadPoint::bind(bindings) == &pointAdapter);
+    BOOST_TEST(&NomadRectangle::bind(bindings) == &rectangleAdapter);
+    auto origin = NomadPoint::create(bindings, interpreter);
+    BOOST_TEST(origin.getX() == 0.0f);
+    BOOST_TEST(origin.getY() == 0.0f);
+    auto point = NomadPoint::create(bindings, interpreter, 2.0f, -3.0f);
+    point.move(4.0f, 5.0f);
+    BOOST_TEST(point.getX() == 6.0f);
+    BOOST_TEST(point.getY() == 2.0f);
+    InterpreterStorage live(point.getValue().getType(), point.getStorage());
+    NomadPoint first(bindings, interpreter, live);
+    NomadPoint alias(bindings, interpreter, live);
+    first.setX(30.0f);
+    alias.move(-2.0f, 3.0f);
+    BOOST_TEST(first.getX() == 28.0f);
+    BOOST_TEST(first.getY() == 5.0f);
+    BOOST_TEST(point.getX() == 6.0f);
+    NomadPoint snapshot(bindings, interpreter, first.getValue());
+    snapshot.setY(-10.0f);
+    BOOST_TEST(alias.getY() == 5.0f);
+    const auto* address = snapshot.getStorage().data();
+    auto moved = std::move(snapshot);
+    BOOST_TEST(moved.getStorage().data() == address);
+    BOOST_TEST(moved.getY() == -10.0f);
+    BOOST_CHECK_THROW((void)snapshot.getX(), NomadException);
+
+    std::optional<NomadPoint> retainedSize;
+    {
+        auto rectangle = NomadRectangle::create(bindings, interpreter, -4.0f, 2.0f, 8.0f, 6.0f);
+        rectangle.move(3.0f, -5.0f);
+        BOOST_TEST(rectangle.getLeft() == -1.0f);
+        BOOST_TEST(rectangle.getTop() == -3.0f);
+        BOOST_TEST(rectangle.getRight() == 7.0f);
+        BOOST_TEST(rectangle.getBottom() == 3.0f);
+        auto corner = rectangle.getTopLeft();
+        BOOST_TEST(corner.getX() == -1.0f);
+        BOOST_TEST(corner.getY() == -3.0f);
+        corner.setX(200.0f);
+        BOOST_TEST(rectangle.getX() == -1.0f);
+        retainedSize.emplace(rectangle.getSize());
+        rectangle.setWidth(-8.0f);
+        rectangle.setHeight(0.0f);
+        BOOST_TEST(rectangle.getRight() == -9.0f);
+        BOOST_TEST(rectangle.getBottom() == -3.0f);
+        BOOST_TEST(retainedSize->getX() == 8.0f);
+        BOOST_TEST(retainedSize->getY() == 6.0f);
+        BOOST_CHECK_THROW(rectangle.setPropertyValue(2,
+            InterpreterValue(runtime.getFloatType(), RuntimeValue{NomadFloat{1.0f}})), NomadException);
+    }
+
+    BOOST_TEST(retainedSize->getX() == 8.0f);
+    auto empty = NomadRectangle::create(bindings, interpreter);
+    BOOST_TEST(empty.getRight() == 0.0f);
+    BOOST_TEST(empty.getBottom() == 0.0f);
+}
+
+BOOST_AUTO_TEST_CASE(geometry_wrappers_execute_nomad_properties_and_release_extra_owned_fields) {
+    Runtime runtime;
+    const std::vector roots{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    };
+    auto sources = loadSourceRoots(roots);
+    for (auto& script : sources.sources) {
+        if (script.scriptName == "$game.point") {
+            script.source.text.insert(0, "class AdapterPayload\nend\n");
+            const auto position = script.source.text.find("struct Point");
+            BOOST_REQUIRE(position != NomadString::npos);
+            const auto lineEnd = script.source.text.find('\n', position);
+            BOOST_REQUIRE(lineEnd != NomadString::npos);
+            script.source.text.insert(lineEnd + 1,
+                "    payload = new AdapterPayload\n");
+        } else if (script.scriptName == "$game.rectangle") {
+            const auto position = script.source.text.find("struct Rectangle");
+            BOOST_REQUIRE(position != NomadString::npos);
+            const auto lineEnd = script.source.text.find('\n', position);
+            BOOST_REQUIRE(lineEnd != NomadString::npos);
+            script.source.text.insert(lineEnd + 1,
+                "    payload = new AdapterPayload\n");
+            const auto right = script.source.text.find("prop right this.x + this.width");
+            BOOST_REQUIRE(right != NomadString::npos);
+            script.source.text.replace(right, NomadString("prop right this.x + this.width").size(),
+                "prop right this.x + this.width + 11.0");
+        }
+    }
+
+    auto compiler = runtime.createCompiler();
+    const auto result = compileSources(sources, *compiler);
+    BOOST_REQUIRE(result.succeeded());
+    runtime.initializeScripts();
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    {
+        auto rectangle = NomadRectangle::create(bindings, interpreter, 2.0f, 3.0f, 5.0f, 7.0f);
+        BOOST_TEST(rectangle.getX() == 2.0f);
+        BOOST_TEST(rectangle.getRight() == 18.0f);
+        rectangle.setX(10.0f);
+        rectangle.move(-1.0f, 4.0f);
+        BOOST_TEST(rectangle.getRight() == 25.0f);
+        auto size = rectangle.getSize();
+        BOOST_TEST(size.getX() == 5.0f);
+        BOOST_TEST(size.getY() == 7.0f);
+        size.move(2.0f, -4.0f);
+        BOOST_TEST(size.getX() == 7.0f);
+        BOOST_TEST(rectangle.getWidth() == 5.0f);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexact_contracts) {
+    Runtime runtime;
+    ScriptBindings bindings(runtime);
+    compileLogBindingSource(runtime);
+    const auto& legacy = log_SinkConfiguration::bind(bindings);
+    BOOST_TEST(&bindings.getTypeAdapter(legacy.getTypeContract()) == static_cast<const TypeAdapter*>(&legacy));
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(compileSources({{{"adapted", {"adapted.nomad",
+        "class Adapted\nnumber = 0.0\ninit value:float\nthis.number = value\nend\n"
+        "prop doubled this.number * 2.0\n"
+        "fun add value:float\nthis.number = this.number + value\nreturn this.number\nend\nend"}}}, {}},
+        *compiler).succeeded());
+    const BindingType contract{
+        "Adapted", BindingTypeKind::Class,
+        {{"number", "float"}}, {{"doubled", "float"}},
+        {{"add", {"float"}, "float"}}, {{"float"}}
+    };
+    const auto& adapter = bindings.getTypeAdapter(contract);
+    auto changed = contract;
+    changed.methods[0].parameters = {"int"};
+    BOOST_CHECK_THROW((void)bindings.getTypeAdapter(changed), NomadException);
+    changed = contract;
+    changed.constructors = {{"int"}};
+    BOOST_CHECK_THROW((void)bindings.getTypeAdapter(changed), NomadException);
+    changed = contract;
+    changed.properties[0].writable = true;
+    BOOST_CHECK_THROW((void)bindings.getTypeAdapter(changed), NomadException);
+    changed = contract;
+    changed.fields[0].name = "doubled";
+    BOOST_CHECK_THROW((void)bindings.getTypeAdapter(changed), NomadException);
+    BOOST_TEST(&bindings.getTypeAdapter(contract) == &adapter);
+
+    Runtime otherRuntime;
+    compileGameGeometry(otherRuntime);
+    compileGameGeometry(runtime);
+    ScriptBindings otherBindings(otherRuntime);
+    VirtualMachine machine(&runtime);
+    VirtualMachine otherMachine(&otherRuntime);
+    const Interpreter interpreter(machine);
+    const Interpreter otherInterpreter(otherMachine);
+    BOOST_TEST(&NomadPoint::bind(bindings) != &NomadPoint::bind(otherBindings));
+    BOOST_CHECK_THROW((void)NomadPoint::create(bindings, otherInterpreter), NomadException);
+    auto rectangle = NomadRectangle::create(bindings, interpreter);
+    InterpreterStorage wrong(rectangle.getValue().getType(), rectangle.getStorage());
+    BOOST_CHECK_THROW(NomadPoint(bindings, interpreter, wrong), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without_shadow_fields) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(compileSources({{{"objects", {"objects.nomad",
+        "class Counter\nnumber = 0\ninit value:int\nthis.number = value\nend\n"
+        "prop doubled this.number * 2\nprivate set this.number = value / 2\n"
+        "fun add value:int\nthis.number = this.number + value\nreturn this.number\nend\n"
+        "fun add value:string\nreturn value\nend\nfun answer\nreturn 42\nend\nend\n"
+        "class Other\nend"}}}, {}}, *compiler).succeeded());
+    runtime.initializeScripts();
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    const BindingType contract{
+        "Counter", BindingTypeKind::Class, {{"number", "int"}},
+        {{"doubled", "int", true, true}},
+        {{"add", {"int"}, "int"}, {"answer", {}, "int"}}, {{"int"}}
+    };
+    const auto& adapter = bindings.getTypeAdapter(contract);
+    const InterpreterValue initial(runtime.getIntegerType(), RuntimeValue{NomadInteger{7}});
+    auto counter = ObjectTypeWrapper::create(adapter, interpreter, 0, {&initial, 1});
+    ObjectTypeWrapper alias(adapter, interpreter, counter.getObject());
+    BOOST_TEST(alias.getPropertyValue(0).getValue().getIntegerValue() == 14);
+    const InterpreterValue doubled(runtime.getIntegerType(), RuntimeValue{NomadInteger{30}});
+    alias.setPropertyValue(0, doubled);
+    BOOST_TEST(counter.getVariableValue(0).getValue().getIntegerValue() == 15);
+    const InterpreterValue delta(runtime.getIntegerType(), RuntimeValue{NomadInteger{3}});
+    BOOST_TEST(counter.callMethod(0, {&delta, 1}).getValue().getIntegerValue() == 18);
+    BOOST_TEST(alias.callMethod(1).getValue().getIntegerValue() == 42);
+    const auto otherId = runtime.resolveConstructor(runtime.getTypeByName("Other"), {}).id;
+    const auto other = interpreter.construct(otherId, {});
+    BOOST_CHECK_THROW(ObjectTypeWrapper(adapter, interpreter, other.getValue().getObjectValue()), NomadException);
+    auto moved = std::move(counter);
+    BOOST_TEST(moved.getPropertyValue(0).getValue().getIntegerValue() == 36);
+    BOOST_CHECK_THROW((void)counter.getObject(), NomadException);
+
+    class NativeCounter final : public NomadObject {
+    public:
+        NomadInteger number = 4;
+    };
+    const auto nativeTypeId = runtime.registerClass("NativeCounter", ClassMode::Closed);
+    BOOST_REQUIRE(nativeTypeId.isValid());
+    BOOST_REQUIRE(runtime.registerNativeClassProperty(nativeTypeId, {
+        .valueType = runtime.getIntegerType(),
+        .name = "number",
+        .getter = [](VirtualMachine* active, RuntimeValue& value) {
+            value.setIntegerValue(active->getThisAs<NativeCounter>()->number);
+        },
+        .setter = [](VirtualMachine* active, const RuntimeValue& value) {
+            active->getThisAs<NativeCounter>()->number = value.getIntegerValue();
+        }
+    }).isValid());
+    BOOST_REQUIRE(runtime.registerNativeClassMethod(nativeTypeId, {
+        .name = "add",
+        .parameters = {{runtime.getIntegerType()->getId(), "value", ""}},
+        .returnTypeId = runtime.getIntegerType()->getId(),
+        .function = [](VirtualMachine* active) {
+            auto* object = active->getThisAs<NativeCounter>();
+            object->number += active->getIntegerParameter(0);
+            active->setIntegerResult(object->number);
+        }
+    }).isValid());
+    const BindingType nativeContract{
+        "NativeCounter", BindingTypeKind::Class, {},
+        {{"number", "int", true, true}}, {{"add", {"int"}, "int"}}, {}
+    };
+    auto object = std::unique_ptr<NativeCounter, decltype(&nomad::releaseRef)>(
+        new NativeCounter, nomad::releaseRef
+    );
+    ObjectTypeWrapper native(bindings.getTypeAdapter(nativeContract), interpreter, object.get());
+    native.setPropertyValue(0, initial);
+    BOOST_TEST(native.callMethod(0, {&delta, 1}).getValue().getIntegerValue() == 10);
+    BOOST_TEST(native.getPropertyValue(0).getValue().getIntegerValue() == 10);
+    BOOST_TEST(object->number == 10);
+}
+
+BOOST_AUTO_TEST_CASE(struct_wrappers_preserve_accessor_setters_and_empty_value_storage) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(compileSources({{{"values", {"values.nomad",
+        "struct State\nname = \"initial\"\nnumber = 3\n"
+        "prop label this.name\nset this.name = value\nend\n"
+        "struct Empty\nprop answer 42\nend"}}}, {}}, *compiler).succeeded());
+    runtime.initializeScripts();
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    const BindingType stateContract{
+        "State", BindingTypeKind::Struct, {{"name", "string"}, {"number", "int"}},
+        {{"label", "string", true, true}}, {}, {{}}
+    };
+    auto state = StructTypeWrapper::create(bindings.getTypeAdapter(stateContract), interpreter, 0);
+    RuntimeValue textValue;
+    const RuntimeValueGuard textGuard(*runtime.getStringType(), &textValue);
+    textValue.setStringValue("changed");
+    const InterpreterValue text(runtime.getStringType(), textValue);
+    state.setPropertyValue(0, text);
+    BOOST_TEST(state.getVariableValue(0).getValue().getStringValue() == "changed");
+    const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{21}});
+    state.setVariableValue(1, number);
+    BOOST_TEST(state.getVariableValue(1).getValue().getIntegerValue() == 21);
+    BOOST_CHECK_THROW(state.setVariableValue(0, number), NomadException);
+    const BindingType emptyContract{
+        "Empty", BindingTypeKind::Struct, {}, {{"answer", "int"}}, {}, {{}}
+    };
+    auto empty = StructTypeWrapper::create(bindings.getTypeAdapter(emptyContract), interpreter, 0);
+    BOOST_TEST(empty.getStorage().empty());
+    BOOST_TEST(empty.getPropertyValue(0).getValue().getIntegerValue() == 42);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

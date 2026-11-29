@@ -14,14 +14,31 @@ Runtime& ScriptBindings::getRuntime() const {
 }
 
 const ScriptClassBinding& ScriptBindings::getClassBinding(const BindingClass& contract) {
-    for (const auto& binding : m_classBindings) {
-        if (binding->getContract() == contract) {
+    for (const auto& adapter : m_typeAdapters) {
+        const auto* binding = dynamic_cast<const ScriptClassBinding*>(adapter.get());
+        if (binding != nullptr && binding->getContract() == contract) {
             return *binding;
         }
     }
+
     auto binding = std::unique_ptr<ScriptClassBinding>(new ScriptClassBinding(*m_runtime, contract));
     const auto& result = *binding;
-    m_classBindings.push_back(std::move(binding));
+    m_typeAdapters.push_back(std::move(binding));
+
+    return result;
+}
+
+const TypeAdapter& ScriptBindings::getTypeAdapter(const BindingType& contract) {
+    for (const auto& adapter : m_typeAdapters) {
+        if (adapter->getTypeContract() == contract) {
+            return *adapter;
+        }
+    }
+
+    auto adapter = std::make_unique<TypeAdapter>(*m_runtime, contract);
+    const auto& result = *adapter;
+    m_typeAdapters.push_back(std::move(adapter));
+
     return result;
 }
 

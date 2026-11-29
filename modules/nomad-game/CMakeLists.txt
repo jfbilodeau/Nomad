@@ -31,6 +31,8 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/GameStatementParsers.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/InputManager.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Layer.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/game/NomadPoint.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/game/NomadRectangle.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.loadTileMap.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.render.cpp

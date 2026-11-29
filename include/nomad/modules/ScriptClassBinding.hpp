@@ -2,19 +2,14 @@
 
 #pragma once
 
+#include <nomad/modules/TypeAdapter.hpp>
+
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/EnumType.hpp>
 
 namespace nomad {
 
 class VirtualMachine;
-
-struct BindingField {
-    NomadString name;
-    NomadString type;
-
-    [[nodiscard]] bool operator==(const BindingField&) const = default;
-};
 
 struct BindingEnum {
     NomadString name;
@@ -42,12 +37,11 @@ enum class BindingValueKind {
 
 // Helper-owned, immutable resolution of one contract. Slots follow contract field order,
 // independently of the runtime's property IDs or the script's field order.
-class ScriptClassBinding final {
+class ScriptClassBinding final : public TypeAdapter {
 public:
     ScriptClassBinding(const ScriptClassBinding&) = delete;
     ScriptClassBinding& operator=(const ScriptClassBinding&) = delete;
 
-    [[nodiscard]] Runtime& getRuntime() const;
     [[nodiscard]] const BindingClass& getContract() const;
     [[nodiscard]] const ClassType* getClassType() const;
     [[nodiscard]] MemberVariableId getMemberId(NomadIndex slot) const;
@@ -58,19 +52,9 @@ private:
     friend class ScriptBindings;
     ScriptClassBinding(Runtime& runtime, const BindingClass& contract);
 
-    struct ResolvedField {
-        MemberVariableId propertyId;
-        NomadIndex index;
-        BindingValueKind kind;
-    };
-
-    [[nodiscard]] const ResolvedField& getField(NomadIndex slot) const;
-
-    Runtime* m_runtime;
     BindingClass m_contract;
     const ClassType* m_classType;
-    CallableId m_constructorId;
-    std::vector<ResolvedField> m_fields;
+    std::vector<BindingValueKind> m_valueKinds;
 };
 
 } // namespace nomad

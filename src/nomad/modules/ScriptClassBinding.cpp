@@ -15,6 +15,20 @@ namespace {
     throw NomadException("Script binding contract: " + message);
 }
 
+BindingType typeContract(Runtime& runtime, const BindingClass& contract) {
+    const auto* type = runtime.getTypeByName(contract.name);
+    const auto* classType = type != nullptr ? type->asClassType() : nullptr;
+    if (
+        classType == nullptr ||
+        classType->getVariables().size() != contract.fields.size() ||
+        !isScriptBindingClass(*classType)
+    ) {
+        bindingError("class shape mismatch for '" + contract.name + "'");
+    }
+
+    return {contract.name, BindingTypeKind::Class, contract.fields, {}, {}, {{}}};
+}
+
 } // namespace
 
 bool BindingEnum::operator==(const BindingEnum& other) const {
@@ -41,15 +55,9 @@ bool isScriptBindingClass(const ClassType& type) {
 }
 
 ScriptClassBinding::ScriptClassBinding(Runtime& runtime, const BindingClass& contract) :
-    m_runtime(&runtime),
+    TypeAdapter(runtime, typeContract(runtime, contract)),
     m_contract(contract),
-    m_classType(nullptr) {
-    const auto* type = runtime.getTypeByName(contract.name);
-    m_classType = type == nullptr ? nullptr : type->asClassType();
-    if (m_classType == nullptr || m_classType->getRuntime() != &runtime ||
-        m_classType->getVariables().size() != contract.fields.size() || !isScriptBindingClass(*m_classType)) {
-        bindingError("class shape mismatch for '" + contract.name + "'");
-    }
+    m_classType(getType().asClassType()) {
     for (const auto& expected : contract.enums) {
         const auto* enumType = runtime.getTypeByName(expected.name);
         const auto* enumeration = enumType == nullptr ? nullptr : enumType->asEnum();
@@ -63,14 +71,9 @@ ScriptClassBinding::ScriptClassBinding(Runtime& runtime, const BindingClass& con
             }
         }
     }
-    for (const auto& expected : contract.fields) {
-        const auto* field = m_classType->getVariable(expected.name);
-        if (field == nullptr || field->getValueType() == nullptr ||
-            field->getValueType() != runtime.getTypeByName(expected.type) ||
-            m_classType->getFieldIndex(field->getId()) == NOMAD_INVALID_INDEX) {
-            bindingError("stored field mismatch for '" + contract.name + "." + expected.name + "'");
-        }
-        const auto* fieldType = field->getValueType();
+    for (auto slot = NomadIndex{0}; slot < contract.fields.size(); ++slot) {
+        const auto& expected = contract.fields[slot];
+        const auto* fieldType = getVariableBinding(slot).valueType;
         const auto* enumeration = fieldType->asEnum();
         auto kind = BindingValueKind::Integer;
         if (fieldType == runtime.getBooleanType()) {
@@ -88,17 +91,8 @@ ScriptClassBinding::ScriptClassBinding(Runtime& runtime, const BindingClass& con
         } else if (fieldType != runtime.getIntegerType()) {
             bindingError("unsupported field type for '" + expected.name + "'");
         }
-        m_fields.push_back({field->getId(), m_classType->getFieldIndex(field->getId()), kind});
+        m_valueKinds.push_back(kind);
     }
-    const auto constructor = runtime.resolveConstructor(m_classType, {});
-    if (!constructor.isResolved()) {
-        bindingError("cannot resolve constructor for '" + contract.name + "'");
-    }
-    m_constructorId = constructor.id;
-}
-
-Runtime& ScriptClassBinding::getRuntime() const {
-    return *m_runtime;
 }
 
 const BindingClass& ScriptClassBinding::getContract() const {
@@ -109,30 +103,25 @@ const ClassType* ScriptClassBinding::getClassType() const {
     return m_classType;
 }
 
-const ScriptClassBinding::ResolvedField& ScriptClassBinding::getField(NomadIndex slot) const {
-    if (slot >= m_fields.size()) {
-        bindingError("field slot out of range for '" + m_contract.name + "'");
-    }
-    return m_fields[slot];
-}
-
 MemberVariableId ScriptClassBinding::getMemberId(NomadIndex slot) const {
-    return getField(slot).propertyId;
+    return getVariableBinding(slot).id;
 }
 
 NomadIndex ScriptClassBinding::getFieldIndex(NomadIndex slot, BindingValueKind kind) const {
-    const auto& field = getField(slot);
-    if (field.kind != kind) {
+    const auto& field = getVariableBinding(slot);
+    if (m_valueKinds[slot] != kind) {
         bindingError("wrong access type for '" + m_contract.name + "." + m_contract.fields[slot].name + "'");
     }
-    return field.index;
+
+    return field.fieldIndex;
 }
 
 NomadObject* ScriptClassBinding::construct(VirtualMachine& machine) const {
-    if (machine.getRuntime() != m_runtime) {
+    if (machine.getRuntime() != &getRuntime()) {
         bindingError("virtual machine belongs to another runtime");
     }
-    return machine.createScriptObject(m_constructorId);
+
+    return machine.createScriptObject(getConstructorId(0));
 }
 
 } // namespace nomad

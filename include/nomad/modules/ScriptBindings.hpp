@@ -18,10 +18,11 @@ public:
 
     [[nodiscard]] Runtime& getRuntime() const;
     [[nodiscard]] const ScriptClassBinding& getClassBinding(const BindingClass& contract);
+    [[nodiscard]] const TypeAdapter& getTypeAdapter(const BindingType& contract);
 
 private:
     Runtime* m_runtime;
-    std::vector<std::unique_ptr<ScriptClassBinding>> m_classBindings;
+    std::vector<std::unique_ptr<TypeAdapter>> m_typeAdapters;
 };
 
 } // namespace nomad

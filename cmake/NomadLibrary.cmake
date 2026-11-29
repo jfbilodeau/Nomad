@@ -50,9 +50,12 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/log/MemorySink.cpp
 
     ${NOMAD_SOURCE_DIR}/nomad/modules/BindingGenerator.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/modules/ObjectTypeWrapper.cpp
     ${NOMAD_SOURCE_DIR}/nomad/modules/ScriptBindingObject.cpp
     ${NOMAD_SOURCE_DIR}/nomad/modules/ScriptBindings.cpp
     ${NOMAD_SOURCE_DIR}/nomad/modules/ScriptClassBinding.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/modules/StructTypeWrapper.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/modules/TypeAdapter.cpp
 
     ${NOMAD_SOURCE_DIR}/nomad/script/BaseTypes.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/Callable.cpp

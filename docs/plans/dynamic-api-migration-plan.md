@@ -403,6 +403,54 @@ boxes. Do not expose a mutable rectangle member or add automatic writeback
 without another behavioral decision. Directory configuration, factory receiver
 binding, and named callbacks remain subsequent increments.
 
+## Native type adapters and generated wrappers
+
+Status: runtime foundation and handwritten geometry wrappers implemented and
+validated; awaiting review.
+
+Approved sequence:
+
+1. Share runtime-local member/signature resolution through `TypeAdapter` and the
+   existing `ScriptBindings` cache. Keep the generated logging configuration and
+   enum contracts intact.
+2. Add separate bound object and struct wrappers. Struct wrappers explicitly own
+   a snapshot or borrow live typed storage; no automatic writeback. Handwritten
+   `NomadPoint`/`NomadRectangle` wrappers expose the existing fields, methods, and
+   properties without duplicating Nomad behavior.
+3. Extend the existing explicit binding generator for ordinary classes, structs,
+   and hubs, covering variables, constants, properties, function/method
+   overloads, and constructors where applicable. Hubs use receiverless adapters
+   with their own hub/context-variable/constant/property/callable IDs, not
+   object or struct receivers. Preserve nested hub qualification and existing
+   hub getter/setter semantics.
+   Generate Point/Rectangle wrappers and replace the temporary handwritten
+   implementations; do not maintain parallel handwritten and generated APIs.
+   Preserve enum mappings, deterministic outputs, and nonmutating freshness
+   checks. Discuss the analysis path for native-backed declarations before
+   loading native modules or adding a build dependency cycle.
+4. Adapt Entity to use the generated rectangle wrapper/cache, then select other
+   game objects for adoption in reviewed increments. Preserve destination resets,
+   physics synchronization, detached entities, and native reference lifetimes.
+
+The current increment covers steps 1 and 2 as one runtime foundation, then stops
+for review. Contracts bind only the members actually used by a wrapper; fields,
+properties, and methods keep their distinct IDs. Field access uses resolved
+storage, while constructors/accessors/methods use existing typed interpreter
+calls. No new VM instructions, class/struct execution unification, global IDs,
+Game validation pass, public native geometry member, or binding generator
+changes are introduced.
+
+The bindings CTest passed, including existing generated logging/enum contracts
+and focused cache, exact-signature, native-object, property/method, owned-field,
+borrowed-alias, snapshot, and empty-struct regressions. Runtime/test/compiler/CLI
+builds, module-runtime integration, packaged graphical smoke under SDL dummy
+drivers, strict MkDocs validation, retained binding freshness, and byte-identical
+grammar regeneration also passed. No manual gameplay validation was performed.
+
+Next after review: extend the generator for class/struct/hub wrappers, replace
+the temporary handwritten Point/Rectangle wrappers with generated output, then
+migrate Entity's handwritten bindings and select other game-object consumers.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

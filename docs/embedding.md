@@ -184,6 +184,83 @@ contracted enum without validating its numeric value.
 Host-side binding support is available under `<nomad/modules/...>`, including
 `BindingGenerator.hpp` for programmatic generation.
 
+## Runtime type adapters and bound wrappers
+
+`TypeAdapter` resolves a `BindingType` contract against one runtime. Contracts
+describe the stored variables, properties, method signatures, and constructor
+overloads a wrapper uses; additional members are allowed. Each requested
+signature must match exactly, including its return type. Missing members or
+incompatible types raise `NomadException` when the adapter is bound.
+
+`ScriptBindings::getTypeAdapter(contract)` owns a contract snapshot and caches
+the resolved type, member IDs, field indexes/offsets, accessor IDs, and callable
+IDs. Equivalent contracts reuse the same adapter in that helper. Failed binding
+does not publish an adapter. Existing generated configuration-class bindings use
+the same metadata resolver and keep their stricter shape and enum contracts.
+Adapters do not freeze declarations or automatically rebind later overloads.
+
+`ObjectTypeWrapper` retains an existing `NomadObject` or constructs one through
+a selected constructor slot. It supports stored fields, script properties,
+native callback properties, and methods through the existing interpreter APIs.
+A native object must match its registered C++/Nomad pairing; objects without
+script storage do not expose a runtime type tag for the wrapper to verify.
+
+`StructTypeWrapper` either borrows an `InterpreterStorage&` or owns a copy of an
+`InterpreterValue`. Stored fields use cached offsets; properties and methods
+invoke their actual Nomad callables. Both wrappers offer `getVariableValue`,
+`setVariableValue`, `getPropertyValue`, `setPropertyValue`, and `callMethod` with
+contract slot indexes. These return or accept complete typed `InterpreterValue`
+values, including structs and empty values. Receiverless methods use ordinary
+function invocation. Host access remains trusted, including private setters
+explicitly requested by a handwritten contract.
+
+The game module supplies handwritten `NomadPoint` and `NomadRectangle` bound
+wrappers under `<nomad/game/...>`:
+
+```cpp
+#include <nomad/game/NomadRectangle.hpp>
+#include <nomad/interpreter/Interpreter.hpp>
+#include <nomad/modules/ScriptBindings.hpp>
+
+// Compile the game module scripts and initialize the runtime before construction.
+nomad::ScriptBindings bindings(runtime);
+const nomad::Interpreter interpreter(machine);
+auto point = nomad::NomadPoint::create(bindings, interpreter, 10.0f, 20.0f);
+point.setX(12.0f);
+point.move(3.0f, -2.0f);
+
+auto rectangle = nomad::NomadRectangle::create(
+    bindings,
+    interpreter,
+    0.0f,
+    0.0f,
+    100.0f,
+    50.0f
+);
+auto corner = rectangle.getTopLeft();
+corner.move(10.0f, 5.0f); // Changes the returned Point, not the Rectangle.
+```
+
+These wrappers expose named field getters/setters, `move`, and the rectangle's
+read-only properties. `getTopLeft()` and `getSize()` return independent owned
+Point snapshots. Constructors and accessors run the supplied Nomad code rather
+than reproducing it in C++. Use `NomadPoint(bindings, interpreter, liveStorage)`
+or the corresponding rectangle constructor to borrow live typed storage.
+Construction from an `InterpreterValue` copies its value; wrapping does not run
+constructors. `getValue()` returns an owned snapshot, while `getStorage()` and
+object `getObject()` return borrowed views.
+
+Wrappers are noncopyable; moves transfer the handle and preserve struct-storage
+addresses. Accessing a moved-from handle raises `NomadException`. Copy values
+explicitly through `getValue()` when an independent struct is needed. Nomad
+reference-valued fields retain their usual shared-reference semantics.
+
+The runtime, `ScriptBindings`, and interpreter must outlive their wrappers.
+Borrowed struct storage must also outlive its wrapper. Wrappers do not make VM
+access thread-safe or extend runtime lifetime. The generator still produces
+configuration-class wrappers only; general wrapper generation and game-object
+adoption are separate follow-up increments.
+
 ### C++ logging
 
 Include `<nomad/log/Logger.hpp>` to use a standalone `Logger` or the engine's
