@@ -334,7 +334,7 @@ callbacks, and the root scene hub remain subsequent reviewable increments.
 
 Status: public full class/struct properties and instance-member privacy are
 implemented, documented, and validated. Core file-private declarations and
-public type-exposure checks are the current approved increment.
+public type-exposure checks are also implemented and validated; awaiting review.
 Entity geometry bridging is paused until these language features are reviewed.
 
 The independent variable/property catalogs and dependent test API/ID migrations
@@ -365,6 +365,26 @@ The runtime/compiler/LSP/manager build, 10 editor checks, byte-identical grammar
 regeneration, and strict MkDocs validation also passed. The private-member guide
 example was compile-checked; runtime behavior is covered by regression tests.
 No manual editor or gameplay validation was performed.
+
+Core file privacy covers class/struct declarations, functions, constants, and
+stored hub variables. Source-scoped aliases retain existing catalog IDs,
+callables, and storage behavior. Private names may repeat and shadow public
+homonyms only within their declaring source. The compiler, callbacks, formatting,
+interpreter frames, and editor queries use that source scope. Public exports hide
+private declarations.
+
+Effective public signatures, inferred returns, stored members, properties,
+events, and hub variables cannot expose private types, including nested type
+arguments. Members of private owner types and private backing members may use
+private types. Public hub initializer exposure is checked before storing its
+inferred type.
+
+The language/tooling/remaining CTests, compiler exports, and LSP process checks
+passed, as did the runtime/compiler/LSP/manager build, 10 editor checks,
+byte-identical grammar regeneration, and strict MkDocs validation. The exact
+guide example was compile-checked; focused runtime tests execute the same
+private hub reference and qualified-call behavior. No manual gameplay or editor
+validation was performed. No VM instructions or ownership changes were added.
 
 Agreed contracts:
 
@@ -412,7 +432,7 @@ Implementation increments:
      overload normally, then reject inaccessible private selections rather than
      falling back to a different public overload. Defer `private init`.
      Stop for review.
-   - Following: file-local declarations and hub members, path-qualified private
+   - Completed: file-local declarations and hub members, path-qualified private
      identities, public type-exposure checks, and their scoped tooling behavior.
      The approved forms are class/struct declarations, free functions, constants,
      and stored hub variables. A private function in an object script remains
@@ -421,7 +441,8 @@ Implementation increments:
      may use private types. Use source-scoped aliases with existing registrations.
      Private enum, hub, and event declarations remain deferred.
      Stop for review.
-3. Hub properties and shortcut getter/setter declarations. Stop for review.
+3. Next after review: hub properties and shortcut getter/setter declarations.
+   Stop for review.
 4. Convert suitable Point/Rectangle methods to properties, then resume minimal
    native geometry bridging and the object-script game migration.
 

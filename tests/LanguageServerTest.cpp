@@ -104,6 +104,20 @@ BOOST_AUTO_TEST_SUITE(language_server)
 
 BOOST_AUTO_TEST_CASE(file_private_completion_hover_and_signature_help_are_source_scoped) {
     TestDirectory directory("nomad_lsp_file_private");
+    directory.write("nomad.toml", R"(schema = 1
+[project]
+name = "File privacy"
+identifier = "org.nomad.file-privacy"
+version = "0.1.0"
+executable = "file-privacy"
+[nomad]
+version = "0.1.0"
+modules = ["system"]
+[scripts]
+directories = ["res/scripts"]
+[resources]
+directory = "res"
+)");
     const NomadString definitions =
         "private class Hidden\nvalue = 7\nend\n"
         "private const secret = 2\n"
@@ -114,8 +128,8 @@ BOOST_AUTO_TEST_CASE(file_private_completion_hover_and_signature_help_are_source
     const NomadString consumer =
         "value = shared.read\nhelper = 11\nsecret = 12\nHidden = 13\n"
         "return helper + secret + Hidden + value\n";
-    const auto definitionsUri = uriFor(directory.write("definitions.nomad", definitions));
-    const auto consumerUri = uriFor(directory.write("consumer.nomad", consumer));
+    const auto definitionsUri = uriFor(directory.write("res/scripts/definitions.nomad", definitions));
+    const auto consumerUri = uriFor(directory.write("res/scripts/consumer.nomad", consumer));
     std::istringstream input(start() +
         frame(openDocument(definitionsUri, definitions)) + frame(openDocument(consumerUri, consumer)) +
         symbolRequest(10, "textDocument/completion", definitionsUri, definitions, "owner = new Hidden", 0) +
@@ -173,7 +187,6 @@ BOOST_AUTO_TEST_CASE(file_private_completion_hover_and_signature_help_are_source
             names.emplace(item.as_object().at("label").as_string());
         }
 
-        BOOST_TEST_MESSAGE("Hub completion request " + std::to_string(id) + ": " + json::serialize(replies.at(id)));
         BOOST_TEST(names.contains("shared.read"));
         BOOST_TEST(names.contains("shared.counter") == (id == 12));
     }
