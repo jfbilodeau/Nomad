@@ -75,10 +75,15 @@ StatementList& FunStatementNode::getBody() {
     return m_body;
 }
 
+bool FunStatementNode::usesReceiver() const {
+    return m_body.usesReceiver();
+}
+
 class HubDeclaration final : public Statement {
 public:
     HubDeclaration(NomadIndex line, NomadIndex column): Statement(line, column) {}
     [[nodiscard]] NomadBoolean isDeclaration() const override { return true; }
+    [[nodiscard]] bool usesReceiver() const override { return m_body.usesReceiver(); }
     StatementList& getBody() { return m_body; }
 
 protected:
@@ -746,6 +751,10 @@ public:
         m_line(std::move(line)),
         m_expression(std::move(expression))
     {}
+
+    [[nodiscard]] bool usesReceiver() const override {
+        return m_expression->usesReceiver();
+    }
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override {
@@ -1432,6 +1441,13 @@ public:
     }
 
     StatementList* getBody() { return &m_body; }
+
+    [[nodiscard]] bool usesReceiver() const override {
+        return m_expression->usesReceiver() || m_body.usesReceiver() || m_elseStatements.usesReceiver() ||
+            std::ranges::any_of(m_branches, [](const auto& branch) {
+                return branch.expression->usesReceiver() || branch.statements.usesReceiver();
+            });
+    }
 
     static void resolveCondition(CompilerContext* context, ScriptCallableBase* function, Expression* condition) {
         if (!condition->resolve(context, function)) {

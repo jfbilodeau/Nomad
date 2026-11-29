@@ -29,6 +29,7 @@ public:
         std::unique_ptr<Expression> expression
     );
     [[nodiscard]] std::unique_ptr<InterpreterValue> getInitialValue(Compiler* compiler) const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -45,6 +46,7 @@ public:
         std::unique_ptr<Expression> expression);
 
     [[nodiscard]] bool isTerminal() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -65,6 +67,7 @@ public:
     [[nodiscard]]
     bool isTerminal() const override;
     [[nodiscard]] std::unique_ptr<InterpreterValue> getInitialValue(Compiler* compiler) const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -92,6 +95,7 @@ public:
     [[nodiscard]] const ArgumentList* getArguments() const;
     [[nodiscard]] NomadIndex getArgumentCount() const;
     [[nodiscard]] bool supportsReturnDestination() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -137,6 +141,7 @@ public:
     [[nodiscard]] bool isWritable() const override;
     [[nodiscard]] std::optional<StorageLocation> getStorageLocation() const override;
     [[nodiscard]] bool supportsReturnDestination() const override;
+    [[nodiscard]] bool usesReceiver() const override;
     [[nodiscard]] NativeMemberExpression* asNativeExpression() override;
     [[nodiscard]] const NativeMemberExpression* asNativeExpression() const override;
 
@@ -190,6 +195,7 @@ public:
         std::vector<std::unique_ptr<Expression>> indexes
     );
     [[nodiscard]] bool isTerminal() const override;
+    [[nodiscard]] bool usesReceiver() const override;
     [[nodiscard]] bool resolveAssignmentTarget(
         CompilerContext* context, ScriptCallableBase* function, const Type* valueType = nullptr
     ) override;
@@ -275,6 +281,7 @@ public:
     );
     [[nodiscard]] bool isTerminal() const override;
     [[nodiscard]] bool supportsReturnDestination() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -312,6 +319,7 @@ public:
     FormatStringLiteral(const Expression* parent, NomadIndex line, NomadIndex column, const NomadString& formatString);
 
     [[nodiscard]] bool parsePlaceholders(CompilerContext* context, ScriptCallableBase* function, NomadStringView sourceContent);
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -353,6 +361,7 @@ public:
     explicit IdentifierExpression(const Expression* parent, NomadIndex line, NomadIndex column, const NomadString& identifier);
 
     [[nodiscard]] const NomadString& getIdentifier() const;
+    [[nodiscard]] bool usesReceiver() const override;
     [[nodiscard]] bool isWritable() const override;
     [[nodiscard]] std::optional<StorageLocation> getStorageLocation() const override;
     [[nodiscard]] IdentifierExpression* asIdentifierExpression() override;

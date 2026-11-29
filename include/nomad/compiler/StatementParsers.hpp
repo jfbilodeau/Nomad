@@ -35,6 +35,7 @@ public:
     [[nodiscard]] ScriptCallableBase* getFunction() const;
     [[nodiscard]] const NomadString& getFunctionName() const;
     StatementList& getBody();
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;

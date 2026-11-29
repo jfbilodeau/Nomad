@@ -65,6 +65,8 @@ public:
     [[nodiscard]] NomadIndex getColumn() const;
     [[nodiscard]] NomadIndex getEndLine() const;
     [[nodiscard]] NomadIndex getEndColumn() const;
+    // Syntax-only receiver dependency; composite nodes include their children.
+    [[nodiscard]] virtual bool usesReceiver() const;
 
     void setEndSpan(NomadIndex endLine, NomadIndex endColumn);
 
@@ -92,7 +94,7 @@ public:
     Expression(const Expression* parent, NomadIndex line, NomadIndex column, const Type* type = nullptr);
     ~Expression() override;
     // Determines the expression type (and value when it can be folded). Returns false if errors were reported.
-    [[nodiscard]] NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function);
+    NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function);
     // The expression must have been resolved first.
     void compile(Compiler* compiler, ScriptCallableBase* function, ExpressionTarget target);
     // Destination must be a resolved same-type local, disjoint from borrowed sources or identical.
@@ -200,6 +202,7 @@ public:
     [[nodiscard]] const NomadString& getIdentifier() const;
     [[nodiscard]] const Expression* getExpression() const;
     [[nodiscard]] VariableId getStagingVariable() const;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -246,6 +249,7 @@ public:
         std::unique_ptr<Expression> target,
         std::unique_ptr<Expression> expression
     );
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -260,6 +264,7 @@ private:
 class ExpressionStatement final : public Statement {
 public:
     ExpressionStatement(NomadIndex line, NomadIndex column, std::unique_ptr<Expression> expression);
+    [[nodiscard]] bool usesReceiver() const override;
 
   protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -281,7 +286,7 @@ public:
 
     StatementList& operator=(StatementList&&) = default;
 
-    [[nodiscard]] NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function) const;
+    NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function) const;
     void compile(Compiler* compiler, ScriptCallableBase* function) const;
     [[nodiscard]] InterpreterValue evaluate(InterpreterContext& context) const;
 
@@ -292,6 +297,7 @@ public:
     [[nodiscard]] NomadIndex isEmpty() const;
     // True when execution cannot reach the end of the list without executing a `return`.
     [[nodiscard]] NomadBoolean alwaysReturns() const;
+    [[nodiscard]] bool usesReceiver() const;
     // Reports the first statement that follows one that always returns, then checks nested statement lists.
     void checkReachability(CompilerContext* context, const ScriptCallableBase* function) const;
 
@@ -310,6 +316,7 @@ public:
     [[nodiscard]] NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function) const;
     void compile(Compiler* compiler, ScriptCallableBase* function) const;
     [[nodiscard]] NomadBoolean alwaysReturns() const;
+    [[nodiscard]] bool usesReceiver() const override;
     void checkReachability(CompilerContext* context, const ScriptCallableBase* function) const;
 
     void addStatement(std::unique_ptr<Statement> statement);
@@ -348,6 +355,7 @@ public:
     [[nodiscard]] const std::vector<std::unique_ptr<ParameterDeclaration>>& getParams() const;
     [[nodiscard]] FunctionNode* getBody() const;
     [[nodiscard]] NomadBoolean isDeclaration() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -398,6 +406,7 @@ class ConstDeclaration : public Statement {
     [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] const Expression* getInitializer() const;
     [[nodiscard]] NomadBoolean isDeclaration() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -433,6 +442,7 @@ public:
     [[nodiscard]] const NomadString& getEventName() const;
     [[nodiscard]] const FunctionDeclaration* getHandler() const;
     [[nodiscard]] NomadBoolean isDeclaration() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;

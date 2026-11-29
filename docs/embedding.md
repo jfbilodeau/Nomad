@@ -1804,10 +1804,11 @@ Receiver-independent source class/struct methods are automatically static:
 methods, and object-script file bodies retain their receivers.
 
 Static method IDs remain method IDs; `Runtime::getFunction(id)` does not
-reclassify them as free functions. `Interpreter::runStaticMethod(methodId,
-arguments)` invokes a compiled receiverless script method using typed arguments
+reclassify them as free functions. `Interpreter::runFunction(callableId,
+arguments)` invokes native functions, compiled free functions, and compiled
+receiverless script methods using typed arguments
 and returns an owned `InterpreterValue`, including complete struct results.
-It rejects unknown, receiver-bound, or uncompiled methods and invalid arguments
+It rejects unknown, receiver-bound, or uncompiled callables and invalid arguments
 with `std::invalid_argument` before execution. Existing object/struct method
 APIs may still invoke static methods through an instance, without providing
 that instance as the callee's receiver.
@@ -2966,6 +2967,11 @@ can work with script functions, methods, and constructors. The interface exposes
 parameters, local variables, captures, source locations, and compilation ranges;
 it does not make a method or constructor a free function.
 
+Custom AST nodes that use the current receiver report that through
+`AstNode::usesReceiver()`. Composite nodes include receiver dependencies from
+their children. This query must be syntax-only and must not require resolved
+types; it is used after parsing to classify source methods.
+
 `createFunction(context, scriptId, functionName)` creates a declared or generated
 function within an existing script. Obtain the script ID with
 `getScriptId(functionId)`. Function creation uses the script's source name and
@@ -3454,12 +3460,16 @@ and `Interpreter::construct(constructorId, arguments)` use the interpreter's
 borrowed VM and take `std::span<const InterpreterValue>` in logical parameter order.
 They dispatch native and compiled script callables and return an owned
 `InterpreterValue`; no `InterpreterContext` is required or modified.
+`runFunction` accepts any supported callable that does not require a receiver,
+including auto-static class/struct methods. Methods that need an instance use
+the typed object/struct method APIs instead.
 Use a registered constructor ID for construction, including struct constructors
 whose callable return type is void. Native class factories return the registered
 constructed type, which can differ from their declaring type.
 
 Arguments must belong to the VM's runtime and match the resolved signature's
-type-acceptance and storage rules. Invalid IDs, wrong callable kinds, unresolved
+type-acceptance and storage rules. Invalid IDs, receiver-required function calls,
+wrong callable kinds, unresolved
 signatures, uncompiled script bodies, and mismatched arguments throw
 `std::invalid_argument` before execution. Execution and value-copy failures
 propagate to the caller. Argument structs are independent copies; contained

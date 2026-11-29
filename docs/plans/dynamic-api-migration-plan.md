@@ -463,6 +463,13 @@ Implementation increments:
    requires an instance; do not silently fall back to another overload.
    Reuse the receiverless
    foundations from the hub-property increment. Stop for review.
+   - Completed refinement: determine receiver dependencies through a dedicated
+     post-parse AST scan, including nested callable bodies and format
+     placeholders, before type inference. Remove parser/resolver receiver
+     tracking and the extra inference run. Invoke static methods through
+     `Interpreter::runFunction` and remove the separate static-call entry point.
+     Keep the existing receiver, capture, privacy, and ownership contracts.
+     Stop for review.
 5. Next after review: convert suitable Point/Rectangle methods to properties, then resume minimal
    native geometry bridging and the object-script game migration.
 
@@ -491,9 +498,10 @@ were introduced.
 
 Named source methods without receiver use support type-qualified and existing
 instance calls, while retaining their declaring-type and file-private access
-rights. Receiver references are tracked during parsing and resolution, including
-literal placeholders, callbacks, and dynamic formatting, without depending on
-successful resolution of earlier calls.
+rights. The initial implementation tracked receiver references during parsing
+and resolution. The completed refinement replaces that coupling with a
+post-parse structural scan, including literal placeholders, callbacks, and
+dynamic formatting, before type inference.
 
 Instance expressions retain their evaluation order and lifetimes. Static frames
 have no receiver; the typed interpreter exposes static method invocation and
@@ -509,6 +517,20 @@ runtime/compiler/LSP/manager build, 10 editor checks, reproducible grammar
 generation, exact guide example compilation, and strict MkDocs validation also
 passed. Scratch files were removed. No new VM instructions or manual gameplay
 or editor validation were introduced.
+
+The refinement's phase regression verifies receiver requirements before return
+type inference, including nested callbacks and literal/dynamic formatting.
+Statement/expression-child regressions cover structural receiver dependencies.
+Static invocation through `Interpreter::runFunction` preserves argument
+validation, receiver rejection, closure handling, and owned struct results.
+The removed static-specific API and receiver tracker have no remaining
+source/test/documentation references.
+
+Refinement validation: the language/tooling/remaining CTests, compiler exports,
+LSP process checks, runtime/compiler/LSP/manager build, byte-identical grammar
+check, and strict MkDocs validation all passed. Scratch output was removed.
+No new VM instructions or manual gameplay/editor validation were introduced.
+Stop for review before geometry method-to-property conversion.
 
 ### Compiler consolidation follow-up
 

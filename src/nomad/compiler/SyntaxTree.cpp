@@ -56,6 +56,44 @@ AstNode::AstNode(const NomadIndex line, const NomadIndex column) {
     m_span.endColumn = column;
 }
 
+bool AstNode::usesReceiver() const {
+    return false;
+}
+
+bool AssignmentStatement::usesReceiver() const {
+    return m_identifier == "this" || m_identifier.starts_with("this.") || m_expression->usesReceiver();
+}
+
+bool MemberAssignmentStatement::usesReceiver() const {
+    return m_target->usesReceiver() || m_expression->usesReceiver();
+}
+
+bool ExpressionStatement::usesReceiver() const {
+    return m_expression->usesReceiver();
+}
+
+bool StatementList::usesReceiver() const {
+    return std::ranges::any_of(m_statements, [](const auto& statement) {
+        return statement->usesReceiver();
+    });
+}
+
+bool FunctionNode::usesReceiver() const {
+    return m_statements.usesReceiver();
+}
+
+bool FunctionDeclaration::usesReceiver() const {
+    return m_body != nullptr && m_body->usesReceiver();
+}
+
+bool ConstDeclaration::usesReceiver() const {
+    return m_initializer != nullptr && m_initializer->usesReceiver();
+}
+
+bool EventHandlerDeclaration::usesReceiver() const {
+    return m_handler != nullptr && m_handler->usesReceiver();
+}
+
 void AstNode::raiseException(const NomadString& message) const {
     throw AstException(message, m_span.startLine, m_span.startColumn, m_span.endLine, m_span.endColumn);
 }

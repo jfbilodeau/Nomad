@@ -63,6 +63,19 @@ public:
         m_source(std::move(source))
     {}
 
+    [[nodiscard]] bool usesReceiver() const override {
+        return 
+            (
+                m_source != nullptr && 
+                m_source->usesReceiver()
+            ) ||
+            (
+                m_factory != nullptr && 
+                m_factory->usesReceiver()
+            ) || 
+            LoopStatement::usesReceiver();
+    }
+
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override {
         auto* runtime = context->getRuntime();
@@ -70,40 +83,51 @@ protected:
             if (!m_source->resolve(context, function)) {
                 return;
             }
+
             const auto iterable = runtime->getTypeManager().getIterableInfo(m_source->getType());
+            
             if (!iterable) {
                 reportError(context, function, "For source must be an iterable object");
                 return;
             }
+
             m_valueType = iterable->valueType;
             m_iteratorType = iterable->iteratorType;
             const auto* factory = runtime->getMethod(iterable->factoryId);
             m_factory = member(factory->getName(), std::move(m_source));
         }
+
         if (!m_factory->resolve(context, function)) {
             return;
         }
+
         IdentifierDefinition definition;
         context->getCompiler()->getIdentifierDefinition(m_binding, function, definition);
+
         if ((definition.identifierType != IdentifierType::FunctionVariable &&
              definition.identifierType != IdentifierType::Parameter) ||
             (definition.valueType != nullptr && definition.valueType != m_valueType)) {
             reportError(context, function, "For loop variable must be a local or parameter of the element type");
             return;
         }
+
         m_parameterId = definition.identifierType == IdentifierType::Parameter ?
             definition.parameterId : NOMAD_INVALID_ID;
+
         if (m_parameterId == NOMAD_INVALID_ID) {
             m_valueId = function->registerVariable(m_binding, m_valueType);
         }
+
         m_iteratorId = function->registerVariable(m_iterator, m_iteratorType);
+
         if (m_advance == nullptr) {
             m_advance = member("moveNext", iteratorVariable());
             m_current = member("current", iteratorVariable());
         }
-        (void)m_advance->resolve(context, function);
-        (void)m_current->resolve(context, function);
-        (void)m_body.resolve(context, function);
+
+        m_advance->resolve(context, function);
+        m_current->resolve(context, function);
+        m_body.resolve(context, function);
     }
 
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override {
@@ -246,6 +270,10 @@ std::unique_ptr<Statement> parseLoop(
 
 LoopStatement::LoopStatement(NomadIndex line, NomadIndex column, bool postTest, bool until):
     Statement(line, column), m_postTest(postTest), m_until(until) {}
+
+bool LoopStatement::usesReceiver() const {
+    return (m_condition != nullptr && m_condition->usesReceiver()) || m_body.usesReceiver();
+}
 
 StatementList& LoopStatement::getBody() { return m_body; }
 void LoopStatement::setCondition(std::unique_ptr<Expression> condition) { m_condition = std::move(condition); }

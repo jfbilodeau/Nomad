@@ -277,31 +277,42 @@ InterpreterValue Interpreter::runFunction(
     const std::span<const InterpreterValue> arguments
 ) const {
     auto& machine = m_virtualMachine;
-    const auto* function = machine.getRuntime()->getFunction(functionId);
-    if (function == nullptr) {
+    const auto* callable = machine.getRuntime()->getCallable(functionId);
+
+    if (callable == nullptr) {
         throw std::invalid_argument("Unknown function id");
     }
-    const auto* native = function->asNativeFunction();
-    if (native != nullptr && !native->isSignatureResolved()) {
-        throw std::invalid_argument("Function '" + function->getName() + "' has an unresolved signature");
+
+    if (callable->getReceiverType() != nullptr) {
+        throw std::invalid_argument("Function invocation requires a callable without a receiver");
     }
-    validateCallArguments(*machine.getRuntime(), *function, arguments);
-    const auto* type = function->getReturnType();
+
+    const auto* native = machine.getRuntime()->getNativeFunction(functionId);
+    if (native != nullptr && !native->isSignatureResolved()) {
+        throw std::invalid_argument("Function '" + callable->getName() + "' has an unresolved signature");
+    }
+
+    validateCallArguments(*machine.getRuntime(), *callable, arguments);
+    const auto* type = callable->getReturnType();
+
     if (native != nullptr) {
-        InterpreterCallFrame frame(machine, *function, arguments, type);
+        InterpreterCallFrame frame(machine, *callable, arguments, type);
         runNativeCallable(native->getFn());
         return frame.getResultValue();
     }
 
-    const auto* script = function->asScriptFunction();
+    const auto* script = callable->asScriptCallable();
+
     if (script == nullptr || !script->isCompiled()) {
-        throw std::invalid_argument("Function '" + function->getName() + "' is not compiled");
+        throw std::invalid_argument("Function '" + callable->getName() + "' is not compiled");
     }
+
     if (script->getCaptureCount() != 0) {
         throw std::invalid_argument("Captured functions require closure arguments");
     }
-    InterpreterCallFrame frame(machine, *function, arguments, type);
-    machine.executeFunction(*script);
+    
+    InterpreterCallFrame frame(machine, *callable, arguments, type);
+    runScriptCallable(*script);
 
     return frame.getResultValue();
 }
@@ -353,23 +364,6 @@ InterpreterValue Interpreter::runFunction(
 
     InterpreterCallFrame frame(machine, *function, arguments, type, nullptr, &closure);
     machine.executeClosure(closure);
-
-    return frame.getResultValue();
-}
-
-InterpreterValue Interpreter::runStaticMethod(
-    const CallableId methodId,
-    const std::span<const InterpreterValue> arguments
-) const {
-    const auto* method = m_virtualMachine.getRuntime()->getMethod(methodId);
-    const auto* script = method != nullptr ? method->asScriptMethod() : nullptr;
-    if (script == nullptr || method->getReceiverType() != nullptr || !script->isCompiled()) {
-        throw std::invalid_argument("Static invocation requires a compiled receiverless script method");
-    }
-
-    validateCallArguments(*m_virtualMachine.getRuntime(), *method, arguments);
-    InterpreterCallFrame frame(m_virtualMachine, *method, arguments, method->getReturnType());
-    runScriptCallable(*script);
 
     return frame.getResultValue();
 }

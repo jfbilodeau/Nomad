@@ -31,6 +31,7 @@ public:
     void addAll(std::vector<std::unique_ptr<Argument>>&& arguments);
 
     [[nodiscard]] NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function) const;
+    [[nodiscard]] bool usesReceiver() const;
     void compile(Compiler* compiler, ScriptCallableBase* function) const;
     // Evaluates right-to-left, retaining values in logical parameter order.
     [[nodiscard]] std::vector<InterpreterValue> evaluate(InterpreterContext& context) const;
@@ -84,6 +85,7 @@ public:
 
     [[nodiscard]] ArgumentList* getArguments();
     [[nodiscard]] const ArgumentList* getArguments() const;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;

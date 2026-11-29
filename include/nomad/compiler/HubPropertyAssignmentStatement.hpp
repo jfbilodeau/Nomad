@@ -15,6 +15,7 @@ public:
         const Runtime& runtime,
         std::unique_ptr<Expression> value
     );
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;

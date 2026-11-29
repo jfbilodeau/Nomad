@@ -34,6 +34,48 @@
 
 namespace nomad {
 
+bool UnaryExpression::usesReceiver() const {
+    return m_expression->usesReceiver();
+}
+
+bool DynamicFormatExpression::usesReceiver() const {
+    // Runtime format strings may reference this.
+    return true;
+}
+
+bool BinaryExpression::usesReceiver() const {
+    return m_left->usesReceiver() || m_right->usesReceiver();
+}
+
+bool FunctionCallExpression::usesReceiver() const {
+    return m_arguments.usesReceiver();
+}
+
+bool NativeMemberExpression::usesReceiver() const {
+    return (m_receiver != nullptr && m_receiver->usesReceiver()) || m_arguments.usesReceiver();
+}
+
+bool IndexerExpression::usesReceiver() const {
+    return m_receiver->usesReceiver() || std::ranges::any_of(m_indexes, [](const auto& index) {
+        return index->usesReceiver();
+    });
+}
+
+bool ConstructorExpression::usesReceiver() const {
+    return m_arguments.usesReceiver();
+}
+
+bool FormatStringLiteral::usesReceiver() const {
+    return std::ranges::any_of(m_segments, [](const auto& segment) {
+        return segment.type == FormatTemplateSegmentType::Placeholder &&
+            (segment.text == "this" || segment.text.starts_with("this."));
+    });
+}
+
+bool IdentifierExpression::usesReceiver() const {
+    return m_identifier == "this" || m_identifier.starts_with("this.");
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // Expressions
 Expression::Expression(const Expression* parent, const NomadIndex line, const NomadIndex column, const Type* type):
@@ -322,7 +364,6 @@ bool DynamicFormatExpression::isTerminal() const {
 }
 
 void DynamicFormatExpression::onResolve(CompilerContext* context, ScriptCallableBase* function) {
-    context->getCompiler()->recordReceiverUse(function);
 
     if (!m_expression->resolve(context, function) || m_expression->getType() == nullptr) {
         return;
@@ -1297,13 +1338,13 @@ InterpreterValue NativeMemberExpression::onEvaluate(InterpreterContext& context)
         raiseException("Native member has not been resolved: " + m_qualifiedName);
     }
     if (m_typeQualifier != nullptr) {
-        return context.getInterpreter().runStaticMethod(m_method->getId(), m_arguments.evaluate(context));
+        return context.getInterpreter().runFunction(m_method->getId(), m_arguments.evaluate(context));
     }
 
     if (m_memberType == MemberType::Method && m_method->getReceiverType() == nullptr) {
         [[maybe_unused]] const auto instance = m_receiver->evaluate(context);
 
-        return context.getInterpreter().runStaticMethod(m_method->getId(), m_arguments.evaluate(context));
+        return context.getInterpreter().runFunction(m_method->getId(), m_arguments.evaluate(context));
     }
 
     if (m_memberType == MemberType::Variable || m_memberType == MemberType::Property) {
@@ -1875,10 +1916,6 @@ bool FormatStringLiteral::parsePlaceholders(
         }
         if (identifier && !needsFirstCharacter &&
             !parser::isNativeMemberCandidate(context->getCompiler(), function, segment.text)) {
-            if (segment.text == "this") {
-                context->getCompiler()->recordReceiverUse(function);
-            }
-
             IdentifierDefinition definition;
             context->getCompiler()->getIdentifierDefinition(segment.text, function, definition);
             if (context->isHubInitializer() &&
@@ -2048,7 +2085,6 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
             return;
         }
 
-        compiler->recordReceiverUse(function);
     }
 
     if (

@@ -22,6 +22,96 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
 
+BOOST_AUTO_TEST_CASE(receiver_requirements_are_available_after_parsing_before_type_inference) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "evaluateReceiverScan",
+        [&runtime](VirtualMachine* machine) {
+            const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            machine->setIntegerResult(Interpreter(*machine).runFunction(*callback, {}).getValue().getIntegerValue());
+        },
+        {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
+        runtime.getIntegerType(), ""
+    ).isValid());
+    auto inspected = false;
+    fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Resolve) {
+            return;
+        }
+
+        const auto* owner = runtime.getTypeByName("ReceiverScan")->asCompositeType();
+        for (const auto* name : {"constant", "literal"}) {
+            const auto* method = owner->getMethod(name);
+            BOOST_TEST(method->getReceiverType() == nullptr);
+            BOOST_TEST(method->getReturnType() == nullptr);
+        }
+
+        for (const auto* name : {"captured", "format", "dynamic"}) {
+            const auto* method = owner->getMethod(name);
+            BOOST_TEST(method->getReceiverType() == owner);
+            BOOST_TEST(method->getReturnType() == nullptr);
+        }
+
+        inspected = true;
+    });
+    fixture.addFunction("main",
+        "class ReceiverScan\nvalue = 4\n"
+        "fun constant\nreturn 1\nend\n"
+        "fun literal\nreturn \"this is text\"\nend\n"
+        "fun captured\nreturn evaluateReceiverScan fun\n"
+        "return evaluateReceiverScan fun\nreturn this.value\nend\nend\nend\n"
+        "fun format\nreturn $\"{this}\"\nend\n"
+        "fun dynamic pattern:string\nreturn $(pattern)\nend\nend\n"
+        "owner = new ReceiverScan\nreturn owner.captured\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    BOOST_TEST(inspected);
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 4);
+}
+
+BOOST_AUTO_TEST_CASE(post_parse_receiver_scan_includes_statement_and_expression_children) {
+    for (const auto* body : {
+        "assert this.enabled\nreturn 0\n",
+        "if true\nreturn 0\nelse if this.enabled\nreturn 1\nelse\nreturn 2\nend\n",
+        "while this.enabled\nbreak\nend\nreturn 0\n",
+        "for item in this.values\nbreak\nend\nreturn 0\n",
+        "values = new Array<int> 1\nreturn values[this.value]\n",
+        "values = new Array<int> (this.value + 1)\nreturn values.count\n",
+        "identity this.value\nreturn 0\n",
+        "return identity this.value\n",
+        "return -this.value\n",
+        "this.value = 0\nreturn 0\n",
+        "(this).value = 0\nreturn 0\n",
+        "shared.width = this.value\nreturn 0\n"
+    }) {
+        BOOST_TEST_CONTEXT(body) {
+            LanguageTestFixture fixture;
+            auto& runtime = fixture.getRuntime();
+            registerArrayType(&runtime);
+            fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+                if (phase != CompilationPhase::Resolve) {
+                    return;
+                }
+
+                const auto* owner = runtime.getTypeByName("ReceiverScan")->asCompositeType();
+                BOOST_TEST(owner->getMethod("inspect")->getReceiverType() == owner);
+                BOOST_TEST(owner->getMethod("inspect")->getReturnType() == nullptr);
+                BOOST_TEST(owner->getMethod("constant")->getReceiverType() == nullptr);
+            });
+            fixture.addFunction("main",
+                "fun identity value:int\nreturn value\nend\n"
+                "hub shared\nstored = 1\nprop width shared.stored + 1\nset shared.stored = value - 1\nend\n"
+                "class ReceiverScan\nvalue = 0\nenabled = true\nvalues = new Array<int> 1\n"
+                "fun constant\nreturn 0\nend\nfun inspect\n" + NomadString{body} + "end\nend\nreturn 0\n"
+            );
+            BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(auto_static_methods_keep_their_owner_and_support_type_and_instance_calls) {
     for (const auto* declaration : {"class", "struct"}) {
         LanguageTestFixture fixture;
@@ -57,8 +147,9 @@ BOOST_AUTO_TEST_CASE(auto_static_methods_keep_their_owner_and_support_type_and_i
             InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{3}}),
             InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{4}})
         };
-        BOOST_TEST(interpreter.runStaticMethod(staticId, arguments).getValue().getIntegerValue() == 7);
-        BOOST_CHECK_THROW((void)interpreter.runStaticMethod(instanceId, {arguments.data(), 1}), std::invalid_argument);
+        BOOST_TEST(interpreter.runFunction(staticId, arguments).getValue().getIntegerValue() == 7);
+        BOOST_CHECK_THROW((void)interpreter.runFunction(staticId, {arguments.data(), 1}), std::invalid_argument);
+        BOOST_CHECK_THROW((void)interpreter.runFunction(instanceId, {arguments.data(), 1}), std::invalid_argument);
     }
 }
 
@@ -158,6 +249,14 @@ BOOST_AUTO_TEST_CASE(auto_static_methods_return_owned_structs_through_compiled_a
         BOOST_REQUIRE(interpreter.execute("copy.x", context));
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
         BOOST_REQUIRE(interpreter.execute("empty = Factory.empty", context));
+        auto& runtime = fixture.getRuntime();
+        const auto* pointType = runtime.getTypeByName("Point");
+        const auto copyMethod = runtime.resolveMethod(runtime.getTypeByName("Factory"), "copy", {pointType});
+        const InterpreterValue argument(pointType, context.getVariableStorage("value"));
+        const auto copied = interpreter.runFunction(copyMethod.id, {&argument, 1});
+        BOOST_TEST(argument.getStorage()[0].getIntegerValue() == 7);
+        BOOST_TEST(copied.getStorage()[0].getIntegerValue() == 8);
+        BOOST_TEST(copied.getStorage()[1].getStringValue() == "text");
         const auto result = interpreter.runFunction(fixture.getRuntime().getScriptFunctionId("main"), {});
         BOOST_TEST(result.getStorage()[0].getIntegerValue() == 6);
         BOOST_TEST(result.getStorage()[1].getStringValue() == "owned");

@@ -670,7 +670,6 @@ const Variable* Compiler::resolveClassField(
     const NomadIndex line,
     const NomadIndex column
 ) {
-    recordReceiverUse(function);
     const auto* receiver = getReceiverType(function);
     const auto* owner = receiver != nullptr ? receiver->asClassType() : nullptr;
     if (owner == nullptr) {
@@ -761,7 +760,6 @@ const Variable* Compiler::resolveStructField(
     const NomadIndex line,
     const NomadIndex column
 ) {
-    recordReceiverUse(function);
     const auto* receiver = getReceiverType(function);
     const auto* owner = receiver != nullptr ? receiver->asStructType() : nullptr;
     if (owner == nullptr) {
@@ -1984,12 +1982,24 @@ void Compiler::inferTypes(CompilerContext* context) {
     }
 }
 
-void Compiler::inferReceiverRequirements() {
+void Compiler::determineReceiverRequirements() {
+    std::unordered_set<CallableId, IdHash> receiverUses;
+    for (const auto& source : m_functions) {
+        if (!source.ast->usesReceiver()) {
+            continue;
+        }
+
+        for (const auto* scope = source.function; scope != nullptr;
+            scope = m_runtime->getScriptCallable(scope->getParentId())) {
+            receiverUses.insert(scope->getId());
+        }
+    }
+
     for (const auto& source : m_functions) {
         auto* method = dynamic_cast<ScriptMethod*>(source.function);
         if (method != nullptr && source.kind == CompilationCallableTarget::Function &&
             !isObjectScriptInitializer(method)) {
-            method->setReceiverRequired(m_receiverUses.contains(method->getId()));
+            method->setReceiverRequired(receiverUses.contains(method->getId()));
         }
     }
 }
@@ -2589,18 +2599,6 @@ const Type* Compiler::getTypeQualifier(const NomadString& name, const ScriptCall
     return type != nullptr && !type->isInternal() && type->asCompositeType() != nullptr ? type : nullptr;
 }
 
-void Compiler::recordReceiverUse(const ScriptCallableBase* function) {
-    while (function != nullptr) {
-        if (function->getReceiverType() != nullptr) {
-            m_receiverUses.insert(function->getId());
-
-            return;
-        }
-
-        function = m_runtime->getScriptCallable(function->getParentId());
-    }
-}
-
 const ClassType* Compiler::getObjectScriptClass(const ScriptCallableBase* function) const {
     if (function == nullptr) {
 
@@ -2857,7 +2855,6 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
         m_returningFunctions.clear();
         m_localAccess.clear();
         m_pendingFormatStrings.clear();
-        m_receiverUses.clear();
     };
     const auto cleanupGuard = std::unique_ptr<Compiler, decltype(cleanup)>(this, cleanup);
 
@@ -2976,14 +2973,20 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
     }
     m_pendingFormatStrings.clear();
 
+    reportExceptions({}, [&] {
+        determineReceiverRequirements();
+    });
+    
+    if (hasNewErrors()) {
+        return false;
+    }
+
     if (!beginPhase(CompilationPhase::Resolve)) {
         return false;
     }
     log::info("Syntax checking functions");
 
     reportExceptions({}, [&] {
-        inferTypes(context);
-        inferReceiverRequirements();
         inferTypes(context);
     });
 

@@ -23,6 +23,10 @@ HubPropertyAssignmentStatement::HubPropertyAssignmentStatement(
     m_call.addArgument(createExpressionArgument(line, column, property.getValueType(), std::move(value)));
 }
 
+bool HubPropertyAssignmentStatement::usesReceiver() const {
+    return m_call.usesReceiver();
+}
+
 void HubPropertyAssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase* function) {
     const auto* property = context->getRuntime()->getProperty(m_propertyId);
     if (!context->getRuntime()->canAccessHubProperty(

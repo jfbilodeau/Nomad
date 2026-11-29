@@ -202,7 +202,7 @@ BOOST_AUTO_TEST_CASE(object_script_bodies_remain_bound_while_receiver_independen
     BOOST_TEST(type->getMethod("read")->getReceiverType() == nullptr);
     BOOST_TEST(fixture.execute("main").integerValue == 7);
     const Interpreter interpreter(fixture.getVirtualMachine());
-    BOOST_CHECK_THROW((void)interpreter.runStaticMethod(initializer.id, {}), std::invalid_argument);
+    BOOST_CHECK_THROW((void)interpreter.runFunction(initializer.id, {}), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_CASE(object_script_roots_compile_receiver_bound_initializers_and_shared_methods) {

@@ -249,7 +249,6 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
                                                               const NomadIndex line, const NomadIndex column) {
     const auto* declaringType = context->getCompiler()->getDeclaringType(function);
     if (declaringType != nullptr && name == "this") {
-        context->getCompiler()->recordReceiverUse(function);
 
         return std::make_unique<IdentifierExpression>(parent, line, column, name);
     }
@@ -854,8 +853,6 @@ std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* contex
             return nullptr;
         }
 
-        context->getCompiler()->recordReceiverUse(function);
-
         return std::make_unique<DynamicFormatExpression>(parent, line, token.column, std::move(expression));
     }
 
@@ -1123,11 +1120,6 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
     const auto tokenIndex = tokens->getTokenIndex();
-    if (tokens->is(TokenType::Identifier) &&
-        (tokens->is("this") || tokens->currentToken().textValue.starts_with("this."))) {
-        context->getCompiler()->recordReceiverUse(function);
-    }
-
     if (context->getCompiler()->getDeclaringType(function) != nullptr &&
         context->getCompiler()->getReceiverType(function) == nullptr &&
         tokens->is(TokenType::Identifier) &&
@@ -1391,8 +1383,6 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
 
     if (token.type == TokenType::Identifier) {
         if (context->getCompiler()->getDeclaringType(function) != nullptr && token.textValue == "this") {
-            context->getCompiler()->recordReceiverUse(function);
-
             return std::make_unique<IdentifierExpression>(
                 parent, tokens->getLineIndex(), token.column, token.textValue
             );

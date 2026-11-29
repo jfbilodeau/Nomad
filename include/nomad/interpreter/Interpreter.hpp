@@ -55,10 +55,6 @@ public:
         const Closure& closure,
         std::span<const InterpreterValue> arguments
     ) const;
-    [[nodiscard]] InterpreterValue runStaticMethod(
-        CallableId methodId,
-        std::span<const InterpreterValue> arguments
-    ) const;
     [[nodiscard]] InterpreterValue runObjectMethod(
         const InterpreterValue& receiver,
         CallableId methodId,

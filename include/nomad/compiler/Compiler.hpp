@@ -322,7 +322,6 @@ public:
         const NomadString& name,
         const ScriptCallableBase* function
     ) const;
-    void recordReceiverUse(const ScriptCallableBase* function);
     [[nodiscard]] const ClassType* getObjectScriptClass(const ScriptCallableBase* function) const;
     [[nodiscard]] bool isObjectScriptInitializer(const ScriptCallableBase* function) const;
     [[nodiscard]] bool isPropertySetter(const ScriptCallableBase* function) const;
@@ -415,7 +414,7 @@ private:
     // Reports functions returning a value that can reach their end without a `return`.
     void checkReturnPaths(CompilerContext* context, const FunctionCompilation& function) const;
     void inferTypes(CompilerContext* context);
-    void inferReceiverRequirements();
+    void determineReceiverRequirements();
     void reportFieldDiagnostics(CompilerContext* context) const;
     void checkPublicTypeExposure(CompilerContext* context) const;
     [[nodiscard]] std::vector<const Type*> collectInferredTypes() const;
@@ -471,7 +470,6 @@ private:
     CallableId m_scriptInitializerId{};
     std::vector<FunctionLink> m_functionLinks;
     std::unordered_map<CallableId, std::unordered_set<CallableId, IdHash>, IdHash> m_functionCallDependencies;
-    std::unordered_set<CallableId, IdHash> m_receiverUses;
     std::unordered_set<CallableId, IdHash> m_returningFunctions;
     struct LocalAccess {
         std::unordered_set<const Expression*> reads;

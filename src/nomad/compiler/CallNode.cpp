@@ -75,6 +75,16 @@ void Argument::generateCode(Compiler* compiler, ScriptCallableBase* function) {
 /////////////////////////////////////////////////////////////////////////////
 ArgumentList::ArgumentList() = default;
 
+bool ArgumentList::usesReceiver() const {
+    return std::ranges::any_of(m_arguments, [](const auto& argument) {
+        return argument->usesReceiver();
+    });
+}
+
+bool CallStatementNode::usesReceiver() const {
+    return m_arguments.usesReceiver();
+}
+
 void ArgumentList::addExpressionArgument(
     const NomadIndex line,
     const NomadIndex column,

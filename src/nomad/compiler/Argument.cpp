@@ -31,6 +31,7 @@ public:
 
     [[nodiscard]] const Type* resolveOverloadType(CompilerContext* context, ScriptCallableBase* function) override;
     [[nodiscard]] NomadIndex getStackValueCount() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -178,6 +179,10 @@ bool ExpressionArgument::resolveExpression(CompilerContext* context, ScriptCalla
     // Deliberately not cached: type inference resolves a function more than once, and the expression's type may only
     // settle on a later pass.
     return m_expression->resolve(context, function);
+}
+
+bool ExpressionArgument::usesReceiver() const {
+    return m_expression->usesReceiver();
 }
 
 const Type* ExpressionArgument::resolveOverloadType(CompilerContext* context, ScriptCallableBase* function) {

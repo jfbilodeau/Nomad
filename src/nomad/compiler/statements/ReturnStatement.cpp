@@ -27,6 +27,10 @@ NomadBoolean ReturnStatementNode::alwaysReturns() const {
     return true;
 }
 
+bool ReturnStatementNode::usesReceiver() const {
+    return m_expression != nullptr && m_expression->usesReceiver();
+}
+
 const Expression* ReturnStatementNode::getExpression() const {
     return m_expression.get();
 }
