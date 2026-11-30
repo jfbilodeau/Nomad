@@ -672,7 +672,7 @@ bool parseCompositeMemberBody(
     if (member.isNative()) {
         if (id.isInvalid()) {
             context->addError(
-                NomadString{ownerDescription} + " native member '" + member.getName() + "' has no registered signature",
+                NomadString{ownerDescription} + " foreign member '" + member.getName() + "' has no registered signature",
                 source->getSourceName(), member.getLine(), member.getColumn()
             );
 

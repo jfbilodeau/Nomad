@@ -744,6 +744,7 @@ void generateKeywords(Runtime* runtime, std::ostream& out) {
     auto compiler = runtime->createCompiler();
     std::vector<NomadString> statements;
     compiler->getRegisteredStatements(statements);
+    std::erase(statements, "foreign");
 
     for (auto& statement : statements) {
         out << statement << "\n";
@@ -868,7 +869,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
 
     const auto ordinaryPatterns = array({
         createInclude("comments"), createInclude("formatStrings"), createInclude("strings"),
-        createInclude("numbers"), createInclude("nativeDeclarations"), createInclude("nativeProperties"),
+        createInclude("numbers"), createInclude("foreignDeclarations"), createInclude("foreignProperties"),
         createInclude("blocks"), createInclude("keywords"),
         createInclude("literals"), createInclude("functions"), createInclude("nativeMembers"),
         createInclude("types"), createInclude("operators")
@@ -880,41 +881,41 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     block["patterns"] = ordinaryPatterns;
     repository["blocks"] = createPatternRepositoryEntry(std::move(block));
 
-    object nativeDeclaration;
-    nativeDeclaration["begin"] =
-        "^\\s*(?:(private)\\s+)?(native)\\s+(?:(fun)\\s+([A-Za-z_][A-Za-z0-9_.]*)|(init)\\b)";
-    nativeDeclaration["beginCaptures"] = object({
+    object foreignDeclaration;
+    foreignDeclaration["begin"] =
+        "^\\s*(?:(private)\\s+)?(foreign)\\s+(?:(fun)\\s+([A-Za-z_][A-Za-z0-9_.]*)|(init)\\b)";
+    foreignDeclaration["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "keyword.control.nomad"}})},
         {"3", object({{"name", "keyword.control.nomad"}})},
         {"4", object({{"name", "entity.name.function.nomad"}})},
         {"5", object({{"name", "keyword.control.nomad"}})}
     });
-    nativeDeclaration["end"] = "$";
-    nativeDeclaration["patterns"] = array({
+    foreignDeclaration["end"] = "$";
+    foreignDeclaration["patterns"] = array({
         createInclude("comments"), createInclude("types"), createInclude("keywords")
     });
-    repository["nativeDeclarations"] = createPatternRepositoryEntry(std::move(nativeDeclaration));
+    repository["foreignDeclarations"] = createPatternRepositoryEntry(std::move(foreignDeclaration));
 
-    object nativeProperty;
-    nativeProperty["begin"] = "^\\s*(?:(private)\\s+)?(native)\\s+(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*:";
-    nativeProperty["beginCaptures"] = object({
+    object foreignProperty;
+    foreignProperty["begin"] = "^\\s*(?:(private)\\s+)?(foreign)\\s+(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*:";
+    foreignProperty["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "keyword.control.nomad"}})},
         {"3", object({{"name", "keyword.control.nomad"}})},
         {"4", object({{"name", "variable.other.property.nomad"}})}
     });
-    nativeProperty["end"] = "^(?!\\s*(?:#|$|(?:private\\s+)?set\\s*(?:#|$)))";
-    object nativeSetter;
-    nativeSetter["match"] = "^\\s*(?:(private)\\s+)?(set)\\b";
-    nativeSetter["captures"] = object({
+    foreignProperty["end"] = "^(?!\\s*(?:#|$|(?:private\\s+)?set\\s*(?:#|$)))";
+    object foreignSetter;
+    foreignSetter["match"] = "^\\s*(?:(private)\\s+)?(set)\\b";
+    foreignSetter["captures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "keyword.control.nomad"}})}
     });
-    nativeProperty["patterns"] = array({
-        createInclude("comments"), nativeSetter, createInclude("types"), createInclude("keywords")
+    foreignProperty["patterns"] = array({
+        createInclude("comments"), foreignSetter, createInclude("types"), createInclude("keywords")
     });
-    repository["nativeProperties"] = createPatternRepositoryEntry(std::move(nativeProperty));
+    repository["foreignProperties"] = createPatternRepositoryEntry(std::move(foreignProperty));
 
     object constructor;
     constructor["begin"] = "^\\s*(?:(private)\\s+)?(init)\\b";

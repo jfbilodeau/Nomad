@@ -23,14 +23,15 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
 
-BOOST_AUTO_TEST_CASE(native_modifier_preserves_identifiers_outside_declaration_headers) {
+BOOST_AUTO_TEST_CASE(foreign_modifier_preserves_identifiers_outside_declaration_headers) {
     for (const auto* source : {
-        "native = 3\nnative = native + 4\nreturn native\n",
-        "class Holder\nnative = 3\nfun read\nreturn this.native + 4\nend\nend\n"
+        "foreign = 3\nforeign = foreign + 4\nreturn foreign\n",
+        "class Holder\nforeign = 3\nfun read\nreturn this.foreign + 4\nend\nend\n"
             "holder = new Holder\nreturn holder.read\n",
-        "class Holder\nfun native value:int\nreturn value + 4\nend\nend\nreturn Holder.native 3\n",
-        "fun native value:int\nreturn value + 4\nend\nnative 0\nreturn native 3\n",
-        "fun echo native:int\nreturn native + 4\nend\nreturn echo 3\n"
+        "class Holder\nfun foreign value:int\nreturn value + 4\nend\nend\nreturn Holder.foreign 3\n",
+        "fun foreign value:int\nreturn value + 4\nend\nforeign 0\nreturn foreign 3\n",
+        "fun echo foreign:int\nreturn foreign + 4\nend\nreturn echo 3\n",
+        "native = 3\nnative = native + 4\nreturn native\n"
     }) {
         BOOST_TEST_CONTEXT(source) {
             LanguageTestFixture fixture;
@@ -44,7 +45,7 @@ BOOST_AUTO_TEST_CASE(native_modifier_preserves_identifiers_outside_declaration_h
     }
 }
 
-BOOST_AUTO_TEST_CASE(native_struct_declarations_reuse_typed_constructor_and_accessor_calls) {
+BOOST_AUTO_TEST_CASE(foreign_struct_declarations_reuse_typed_constructor_and_accessor_calls) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
@@ -70,8 +71,8 @@ BOOST_AUTO_TEST_CASE(native_struct_declarations_reuse_typed_constructor_and_acce
         });
     });
     fixture.addFunction("main",
-        "struct NativeValue\nstored = 0\nprivate native init number:int\n"
-        "native prop value:int\nset\nnative fun advance amount:int return int\n"
+        "struct NativeValue\nstored = 0\nprivate foreign init number:int\n"
+        "foreign prop value:int\nset\nforeign fun advance amount:int return int\n"
         "fun make number:int\nreturn new NativeValue number\nend\nend\n"
         "value = NativeValue.make 3\nassert (value.advance 2) == 5\n"
         "value.value = 7\nreturn value.value\n"
@@ -82,20 +83,23 @@ BOOST_AUTO_TEST_CASE(native_struct_declarations_reuse_typed_constructor_and_acce
     BOOST_TEST(outcome.integerValue == 7);
 }
 
-BOOST_AUTO_TEST_CASE(native_declarations_report_invalid_syntax_and_public_type_exposure) {
+BOOST_AUTO_TEST_CASE(foreign_declarations_report_invalid_syntax_and_public_type_exposure) {
     for (const auto* source : {
-        "native class Wrong\nend\n",
-        "native fun missing value:int return\n",
-        "native fun duplicate value:int value:int\n",
-        "native prop outside:int\n",
-        "class Owner\nnative prop value:void\nend\n",
-        "class Owner\nnative prop value:int\nset extra\nend\n",
-        "class Owner\nnative init return int\nend\n",
-        "class Owner\nnative fun method this:int\nend\n",
-        "class Owner\nprivate native init value:int\nend\nreturn new Owner 1\n",
-        "class Owner\nnative prop value:int\nend\nowner = new Owner\nowner.value = 1\n",
-        "private class Secret\nend\nnative fun expose value:Secret\n",
-        "fun outer\nnative fun nested\nend\n"
+        "foreign class Wrong\nend\n",
+        "foreign fun missing value:int return\n",
+        "foreign fun duplicate value:int value:int\n",
+        "foreign prop outside:int\n",
+        "class Owner\nforeign prop value:void\nend\n",
+        "class Owner\nforeign prop value:int\nset extra\nend\n",
+        "class Owner\nforeign init return int\nend\n",
+        "class Owner\nforeign fun method this:int\nend\n",
+        "class Owner\nprivate foreign init value:int\nend\nreturn new Owner 1\n",
+        "class Owner\nforeign prop value:int\nend\nowner = new Owner\nowner.value = 1\n",
+        "private class Secret\nend\nforeign fun expose value:Secret\n",
+        "fun outer\nforeign fun nested\nend\n",
+        "native fun former\n",
+        "class Owner\nnative init\nend\n",
+        "class Owner\nnative prop value:int\nend\n"
     }) {
         BOOST_TEST_CONTEXT(source) {
             const auto errors = compileErrors(source);

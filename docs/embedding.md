@@ -196,12 +196,15 @@ contracted enum without validating its numeric value.
 Host-side binding support is available under `<nomad/modules/...>`, including
 `BindingGenerator.hpp` for programmatic generation.
 
-## Source-declared native bindings
+## Source-declared foreign bindings
 
-Native declarations use ordinary class/struct/hub metadata and existing native
+Foreign declarations use ordinary class/struct/hub metadata and existing native
 call instructions. Module registration configures compilation; module and user
 sources compile together. Use `ModuleCallbacks::compilationCompleted` to attach
 C++ implementations after the declarations are available.
+
+Nomad uses the contextual `foreign` modifier; the C++ `Native*` API names below
+remain unchanged.
 
 `Runtime::bindNativeFunction(id, function)`, `bindNativeMethod(id, function)`,
 and `bindNativeConstructor(id, function)` accept existing callable IDs and
@@ -209,7 +212,7 @@ and `bindNativeConstructor(id, function)` accept existing callable IDs and
 target kind/ID or empty callback throws `NomadException`; a successful binding
 may be replaced later without freezing declarations.
 
-For a native property, obtain its getter/setter callable IDs from property
+For a foreign property, obtain its getter/setter callable IDs from property
 metadata. Class/struct accessors are native methods; hub accessors are native
 functions. Bind only declared accessors. The implicit setter parameter is named
 `value` and has the property's declared type.
@@ -232,7 +235,7 @@ C++ native constructors keep their existing allocation/initialization contract:
 return an owned, non-null object reference for class construction, or populate
 the supplied typed storage for struct construction. Host code must supply
 compatible receiver/storage pairing and initialize any required Nomad fields;
-native declarations do not unify native and script allocation paths.
+foreign declarations do not unify native and script allocation paths.
 
 ## Runtime type adapters and bound wrappers
 

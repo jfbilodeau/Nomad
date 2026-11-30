@@ -169,7 +169,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     callbacks->compilationCompleted = [state](nomad::CompilerContext*) {
         record(state->context, "completed");
         if (
-            !state->context->configuration->getBoolean("fixture.native-declarations").value_or(false) ||
+            !state->context->configuration->getBoolean("fixture.foreign-declarations").value_or(false) ||
             state->context->mode == nomad::ModuleMode::Analysis ||
             state->context->configuration->getBoolean("fixture.omit-native-bindings").value_or(false)
         ) {

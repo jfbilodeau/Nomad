@@ -116,7 +116,7 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         parsePrivateStatement, 
         preParsePrivateStatement
     );
-    registerParseStatementFn("native", StatementAvailability::Compiler, parseNativeStatement, preParseNativeStatement);
+    registerParseStatementFn("foreign", StatementAvailability::Compiler, parseNativeStatement, preParseNativeStatement);
     registerParseStatementFn(
         "if",
         StatementAvailability::Both,
@@ -414,7 +414,7 @@ IdentifierType Compiler::getReservedIdentifierType(const NomadString& name) cons
         return IdentifierType::Keyword;
     }
 
-    if (name != "native" && isStatement(name)) {
+    if (name != "foreign" && isStatement(name)) {
 
         return IdentifierType::Statement;
     }

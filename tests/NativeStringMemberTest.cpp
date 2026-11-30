@@ -50,20 +50,25 @@ BOOST_AUTO_TEST_CASE(textmate_init_is_scoped_to_constructor_headers_not_global_k
     }
 }
 
-BOOST_AUTO_TEST_CASE(textmate_native_declarations_end_at_the_header_instead_of_consuming_class_end) {
+BOOST_AUTO_TEST_CASE(textmate_foreign_declarations_end_at_the_header_instead_of_consuming_class_end) {
     Runtime runtime;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
     const auto& repository = grammar.at("repository").as_object();
-    const auto& declaration = repository.at("nativeDeclarations").as_object().at("patterns").as_array()[0].as_object();
+    const auto& declaration = repository.at("foreignDeclarations").as_object().at("patterns").as_array()[0].as_object();
     const std::regex header{declaration.at("begin").as_string().c_str()};
-    BOOST_TEST(std::regex_search(std::string("native fun measure amount:int return float"), header));
-    BOOST_TEST(std::regex_search(std::string("    private native init number:int"), header));
+    BOOST_TEST(std::regex_search(std::string("foreign fun measure amount:int return float"), header));
+    BOOST_TEST(std::regex_search(std::string("    private foreign init number:int"), header));
+    BOOST_TEST(!std::regex_search(std::string("native fun measure amount:int return float"), header));
     BOOST_TEST(declaration.at("end").as_string() == "$");
-    const auto& property = repository.at("nativeProperties").as_object().at("patterns").as_array()[0].as_object();
-    BOOST_TEST(std::regex_search(std::string("    native prop value:int"),
+    const auto& property = repository.at("foreignProperties").as_object().at("patterns").as_array()[0].as_object();
+    BOOST_TEST(std::regex_search(std::string("    foreign prop value:int"),
         std::regex(property.at("begin").as_string().c_str())));
+    const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex keyword{keywords.at("match").as_string().c_str()};
+    BOOST_TEST(!std::regex_search(std::string("foreign"), keyword));
+    BOOST_TEST(!std::regex_search(std::string("native"), keyword));
 }
 
 BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_folding)

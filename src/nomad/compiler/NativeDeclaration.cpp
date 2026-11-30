@@ -44,7 +44,7 @@ bool checkPublicNativeTypes(
     const auto check = [&](const Type* type) {
         if (const auto* privateType = runtime->getInaccessibleType(type)) {
             context->addError(
-                "Public native declaration '" + name + "' exposes private type '" +
+                "Public foreign declaration '" + name + "' exposes private type '" +
                     runtime->getDeclarationName(privateType->getTypeName()) + "'",
                 source->getSourceName(), member.getLine(), member.getColumn()
             );
@@ -65,7 +65,7 @@ bool checkPublicNativeTypes(
 
 bool checkNativeScope(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
     if (!context->isFunctionRoot(function) || context->currentBodyEndsAtEnd()) {
-        context->addError("Native declarations require a script, hub, class, or struct declaration scope", tokens);
+        context->addError("Foreign declarations require a script, hub, class, or struct declaration scope", tokens);
 
         return false;
     }
@@ -84,7 +84,7 @@ bool isNativeDeclaration(const Tokenizer* tokens) {
     if (
         tokens->getTokenCount() <= index + 1 ||
         tokens->getTokenTypeAt(index) != TokenType::Identifier ||
-        tokens->getTokenAt(index) != "native"
+        tokens->getTokenAt(index) != "foreign"
     ) {
         return false;
     }
@@ -112,7 +112,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
     } else if (tokens->is("init") && ownerDescription != "Function") {
         kind = CompositeMemberKind::Constructor;
     } else {
-        context->addError("Expected fun, prop, or init after 'native'", tokens);
+        context->addError("Expected fun, prop, or init after 'foreign'", tokens);
 
         return nullptr;
     }
@@ -132,7 +132,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
             context->getRuntime()->getKeywordId(name).isValid() ||
             (kind == CompositeMemberKind::Method && name == "init" && ownerDescription != "Function")
         ) {
-            context->addError("Native declaration requires an unqualified, non-reserved member name", tokens);
+            context->addError("Foreign declaration requires an unqualified, non-reserved member name", tokens);
 
             return nullptr;
         }
@@ -148,7 +148,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
         if (resolveParameters) {
             declaredType = parser::parseType(context, tokens);
             if (declaredType == nullptr || declaredType->isVoid()) {
-                context->addError("Native property requires a non-void value type", tokens);
+                context->addError("Foreign property requires a non-void value type", tokens);
 
                 return nullptr;
             }
@@ -164,7 +164,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
 
         if (tokens->is("return")) {
             if (kind == CompositeMemberKind::Constructor) {
-                context->addError("Native constructors have no return annotation", tokens);
+                context->addError("Foreign constructors have no return annotation", tokens);
 
                 return nullptr;
             }
@@ -228,7 +228,7 @@ bool registerNativeMember(
 
     for (const auto& parameter : member.getParameters()) {
         if (owner != nullptr && parameter.name == "this") {
-            context->addError("Native member parameters cannot be named 'this'", source);
+            context->addError("Foreign member parameters cannot be named 'this'", source);
 
             return false;
         }
@@ -287,7 +287,7 @@ bool registerNativeMember(
         }
 
         if (id.isInvalid() || (hasSetter && setterId.isInvalid())) {
-            context->addError("Cannot declare native property accessors for '" + name + "'", source);
+            context->addError("Cannot declare foreign property accessors for '" + name + "'", source);
 
             return false;
         }
@@ -296,7 +296,7 @@ bool registerNativeMember(
             runtime->registerAccessorProperty(owner->getId(), name, id, setterId) :
             runtime->registerHubAccessorProperty(name, id, setterId, source->getSourceName());
         if (propertyId.isInvalid()) {
-            context->addError("Cannot declare native property '" + name + "'", source);
+            context->addError("Cannot declare foreign property '" + name + "'", source);
 
             return false;
         }
@@ -310,7 +310,7 @@ bool registerNativeMember(
     }
 
     if (id.isInvalid()) {
-        context->addError("Cannot declare native callable '" + name + "'", source);
+        context->addError("Cannot declare foreign callable '" + name + "'", source);
 
         return false;
     }
@@ -346,7 +346,7 @@ bool preParseNativeStatement(
 
     const auto* owner = context->getCompiler()->getObjectScriptClass(function);
     if (member->getKind() == CompositeMemberKind::Property && context->getHub().empty() && owner == nullptr) {
-        context->addError("Native properties require a class, struct, or hub", tokens);
+        context->addError("Foreign properties require a class, struct, or hub", tokens);
 
         return false;
     }
@@ -380,7 +380,7 @@ std::unique_ptr<Statement> parseNativeStatement(
     if (member->getKind() == CompositeMemberKind::Property) {
         const auto* property = owner != nullptr ? owner->getProperty(name) : context->getRuntime()->getHubProperty(name);
         if (property == nullptr) {
-            context->addError("Native property '" + name + "' has no registered declaration", tokens);
+            context->addError("Foreign property '" + name + "' has no registered declaration", tokens);
 
             return nullptr;
         }
@@ -401,7 +401,7 @@ std::unique_ptr<Statement> parseNativeStatement(
     const auto resolved = owner != nullptr ? context->getRuntime()->resolveMethod(owner, name, types) :
         context->getRuntime()->resolveFunction(name, types);
     if (!resolved.isResolved()) {
-        context->addError("Native function '" + name + "' has no registered signature", tokens);
+        context->addError("Foreign function '" + name + "' has no registered signature", tokens);
 
         return nullptr;
     }

@@ -318,7 +318,7 @@ bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* f
     const auto& first = tokens->currentToken();
     if (
         context->getCompiler()->isStatement(first.textValue) &&
-        (first.textValue != "native" || isNativeDeclaration(tokens))
+        (first.textValue != "foreign" || isNativeDeclaration(tokens))
     ) {
         return false;
     }
@@ -473,7 +473,7 @@ std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBas
         hasAssignmentOperator(tokenizer) &&
         (
             !context->getCompiler()->isStatement(tokenizer->currentToken().textValue) ||
-            (tokenizer->is("native") && !isNativeDeclaration(tokenizer))
+            (tokenizer->is("foreign") && !isNativeDeclaration(tokenizer))
         )
     ) {
         return parseAssignmentStatement(context, function, tokenizer);
@@ -547,7 +547,7 @@ std::unique_ptr<Statement> parseStatement(
     StatementAvailability availability;
 
     if (
-        (statementName != "native" || isNativeDeclaration(tokens)) &&
+        (statementName != "foreign" || isNativeDeclaration(tokens)) &&
         context->getCompiler()->getParseStatementFn(statementName, statementFn, availability)
     ) {
         const auto interpreter = context->getMode() == CompilerMode::Interpreter;

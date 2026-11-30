@@ -54,7 +54,7 @@ complete struct values. Private members/setters are not exposed. Referenced
 dependency types are included without exporting unrelated dependency APIs.
 
 Callbacks, generic value types, and stored hub struct variables are unsupported;
-hub properties/functions can carry structs. Native declarations written in Nomad
+hub properties/functions can carry structs. Foreign declarations written in Nomad
 are available to source analysis; generation does not load C++-only declarations
 or generate implementation-binding helpers yet. Existing primitive/enum
 configuration classes retain their previous generated interface.

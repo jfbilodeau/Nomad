@@ -502,28 +502,32 @@ Public snapshot/writeback changes still require a separate decision.
 ## Declaration-first game module bindings
 
 Status: generic class/struct constructor privacy and shared compiler-side
-visibility queries, bodyless native callable declarations, and the real
-post-compile binding fixture are implemented and validated. Awaiting review
-before generated typed implementation-binding helpers.
+visibility queries, bodyless foreign callable declarations, and the real
+post-compile binding fixture are implemented and validated. The source modifier
+rename to contextual `foreign` is complete; generated typed implementation-binding
+helpers remain deferred until review.
 
 Scope and contracts:
 
 - Keep collections unchanged, including their type factories, constructors,
   defaults, storage, indexers, and iteration.
-- Use ordinary `class` declarations. `native` describes functions, methods,
+- Use ordinary `class` declarations. `foreign` describes functions, methods,
   properties/accessors, and constructors, not a separate class category.
-- Native callable declarations have no body and no terminating `end`. Native
+- Foreign callable declarations have no body and no terminating `end`. Foreign
   properties declare their type and optionally a following `set`; existing
-  visibility rules apply. Value-returning native callables need explicit return
+  visibility rules apply. Value-returning foreign callables need explicit return
   signatures because there is no body to infer. Use a trailing `return Type`
-  clause, for example `native fun measure amount:int return float`; omitting the
+  clause, for example `foreign fun measure amount:int return float`; omitting the
   clause means `void`. Constructors have no return annotation.
-- `native` is contextual before `fun`, `prop`, or `init`, not a globally reserved
+- `foreign` is contextual before `fun`, `prop`, or `init`, not a globally reserved
   keyword. Preserve existing variable, field, method, and function identifiers.
+- Replace the source modifier `native`, without retaining a syntax alias.
+  Keep C++ `Native*` APIs, backend metadata, allocation, binding, and module
+  lifecycle semantics unchanged. Broader C++ API renaming is not approved.
 - Move game type/member declarations, signatures, visibility, documentation,
   and suitable hubs/enums/constants to Nomad. Implement ordinary behavior in
   Nomad where practical. C++ supplies engine objects, resource/lifecycle behavior,
-  and native implementations without duplicating the source signatures.
+  and foreign implementations without duplicating the source signatures.
 - Reuse existing metadata, callable resolution, interpreter APIs, and VM
   instructions. Keep Runtime/TypeManager ownership unidirectional. Do not add
   global IDs, a declaration seal, native-library loading during generation, or
@@ -534,7 +538,7 @@ Module lifecycle:
 1. Configuration: every module may configure compiler extensions, type families,
    and source discovery. Declaration metadata needed by scripts must exist
    before resolving their bodies.
-2. Compilation: compile module and user scripts together. Native signatures
+2. Compilation: compile module and user scripts together. Foreign signatures
    and accessor availability participate in normal resolution without requiring
    their implementation callbacks during source-only analysis.
 3. Post-compile: modules attach implementations through the existing
@@ -563,6 +567,9 @@ Reviewable sequence:
    a writable property, a method, and a private native constructor. Attach real
    C++ implementations after compilation; test failure before initialization or
    entry, plus analysis without implementations. Stop for review.
+   Approved follow-up: rename the source modifier to `foreign`, update related
+   diagnostics/examples/editor grammar and tests, and preserve contextual
+   identifiers. Validate and stop for review before generator changes.
 4. Extend the existing generator with typed implementation-binding helpers for
    class and hub callables. Preserve current wrapper/enum interfaces, ownership,
    visibility, deterministic output, and nonmutating freshness checks.
@@ -574,14 +581,14 @@ Reviewable sequence:
    generator support; preserve closures rather than reducing them to IDs or
    silently omitting APIs.
 
-Scene and Entity will use private native constructors, not empty script
+Scene and Entity will use private foreign constructors, not empty script
 constructors that could allocate incompatible receivers. Privacy limits Nomad
 call sites; it is not an allocation policy or an absolute ban on creation.
-Private native constructors still need real bindings producing valid engine
+Private foreign constructors still need real bindings producing valid engine
 objects. Preserve current Game/Scene ownership, removal invalidation, and setter
 side effects. Agree on creation signatures when migrating those types.
 
-Mixed Nomad/native constructors sharing a host-specific allocation/storage
+Mixed Nomad/foreign constructors sharing a host-specific allocation/storage
 contract remain a separate design decision; constructor privacy does not solve
 that issue. Do not alter existing defaults or collections to address it.
 
@@ -613,9 +620,9 @@ game declarations, or collection behavior changed.
 Native declaration/binding foundation: source signatures now support free/hub
 functions, class/struct instance methods, typed properties with optional setters,
 and private native constructors. Value-returning headers use `return Type`;
-void headers omit it. Declarations have no body or terminating `end`. `native`
-remains contextual, preserving existing identifiers without changing the
-consuming scripts.
+void headers omit it. Declarations have no body or terminating `end`. This
+foundation originally used contextual `native`; the approved nomenclature
+increment below replaces that spelling.
 
 Real C++ fixture implementations bind after module and user sources compile
 together. The fixture exercises native object construction, computed/writable
@@ -641,6 +648,22 @@ migration, collection changes, allocation unification, or resumed camera-storage
 adoption in this increment. Next is step 4, typed class/hub binding helpers in the
 existing generator, followed by game configuration/startup separation and the
 reviewed Entity/Scene migration.
+
+Foreign nomenclature increment: `foreign fun`, `foreign prop`, and
+`private foreign init` replace the source modifier `native`, with no syntax alias.
+`foreign` remains an ordinary identifier outside declaration headers. Parser
+diagnostics, source fixtures, language/editor regressions, the language guide,
+embedding/CLI references, and generated highlighting use the new terminology.
+Grammar keyword highlighting is contextual rather than marking ordinary
+`foreign` identifiers as control words.
+
+Language/tooling, compiler-export, and LSP-process CTests passed, including real
+post-compile C++ fixture execution, constructor/setter privacy, ordinary identifier
+use, and rejection of the former declaration syntax. Runtime/test/compiler/CLI/LSP
+builds, refreshed documentation staging with strict MkDocs, and byte-identical
+grammar regeneration passed. C++ `Native*` APIs, module lifecycle, allocation,
+collections, and game declarations are unchanged. No manual editor or gameplay
+validation was performed. Stop for review before step 4.
 
 ## Language: properties and private declarations
 

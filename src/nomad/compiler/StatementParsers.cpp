@@ -277,7 +277,7 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
             !tokens->is("struct") && 
             !tokens->is("hub") && 
             !tokens->is("fun") && 
-            !tokens->is("native") &&
+            !tokens->is("foreign") &&
             !tokens->is("prop") &&
             !tokens->is("const") &&
             !tokens->is("enum") && 

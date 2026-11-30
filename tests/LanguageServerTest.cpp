@@ -379,20 +379,20 @@ BOOST_AUTO_TEST_CASE(private_constructor_signatures_are_visible_only_in_the_decl
     }
 }
 
-BOOST_AUTO_TEST_CASE(source_native_signatures_and_properties_are_available_without_cpp_bindings) {
-    TestDirectory directory("nomad_lsp_native_declarations");
-    const auto uri = uriFor(directory.getPath() / "native.nomad");
+BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_without_cpp_bindings) {
+    TestDirectory directory("nomad_lsp_foreign_declarations");
+    const auto uri = uriFor(directory.getPath() / "foreign.nomad");
     const NomadString source =
-        "native fun measure amount:int return float\n"
-        "class Counter\nnative init number:int\nnative prop value:int\nset\n"
-        "native fun read amount:int return int\nend\n"
+        "foreign fun measure amount:int return float\n"
+        "class Counter\nforeign init number:int\nforeign prop value:int\nset\n"
+        "foreign fun read amount:int return int\nend\n"
         "counter = new Counter 1\nmeasured = measure 4\n"
         "result = counter.read 3\nvisible = counter.value\n";
     std::istringstream input(start() + frame(openDocument(uri, source)) +
         symbolRequest(10, "textDocument/signatureHelp", uri, source, "measure 4", 8) +
         symbolRequest(11, "textDocument/signatureHelp", uri, source, "counter.read 3", 13) +
         symbolRequest(12, "textDocument/hover", uri, source, "counter.value", 10) +
-        symbolRequest(13, "textDocument/signatureHelp", uri, source, "native fun measure", 18) +
+        symbolRequest(13, "textDocument/signatureHelp", uri, source, "foreign fun measure", 19) +
         finish());
     std::ostringstream output;
     std::ostringstream errors;

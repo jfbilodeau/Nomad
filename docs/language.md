@@ -27,7 +27,7 @@ the Nomad game engine and embeddable in C++ applications.
 - [Operators](#operators)
 - [Functions](#functions)
 - [Scripts: file layout and compilation model](#scripts-file-layout-and-compilation-model)
-- [Native functions](#native-functions)
+- [Foreign functions](#foreign-functions)
   - [Overloading](#overloading)
 - [Callbacks and Events](#callbacks-and-events)
 - [Error handling](#error-handling)
@@ -75,7 +75,7 @@ score = 0 # Initialize score.
 
 ## Identifiers and naming rules
 
-Function names (whether compiled from a script or declared with `fun`), native function names, and variable names all follow the same identifier rules:
+Function names (whether compiled from a script or declared with `fun`), foreign function names, and variable names all follow the same identifier rules:
 
 - Allowed characters: letters (A–Z, a–z), numbers (0–9), underscore (`_`) and dot (`.`).
 - Must begin with a letter or underscore.
@@ -95,7 +95,7 @@ Notes:
 
 - Dots are used by the compiler to form function names from file paths (see compilation model). For example, the script `./entities/player.nomad` would be named as `entities.player` in the runtime.
 - Within engine‑provided dynamic variables a full identifier such as `this.x` may be treated as a single identifier by the engine.
-- Since the same rules apply to native functions, a native function like `log.info` is valid.
+- Since the same rules apply to foreign functions, a foreign function like `log.info` is valid.
 
 ---
 
@@ -146,7 +146,7 @@ end
 ```
 
 Every declaration of the same namespace must be explicitly open to allow
-multiple blocks, including across scripts or after native registration.
+multiple blocks, including across scripts or after host registration.
 Mixing open and closed declarations is an error in either source order;
 repeating a closed declaration is also an error. Declaring the same variable
 twice remains an error, not reassignment. Hubs may appear at script level or
@@ -269,7 +269,7 @@ Arguments and results retain ordinary copy and ownership rules.
 
 Static methods retain their declaring type's private-member access rights.
 They can use private members on other instances of that type, but have no
-implicit receiver. Native callbacks that evaluate `this` in a method frame
+implicit receiver. Foreign callbacks that evaluate `this` in a method frame
 require the Nomad method to use `this` explicitly.
 
 Method overload selection is unchanged. If a type-qualified call selects an
@@ -280,7 +280,7 @@ An ordinary `$"..."` literal with a receiver reference, including `{this}`,
 keeps the enclosing method instance-bound. Methods using dynamic `$(...)`
 formatting also keep a receiver because the runtime string may reference
 `this`. Constructors, field initializers, property accessors, and object-script
-file bodies remain receiver-bound. Native methods are not automatically static.
+file bodies remain receiver-bound. Foreign methods are not automatically static.
 
 `init` is contextual: at class-member declaration position it introduces a
 constructor, and cannot name a field or an ordinary method (`fun init`).
@@ -344,13 +344,13 @@ types and field/method names are also errors. Externally introduced fields that
 are assigned but never read produce a warning. These checks do not prove that
 an assignment executes before a read.
 
-The same extension rules apply to native class types marked open by the host.
-Native properties retain their getter/setter contracts and do not need a script
+The same extension rules apply to host-registered class types marked open.
+Foreign properties retain their getter/setter contracts and do not need a script
 assignment before a read. Host-declared fields are not subject to the
 external-introduction warning.
 Hub members must still be introduced inside a hub block, even for open hubs.
 
-Native objects need host-provided storage to support stored fields; see
+Foreign objects need host-provided storage to support stored fields; see
 [embedding](embedding.md#script-object-storage).
 
 ## Computed properties
@@ -766,7 +766,7 @@ apart from shared class objects contained in it.
 
 Whole-struct assignment evaluates its complete right-hand side before replacing
 the destination. Self-assignment is safe. Right-hand-side side effects are not
-rolled back if evaluation fails. A native getter returning a struct produces a
+rolled back if evaluation fails. A foreign getter returning a struct produces a
 snapshot, not a stored-field alias; mutating that snapshot does not automatically
 call the property's setter.
 
@@ -838,7 +838,7 @@ String literal notes:
 Numeric literal notes:
 
 - Integer literals may be written in decimal (`42`) or hexadecimal (`0x2A`) and cover the full 64‑bit range.
-- A `-` immediately followed by a digit is part of the numeric literal. `a - 3` is a subtraction, but `a -3` is `a` followed by the literal `-3`. This lets native function arguments such as `this.getMaskAt 0.0 -1.0` be written without parentheses. Always put spaces around the binary `-` operator. A `+` is never part of a literal, so `5+3` is an addition.
+- A `-` immediately followed by a digit is part of the numeric literal. `a - 3` is a subtraction, but `a -3` is `a` followed by the literal `-3`. This lets foreign function arguments such as `this.getMaskAt 0.0 -1.0` be written without parentheses. Always put spaces around the binary `-` operator. A `+` is never part of a literal, so `5+3` is an addition.
 
 ---
 
@@ -893,7 +893,7 @@ upperLength = name.toUpper.length
 literalLength = "Nomad".length
 ```
 
-Native properties may be read-only, write-only, or read/write. Source-defined
+Foreign properties may be read-only, write-only, or read/write. Source-defined
 properties always have a getter. Object methods may change
 their instance even when its reference comes from a
 parameter or a temporary; this does not reassign the reference.
@@ -955,7 +955,7 @@ name = "Nomad" # Error: string would introduce the conflicting name.length membe
 ```
 
 Names under a registered context prefix, such as `this.value`, remain context
-variables when a native property has the same name. Assigning one creates the
+variables when a foreign property has the same name. Assigning one creates the
 context variable if it does not already exist.
 
 ---
@@ -1047,7 +1047,7 @@ The embedding engine may register enum members with explicit internal values rat
 true == 1    # bool == int — not allowed
 ```
 
-- Use the built‑in conversion native functions to convert explicitly:
+- Use the built‑in conversion foreign functions to convert explicitly:
 
 ```nomad
 r = toFloat 10   # convert int to float
@@ -1216,7 +1216,7 @@ Assertions are compiled into the function and are intended for detecting invalid
 Format strings allow embedding values using `$"..."`. Simple `{name}` placeholders
 use direct lookup of variables, parameters, constants, or parameterless script
 functions. Other placeholders accept normal expressions, including operators,
-parentheses, native and script function calls with arguments, and object members.
+parentheses, foreign and script function calls with arguments, and object members.
 Each expression must return a non-void value. Placeholders are evaluated from left
 to right using current values; expression results are converted to text.
 
@@ -1248,7 +1248,7 @@ print $"player = {name.toUpper}"
 Expressions are compiled in the containing function's lexical scope, including
 its parameters and captured variables. Quoted strings inside expressions may
 contain braces, and nested format strings are supported. Invalid expressions
-are compilation errors, not inline error text. Bare native function names still
+are compilation errors, not inline error text. Bare foreign function names still
 use the simple-placeholder rules; use a call with arguments or a parenthesized
 expression to select expression parsing. Object members such as `{name.toUpper}`
 and `{name.length}` do not require parentheses. An exact qualified identifier takes
@@ -1321,7 +1321,7 @@ Nomad evaluates operators according to the following precedence order, from high
 | Precedence | Operator(s) | Category | Operand Types | Notes |
 |-----------:|-------------|----------|---------------|-------|
 | 1 | `( )` | Grouping | any | Explicit precedence control |
-| 2 | function / native function call | Invocation | any | Calls are evaluated before surrounding operators |
+| 2 | function / foreign function call | Invocation | any | Calls are evaluated before surrounding operators |
 | 3 | `!` | Logical NOT | `bool` | Produces a `bool` |
 | 3 | `-` | Unary negation | `int`, `float` | Negates the operand |
 | 3 | `+` | Unary absolute value | `int`, `float` | Returns the absolute value of the operand (`+(0 - 5)` is `5`) |
@@ -1458,30 +1458,30 @@ Name collision rules:
 
 ---
 
-## Native functions
+## Foreign functions
 
 ### Source declarations and C++ bindings
 
 Declare a C++ implementation without a Nomad body:
 
 ```nomad
-native fun measure amount:int return float
-native fun notify message:string
+foreign fun measure amount:int return float
+foreign fun notify message:string
 ```
 
 The trailing `return Type` specifies a result type; omitting it means `void`.
-Native declarations do not have an `end`. They may appear at script or hub
+Foreign declarations do not have an `end`. They may appear at script or hub
 declaration scope. Class/struct members use the same forms:
 
 ```nomad
 open hub sample
     class Counter
-        private native init initial:int
+        private foreign init initial:int
 
-        native prop value:int
+        foreign prop value:int
         set
 
-        native fun advance amount:int return int
+        foreign fun advance amount:int return int
 
         fun make initial:int
             return new sample.Counter initial
@@ -1490,27 +1490,28 @@ open hub sample
 end
 ```
 
-`native prop name:Type` declares a getter. A following `set` declares a setter;
+`foreign prop name:Type` declares a getter. A following `set` declares a setter;
 `private set` restricts it using the existing property visibility rules.
-Neither accessor has a body or an `end`. Native instance methods retain a
+Neither accessor has a body or an `end`. Foreign instance methods retain a
 receiver; they are not classified as auto-static.
 
-`native` is a contextual modifier before `fun`, `prop`, or `init`, not a globally
-reserved keyword. It remains an ordinary identifier elsewhere.
+`foreign` is a contextual modifier before `fun`, `prop`, or `init`, not a globally
+reserved keyword. It remains an ordinary identifier elsewhere. This replaces the
+former `native` modifier, which is no longer declaration syntax.
 
-Native constructors have no return annotation. An explicit native constructor,
+Foreign constructors have no return annotation. An explicit foreign constructor,
 including a private one, suppresses the implicit parameterless constructor.
 Privacy does not change allocation: the C++ constructor remains responsible for
-returning a valid initialized object with compatible storage. Native struct
-constructors use the existing typed struct-storage contract. Declaring native
+returning a valid initialized object with compatible storage. Foreign struct
+constructors use the existing typed struct-storage contract. Declaring foreign
 callables does not change collection types or their constructors.
 
 Compilation and source-only analysis resolve these signatures without their
 implementations. Application modules bind them after compilation, before script
 initialization or entry execution. Missing implementations stop startup with an
-error. See [native binding APIs](embedding.md#source-declared-native-bindings).
+error. See [foreign binding APIs](embedding.md#source-declared-foreign-bindings).
 
-Native functions are callable entities provided by the runtime/engine and invoked like functions.
+Foreign functions are callable entities provided by the runtime/engine and invoked like functions.
 
 ```nomad
 print "Example"
@@ -1520,14 +1521,14 @@ The built-in `print message:string` writes plain text followed by a newline
 to standard output, independently of logging levels and sinks. It is available
 without any modules. Use format strings to print non-string values.
 
-Available native APIs depend on the selected modules. See the [engine API](engine-api.md),
+Available foreign APIs depend on the selected modules. See the [engine API](engine-api.md),
 [logging module](nomad-log.md), and [system module](nomad-system.md) for reference.
 
-Native function naming follows the same identifier rules as variables and functions.
+Foreign function naming follows the same identifier rules as variables and functions.
 
 ### Overloading
 
-A native function name may be registered more than once, as long as the overloads differ in parameter count or types. The call is resolved from the count and types of its arguments:
+A foreign function name may be registered more than once, as long as the overloads differ in parameter count or types. The call is resolved from the count and types of its arguments:
 
 ```nomad
 i = toInt 13.2    # calls toInt value:float
@@ -1545,15 +1546,15 @@ Because a call is parsed before its overload is chosen, every overload of a name
 - Only ordinary value parameters may differ between overloads. A name that takes a callback, a `then` continuation, a predicate or an event cannot be overloaded.
 - Two overloads may not have the same parameter types.
 
-Overloading applies to native functions. Functions written in Nomad are not overloadable: one name means one function.
+Overloading applies to foreign functions. Functions written in Nomad are not overloadable: one name means one function.
 
 ---
 
 ## Callbacks and Events
 
-Nomad supports named events and callbacks. Events are global (declared once and visible to all functions). Callback scope — i.e. how and when callbacks are invoked and what context they receive — is defined by the native function or embedding engine.
+Nomad supports named events and callbacks. Events are global (declared once and visible to all functions). Callback scope — i.e. how and when callbacks are invoked and what context they receive — is defined by the foreign function or embedding engine.
 
-The language provides the `event` declaration. Registering callbacks and dispatching events are performed by native functions supplied by the embedding engine; `on` and `trigger` are not standalone Nomad statements. For example, the game engine provides the `this.on` and `this.trigger` entity native functions.
+The language provides the `event` declaration. Registering callbacks and dispatching events are performed by foreign functions supplied by the embedding engine; `on` and `trigger` are not standalone Nomad statements. For example, the game engine provides the `this.on` and `this.trigger` entity foreign functions.
 
 ### Callback forms
 
@@ -1601,7 +1602,7 @@ this.on bespokeEvent fun x y z
 end
 ```
 
-Named callback functions may also be passed to native functions that accept a compatible callback:
+Named callback functions may also be passed to foreign functions that accept a compatible callback:
 
 ```nomad
 fun handleBespokeEvent x:int y:float z:string
@@ -1620,8 +1621,8 @@ this.trigger bespokeEvent 10 20.0 "notification"
 Notes:
 
 - Events are global names. Multiple handlers can register for the same event and the engine defines the dispatch order and lifetime semantics.
-- Event callback and dispatch native functions use the event declaration to determine their parameter types.
-- Native function names are host-defined. Other contexts may expose different event registration and dispatch native functions.
+- Event callback and dispatch foreign functions use the event declaration to determine their parameter types.
+- Foreign function names are host-defined. Other contexts may expose different event registration and dispatch foreign functions.
 - The embedding engine decides callback invocation context and lifetime.
 
 ---
