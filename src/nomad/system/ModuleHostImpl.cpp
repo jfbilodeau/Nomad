@@ -240,6 +240,7 @@ int ModuleHostImpl::run() {
     if (m_compilationFailed) {
         throw ModuleException("Cannot run an application after script compilation failed");
     }
+    m_runtime->validateNativeBindings();
     m_runtime->initializeScripts();
     if (!pollExit()) {
         const auto status = (*runnable)->callbacks.run();

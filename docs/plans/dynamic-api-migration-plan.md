@@ -502,8 +502,9 @@ Public snapshot/writeback changes still require a separate decision.
 ## Declaration-first game module bindings
 
 Status: generic class/struct constructor privacy and shared compiler-side
-visibility queries are implemented and their affected checks are validated.
-Awaiting review before native callable declarations.
+visibility queries, bodyless native callable declarations, and the real
+post-compile binding fixture are implemented and validated. Awaiting review
+before generated typed implementation-binding helpers.
 
 Scope and contracts:
 
@@ -514,8 +515,11 @@ Scope and contracts:
 - Native callable declarations have no body and no terminating `end`. Native
   properties declare their type and optionally a following `set`; existing
   visibility rules apply. Value-returning native callables need explicit return
-  signatures because there is no body to infer. Finalize the return-annotation
-  spelling before implementing that syntax.
+  signatures because there is no body to infer. Use a trailing `return Type`
+  clause, for example `native fun measure amount:int return float`; omitting the
+  clause means `void`. Constructors have no return annotation.
+- `native` is contextual before `fun`, `prop`, or `init`, not a globally reserved
+  keyword. Preserve existing variable, field, method, and function identifiers.
 - Move game type/member declarations, signatures, visibility, documentation,
   and suitable hubs/enums/constants to Nomad. Implement ordinary behavior in
   Nomad where practical. C++ supplies engine objects, resource/lifecycle behavior,
@@ -583,7 +587,7 @@ that issue. Do not alter existing defaults or collections to address it.
 
 Validate each increment with focused language/binding/module-host regressions,
 the required CMake build, and relevant runtime/documentation checks. Stop after
-the access-policy relocation for review before adding native syntax.
+the native declaration/binding fixture for review before generator changes.
 
 Constructor-privacy validation: language, bindings, tooling, compiler-export,
 and LSP-process CTests passed. New regressions cover class/struct lexical
@@ -593,7 +597,7 @@ documentation, and constructor highlighting. The remaining-unit suite has only
 the two previously observed LogModuleTest diagnostic assertion failures.
 Runtime/test/compiler/CLI/LSP builds, strict MkDocs, and reproducible TextMate
 grammar regeneration passed. Collections and game API declarations were not
-changed; native syntax and implementation binding are not implemented yet.
+changed; native syntax and implementation binding were not part of that increment.
 No manual editor or gameplay validation was performed.
 
 Access-policy relocation: both queries now live in `compiler/AccessPolicy.hpp`
@@ -605,6 +609,38 @@ binding, tooling, compiler-export, and LSP-process CTests passed. The broader
 remaining-unit suite still reports only the two known logging assertions.
 Runtime/test/compiler/CLI/LSP builds and strict MkDocs passed. No native syntax,
 game declarations, or collection behavior changed.
+
+Native declaration/binding foundation: source signatures now support free/hub
+functions, class/struct instance methods, typed properties with optional setters,
+and private native constructors. Value-returning headers use `return Type`;
+void headers omit it. Declarations have no body or terminating `end`. `native`
+remains contextual, preserving existing identifiers without changing the
+consuming scripts.
+
+Real C++ fixture implementations bind after module and user sources compile
+together. The fixture exercises native object construction, computed/writable
+properties, instance methods, hub accessors, Nomad methods calling native members,
+and initializer/entry order. Focused tests cover typed struct storage,
+setter/constructor privacy, malformed declarations and public type exposure,
+wrong-category/empty bindings, analysis without implementations, and successful
+startup retry after a missing binding. Missing implementations fail explicitly
+before initialization or entry; native callback access also reports an explicit
+unbound-call error.
+
+Language, bindings, tooling, compiler-export, LSP-process, module-runtime
+integration, and packaged graphical smoke CTests passed. The broader
+remaining-unit suite retains only the two known LogModuleTest diagnostic
+assertions. Runtime/test/compiler/CLI/LSP builds, regenerated documentation
+staging plus strict MkDocs, and byte-identical TextMate regeneration passed.
+The grammar handles bodyless native headers without consuming the containing
+class/hub `end`; editor signatures/properties work without C++ implementations.
+No manual editor or gameplay validation was performed.
+
+Stop boundary: no generated implementation-binding helpers, game declaration
+migration, collection changes, allocation unification, or resumed camera-storage
+adoption in this increment. Next is step 4, typed class/hub binding helpers in the
+existing generator, followed by game configuration/startup separation and the
+reviewed Entity/Scene migration.
 
 ## Language: properties and private declarations
 

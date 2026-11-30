@@ -8,6 +8,7 @@
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/FormatStringCompiler.hpp>
 #include <nomad/compiler/HubPropertyAssignmentStatement.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
 #include <nomad/compiler/SyntaxTree.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
@@ -107,9 +108,10 @@ const Type* parseType(CompilerContext* context, Tokenizer* tokens) {
 bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,
-    std::vector<Parameter>& parameters
+    std::vector<Parameter>& parameters,
+    const NomadString& endToken
 ) {
-    while (!tokens->endOfLine()) {
+    while (!tokens->endOfLine() && (endToken.empty() || !tokens->is(endToken))) {
         NomadString name;
         if (!tokens->nextIdentifier(name) || !tokens->expect(":")) {
             return false;
@@ -314,7 +316,10 @@ bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* f
     }
 
     const auto& first = tokens->currentToken();
-    if (context->getCompiler()->isStatement(first.textValue)) {
+    if (
+        context->getCompiler()->isStatement(first.textValue) &&
+        (first.textValue != "native" || isNativeDeclaration(tokens))
+    ) {
         return false;
     }
     if (first.type == TokenType::Identifier) {
@@ -464,8 +469,13 @@ std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBas
         return nullptr;
     }
 
-    if (hasAssignmentOperator(tokenizer) &&
-        !context->getCompiler()->isStatement(tokenizer->currentToken().textValue)) {
+    if (
+        hasAssignmentOperator(tokenizer) &&
+        (
+            !context->getCompiler()->isStatement(tokenizer->currentToken().textValue) ||
+            (tokenizer->is("native") && !isNativeDeclaration(tokenizer))
+        )
+    ) {
         return parseAssignmentStatement(context, function, tokenizer);
     }
 
@@ -536,7 +546,10 @@ std::unique_ptr<Statement> parseStatement(
     ParseStatementFn statementFn;
     StatementAvailability availability;
 
-    if (context->getCompiler()->getParseStatementFn(statementName, statementFn, availability)) {
+    if (
+        (statementName != "native" || isNativeDeclaration(tokens)) &&
+        context->getCompiler()->getParseStatementFn(statementName, statementFn, availability)
+    ) {
         const auto interpreter = context->getMode() == CompilerMode::Interpreter;
         if ((interpreter && availability == StatementAvailability::Compiler) ||
             (!interpreter && availability == StatementAvailability::Interpreter)) {

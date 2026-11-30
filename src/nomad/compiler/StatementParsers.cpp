@@ -8,6 +8,7 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/CompositeMemberDeclaration.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/LoopStatement.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/StructDeclaration.hpp>
@@ -144,6 +145,10 @@ bool expectOpenStatement(CompilerContext* context, Tokenizer* tokens, NomadStrin
 } // namespace
 
 bool isFunStatementBlock(const Tokenizer* tokens) {
+    if (isNativeDeclaration(tokens)) {
+        return false;
+    }
+
     return tokens->getTokenTypeAt(0) != TokenType::Identifier || tokens->getTokenAt(0) != "end";
 }
 
@@ -272,6 +277,7 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
             !tokens->is("struct") && 
             !tokens->is("hub") && 
             !tokens->is("fun") && 
+            !tokens->is("native") &&
             !tokens->is("prop") &&
             !tokens->is("const") &&
             !tokens->is("enum") && 
@@ -561,6 +567,12 @@ std::unique_ptr<Statement> parsePrivateStatement(
     Tokenizer* tokens
 ) {
     const CompilerDeclarationScope scope(*context, true);
+    if (isNativeDeclaration(tokens)) {
+        tokens->next();
+
+        return parseNativeStatement(context, function, tokens);
+    }
+
     if (tokens->is("class")) {
         tokens->next();
 
@@ -602,6 +614,12 @@ bool preParsePrivateStatement(
     const PreParsePhase phase
 ) {
     const CompilerDeclarationScope scope(*context, true);
+    if (isNativeDeclaration(tokens)) {
+        tokens->next();
+
+        return preParseNativeStatement(context, function, tokens, phase);
+    }
+
     if (tokens->is("class")) {
         tokens->next();
 

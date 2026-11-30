@@ -1460,6 +1460,56 @@ Name collision rules:
 
 ## Native functions
 
+### Source declarations and C++ bindings
+
+Declare a C++ implementation without a Nomad body:
+
+```nomad
+native fun measure amount:int return float
+native fun notify message:string
+```
+
+The trailing `return Type` specifies a result type; omitting it means `void`.
+Native declarations do not have an `end`. They may appear at script or hub
+declaration scope. Class/struct members use the same forms:
+
+```nomad
+open hub sample
+    class Counter
+        private native init initial:int
+
+        native prop value:int
+        set
+
+        native fun advance amount:int return int
+
+        fun make initial:int
+            return new sample.Counter initial
+        end
+    end
+end
+```
+
+`native prop name:Type` declares a getter. A following `set` declares a setter;
+`private set` restricts it using the existing property visibility rules.
+Neither accessor has a body or an `end`. Native instance methods retain a
+receiver; they are not classified as auto-static.
+
+`native` is a contextual modifier before `fun`, `prop`, or `init`, not a globally
+reserved keyword. It remains an ordinary identifier elsewhere.
+
+Native constructors have no return annotation. An explicit native constructor,
+including a private one, suppresses the implicit parameterless constructor.
+Privacy does not change allocation: the C++ constructor remains responsible for
+returning a valid initialized object with compatible storage. Native struct
+constructors use the existing typed struct-storage contract. Declaring native
+callables does not change collection types or their constructors.
+
+Compilation and source-only analysis resolve these signatures without their
+implementations. Application modules bind them after compilation, before script
+initialization or entry execution. Missing implementations stop startup with an
+error. See [native binding APIs](embedding.md#source-declared-native-bindings).
+
 Native functions are callable entities provided by the runtime/engine and invoked like functions.
 
 ```nomad

@@ -5,6 +5,7 @@
 #include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
@@ -233,6 +234,10 @@ json::value createSignatureHelp(
     }
     Tokenizer source(&context, sourceName, linePrefix);
     if (!source.nextLine() || context.hasError()) return nullptr;
+    if (isNativeDeclaration(&source)) {
+        return nullptr;
+    }
+
     for (const auto* declaration : {"fun", "init", "class", "struct", "open", "hub", "enum", "const", "end", "private"}) {
         if (source.is(declaration)) return nullptr;
     }

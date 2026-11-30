@@ -411,7 +411,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     while (nativeFunctionId.isValid()) {
         const auto* nativeFunction = runtime->getNativeFunction(nativeFunctionId);
-        if (nativeFunction != nullptr) {
+        if (nativeFunction != nullptr && nativeFunction->getName().find('$') == NomadString::npos) {
             functions.emplace_back(
                 nativeFunction->getName(),
                 FunctionType::Native,
@@ -868,7 +868,8 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
 
     const auto ordinaryPatterns = array({
         createInclude("comments"), createInclude("formatStrings"), createInclude("strings"),
-        createInclude("numbers"), createInclude("blocks"), createInclude("keywords"),
+        createInclude("numbers"), createInclude("nativeDeclarations"), createInclude("nativeProperties"),
+        createInclude("blocks"), createInclude("keywords"),
         createInclude("literals"), createInclude("functions"), createInclude("nativeMembers"),
         createInclude("types"), createInclude("operators")
     });
@@ -878,6 +879,42 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     block["end"] = "^\\s*end\\b";
     block["patterns"] = ordinaryPatterns;
     repository["blocks"] = createPatternRepositoryEntry(std::move(block));
+
+    object nativeDeclaration;
+    nativeDeclaration["begin"] =
+        "^\\s*(?:(private)\\s+)?(native)\\s+(?:(fun)\\s+([A-Za-z_][A-Za-z0-9_.]*)|(init)\\b)";
+    nativeDeclaration["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "keyword.control.nomad"}})},
+        {"4", object({{"name", "entity.name.function.nomad"}})},
+        {"5", object({{"name", "keyword.control.nomad"}})}
+    });
+    nativeDeclaration["end"] = "$";
+    nativeDeclaration["patterns"] = array({
+        createInclude("comments"), createInclude("types"), createInclude("keywords")
+    });
+    repository["nativeDeclarations"] = createPatternRepositoryEntry(std::move(nativeDeclaration));
+
+    object nativeProperty;
+    nativeProperty["begin"] = "^\\s*(?:(private)\\s+)?(native)\\s+(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*:";
+    nativeProperty["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "keyword.control.nomad"}})},
+        {"4", object({{"name", "variable.other.property.nomad"}})}
+    });
+    nativeProperty["end"] = "^(?!\\s*(?:#|$|(?:private\\s+)?set\\s*(?:#|$)))";
+    object nativeSetter;
+    nativeSetter["match"] = "^\\s*(?:(private)\\s+)?(set)\\b";
+    nativeSetter["captures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})}
+    });
+    nativeProperty["patterns"] = array({
+        createInclude("comments"), nativeSetter, createInclude("types"), createInclude("keywords")
+    });
+    repository["nativeProperties"] = createPatternRepositoryEntry(std::move(nativeProperty));
 
     object constructor;
     constructor["begin"] = "^\\s*(?:(private)\\s+)?(init)\\b";

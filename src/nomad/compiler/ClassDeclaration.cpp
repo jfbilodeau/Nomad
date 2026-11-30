@@ -5,6 +5,7 @@
 #include <nomad/compiler/ClassFieldInitializerStatement.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/Parser.hpp>
 
 #include <nomad/script/ClassType.hpp>
@@ -128,6 +129,14 @@ bool registerClassMemberSignatures(
     const auto& initializerName = type->getInitializerName();
     auto initializerRegistered = type->getInitializer() != nullptr;
     for (const auto& member : members) {
+        if (member->isNative()) {
+            if (!registerNativeMember(context, type, *member, member->getName(), tokens)) {
+                return false;
+            }
+
+            continue;
+        }
+
         if (member->getKind() == CompositeMemberKind::Property) {
             const auto prefix = type->getTypeName() + "$" + member->getName();
             const auto getterId = runtime->registerScriptClassMethod(
@@ -154,7 +163,7 @@ bool registerClassMemberSignatures(
             }
 
             const auto propertyId = getterId.isValid() ? 
-                runtime->registerScriptAccessorProperty(
+                runtime->registerAccessorProperty(
                     type->getId(), 
                     member->getName(), 
                     getterId, 

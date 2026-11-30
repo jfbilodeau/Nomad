@@ -11,6 +11,7 @@
 #include <nomad/compiler/FunctionParameterTypeTarget.hpp>
 #include <nomad/compiler/FunctionReturnTypeTarget.hpp>
 #include <nomad/compiler/LoopStatement.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/NativePropertyTypeTarget.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
@@ -115,6 +116,7 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         parsePrivateStatement, 
         preParsePrivateStatement
     );
+    registerParseStatementFn("native", StatementAvailability::Compiler, parseNativeStatement, preParseNativeStatement);
     registerParseStatementFn(
         "if",
         StatementAvailability::Both,
@@ -412,7 +414,7 @@ IdentifierType Compiler::getReservedIdentifierType(const NomadString& name) cons
         return IdentifierType::Keyword;
     }
 
-    if (isStatement(name)) {
+    if (name != "native" && isStatement(name)) {
 
         return IdentifierType::Statement;
     }

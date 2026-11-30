@@ -332,6 +332,16 @@ public:
         TypeId ownerId,
         NativeMethodDefinition definition
     );
+    [[nodiscard]] CallableId declareNativeMethod(
+        TypeId ownerId,
+        NativeMethodDefinition definition
+    );
+    void bindNativeMethod(CallableId id, NativeFunctionFn function);
+    [[nodiscard]] CallableId declareNativeConstructor(
+        TypeId ownerId,
+        NativeConstructorDefinition definition
+    );
+    void bindNativeConstructor(CallableId id, NativeFunctionFn function);
     [[nodiscard]] CallableId registerNativeClassConstructor(
         TypeId ownerId,
         NativeConstructorDefinition definition
@@ -375,7 +385,7 @@ public:
         TypeId ownerId,
         NativePropertyDefinition definition
     );
-    [[nodiscard]] PropertyId registerScriptAccessorProperty(
+    [[nodiscard]] PropertyId registerAccessorProperty(
         TypeId ownerId,
         NomadString name,
         CallableId getterId,
@@ -386,6 +396,12 @@ public:
         const NomadString& path,
         const NomadString& source,
         bool hasSetter
+    );
+    [[nodiscard]] PropertyId registerHubAccessorProperty(
+        const NomadString& name,
+        CallableId getterId,
+        CallableId setterId,
+        NomadString sourceName
     );
     [[nodiscard]] const Property* getHubProperty(const NomadString& name) const;
     [[nodiscard]] bool canAccessHubProperty(
@@ -473,6 +489,14 @@ public:
         const Type* returnType, 
         NomadDocArg
     );
+    [[nodiscard]] CallableId declareNativeFunction(
+        const NomadString& name,
+        const std::vector<Parameter>& parameters,
+        const Type* returnType,
+        const NomadString& documentation = {}
+    );
+    void bindNativeFunction(CallableId id, NativeFunctionFn function);
+    void validateNativeBindings() const;
     template<detail::TypedNativeFunction Function>
     [[nodiscard]] CallableId registerNativeFunction(
         const NomadString& name,
@@ -548,6 +572,7 @@ public:
     // Callable table
     // Every function, method and constructor shares this ID space. Native member IDs are separate.
     [[nodiscard]] const Callable* getCallable(CallableId functionId) const;
+    void setCallableVisibility(CallableId id, MemberVisibility visibility);
     // Null unless `functionId` identifies a free function, native or script.
     [[nodiscard]] const Function* getFunction(CallableId functionId) const;
     // All category getters take callable-table IDs, not native member IDs.
@@ -786,11 +811,13 @@ private:
     [[nodiscard]] CallableId registerNativeConstructor(
         CompositeType* owner,
         const Type* createdType,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        bool declarationOnly = false
     );
     [[nodiscard]] CallableId registerNativeMethod(
         CompositeType* owner,
-        NativeMethodDefinition definition
+        NativeMethodDefinition definition,
+        bool declarationOnly = false
     );
     [[nodiscard]] CallableId registerScriptConstructor(
         CompositeType* owner,
@@ -810,7 +837,8 @@ private:
         NativeFunctionFn function,
         const std::vector<Parameter>& parameters,
         const Type* returnType,
-        const NomadString& doc
+        const NomadString& doc,
+        bool declarationOnly = false
     );
     CallableId addCallableToTable(std::unique_ptr<Function> function);
     void appendNativeMember(const NomadString& name, MemberReference member);

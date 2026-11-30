@@ -539,6 +539,8 @@ void Runtime::initializeScripts() {
         throw VirtualMachineException("Script initialization cannot be re-entered");
     }
 
+    validateNativeBindings();
+
     if (initialization.functionId == CallableId::INVALID) {
         for (const auto& hub : m_hubs) {
             if (hub->m_variables->getVariableCount() != 0) {
@@ -796,7 +798,8 @@ CallableId Runtime::registerNativeFunctionEntry(
     NativeFunctionFn fn,
     const std::vector<Parameter>& parameters,
     const Type* returnType,
-    const NomadString& doc
+    const NomadString& doc,
+    const bool declarationOnly
 ) {
     if (!canRegisterHubMember(name, true)) {
         log::error("Cannot register function '" + name + "': name is reserved by a hub");
@@ -821,7 +824,7 @@ CallableId Runtime::registerNativeFunctionEntry(
         );
 
     if (
-        !fn ||
+        (!fn && !declarationOnly) ||
         (
             !isDeferred(returnType) &&
             (
@@ -899,6 +902,69 @@ CallableId Runtime::registerNativeFunctionEntry(
     function->setDeclaringHub(getHub(getHubId(getContainingHub(name))));
 
     return addCallableToTable(std::move(function));
+}
+
+CallableId Runtime::declareNativeFunction(
+    const NomadString& name,
+    const std::vector<Parameter>& parameters,
+    const Type* returnType,
+    const NomadString& documentation
+) {
+    return registerNativeFunctionEntry(name, {}, parameters, returnType, documentation, true);
+}
+
+void Runtime::bindNativeFunction(const CallableId id, NativeFunctionFn function) {
+    auto* native = getNativeFunction(id);
+    if (native == nullptr) {
+        throw NomadException("Cannot bind native function: invalid callable ID");
+    }
+
+    native->setFn(std::move(function));
+}
+
+void Runtime::setCallableVisibility(const CallableId id, const MemberVisibility visibility) {
+    if (getCallable(id) == nullptr) {
+        throw NomadException("Cannot set callable visibility: invalid callable ID");
+    }
+
+    m_callables[toNomadIndex(id.id)]->setVisibility(visibility);
+}
+
+void Runtime::bindNativeMethod(const CallableId id, NativeFunctionFn function) {
+    if (getNativeMethod(id) == nullptr) {
+        throw NomadException("Cannot bind native method: invalid callable ID");
+    }
+
+    static_cast<NativeMethod*>(m_callables[toNomadIndex(id.id)])->setFn(std::move(function));
+}
+
+void Runtime::bindNativeConstructor(const CallableId id, NativeFunctionFn function) {
+    const auto* constructor = getConstructor(id);
+    if (constructor == nullptr || constructor->asNativeConstructor() == nullptr) {
+        throw NomadException("Cannot bind native constructor: invalid callable ID");
+    }
+
+    static_cast<NativeConstructor*>(m_callables[toNomadIndex(id.id)])->setFn(std::move(function));
+}
+
+void Runtime::validateNativeBindings() const {
+    for (const auto* callable : m_callables) {
+        if (const auto* function = getNativeFunction(callable->getId())) {
+            if (!function->hasImplementation()) {
+                throw NomadException("Native function '" + function->getName() + "' has no bound implementation");
+            }
+        } else if (const auto* method = getNativeMethod(callable->getId())) {
+            if (!method->hasImplementation()) {
+                throw NomadException("Native method '" + method->getClassType()->getTypeName() + "." +
+                    method->getName() + "' has no bound implementation");
+            }
+        } else if (const auto* constructor = getConstructor(callable->getId())) {
+            const auto* native = constructor->asNativeConstructor();
+            if (native != nullptr && !native->hasImplementation()) {
+                throw NomadException("Native constructor '" + constructor->getName() + "' has no bound implementation");
+            }
+        }
+    }
 }
 
 NativeFunction* Runtime::getNativeFunction(const CallableId id) {
@@ -1134,13 +1200,54 @@ PropertyId Runtime::registerScriptHubProperty(
         getScriptCallable(setterId)->addParameter("value", nullptr, "");
     }
 
+    return registerHubAccessorProperty(name, getterId, setterId, path);
+}
+
+PropertyId Runtime::registerHubAccessorProperty(
+    const NomadString& name,
+    const CallableId getterId,
+    const CallableId setterId,
+    NomadString sourceName
+) {
+    const auto* hub = getHub(getHubId(getContainingHub(name)));
+    const auto* getter = getFunction(getterId);
+    const auto* setter = getFunction(setterId);
+    const auto* getterType = getter != nullptr ? getter->getReturnType() : nullptr;
+    if (
+        hub == nullptr ||
+        !canRegisterHubMember(name) ||
+        getter == nullptr ||
+        getter->getDeclaringHub() != hub ||
+        getter->getParameterCount() != 0 ||
+        (getterType != nullptr && getterType->isVoid()) ||
+        (
+            setterId.isValid() &&
+            (
+                setter == nullptr ||
+                setter->getDeclaringHub() != hub ||
+                setter->getParameterCount() != 1 ||
+                (setter->getReturnType() != nullptr && !setter->getReturnType()->isVoid()) ||
+                (
+                    getterType != nullptr &&
+                    setter->getParameters()[0].type != nullptr &&
+                    setter->getParameters()[0].type != getterType
+                )
+            )
+        )
+    ) {
+        log::error("Cannot register hub property '" + name + "': invalid declaration or accessor");
+
+        return PropertyId::INVALID;
+    }
+
     const auto id = m_typeManager.registerHubProperty(
         std::make_unique<ScriptHubProperty>(
             m_typeManager.getNextPropertyId(), 
             hub, 
             name, 
-            getFunction(getterId), 
-            getFunction(setterId)
+            getter,
+            setter,
+            std::move(sourceName)
         )
     );
 
@@ -1177,6 +1284,10 @@ bool Runtime::canAccessHubProperty(
         return true;
     }
 
+    if (const auto* declaration = dynamic_cast<const ScriptHubProperty*>(property)) {
+        return declaration->getSourceName() == sourceName;
+    }
+
     const auto* accessor = getScriptCallable(property->getGetterCallableId());
 
     return accessor != nullptr && accessor->getPath() == sourceName;
@@ -1199,7 +1310,7 @@ bool Runtime::isPropertyAccessor(const CallableId id) const {
     return false;
 }
 
-PropertyId Runtime::registerScriptAccessorProperty(
+PropertyId Runtime::registerAccessorProperty(
     const TypeId ownerId,
     NomadString name,
     const CallableId getterId,
@@ -1214,7 +1325,6 @@ PropertyId Runtime::registerScriptAccessorProperty(
         owner == nullptr ||
         name.empty() ||
         getter == nullptr ||
-        getter->asScriptMethod() == nullptr ||
         getter->getClassType() != owner ||
         getter->getParameterCount() != 0 ||
         (getterType != nullptr && getterType->isVoid()) ||
@@ -1222,7 +1332,6 @@ PropertyId Runtime::registerScriptAccessorProperty(
             setterId.isValid() &&
             (
                 setter == nullptr ||
-                setter->asScriptMethod() == nullptr ||
                 setter->getClassType() != owner ||
                 setter->getParameterCount() != 1 ||
                 (setter->getReturnType() != nullptr && !setter->getReturnType()->isVoid()) ||
@@ -1442,7 +1551,8 @@ CallableId Runtime::registerNativeStructMethod(
 
 CallableId Runtime::registerNativeMethod(
     CompositeType* owner,
-    NativeMethodDefinition definition
+    NativeMethodDefinition definition,
+    const bool declarationOnly
 ) {
     if (owner == nullptr) {
         log::error("Cannot register native method '" + definition.name + "': invalid owner type");
@@ -1472,14 +1582,9 @@ CallableId Runtime::registerNativeMethod(
         ));
     }
 
-    const auto hasValidReturnType =
-        definition.function &&
-        (
-            !(*returnType)->isInternal() ||
-            (*returnType)->isVoid()
-        );
+    const auto hasValidReturnType = !(*returnType)->isInternal() || (*returnType)->isVoid();
 
-    if (!definition.function || !hasValidReturnType) {
+    if ((!definition.function && !declarationOnly) || !hasValidReturnType) {
         log::error("Cannot register native callable '" + definition.name + "': invalid callback or return type");
 
         return CallableId::INVALID;
@@ -1515,9 +1620,26 @@ CallableId Runtime::registerNativeMethod(
         return CallableId::INVALID;
     }
 
-    catalogNativeMethod(id);
+    if (!declarationOnly || definition.name.find('$') == NomadString::npos) {
+        catalogNativeMethod(id);
+    }
 
     return id;
+}
+
+CallableId Runtime::declareNativeMethod(const TypeId ownerId, NativeMethodDefinition definition) {
+    return registerNativeMethod(m_typeManager.getMutableCompositeType(ownerId), std::move(definition), true);
+}
+
+CallableId Runtime::declareNativeConstructor(const TypeId ownerId, NativeConstructorDefinition definition) {
+    auto* owner = m_typeManager.getMutableCompositeType(ownerId);
+    if (owner == nullptr) {
+        log::error("Cannot declare native constructor: owner must identify a class or struct");
+
+        return CallableId::INVALID;
+    }
+
+    return registerNativeConstructor(owner, owner, std::move(definition), true);
 }
 
 CallableId Runtime::registerNativeClassConstructor(
@@ -1569,7 +1691,8 @@ CallableId Runtime::registerNativeStructConstructor(
 CallableId Runtime::registerNativeConstructor(
     CompositeType* owner,
     const Type* createdType,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const bool declarationOnly
 ) {
     std::vector<Parameter> parameters;
     parameters.reserve(definition.parameters.size());
@@ -1587,7 +1710,7 @@ CallableId Runtime::registerNativeConstructor(
         ));
     }
 
-    if (createdType->isInternal() || !definition.function) {
+    if (createdType->isInternal() || (!definition.function && !declarationOnly)) {
         log::error("Cannot register constructor: a registered public constructed type and callback are required");
         return CallableId::INVALID;
     }

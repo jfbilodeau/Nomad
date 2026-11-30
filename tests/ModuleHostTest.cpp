@@ -84,9 +84,153 @@ bool compileFixture(
     return host.compileSources(SourceBatch{{{name, {name + ".nomad", source}}}, {}}, target).succeeded();
 }
 
+NomadPath writeNativeFixtureDeclarations(
+    const TestDirectory& directory,
+    const NomadPath& relativePath = "native-api.nomad"
+) {
+    return directory.write(relativePath,
+        "open hub fixture\n"
+        "class NativeCounter\nprivate native init start:int\n"
+        "native prop value:int\nset\nnative fun advance amount:int return int\n"
+        "fun make start:int\nreturn new fixture.NativeCounter start\nend\n"
+        "fun double\nthis.value = this.value * 2\nreturn this.value\nend\nend\n"
+        "native fun echoDeclared value:int return int\nnative fun notify\n"
+        "native prop current:int\nprivate set\n"
+        "fun resetCurrent value:int\nfixture.current = value\nend\nend\n"
+    );
+}
+
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(module_host)
+
+BOOST_AUTO_TEST_CASE(source_native_bindings_complete_before_initialization_and_entry) {
+    TestDirectory directory("host-source-native-bindings");
+    const auto modules = scriptFixtureModules(directory);
+    writeNativeFixtureDeclarations(directory, NomadPath("modules") / "fixture" / "scripts" / "native-api.nomad");
+    const auto application = directory.write("main.nomad",
+        "open hub bootstrap\ninitialized = fixture.echoDeclared 41\nend\n"
+        "fun init\nassert bootstrap.initialized == 42\n"
+        "counter = fixture.NativeCounter.make 7\nassert (counter.advance 3) == 10\n"
+        "counter.value = 12\nassert counter.double == 24\n"
+        "assert fixture.current == 4\nfixture.resetCurrent 9\nassert fixture.current == 9\n"
+        "fixture.notify\nfixture.exit\nend\n"
+    );
+    auto configuration = NomadConfiguration::parse("[fixture]\nnative-declarations = true\n");
+    auto host = ModuleHost::create(configuration, directory.getPath(), modules, {}, ModuleMode::Application);
+    const auto sources = host->loadSources(std::vector{application});
+    BOOST_TEST(std::ranges::any_of(sources.sources, [](const auto& source) {
+        return source.owner == "fixture" && source.source.filePath &&
+            source.source.filePath->filename() == "native-api.nomad";
+    }));
+    const auto compiled = host->compileSources(sources);
+    BOOST_REQUIRE_MESSAGE(compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : compiled.diagnostics.front().message));
+    const auto beforeRun = events(directory);
+    BOOST_TEST(beforeRun.find("completed\nnative-bound\n") != NomadString::npos);
+    BOOST_TEST(beforeRun.find("native-initializer\n") == NomadString::npos);
+    BOOST_TEST(host->run() == 7);
+    const auto recorded = events(directory);
+    BOOST_TEST(recorded.find("native-bound\nnative-initializer\nrun\nnative-constructor\nnative-notify\n") !=
+        NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(missing_source_native_bindings_stop_initialization_and_entry) {
+    TestDirectory directory("host-missing-source-native-bindings");
+    const auto declarations = writeNativeFixtureDeclarations(directory);
+    const auto application = directory.write("main.nomad",
+        "open hub bootstrap\ninitialized = fixture.echoDeclared 41\nend\nfun init\nfixture.exit\nend\n"
+    );
+    auto configuration = NomadConfiguration::parse(
+        "[fixture]\nnative-declarations = true\nomit-native-bindings = true\n"
+    );
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    BOOST_REQUIRE(host->compileSources(host->loadSources(std::vector{declarations, application})).succeeded());
+    BOOST_CHECK_EXCEPTION((void)host->run(), NomadException, [](const NomadException& error) {
+        return NomadString(error.what()).find("has no bound implementation") != NomadString::npos;
+    });
+    BOOST_TEST(events(directory).find("run\n") == NomadString::npos);
+    BOOST_TEST(events(directory).find("native-initializer\n") == NomadString::npos);
+    auto& runtime = *host->getRuntime();
+    BOOST_CHECK_THROW(runtime.bindNativeFunction(runtime.getFunctionId("fixture.echoDeclared"), {}), NomadException);
+    BOOST_CHECK_THROW(runtime.bindNativeMethod(runtime.getFunctionId("fixture.echoDeclared"), [](VirtualMachine*) {}),
+        NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(source_native_startup_binding_failures_can_be_retried) {
+    TestDirectory directory("host-retry-source-native-binding");
+    auto host = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    BOOST_REQUIRE(compileFixture(*host, CompilationTarget::Executable,
+        "native fun startupValue return int\n"
+        "open hub bootstrap\nvalue = startupValue\nend\n"
+        "assert bootstrap.value == 42\nfixture.exit\n"));
+    BOOST_CHECK_THROW((void)host->run(), NomadException);
+    auto& runtime = *host->getRuntime();
+    runtime.bindNativeFunction(runtime.getFunctionId("startupValue"), [](VirtualMachine* machine) {
+        machine->setIntegerResult(42);
+    });
+    BOOST_TEST(host->run() == 7);
+}
+
+BOOST_AUTO_TEST_CASE(incompatible_post_compile_native_binding_stops_execution) {
+    TestDirectory directory("host-incompatible-source-native-binding");
+    const auto declarations = writeNativeFixtureDeclarations(directory);
+    auto configuration = NomadConfiguration::parse(
+        "[fixture]\nnative-declarations = true\nwrong-native-binding = true\n"
+    );
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    const auto compiled = host->compileSources(host->loadSources(std::vector{declarations}));
+    BOOST_TEST(!compiled.succeeded());
+    BOOST_TEST(std::ranges::any_of(compiled.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("Cannot bind native function") != NomadString::npos;
+    }));
+    BOOST_CHECK_THROW((void)host->run(), ModuleException);
+    BOOST_TEST(events(directory).find("run\n") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(source_native_setter_privacy_remains_file_scoped) {
+    TestDirectory directory("host-private-source-native-setter");
+    const auto declarations = writeNativeFixtureDeclarations(directory);
+    const auto application = directory.write("main.nomad", "fixture.current = 7\n");
+    auto host = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis);
+    const auto compiled = host->compileSources(
+        host->loadSources(std::vector{declarations, application}), CompilationTarget::Analysis
+    );
+    BOOST_TEST(!compiled.succeeded());
+    BOOST_TEST(std::ranges::any_of(compiled.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("Cannot access private setter of hub property") != NomadString::npos;
+    }));
+}
+
+BOOST_AUTO_TEST_CASE(analysis_resolves_source_native_contracts_without_implementations) {
+    TestDirectory directory("host-analysis-source-native-bindings");
+    const auto declarations = writeNativeFixtureDeclarations(directory);
+    auto configuration = NomadConfiguration::parse("[fixture]\nnative-declarations = true\n");
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis);
+    const auto compiled = host->compileSources(host->loadSources(std::vector{declarations}), CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : compiled.diagnostics.front().message));
+    const auto& runtime = *host->getRuntime();
+    const auto* function = runtime.getNativeFunction("fixture.echoDeclared");
+    BOOST_REQUIRE(function != nullptr);
+    BOOST_TEST(!function->hasImplementation());
+    BOOST_CHECK_EXCEPTION((void)function->getFn(), NomadException, [](const NomadException& error) {
+        return NomadString(error.what()).find("has no bound implementation") != NomadString::npos;
+    });
+    BOOST_TEST(function->getReturnType() == runtime.getIntegerType());
+    const auto* type = runtime.getTypeByName("fixture.NativeCounter")->asClassType();
+    BOOST_REQUIRE(type != nullptr);
+    BOOST_TEST(type->getProperty("value")->hasSetterCallable());
+    BOOST_CHECK(type->getConstructors().front()->getVisibility() == MemberVisibility::Private);
+    BOOST_CHECK_THROW(runtime.getNativeMethod(type->getProperty("value")->getGetterCallableId())->getFn(),
+        NomadException);
+    BOOST_CHECK_THROW(runtime.getNativeConstructor(type->getConstructors().front()->getId())->getFn(),
+        NomadException);
+    BOOST_TEST(events(directory).find("native-bound\n") == NomadString::npos);
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    BOOST_TEST(documentation.str().find("Constructor: `new fixture.NativeCounter") == NomadString::npos);
+}
 
 BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_edges) {
     const TestDirectory directory("host-game-geometry");

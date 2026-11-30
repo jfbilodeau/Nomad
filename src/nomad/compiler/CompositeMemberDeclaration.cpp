@@ -4,6 +4,7 @@
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
 
@@ -510,6 +511,19 @@ void CompositeMemberDeclaration::setSetterLine(const NomadIndex line) {
     m_setterLine = line;
 }
 
+bool CompositeMemberDeclaration::isNative() const {
+    return m_native;
+}
+
+const Type* CompositeMemberDeclaration::getDeclaredType() const {
+    return m_declaredType;
+}
+
+void CompositeMemberDeclaration::setNative(const Type* declaredType) {
+    m_native = true;
+    m_declaredType = declaredType;
+}
+
 std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -531,6 +545,14 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
         if (!tokens->expect(TokenType::Identifier)) {
             return nullptr;
         }
+    }
+
+    if (isNativeDeclaration(tokens)) {
+        tokens->next();
+
+        return parseNativeMember(
+            context, function, tokens, ownerDescription, visibility, resolveParameters, line, column
+        );
     }
 
     auto kind = CompositeMemberKind::Variable;
@@ -647,6 +669,21 @@ bool parseCompositeMemberBody(
     const NomadStringView ownerDescription
 ) {
     const auto id = findMemberCallable(owner, member);
+    if (member.isNative()) {
+        if (id.isInvalid()) {
+            context->addError(
+                NomadString{ownerDescription} + " native member '" + member.getName() + "' has no registered signature",
+                source->getSourceName(), member.getLine(), member.getColumn()
+            );
+
+            return false;
+        }
+
+        member.setCallableId(id);
+
+        return true;
+    }
+
     auto* callable = context->getRuntime()->getScriptCallable(id);
     if (callable == nullptr) {
         context->addError(

@@ -54,9 +54,10 @@ complete struct values. Private members/setters are not exposed. Referenced
 dependency types are included without exporting unrelated dependency APIs.
 
 Callbacks, generic value types, and stored hub struct variables are unsupported;
-hub properties/functions can carry structs. Native-only declarations are not
-analyzed. Existing primitive/enum configuration classes retain their previous
-generated interface.
+hub properties/functions can carry structs. Native declarations written in Nomad
+are available to source analysis; generation does not load C++-only declarations
+or generate implementation-binding helpers yet. Existing primitive/enum
+configuration classes retain their previous generated interface.
 
 `--check` reports stale or missing generated files with a nonzero exit code
 without writing anything. Generation preserves unrelated output files and rejects

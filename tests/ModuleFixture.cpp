@@ -2,6 +2,8 @@
 
 #include <nomad/system/Module.hpp>
 
+#include <NativeCounterObject.hpp>
+
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 
@@ -29,6 +31,7 @@ void record(const nomad::ModuleContext* context, const char* event) {
 
 struct FixtureState {
     nomad::ModuleContext* context;
+    nomad::NomadInteger nativeCurrent = 4;
 
     ~FixtureState() {
         try {
@@ -163,7 +166,65 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
         }
     };
     callbacks->emit = [state](nomad::CompilerContext*) { record(state->context, "emit"); };
-    callbacks->compilationCompleted = [state](nomad::CompilerContext*) { record(state->context, "completed"); };
+    callbacks->compilationCompleted = [state](nomad::CompilerContext*) {
+        record(state->context, "completed");
+        if (
+            !state->context->configuration->getBoolean("fixture.native-declarations").value_or(false) ||
+            state->context->mode == nomad::ModuleMode::Analysis ||
+            state->context->configuration->getBoolean("fixture.omit-native-bindings").value_or(false)
+        ) {
+            return;
+        }
+
+        auto& runtime = *state->context->runtime;
+        const auto* declared = runtime.getTypeByName("fixture.NativeCounter");
+        const auto* type = declared != nullptr ? declared->asClassType() : nullptr;
+        if (
+            type == nullptr ||
+            type->getProperty("value") == nullptr ||
+            type->getMethod("advance") == nullptr ||
+            type->getConstructors().empty() ||
+            runtime.getHubProperty("fixture.current") == nullptr
+        ) {
+            throw nomad::NomadException("Native fixture requires its source declarations before binding");
+        }
+
+        if (state->context->configuration->getBoolean("fixture.wrong-native-binding").value_or(false)) {
+            runtime.bindNativeFunction(type->getMethod("advance")->getId(), [](nomad::VirtualMachine*) {});
+        }
+
+        const auto* value = type->getProperty("value");
+        runtime.bindNativeMethod(value->getGetterCallableId(), [](nomad::VirtualMachine* machine) {
+            machine->setIntegerResult(machine->getThisAs<nomad::test::NativeCounterObject>()->getValue());
+        });
+        runtime.bindNativeMethod(value->getSetterCallableId(), [](nomad::VirtualMachine* machine) {
+            machine->getThisAs<nomad::test::NativeCounterObject>()->setValue(machine->getIntegerParameter(0));
+        });
+        runtime.bindNativeMethod(type->getMethod("advance")->getId(), [](nomad::VirtualMachine* machine) {
+            machine->setIntegerResult(
+                machine->getThisAs<nomad::test::NativeCounterObject>()->advance(machine->getIntegerParameter(0))
+            );
+        });
+        runtime.bindNativeConstructor(type->getConstructors().front()->getId(), [state](nomad::VirtualMachine* machine) {
+            record(state->context, "native-constructor");
+            machine->getResult().setObjectValue(new nomad::test::NativeCounterObject(machine->getIntegerParameter(0)));
+        });
+        runtime.bindNativeFunction(runtime.getFunctionId("fixture.echoDeclared"), [state](nomad::VirtualMachine* machine) {
+            record(state->context, "native-initializer");
+            machine->setIntegerResult(machine->getIntegerParameter(0) + 1);
+        });
+        runtime.bindNativeFunction(runtime.getFunctionId("fixture.notify"), [state](nomad::VirtualMachine*) {
+            record(state->context, "native-notify");
+        });
+        const auto* current = runtime.getHubProperty("fixture.current");
+        runtime.bindNativeFunction(current->getGetterCallableId(), [state](nomad::VirtualMachine* machine) {
+            machine->setIntegerResult(state->nativeCurrent);
+        });
+        runtime.bindNativeFunction(current->getSetterCallableId(), [state](nomad::VirtualMachine* machine) {
+            state->nativeCurrent = machine->getIntegerParameter(0);
+        });
+        record(state->context, "native-bound");
+    };
     if (context->mode == nomad::ModuleMode::Application) {
         callbacks->run = [state] {
             record(state->context, "run");

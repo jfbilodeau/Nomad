@@ -258,7 +258,7 @@ ApiAnalysis analyzeApiSymbols(
     }
     const auto functions = runtime->getNativeFunctions();
     for (const auto* function : functions) {
-        if (!isVisibleDeclaration(function->getName())) continue;
+        if (!isVisibleDeclaration(function->getName()) || function->getName().find('$') != NomadString::npos) continue;
         auto signature = function->getName();
         auto documentation = function->getDoc();
         for (const auto& parameter : function->getParameters()) {

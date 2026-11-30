@@ -51,7 +51,8 @@ namespace parser {
 [[nodiscard]] bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,
-    std::vector<Parameter>& parameters
+    std::vector<Parameter>& parameters,
+    const NomadString& endToken = {}
 );
 // Counts end-delimited blocks opened on a line, including inline fun callbacks but not then continuations.
 [[nodiscard]] NomadIndex countBlockOpenings(const Compiler* compiler, const Tokenizer* tokens);

@@ -56,6 +56,9 @@ public:
     [[nodiscard]] bool isShortcut() const;
     void setShortcut(bool shortcut, NomadIndex getterEndLine);
     [[nodiscard]] NomadIndex getGetterEndLine() const;
+    [[nodiscard]] bool isNative() const;
+    [[nodiscard]] const Type* getDeclaredType() const;
+    void setNative(const Type* declaredType);
 
 private:
     CompositeMemberKind m_kind;
@@ -70,6 +73,8 @@ private:
     NomadIndex m_setterLine = NOMAD_INVALID_INDEX;
     bool m_shortcut = false;
     NomadIndex m_getterEndLine = NOMAD_INVALID_INDEX;
+    bool m_native = false;
+    const Type* m_declaredType = nullptr;
 };
 
 std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(

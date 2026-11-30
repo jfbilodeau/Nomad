@@ -379,6 +379,42 @@ BOOST_AUTO_TEST_CASE(private_constructor_signatures_are_visible_only_in_the_decl
     }
 }
 
+BOOST_AUTO_TEST_CASE(source_native_signatures_and_properties_are_available_without_cpp_bindings) {
+    TestDirectory directory("nomad_lsp_native_declarations");
+    const auto uri = uriFor(directory.getPath() / "native.nomad");
+    const NomadString source =
+        "native fun measure amount:int return float\n"
+        "class Counter\nnative init number:int\nnative prop value:int\nset\n"
+        "native fun read amount:int return int\nend\n"
+        "counter = new Counter 1\nmeasured = measure 4\n"
+        "result = counter.read 3\nvisible = counter.value\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/signatureHelp", uri, source, "measure 4", 8) +
+        symbolRequest(11, "textDocument/signatureHelp", uri, source, "counter.read 3", 13) +
+        symbolRequest(12, "textDocument/hover", uri, source, "counter.value", 10) +
+        symbolRequest(13, "textDocument/signatureHelp", uri, source, "native fun measure", 18) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) {
+            replies.emplace(message.at("id").as_int64(), message);
+        }
+    }
+
+    const auto& function = replies.at(10).at("result").as_object().at("signatures").as_array();
+    BOOST_REQUIRE(function.size() == 1U);
+    BOOST_TEST(function[0].as_object().at("label").as_string() == "measure amount:int -> float");
+    const auto& method = replies.at(11).at("result").as_object().at("signatures").as_array();
+    BOOST_REQUIRE(method.size() == 1U);
+    BOOST_TEST(method[0].as_object().at("label").as_string() == "Counter.read amount:int -> int");
+    BOOST_TEST(json::serialize(replies.at(12).at("result")).find("Counter.value:int") != NomadString::npos);
+    BOOST_TEST(replies.at(13).at("result").is_null());
+}
+
 BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_headers)
 {
     TestDirectory directory("nomad_lsp_contextual_init");

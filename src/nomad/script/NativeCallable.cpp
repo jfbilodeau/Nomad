@@ -43,11 +43,28 @@ const NativeFunctionFn& NativeFunction::getFn() const {
     if (!m_signatureResolved) {
         throw NomadException("Native function '" + getName() + "' has an unresolved signature");
     }
+
+    if (!m_fn) {
+        throw NomadException("Native function '" + getName() + "' has no bound implementation");
+    }
+
     return m_fn;
 }
 
 bool NativeFunction::isSignatureResolved() const {
     return m_signatureResolved;
+}
+
+bool NativeFunction::hasImplementation() const noexcept {
+    return static_cast<bool>(m_fn);
+}
+
+void NativeFunction::setFn(NativeFunctionFn fn) {
+    if (!fn) {
+        throw NomadException("Cannot bind native function '" + getName() + "': implementation is empty");
+    }
+
+    m_fn = std::move(fn);
 }
 
 NomadString NativeFunction::getReturnTypeName() const {
@@ -175,6 +192,46 @@ NativeConstructor::NativeConstructor(
 
 const Type* NativeConstructor::getConstructedType() const {
     return m_createdType;
+}
+
+bool NativeMethod::hasImplementation() const noexcept {
+    return static_cast<bool>(m_fn);
+}
+
+const NativeFunctionFn& NativeMethod::getFn() const {
+    if (!m_fn) {
+        throw NomadException("Native method '" + getName() + "' has no bound implementation");
+    }
+
+    return m_fn;
+}
+
+void NativeMethod::setFn(NativeFunctionFn fn) {
+    if (!fn) {
+        throw NomadException("Cannot bind native method '" + getName() + "': implementation is empty");
+    }
+
+    m_fn = std::move(fn);
+}
+
+bool NativeConstructor::hasImplementation() const noexcept {
+    return static_cast<bool>(m_fn);
+}
+
+const NativeFunctionFn& NativeConstructor::getFn() const {
+    if (!m_fn) {
+        throw NomadException("Native constructor '" + getName() + "' has no bound implementation");
+    }
+
+    return m_fn;
+}
+
+void NativeConstructor::setFn(NativeFunctionFn fn) {
+    if (!fn) {
+        throw NomadException("Cannot bind native constructor '" + getName() + "': implementation is empty");
+    }
+
+    m_fn = std::move(fn);
 }
 
 } // namespace nomad

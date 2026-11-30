@@ -196,6 +196,44 @@ contracted enum without validating its numeric value.
 Host-side binding support is available under `<nomad/modules/...>`, including
 `BindingGenerator.hpp` for programmatic generation.
 
+## Source-declared native bindings
+
+Native declarations use ordinary class/struct/hub metadata and existing native
+call instructions. Module registration configures compilation; module and user
+sources compile together. Use `ModuleCallbacks::compilationCompleted` to attach
+C++ implementations after the declarations are available.
+
+`Runtime::bindNativeFunction(id, function)`, `bindNativeMethod(id, function)`,
+and `bindNativeConstructor(id, function)` accept existing callable IDs and
+`NativeFunctionFn` callbacks. They do not register another signature. An invalid
+target kind/ID or empty callback throws `NomadException`; a successful binding
+may be replaced later without freezing declarations.
+
+For a native property, obtain its getter/setter callable IDs from property
+metadata. Class/struct accessors are native methods; hub accessors are native
+functions. Bind only declared accessors. The implicit setter parameter is named
+`value` and has the property's declared type.
+
+`declareNativeFunction`, `declareNativeMethod`, and `declareNativeConstructor`
+register signatures without requiring callbacks. Ordinary `registerNative*`
+APIs still require their implementations. `registerAccessorProperty` connects
+class/struct method accessors; `registerHubAccessorProperty` connects hub
+function accessors. Both accept native or Nomad callables. The former
+`registerScriptAccessorProperty` API has been replaced.
+
+`Runtime::validateNativeBindings()` reports missing native implementations.
+Application startup validates bindings before script initializers and entry
+execution; `initializeScripts()` also validates before starting initialization.
+Missing-binding failures do not execute initializers and can be retried after
+binding the implementation. Source-only analysis does not require bindings and
+does not execute them.
+
+C++ native constructors keep their existing allocation/initialization contract:
+return an owned, non-null object reference for class construction, or populate
+the supplied typed storage for struct construction. Host code must supply
+compatible receiver/storage pairing and initialize any required Nomad fields;
+native declarations do not unify native and script allocation paths.
+
 ## Runtime type adapters and bound wrappers
 
 `TypeAdapter` resolves a `BindingType` contract against one runtime. Contracts
@@ -1879,9 +1917,9 @@ the accessor. Accessors borrow the existing class or struct receiver and
 return ordinary owned values. A returned struct is a snapshot; nested edits
 do not call a setter automatically.
 
-`Runtime::registerScriptAccessorProperty(ownerId, name, getterId, setterId)`
-also declares a property from registered script methods without compiling their
-bodies. The getter must belong to the exact class/struct owner, take no explicit
+`Runtime::registerAccessorProperty(ownerId, name, getterId, setterId)`
+also declares a property from registered Nomad or native methods. The getter
+must belong to the exact class/struct owner, take no explicit
 arguments, and return a non-void value. An optional setter belongs to the same
 owner, takes one argument matching the getter's type, and returns `void`.
 Finish compilation and type inference before invoking the accessors.

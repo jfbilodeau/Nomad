@@ -2,6 +2,8 @@
 
 #include <nomad/script/ScriptHubProperty.hpp>
 
+#include <nomad/script/ScriptCallable.hpp>
+
 #include <utility>
 
 namespace nomad {
@@ -11,12 +13,14 @@ ScriptHubProperty::ScriptHubProperty(
     const Hub* hub,
     NomadString name,
     const Function* getter,
-    const Function* setter
+    const Function* setter,
+    NomadString sourceName
 ):
     Property(id, nullptr, std::move(name), nullptr),
     m_hub(hub),
     m_getter(getter),
-    m_setter(setter)
+    m_setter(setter),
+    m_sourceName(std::move(sourceName))
 {
 }
 
@@ -26,6 +30,12 @@ const Hub* ScriptHubProperty::getDeclaringHub() const {
 
 const Type* ScriptHubProperty::getValueType() const {
     return m_getter->getReturnType();
+}
+
+const NomadString& ScriptHubProperty::getSourceName() const {
+    const auto* script = m_getter->asScriptCallable();
+
+    return m_sourceName.empty() && script != nullptr ? script->getPath() : m_sourceName;
 }
 
 CallableId ScriptHubProperty::getGetterCallableId() const noexcept {

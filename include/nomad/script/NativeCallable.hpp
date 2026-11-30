@@ -28,6 +28,8 @@ public:
 
     [[nodiscard]] const NativeFunction* asNativeFunction() const override { return this; }
     [[nodiscard]] const NativeFunctionFn& getFn() const;
+    [[nodiscard]] bool hasImplementation() const noexcept;
+    void setFn(NativeFunctionFn fn);
     [[nodiscard]] bool isSignatureResolved() const;
     [[nodiscard]] NomadString getReturnTypeName() const;
     void resolveParameterType(NomadIndex index, const Type* type);
@@ -54,7 +56,9 @@ public:
     );
 
     [[nodiscard]] const NativeMethod* asNativeMethod() const override { return this; }
-    [[nodiscard]] const NativeFunctionFn& getFn() const { return m_fn; }
+    [[nodiscard]] const NativeFunctionFn& getFn() const;
+    [[nodiscard]] bool hasImplementation() const noexcept;
+    void setFn(NativeFunctionFn fn);
 
 private:
     NativeFunctionFn m_fn;
@@ -74,7 +78,9 @@ public:
 
     [[nodiscard]] const NativeConstructor* asNativeConstructor() const override { return this; }
     [[nodiscard]] const Type* getConstructedType() const override;
-    [[nodiscard]] const NativeFunctionFn& getFn() const { return m_fn; }
+    [[nodiscard]] const NativeFunctionFn& getFn() const;
+    [[nodiscard]] bool hasImplementation() const noexcept;
+    void setFn(NativeFunctionFn fn);
 
 private:
     NativeFunctionFn m_fn;
