@@ -159,11 +159,41 @@ BOOST_AUTO_TEST_CASE(game_event_queue_destroys_queued_move_only_payloads)
         std::vector<RuntimeValue> captures{RuntimeValue{0}};
         auto closure = std::make_unique<Closure>(&function, std::move(captures));
 
-        queue.push(GameEventCreateScene{1, "scene", NOMAD_INVALID_ID, std::move(closure)});
+        queue.push(GameEventCreateScene{1, "scene", nullptr, std::move(closure)});
 
         BOOST_TEST(!valueFreed);
         BOOST_TEST(queue.size() == 1U);
     }
 
     BOOST_TEST(valueFreed);
+}
+
+BOOST_AUTO_TEST_CASE(game_event_queue_retains_initializer_captures_until_completion_or_cancellation) {
+    for (const auto entity : {false, true}) {
+        for (const auto processed : {false, true}) {
+            auto valueFreed = false;
+            Runtime runtime;
+            TrackingType trackingType(&runtime, TypeId::INVALID, valueFreed);
+            ScriptFunction function(CallableId{0}, "initializer", "initializer.nomad", "");
+            function.createCapture(VariableId{0}, "capture", &trackingType);
+            {
+                GameEventQueue queue;
+                auto initializer = std::make_unique<Closure>(&function, std::vector<RuntimeValue>{RuntimeValue{0}});
+                if (entity) {
+                    queue.push(GameEventCreateEntity{1, 1, std::move(initializer), 0.0, 0.0, 0.0, 0.0, 0, "", {}});
+                } else {
+                    queue.push(GameEventCreateScene{1, "scene", std::move(initializer), {}});
+                }
+
+                queue.processFrame([](const GameEvent&) { return false; });
+                BOOST_TEST(!valueFreed);
+                if (processed) {
+                    queue.processFrame([](const GameEvent&) { return true; });
+                    BOOST_TEST(valueFreed);
+                }
+            }
+
+            BOOST_TEST(valueFreed);
+        }
+    }
 }

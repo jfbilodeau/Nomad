@@ -978,7 +978,7 @@ bool Game::executePredicate(const CallableId functionId) const {
 
 NomadId Game::createScene(
     const NomadString& sceneName,
-    const CallableId functionId,
+    std::unique_ptr<Closure> initClosure,
     std::unique_ptr<Closure> postCreateClosure
 ) {
     // Generate scene ID
@@ -987,7 +987,7 @@ NomadId Game::createScene(
     m_eventQueue.push(GameEventCreateScene {
         sceneId,
         sceneName,
-        functionId,
+        std::move(initClosure),
         std::move(postCreateClosure)
    });
 
@@ -1034,7 +1034,7 @@ void Game::forEachScene(const std::function<void(Scene*)>& callback) const {
 
 NomadId Game::addEntityToScene(
     const NomadId sceneId,
-    const CallableId initFunctionId,
+    std::unique_ptr<Closure> initClosure,
     const NomadFloat x,
     const NomadFloat y,
     const NomadFloat width,
@@ -1054,7 +1054,7 @@ NomadId Game::addEntityToScene(
     m_eventQueue.push(GameEventCreateEntity{
         entityId,
         sceneId,
-        initFunctionId,
+        std::move(initClosure),
         x,
         y,
         width,
@@ -1756,8 +1756,8 @@ bool Game::processGameEventCreateScene(const GameEventCreateScene &event) {
 
     m_scenes.push_back(std::move(scene));
 
-    if (!event.initFunctionId.isInvalid()) {
-        executeFunction(event.initFunctionId, scenePtr, nullptr);
+    if (event.initClosure != nullptr) {
+        executeFunction(event.initClosure.get(), scenePtr, nullptr);
     } else {
         log::error("No init function for scene " + toString(event.sceneId));
     }
@@ -1819,15 +1819,11 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
             return true;
         }
 
-        if (!event.initFunctionId.isInvalid()) {
+        if (event.initClosure != nullptr) {
             // Set entity name to be the name of its init function.
-            auto function = m_runtime->getScriptFunction(event.initFunctionId);
-            
-            if (function) {
-                entityPtr->setName(function->getName());
-            }
-            
-            executeFunction(event.initFunctionId, scene, entityPtr);
+            entityPtr->setName(event.initClosure->getFunction()->getName());
+
+            executeFunction(event.initClosure.get(), scene, entityPtr);
         } else {
             log::error("No init function for entity " + toString(event.entityId) + " in scene " + toString(event.sceneId));
         }

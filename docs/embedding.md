@@ -3070,6 +3070,20 @@ detaches the execution facade; it does not destroy host services. The debug
 console's isolated evaluation/inspection VMs are separate from the application VM
 and retain their existing ownership.
 
+`Game::createScene(sceneName, initClosure, postCreateClosure)` and
+`Game::addEntityToScene(sceneId, initClosure, ...)` take ownership of initializer
+`std::unique_ptr<Closure>` values instead of callable IDs. Create them with
+`VirtualMachine::createClosure(runtime, callableId)` while the defining frame is
+active if captures are needed. Named functions without captures use the same
+API. Closures must belong to the game's Runtime and match the existing
+parameterless initializer contract.
+
+The creation queue owns initializer captures until execution or cancellation.
+Construction precedes the initializer, followed by the optional post-create
+closure. The game context targets the created scene/entity while lexical
+captures remain intact. Initializer failures propagate without invoking the
+post-create closure. Release queued game state before destroying the Runtime.
+
 Embedders invoking callbacks or using their own VM without a module host must
 call `Runtime::initializeScripts()` first. It executes script initializers once;
 repeated successful calls do nothing. `VirtualMachine::run` never performs

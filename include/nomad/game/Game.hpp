@@ -153,7 +153,7 @@ public:
 
     NomadId createScene(
         const NomadString& sceneName,
-        CallableId functionId,
+        std::unique_ptr<Closure> initClosure,
         std::unique_ptr<Closure> postCreateClosure = nullptr
     );
     void removeScene(const Scene* scene);
@@ -163,7 +163,7 @@ public:
 
     NomadId addEntityToScene(
         NomadId sceneId,
-        CallableId initFunctionId,
+        std::unique_ptr<Closure> initClosure,
         NomadFloat x,
         NomadFloat y,
         NomadFloat width,

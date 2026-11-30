@@ -57,7 +57,7 @@ void Game::initSceneMethods() {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             scene.getGame()->addEntityToScene(
                 scene.getId(),
-                machine->getCallableIdParameter(0),
+                machine->createClosure(scene.getGame()->getRuntime(), machine->getCallableIdParameter(0)),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -91,7 +91,7 @@ void Game::initSceneMethods() {
 
             game->addEntityToScene(
                 scene.getId(),
-                functionId,
+                machine->createClosure(game->getRuntime(), functionId),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -117,11 +117,18 @@ void Game::initSceneMethods() {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             auto* game = scene.getGame();
             const auto& functionName = machine->getStringParameter(0)->getString();
+            const auto functionId = game->getFunctionId(functionName);
+            if (functionId.isInvalid()) {
+                log::warning("Function '" + functionName + "' not found. Cannot create entity.");
+
+                return;
+            }
+
             const auto callbackId = machine->getCallableIdParameter(4);
             auto callback = machine->createClosure(game->getRuntime(), callbackId);
             game->addEntityToScene(
                 scene.getId(),
-                game->getFunctionId(functionName),
+                machine->createClosure(game->getRuntime(), functionId),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -152,7 +159,7 @@ void Game::initSceneMethods() {
             auto callback = machine->createClosure(game->getRuntime(), callbackId);
             game->addEntityToScene(
                 scene.getId(),
-                functionId,
+                machine->createClosure(game->getRuntime(), functionId),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -178,9 +185,17 @@ void Game::initSceneMethods() {
         .function = [](VirtualMachine* machine) {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             auto* game = scene.getGame();
+            const auto& functionName = machine->getStringParameter(0)->getString();
+            const auto functionId = game->getFunctionId(functionName);
+            if (functionId.isInvalid()) {
+                log::warning("Function '" + functionName + "' not found. Cannot create entity.");
+
+                return;
+            }
+
             game->addEntityToScene(
                 scene.getId(),
-                game->getFunctionId(machine->getStringParameter(0)->getString()),
+                machine->createClosure(game->getRuntime(), functionId),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -206,7 +221,7 @@ void Game::initSceneMethods() {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             scene.getGame()->addEntityToScene(
                 scene.getId(),
-                machine->getCallableIdParameter(0),
+                machine->createClosure(scene.getGame()->getRuntime(), machine->getCallableIdParameter(0)),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -232,11 +247,19 @@ void Game::initSceneMethods() {
         .function = [](VirtualMachine* machine) {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             auto* game = scene.getGame();
+            const auto& functionName = machine->getStringParameter(0)->getString();
+            const auto functionId = game->getFunctionId(functionName);
+            if (functionId.isInvalid()) {
+                log::warning("Function '" + functionName + "' not found. Cannot create entity.");
+
+                return;
+            }
+
             const auto callbackId = machine->getCallableIdParameter(5);
             auto callback = machine->createClosure(game->getRuntime(), callbackId);
             game->addEntityToScene(
                 scene.getId(),
-                game->getFunctionId(machine->getStringParameter(0)->getString()),
+                machine->createClosure(game->getRuntime(), functionId),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,

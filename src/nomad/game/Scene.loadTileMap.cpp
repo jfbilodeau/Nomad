@@ -7,6 +7,8 @@
 
 #include <nomad/game/resource/ResourceManager.hpp>
 
+#include <nomad/script/VirtualMachine.hpp>
+
 #include <fstream>
 
 namespace nomad {
@@ -93,7 +95,7 @@ void Scene::loadTileMap(const NomadString& fileName, const NomadString& tileSetT
 
                 m_game->addEntityToScene(
                     getId(),
-                    functionId,
+                    m_game->getVirtualMachine().createClosure(m_game->getRuntime(), functionId),
                     entity.x,
                     entity.y,
                     entity.width,

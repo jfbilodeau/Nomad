@@ -506,7 +506,9 @@ visibility queries, bodyless foreign callable declarations, and the real
 post-compile binding fixture are implemented and validated. The source modifier
 rename to contextual `foreign` is complete. Typed class/hub implementation-binding
 helpers and the game/application-VM ownership split are implemented and validated.
-Entity/Scene declaration migration remains deferred until review.
+Queued Scene/Entity initializers now use owned closures and are validated.
+Awaiting review before named delegates and notification return-value handling,
+which precede the revised Nomad-owned object migration.
 
 Scope and contracts:
 
@@ -596,21 +598,51 @@ Reviewable sequence:
    Direct C++ callers supply and retain their Runtime/VM explicitly.
    The approved scope is the application VM only: retain the debug console's
    isolated evaluation/inspection VMs rather than redesign their provisioning.
-6. Migrate Entity's existing scalar properties first, then Scene and other game
-   APIs in reviewed increments. Callback-bearing signatures require explicit
-   generator support; preserve closures rather than reducing them to IDs or
-   silently omitting APIs.
+6. Prepare callable support before migrating more game declarations:
+   1. Replace Scene/Entity initializer callable-ID parameters and queued fields
+      with owned closures, reusing the existing Closure implementation. Capture
+      at the request site, move ownership into the creation event, and invoke
+      after construction in the new scene/entity game context. Preserve names,
+      legacy call syntax, and the order: construction, init closure, optional
+      post-create closure. Release captures when requests finish or are canceled.
+      Keep this independent increment reviewable and stop for review.
+   2. Replace the source declaration keyword `event` with `delegate`, without a
+      second `callback` declaration keyword. Declarations are bodyless; an
+      optional trailing `return Type` declares a result and omission means void.
+      Named delegate signatures must be usable as parameter types. Reuse shared
+      callback signature resolution, comparing parameter types/order and return
+      type rather than parameter names. Preserve distinct notification identities
+      even when signatures match.
+   3. Support passing, forwarding, and invoking delegate parameters with captured
+      closure state intact. Extend generated bindings for those values before
+      moving callback-bearing game APIs; do not reduce closures to callable IDs.
+   4. Event registration may accept delegates that return values. Invoke each
+      handler normally, discard its result through normal ownership cleanup, and
+      warn once at registration for a non-void result. Do not skip handlers,
+      suppress execution failures, log every dispatch, or invent result
+      aggregation semantics.
+7. Migrate ordinary game-object state and real private constructors into Nomad.
+   Consolidate each C++ engine/wrapper pair into one runtime object:
+   GameObject, EntityObject, and SceneObject. Retire Game, Entity, and Scene as
+   each replacement becomes complete; do not keep duplicate C++ state or a
+   second hand-maintained entity implementation. Keep genuinely native
+   resources, physics, and rendering infrastructure in C++.
 
-Scene and Entity will use private foreign constructors, not empty script
-constructors that could allocate incompatible receivers. Privacy limits Nomad
-call sites; it is not an allocation policy or an absolute ban on creation.
-Private foreign constructors still need real bindings producing valid engine
-objects. Preserve current Game/Scene ownership, removal invalidation, and setter
-side effects. Agree on creation signatures when migrating those types.
+The actual Entity constructor should initialize Nomad-declared members, for
+example scene, id, coordinates, and layer. A separate per-Entity variable-map
+argument/value bag then becomes unnecessary. The earlier private-foreign
+constructor preference is superseded: do not add an artificial ID-wrapper
+constructor, an empty incompatible constructor, or an intentionally failing
+constructor in place of real initialization.
 
-Mixed Nomad/foreign constructors sharing a host-specific allocation/storage
-contract remain a separate design decision; constructor privacy does not solve
-that issue. Do not alter existing defaults or collections to address it.
+The generic host allocation/initialization bridge still needs design review
+before implementation: ordinary Nomad construction currently allocates a plain
+ScriptObject, whereas the consolidated C++ objects must retain the same runtime
+identity. Reuse existing instructions and shared construction paths; do not add
+game-specific VM rules. Preserve engine ownership, removal invalidation, setter
+effects, and legacy `this.*`/`other.*` behavior while their state moves to Nomad.
+The supplied init-script closure remains separate from the real constructor.
+Do not change collection allocation/defaults to solve this boundary.
 
 Validate each increment with focused language/binding/module-host regressions,
 the required CMake build, and relevant runtime/documentation checks. Stop after
@@ -754,10 +786,36 @@ assertion in NativeStringMemberTest; these unrelated failures were left untouche
 Runtime/test/compiler/CLI/LSP builds and refreshed strict documentation validation
 passed. No manual editor or gameplay validation was performed.
 
-Stop for review. Next is step 6: move Entity's existing scalar declarations to
-Nomad foreign members and attach their C++ implementations using the generated
-helpers; agree on creation signatures before moving constructor declarations.
-Then migrate Scene and the remaining game APIs in reviewed increments.
+The next step was subsequently revised to the closure/delegate prerequisites and
+single-object, Nomad-owned state target described above. No Entity scalar-only
+or private-foreign constructor migration was implemented.
+
+Initializer closure increment: Scene/Entity creation APIs and their queued events
+now own initializer closures instead of callable IDs. Native callback entry
+points capture at the request site; by-name and tile-map initializers use the same
+closure path. Deferred invocation keeps captured values alive after the requester
+returns and targets the newly created scene/entity game context. Construction,
+initializer, and optional post-create callback retain that order, and existing
+scene/entity naming is preserved. Unknown named entity initializers are reported
+before a creation request is queued.
+
+Focused regressions pass for captured scene/entity initializers, text entities,
+post-create ordering, unchanged request targets, and typed capture release on
+completion, deferral, cancellation, and game script-state shutdown. The
+remaining-unit suite retains only the two known LogModuleTest diagnostic
+assertions and the unchanged NativeStringMemberTest foreign-keyword assertion.
+Runtime/test/compiler/CLI/LSP builds, module-runtime integration, packaged
+graphical smoke, and refreshed strict documentation validation passed.
+No manual editor or gameplay validation was performed.
+
+Stop for review. The next increment introduces the `delegate` declaration,
+optional `return Type`, and named callback signature references while preserving
+notification identity. Delegate values must retain closures when forwarded or
+invoked. Notification handlers with results will execute normally, warn once at
+registration, and discard results with ordinary cleanup; no aggregation policy
+is introduced. No delegate syntax, event-keyword rename, handler-result behavior,
+or GameObject/EntityObject/SceneObject consolidation was implemented in this
+closure increment.
 
 ## Language: properties and private declarations
 

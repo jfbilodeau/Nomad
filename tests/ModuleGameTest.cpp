@@ -265,8 +265,8 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     const auto firstInitializer = compile("initializeFirstScene", "global.firstScene = game.scene");
     const auto secondInitializer = compile("initializeSecondScene", "global.secondScene = game.scene");
     runtime.initializeScripts();
-    const auto firstId = game->createScene("first", firstInitializer);
-    const auto secondId = game->createScene("second", secondInitializer);
+    const auto firstId = game->createScene("first", virtualMachine->createClosure(&runtime, firstInitializer));
+    const auto secondId = game->createScene("second", virtualMachine->createClosure(&runtime, secondInitializer));
     auto polls = 0;
     game->setExitHandler({}, [&] {
 
@@ -934,8 +934,12 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
     );
     BOOST_TEST(declarations.isValid());
     runtime.initializeScripts();
-    const auto firstId = game->createScene("requests", runtime.getScriptFunctionId("initializeRequestScene"));
-    const auto secondId = game->createScene("empty", runtime.getScriptFunctionId("initializeEmptyScene"));
+    const auto firstId = game->createScene(
+        "requests", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("initializeRequestScene"))
+    );
+    const auto secondId = game->createScene(
+        "empty", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("initializeEmptyScene"))
+    );
     auto polls = 0;
     game->setExitHandler({}, [&] {
         auto count = NomadIndex{0};
@@ -972,6 +976,129 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
         *runtime.getTypeByName("SceneRequests")->asClassType(), requestsValue.getObjectValue()
     );
     BOOST_TEST(requests->getMemberValue("completed").getValue().getIntegerValue() == 3);
+}
+
+BOOST_AUTO_TEST_CASE(queued_scene_initializers_preserve_captures_and_run_before_post_create) {
+    auto game = createGame();
+    const auto enqueue = compile(
+        "enqueueCapturedScenes",
+        "params label:string\n"
+        "captured = $\"{label}:scene\"\n"
+        "global.sceneStage = 0\n"
+        "global.capturedScene = game.createSceneThen fun\n"
+        "assert global.sceneStage == 0\n"
+        "scene.z = 17\nglobal.sceneLabel = captured\n"
+        "global.initializedScene = game.scene\nglobal.sceneStage = 1\n"
+        "end fun\n"
+        "assert global.sceneStage == 1\nglobal.sceneStage = 2\n"
+        "end\n"
+        "global.otherScene = game.createScene fun\n"
+        "global.otherLabel = captured\n"
+        "end\n"
+        "captured = \"changed after enqueue\"\n"
+    );
+    runtime.initializeScripts();
+    RuntimeValue label;
+    const RuntimeValueGuard labelOwner(*runtime.getStringType(), &label);
+    label.setStringValue("captured");
+    virtualMachine->executeFunction(enqueue, {label});
+    RuntimeValue requested;
+    runtime.getContextVariableValue(runtime.getContextVariableId("global.capturedScene"), requested);
+    const auto firstId = requested.getIdValue();
+    runtime.getContextVariableValue(runtime.getContextVariableId("global.otherScene"), requested);
+    const auto secondId = requested.getIdValue();
+    BOOST_TEST(game->getSceneById(firstId) == nullptr);
+    auto polls = 0;
+    game->setExitHandler({}, [&] {
+        return ++polls > 16 ||
+            (game->getSceneById(firstId) != nullptr && game->getSceneById(secondId) != nullptr);
+    });
+    game->run();
+    BOOST_REQUIRE(game->getSceneById(firstId) != nullptr);
+    BOOST_TEST(game->getSceneById(firstId)->getZ() == 17);
+    RuntimeValue value;
+    runtime.getContextVariableValue(runtime.getContextVariableId("global.sceneLabel"), value);
+    BOOST_TEST(value.getStringValue() == "captured:scene");
+    runtime.getContextVariableValue(runtime.getContextVariableId("global.otherLabel"), value);
+    BOOST_TEST(value.getStringValue() == "captured:scene");
+    runtime.getContextVariableValue(runtime.getContextVariableId("global.initializedScene"), value);
+    BOOST_TEST(value.getObjectValue() == game->getSceneById(firstId)->getSceneObject());
+    runtime.getContextVariableValue(runtime.getContextVariableId("global.sceneStage"), value);
+    BOOST_TEST(value.getIntegerValue() == 2);
+}
+
+BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_context) {
+    auto game = createGame();
+    const auto enqueue = compile(
+        "enqueueCapturedEntities",
+        "fun createEmptyScene\nend\n"
+        "fun enqueue target:game.Scene label:string\n"
+        "captured = $\"{label}:entity\"\n"
+        "target.createEntity fun\nthis.name = captured\nend 1.0 10.0 0\n"
+        "target.createEntityThen fun\n"
+        "this.name = captured\nthis.x = this.x + 1.0\n"
+        "end 2.0 20.0 0 fun\n"
+        "assert this.x == 3.0\nassert this.name == captured\nthis.y = 25.0\nend\n"
+        "target.createTextEntity fun\nthis.name = captured\nend 4.0 40.0 0 \"captured text\"\n"
+        "captured = \"changed after enqueue\"\nend\n"
+        "global.entityScene = game.createScene createEmptyScene\n"
+    );
+    runtime.initializeScripts();
+    virtualMachine->executeFunction(enqueue);
+    RuntimeValue sceneId;
+    runtime.getContextVariableValue(runtime.getContextVariableId("global.entityScene"), sceneId);
+    auto polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16 || game->getSceneById(sceneId.getIdValue()) != nullptr; });
+    game->run();
+    auto* scene = game->getSceneById(sceneId.getIdValue());
+    BOOST_REQUIRE(scene != nullptr);
+    RuntimeValue sceneValue;
+    sceneValue.setObjectValue(scene->getSceneObject());
+    RuntimeValue label;
+    const RuntimeValueGuard labelOwner(*runtime.getStringType(), &label);
+    label.setStringValue("captured");
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueue"), {sceneValue, label});
+    auto count = NomadIndex{0};
+    scene->forEachEntities([&count](Entity*) { ++count; });
+    BOOST_TEST(count == 0U);
+    polls = 0;
+    game->setExitHandler({}, [&] {
+        count = 0;
+        scene->forEachEntities([&count](Entity*) { ++count; });
+
+        return ++polls > 16 || count == 3U;
+    });
+    game->run();
+    std::vector<Entity*> entities;
+    scene->forEachEntities([&entities](Entity* entity) { entities.push_back(entity); });
+    BOOST_REQUIRE(entities.size() == 3U);
+    for (const auto* entity : entities) {
+        BOOST_TEST(entity->getName() == "captured:entity");
+    }
+
+    BOOST_TEST(entities[0]->getX() == 1.0);
+    BOOST_TEST(entities[1]->getX() == 3.0);
+    BOOST_TEST(entities[1]->getY() == 25.0);
+    BOOST_TEST(entities[2]->getText() == "captured text");
+}
+
+BOOST_AUTO_TEST_CASE(canceling_queued_scene_initializers_releases_their_captured_values) {
+    auto game = createGame();
+    const auto enqueue = compile(
+        "cancelCapturedScene",
+        "params label:string\ncaptured = $\"{label}:pending\"\n"
+        "game.createScene fun\ngame.name = captured\nend\n"
+    );
+    runtime.initializeScripts();
+    RuntimeValue label;
+    const RuntimeValueGuard labelOwner(*runtime.getStringType(), &label);
+    label.setStringValue("captured");
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    virtualMachine->executeFunction(enqueue, {label});
+    BOOST_TEST(RuntimeValue::getLiveStringCount() > stringsBefore);
+    game->releaseScriptState();
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(game->getName().empty());
 }
 
 BOOST_AUTO_TEST_CASE(window_aliases_and_child_views_mutate_live_game_state) {

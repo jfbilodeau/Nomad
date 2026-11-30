@@ -21,7 +21,7 @@ class RuntimeValue;
 struct GameEventCreateScene {
     NomadId sceneId;
     NomadString sceneName;
-    CallableId initFunctionId;
+    std::unique_ptr<Closure> initClosure;
     std::unique_ptr<Closure> postCreateClosure;
 };
 
@@ -32,7 +32,7 @@ struct GameEventRemoveScene {
 struct GameEventCreateEntity {
     NomadId entityId;
     NomadId sceneId;
-    CallableId initFunctionId;
+    std::unique_ptr<Closure> initClosure;
     NomadFloat x, y;
     NomadFloat width, height;
     NomadInteger layer;

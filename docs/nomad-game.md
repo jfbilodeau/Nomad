@@ -125,6 +125,23 @@ queued. `removeSelf` does not invalidate the reference until removal is processe
 using it after removal or game destruction raises a runtime error. Scenes cannot
 be constructed with `new`.
 
+Scene and entity initializer callbacks retain their captured values when creation
+is requested, so they can run after the requesting function has returned:
+
+```nomad
+fun spawn current:game.Scene label:string
+    current.createEntity fun
+        this.name = label
+    end 100.0 100.0 0
+end
+```
+
+The scene/entity is constructed first, then its initializer runs in the new
+game context, followed by any post-create callback. Lexical captures keep their
+normal callback semantics. Named initializers use the same path. Finishing or
+canceling a queued request releases its captured values; an initializer failure
+propagates and prevents the post-create callback.
+
 Scene properties, camera and event APIs, and custom `scene.*` variables retain
 their existing syntax for now. Keep scene references in locals with another name,
 such as `current`, because the `scene.*` prefix still denotes the legacy context.

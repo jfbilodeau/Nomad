@@ -14,6 +14,8 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <utility>
+
 namespace nomad {
 
 void Game::initGameFunctions() {
@@ -47,19 +49,9 @@ void Game::initGameFunctions() {
         hubId,
         "createScene",
         [this](VirtualMachine* interpreter) {
-            const auto callableId = interpreter->getCallableIdParameter(0);
-
-            const auto result = m_runtime->getScriptFunctionName(callableId);
-
-            if (!result) {
-                log::error("Function ID for scene not found");
-
-                interpreter->setIdResult(NOMAD_INVALID_ID);
-            }
-
-            const auto& functionName = result.value();
-
-            const auto sceneId = createScene(functionName, callableId);
+            auto initClosure = interpreter->createClosure(m_runtime, interpreter->getCallableIdParameter(0));
+            const auto& functionName = initClosure->getFunction()->getName();
+            const auto sceneId = createScene(functionName, std::move(initClosure));
 
             interpreter->setIdResult(sceneId);
         }, {
@@ -86,7 +78,8 @@ void Game::initGameFunctions() {
                 return;
             }
 
-            const auto sceneId = createScene(functionName, functionId);
+            auto initClosure = interpreter->createClosure(m_runtime, functionId);
+            const auto sceneId = createScene(functionName, std::move(initClosure));
 
             interpreter->setIdResult(sceneId);
         }, {
@@ -115,7 +108,8 @@ void Game::initGameFunctions() {
                 return;
             }
 
-            const auto sceneId = createScene(functionName, functionId, std::move(postCreateClosure));
+            auto initClosure = interpreter->createClosure(m_runtime, functionId);
+            const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 
             interpreter->setIdResult(sceneId);
         },
@@ -142,19 +136,10 @@ void Game::initGameFunctions() {
             const auto functionId = interpreter->getCallableIdParameter(0);
             const auto postCreateFunction = interpreter->getCallableIdParameter(1);
 
+            auto initClosure = interpreter->createClosure(m_runtime, functionId);
             auto postCreateClosure = interpreter->createClosure(m_runtime, postCreateFunction);
-
-            const auto result = m_runtime->getScriptFunctionName(functionId);
-
-            if (!result) {
-                log::error("Function ID for scene not found");
-
-                interpreter->setIdResult(NOMAD_INVALID_ID);
-            }
-
-            const auto& functionName = result.value();
-
-            const auto sceneId = createScene(functionName, functionId, std::move(postCreateClosure));
+            const auto& functionName = initClosure->getFunction()->getName();
+            const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 
             interpreter->setIdResult(sceneId);
         },
