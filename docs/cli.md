@@ -50,14 +50,19 @@ relative to the current working directory. Commit the generated files:
 Supported declarations are enums, classes, structs, and hubs. Public fields,
 properties, methods/functions, and constructor overloads expose typed C++
 interfaces. Signatures support primitive, string, enum, class-reference, and
-complete struct values. Private members/setters are not exposed. Referenced
-dependency types are included without exporting unrelated dependency APIs.
+complete struct values. Private members/setters are not exposed by public
+wrappers. Referenced dependency types are included without exporting unrelated
+dependency APIs.
 
 Callbacks, generic value types, and stored hub struct variables are unsupported;
 hub properties/functions can carry structs. Foreign declarations written in Nomad
-are available to source analysis; generation does not load C++-only declarations
-or generate implementation-binding helpers yet. Existing primitive/enum
-configuration classes retain their previous generated interface.
+are available to source analysis. Foreign class and public hub callables also
+produce typed implementation-binding helpers for post-compile C++ registration,
+including trusted binding of private class constructors/methods and setters.
+Generation does not load C++-only declarations. Existing primitive/enum
+configuration classes retain their previous generated interface. See
+[implementation bindings](embedding.md#generated-implementation-binding-helpers)
+for callback types, ownership, and current limits.
 
 `--check` reports stale or missing generated files with a nonzero exit code
 without writing anything. Generation preserves unrelated output files and rejects

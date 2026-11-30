@@ -195,9 +195,11 @@ void validateModel(const BindingModel& model) {
     }
     for (auto index = NomadIndex{0}; index < model.types.size(); ++index) {
         names.insert("typeContract" + std::to_string(index));
+        names.insert("foreignTypeContract" + std::to_string(index));
     }
     for (auto index = NomadIndex{0}; index < model.hubs.size(); ++index) {
         names.insert("hubContract" + std::to_string(index));
+        names.insert("foreignHubContract" + std::to_string(index));
     }
     std::set<NomadString> typeNames;
     std::set<NomadString> deferredTypeMembers;
@@ -345,7 +347,7 @@ bool callableOrder(const BindingCallable& first, const BindingCallable& second) 
     );
 }
 
-BindingWrapperType describeWrapperType(const CompositeType& type) {
+BindingWrapperType describeWrapperType(const CompositeType& type, const bool includeForeignBindings) {
     auto& runtime = *type.getRuntime();
     BindingWrapperType result{
         type.getTypeName(),
@@ -358,6 +360,17 @@ BindingWrapperType describeWrapperType(const CompositeType& type) {
         }
     }
     for (const auto* property : type.getProperties()) {
+        if (
+            includeForeignBindings &&
+            type.asClassType() != nullptr &&
+            runtime.getNativeMethod(property->getGetterCallableId()) != nullptr
+        ) {
+            result.foreignProperties.push_back({
+                property->getName(), property->getValueType()->getTypeName(), true,
+                runtime.getNativeMethod(property->getSetterCallableId()) != nullptr
+            });
+        }
+
         if (compiler::canAccessMember(runtime, property->getId())) {
             result.properties.push_back({
                 property->getName(), property->getValueType()->getTypeName(),
@@ -368,6 +381,15 @@ BindingWrapperType describeWrapperType(const CompositeType& type) {
     }
     for (const auto* method : type.getMethods()) {
         if (
+            includeForeignBindings &&
+            type.asClassType() != nullptr &&
+            method->getSource() == CallableSource::Native &&
+            !runtime.isPropertyAccessor(method->getId())
+        ) {
+            result.foreignMethods.push_back(describeCallable(*method, method->getName()));
+        }
+
+        if (
             method->getName() != type.getInitializerName() &&
             !runtime.isPropertyAccessor(method->getId()) &&
             compiler::canAccessMember(runtime, method->getId())
@@ -376,6 +398,10 @@ BindingWrapperType describeWrapperType(const CompositeType& type) {
         }
     }
     for (const auto* constructor : type.getConstructors()) {
+        if (includeForeignBindings && type.asClassType() != nullptr && constructor->getSource() == CallableSource::Native) {
+            result.foreignConstructors.push_back(describeCallable(*constructor, {}).parameters);
+        }
+
         if (constructor->getVisibility() == MemberVisibility::Public) {
             result.constructors.push_back(describeCallable(*constructor, {}).parameters);
         }
@@ -383,6 +409,14 @@ BindingWrapperType describeWrapperType(const CompositeType& type) {
     std::ranges::sort(result.fields, {}, &BindingField::name);
     std::ranges::sort(result.properties, {}, &BindingProperty::name);
     std::ranges::sort(result.methods, callableOrder);
+    std::ranges::sort(result.foreignProperties, {}, &BindingProperty::name);
+    std::ranges::sort(result.foreignMethods, callableOrder);
+    std::ranges::sort(result.foreignConstructors, [](const auto& first, const auto& second) {
+        return std::lexicographical_compare(
+            first.begin(), first.end(), second.begin(), second.end(),
+            [](const auto& left, const auto& right) { return left.type < right.type; }
+        );
+    });
     std::ranges::sort(result.constructors, [](const auto& first, const auto& second) {
         return std::lexicographical_compare(
             first.begin(), first.end(), second.begin(), second.end(),
@@ -399,6 +433,9 @@ bool usesLegacyWrapper(const CompositeType& type, const BindingWrapperType& desc
         classType == nullptr ||
         !isScriptBindingClass(*classType) ||
         description.constructors.size() != 1 ||
+        !description.foreignProperties.empty() ||
+        !description.foreignMethods.empty() ||
+        !description.foreignConstructors.empty() ||
         type.getPropertyCount() != 0 ||
         description.fields.size() != type.getVariableCount()
     ) {
@@ -412,8 +449,8 @@ bool usesLegacyWrapper(const CompositeType& type, const BindingWrapperType& desc
     });
 }
 
-void appendWrapperType(BindingModel& model, const CompositeType& type) {
-    auto description = describeWrapperType(type);
+void appendWrapperType(BindingModel& model, const CompositeType& type, const bool includeForeignBindings = true) {
+    auto description = describeWrapperType(type, includeForeignBindings);
     if (usesLegacyWrapper(type, description)) {
         BindingClass configuration{type.getTypeName(), std::move(description.fields), {}};
         for (const auto& field : configuration.fields) {
@@ -502,6 +539,10 @@ void appendWrapperHubs(
                         }
 
                         declaration.name = name;
+                        if (function->getSource() == CallableSource::Native) {
+                            description.foreignFunctions.push_back(declaration);
+                        }
+
                         description.functions.push_back(std::move(declaration));
                     }
                 }
@@ -524,6 +565,13 @@ void appendWrapperHubs(
                     description.constants.push_back({name, type->getTypeName()});
                 } else if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
                     const auto* property = runtime.getProperty(*propertyId);
+                    if (runtime.getNativeFunction(property->getGetterCallableId()) != nullptr) {
+                        description.foreignProperties.push_back({
+                            name, property->getValueType()->getTypeName(), true,
+                            runtime.getNativeFunction(property->getSetterCallableId()) != nullptr
+                        });
+                    }
+
                     if (compiler::canAccessMember(runtime, *propertyId)) {
                         description.properties.push_back({
                             name, property->getValueType()->getTypeName(),
@@ -538,7 +586,9 @@ void appendWrapperHubs(
             description.variables.empty() &&
             description.constants.empty() &&
             description.properties.empty() &&
-            description.functions.empty()
+            description.functions.empty() &&
+            description.foreignProperties.empty() &&
+            description.foreignFunctions.empty()
         ) {
             continue;
         }
@@ -547,6 +597,8 @@ void appendWrapperHubs(
         std::ranges::sort(description.constants, {}, &BindingField::name);
         std::ranges::sort(description.properties, {}, &BindingProperty::name);
         std::ranges::sort(description.functions, callableOrder);
+        std::ranges::sort(description.foreignProperties, {}, &BindingProperty::name);
+        std::ranges::sort(description.foreignFunctions, callableOrder);
         model.hubs.push_back(std::move(description));
     }
 }
@@ -571,7 +623,13 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
         appendFields(type.fields);
         appendFields(type.properties);
         appendCallables(type.methods);
+        appendFields(type.foreignProperties);
+        appendCallables(type.foreignMethods);
         for (const auto& constructor : type.constructors) {
+            appendFields(constructor);
+        }
+
+        for (const auto& constructor : type.foreignConstructors) {
             appendFields(constructor);
         }
     }
@@ -580,6 +638,8 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
         appendFields(hub.constants);
         appendFields(hub.properties);
         appendCallables(hub.functions);
+        appendFields(hub.foreignProperties);
+        appendCallables(hub.foreignFunctions);
     }
 
     return names;
@@ -663,7 +723,7 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
             if (const auto* enumeration = type->asEnum()) {
                 model.enums.push_back(describeEnum(*enumeration));
             } else if (const auto* composite = type->asCompositeType()) {
-                appendWrapperType(model, *composite);
+                appendWrapperType(model, *composite, false);
             } else {
                 generatorError("unsupported value type '" + name + "'");
             }
@@ -693,17 +753,32 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     const auto scope = "nomad::generated::" + moduleNamespace;
     std::ostringstream header;
     std::ostringstream source;
-    header << "// " << generatedMarker << "\n\n#pragma once\n\n"
-        "#include <nomad/modules/ScriptBindingObject.hpp>\n";
-    if (!model.types.empty() || !model.hubs.empty()) {
-        header << "#include <nomad/modules/HubWrapper.hpp>\n"
+    const auto foreignBindings = std::ranges::any_of(model.types, [](const auto& type) {
+        return !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
+    }) || std::ranges::any_of(model.hubs, [](const auto& hub) {
+        return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty();
+    });
+    header << "// " << generatedMarker << "\n\n#pragma once\n\n";
+    if (foreignBindings) {
+        header << "#include <nomad/modules/ForeignBinding.hpp>\n"
+            "#include <nomad/modules/HubWrapper.hpp>\n"
             "#include <nomad/modules/ObjectTypeWrapper.hpp>\n"
+            "#include <nomad/modules/ScriptBindingObject.hpp>\n"
             "#include <nomad/modules/ScriptBindings.hpp>\n"
             "#include <nomad/modules/StructTypeWrapper.hpp>\n";
+    } else {
+        header << "#include <nomad/modules/ScriptBindingObject.hpp>\n";
+        if (!model.types.empty() || !model.hubs.empty()) {
+            header << "#include <nomad/modules/HubWrapper.hpp>\n"
+                "#include <nomad/modules/ObjectTypeWrapper.hpp>\n"
+                "#include <nomad/modules/ScriptBindings.hpp>\n"
+                "#include <nomad/modules/StructTypeWrapper.hpp>\n";
+        }
     }
     header <<
         "#include <nomad/modules/TypeReference.hpp>\n\n"
-        "namespace nomad {\nclass Compiler;\nclass Type;\n}\n\nnamespace " << scope << " {\n\n";
+        << (foreignBindings ? "#include <functional>\n#include <utility>\n\n" : "")
+        << "namespace nomad {\nclass Compiler;\nclass Type;\n}\n\nnamespace " << scope << " {\n\n";
     source << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
         "#include <nomad/compiler/Compiler.hpp>\n";
     if (!model.types.empty() || !model.hubs.empty()) {

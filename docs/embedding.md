@@ -237,6 +237,79 @@ the supplied typed storage for struct construction. Host code must supply
 compatible receiver/storage pairing and initialize any required Nomad fields;
 foreign declarations do not unify native and script allocation paths.
 
+### Generated implementation-binding helpers
+
+`generate-bindings` emits a separate `<Type>ForeignBindings` class for foreign
+class callables and `<Hub>ForeignBindings` for public foreign hub callables.
+Qualified Nomad names are flattened in the same way as other generated names.
+Use these helpers in the post-compile callback instead of registering signatures
+again or manually unpacking VM arguments.
+
+For `sample.Counter`, for example:
+
+```cpp
+using CounterBindings = nomad::generated::sample::sample_CounterForeignBindings;
+
+CounterBindings::bindConstructor<CounterObject>(
+    bindings,
+    [](nomad::NomadInteger initial) {
+        return new CounterObject(initial);
+    }
+);
+CounterBindings::bindGetValue<CounterObject>(
+    bindings,
+    [](const CounterObject& object) {
+        return object.getValue();
+    }
+);
+CounterBindings::bindAdvance<CounterObject>(
+    bindings,
+    [](CounterObject& object, nomad::NomadInteger amount) {
+        return object.advance(amount);
+    }
+);
+```
+
+`CounterObject` must derive from `NomadObject`. Constructor callbacks transfer an
+owned, non-null pointer; method/accessor callbacks borrow a correctly paired C++
+receiver by reference. The host remains responsible for compatible allocation
+and field storage. Hub callbacks take only their declared parameters.
+
+Helpers are named `bind<Method>`, `bindGet<Property>`, `bindSet<Property>`, and
+`bindConstructor`. Overloads are selected by the callback's exact C++ signature,
+without repeating Nomad parameter names or types at the binding site. Private
+class methods/constructors and private setters can be bound by the trusted host;
+the public wrapper still omits private methods, setters, and constructor factories.
+Referenced dependency types do not gain implementation-binding helpers.
+
+Parameter/result mappings are the same as generated wrappers: `NomadBoolean`,
+`NomadInteger`, `NomadFloat`, `NomadString`, generated enums, class-reference
+wrappers, and full struct-value wrappers. Numeric and enum types must match
+exactly; no implicit C++ numeric conversions are accepted. Parameters may use
+values or const references when copyable; noncopyable wrappers use const
+references. Return values are owned values, or `void`. Strings retain embedded
+nulls; struct arguments/results are independent snapshots. Enum values preserve
+their underlying integer without imposing a range restriction.
+
+Copyable non-generic lambdas, free-function pointers, and matching `std::function`
+callbacks are supported. Mutable capture state persists across calls. Null/empty
+callbacks, wrong callable categories, stale signatures, and results from another
+runtime raise `NomadException`. A binding may be replaced; a failed replacement
+does not install an empty callback.
+
+The runtime-local `ScriptBindings` used at binding time must remain valid through
+the last invocation. Captured references must outlive the callback's use. Do not
+retain callback argument wrappers or references after returning; copy an owned
+value or retain the underlying object explicitly as appropriate. Returned
+wrappers must have a valid interpreter/binding context until marshalling finishes.
+Callback exceptions follow the existing VM contract; these helpers add no global
+unwind policy or thread safety.
+
+Struct receiver implementations, free functions outside hubs, file-private hub
+declarations, callback-valued signatures, and generic collection signatures still
+use the existing manual binding APIs. Ordinary Nomad callables do not receive
+implementation-binding helpers.
+
 ## Runtime type adapters and bound wrappers
 
 `TypeAdapter` resolves a `BindingType` contract against one runtime. Contracts
@@ -338,8 +411,8 @@ including embedded nulls.
 
 The runtime, `ScriptBindings`, and interpreter must outlive their wrappers.
 Borrowed struct storage must also outlive its wrapper. Wrappers do not make VM
-access thread-safe or extend runtime lifetime. Native-only API generation and
-game-object adoption are separate follow-up increments.
+access thread-safe or extend runtime lifetime. C++-only declaration analysis and
+game-object adoption remain separate work.
 
 ### C++ logging
 

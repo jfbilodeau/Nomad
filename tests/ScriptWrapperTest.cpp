@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
+#include <nomad/generated/foreign-fixture/Bindings.hpp>
 #include <nomad/generated/wrapper-fixture/Bindings.hpp>
 
 #include <nomad/compiler/Compilation.hpp>
@@ -17,6 +18,8 @@
 
 #include <nomad/system/Path.hpp>
 
+#include <NativeCounterObject.hpp>
+
 #include <boost/test/unit_test.hpp>
 
 #include <type_traits>
@@ -24,6 +27,7 @@
 
 using namespace nomad;
 using namespace nomad::generated::wrapper_fixture;
+using namespace nomad::generated::foreign_fixture;
 
 namespace {
 
@@ -40,6 +44,73 @@ void compileWrapperFixture(Runtime& runtime) {
     BOOST_REQUIRE_MESSAGE(result.succeeded(), diagnostics);
 }
 
+void compileForeignFixture(Runtime& runtime, const NomadString& userSource = {}) {
+    auto compiler = runtime.createCompiler();
+    auto sources = loadSourceRoots(std::vector{
+        SourceRoot{pathFromUtf8(NOMAD_TEST_FOREIGN_MODULE_DIRECTORY) / "scripts", "foreign-fixture"}
+    });
+    if (!userSource.empty()) {
+        sources.sources.push_back({"main", {"main.nomad", userSource}});
+    }
+
+    const auto result = compileSources(sources, *compiler);
+    NomadString diagnostics;
+    for (const auto& diagnostic : result.diagnostics) {
+        diagnostics += formatDiagnostic(diagnostic) + "\n";
+    }
+
+    BOOST_REQUIRE_MESSAGE(result.succeeded(), diagnostics);
+}
+
+void bindForeignFixture(ScriptBindings& bindings, const Interpreter& interpreter, NomadInteger& current) {
+    using Receiver = nomad::test::NativeCounterObject;
+    foreignApi_CounterForeignBindings::bindConstructor<Receiver>(bindings, [](const NomadInteger initial) {
+        return new Receiver(initial);
+    });
+    foreignApi_CounterForeignBindings::bindGetValue<Receiver>(bindings, [](const Receiver& receiver) {
+        return receiver.getValue();
+    });
+    foreignApi_CounterForeignBindings::bindSetValue<Receiver>(bindings, [](Receiver& receiver, const NomadInteger value) {
+        receiver.setValue(value);
+    });
+    foreignApi_CounterForeignBindings::bindAdvance<Receiver>(bindings, [](Receiver& receiver, const NomadInteger amount) {
+        return receiver.advance(amount);
+    });
+    foreignApi_CounterForeignBindings::bindAppend<Receiver>(bindings, [](Receiver&, const NomadString& suffix) {
+        return NomadString("prefix\0", 7) + suffix;
+    });
+    foreignApi_CounterForeignBindings::bindReset<Receiver>(bindings, [](Receiver& receiver, const NomadInteger amount) {
+        receiver.setValue(amount);
+    });
+    foreignApiForeignBindings::bindEcho(bindings, [](const NomadInteger value) {
+        return value;
+    });
+    foreignApiForeignBindings::bindEcho(bindings, [](const NomadString& value) {
+        return value;
+    });
+    foreignApiForeignBindings::bindEchoMode(bindings, [](const foreignApi_Mode value) {
+        return value;
+    });
+    foreignApiForeignBindings::bindEchoData(bindings,
+        [&bindings, &interpreter](const foreignApi_Data& value, const NomadInteger tail) {
+            auto result = foreignApi_Data(bindings, interpreter, value.nomad::StructTypeWrapper::getValue());
+            result.setNumber(tail);
+
+            return result;
+        });
+    foreignApiForeignBindings::bindEchoChild(bindings, [&bindings, &interpreter](const foreignApi_Child& value) {
+        return foreignApi_Child(bindings, interpreter, value.nomad::ObjectTypeWrapper::getObject());
+    });
+    foreignApiForeignBindings::bindEchoConfiguration(bindings, [&bindings](const foreignApi_Configuration& value) {
+        return foreignApi_Configuration(bindings, value.nomad::ScriptBindingObject::getObject());
+    });
+    foreignApiForeignBindings::bindGetCurrent(bindings, [&current] { return current; });
+    foreignApiForeignBindings::bindSetCurrent(bindings, [&current](const NomadInteger value) { current = value; });
+    foreignApiForeignBindings::bindGetSnapshot(bindings, [&bindings, &interpreter] {
+        return foreignApi_Data::create(bindings, interpreter, 13, NomadString("snapshot\0value", 14));
+    });
+}
+
 template<typename Wrapper>
 concept HasReadOnlySetter = requires(Wrapper& wrapper) {
     wrapper.setReadOnly(NomadInteger{1});
@@ -54,9 +125,134 @@ static_assert(!HasReadOnlySetter<adaptersHub>);
 static_assert(!HasDoubledSetter<adapters_Data>);
 static_assert(std::is_same_v<decltype(std::declval<const adaptersHub&>().getOwner()), adapters_Owner>);
 
+template<typename Function>
+concept CanBindForeignAdvance = requires(ScriptBindings& bindings, Function function) {
+    foreignApi_CounterForeignBindings::bindAdvance<nomad::test::NativeCounterObject>(bindings, function);
+};
+
+static_assert(CanBindForeignAdvance<decltype([](nomad::test::NativeCounterObject&, NomadInteger) {
+    return NomadInteger{1};
+})>);
+static_assert(!CanBindForeignAdvance<decltype([](nomad::test::NativeCounterObject&, int) {
+    return NomadInteger{1};
+})>);
+static_assert(!CanBindForeignAdvance<decltype([](nomad::test::NativeCounterObject&, NomadInteger) {
+    return 1;
+})>);
+template<typename Wrapper>
+concept HasValueSetter = requires(Wrapper& wrapper) {
+    wrapper.setValue(NomadInteger{1});
+};
+
+static_assert(!HasValueSetter<foreignApi_Counter>);
+
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(script_bindings)
+
+BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and_typed_values) {
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    {
+        Runtime runtime;
+        compileForeignFixture(runtime,
+            "counter = foreignApi.Counter.make 7\n"
+            "assert (counter.advance 3) == 10\ncounter.replace 12\nassert counter.doubled == 24\n"
+            "counter.clear 4\nassert counter.value == 4\n"
+            "assert (foreignApi.echo 19) == 19\n"
+            "foreignApi.replaceCurrent 8\nassert foreignApi.current == 8\nreturn counter.value\n"
+        );
+        ScriptBindings bindings(runtime);
+        VirtualMachine machine(&runtime);
+        const Interpreter interpreter(machine);
+        auto current = NomadInteger{3};
+        BOOST_CHECK_THROW(runtime.initializeScripts(), NomadException);
+        bindForeignFixture(bindings, interpreter, current);
+        runtime.initializeScripts();
+        RuntimeValue result;
+        machine.executeFunction(runtime.getScriptFunctionId("main"), {}, result);
+        BOOST_TEST(result.getIntegerValue() == 4);
+        const auto& adapter = foreignApi_CounterForeignBindings::bind(bindings);
+        BOOST_TEST(&adapter == &foreignApi_CounterForeignBindings::bind(bindings));
+        auto counter = foreignApi_Counter::make(bindings, interpreter, 5);
+        BOOST_TEST(counter.getValue() == 5);
+        const auto embedded = NomadString("text\0tail", 9);
+        BOOST_TEST(counter.append(embedded) == NomadString("prefix\0", 7) + embedded);
+        foreignApiHub hub(bindings, interpreter);
+        BOOST_TEST(hub.echo(embedded) == embedded);
+        BOOST_CHECK(hub.echoMode(foreignApi_ModeFromInteger(-9)) == foreignApi_ModeFromInteger(-9));
+        auto data = foreignApi_Data::create(bindings, interpreter, 2, embedded);
+        auto copied = hub.echoData(data, 42);
+        BOOST_TEST(data.getNumber() == 2);
+        BOOST_TEST(copied.getNumber() == 42);
+        BOOST_TEST(copied.getLabel() == embedded);
+        auto snapshot = hub.getSnapshot();
+        BOOST_TEST(snapshot.getNumber() == 13);
+        BOOST_TEST(snapshot.getLabel() == NomadString("snapshot\0value", 14));
+        auto child = foreignApi_Child::create(bindings, interpreter, embedded);
+        auto alias = hub.echoChild(child);
+        alias.setLabel("shared");
+        BOOST_TEST(child.getLabel() == "shared");
+        auto configuration = foreignApi_Configuration::create(bindings, machine);
+        auto sameConfiguration = hub.echoConfiguration(configuration);
+        sameConfiguration.setValue(19);
+        BOOST_TEST(configuration.getValue() == 19);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_targets_and_cross_runtime_results) {
+    Runtime runtime;
+    compileForeignFixture(runtime);
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    auto current = NomadInteger{0};
+    using Receiver = nomad::test::NativeCounterObject;
+    std::function<NomadInteger(Receiver&, NomadInteger)> empty;
+    BOOST_CHECK_THROW(foreignApi_CounterForeignBindings::bindAdvance<Receiver>(bindings, empty), NomadException);
+    NomadInteger (*nullFunction)(NomadInteger) = nullptr;
+    BOOST_CHECK_THROW(foreignApiForeignBindings::bindEcho(bindings, nullFunction), NomadException);
+    bindForeignFixture(bindings, interpreter, current);
+    runtime.initializeScripts();
+    foreignApiForeignBindings::bindEcho(bindings, [calls = NomadInteger{0}](const NomadInteger value) mutable {
+        return value + ++calls;
+    });
+    foreignApiHub hub(bindings, interpreter);
+    BOOST_TEST(hub.echo(NomadInteger{3}) == 4);
+    BOOST_TEST(hub.echo(NomadInteger{3}) == 5);
+
+    Runtime other;
+    compileForeignFixture(other);
+    ScriptBindings otherBindings(other);
+    VirtualMachine otherMachine(&other);
+    const Interpreter otherInterpreter(otherMachine);
+    foreignApiForeignBindings::bindEchoData(bindings,
+        [&otherBindings, &otherInterpreter](const foreignApi_Data&, NomadInteger) {
+            return foreignApi_Data::create(otherBindings, otherInterpreter, 1, "wrong runtime");
+        });
+    auto data = foreignApi_Data::create(bindings, interpreter, 1, "local");
+    BOOST_CHECK_THROW((void)hub.echoData(data, 2), NomadException);
+    BOOST_TEST(data.getLabel() == "local");
+
+    Runtime stale;
+    auto compiler = stale.createCompiler();
+    auto sources = loadSourceRoots(std::vector{
+        SourceRoot{pathFromUtf8(NOMAD_TEST_FOREIGN_MODULE_DIRECTORY) / "scripts", "foreign-fixture"}
+    });
+    auto& source = sources.sources.front().source.text;
+    const auto position = source.find("private foreign init initial:int");
+    BOOST_REQUIRE(position != NomadString::npos);
+    source.replace(position, NomadString("private foreign init initial:int").size(), "private init initial:int\nend");
+    const auto compiled = compileSources(sources, *compiler);
+    BOOST_REQUIRE(compiled.succeeded());
+    ScriptBindings staleBindings(stale);
+    BOOST_CHECK_THROW(foreignApi_CounterForeignBindings::bindConstructor<Receiver>(
+        staleBindings, [](NomadInteger value) { return new Receiver(value); }
+    ), NomadException);
+}
 
 BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_runtime_identity) {
     Runtime runtime;

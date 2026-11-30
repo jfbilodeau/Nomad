@@ -504,8 +504,9 @@ Public snapshot/writeback changes still require a separate decision.
 Status: generic class/struct constructor privacy and shared compiler-side
 visibility queries, bodyless foreign callable declarations, and the real
 post-compile binding fixture are implemented and validated. The source modifier
-rename to contextual `foreign` is complete; generated typed implementation-binding
-helpers remain deferred until review.
+rename to contextual `foreign` is complete. Typed class/hub implementation-binding
+helpers are implemented and validated; game startup/declaration migration remains
+deferred until review.
 
 Scope and contracts:
 
@@ -573,6 +574,15 @@ Reviewable sequence:
 4. Extend the existing generator with typed implementation-binding helpers for
    class and hub callables. Preserve current wrapper/enum interfaces, ownership,
    visibility, deterministic output, and nonmutating freshness checks.
+   Approved host contract: per-callable helpers such as
+   `CounterForeignBindings::bindAdvance<MyCounter>(bindings, callback)`.
+   Class callbacks receive the concrete C++ receiver by reference; constructor
+   callbacks return an owned pointer to that C++ receiver type. Hub callbacks
+   have no receiver. Generate bindings for private foreign constructors/setters
+   without adding public wrapper factories/setters. Reuse runtime-local
+   adapters, exact signature resolution, existing VM calls, and value marshalling.
+   Bind implementations only after compilation; do not re-register signatures
+   or unify native/script allocation. Stop for review before step 5.
 5. Separate game configuration/resource preparation from binding-dependent
    runtime startup where needed. Reuse the four phases above without a Game
    geometry-validation pass.
@@ -664,6 +674,44 @@ builds, refreshed documentation staging with strict MkDocs, and byte-identical
 grammar regeneration passed. C++ `Native*` APIs, module lifecycle, allocation,
 collections, and game declarations are unchanged. No manual editor or gameplay
 validation was performed. Stop for review before step 4.
+
+Typed implementation-binding helpers: generation now emits separate
+`<Type>ForeignBindings` and `<Hub>ForeignBindings` classes. Per-callable helpers
+bind exact typed C++ signatures through the existing runtime-local adapters
+without repeating declarations. Concrete C++ class receivers are borrowed
+references; class constructors transfer owned, non-null pointers. Private class
+methods/constructors and private setters remain host-bindable without exposing
+private public-wrapper entry points. Existing script wrappers, enum conversions,
+legacy logging output, passive CMake inventories, and dependency wrapper scope
+are preserved.
+
+The retained foreign fixture compiles generated C++ and executes real C++ object
+construction, instance properties/methods, hub overloads/accessors, embedded-null
+strings, enums, shared object references, configuration wrappers, and full struct
+snapshots. Regressions cover exact callback types, empty/null callbacks, mutable
+capture state, incompatible callable implementations, cross-runtime results,
+helper-name collisions, and deterministic/nonmutating output freshness.
+
+Generator validation also exposed and fixed two hub catalog gaps: source-declared
+foreign functions now appear as hub members, and hub properties remain enumerable
+even when the module declares no class/struct/enum. Accessor implementation names
+stay out of ordinary hub function registration. Focused hub-only generation
+coverage verifies these declarations are discoverable.
+
+Bindings, language, tooling, compiler-export, LSP-process, and module-runtime
+integration CTests passed. The first integration run timed out during OS
+application packaging; an unchanged retry passed. Runtime/test/compiler/CLI/LSP
+builds, refreshed strict documentation validation, retained-output freshness,
+and byte-identical grammar verification passed. No manual editor or gameplay
+validation was performed.
+
+Stop boundary: struct receiver implementations, free functions outside hubs,
+file-private hub declarations, callback-valued signatures, and generic collection
+signatures still use manual binding APIs. No game declarations, collection
+semantics, allocation unification, or camera storage were changed.
+Next is step 5: separate game configuration/resource preparation from
+binding-dependent startup using the approved module phases; then migrate Entity
+scalar declarations, Scene, and other game APIs in reviewed increments.
 
 ## Language: properties and private declarations
 

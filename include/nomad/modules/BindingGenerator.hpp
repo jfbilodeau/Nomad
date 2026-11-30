@@ -22,6 +22,9 @@ struct BindingWrapperType {
     std::vector<BindingProperty> properties;
     std::vector<BindingCallable> methods;
     std::vector<std::vector<BindingField>> constructors;
+    std::vector<BindingProperty> foreignProperties{};
+    std::vector<BindingCallable> foreignMethods{};
+    std::vector<std::vector<BindingField>> foreignConstructors{};
 };
 
 struct BindingWrapperHub {
@@ -30,6 +33,8 @@ struct BindingWrapperHub {
     std::vector<BindingField> constants;
     std::vector<BindingProperty> properties;
     std::vector<BindingCallable> functions;
+    std::vector<BindingProperty> foreignProperties{};
+    std::vector<BindingCallable> foreignFunctions{};
 };
 
 struct BindingModel {

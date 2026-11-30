@@ -289,6 +289,8 @@ BOOST_AUTO_TEST_CASE(retained_game_and_class_hub_fixture_outputs_are_current) {
     options.moduleDirectory = pathFromUtf8(NOMAD_TEST_WRAPPER_MODULE_DIRECTORY);
     options.sdkDirectory.reset();
     BOOST_TEST(generateModuleBindings(options).fresh);
+    options.moduleDirectory = pathFromUtf8(NOMAD_TEST_FOREIGN_MODULE_DIRECTORY);
+    BOOST_TEST(generateModuleBindings(options).fresh);
 }
 
 BOOST_AUTO_TEST_CASE(hub_and_type_generation_omits_private_members_and_duplicate_enum_values) {
@@ -379,6 +381,63 @@ BOOST_AUTO_TEST_CASE(script_only_hub_generation_supports_function_and_property_v
     BOOST_TEST(outputs[0].content.find("class apiHub final") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("setSTART") == NomadString::npos);
     BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_bindings_keep_private_implementations_separate_from_public_wrappers) {
+    BindingGenerationOptions options;
+    options.moduleDirectory = pathFromUtf8(NOMAD_TEST_FOREIGN_MODULE_DIRECTORY);
+    const auto model = analyzeModuleBindings(options);
+    const auto counter = std::ranges::find(model.types, "foreignApi.Counter", &BindingWrapperType::name);
+    BOOST_REQUIRE(counter != model.types.end());
+    BOOST_TEST(counter->constructors.empty());
+    BOOST_TEST(counter->foreignConstructors.size() == 1U);
+    const auto property = std::ranges::find(counter->properties, "value", &BindingProperty::name);
+    BOOST_REQUIRE(property != counter->properties.end());
+    BOOST_TEST(!property->writable);
+    BOOST_REQUIRE(counter->foreignProperties.size() == 1U);
+    BOOST_TEST(counter->foreignProperties.front().writable);
+    BOOST_TEST(counter->foreignMethods.size() == 3U);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class foreignApi_CounterForeignBindings final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class foreignApiForeignBindings final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("bindSetValue") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("static foreignApi_Counter create(") == NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("foreignTypeContract") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("foreignHubContract") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_binding_helper_names_reject_collisions_without_writing) {
+    const BindingTestFixture fixture;
+    for (const auto* source : {
+        "class Counter\nforeign prop value:int\nforeign fun getValue return int\nend\n",
+        "class Counter\nforeign init\nend\nclass CounterForeignBindings\nend\n",
+        "hub api\nforeign fun read return int\nend\nclass apiForeignBindings\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            fixture.setScript(source);
+            BOOST_CHECK_EXCEPTION((void)generateModuleBindings(fixture.getOptions()), NomadException,
+                [](const NomadException& error) {
+                    return NomadString(error.what()).find("collision") != NomadString::npos ||
+                        NomadString(error.what()).find("conflicting") != NomadString::npos;
+                });
+            BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(foreign_hub_only_members_are_discoverable_without_declaring_a_type) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "hub api\nforeign fun read return int\nforeign prop current:int\nprivate set\nend\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.hubs.size() == 1U);
+    BOOST_TEST(model.hubs.front().foreignFunctions.size() == 1U);
+    BOOST_REQUIRE(model.hubs.front().foreignProperties.size() == 1U);
+    BOOST_TEST(model.hubs.front().foreignProperties.front().writable);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class apiForeignBindings final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("bindSetCurrent") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(dependency_hub_extensions_generate_only_selected_members_without_initializing) {

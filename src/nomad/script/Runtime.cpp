@@ -677,10 +677,11 @@ void Runtime::rebuildHubMembers() {
         if (getEventId(type->getTypeName()).isInvalid()) {
             add(type->getTypeName(), type);
         }
-        for (const auto* property : m_typeManager.getProperties()) {
-            if (property->getDeclaringHub() != nullptr) {
-                add(property->getName(), property->getId());
-            }
+    }
+
+    for (const auto* property : m_typeManager.getProperties()) {
+        if (property->getDeclaringHub() != nullptr) {
+            add(property->getName(), property->getId());
         }
     }
     for (const auto id : m_hubEvents) {
@@ -910,7 +911,12 @@ CallableId Runtime::declareNativeFunction(
     const Type* returnType,
     const NomadString& documentation
 ) {
-    return registerNativeFunctionEntry(name, {}, parameters, returnType, documentation, true);
+    const auto id = registerNativeFunctionEntry(name, {}, parameters, returnType, documentation, true);
+    if (id.isValid() && name.find('$') == NomadString::npos) {
+        registerHubMember(name, HubFunctions{{id}});
+    }
+
+    return id;
 }
 
 void Runtime::bindNativeFunction(const CallableId id, NativeFunctionFn function) {
