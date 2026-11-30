@@ -38,6 +38,8 @@ class ResourceManager;
 class Scene;
 class ScriptFunction;
 class Closure;
+class Interpreter;
+class ScriptBindings;
 class VirtualMachine;
 class WindowObject;
 
@@ -72,6 +74,8 @@ public:
     ~Game();
 
     [[nodiscard]] Runtime* getRuntime() const;
+    [[nodiscard]] ScriptBindings& getScriptBindings() const;
+    [[nodiscard]] const Interpreter& getInterpreter() const;
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 
@@ -372,6 +376,8 @@ private:
     std::unique_ptr<Runtime> m_ownedRuntime;
     Runtime* m_runtime = nullptr;
     std::unique_ptr<VirtualMachine> m_virtualMachine;
+    std::unique_ptr<ScriptBindings> m_scriptBindings;
+    std::unique_ptr<Interpreter> m_interpreter;
     GameExecutionContext m_currentContext;
 
     NomadString m_language = "en";

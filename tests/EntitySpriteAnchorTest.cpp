@@ -6,6 +6,7 @@
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameExecutionContext.hpp>
+#include <nomad/game/Scene.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -29,9 +30,9 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     auto game = Game::createHeadless(options);
     compileGameGeometry(*game->getRuntime());
     game->getRuntime()->initializeScripts();
+    Scene scene(game.get(), 1);
     Entity entity(
-        *game->getRuntime(),
-        nullptr,
+        scene,
         game->getEntityVariables(),
         1,
         100.0f,
@@ -59,9 +60,9 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     auto game = Game::createHeadless(options);
     compileGameGeometry(*game->getRuntime());
     game->getRuntime()->initializeScripts();
+    Scene scene(game.get(), 1);
     Entity entity(
-        *game->getRuntime(),
-        nullptr,
+        scene,
         game->getEntityVariables(),
         1,
         100.0f,

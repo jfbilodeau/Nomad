@@ -7,6 +7,7 @@
 #include <nomad/game/Canvas.hpp>
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
+#include <nomad/game/Scene.hpp>
 
 #include <nomad/geometry/RectangleF.hpp>
 
@@ -73,7 +74,8 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     auto* fonts = game->getResources()->getFonts();
     compileGameGeometry(*game->getRuntime());
     game->getRuntime()->initializeScripts();
-    Entity entity(*game->getRuntime(), nullptr, game->getEntityVariables(), 1, 0, 0, 1);
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0, 0, 1);
     const auto liveObjects = NomadObject::getLiveObjectCount();
     auto* font = fonts->registerFont("font.ttf", 13.0f);
     BOOST_REQUIRE(font != nullptr);
@@ -126,9 +128,9 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
 
     compileGameGeometry(*game->getRuntime());
     game->getRuntime()->initializeScripts();
+    Scene scene(game.get(), 1);
     Entity entity(
-        *game->getRuntime(),
-        nullptr,
+        scene,
         game->getEntityVariables(),
         1,
         200.0f,
@@ -244,9 +246,9 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
 
     compileGameGeometry(*game->getRuntime());
     game->getRuntime()->initializeScripts();
+    Scene scene(game.get(), 1);
     Entity entity(
-        *game->getRuntime(),
-        nullptr,
+        scene,
         game->getEntityVariables(),
         1,
         200.0f,

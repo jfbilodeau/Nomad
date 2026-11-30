@@ -3033,20 +3033,25 @@ for host invocation. The scene still owns the native entity; retaining its refer
 does not prevent removal. `EntityObject::getEntity()` raises `NomadException` after
 the entity has been removed. Entities cannot be constructed with `new game.Entity`.
 
-Native C++ entity construction takes an explicit `Runtime&` before the scene
-argument. The runtime must outlive the entity and provide the compiled Nomad
-`Rectangle` type with stored float `x`, `y`, `width`, and `height` fields and a
-four-float value constructor. The game module compiles its geometry scripts
-automatically; standalone hosts compile them before constructing entities.
-Construction invokes the Nomad rectangle constructor and reports missing fields
-or constructor signatures at that connection point.
+Native C++ entity construction takes a `Scene&` belonging to an initialized
+`Game`. The Game and scene must outlive the entity; sceneless entities and scenes
+without a Game are not supported. The Game's runtime must provide compiled
+`Point` and `Rectangle` declarations matching the generated geometry interface.
+The game module compiles these scripts automatically; standalone C++ Game hosts
+compile them before constructing entities.
 
-The scene argument may be null; a Game-backed scene must use the same runtime.
+`Game::getScriptBindings()` and `getInterpreter()` return borrowed access to the
+Game's shared runtime-local bindings and interpreter. Wrappers using either
+must not outlive the Game or access its VM concurrently. Entity construction
+invokes the actual Nomad rectangle constructor and reports missing members or
+signatures when its generated binding is connected, not during Game creation.
+Scalar coordinate and size access does not execute Nomad methods.
+
 `Entity::getPosition()` and `getSize()` return independent `PointF` values, not
 mutable aliases. Position retains its existing anchor/body-coordinate meaning;
 these values are not sprite or collision bounding boxes. Existing coordinate
 setter, movement-destination, and size behavior is unchanged. Rebuild native C++
-consumers for the changed constructor and position-return signatures.
+consumers for the changed constructor.
 
 Scene or entity removal releases its stored fields, including owned strings and
 objects. Retained references cannot access those fields after removal. This does

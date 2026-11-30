@@ -13,6 +13,10 @@
 
 #include <nomad/game/resource/ResourceManager.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
+
+#include <nomad/modules/ScriptBindings.hpp>
+
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/EnumType.hpp>
@@ -224,6 +228,8 @@ Game::~Game() {
     // (including the error message buffer), which is allocated even when no subsystem was initialized.
     SDL_Quit();
 
+    m_interpreter.reset();
+    m_scriptBindings.reset();
     m_virtualMachine.reset();
     m_ownedRuntime.reset();
     m_windowObject.reset();
@@ -256,6 +262,14 @@ void Game::releaseScriptState() {
 
 Runtime* Game::getRuntime() const {
     return m_runtime;
+}
+
+ScriptBindings& Game::getScriptBindings() const {
+    return *m_scriptBindings;
+}
+
+const Interpreter& Game::getInterpreter() const {
+    return *m_interpreter;
 }
 
 ResourceManager* Game::getResources() const {
@@ -1257,6 +1271,8 @@ void Game::initRuntime() {
         registerSystemFunctions(m_runtime);
     }
     m_virtualMachine = m_runtime->createVirtualMachine();
+    m_scriptBindings = std::make_unique<ScriptBindings>(*m_runtime);
+    m_interpreter = std::make_unique<Interpreter>(*m_virtualMachine);
 
     for (const auto* hubName : {
         "game",
@@ -1754,8 +1770,7 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
     } else {
 
         auto entity = std::make_unique<Entity>(
-            *m_runtime,
-            scene,
+            *scene,
             m_thisEntityVariableMap,
             event.entityId,
             event.x,

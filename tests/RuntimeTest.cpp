@@ -4,6 +4,7 @@
 
 #include "nomad/game/Entity.hpp"
 #include "nomad/game/EntityVariableContext.hpp"
+#include <nomad/game/Game.hpp>
 #include "nomad/game/Scene.hpp"
 #include "nomad/script/Documentation.hpp"
 #include <nomad/script/EnumType.hpp>
@@ -13,6 +14,7 @@
 #include "nomad/script/Type.hpp"
 #include "nomad/script/Variable.hpp"
 
+#include <TestDirectory.hpp>
 #include <TestGameGeometry.hpp>
 
 #include <sstream>
@@ -926,15 +928,18 @@ BOOST_AUTO_TEST_CASE(runtime_assigns_distinct_global_ids_to_mirrored_entity_vari
     BOOST_TEST(runtime.getContextVariableName(otherVariableId) == "other.health");
 }
 
-BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_without_game_initialization)
+BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)
 {
-    Runtime runtime;
+    nomad::test::TestDirectory directory("nomad_scene_entity_ownership");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    auto game = Game::createHeadless(options);
+    auto& runtime = *game->getRuntime();
     nomad::test::compileGameGeometry(runtime);
     runtime.initializeScripts();
-    VariableMap variableMap;
-    Scene scene(1, &variableMap);
+    Scene scene(game.get(), 1);
 
-    auto entity = std::make_unique<Entity>(runtime, &scene, &variableMap, 2, 0.0f, 0.0f, 0);
+    auto entity = std::make_unique<Entity>(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
     const auto entityPtr = entity.get();
 
     scene.addEntity(std::move(entity));

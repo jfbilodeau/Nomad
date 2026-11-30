@@ -10,11 +10,8 @@
 
 #include <nomad/geometry/Intersection.hpp>
 
-#include <nomad/interpreter/Interpreter.hpp>
-
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
-#include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/game/resource/Animation.hpp>
@@ -24,74 +21,23 @@
 #include <nomad/game/resource/Sprite.hpp>
 
 #include <algorithm>
-#include <array>
 
 namespace nomad {
 
 namespace {
 
-Scene* bindEntityScene(Runtime& runtime, Scene* scene) {
-    if (
-        scene != nullptr &&
-        scene->getGame() != nullptr &&
-        scene->getGame()->getRuntime() != &runtime
-    ) {
-        throw NomadException("Cannot create Entity: its scene belongs to another runtime");
+Scene* bindEntityScene(Scene& scene) {
+    if (scene.getGame() == nullptr) {
+        throw NomadException("Cannot create Entity: its scene must belong to a Game");
     }
 
-    return scene;
-}
-
-const StructType* bindRectangleType(Runtime& runtime) {
-    const auto* type = runtime.getTypeByName("Rectangle");
-    const auto* rectangleType = type != nullptr ? type->asStructType() : nullptr;
-    if (rectangleType == nullptr) {
-        throw NomadException("Cannot bind Entity geometry: Rectangle must be a compiled Nomad struct");
-    }
-
-    return rectangleType;
-}
-
-NomadIndex bindRectangleField(const StructType& type, const NomadStringView name) {
-    const auto* field = type.getVariable(name);
-    if (field == nullptr || field->getValueType() != type.getRuntime()->getFloatType()) {
-        throw NomadException("Cannot bind Entity geometry field 'Rectangle." + NomadString(name) +
-            "': expected a stored float");
-    }
-
-    return type.getFieldOffset(field->getId());
-}
-
-InterpreterValue createRectangleValue(
-    Runtime& runtime,
-    const StructType& type,
-    const NomadFloat x,
-    const NomadFloat y
-) {
-    const auto* floatType = runtime.getFloatType();
-    const auto constructor = runtime.resolveConstructor(&type, {floatType, floatType, floatType, floatType});
-    if (!constructor.isResolved()) {
-        throw NomadException("Cannot construct Entity geometry: " +
-            runtime.describeResolveFailure("Rectangle", constructor));
-    }
-
-    auto machine = runtime.createVirtualMachine();
-    const Interpreter interpreter(*machine);
-    const std::array arguments{
-        InterpreterValue(floatType, RuntimeValue{x}),
-        InterpreterValue(floatType, RuntimeValue{y}),
-        InterpreterValue(floatType, RuntimeValue{NomadFloat{0.0f}}),
-        InterpreterValue(floatType, RuntimeValue{NomadFloat{0.0f}})
-    };
-
-    return interpreter.construct(constructor.id, arguments);
+    return &scene;
 }
 
 } // namespace
 
 Entity::Entity(
-    Runtime& runtime,
-    Scene* scene,
+    Scene& scene,
     const VariableMap* variableMap,
     const NomadId id,
     const NomadFloat x,
@@ -99,16 +45,17 @@ Entity::Entity(
     const NomadInteger layer
 ):
     m_id(id),
-    m_scene(bindEntityScene(runtime, scene)),
+    m_scene(bindEntityScene(scene)),
     m_entityObject(new EntityObject(*this), nomad::releaseRef),
-    m_rectangleType(bindRectangleType(runtime)),
-    m_rectangleXOffset(bindRectangleField(*m_rectangleType, "x")),
-    m_rectangleYOffset(bindRectangleField(*m_rectangleType, "y")),
-    m_rectangleWidthOffset(bindRectangleField(*m_rectangleType, "width")),
-    m_rectangleHeightOffset(bindRectangleField(*m_rectangleType, "height")),
-    m_rectangleStorage(
-        m_rectangleType,
-        createRectangleValue(runtime, *m_rectangleType, x, y).getStorage()
+    m_rectangle(
+        generated::game::Rectangle::create(
+            m_scene->getGame()->getScriptBindings(),
+            m_scene->getGame()->getInterpreter(),
+            x,
+            y,
+            0.0f,
+            0.0f
+        )
     ),
     m_previousPosition(getPosition()),
     m_layer(layer),
@@ -359,23 +306,23 @@ const NomadString& Entity::getFunctionName() const {
 }
 
 void Entity::setX(const NomadFloat x) {
-    m_rectangleStorage.getMutableStorage()[m_rectangleXOffset].setFloatValue(x);
+    m_rectangle.setX(x);
     m_destination.setX(x);
     m_positionInvalidated = true;
 }
 
 NomadFloat Entity::getX() const {
-    return m_rectangleStorage.getStorage()[m_rectangleXOffset].getFloatValue();
+    return m_rectangle.getX();
 }
 
 void Entity::setY(NomadFloat y) {
-    m_rectangleStorage.getMutableStorage()[m_rectangleYOffset].setFloatValue(y);
+    m_rectangle.setY(y);
     m_destination.setY(y);
     m_positionInvalidated = true;
 }
 
 NomadFloat Entity::getY() const {
-    return m_rectangleStorage.getStorage()[m_rectangleYOffset].getFloatValue();
+    return m_rectangle.getY();
 }
 
 void Entity::setZ(NomadFloat z) {
@@ -400,9 +347,8 @@ PointF Entity::getPosition() const {
 }
 
 void Entity::setGeometryPosition(const NomadFloat x, const NomadFloat y) {
-    auto storage = m_rectangleStorage.getMutableStorage();
-    storage[m_rectangleXOffset].setFloatValue(x);
-    storage[m_rectangleYOffset].setFloatValue(y);
+    m_rectangle.setX(x);
+    m_rectangle.setY(y);
 }
 
 void Entity::setPreviousPosition(const PointF &position) {
@@ -438,25 +384,24 @@ NomadBoolean Entity::hasMoved() const {
 }
 
 void Entity::setSize(const NomadFloat width, const NomadFloat height) {
-    auto storage = m_rectangleStorage.getMutableStorage();
-    storage[m_rectangleWidthOffset].setFloatValue(width);
-    storage[m_rectangleHeightOffset].setFloatValue(height);
+    m_rectangle.setWidth(width);
+    m_rectangle.setHeight(height);
 }
 
 void Entity::setWidth(const NomadFloat width) {
-    m_rectangleStorage.getMutableStorage()[m_rectangleWidthOffset].setFloatValue(width);
+    m_rectangle.setWidth(width);
 }
 
 NomadFloat Entity::getWidth() const {
-    return m_rectangleStorage.getStorage()[m_rectangleWidthOffset].getFloatValue();
+    return m_rectangle.getWidth();
 }
 
 void Entity::setHeight(const NomadFloat height) {
-    m_rectangleStorage.getMutableStorage()[m_rectangleHeightOffset].setFloatValue(height);
+    m_rectangle.setHeight(height);
 }
 
 NomadFloat Entity::getHeight() const {
-    return m_rectangleStorage.getStorage()[m_rectangleHeightOffset].getFloatValue();
+    return m_rectangle.getHeight();
 }
 
 PointF Entity::getSize() const {

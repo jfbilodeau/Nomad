@@ -13,10 +13,10 @@
 #include <nomad/game/EventRegistration.hpp>
 #include <nomad/game/GameExecutionContext.hpp>
 
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <nomad/geometry/PointF.hpp>
 #include <nomad/geometry/RectangleF.hpp>
-
-#include <nomad/interpreter/InterpreterStorage.hpp>
 
 #include <nomad/script/NomadObject.hpp>
 
@@ -33,17 +33,14 @@ class EntityObject;
 class FontObject;
 class Closure;
 class Game;
-class Runtime;
 class Scene;
 class Sprite;
-class StructType;
 class Texture;
 
 class Entity {
 public:
     explicit Entity(
-        Runtime& runtime,
-        Scene* scene,
+        Scene& scene,
         const VariableMap* variableMap,
         NomadId id,
         NomadFloat x,
@@ -335,12 +332,7 @@ private: // Data members
     NomadString m_functionName;
 
     // World position
-    const StructType* m_rectangleType;
-    NomadIndex m_rectangleXOffset;
-    NomadIndex m_rectangleYOffset;
-    NomadIndex m_rectangleWidthOffset;
-    NomadIndex m_rectangleHeightOffset;
-    InterpreterStorage m_rectangleStorage;
+    generated::game::Rectangle m_rectangle;
     PointF m_previousPosition;
     NomadFloat m_z = 0.0;
     NomadInteger m_layer = 0;

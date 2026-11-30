@@ -374,12 +374,13 @@ Status: native backing-storage wiring implemented and validated; awaiting review
   `Point` bindings are connected. Report lookup/type failures at those connection
   sites rather than preflighting the declarations in Game.
 - Preserve additional rectangle properties such as `topLeft` and `size`.
-- Entity owns the constructed Nomad rectangle through existing
-  `InterpreterStorage`. Bind its four float fields to their actual offsets;
-  allow other fields and preserve their constructor execution and ownership.
-- Pass `Runtime&` explicitly to native Entity construction. Preserve detached
-  entities and scenes without a Game; the caller compiles geometry first and
-  keeps the runtime alive. Game-backed scenes use their own runtime.
+- Entity owns the constructed Nomad rectangle through its generated wrapper.
+  Use cached float-field offsets; allow other fields and preserve their
+  constructor execution and ownership.
+- Native Entity construction now requires a Game-backed `Scene&`. The explicit
+  `Runtime&` and nullable-scene constructor were replaced in the reviewed
+  wrapper-adoption increment. Isolated entity tests use a headless Game and Scene;
+  no detached-entity context or fallback is retained.
 - Return native position and size as point values. Do not keep a C++ position/
   size mirror or execute script accessors every frame. Previous position,
   velocity, and destination remain distinct engine state.
@@ -405,8 +406,10 @@ binding, and named callbacks remain subsequent increments.
 
 ## Native type adapters and generated wrappers
 
-Status: runtime foundation, class/struct/hub generation, and replacement of the
-temporary geometry wrappers are implemented and validated; awaiting review.
+Status: runtime foundation and class/struct/hub generation are validated.
+Entity adoption is implemented and its affected checks are validated; awaiting
+review. The broader remaining-unit suite has two unrelated logging diagnostic
+assertion failures.
 
 Approved sequence:
 
@@ -430,10 +433,12 @@ Approved sequence:
    loading native modules or adding a build dependency cycle.
 4. Adapt Entity to use the generated rectangle wrapper/cache, then select other
    game objects for adoption in reviewed increments. Preserve destination resets,
-   physics synchronization, detached entities, and native reference lifetimes.
+   physics synchronization and native reference lifetimes. Require Game-backed
+   scenes rather than retaining detached entities.
 
-Steps 1 and 2 were completed and reviewed. The current increment covers step 3
-and stops before game-object adoption. Analysis remains script-only, without
+Steps 1 through 3 were completed and reviewed. The current increment covers
+Entity adoption in step 4 and stops before another game-object consumer.
+Analysis remains script-only, without
 native-module loading or build cycles. The generated game names are
 `nomad::generated::game::Point` and `nomad::generated::game::Rectangle`; the old
 handwritten public names/headers are removed without compatibility aliases.
@@ -472,8 +477,27 @@ builds, strict MkDocs validation, all retained binding freshness checks, and
 byte-identical grammar regeneration passed. No manual gameplay validation was
 performed.
 
-Next after review: migrate Entity's handwritten rectangle bindings to the
-generated wrapper/cache, then select other game-object consumers.
+Entity now owns a generated Rectangle and shares Game-owned ScriptBindings,
+Interpreter, and VM. Construction runs the Nomad value constructor; scalar
+updates use the wrapper's cached fields, without per-entity VMs, synchronized
+native mirrors, or per-frame script calls. Game initialization does not bind
+geometry. Failed binding remains retryable after declarations are compiled.
+The Game destroys its scenes/entities before its interpreter/cache and runtime.
+
+The user approved replacing the nullable-scene/explicit-runtime constructor with
+Game-backed Scene ownership. No second detached lifetime path was introduced.
+Existing isolated tests were migrated to headless Game/Scene ownership.
+
+Entity/Game geometry, scene ownership, extra-field cleanup, physics, movement
+destinations, and headless rendering cases passed within the remaining-unit
+suite. The suite still fails two unchanged assertions in LogModuleTest's
+missing-definition/stale-binding diagnostics test; those were not changed.
+Bindings, tooling, module-runtime integration, packaged graphical smoke,
+runtime/test/compiler/CLI builds, and strict MkDocs validation passed.
+No manual gameplay validation was performed.
+
+Next after review: select the next game-object consumer for generated Point or
+Rectangle adoption, discussing any public snapshot/writeback changes first.
 
 ## Language: properties and private declarations
 
