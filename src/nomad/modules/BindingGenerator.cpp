@@ -4,6 +4,7 @@
 
 #include <nomad/modules/BindingWrapperGenerator.hpp>
 
+#include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
@@ -352,16 +353,16 @@ BindingWrapperType describeWrapperType(const CompositeType& type) {
         {}, {}, {}, {}
     };
     for (const auto* field : type.getVariables()) {
-        if (runtime.canAccessMember(field->getId())) {
+        if (compiler::canAccessMember(runtime, field->getId())) {
             result.fields.push_back({field->getName(), field->getValueType()->getTypeName()});
         }
     }
     for (const auto* property : type.getProperties()) {
-        if (runtime.canAccessMember(property->getId())) {
+        if (compiler::canAccessMember(runtime, property->getId())) {
             result.properties.push_back({
                 property->getName(), property->getValueType()->getTypeName(),
                 property->hasGetterCallable(),
-                property->hasSetterCallable() && runtime.canAccessMember(property->getId(), nullptr, true)
+                property->hasSetterCallable() && compiler::canAccessMember(runtime, property->getId(), nullptr, true)
             });
         }
     }
@@ -369,7 +370,7 @@ BindingWrapperType describeWrapperType(const CompositeType& type) {
         if (
             method->getName() != type.getInitializerName() &&
             !runtime.isPropertyAccessor(method->getId()) &&
-            runtime.canAccessMember(method->getId())
+            compiler::canAccessMember(runtime, method->getId())
         ) {
             result.methods.push_back(describeCallable(*method, method->getName()));
         }
@@ -523,11 +524,11 @@ void appendWrapperHubs(
                     description.constants.push_back({name, type->getTypeName()});
                 } else if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
                     const auto* property = runtime.getProperty(*propertyId);
-                    if (runtime.canAccessMember(*propertyId)) {
+                    if (compiler::canAccessMember(runtime, *propertyId)) {
                         description.properties.push_back({
                             name, property->getValueType()->getTypeName(),
                             property->hasGetterCallable(),
-                            property->hasSetterCallable() && runtime.canAccessMember(*propertyId, nullptr, true)
+                            property->hasSetterCallable() && compiler::canAccessMember(runtime, *propertyId, nullptr, true)
                         });
                     }
                 }

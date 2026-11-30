@@ -411,18 +411,6 @@ public:
     void catalogNativeProperty(PropertyId id);
     [[nodiscard]] std::optional<MemberReference> getMemberId(const Type* owner, NomadStringView name) const;
     [[nodiscard]] const Type* getMemberValueType(const MemberReference& member) const;
-    // Language visibility query; private access requires the lexical declaring type, not the receiver's type.
-    [[nodiscard]] bool canAccessMember(
-        const MemberReference& member,
-        const Type* declaringType = nullptr,
-        bool assignment = false,
-        const NomadString& sourceName = {}
-    ) const;
-    [[nodiscard]] bool canAccessConstructor(
-        CallableId id,
-        const Type* declaringType = nullptr,
-        const NomadString& sourceName = {}
-    ) const;
     void catalogNativeMethod(CallableId id);
     [[nodiscard]] bool canRegisterNativeMember(
         const Type* classType,

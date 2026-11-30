@@ -1824,14 +1824,21 @@ by default. Properties also provide `getSetterVisibility()` and
 `setSetterVisibility()`. A private property's effective setter visibility is
 always private.
 
-`Runtime::canAccessMember(member, declaringType, assignment, sourceName)` queries language
-visibility without reading or writing a value. `declaringType` defaults to
+Include `<nomad/compiler/AccessPolicy.hpp>` for
+`compiler::canAccessMember(runtime, member, declaringType, assignment, sourceName)`.
+It queries language visibility without reading or writing a value and takes a
+`const Runtime&`. `declaringType` defaults to
 `nullptr`, meaning an external caller; `assignment` defaults to `false` and
 selects setter visibility when `true`. Private access requires the lexical
 declaring type, not merely the type of an available receiver. Invalid members
 return `false`. The optional `sourceName` grants access to file-private owner
 types only in their declaring source. Presence of a getter/setter is a separate
 contract.
+
+`compiler::canAccessConstructor(runtime, id, declaringType, sourceName)` applies
+the same lexical/source access rules to a selected constructor. Invalid
+constructor IDs return `false`; overload selection is a separate operation.
+The former Runtime query methods are removed.
 
 Metadata lookup and overload resolution still return private members.
 Trusted host member/callable APIs do not enforce language privacy; use the query

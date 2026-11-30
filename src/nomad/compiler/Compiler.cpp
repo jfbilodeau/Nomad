@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/Compiler.hpp>
 
+#include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/CallNode.hpp>
 #include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -638,7 +639,8 @@ bool Compiler::checkMemberAccess(
     const NomadIndex column,
     const bool assignment
 ) const {
-    if (m_runtime->canAccessMember(
+    if (compiler::canAccessMember(
+        *m_runtime,
         member, 
         getDeclaringType(function),
         assignment, 

@@ -501,8 +501,9 @@ Public snapshot/writeback changes still require a separate decision.
 
 ## Declaration-first game module bindings
 
-Status: generic class/struct constructor privacy is implemented and its affected
-checks are validated; awaiting review before native callable declarations.
+Status: generic class/struct constructor privacy and shared compiler-side
+visibility queries are implemented and their affected checks are validated.
+Awaiting review before native callable declarations.
 
 Scope and contracts:
 
@@ -546,17 +547,25 @@ Reviewable sequence:
    overload. Preserve lexical access in methods, closures, and format expressions,
    and keep trusted host invocation. Generated public `create` APIs omit private
    constructors, including legacy configuration-class shapes.
-2. Add bodyless native callable declarations and prove one fixture end-to-end:
+2. Move `canAccessMember` and `canAccessConstructor` out of Runtime into shared
+   `nomad::compiler` queries declared in `compiler/AccessPolicy.hpp`. They take
+   a const Runtime plus explicit lexical/source context, without requiring a
+   Compiler instance. Update compiler, interpreter parsing, editor,
+   documentation, and binding-generator callers; remove the old Runtime APIs
+   rather than keeping shims. Preserve all access/diagnostic behavior and
+   trusted host invocation. Leave underlying Runtime type/hub privacy queries
+   and broader access-policy separation unchanged.
+3. Add bodyless native callable declarations and prove one fixture end-to-end:
    a writable property, a method, and a private native constructor. Attach real
    C++ implementations after compilation; test failure before initialization or
    entry, plus analysis without implementations. Stop for review.
-3. Extend the existing generator with typed implementation-binding helpers for
+4. Extend the existing generator with typed implementation-binding helpers for
    class and hub callables. Preserve current wrapper/enum interfaces, ownership,
    visibility, deterministic output, and nonmutating freshness checks.
-4. Separate game configuration/resource preparation from binding-dependent
+5. Separate game configuration/resource preparation from binding-dependent
    runtime startup where needed. Reuse the four phases above without a Game
    geometry-validation pass.
-5. Migrate Entity's existing scalar properties first, then Scene and other game
+6. Migrate Entity's existing scalar properties first, then Scene and other game
    APIs in reviewed increments. Callback-bearing signatures require explicit
    generator support; preserve closures rather than reducing them to IDs or
    silently omitting APIs.
@@ -574,7 +583,7 @@ that issue. Do not alter existing defaults or collections to address it.
 
 Validate each increment with focused language/binding/module-host regressions,
 the required CMake build, and relevant runtime/documentation checks. Stop after
-the constructor-privacy foundation for review before adding native syntax.
+the access-policy relocation for review before adding native syntax.
 
 Constructor-privacy validation: language, bindings, tooling, compiler-export,
 and LSP-process CTests passed. New regressions cover class/struct lexical
@@ -586,6 +595,16 @@ Runtime/test/compiler/CLI/LSP builds, strict MkDocs, and reproducible TextMate
 grammar regeneration passed. Collections and game API declarations were not
 changed; native syntax and implementation binding are not implemented yet.
 No manual editor or gameplay validation was performed.
+
+Access-policy relocation: both queries now live in `compiler/AccessPolicy.hpp`
+and use const runtime metadata with explicit lexical/source context. All
+compiler, interpreter-parsing, editor, documentation, and generator callers
+were migrated; the old Runtime methods were removed. Underlying type/hub
+privacy queries and language behavior remain unchanged. Existing language,
+binding, tooling, compiler-export, and LSP-process CTests passed. The broader
+remaining-unit suite still reports only the two known logging assertions.
+Runtime/test/compiler/CLI/LSP builds and strict MkDocs passed. No native syntax,
+game declarations, or collection behavior changed.
 
 ## Language: properties and private declarations
 

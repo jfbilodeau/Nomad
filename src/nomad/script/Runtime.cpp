@@ -2856,61 +2856,6 @@ const Type* Runtime::getMemberValueType(const MemberReference& member) const {
     return nullptr;
 }
 
-bool Runtime::canAccessMember(
-    const MemberReference& member,
-    const Type* declaringType,
-    const bool assignment,
-    const NomadString& sourceName
-) const {
-    if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
-        const auto* variable = getVariable(*variableId);
-
-        return variable != nullptr && getInaccessibleType(variable->getOwnerType(), sourceName) == nullptr && (
-            variable->getVisibility() == MemberVisibility::Public ||
-            variable->getOwnerType() == declaringType
-        );
-    }
-
-    if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
-        const auto* property = getProperty(*propertyId);
-        if (property == nullptr) {
-            return false;
-        }
-
-        if (property->getDeclaringHub() != nullptr) {
-            return canAccessHubProperty(property->getId(), sourceName, assignment);
-        }
-
-        if (getInaccessibleType(property->getOwnerType(), sourceName) != nullptr) {
-            return false;
-        }
-
-        const auto visibility = assignment ? property->getSetterVisibility() : property->getVisibility();
-
-        return visibility == MemberVisibility::Public || property->getOwnerType() == declaringType;
-    }
-
-    const auto* method = getMethod(std::get<CallableId>(member));
-
-    return method != nullptr && getInaccessibleType(method->getClassType(), sourceName) == nullptr && (
-        method->getVisibility() == MemberVisibility::Public ||
-        method->getClassType() == declaringType
-    );
-}
-
-bool Runtime::canAccessConstructor(
-    const CallableId id,
-    const Type* declaringType,
-    const NomadString& sourceName
-) const {
-    const auto* constructor = getConstructor(id);
-
-    return constructor != nullptr && getInaccessibleType(constructor->getClassType(), sourceName) == nullptr && (
-        constructor->getVisibility() == MemberVisibility::Public ||
-        constructor->getClassType() == declaringType
-    );
-}
-
 MemberType Runtime::getMemberType(const MemberReference& member) const {
     if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
 

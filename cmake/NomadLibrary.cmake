@@ -1,6 +1,7 @@
 add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/Nomad.cpp
 
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/AccessPolicy.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Argument.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CallNode.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/ClassDeclaration.cpp

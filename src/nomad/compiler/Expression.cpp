@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/Expression.hpp>
 
+#include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/Argument.hpp>
 #include <nomad/compiler/CallNode.hpp>
 #include <nomad/compiler/Compiler.hpp>
@@ -1712,7 +1713,8 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
         return;
     }
 
-    if (!runtime->canAccessConstructor(
+    if (!compiler::canAccessConstructor(
+        *runtime,
         selected->getId(),
         context->getCompiler()->getDeclaringType(function),
         function != nullptr ? function->getPath() : context->getSourceName()

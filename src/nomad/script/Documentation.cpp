@@ -2,6 +2,7 @@
 
 #include <nomad/script/Documentation.hpp>
 
+#include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/Parser.hpp>
 
@@ -49,7 +50,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
     members.reserve(memberIds.size());
 
     for (const auto memberId : memberIds) {
-        if (!runtime->canAccessMember(memberId)) continue;
+        if (!compiler::canAccessMember(*runtime, memberId)) continue;
         switch (runtime->getMemberType(memberId)) {
         case MemberType::Property: {
             if (const auto info = runtime->getNativePropertyInfo(memberId)) {
@@ -80,19 +81,31 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
             const auto* composite = type->asCompositeType();
             if (composite == nullptr || type->isInternal()) continue;
             for (const auto* variable : composite->getVariables()) {
-                if (!runtime->canAccessMember(variable->getId())) continue;
+                if (!compiler::canAccessMember(*runtime, variable->getId())) continue;
                 members.emplace_back(variable->getId(), MemberType::Variable, type, variable->getName());
             }
             for (const auto* property : composite->getProperties()) {
-                if (property->asNativeProperty() != nullptr || !runtime->canAccessMember(property->getId())) continue;
+                if (
+                    property->asNativeProperty() != nullptr ||
+                    !compiler::canAccessMember(*runtime, property->getId())
+                ) {
+                    continue;
+                }
+
                 members.emplace_back(
                     property->getId(), MemberType::Property,
                     type, property->getName()
                 );
             }
             for (const auto* method : composite->getMethods()) {
-                if (method->asScriptMethod() == nullptr || method->getName().find('$') != NomadString::npos ||
-                    !runtime->canAccessMember(method->getId())) continue;
+                if (
+                    method->asScriptMethod() == nullptr ||
+                    method->getName().find('$') != NomadString::npos ||
+                    !compiler::canAccessMember(*runtime, method->getId())
+                ) {
+                    continue;
+                }
+
                 members.emplace_back(method->getId(), MemberType::Method, type, method->getName(),
                     getCallableSignature(runtime, *method));
             }
@@ -602,7 +615,7 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
             const auto native = property->asNativeProperty() != nullptr;
             NomadString access = "read/write";
             if (!native) {
-                access = property->hasSetterMethod() && runtime->canAccessMember(member.id, nullptr, true) ?
+                access = property->hasSetterMethod() && compiler::canAccessMember(*runtime, member.id, nullptr, true) ?
                     "read/write" : "read-only";
             }
 
@@ -613,7 +626,7 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                 }
                 const auto canRead = static_cast<bool>(info->getFn) || info->getterMethodId.isValid();
                 const auto canWrite = (static_cast<bool>(info->setFn) || info->setterMethodId.isValid()) &&
-                    runtime->canAccessMember(member.id, nullptr, true);
+                    compiler::canAccessMember(*runtime, member.id, nullptr, true);
                 access = canRead ? (canWrite ? "read/write" : "read-only") : "write-only";
             }
 

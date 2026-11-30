@@ -2,6 +2,7 @@
 
 #include <nomad/lsp/SignatureHelp.hpp>
 
+#include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Parser.hpp>
@@ -89,7 +90,12 @@ std::vector<const Callable*> findCallables(
         const auto* composite = type ? type->asCompositeType() : nullptr;
         if (composite == nullptr) return {};
         for (const auto* constructor : composite->getConstructors()) {
-            if (runtime.canAccessConstructor(constructor->getId(), declaringType, context.getSourceName())) {
+            if (compiler::canAccessConstructor(
+                runtime,
+                constructor->getId(),
+                declaringType,
+                context.getSourceName()
+            )) {
                 callables.push_back(constructor);
             }
         }
@@ -97,7 +103,10 @@ std::vector<const Callable*> findCallables(
     } else {
         std::vector<CallableId> overloads;
         runtime.getFunctionIds(runtime.resolveDeclarationName(name, context.getSourceName()), overloads);
-        for (const auto id : overloads) callables.push_back(runtime.getFunction(id));
+        for (const auto id : overloads) {
+            callables.push_back(runtime.getFunction(id));
+        }
+
         if (callables.empty()) {
             const auto separator = name.rfind('.');
             if (separator == NomadString::npos) return {};
@@ -105,10 +114,24 @@ std::vector<const Callable*> findCallables(
             const auto* typeQualifier = context.getCompiler()->getTypeQualifier(qualifier, scope);
             const auto* receiver = typeQualifier != nullptr ? typeQualifier : findValueType(qualifier);
             const auto member = name.substr(separator + 1);
+
             for (auto index = NomadIndex{0}; index < runtime.getCallableCount(); ++index) {
                 const auto* method = runtime.getMethod(CallableId{toNomadId(index)});
-                if (method == nullptr || method->getClassType() != receiver || method->getName() != member ||
-                    !runtime.canAccessMember(method->getId(), declaringType, false, context.getSourceName())) continue;
+                if (
+                    method == nullptr ||
+                    method->getClassType() != receiver ||
+                    method->getName() != member ||
+                    !compiler::canAccessMember(
+                        runtime,
+                        method->getId(),
+                        declaringType,
+                        false,
+                        context.getSourceName()
+                    )
+                ) {
+                    continue;
+                }
+
                 if (
                     typeQualifier != nullptr && 
                     method->getReceiverType() != nullptr
@@ -144,32 +167,45 @@ json::value describeSignatures(
         json::array parameterInformation;
         auto score = std::size_t{0};
         auto compatible = parameters.size() > activeParameter || parameters.empty();
+
         for (auto index = std::size_t{0}; index < parameters.size(); ++index) {
             const auto* parameter = parameters[index];
             parameterInformation.push_back(json::object{
                 {"label", parameter->name + ":" + typeName(parameter->type)},
                 {"documentation", {{"kind", "markdown"}, {"value", parameter->doc}}}
             });
-            if (index >= argumentTypes.size() || argumentTypes[index] == nullptr || parameter->type == nullptr) continue;
+
+            if (index >= argumentTypes.size() || argumentTypes[index] == nullptr || parameter->type == nullptr) {
+                continue;
+            }
+
             if (parameter->type != argumentTypes[index]) {
                 if (!parameter->type->acceptsArgument(argumentTypes[index])) compatible = false;
                 ++score;
             }
         }
+
         if (compatible && score < bestScore) {
             selected = signatures.size();
             bestScore = score;
         }
+
         auto documentation = callable->getDoc();
+
         if (const auto* script = callable->asScriptCallable()) {
             documentation = "Defined in `" + script->getPath() + "`.";
         }
+
         json::object signature{
             {"label", callableLabel(runtime, *callable)},
             {"documentation", {{"kind", "markdown"}, {"value", documentation}}},
             {"parameters", std::move(parameterInformation)}
         };
-        if (!parameters.empty()) signature["activeParameter"] = std::min(activeParameter, parameters.size() - 1);
+
+        if (!parameters.empty()) {
+            signature["activeParameter"] = std::min(activeParameter, parameters.size() - 1);
+        }
+        
         signatures.push_back(std::move(signature));
     }
     json::object result{{"signatures", std::move(signatures)}, {"activeSignature", selected}};
