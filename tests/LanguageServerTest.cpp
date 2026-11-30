@@ -346,6 +346,39 @@ BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexi
     }
 }
 
+BOOST_AUTO_TEST_CASE(private_constructor_signatures_are_visible_only_in_the_declaring_scope) {
+    TestDirectory directory("nomad_lsp_private_constructors");
+    const auto uri = uriFor(directory.getPath() / "constructors.nomad");
+    for (const auto* declaration : {"class", "struct"}) {
+        BOOST_TEST_CONTEXT(declaration) {
+            const auto source = NomadString{declaration} + " Counter\n"
+                "private init number:int\nend\ninit text:string\nend\n"
+                "fun make\nreturn new Counter 1\nend\nend\n"
+                "outside = new Counter \"visible\"\n";
+            std::istringstream input(start() + frame(openDocument(uri, source)) +
+                symbolRequest(10, "textDocument/signatureHelp", uri, source, "new Counter \"visible\"", 12) +
+                symbolRequest(11, "textDocument/signatureHelp", uri, source, "return new Counter 1", 19) +
+                finish());
+            std::ostringstream output;
+            std::ostringstream errors;
+            BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+            BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+            std::map<std::int64_t, json::object> replies;
+            for (const auto& message : responses(output.str())) {
+                if (message.contains("id")) {
+                    replies.emplace(message.at("id").as_int64(), message);
+                }
+            }
+
+            const auto& publicSignatures = replies.at(10).at("result").as_object().at("signatures").as_array();
+            BOOST_REQUIRE(publicSignatures.size() == 1U);
+            BOOST_TEST(publicSignatures[0].as_object().at("label").as_string() == "new Counter text:string -> Counter");
+            const auto& internalSignatures = replies.at(11).at("result").as_object().at("signatures").as_array();
+            BOOST_TEST(internalSignatures.size() == 2U);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_headers)
 {
     TestDirectory directory("nomad_lsp_contextual_init");

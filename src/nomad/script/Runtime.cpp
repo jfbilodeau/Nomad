@@ -2898,6 +2898,19 @@ bool Runtime::canAccessMember(
     );
 }
 
+bool Runtime::canAccessConstructor(
+    const CallableId id,
+    const Type* declaringType,
+    const NomadString& sourceName
+) const {
+    const auto* constructor = getConstructor(id);
+
+    return constructor != nullptr && getInaccessibleType(constructor->getClassType(), sourceName) == nullptr && (
+        constructor->getVisibility() == MemberVisibility::Public ||
+        constructor->getClassType() == declaringType
+    );
+}
+
 MemberType Runtime::getMemberType(const MemberReference& member) const {
     if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
 

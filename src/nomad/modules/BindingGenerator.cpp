@@ -397,6 +397,7 @@ bool usesLegacyWrapper(const CompositeType& type, const BindingWrapperType& desc
     if (
         classType == nullptr ||
         !isScriptBindingClass(*classType) ||
+        description.constructors.size() != 1 ||
         type.getPropertyCount() != 0 ||
         description.fields.size() != type.getVariableCount()
     ) {

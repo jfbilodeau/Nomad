@@ -496,8 +496,96 @@ Bindings, tooling, module-runtime integration, packaged graphical smoke,
 runtime/test/compiler/CLI builds, and strict MkDocs validation passed.
 No manual gameplay validation was performed.
 
-Next after review: select the next game-object consumer for generated Point or
-Rectangle adoption, discussing any public snapshot/writeback changes first.
+Further camera-storage adoption is paused for declaration-first native bindings.
+Public snapshot/writeback changes still require a separate decision.
+
+## Declaration-first game module bindings
+
+Status: generic class/struct constructor privacy is implemented and its affected
+checks are validated; awaiting review before native callable declarations.
+
+Scope and contracts:
+
+- Keep collections unchanged, including their type factories, constructors,
+  defaults, storage, indexers, and iteration.
+- Use ordinary `class` declarations. `native` describes functions, methods,
+  properties/accessors, and constructors, not a separate class category.
+- Native callable declarations have no body and no terminating `end`. Native
+  properties declare their type and optionally a following `set`; existing
+  visibility rules apply. Value-returning native callables need explicit return
+  signatures because there is no body to infer. Finalize the return-annotation
+  spelling before implementing that syntax.
+- Move game type/member declarations, signatures, visibility, documentation,
+  and suitable hubs/enums/constants to Nomad. Implement ordinary behavior in
+  Nomad where practical. C++ supplies engine objects, resource/lifecycle behavior,
+  and native implementations without duplicating the source signatures.
+- Reuse existing metadata, callable resolution, interpreter APIs, and VM
+  instructions. Keep Runtime/TypeManager ownership unidirectional. Do not add
+  global IDs, a declaration seal, native-library loading during generation, or
+  a parallel module-registration pipeline.
+
+Module lifecycle:
+
+1. Configuration: every module may configure compiler extensions, type families,
+   and source discovery. Declaration metadata needed by scripts must exist
+   before resolving their bodies.
+2. Compilation: compile module and user scripts together. Native signatures
+   and accessor availability participate in normal resolution without requiring
+   their implementation callbacks during source-only analysis.
+3. Post-compile: modules attach implementations through the existing
+   `compilationCompleted` callback. Missing or incompatible required bindings
+   stop execution; finish all bindings before script initialization.
+4. Execution: initialize scripts, then the selected module executes its entry
+   point and takes over the application.
+
+Reviewable sequence:
+
+1. Add private class/struct constructors through the existing visibility model.
+   An explicit private constructor suppresses the implicit public default.
+   Resolve overloads before checking access; do not fall back to a public
+   overload. Preserve lexical access in methods, closures, and format expressions,
+   and keep trusted host invocation. Generated public `create` APIs omit private
+   constructors, including legacy configuration-class shapes.
+2. Add bodyless native callable declarations and prove one fixture end-to-end:
+   a writable property, a method, and a private native constructor. Attach real
+   C++ implementations after compilation; test failure before initialization or
+   entry, plus analysis without implementations. Stop for review.
+3. Extend the existing generator with typed implementation-binding helpers for
+   class and hub callables. Preserve current wrapper/enum interfaces, ownership,
+   visibility, deterministic output, and nonmutating freshness checks.
+4. Separate game configuration/resource preparation from binding-dependent
+   runtime startup where needed. Reuse the four phases above without a Game
+   geometry-validation pass.
+5. Migrate Entity's existing scalar properties first, then Scene and other game
+   APIs in reviewed increments. Callback-bearing signatures require explicit
+   generator support; preserve closures rather than reducing them to IDs or
+   silently omitting APIs.
+
+Scene and Entity will use private native constructors, not empty script
+constructors that could allocate incompatible receivers. Privacy limits Nomad
+call sites; it is not an allocation policy or an absolute ban on creation.
+Private native constructors still need real bindings producing valid engine
+objects. Preserve current Game/Scene ownership, removal invalidation, and setter
+side effects. Agree on creation signatures when migrating those types.
+
+Mixed Nomad/native constructors sharing a host-specific allocation/storage
+contract remain a separate design decision; constructor privacy does not solve
+that issue. Do not alter existing defaults or collections to address it.
+
+Validate each increment with focused language/binding/module-host regressions,
+the required CMake build, and relevant runtime/documentation checks. Stop after
+the constructor-privacy foundation for review before adding native syntax.
+
+Constructor-privacy validation: language, bindings, tooling, compiler-export,
+and LSP-process CTests passed. New regressions cover class/struct lexical
+factories, callbacks, format expressions, interpreter frames, trusted host
+construction, overload access rejection, generated public factories, public
+documentation, and constructor highlighting. The remaining-unit suite has only
+the two previously observed LogModuleTest diagnostic assertion failures.
+Runtime/test/compiler/CLI/LSP builds, strict MkDocs, and reproducible TextMate
+grammar regeneration passed. Collections and game API declarations were not
+changed; native syntax and implementation binding are not implemented yet.
+No manual editor or gameplay validation was performed.
 
 ## Language: properties and private declarations
 

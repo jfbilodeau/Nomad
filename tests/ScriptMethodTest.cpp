@@ -563,9 +563,114 @@ BOOST_AUTO_TEST_CASE(interpreter_privacy_uses_lexical_frames_without_restricting
     }
 }
 
+BOOST_AUTO_TEST_CASE(private_constructors_keep_lexical_access_in_factories_callbacks_and_formats) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "evaluatePrivateConstruction",
+            [&runtime](VirtualMachine* machine) {
+                const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+                const auto result = Interpreter(*machine).runFunction(*callback, {});
+                machine->setIntegerResult(result.getValue().getIntegerValue());
+            },
+            {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
+            runtime.getIntegerType(),
+            ""
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Counter\nvalue = 1\n"
+            "private init number:int\nthis.value = number\nend\n"
+            "fun make number:int\nreturn new Counter number\nend\n"
+            "fun fromCallback\nreturn evaluatePrivateConstruction fun\n"
+            "return (new Counter 7).value\nend\nend\n"
+            "fun describe\nreturn $\"value:{(new Counter 9).value}\"\nend\nend\n"
+            "assert (Counter.make 3).value == 3\nassert Counter.fromCallback == 7\nreturn Counter.describe"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.text == "value:9");
+        BOOST_TEST(outcome.leakedStrings == 0);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(private_constructors_reject_external_calls_without_public_overload_fallback) {
+    for (const auto* declaration : {"class", "struct"}) {
+        const auto definitions = NomadString{declaration} + " Counter\nvalue = 1\n"
+            "private init number:int\nend\ninit number:float\nend\nend\n";
+        for (const auto* body : {
+            "return new Counter 1\n",
+            "fun make\nreturn new Counter 1\nend\nreturn make\n",
+            "class Outsider\nfun make\nreturn new Counter 1\nend\nend\nreturn Outsider.make\n"
+        }) {
+            BOOST_TEST_CONTEXT(declaration << ": " << body) {
+                LanguageTestFixture fixture;
+                fixture.addFunction("main", definitions + body);
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(fixture.hasError("Cannot access private constructor of 'Counter'"), fixture.getDiagnostics());
+            }
+        }
+
+        LanguageTestFixture missingDefault;
+        missingDefault.addFunction("main", definitions + "return new Counter\n");
+        BOOST_TEST(!missingDefault.compile());
+        BOOST_TEST(missingDefault.hasError("No overload of 'Counter' accepts 0 argument(s)"), missingDefault.getDiagnostics());
+        const auto outcome = runSource(definitions + "return (new Counter 1.0).value\n");
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 1);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(interpreter_constructor_privacy_keeps_lexical_frames_and_trusted_host_invocation) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "inspectPrivateConstructionFrame",
+            [](VirtualMachine* machine) {
+                const auto* callable = machine->getCurrentCallable();
+                BOOST_REQUIRE(callable != nullptr);
+                const Interpreter interpreter(*machine);
+                InterpreterContext frame(interpreter, *callable);
+                BOOST_REQUIRE(interpreter.execute("(new Counter 5).value", frame));
+                machine->setIntegerResult(frame.getResult()->getValue().getIntegerValue());
+            },
+            {},
+            runtime.getIntegerType(),
+            ""
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Counter\nvalue = 0\n"
+            "private init number:int\nthis.value = number\nend\n"
+            "fun inspect\nreturn inspectPrivateConstructionFrame\nend\nend\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        InterpreterContext context(interpreter);
+        BOOST_TEST(!interpreter.execute("new Counter 3", context));
+        BOOST_REQUIRE(context.getFirstError().has_value());
+        BOOST_TEST(context.getFirstError()->message.find("Cannot access private constructor") != NomadString::npos);
+        BOOST_REQUIRE(interpreter.execute("Counter.inspect", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 5);
+
+        const auto* type = runtime.getTypeByName("Counter");
+        const auto constructor = runtime.resolveConstructor(type, {runtime.getIntegerType()});
+        BOOST_REQUIRE(constructor.isResolved());
+        const std::array arguments{
+            InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{11}})
+        };
+        const auto created = interpreter.construct(constructor.id, arguments);
+        context.setVariable("created", created.getType(), created.getStorage());
+        BOOST_REQUIRE(interpreter.execute("created.value", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 11);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(private_modifiers_reject_unsupported_declarations_and_malformed_setters) {
     for (const auto* body : {
-        "private\n", "private init\nend\n", "private fun init\nend\n",
+        "private\n", "private fun init\nend\n",
         "private private stored = 1\n",
         "prop width\nreturn 1\nprivate set extra\nend\n",
         "prop width\nreturn 1\nprivate set\nprivate set\nend\n"

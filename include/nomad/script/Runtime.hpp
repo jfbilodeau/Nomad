@@ -418,6 +418,11 @@ public:
         bool assignment = false,
         const NomadString& sourceName = {}
     ) const;
+    [[nodiscard]] bool canAccessConstructor(
+        CallableId id,
+        const Type* declaringType = nullptr,
+        const NomadString& sourceName = {}
+    ) const;
     void catalogNativeMethod(CallableId id);
     [[nodiscard]] bool canRegisterNativeMember(
         const Type* classType,

@@ -500,7 +500,7 @@ snapshots and require whole-property assignment to write back changes.
 ## Private instance members
 
 Class and struct members are public by default. Prefix a stored variable,
-method, or property with `private` to restrict it to the declaring type:
+constructor, method, or property with `private` to restrict it to the declaring type:
 
 ```nomad
 class Gauge
@@ -538,7 +538,7 @@ lexical declaring type. Explicit `this` is still required for the current
 receiver. Possessing an instance, or declaring a free function in the same file,
 does not grant access to its private members.
 
-Method overload selection still chooses the best signature before checking
+Method and constructor overload selection still chooses the best signature before checking
 visibility. An inaccessible private match is an error, not a request to choose
 a different public overload.
 
@@ -552,8 +552,37 @@ returned by a public getter remains allowed and does not write back to the owner
 Public API exports omit private members and describe properties with private
 setters as read-only for external callers.
 
-This member syntax applies to class/struct variables, methods, properties,
-and property setters. Private constructors are not yet supported.
+### Private constructors
+
+`private init` restricts construction to the declaring class or struct:
+
+```nomad
+class Ticket
+    number = 0
+
+    private init number:int
+        this.number = number
+    end
+
+    fun make number:int
+        return new Ticket number
+    end
+end
+
+ticket = Ticket.make 7
+assert ticket.number == 7
+# new Ticket 7 is an error outside Ticket.
+```
+
+Any explicit constructor, including a private one, suppresses the implicit
+parameterless constructor. Private constructors remain accessible from that
+type's methods/accessors, object scripts, and their nested callbacks and format
+expressions. Free functions in the same file do not gain access.
+
+Privacy does not change allocation, field initialization, or ownership. Public
+API documentation, external signature help, and generated public C++ `create`
+overloads omit private constructors. Trusted host invocation by constructor ID
+remains available.
 
 ## File-private declarations
 

@@ -309,6 +309,34 @@ BOOST_AUTO_TEST_CASE(hub_and_type_generation_omits_private_members_and_duplicate
     BOOST_TEST(outputs[1].content.find("nomad::StructTypeWrapper::getValue()") != NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(private_constructors_do_not_generate_public_create_overloads) {
+    const BindingTestFixture fixture;
+    fixture.setScript("class Settings\nvalue = 1\nprivate init\nend\nend\n");
+    const auto privateModel = analyzeModuleBindings(fixture.getOptions());
+    BOOST_TEST(privateModel.classes.empty());
+    BOOST_REQUIRE(privateModel.types.size() == 1U);
+    BOOST_TEST(privateModel.types.front().constructors.empty());
+    const auto privateOutputs = renderModuleBindings(privateModel);
+    BOOST_TEST(privateOutputs[0].content.find("public nomad::ObjectTypeWrapper") != NomadString::npos);
+    BOOST_TEST(privateOutputs[0].content.find("static Settings create(") == NomadString::npos);
+    BOOST_TEST(privateOutputs[1].content.find("Settings::create(") == NomadString::npos);
+
+    fixture.setScript(
+        "class Settings\nvalue = 1\n"
+        "private init number:int\nend\ninit number:float\nend\nend\n"
+    );
+    const auto overloadedModel = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(overloadedModel.types.size() == 1U);
+    const auto& constructors = overloadedModel.types.front().constructors;
+    BOOST_REQUIRE(constructors.size() == 1U);
+    BOOST_REQUIRE(constructors.front().size() == 1U);
+    BOOST_TEST(constructors.front().front().type == "float");
+    const auto overloadedOutputs = renderModuleBindings(overloadedModel);
+    BOOST_TEST(overloadedOutputs[0].content.find("static Settings create(") != NomadString::npos);
+    BOOST_TEST(overloadedOutputs[0].content.find("nomad::NomadFloat numberArgument") != NomadString::npos);
+    BOOST_TEST(overloadedOutputs[0].content.find("nomad::NomadInteger numberArgument") == NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(wrapper_method_accessor_and_hub_names_report_cpp_collisions) {
     const BindingTestFixture fixture;
     for (const auto* source : {

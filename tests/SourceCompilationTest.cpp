@@ -601,6 +601,26 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     BOOST_TEST(callbackCalls == 0);
 }
 
+BOOST_AUTO_TEST_CASE(generated_documentation_omits_private_class_and_struct_constructors) {
+    TestDirectory directory("nomad_compilation_private_constructors");
+    const auto source = directory.write("constructors.nomad",
+        "class Reference\nprivate init secret:int\nend\nend\n"
+        "struct Value\nprivate init secret:int\nend\ninit label:string\nend\nend\n"
+    );
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
+    BOOST_REQUIRE_MESSAGE(result.succeeded(),
+        (result.diagnostics.empty() ? "" : result.diagnostics.front().message));
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    const auto text = documentation.str();
+    BOOST_TEST(text.find("### `Reference`") != NomadString::npos);
+    BOOST_TEST(text.find("Constructor: `new Reference") == NomadString::npos);
+    BOOST_TEST(text.find("Constructor: `new Value label:string`") != NomadString::npos);
+    BOOST_TEST(text.find("secret:int") == NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_execution)
 {
     TestDirectory directory("nomad_compilation_test_struct_reference");

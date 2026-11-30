@@ -1711,6 +1711,22 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
         reportError(context, function, "Invalid constructor for '" + m_constructorName + "'");
         return;
     }
+
+    if (!runtime->canAccessConstructor(
+        selected->getId(),
+        context->getCompiler()->getDeclaringType(function),
+        function != nullptr ? function->getPath() : context->getSourceName()
+    )) {
+        reportError(
+            context,
+            function,
+            "Cannot access private constructor of '" +
+                runtime->getDeclarationName(selected->getClassType()->getTypeName()) + "'"
+        );
+
+        return;
+    }
+
     for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
         arguments[index]->setType(selected->getParameters()[index].type);
     }

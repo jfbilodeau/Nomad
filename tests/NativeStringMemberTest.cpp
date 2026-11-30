@@ -29,6 +29,10 @@ BOOST_AUTO_TEST_CASE(textmate_init_is_scoped_to_constructor_headers_not_global_k
     const auto& constructor = repository.at("constructors").as_object().at("patterns").as_array()[0].as_object();
     const auto header = std::regex(constructor.at("begin").as_string().c_str());
     BOOST_TEST(std::regex_search(std::string("    init value:float"), header));
+    std::cmatch captures;
+    BOOST_REQUIRE(std::regex_search("    private init value:float", captures, header));
+    BOOST_TEST(captures[1].str() == "private");
+    BOOST_TEST(captures[2].str() == "init");
     BOOST_TEST(!std::regex_search(std::string("fun init"), header));
     BOOST_TEST(!std::regex_search(std::string("system.init"), header));
     const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();

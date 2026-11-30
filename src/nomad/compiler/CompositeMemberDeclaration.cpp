@@ -536,12 +536,6 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     auto kind = CompositeMemberKind::Variable;
     NomadString name;
     if (tokens->is("init")) {
-        if (visibility == MemberVisibility::Private) {
-            context->addError("Private constructors are not supported", tokens);
-
-            return nullptr;
-        }
-
         kind = CompositeMemberKind::Constructor;
         name = tokens->next().textValue;
     } else {

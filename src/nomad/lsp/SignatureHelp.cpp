@@ -88,7 +88,12 @@ std::vector<const Callable*> findCallables(
         }
         const auto* composite = type ? type->asCompositeType() : nullptr;
         if (composite == nullptr) return {};
-        for (const auto* constructor : composite->getConstructors()) callables.push_back(constructor);
+        for (const auto* constructor : composite->getConstructors()) {
+            if (runtime.canAccessConstructor(constructor->getId(), declaringType, context.getSourceName())) {
+                callables.push_back(constructor);
+            }
+        }
+
     } else {
         std::vector<CallableId> overloads;
         runtime.getFunctionIds(runtime.resolveDeclarationName(name, context.getSourceName()), overloads);

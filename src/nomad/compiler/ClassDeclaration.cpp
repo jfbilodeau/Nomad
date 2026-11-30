@@ -228,7 +228,10 @@ bool registerClassMemberSignatures(
 
         auto* callable = runtime->getScriptCallable(id);
         callable->setHub(context->getHub());
-        if (member->getKind() == CompositeMemberKind::Method) {
+        if (
+            member->getKind() == CompositeMemberKind::Method ||
+            member->getKind() == CompositeMemberKind::Constructor
+        ) {
             callable->setVisibility(member->getVisibility());
         }
 

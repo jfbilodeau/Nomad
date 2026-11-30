@@ -236,7 +236,8 @@ explicitly requested by a handwritten contract.
 Generated ordinary classes use `ObjectTypeWrapper`, structs use
 `StructTypeWrapper`, and hubs use `HubWrapper`. Qualified names use underscores;
 hub wrappers add a `Hub` suffix, so `api.nested` becomes `api_nestedHub`.
-Constructors expose overloaded `create(bindings, interpreter, arguments...)`.
+Public constructors expose overloaded `create(bindings, interpreter, arguments...)`;
+private constructors do not generate public `create` overloads.
 Instance methods are called on the wrapper. Receiverless class/struct methods
 are static C++ functions taking `bindings` and `interpreter` before their
 ordinary arguments.

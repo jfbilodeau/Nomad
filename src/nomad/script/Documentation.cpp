@@ -546,9 +546,13 @@ void generateTypeDocumentation(const Runtime* runtime, std::ostream& out) {
         if (!type->getDocumentation().empty()) out << type->getDocumentation() << std::endl;
         for (const auto* candidate : constructors) {
             const auto& constructor = *candidate;
-            if (constructor.getConstructedType() != type) {
+            if (
+                constructor.getConstructedType() != type ||
+                constructor.getVisibility() != MemberVisibility::Public
+            ) {
                 continue;
             }
+
             out << std::endl << "Constructor: `new " << getCallableSignature(runtime, constructor);
             out << "` -> `" << type->getTypeName() << "`" << std::endl;
         }
@@ -863,8 +867,11 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     repository["blocks"] = createPatternRepositoryEntry(std::move(block));
 
     object constructor;
-    constructor["begin"] = "^\\s*(init)\\b";
-    constructor["beginCaptures"] = object({{"1", object({{"name", "keyword.control.nomad"}})}});
+    constructor["begin"] = "^\\s*(?:(private)\\s+)?(init)\\b";
+    constructor["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})}
+    });
     constructor["end"] = "^\\s*end\\b";
     constructor["patterns"] = ordinaryPatterns;
     repository["constructors"] = createPatternRepositoryEntry(std::move(constructor));
