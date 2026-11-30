@@ -818,7 +818,7 @@ fun process items:List<List<string>>
     return items
 end
 
-event changed items:List<int>
+delegate changed items:List<int>
 ```
 
 Each type family defines its required number of type arguments and must be registered
@@ -1417,7 +1417,7 @@ fun clamp x:int
 end
 ```
 
-Statements after a `return` can never run, so they are a compilation error. This includes statements after an `if` whose branches all return. Declarations (`fun`, `const`, `event`, `on`) emit no code and may still follow a `return`.
+Statements after a `return` can never run, so they are a compilation error. This includes statements after an `if` whose branches all return. Declarations (`fun`, `const`, `delegate`, `on`) emit no code and may still follow a `return`.
 
 ```nomad
 fun oops
@@ -1552,9 +1552,42 @@ Overloading applies to foreign functions. Functions written in Nomad are not ove
 
 ## Callbacks and Events
 
-Nomad supports named events and callbacks. Events are global (declared once and visible to all functions). Callback scope — i.e. how and when callbacks are invoked and what context they receive — is defined by the foreign function or embedding engine.
+Nomad supports named delegate signatures and event notifications. A delegate name
+can identify both a callback parameter type and a notification. Callback scope,
+invocation context, and lifetime are defined by the foreign function or embedding
+engine.
 
-The language provides the `event` declaration. Registering callbacks and dispatching events are performed by foreign functions supplied by the embedding engine; `on` and `trigger` are not standalone Nomad statements. For example, the game engine provides the `this.on` and `this.trigger` entity foreign functions.
+The `delegate` declaration replaces `event`, with no compatibility alias.
+Registering callbacks and dispatching notifications use foreign functions supplied
+by the embedding engine; `on` and `trigger` are not standalone Nomad statements.
+For example, the game engine provides `this.on` and `this.trigger`.
+
+### Declaring a delegate
+
+```nomad
+delegate EntityInit
+delegate Measure x:float y:float return float
+
+class Scene
+    foreign fun createEntity init:EntityInit x:float y:float layer:int
+end
+```
+
+Declarations have no body or terminating `end`. Omitting `return Type` means
+`void`; `return void` is also allowed. Declare delegates at script or hub scope;
+hub-qualified names follow the normal naming rules. Names are collected before
+signatures are resolved, so parameter annotations can refer to delegates declared
+later or in another source file.
+
+Compatible callbacks have the same parameter types/order and return type.
+Parameter names document the signature and need not match the implementation.
+Each delegate still identifies a distinct notification, even when two delegate
+signatures are compatible.
+
+Named delegate parameters currently support the existing named-function and
+inline callback argument forms. Forwarding or invoking delegate-valued parameters
+from Nomad, general closure-valued storage, and generated C++ callback-value
+bindings are not implemented yet.
 
 ### Callback forms
 
@@ -1588,11 +1621,16 @@ callback arguments. Use it at the root of a script or function body, not directl
 inside an `if` or loop. An explicit `fun ... end` inside a block establishes a
 new function body and may use `then` at its own root.
 
-### Declaring an event
+### Declaring a notification
 
 ```nomad
-event bespokeEvent x:int y:float z:string
+delegate bespokeEvent x:int y:float z:string
 ```
+
+Notification registration and dispatch currently require a void delegate.
+Return-valued delegates may be used for individual callback parameters; support
+for invoking notification handlers and discarding their results follows
+separately.
 
 ### Registering an entity callback handler
 
@@ -1621,7 +1659,7 @@ this.trigger bespokeEvent 10 20.0 "notification"
 Notes:
 
 - Events are global names. Multiple handlers can register for the same event and the engine defines the dispatch order and lifetime semantics.
-- Event callback and dispatch foreign functions use the event declaration to determine their parameter types.
+- Event callback and dispatch foreign functions use the delegate declaration to determine their parameter types.
 - Foreign function names are host-defined. Other contexts may expose different event registration and dispatch foreign functions.
 - The embedding engine decides callback invocation context and lifetime.
 
@@ -1645,10 +1683,10 @@ Reserved words (cannot use as identifiers):
 
 - `class`
 - `const`
+- `delegate`
 - `else`
 - `end`
 - `enum`
-- `event`
 - `fun`
 - `hub`
 - `if`

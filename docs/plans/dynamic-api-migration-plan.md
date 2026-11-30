@@ -507,7 +507,9 @@ post-compile binding fixture are implemented and validated. The source modifier
 rename to contextual `foreign` is complete. Typed class/hub implementation-binding
 helpers and the game/application-VM ownership split are implemented and validated.
 Queued Scene/Entity initializers now use owned closures and are validated.
-Awaiting review before named delegates and notification return-value handling,
+Named delegate declarations, optional return types, and callback-parameter type
+references are also implemented and validated. Awaiting review before
+closure-valued forwarding/invocation and notification return-value handling,
 which precede the revised Nomad-owned object migration.
 
 Scope and contracts:
@@ -613,6 +615,13 @@ Reviewable sequence:
       callback signature resolution, comparing parameter types/order and return
       type rather than parameter names. Preserve distinct notification identities
       even when signatures match.
+      Approved model: each declaration links a named callback signature used in
+      type positions with its own notification identity used by `this.on` and
+      trigger APIs. Reuse existing callback descriptors and notification catalogs;
+      keep C++ `Event*` API names. Predeclare names before resolving signatures so
+      source/file order does not control whether a delegate type is available.
+      Closure-value forwarding/invocation and non-void notification handling
+      remain separate reviewed increments.
    3. Support passing, forwarding, and invoking delegate parameters with captured
       closure state intact. Extend generated bindings for those values before
       moving callback-bearing game APIs; do not reduce closures to callable IDs.
@@ -816,6 +825,44 @@ registration, and discard results with ordinary cleanup; no aggregation policy
 is introduced. No delegate syntax, event-keyword rename, handler-result behavior,
 or GameObject/EntityObject/SceneObject consolidation was implemented in this
 closure increment.
+
+Delegate declaration foundation: `delegate Name name:Type ... return Type`
+replaces the source keyword `event`, with no syntax alias or separate callback
+declaration keyword. The return clause is optional and defaults to void.
+Declarations work at script/hub scope and are predeclared before signatures, so
+callbacks can refer to later declarations or types in other sources.
+
+Each declaration links a named FunctionType to a distinct EventId. Callback
+compatibility compares parameter types/order and return types rather than
+parameter names, including recursive delegate signatures. Existing named and
+inline callback arguments use those signatures without a parallel callable
+system. Notification identities remain separate even for equivalent signatures.
+C++ Event APIs retain their names; TypeManager owns the linked metadata and
+Runtime publishes notification names in hubs.
+
+Focused regressions cover void/value-returning declarations, cross-source
+references, actual typed callback execution and captures, mismatched signatures,
+malformed headers, private type exposure, recursive compatibility/visibility,
+notification identity, and rejection of the former event syntax. Allocation
+failure coverage verifies that callback metadata is not published without its
+declaration and that completed catalog metadata remains valid.
+Editor hover exposes delegate signatures; regenerated grammar scopes declaration
+names without opening an end-delimited block.
+
+Language, bindings, tooling, compiler-export, LSP-process, module-runtime
+integration, and packaged graphical smoke CTests passed. The broader remaining
+suite retains only the two known logging assertions and the unchanged
+foreign-keyword highlighting assertion. Runtime/test/compiler/CLI/LSP builds,
+refreshed strict MkDocs validation, and byte-identical grammar regeneration
+passed. No manual editor or gameplay validation was performed.
+
+Stop for review. Closure-value storage, forwarding/invocation from Nomad, and
+generated C++ delegate-value bindings are next. Return-valued delegates already
+work for individual callback parameters; notification registration/dispatch
+currently reports an explicit void-only diagnostic until the approved
+warn-on-registration and safe result-discard policy is implemented.
+No new VM instructions, object-allocation changes, or game-object consolidation
+were added in this increment.
 
 ## Language: properties and private declarations
 

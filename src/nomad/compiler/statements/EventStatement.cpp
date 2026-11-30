@@ -10,80 +10,90 @@ namespace nomad {
 
 bool preParseEventStatement(
     CompilerContext* context,
-    ScriptCallableBase* /*function*/,
+    ScriptCallableBase* function,
     Tokenizer* tokens,
     const PreParsePhase phase
 ) {
+    NomadString name;
+    if (!tokens->nextIdentifier(name)) {
+        return false;
+    }
+
+    if (context->getRuntime()->getKeywordId(name).isValid()) {
+        context->addError("Delegate name '" + name + "' is a reserved keyword", tokens);
+
+        return false;
+    }
+
+    name = context->qualifyDeclaration(name);
+    auto* runtime = context->getRuntime();
     if (phase == PreParsePhase::Declarations) {
+        if (runtime->getEventId(name).isValid()) {
+            context->addError("Delegate '" + name + "' is already declared", tokens);
+
+            return false;
+        }
+
+        if (runtime->declareEvent(name).isInvalid()) {
+            context->addError("Cannot declare delegate '" + name + "': name is reserved or already declared", tokens);
+
+            return false;
+        }
+
         return true;
     }
-    if (tokens->endOfLine()) {
-        context->addError("Event name expected", tokens);
 
+    std::vector<Parameter> parameters;
+    if (!parser::parseParameters(context, tokens, parameters, "return")) {
         return false;
     }
 
-    const auto eventName = context->qualifyDeclaration(tokens->currentToken().textValue);
-    if (context->getRuntime()->isHub(eventName) || context->getRuntime()->isHubVariable(eventName)) {
-        context->addError("Event name '" + eventName + "' is reserved by a hub declaration", tokens);
+    const auto* returnType = runtime->getVoidType();
+    if (tokens->is("return")) {
+        tokens->next();
+        returnType = parser::parseType(context, tokens);
+
+        if (returnType == nullptr) {
+            return false;
+        }
+    }
+
+    if (!parser::expectEndOfLine(context, function, tokens)) {
         return false;
     }
 
-    // Make sure event is not already declared
-    if (context->getRuntime()->getEventId(eventName).isValid()) {
-        context->addError("Event '" + eventName + "' is already declared", tokens);
-
-        return false;
-    }
-
-    tokens->next(); // Consume event name
-
-    std::vector<EventParameter> parameters;
-
-    while (tokens->endOfLine() == false) {
-        const auto parameterName = tokens->currentToken().textValue;
-
-        tokens->next(); // Consume parameter name
-
-        if (!tokens->expect(":")) {
-            return false;
-        }
-
-        if (tokens->endOfLine()) {
-            context->addError("Parameter type expected", tokens);
-
-            return false;
-        }
-
-        const auto* type = parser::parseType(context, tokens);
-        if (type == nullptr) {
-            return false;
-        }
-
-        if (const auto* privateType = context->getRuntime()->getInaccessibleType(type)) {
+    const auto checkPublicType = [&](const Type* type) {
+        if (const auto* privateType = runtime->getInaccessibleType(type)) {
             context->addError(
-                "Public event parameter '" + 
-                    eventName + 
-                    "." + 
-                    parameterName + 
-                    "' exposes private type '" +
-                    context->getRuntime()->getDeclarationName(privateType->getTypeName()) + 
-                    "'",
+                "Public delegate '" + name + "' exposes private type '" +
+                    runtime->getDeclarationName(privateType->getTypeName()) + "'",
                 tokens
             );
 
             return false;
         }
 
-        const auto typeName = type->getTypeName();
-        const auto typeId = context->getRuntime()->getTypeId(typeName);
-        parameters.emplace_back(parameterName, typeId, typeName);
+        return true;
+    }; 
+
+    if (!checkPublicType(returnType)) {
+        return false;
     }
 
-    const auto eventId = context->getRuntime()->registerEvent(eventName, parameters);
+    std::vector<EventParameter> definitions;
+    
+    for (const auto& parameter : parameters) {
+        if (parameter.type->isVoid() || !checkPublicType(parameter.type)) {
+            context->addError("Delegate parameters require non-void public types", tokens);
 
-    if (eventId.isInvalid()) {
-        context->addError("Failed to register event '" + eventName + "'", tokens);
+            return false;
+        }
+
+        definitions.push_back({parameter.name, parameter.type->getId(), parameter.type->getTypeName()});
+    }
+
+    if (!runtime->resolveEventSignature(runtime->getEventId(name), definitions, returnType)) {
+        context->addError("Cannot resolve delegate '" + name + "'", tokens);
 
         return false;
     }

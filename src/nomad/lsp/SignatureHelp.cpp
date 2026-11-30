@@ -238,7 +238,7 @@ json::value createSignatureHelp(
         return nullptr;
     }
 
-    for (const auto* declaration : {"fun", "init", "class", "struct", "open", "hub", "enum", "const", "end", "private"}) {
+    for (const auto* declaration : {"fun", "init", "class", "struct", "open", "hub", "enum", "const", "delegate", "end", "private"}) {
         if (source.is(declaration)) return nullptr;
     }
     const auto* receiver = findValueType("this");

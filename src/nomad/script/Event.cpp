@@ -6,7 +6,7 @@ namespace nomad {
 
 EventType::EventType(Runtime* runtime, TypeId id, const EventDefinition* declaration):
     ValueType(runtime, id),
-    m_event(*declaration)
+    m_event(declaration)
 {}
 
 void EventType::initValue(RuntimeValue* value) const {
@@ -27,12 +27,12 @@ void EventType::copyValue(const RuntimeValue *sourceValue, RuntimeValue *destina
 }
 
 void EventType::toString(const RuntimeValue* /*value*/, NomadString &string) const {
-    string = m_event.name;
+    string = m_event->name;
 
-    if (m_event.parameters.empty() == false) {
+    if (m_event->parameters.empty() == false) {
         string += " ";
 
-        for (const auto& parameterType : m_event.parameters) {
+        for (const auto& parameterType : m_event->parameters) {
             string += parameterType.name;
             string += ":";
             string += parameterType.typeName;
@@ -45,7 +45,7 @@ bool EventType::sameType(const Type *other) const {
 }
 
 const NomadString & EventType::getEventName() const {
-    return m_event.name;
+    return m_event->name;
 }
 
 } // namespace nomad

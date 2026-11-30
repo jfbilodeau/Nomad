@@ -140,7 +140,8 @@ public:
         Runtime* runtime,
         TypeId id,
         const std::vector<const Type*>& parameterTypes,
-        const Type* returnType
+        const Type* returnType,
+        NomadString name = FUNCTION_TYPE_NAME
     );
 
     [[nodiscard]] NomadString getTypeName() const override;
@@ -151,12 +152,17 @@ public:
     [[nodiscard]] NomadIndex getParameterCount() const;
     [[nodiscard]] const Type* getParameterType(NomadIndex index) const;
     [[nodiscard]] const Type* getReturnType() const;
+    [[nodiscard]] bool isSignatureResolved() const;
+    void resolveSignature(
+        std::vector<const Type*> parameterTypes,
+        const Type* returnType
+    );
 
     [[nodiscard]] const FunctionType* asCallback() const override;
 
 private:
     NomadString m_name;
-    const std::vector<const Type*> m_parameterTypes;
+    std::vector<const Type*> m_parameterTypes;
     const Type* m_returnType;
 };
 

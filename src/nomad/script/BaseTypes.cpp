@@ -8,6 +8,7 @@
 
 #include <nomad/system/String.hpp>
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
@@ -229,31 +230,21 @@ FunctionType::FunctionType(
     Runtime* runtime,
     TypeId id,
     const std::vector<const Type*>& parameterTypes,
-    const Type* returnType
+    const Type* returnType,
+    NomadString name
 ):
     ValueType(runtime, id),
+    m_name(std::move(name)),
     m_parameterTypes(parameterTypes),
     m_returnType(returnType)
-{
-    m_name = FUNCTION_TYPE_NAME + "(";
-
-    for (const auto* parameterType : parameterTypes) {
-        m_name += parameterType->getTypeName();
-
-        if (parameterType != parameterTypes.back()) {
-            m_name += ", ";
-        }
-    }
-
-    m_name += "):" + returnType->getTypeName();
-}
+{}
 
 void FunctionType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }
 
 NomadString FunctionType::getTypeName() const {
-    return FUNCTION_TYPE_NAME;
+    return m_name;
 }
 
 void FunctionType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
@@ -276,29 +267,67 @@ const Type* FunctionType::getReturnType() const {
     return m_returnType;
 }
 
+bool FunctionType::isSignatureResolved() const {
+    return m_returnType != nullptr;
+}
+
+void FunctionType::resolveSignature(
+    std::vector<const Type*> parameterTypes,
+    const Type* returnType
+) {
+    if (isSignatureResolved() || returnType == nullptr) {
+        throw NomadException("Cannot resolve callback signature '" + m_name + "': invalid type or state");
+    }
+
+    m_parameterTypes = std::move(parameterTypes);
+    m_returnType = returnType;
+}
+
 bool FunctionType::sameType(const Type* other) const {
-    auto other_callback = other->asCallback();
+    std::vector<std::pair<const Type*, const Type*>> visited;
+    const auto matches = [&](auto&& matches, const Type* first, const Type* second) -> bool {
+        if (first == second) {
+            return true;
+        }
 
-    // Probably not necessary
-    if (other_callback == nullptr) {
-        return false;
-    }
-
-    if (other_callback->getReturnType() != getReturnType()) {
-        return false;
-    }
-
-    if (other_callback->getParameterCount() != getParameterCount()) {
-        return false;
-    }
-
-    for (NomadIndex i = 0; i < getParameterCount(); ++i) {
-        if (other_callback->getParameterType(i) != getParameterType(i)) {
+        if (first == nullptr || second == nullptr) {
             return false;
         }
-    }
 
-    return true;
+        const auto* firstCallback = first->asCallback();
+        const auto* secondCallback = second->asCallback();
+        if (firstCallback == nullptr || secondCallback == nullptr) {
+            return firstCallback == nullptr && secondCallback == nullptr && first->sameType(second);
+        }
+
+        if (
+            !firstCallback->isSignatureResolved() ||
+            !secondCallback->isSignatureResolved() ||
+            firstCallback->getParameterCount() != secondCallback->getParameterCount()
+        ) {
+            return false;
+        }
+
+        const auto pair = std::pair{first, second};
+        if (std::ranges::find(visited, pair) != visited.end()) {
+            return true;
+        }
+
+        visited.push_back(pair);
+        if (!matches(matches, firstCallback->getReturnType(), secondCallback->getReturnType())) {
+            return false;
+        }
+
+        for (auto index = NomadIndex{0}; index < firstCallback->getParameterCount(); ++index) {
+            if (!matches(matches, firstCallback->getParameterType(index), secondCallback->getParameterType(index))) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    return matches(matches, this, other);
 }
 
 const FunctionType* FunctionType::asCallback() const {

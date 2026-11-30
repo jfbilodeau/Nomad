@@ -684,7 +684,7 @@ CallableId parseCallbackParameter(
         const auto parameterId = toNomadId(i);
         const auto expectedType = callbackType->getParameterType(parameterId);
         const auto actualType = context->getRuntime()->getScriptCallable(funId)->getParameterType(parameterId);
-        if (expectedType != actualType) {
+        if (!expectedType->sameType(actualType)) {
             context->addError("Callback function '" + funName + "' parameter type mismatch at index " + toString(i), tokens);
 
             return CallableId::INVALID;
@@ -1535,6 +1535,12 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
     }
 
+    if (event->callbackType == nullptr || !event->callbackType->getReturnType()->isVoid()) {
+        context->addError("Notification dispatch currently requires a void delegate", tokens);
+
+        return false;
+    }
+
     auto eventArgument = createEventDispatchArgument(
         tokens->getLineIndex(),
         tokens->getColumnIndex(),
@@ -1687,6 +1693,12 @@ bool parseCallableArguments(
 
             if (!event) {
                 context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
+            }
+
+            if (event->callbackType == nullptr || !event->callbackType->getReturnType()->isVoid()) {
+                context->addError("Notification registration currently requires a void delegate", tokens);
+
+                return false;
             }
 
             auto& eventParameters = event->parameters;

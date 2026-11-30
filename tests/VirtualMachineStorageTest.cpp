@@ -1743,6 +1743,11 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
         const auto id = manager.getEventId(eventName);
         const auto* declaration = manager.getEventDefinition(id);
         BOOST_TEST(runtime.getEventDefinition(id) == declaration);
+        if (manager.getTypeByName(eventName) != nullptr) {
+            BOOST_REQUIRE(declaration != nullptr);
+            BOOST_TEST(manager.getTypeByName(eventName) == declaration->callbackType);
+        }
+
         const auto complete = manager.getType(typeId).has_value();
         if (declaration != nullptr) {
             BOOST_TEST(id == EventId{0});

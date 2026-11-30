@@ -869,7 +869,8 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
 
     const auto ordinaryPatterns = array({
         createInclude("comments"), createInclude("formatStrings"), createInclude("strings"),
-        createInclude("numbers"), createInclude("foreignDeclarations"), createInclude("foreignProperties"),
+        createInclude("numbers"), createInclude("delegates"),
+        createInclude("foreignDeclarations"), createInclude("foreignProperties"),
         createInclude("blocks"), createInclude("keywords"),
         createInclude("literals"), createInclude("functions"), createInclude("nativeMembers"),
         createInclude("types"), createInclude("operators")
@@ -880,6 +881,18 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     block["end"] = "^\\s*end\\b";
     block["patterns"] = ordinaryPatterns;
     repository["blocks"] = createPatternRepositoryEntry(std::move(block));
+
+    object delegate;
+    delegate["begin"] = "^\\s*(delegate)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\b";
+    delegate["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "entity.name.type.nomad"}})}
+    });
+    delegate["end"] = "$";
+    delegate["patterns"] = array({
+        createInclude("comments"), createInclude("types"), createInclude("keywords")
+    });
+    repository["delegates"] = createPatternRepositoryEntry(std::move(delegate));
 
     object foreignDeclaration;
     foreignDeclaration["begin"] =

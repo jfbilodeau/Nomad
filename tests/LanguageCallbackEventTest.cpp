@@ -557,7 +557,7 @@ BOOST_AUTO_TEST_CASE(event_callback_adapters_copy_struct_captures_and_release_th
     ).isValid());
     fixture.addFunction(
         "main",
-        "event StructSnapshotEvent value:int\n"
+        "delegate StructSnapshotEvent value:int\n"
         "struct EventCaptureValue\nnumber = 7\ntext = \"event\"\nend\n"
         "captured = new EventCaptureValue\n"
         "test.on StructSnapshotEvent fun value\n"
@@ -1510,7 +1510,7 @@ BOOST_AUTO_TEST_CASE(borrowed_event_parameters_survive_reentrant_type_copy)
 BOOST_AUTO_TEST_CASE(event_declaration_registers_event)
 {
     LanguageTestFixture fixture;
-    fixture.addFunction("main", "event bespokeEvent x:int y:float z:string");
+    fixture.addFunction("main", "delegate bespokeEvent x:int y:float z:string");
 
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
 
@@ -1532,7 +1532,7 @@ BOOST_AUTO_TEST_CASE(event_declaration_registers_event)
 BOOST_AUTO_TEST_CASE(event_without_parameters)
 {
     LanguageTestFixture fixture;
-    fixture.addFunction("main", "event simpleEvent");
+    fixture.addFunction("main", "delegate simpleEvent");
 
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
 
@@ -1541,14 +1541,133 @@ BOOST_AUTO_TEST_CASE(event_without_parameters)
     BOOST_TEST(event->parameters.empty());
 }
 
+BOOST_AUTO_TEST_CASE(delegate_signatures_are_named_types_with_independent_notification_identities) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("aConsumer",
+        "foreign fun evaluate operation:Measure return float\n"
+        "class Consumer\nfun accept init:EntityInit\nend\nend\n"
+    );
+    fixture.addFunction("zDelegates",
+        "delegate EntityInit\n"
+        "delegate ExplicitVoid return void\n"
+        "delegate Measure x:float y:float return float\n"
+        "delegate Equivalent left:float right:float return float\n"
+        "delegate Different x:float y:float return int\n"
+        "hub signals\ndelegate Changed value:int\nend\n"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto* measure = runtime.getTypeByName("Measure");
+    const auto* equivalent = runtime.getTypeByName("Equivalent");
+    BOOST_REQUIRE(measure != nullptr);
+    BOOST_REQUIRE(measure->asCallback() != nullptr);
+    BOOST_TEST(measure->getTypeName() == "Measure");
+    BOOST_TEST(measure->sameType(equivalent));
+    BOOST_TEST(!measure->sameType(runtime.getTypeByName("Different")));
+    BOOST_TEST(runtime.getEventId("Measure") != runtime.getEventId("Equivalent"));
+    BOOST_TEST(runtime.getEventDefinition(runtime.getEventId("Measure"))->callbackType == measure);
+    BOOST_TEST(runtime.getNativeFunction("evaluate")->getParameters()[0].type == measure);
+    BOOST_TEST(runtime.getTypeByName("EntityInit")->asCallback()->getReturnType() == runtime.getVoidType());
+    BOOST_TEST(runtime.getTypeByName("ExplicitVoid")->asCallback()->getReturnType() == runtime.getVoidType());
+    const auto* hub = runtime.getHub(runtime.getHubId("signals"));
+    BOOST_REQUIRE(hub != nullptr);
+    const auto* member = hub->getMember("Changed");
+    BOOST_REQUIRE(member != nullptr);
+    BOOST_TEST(std::get<EventId>(*member) == runtime.getEventId("signals.Changed"));
+}
+
+BOOST_AUTO_TEST_CASE(named_delegates_reuse_callback_arguments_return_checks_and_captures) {
+    for (const auto* callback : {"add", "fun first second\nreturn first + second + offset\nend"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
+            if (phase != CompilationPhase::Completed) {
+                return;
+            }
+
+            runtime.bindNativeFunction(runtime.getFunctionId("evaluate"), [&runtime](VirtualMachine* machine) {
+                auto closure = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+                const std::array arguments{
+                    InterpreterValue(runtime.getFloatType(), RuntimeValue{NomadFloat{1.5}}),
+                    InterpreterValue(runtime.getFloatType(), RuntimeValue{NomadFloat{2.0}})
+                };
+                const auto result = Interpreter(*machine).runFunction(*closure, arguments);
+                machine->setFloatResult(result.getValue().getFloatValue());
+            });
+        });
+        fixture.addFunction("main",
+            "delegate Measure x:float y:float return float\n"
+            "foreign fun evaluate operation:Measure return float\n"
+            "fun add first:float second:float\nreturn first + second + 4.0\nend\n"
+            "offset = 4.0\nreturn evaluate " + NomadString{callback} + "\n"
+        );
+        const auto compiled = fixture.compile();
+        BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.floatValue == 7.5);
+    }
+
+    for (const auto* source : {
+        "delegate Measure value:int return float\nforeign fun consume callback:Measure\n"
+            "fun incorrect value:float\nreturn value\nend\nconsume incorrect\n",
+        "delegate Measure value:int return float\nforeign fun consume callback:Measure\n"
+            "fun incorrect value:int\nreturn value\nend\nconsume incorrect\n",
+        "private class Secret\nend\ndelegate Expose return Secret\n",
+        "class Measure\nend\ndelegate Measure\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            BOOST_TEST(!compileErrors(source).empty());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(recursive_delegate_signatures_do_not_loop_during_visibility_or_compatibility_checks) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate First action:Second return int\n"
+        "delegate Second action:First return int\n"
+        "delegate Different action:Different return float\n"
+        "event = 3\nreturn event\n"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto* first = runtime.getTypeByName("First");
+    const auto* second = runtime.getTypeByName("Second");
+    BOOST_TEST(runtime.getInaccessibleType(first) == nullptr);
+    BOOST_TEST(first->sameType(second));
+    BOOST_TEST(!first->sameType(runtime.getTypeByName("Different")));
+    const auto outcome = fixture.execute("main");
+    BOOST_TEST(outcome.integerValue == 3);
+}
+
+BOOST_AUTO_TEST_CASE(non_void_notifications_report_the_pending_dispatch_contract) {
+    for (const auto* invocation : {"test.on Query fun\nreturn 1\nend", "test.trigger Query"}) {
+        LanguageTestFixture fixture;
+        CallbackStore store;
+        registerCallbackNativeFunctions(fixture.getRuntime(), store);
+        fixture.addFunction("main", "delegate Query return int\n" + NomadString{invocation});
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(fixture.hasError("currently requires a void delegate"), fixture.getDiagnostics());
+    }
+}
+
 BOOST_AUTO_TEST_CASE(invalid_event_declarations_are_rejected)
 {
     const std::vector<std::pair<std::string, std::string>> cases = {
-        {"event", ""},
-        {"event dup\nevent dup", "already declared"},
-        {"event bad x:unknownType", "Unknown type"},
-        {"event bad x", ""},
-        {"event bad x:", ""},
+        {"delegate", ""},
+        {"delegate dup\ndelegate dup", "already declared"},
+        {"delegate bad x:unknownType", "Unknown type"},
+        {"delegate bad x", ""},
+        {"delegate bad x:", ""},
+        {"delegate bad return", ""},
+        {"delegate bad return unknownType", "Unknown type"},
+        {"delegate bad value:int value:int", "already defined"},
+        {"delegate bad value:void", "non-void"},
+        {"delegate bad return int extra", "Expected end of line"},
+        {"event former", "Unknown statement"},
     };
 
     for (const auto& [source, fragment]: cases) {
@@ -1564,8 +1683,8 @@ BOOST_AUTO_TEST_CASE(invalid_event_declarations_are_rejected)
 BOOST_AUTO_TEST_CASE(events_are_shared_across_functions)
 {
     LanguageTestFixture fixture;
-    fixture.addFunction("a", "event shared value:int");
-    fixture.addFunction("b", "event shared value:int");
+    fixture.addFunction("a", "delegate shared value:int");
+    fixture.addFunction("b", "delegate shared value:int");
 
     BOOST_TEST(!fixture.compile());
     BOOST_TEST(fixture.hasError("already declared"), fixture.getDiagnostics());
@@ -1578,7 +1697,7 @@ BOOST_AUTO_TEST_CASE(event_handler_inline_fun)
     registerCallbackNativeFunctions(fixture.getRuntime(), store);
     fixture.addFunction(
         "main",
-        "event scored points:int\n"
+        "delegate scored points:int\n"
         "test.on scored fun points\n"
         "    global.total = points\n"
         "end"
@@ -1600,7 +1719,7 @@ BOOST_AUTO_TEST_CASE(event_handler_named_function)
     registerCallbackNativeFunctions(fixture.getRuntime(), store);
     fixture.addFunction(
         "main",
-        "event scored points:int\n"
+        "delegate scored points:int\n"
         "fun handleScored points:int\n"
         "    global.total = points * 2\n"
         "end\n"
@@ -1621,7 +1740,7 @@ BOOST_AUTO_TEST_CASE(event_dispatch_passes_typed_arguments)
     registerCallbackNativeFunctions(fixture.getRuntime(), store);
     fixture.addFunction(
         "main",
-        "event moved x:int y:int\n"
+        "delegate moved x:int y:int\n"
         "a = 3\n"
         "test.trigger moved (a + 1) 20"
     );
@@ -1641,11 +1760,11 @@ BOOST_AUTO_TEST_CASE(invalid_event_usage_is_rejected)
     const std::vector<std::string> sources = {
         "test.on unknownEvent fun\nend",
         "test.trigger unknownEvent",
-        "event moved x:int\ntest.trigger moved",
-        "event moved x:int\ntest.trigger moved 1.0",
-        "event moved x:int\ntest.trigger moved 1 2",
-        "event moved x:int\ntest.on moved fun\nend",
-        "event moved x:int\nfun handler x:float\nend\ntest.on moved handler",
+        "delegate moved x:int\ntest.trigger moved",
+        "delegate moved x:int\ntest.trigger moved 1.0",
+        "delegate moved x:int\ntest.trigger moved 1 2",
+        "delegate moved x:int\ntest.on moved fun\nend",
+        "delegate moved x:int\nfun handler x:float\nend\ntest.on moved handler",
     };
 
     for (const auto& source: sources) {

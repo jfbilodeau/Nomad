@@ -12,6 +12,7 @@
 namespace nomad {
 
 // Forward declarations
+class FunctionType;
 class Type;
 
 DeclareId(EventId);
@@ -27,6 +28,7 @@ struct EventDefinition {
     NomadString name;
     std::vector<EventParameter> parameters;
     NomadString doc;
+    const FunctionType* callbackType = nullptr;
 };
 
 const NomadString EVENT_TYPE_NAME = "event";
@@ -44,7 +46,7 @@ public:
     [[nodiscard]] const NomadString& getEventName() const;
 
 private:
-    const EventDefinition m_event;
+    const EventDefinition* m_event;
 };
 
 struct EventDispatch {

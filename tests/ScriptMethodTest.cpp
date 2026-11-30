@@ -799,7 +799,7 @@ BOOST_AUTO_TEST_CASE(public_signatures_and_inferred_members_cannot_expose_privat
             "class Owner\ninit value:Secret\nend\nend\n",
             "class Owner\nfun accept value:Secret\nreturn 0\nend\nend\n",
             "open hub shared\nvalue = new Secret\nend\n",
-            "event changed value:Secret\n"
+            "delegate changed value:Secret\n"
         }) {
             BOOST_TEST_CONTEXT(declaration << ": " << body) {
                 LanguageTestFixture fixture;

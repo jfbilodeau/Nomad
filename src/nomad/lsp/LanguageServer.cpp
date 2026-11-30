@@ -216,6 +216,26 @@ ApiAnalysis analyzeApiSymbols(
         const auto visibleType = runtime->getInaccessibleType(type, uri) == nullptr &&
             isVisibleDeclaration(type->getTypeName());
         const auto typeName = runtime->getDeclarationName(type->getTypeName());
+        const auto* declaration = runtime->getEventDefinition(runtime->getEventId(type->getTypeName()));
+
+        if (visibleType && declaration != nullptr && declaration->callbackType == type) {
+            auto signature = "delegate " + typeName;
+
+            for (const auto& parameter : declaration->parameters) {
+                signature += " " + parameter.name + ":" + parameter.typeName;
+            }
+
+            const auto* returnType = declaration->callbackType->getReturnType();
+            
+            if (returnType != nullptr && !returnType->isVoid()) {
+                signature += " return " + returnType->getTypeName();
+            }
+
+            symbols.push_back({typeName, CompletionItemKind::Function, signature, declaration->doc, type->getTypeName()});
+
+            continue;
+        }
+
         if (!type->isInternal() && visibleType) {
             symbols.push_back({typeName, type->isStruct() ? CompletionItemKind::Struct : CompletionItemKind::Class,
                 typeName, type->getDocumentation(), type->getTypeName()});

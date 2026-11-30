@@ -281,9 +281,9 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
             !tokens->is("prop") &&
             !tokens->is("const") &&
             !tokens->is("enum") && 
-            !tokens->is("event")
+            !tokens->is("delegate")
         ) {
-            context->addError("A hub may contain only variable, hub, class, struct, function, constant, enum, or event declarations", tokens);
+            context->addError("A hub may contain only variable, hub, class, struct, function, constant, enum, or delegate declarations", tokens);
             continue;
         }
         auto statement = parser::parseLine(context, function, tokens);
@@ -1347,32 +1347,38 @@ std::unique_ptr<Statement> parseEnumStatement(
 }
 
 std::unique_ptr<Statement> parseEventStatement(CompilerContext* context, ScriptCallableBase* /*function*/, Tokenizer* tokens) {
-    // Event declarations were registered during pre-parse; create AST node for tooling/analysis.
+    // Delegate signatures were resolved during pre-parse.
     if (!tokens->is(TokenType::Identifier)) {
-        context->addError("Event name expected", tokens);
+        context->addError("Delegate name expected", tokens);
 
         return nullptr;
     }
 
     const auto eventName = context->qualifyDeclaration(tokens->next().textValue);
 
-    // Parse parameters (name:type ...)
     auto eventDecl = std::make_unique<EventDeclaration>(tokens->getLineIndex(), tokens->getColumnIndex(), eventName);
+    const auto* declaration = context->getRuntime()->getEventDefinition(context->getRuntime()->getEventId(eventName));
+    if (
+        declaration == nullptr ||
+        declaration->callbackType == nullptr ||
+        !declaration->callbackType->isSignatureResolved()
+    ) {
+        context->addError("Delegate '" + eventName + "' has no resolved declaration", tokens);
+
+        return nullptr;
+    }
+
+    for (auto index = NomadIndex{0}; index < declaration->parameters.size(); ++index) {
+        eventDecl->addParam(
+            std::make_unique<ParameterDeclaration>(
+                tokens->getLineIndex(), tokens->getColumnIndex(), declaration->parameters[index].name,
+                declaration->callbackType->getParameterType(index)
+            )
+        );
+    }
 
     while (!tokens->endOfLine()) {
-        NomadString paramName;
-
-        if (!tokens->nextIdentifier(paramName) || !tokens->expect(":")) {
-            return nullptr;
-        }
-
-        const auto* type = parser::parseType(context, tokens);
-
-        if (type == nullptr) {
-            return nullptr;
-        }
-
-        eventDecl->addParam(std::make_unique<ParameterDeclaration>(tokens->getLineIndex(), tokens->getColumnIndex(), paramName, type));
+        tokens->next();
     }
 
     return eventDecl;

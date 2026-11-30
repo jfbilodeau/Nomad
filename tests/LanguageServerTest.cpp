@@ -415,6 +415,36 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
     BOOST_TEST(replies.at(13).at("result").is_null());
 }
 
+BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_and_annotations) {
+    TestDirectory directory("nomad_lsp_delegate_declarations");
+    const auto uri = uriFor(directory.getPath() / "delegates.nomad");
+    const NomadString source =
+        "delegate Measure x:float y:float return float\n"
+        "foreign fun evaluate operation:Measure return float\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "Measure x", 2) +
+        symbolRequest(11, "textDocument/hover", uri, source, "operation:Measure", 12) +
+        symbolRequest(12, "textDocument/signatureHelp", uri, source, "delegate Measure", 16) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) {
+            replies.emplace(message.at("id").as_int64(), message);
+        }
+    }
+
+    for (const auto id : {10, 11}) {
+        BOOST_TEST(json::serialize(replies.at(id).at("result")).find(
+            "delegate Measure x:float y:float return float") != NomadString::npos);
+    }
+
+    BOOST_TEST(replies.at(12).at("result").is_null());
+}
+
 BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_headers)
 {
     TestDirectory directory("nomad_lsp_contextual_init");

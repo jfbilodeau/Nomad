@@ -206,6 +206,7 @@ Runtime::Runtime():
     registerKeyword("then", NomadDoc("Uses the remainder of a script or function root as a callback body"));
     registerKeyword("const", NomadDoc("Declares a constant"));
     registerKeyword("enum", NomadDoc("Declares an enum"));
+    registerKeyword("delegate", NomadDoc("Declares a named callback signature and notification"));
 
     registerConstant("false", RuntimeValue(NOMAD_FALSE), getBooleanType());
     registerConstant("true", RuntimeValue(NOMAD_TRUE), getBooleanType());
@@ -296,21 +297,27 @@ bool Runtime::canAccessDeclaration(const NomadString& registeredName, const Noma
 }
 
 const Type* Runtime::getInaccessibleType(const Type* type, const NomadString& sourceName) const {
-    if (type == nullptr) {
-        return nullptr;
-    }
-
-    if (!canAccessDeclaration(type->getTypeName(), sourceName)) {
-        return type;
-    }
-
-    for (const auto* argument : m_typeManager.getTypeArguments(type)) {
-        if (const auto* inaccessible = getInaccessibleType(argument, sourceName)) {
-            return inaccessible;
+    std::vector<const Type*> visited;
+    const auto findInaccessible = [&](auto&& findInaccessible, const Type* candidate) -> const Type* {
+        if (candidate == nullptr || std::ranges::find(visited, candidate) != visited.end()) {
+            return nullptr;
         }
-    }
 
-    return nullptr;
+        visited.push_back(candidate);
+        if (!canAccessDeclaration(candidate->getTypeName(), sourceName)) {
+            return candidate;
+        }
+
+        for (const auto* argument : m_typeManager.getTypeArguments(candidate)) {
+            if (const auto* inaccessible = findInaccessible(findInaccessible, argument)) {
+                return inaccessible;
+            }
+        }
+
+        return nullptr;
+    };
+
+    return findInaccessible(findInaccessible, type);
 }
 
 std::optional<NomadString> Runtime::qualifyHubMemberName(const HubId hubId, const NomadString& name) const {
@@ -3458,7 +3465,8 @@ ConstantId Runtime::getNextConstantId(const ConstantId currentId) const {
 
 EventId Runtime::registerEvent(
     const NomadString& name,
-    const std::vector<EventParameter>& parameterTypes
+    const std::vector<EventParameter>& parameterTypes,
+    const Type* returnType
 ) {
     if (!canRegisterHubMember(name)) {
         log::error("Cannot register event '" + name + "': name is reserved by a hub");
@@ -3474,7 +3482,7 @@ EventId Runtime::registerEvent(
 
     // Reserve publication bookkeeping before mutating the declaration catalog.
     m_hubEvents.reserve(m_hubEvents.size() + 1);
-    const auto id = m_typeManager.createEvent(name, parameterTypes);
+    const auto id = m_typeManager.createEvent(name, parameterTypes, returnType);
     if (id.isInvalid()) {
         log::error("Cannot register event '" + name + "': event type registration failed");
 
@@ -3485,6 +3493,42 @@ EventId Runtime::registerEvent(
     registerHubMember(name, id);
 
     return id;
+}
+
+EventId Runtime::declareEvent(const NomadString& name) {
+    if (!canRegisterHubMember(name)) {
+        log::error("Cannot declare delegate '" + name + "': name is reserved by a hub");
+
+        return EventId::INVALID;
+    }
+
+    m_hubEvents.reserve(m_hubEvents.size() + 1);
+    const auto id = m_typeManager.declareEvent(name);
+    
+    if (id.isInvalid()) {
+        log::error("Cannot declare delegate '" + name + "': name is already declared or invalid");
+
+        return EventId::INVALID;
+    }
+
+    m_hubEvents.push_back(id);
+    registerHubMember(name, id);
+
+    return id;
+}
+
+bool Runtime::resolveEventSignature(
+    const EventId id,
+    const std::vector<EventParameter>& parameters,
+    const Type* returnType
+) {
+    if (!m_typeManager.resolveEventSignature(id, parameters, returnType)) {
+        log::error("Cannot resolve delegate signature: invalid declaration, signature, or state");
+
+        return false;
+    }
+
+    return true;
 }
 
 EventId Runtime::getEventId(const NomadString& name) const {

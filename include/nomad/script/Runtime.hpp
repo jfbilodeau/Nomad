@@ -632,7 +632,17 @@ public:
     [[nodiscard]] ConstantId getNextConstantId(ConstantId currentId) const;
 
     // Events
-    EventId registerEvent(const NomadString& name, const std::vector<EventParameter>& parameterTypes);
+    EventId registerEvent(
+        const NomadString& name,
+        const std::vector<EventParameter>& parameterTypes,
+        const Type* returnType = nullptr
+    );
+    [[nodiscard]] EventId declareEvent(const NomadString& name);
+    bool resolveEventSignature(
+        EventId id,
+        const std::vector<EventParameter>& parameters,
+        const Type* returnType
+    );
     [[nodiscard]] EventId getEventId(const NomadString& name) const;
     // Borrows read-only metadata until Runtime destruction, including across event registration.
     // Invalid or unregistered IDs return nullptr without logging.

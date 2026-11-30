@@ -57,7 +57,7 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         preParseEnumStatement,
         StatementBlockMode::Statement
     );
-    registerParseStatementFn("event", 
+    registerParseStatementFn("delegate",
         StatementAvailability::Compiler, 
         parseEventStatement, 
         preParseEventStatement

@@ -1048,15 +1048,24 @@ other ID categories.
 ### Event IDs
 
 Include `<nomad/script/Event.hpp>` for `EventId`, `EventDefinition`, and
-`EventDispatch`. `Runtime::registerEvent(name, parameters)` returns an `EventId`,
+`EventDispatch`. `Runtime::registerEvent(name, parameters, returnType)` returns an `EventId`,
 or `EventId::INVALID` when registration fails. Duplicate names are logged and
 rejected without replacing the original definition. `getEventId(name)` returns
 `EventId::INVALID` when absent; `getEventDefinition(id)` borrows a
 `const EventDefinition*`, or returns `nullptr` for an invalid or unregistered ID
 without logging.
 
-`TypeManager::createEvent(name, parameters)` creates a catalog-only event and
-its EventType, without publishing hub members. Names are opaque strings;
+The source spelling is `delegate`; the C++ `Event*` APIs retain their names.
+Omitting `returnType` declares a void signature. `EventDefinition::callbackType`
+borrows the named `FunctionType` signature; `getReturnType()` exposes its result.
+`Runtime::getTypeByName(name)` resolves that callback signature for parameter
+annotations. Signature compatibility compares parameter types/order and return
+type; the declaration's separate EventId keeps notification identities distinct.
+The existing closure-capture and callback execution contracts are unchanged.
+
+`TypeManager::createEvent(name, parameters, returnType)` creates a catalog-only
+notification, named callback signature, and EventType without publishing hub
+members. Names are opaque strings;
 duplicate names return `EventId::INVALID` without logging. Use
 `Runtime::registerEvent` for public declarations: catalog-only events are not
 adopted when hubs are registered later, and public registration still rejects
@@ -1065,9 +1074,16 @@ names already present in the catalog.
 Runtime and TypeManager event lookup/enumeration APIs read the same catalog
 and return the same IDs and definition pointers, including catalog-only
 declarations. TypeManager owns the definitions and allocates their EventIds.
-EventType keeps its own detached declaration metadata.
+EventType borrows its declaration metadata from the catalog.
 
-Borrowed definitions and their metadata remain read-only and address-stable
+Source compilation predeclares delegate names with `Runtime::declareEvent(name)`
+before completing their signatures through `resolveEventSignature`. TypeManager
+provides corresponding catalog-only operations. `FunctionType::isSignatureResolved`
+distinguishes an incomplete declaration; do not invoke callbacks or retain
+parameter-slot addresses before resolution completes. `FunctionType::resolveSignature`
+completes a signature once; a repeated or null-result-type resolution throws.
+
+After signature resolution, borrowed definitions and their metadata remain read-only and address-stable
 through subsequent event registrations, including reentrant registration from
 host callbacks. They remain valid until the owning Runtime is destroyed; do not
 retain them beyond that lifetime. This does not make concurrent registration
@@ -1082,7 +1098,8 @@ hub insertion subsequently throws, so later rebuilding can still adopt it.
 
 For independently mutable or longer-lived metadata, explicitly copy the
 definition after checking the pointer: `EventDefinition snapshot = *definition;`.
-The snapshot owns its metadata, but its IDs still belong to the issuing runtime.
+The snapshot owns its name/parameter metadata, but its IDs and callbackType still
+belong to the issuing runtime. Do not retain the callbackType past that Runtime.
 
 `getFirstEventId` and `getNextEventId` enumerate registered events in registration
 order, ending at `EventId::INVALID`. IDs belong to the runtime that issued them
@@ -4131,7 +4148,7 @@ returns false and an error description. Ordinary hosts should use Runtime's
 public family registration APIs.
 
 Requesting a specialization creates a descriptor, not an object. The compiler resolves parameterized
-annotations in script parameters, function parameters, and event declarations
+annotations in script parameters, function parameters, and delegate declarations
 through the same registration API.
 
 The script compiler rejects struct type arguments, including structs nested in

@@ -859,20 +859,69 @@ TypeId TypeManager::createEnum(
 
 EventId TypeManager::createEvent(
     const NomadString& name,
-    const std::vector<EventParameter>& parameters
+    const std::vector<EventParameter>& parameters,
+    const Type* returnType
 ) {
-    if (getEventId(name).isValid()) {
+    if (returnType == nullptr) {
+        returnType = getTypeByName(VOID_TYPE_NAME);
+    }
+
+    if (!ownsType(returnType)) {
+        return EventId::INVALID;
+    }
+
+    for (const auto& parameter : parameters) {
+        const auto type = getType(parameter.typeId);
+        if (!type || (*type)->isVoid()) {
+            return EventId::INVALID;
+        }
+    }
+
+    return createEventEntry(name, parameters, returnType);
+}
+
+EventId TypeManager::declareEvent(const NomadString& name) {
+    return createEventEntry(name, {}, nullptr);
+}
+
+EventId TypeManager::createEventEntry(
+    const NomadString& name,
+    const std::vector<EventParameter>& parameters,
+    const Type* returnType
+) {
+    if (getEventId(name).isValid() || getTypeId(name).isValid()) {
+        return EventId::INVALID;
+    }
+
+    const auto eventTypeId = reserveTypeId();
+    const auto signatureId = reserveTypeId();
+    if (eventTypeId.isInvalid() || signatureId.isInvalid()) {
+        return EventId::INVALID;
+    }
+
+    std::vector<const Type*> parameterTypes;
+    for (const auto& parameter : parameters) {
+        parameterTypes.push_back(getType(parameter.typeId).value());
+    }
+
+    auto signature = std::make_unique<FunctionType>(&m_runtime, signatureId, parameterTypes, returnType, name);
+    const auto* callbackType = signature.get();
+    const auto id = EventId{toNomadId(m_events.size())};
+    auto declaration = std::make_unique<EventDefinition>(id, name, parameters);
+    declaration->callbackType = callbackType;
+    m_events.push_back(std::move(declaration));
+
+    if (registerType(std::move(signature)).isInvalid()) {
+        m_events.pop_back();
 
         return EventId::INVALID;
     }
 
-    const auto id = EventId{toNomadId(m_events.size())};
-    m_events.push_back(std::make_unique<EventDefinition>(id, name, parameters));
     if (
         registerType(
             std::make_unique<EventType>(
                 &m_runtime,
-                reserveTypeId(),
+                eventTypeId,
                 m_events.back().get()
             )
         ).isInvalid()
@@ -883,6 +932,41 @@ EventId TypeManager::createEvent(
     }
 
     return id;
+}
+
+bool TypeManager::resolveEventSignature(
+    const EventId id,
+    const std::vector<EventParameter>& parameters,
+    const Type* returnType
+) {
+    const auto* declaration = getEventDefinition(id);
+
+    if (
+        declaration == nullptr ||
+        declaration->callbackType == nullptr ||
+        declaration->callbackType->isSignatureResolved() ||
+        !ownsType(returnType)
+    ) {
+        return false;
+    }
+
+    std::vector<const Type*> types;
+    
+    for (const auto& parameter : parameters) {
+        const auto type = getType(parameter.typeId);
+        if (!type || (*type)->isVoid()) {
+            return false;
+        }
+
+        types.push_back(*type);
+    }
+
+    auto definitions = parameters;
+    auto* callback = static_cast<FunctionType*>(m_types[toNomadIndex(declaration->callbackType->getId().id)].get());
+    callback->resolveSignature(std::move(types), returnType);
+    m_events[toNomadIndex(id.id)]->parameters = std::move(definitions);
+
+    return true;
 }
 
 EventId TypeManager::getEventId(const NomadString& name) const {
@@ -930,14 +1014,15 @@ const Type* TypeManager::getCallbackType(
 ) {
     for (const auto& type : m_types) {
         const auto* callback = type != nullptr ? type->asCallback() : nullptr;
-        const auto hasMatchingReturnType = callback != nullptr && callback->getReturnType() == returnType;
+        const auto hasMatchingReturnType = callback != nullptr && callback->isSignatureResolved() &&
+            callback->getReturnType()->sameType(returnType);
         const auto hasMatchingArity = hasMatchingReturnType && callback->getParameterCount() == parameterTypes.size();
         if (!hasMatchingArity) {
             continue;
         }
         auto matches = true;
         for (auto index = NomadIndex{0}; index < parameterTypes.size(); ++index) {
-            if (callback->getParameterType(index) != parameterTypes[index]) {
+            if (!callback->getParameterType(index)->sameType(parameterTypes[index])) {
                 matches = false;
                 break;
             }

@@ -68,10 +68,17 @@ public:
         std::vector<EnumValueDefinition> values,
         NomadString documentation = {}
     );
-    // Catalog-only declaration and EventType creation; duplicate names return INVALID without logging.
+    // Catalog-only declaration/signature creation; duplicate names return INVALID without logging.
     [[nodiscard]] EventId createEvent(
         const NomadString& name,
-        const std::vector<EventParameter>& parameters
+        const std::vector<EventParameter>& parameters,
+        const Type* returnType = nullptr
+    );
+    [[nodiscard]] EventId declareEvent(const NomadString& name);
+    bool resolveEventSignature(
+        EventId id,
+        const std::vector<EventParameter>& parameters,
+        const Type* returnType
     );
     [[nodiscard]] EventId getEventId(const NomadString& name) const;
     // Borrows stable read-only metadata until catalog destruction; invalid or missing IDs return nullptr.
@@ -196,6 +203,11 @@ private:
 
     [[nodiscard]] bool canRegisterClass(const NomadString& name, ClassMode mode) const;
     [[nodiscard]] bool hasConstructor(const NomadString& name) const;
+    [[nodiscard]] EventId createEventEntry(
+        const NomadString& name,
+        const std::vector<EventParameter>& parameters,
+        const Type* returnType
+    );
     [[nodiscard]] TypeId registerClassDescriptor(
         TypeId id,
         const NomadString& name,

@@ -3290,7 +3290,7 @@ BOOST_AUTO_TEST_CASE(compiler_resolves_parameterized_annotations_from_collection
         CompilerContext context(compiler.get());
         compiler->registerSources(&context, {{{"init", {"init.nomad",
             "params values:List<int> nested:List<List<string>> pair:Pair<string List<int>>\n"
-            "event changed items:List<int>\n"
+            "delegate changed items:List<int>\n"
             "fun identity items:List<int>\n"
             "    return items\n"
             "end\n"
@@ -3317,7 +3317,7 @@ BOOST_AUTO_TEST_CASE(compiler_reports_invalid_parameterized_annotations) {
         {"params value:List<$file>", "Expected '"},
         {"params value:List<int, string>", "Unrecognized token"},
         {"params value:List<List<int>", "Expected '>'"},
-        {"event changed value:List<>", "expects 1 type arguments, got 0"},
+        {"delegate changed value:List<>", "expects 1 type arguments, got 0"},
         {"fun accept value:List<>\nend", "expects 1 type arguments, got 0"},
         {
             "params value:List<int>\n"
