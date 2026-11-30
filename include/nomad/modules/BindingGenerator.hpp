@@ -8,10 +8,36 @@
 
 namespace nomad {
 
+struct BindingCallable {
+    NomadString name;
+    std::vector<BindingField> parameters;
+    NomadString returnType;
+    bool receiverless = false;
+};
+
+struct BindingWrapperType {
+    NomadString name;
+    BindingTypeKind kind;
+    std::vector<BindingField> fields;
+    std::vector<BindingProperty> properties;
+    std::vector<BindingCallable> methods;
+    std::vector<std::vector<BindingField>> constructors;
+};
+
+struct BindingWrapperHub {
+    NomadString name;
+    std::vector<BindingField> variables;
+    std::vector<BindingField> constants;
+    std::vector<BindingProperty> properties;
+    std::vector<BindingCallable> functions;
+};
+
 struct BindingModel {
     NomadString module;
     std::vector<BindingEnum> enums;
     std::vector<BindingClass> classes;
+    std::vector<BindingWrapperType> types{};
+    std::vector<BindingWrapperHub> hubs{};
 };
 
 struct BindingOutput {

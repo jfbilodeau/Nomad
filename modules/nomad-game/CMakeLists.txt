@@ -8,8 +8,12 @@ set(DEAR_IMGUI_SOURCE
     ${dearimgui_SOURCE_DIR}/imgui_widgets.cpp
 )
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/generated/nomad-module.cmake")
+
 add_library(nomad-game SHARED
     ${DEAR_IMGUI_SOURCE}
+    ${NOMAD_BINDING_HEADERS}
+    ${NOMAD_BINDING_SOURCES}
 
     ${NOMAD_SOURCE_DIR}/nomad/game/ActionManager.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Alignment.cpp
@@ -31,8 +35,6 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/GameStatementParsers.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/InputManager.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Layer.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/game/NomadPoint.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/game/NomadRectangle.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.loadTileMap.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.render.cpp
@@ -96,6 +98,7 @@ target_link_libraries(nomad-game PUBLIC
     box2d
 )
 target_include_directories(nomad-game PRIVATE ${dearimgui_SOURCE_DIR})
+target_include_directories(nomad-game PUBLIC "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
 
 if(MSVC)
     set_source_files_properties(${DEAR_IMGUI_SOURCE} PROPERTIES COMPILE_OPTIONS "/W0;/WX-")

@@ -2,10 +2,16 @@
 
 #include <nomad/modules/TypeAdapter.hpp>
 
+#include <nomad/modules/AdapterResolution.hpp>
+
+#include <nomad/interpreter/InterpreterValue.hpp>
+
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 
+#include <algorithm>
 #include <utility>
 
 namespace nomad {
@@ -43,6 +49,10 @@ const CompositeType* resolveAdapterType(Runtime& runtime, const BindingType& con
     return composite;
 }
 
+} // namespace
+
+namespace adapter {
+
 const Type* resolveValueType(Runtime& runtime, const NomadString& name) {
     const auto* type = runtime.getTypeByName(name);
     if (type == nullptr) {
@@ -74,16 +84,40 @@ void requireExactParameters(const Callable& callable, const std::vector<const Ty
     }
 }
 
-} // namespace
+void requireEnums(Runtime& runtime, const std::vector<BindingEnum>& enums) {
+    for (const auto& expected : enums) {
+        const auto* type = runtime.getTypeByName(expected.name);
+        const auto* enumeration = type != nullptr ? type->asEnum() : nullptr;
+        if (enumeration == nullptr || enumeration->getValueCount() != expected.values.size()) {
+            adapterError("enum mismatch for '" + expected.name + "'");
+        }
+
+        for (const auto& value : expected.values) {
+            NomadInteger actual{};
+            if (!enumeration->getValueByName(value.name, actual) || actual != value.value) {
+                adapterError("enum mapping mismatch for '" + expected.name + "." + value.name + "'");
+            }
+        }
+    }
+}
+
+} // namespace adapter
+
+bool BindingEnum::operator==(const BindingEnum& other) const {
+    return name == other.name && std::ranges::equal(values, other.values, [](const auto& first, const auto& second) {
+        return first.name == second.name && first.value == second.value;
+    });
+}
 
 TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
     m_runtime(runtime),
     m_contract(std::move(contract)),
     m_type(resolveAdapterType(runtime, m_contract))
 {
+    adapter::requireEnums(runtime, m_contract.enums);
     for (const auto& expected : m_contract.fields) {
         const auto* field = m_type->getVariable(expected.name);
-        const auto* valueType = resolveValueType(runtime, expected.type);
+        const auto* valueType = adapter::resolveValueType(runtime, expected.type);
         if (field == nullptr || field->getValueType() != valueType) {
             adapterError("stored field mismatch for '" + m_contract.name + "." + expected.name + "'");
         }
@@ -98,7 +132,7 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
 
     for (const auto& expected : m_contract.properties) {
         const auto* property = m_type->getProperty(expected.name);
-        const auto* valueType = resolveValueType(runtime, expected.type);
+        const auto* valueType = adapter::resolveValueType(runtime, expected.type);
         if (property == nullptr || property->getValueType() != valueType) {
             adapterError("property mismatch for '" + m_contract.name + "." + expected.name + "'");
         }
@@ -123,15 +157,15 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
     }
 
     for (const auto& expected : m_contract.methods) {
-        const auto parameters = resolveParameters(runtime, expected.parameters);
+        const auto parameters = adapter::resolveParameters(runtime, expected.parameters);
         const auto method = runtime.resolveMethod(m_type, expected.name, parameters);
         if (!method.isResolved()) {
             adapterError(runtime.describeResolveFailure(m_contract.name + "." + expected.name, method));
         }
 
         const auto* callable = runtime.getMethod(method.id);
-        requireExactParameters(*callable, parameters);
-        if (callable->getReturnType() != resolveValueType(runtime, expected.returnType)) {
+        adapter::requireExactParameters(*callable, parameters);
+        if (callable->getReturnType() != adapter::resolveValueType(runtime, expected.returnType)) {
             adapterError("return type mismatch for '" + m_contract.name + "." + expected.name + "'");
         }
 
@@ -139,14 +173,14 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
     }
 
     for (const auto& expected : m_contract.constructors) {
-        const auto parameters = resolveParameters(runtime, expected);
+        const auto parameters = adapter::resolveParameters(runtime, expected);
         const auto constructor = runtime.resolveConstructor(m_type, parameters);
         if (!constructor.isResolved()) {
             adapterError(runtime.describeResolveFailure(m_contract.name, constructor));
         }
 
         const auto* callable = runtime.getConstructor(constructor.id);
-        requireExactParameters(*callable, parameters);
+        adapter::requireExactParameters(*callable, parameters);
         if (callable->getConstructedType() != m_type) {
             adapterError("constructor produces another type for '" + m_contract.name + "'");
         }
@@ -199,6 +233,18 @@ CallableId TypeAdapter::getConstructorId(const NomadIndex slot) const {
     }
 
     return m_constructors[slot];
+}
+
+InterpreterValue makeBindingStringValue(const Type& type, const NomadString& text) {
+    if (&type != type.getRuntime()->getStringType()) {
+        adapterError("string value requires the registered string type");
+    }
+
+    RuntimeValue value;
+    const RuntimeValueGuard guard(type, &value);
+    value.setStringValue(text);
+
+    return InterpreterValue(&type, value);
 }
 
 } // namespace nomad

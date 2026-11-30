@@ -11,13 +11,6 @@ namespace nomad {
 
 class VirtualMachine;
 
-struct BindingEnum {
-    NomadString name;
-    std::vector<EnumValueDefinition> values;
-
-    [[nodiscard]] bool operator==(const BindingEnum& other) const;
-};
-
 struct BindingClass {
     NomadString name;
     std::vector<BindingField> fields;

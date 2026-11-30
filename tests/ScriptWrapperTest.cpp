@@ -1,0 +1,219 @@
+// Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
+
+#include <nomad/generated/wrapper-fixture/Bindings.hpp>
+
+#include <nomad/compiler/Compilation.hpp>
+#include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/SourceLoader.hpp>
+
+#include <nomad/interpreter/Interpreter.hpp>
+
+#include <nomad/modules/HubWrapper.hpp>
+#include <nomad/modules/ScriptBindings.hpp>
+
+#include <nomad/script/NomadObject.hpp>
+#include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/VirtualMachine.hpp>
+
+#include <nomad/system/Path.hpp>
+
+#include <boost/test/unit_test.hpp>
+
+#include <type_traits>
+#include <vector>
+
+using namespace nomad;
+using namespace nomad::generated::wrapper_fixture;
+
+namespace {
+
+void compileWrapperFixture(Runtime& runtime) {
+    auto compiler = runtime.createCompiler();
+    const std::vector roots{
+        SourceRoot{pathFromUtf8(NOMAD_TEST_WRAPPER_MODULE_DIRECTORY) / "scripts", "wrapper-fixture"}
+    };
+    const auto result = compileSources(loadSourceRoots(roots), *compiler);
+    NomadString diagnostics;
+    for (const auto& diagnostic : result.diagnostics) {
+        diagnostics += formatDiagnostic(diagnostic) + "\n";
+    }
+    BOOST_REQUIRE_MESSAGE(result.succeeded(), diagnostics);
+}
+
+template<typename Wrapper>
+concept HasReadOnlySetter = requires(Wrapper& wrapper) {
+    wrapper.setReadOnly(NomadInteger{1});
+};
+
+template<typename Wrapper>
+concept HasDoubledSetter = requires(Wrapper& wrapper) {
+    wrapper.setDoubled(NomadInteger{1});
+};
+
+static_assert(!HasReadOnlySetter<adaptersHub>);
+static_assert(!HasDoubledSetter<adapters_Data>);
+static_assert(std::is_same_v<decltype(std::declval<const adaptersHub&>().getOwner()), adapters_Owner>);
+
+} // namespace
+
+BOOST_AUTO_TEST_SUITE(script_bindings)
+
+BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_runtime_identity) {
+    Runtime runtime;
+    compileWrapperFixture(runtime);
+    runtime.initializeScripts();
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    auto configuration = adapters_Configuration::create(bindings, machine);
+    configuration.setValue(12);
+    auto owner = adapters_Owner::create(bindings, interpreter, 1);
+    owner.setConfiguration(configuration);
+    auto field = owner.getConfiguration();
+    field.setValue(15);
+    BOOST_TEST(configuration.getValue() == 15);
+    auto property = owner.getSettings();
+    owner.setSettings(property);
+    auto returned = owner.takeConfiguration(configuration);
+    returned.setValue(18);
+    BOOST_TEST(owner.getConfiguration().getValue() == 18);
+    adaptersHub hub(bindings, interpreter);
+    BOOST_TEST(hub.acceptConfiguration(configuration).getValue() == 18);
+
+    Runtime other;
+    compileWrapperFixture(other);
+    ScriptBindings otherBindings(other);
+    VirtualMachine otherMachine(&other);
+    auto incompatible = adapters_Configuration::create(otherBindings, otherMachine);
+    BOOST_CHECK_THROW(owner.setConfiguration(incompatible), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_and_struct_values) {
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    {
+        Runtime runtime;
+        compileWrapperFixture(runtime);
+        runtime.initializeScripts();
+        ScriptBindings bindings(runtime);
+        VirtualMachine machine(&runtime);
+        const Interpreter interpreter(machine);
+        auto owner = adapters_Owner::create(bindings, interpreter, 7);
+        BOOST_TEST(owner.add(NomadInteger{3}) == 10);
+        BOOST_TEST(owner.add(NomadString{"!"}) == "initial!");
+        BOOST_TEST(owner.getChildReference().getLabel() == "initial!");
+        const NomadString embedded("child\0label", 11);
+        auto child = adapters_Child::create(bindings, interpreter, embedded);
+        auto retainedChild = owner.takeChild(child);
+        retainedChild.setLabel("replacement");
+        BOOST_TEST(child.getLabel() == "replacement");
+        BOOST_TEST(owner.getChild().getLabel() == "replacement");
+        auto data = adapters_Data::create(bindings, interpreter, 12, "typed");
+        BOOST_TEST(data.getValue() == 12);
+        BOOST_TEST(data.getDoubled() == 24);
+        auto copied = owner.takeData(data);
+        copied.setValue(90);
+        BOOST_TEST(owner.getData().getValue() == 12);
+        BOOST_TEST(data.getValue() == 12);
+        auto position = owner.getPosition();
+        position.setValue(25);
+        owner.setPosition(position);
+        BOOST_TEST(owner.getData().getValue() == 25);
+        BOOST_TEST(owner.getData().getLabel() == "typed");
+        auto empty = adapters_Owner::makeEmpty(bindings, interpreter);
+        BOOST_TEST(empty.getStorage().empty());
+        BOOST_TEST(empty.getAnswer() == 42);
+        owner.setMode(NomadInteger{999});
+        BOOST_TEST(owner.getModeAsInteger() == 999);
+        BOOST_CHECK(owner.getMode() == adapters_ModeFromInteger(999));
+    }
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_snapshots) {
+    Runtime runtime;
+    compileWrapperFixture(runtime);
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    adaptersHub hub(bindings, interpreter);
+    // Uninitialized internal class slots are not nullable generated references.
+    BOOST_CHECK_THROW((void)hub.getOwner(), NomadException);
+    runtime.initializeScripts();
+    adaptersHub alias(bindings, interpreter);
+    BOOST_TEST(&hub.getAdapter() == &alias.getAdapter());
+    BOOST_TEST(hub.getINITIAL() == 4);
+    BOOST_TEST(hub.add(3) == 5);
+    BOOST_TEST(alias.getCount() == 5);
+    alias.setDoubled(20);
+    BOOST_TEST(hub.getCount() == 10);
+    BOOST_TEST(hub.getReadOnly() == 10);
+    auto data = hub.getData();
+    BOOST_TEST(data.getValue() == 10);
+    data.setValue(27);
+    BOOST_TEST(hub.getCount() == 10);
+    hub.setData(data);
+    BOOST_TEST(alias.getCount() == 27);
+    auto copied = hub.acceptData(data);
+    copied.setValue(99);
+    BOOST_TEST(data.getValue() == 27);
+    auto owner = hub.getOwner();
+    auto reference = alias.acceptOwner(owner);
+    reference.setActive(false);
+    BOOST_TEST(!hub.getOwner().getActive());
+    hub.setOwner(reference);
+    BOOST_TEST(hub.append("!") == "initial!");
+    hub.setText(NomadString("a\0b", 3));
+    BOOST_TEST(alias.getText() == NomadString("a\0b", 3));
+    BOOST_CHECK(hub.echoMode(adapters_ModeFromInteger(-1)) == adapters_ModeFromInteger(-1));
+    adapters_nestedHub nested(bindings, interpreter);
+    BOOST_TEST(nested.echo("!") == "nested!");
+    BOOST_TEST(hub.getCount() == 27);
+
+    Runtime other;
+    compileWrapperFixture(other);
+    VirtualMachine otherMachine(&other);
+    const Interpreter otherInterpreter(otherMachine);
+    BOOST_CHECK_THROW(adaptersHub(bindings, otherInterpreter), NomadException);
+    const auto& adapter = adaptersHub::bind(bindings);
+    auto mismatch = adapter.getContract();
+    mismatch.variables[0].type = "string";
+    BOOST_CHECK_THROW((void)bindings.getHubAdapter(mismatch), NomadException);
+    BOOST_TEST(&adaptersHub::bind(bindings) == &adapter);
+}
+
+BOOST_AUTO_TEST_CASE(hub_adapters_resolve_existing_native_function_overloads) {
+    Runtime runtime;
+    const auto hubId = runtime.registerHub("overloaded", HubMode::Opened);
+    BOOST_REQUIRE(hubId.isValid());
+    BOOST_REQUIRE(runtime.registerHubNativeFunction(
+        hubId,
+        "echo",
+        [](VirtualMachine* machine) { machine->setIntegerResult(machine->getIntegerParameter(0) + 1); },
+        {defParameter("value", runtime.getIntegerType(), "")},
+        runtime.getIntegerType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerHubNativeFunction(
+        hubId,
+        "echo",
+        [](VirtualMachine* machine) { machine->getResult().setStringValue(machine->getStringParameter(0)->getString()); },
+        {defParameter("value", runtime.getStringType(), "")},
+        runtime.getStringType(),
+        ""
+    ).isValid());
+    const BindingHub contract{
+        "overloaded", {}, {}, {}, {{"echo", {"int"}, "int"}, {"echo", {"string"}, "string"}}
+    };
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    HubWrapper wrapper(bindings.getHubAdapter(contract), interpreter);
+    const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{7}});
+    BOOST_TEST(wrapper.callFunction(0, {&number, 1}).getValue().getIntegerValue() == 8);
+    const auto text = makeBindingStringValue(*runtime.getStringType(), "overload");
+    BOOST_TEST(wrapper.callFunction(1, {&text, 1}).getValue().getStringValue() == "overload");
+}
+
+BOOST_AUTO_TEST_SUITE_END()

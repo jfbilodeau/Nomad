@@ -97,6 +97,7 @@ add_executable(
     ./ScriptBindingTest.cpp
     ./ScriptMethodTest.cpp
     ./ScriptObjectTest.cpp
+    ./ScriptWrapperTest.cpp
     ./SourceCompilationTest.cpp
     ./SourceLoaderTest.cpp
     ./SpriteCatalogTest.cpp
@@ -124,6 +125,10 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../modules/nomad-log/generated/nomad-module
 target_sources(nomad_test PRIVATE ${NOMAD_BINDING_HEADERS} ${NOMAD_BINDING_SOURCES})
 target_include_directories(nomad_test PRIVATE "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/modules/wrapper-fixture/generated/nomad-module.cmake")
+target_sources(nomad_test PRIVATE ${NOMAD_BINDING_HEADERS} ${NOMAD_BINDING_SOURCES})
+target_include_directories(nomad_test PRIVATE "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
+
 # Matches the `nomad` library so debug-only checks (e.g. the live string counter) are compiled into the tests.
 target_compile_definitions(
     nomad_test
@@ -134,6 +139,8 @@ target_compile_definitions(
     NOMAD_TEST_MODULE_DIRECTORY="$<TARGET_FILE_DIR:nomad-module-fixture>"
     NOMAD_TEST_CORE_LIBRARY="$<TARGET_FILE:nomad-language>"
     NOMAD_TEST_LOG_BINDING_MODULE_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/../modules/nomad-log"
+    NOMAD_TEST_GAME_BINDING_MODULE_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/../modules/nomad-game"
+    NOMAD_TEST_WRAPPER_MODULE_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/modules/wrapper-fixture"
 )
 
 add_library(nomad-module-fixture SHARED ModuleFixture.cpp)

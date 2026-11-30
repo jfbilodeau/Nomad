@@ -70,9 +70,21 @@ in `nomad::generated::log`. Stored fields expose `getXXX()` and `setXXX(value)`.
 Enum names and numeric mappings are preserved. Unsupported names and collisions
 are errors rather than silently renamed APIs.
 
-Generated wrappers remain class-based. Struct declarations and struct-valued
-binding fields are rejected, including one-slot and empty structs; use the
-typed interpreter APIs below for complete struct values instead.
+The generator supports public class and struct fields, properties, methods,
+and constructor overloads, plus hub variables, constants, properties, and
+functions. Fields and callable signatures can contain primitive, string, enum,
+class, and complete struct values, including empty structs. Referenced dependency
+types receive wrappers; unrelated dependency declarations are omitted. Private
+members are not exposed, and private setters produce read-only C++ properties.
+
+Generation analyzes scripts without running them or loading native modules.
+Callbacks and generic value types are unsupported. Stored hub struct variables
+are also unsupported; use a struct-valued hub property or function instead.
+General class/struct/hub usage is described under
+[bound wrappers](#runtime-type-adapters-and-bound-wrappers).
+
+Configuration classes with primitive/enum fields and a single parameterless
+constructor retain the existing interface below.
 
 Enum fields additionally expose an integer getter and setter overload:
 
@@ -155,7 +167,7 @@ auto sameObject = Settings(bindings, settings.getObject());
   indexes. Equivalent contracts share one immutable binding in
   that helper, never global mutable IDs. Subsequent wrappers reuse it. Separate
   helpers have independent caches, even when associated with the same runtime.
-- Generated classes derive from `ScriptBindingObject`, inheriting receiver
+- Configuration-class wrappers derive from `ScriptBindingObject`, inheriting receiver
   ownership, `getObject()`, `getRuntime()`, and `getBinding()`. Field accessors use
   numeric contract slots mapped to cached runtime field indexes, not string
   lookups or repeated schema validation. Contract slots are independent of script
@@ -199,6 +211,13 @@ does not publish an adapter. Existing generated configuration-class bindings use
 the same metadata resolver and keep their stricter shape and enum contracts.
 Adapters do not freeze declarations or automatically rebind later overloads.
 
+`HubAdapter` resolves a `BindingHub` contract, and
+`ScriptBindings::getHubAdapter(contract)` caches hub, variable, constant,
+property/accessor, and function IDs independently of object/struct adapters.
+`HubWrapper` exposes live hub state without an object receiver. Its functions
+and properties use ordinary typed interpreter calls. Multiple facades for the
+same hub observe the same variable state.
+
 `ObjectTypeWrapper` retains an existing `NomadObject` or constructs one through
 a selected constructor slot. It supports stored fields, script properties,
 native callback properties, and methods through the existing interpreter APIs.
@@ -214,22 +233,33 @@ values, including structs and empty values. Receiverless methods use ordinary
 function invocation. Host access remains trusted, including private setters
 explicitly requested by a handwritten contract.
 
-The game module supplies handwritten `NomadPoint` and `NomadRectangle` bound
-wrappers under `<nomad/game/...>`:
+Generated ordinary classes use `ObjectTypeWrapper`, structs use
+`StructTypeWrapper`, and hubs use `HubWrapper`. Qualified names use underscores;
+hub wrappers add a `Hub` suffix, so `api.nested` becomes `api_nestedHub`.
+Constructors expose overloaded `create(bindings, interpreter, arguments...)`.
+Instance methods are called on the wrapper. Receiverless class/struct methods
+are static C++ functions taking `bindings` and `interpreter` before their
+ordinary arguments.
+
+The game module supplies generated `nomad::generated::game::Point` and
+`nomad::generated::game::Rectangle` wrappers. The former handwritten
+`NomadPoint`/`NomadRectangle` headers and names are removed without aliases:
 
 ```cpp
-#include <nomad/game/NomadRectangle.hpp>
+#include <nomad/generated/game/Bindings.hpp>
 #include <nomad/interpreter/Interpreter.hpp>
 #include <nomad/modules/ScriptBindings.hpp>
 
 // Compile the game module scripts and initialize the runtime before construction.
 nomad::ScriptBindings bindings(runtime);
 const nomad::Interpreter interpreter(machine);
-auto point = nomad::NomadPoint::create(bindings, interpreter, 10.0f, 20.0f);
+using Point = nomad::generated::game::Point;
+using Rectangle = nomad::generated::game::Rectangle;
+auto point = Point::create(bindings, interpreter, 10.0f, 20.0f);
 point.setX(12.0f);
 point.move(3.0f, -2.0f);
 
-auto rectangle = nomad::NomadRectangle::create(
+auto rectangle = Rectangle::create(
     bindings,
     interpreter,
     0.0f,
@@ -244,22 +274,30 @@ corner.move(10.0f, 5.0f); // Changes the returned Point, not the Rectangle.
 These wrappers expose named field getters/setters, `move`, and the rectangle's
 read-only properties. `getTopLeft()` and `getSize()` return independent owned
 Point snapshots. Constructors and accessors run the supplied Nomad code rather
-than reproducing it in C++. Use `NomadPoint(bindings, interpreter, liveStorage)`
+than reproducing it in C++. Use `Point(bindings, interpreter, liveStorage)`
 or the corresponding rectangle constructor to borrow live typed storage.
 Construction from an `InterpreterValue` copies its value; wrapping does not run
 constructors. `getValue()` returns an owned snapshot, while `getStorage()` and
 object `getObject()` return borrowed views.
 
-Wrappers are noncopyable; moves transfer the handle and preserve struct-storage
+Object and struct wrappers are noncopyable; moves transfer the handle and preserve struct-storage
 addresses. Accessing a moved-from handle raises `NomadException`. Copy values
 explicitly through `getValue()` when an independent struct is needed. Nomad
 reference-valued fields retain their usual shared-reference semantics.
+If a generated field accessor is also named `getValue()`, qualify the base
+snapshot operation, for example `value.nomad::StructTypeWrapper::getValue()`.
+
+Generated class references are non-null wrappers, not optional values.
+An invalid, removed, or internally uninitialized class reference raises
+`NomadException` when wrapped. Class-valued fields, parameters, and results retain
+normal reference semantics; struct-valued results are owned snapshots and need
+explicit assignment to write back. Strings preserve their full length,
+including embedded nulls.
 
 The runtime, `ScriptBindings`, and interpreter must outlive their wrappers.
 Borrowed struct storage must also outlive its wrapper. Wrappers do not make VM
-access thread-safe or extend runtime lifetime. The generator still produces
-configuration-class wrappers only; general wrapper generation and game-object
-adoption are separate follow-up increments.
+access thread-safe or extend runtime lifetime. Native-only API generation and
+game-object adoption are separate follow-up increments.
 
 ### C++ logging
 

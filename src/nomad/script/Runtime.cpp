@@ -427,6 +427,12 @@ const Hub* Runtime::getHub(const HubId id) const {
     return isIdOutOfRange(id.id, m_hubs.size()) ? nullptr : m_hubs[toNomadIndex(id.id)].get();
 }
 
+void Runtime::getHubs(std::vector<const Hub*>& hubs) const {
+    for (const auto& hub : m_hubs) {
+        hubs.push_back(hub.get());
+    }
+}
+
 NomadString Runtime::getContainingHub(const NomadString& name) const {
     auto prefix = name;
     while (true) {

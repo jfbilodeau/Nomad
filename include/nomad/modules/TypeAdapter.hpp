@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/EnumType.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Variable.hpp>
 
@@ -11,6 +12,7 @@
 namespace nomad {
 
 class CompositeType;
+class InterpreterValue;
 class Runtime;
 class Type;
 
@@ -19,6 +21,13 @@ struct BindingField {
     NomadString type;
 
     [[nodiscard]] bool operator==(const BindingField&) const = default;
+};
+
+struct BindingEnum {
+    NomadString name;
+    std::vector<EnumValueDefinition> values;
+
+    [[nodiscard]] bool operator==(const BindingEnum& other) const;
 };
 
 enum class BindingTypeKind {
@@ -50,6 +59,7 @@ struct BindingType {
     std::vector<BindingProperty> properties;
     std::vector<BindingMethod> methods;
     std::vector<std::vector<NomadString>> constructors;
+    std::vector<BindingEnum> enums{};
 
     [[nodiscard]] bool operator==(const BindingType&) const = default;
 };
@@ -100,5 +110,7 @@ private:
     std::vector<MethodBinding> m_methods;
     std::vector<CallableId> m_constructors;
 };
+
+[[nodiscard]] InterpreterValue makeBindingStringValue(const Type& type, const NomadString& text);
 
 } // namespace nomad

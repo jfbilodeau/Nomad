@@ -405,8 +405,8 @@ binding, and named callbacks remain subsequent increments.
 
 ## Native type adapters and generated wrappers
 
-Status: runtime foundation and handwritten geometry wrappers implemented and
-validated; awaiting review.
+Status: runtime foundation, class/struct/hub generation, and replacement of the
+temporary geometry wrappers are implemented and validated; awaiting review.
 
 Approved sequence:
 
@@ -432,24 +432,48 @@ Approved sequence:
    game objects for adoption in reviewed increments. Preserve destination resets,
    physics synchronization, detached entities, and native reference lifetimes.
 
-The current increment covers steps 1 and 2 as one runtime foundation, then stops
-for review. Contracts bind only the members actually used by a wrapper; fields,
+Steps 1 and 2 were completed and reviewed. The current increment covers step 3
+and stops before game-object adoption. Analysis remains script-only, without
+native-module loading or build cycles. The generated game names are
+`nomad::generated::game::Point` and `nomad::generated::game::Rectangle`; the old
+handwritten public names/headers are removed without compatibility aliases.
+Contracts bind only the members actually used by a wrapper; fields,
 properties, and methods keep their distinct IDs. Field access uses resolved
 storage, while constructors/accessors/methods use existing typed interpreter
 calls. No new VM instructions, class/struct execution unification, global IDs,
-Game validation pass, public native geometry member, or binding generator
-changes are introduced.
+Game validation pass, or public native geometry member is introduced.
 
-The bindings CTest passed, including existing generated logging/enum contracts
+The runtime foundation's bindings CTest passed, including existing generated logging/enum contracts
 and focused cache, exact-signature, native-object, property/method, owned-field,
 borrowed-alias, snapshot, and empty-struct regressions. Runtime/test/compiler/CLI
 builds, module-runtime integration, packaged graphical smoke under SDL dummy
 drivers, strict MkDocs validation, retained binding freshness, and byte-identical
 grammar regeneration also passed. No manual gameplay validation was performed.
 
-Next after review: extend the generator for class/struct/hub wrappers, replace
-the temporary handwritten Point/Rectangle wrappers with generated output, then
-migrate Entity's handwritten bindings and select other game-object consumers.
+The generator now covers public stored members, properties, constructor/method
+overloads, receiverless methods, and nested hub interfaces. Class-valued data
+uses non-null references and struct results are owned snapshots; neither null
+syntax nor implicit writeback is added. Private setters are omitted. Stored hub
+struct variables, callbacks/generic value kinds, and native-only API analysis
+remain unsupported with explicit errors. Enum mappings and legacy logging output
+are preserved; generation remains explicit and inventories remain passive.
+
+Dependencies are analyzed for declaration snapshots, then the complete source
+graph is analyzed together so open hubs share their existing initializer.
+Snapshots compare declaration names/signatures rather than IDs from another
+runtime. No compiler or language changes are required.
+
+Completed validation covers real emitted C++ for game geometry and a representative
+class/struct/hub fixture, snapshot/reference behavior, full-length strings,
+visibility, cache/signature failures, deterministic outputs, and nonmutating
+freshness checks. The bindings and compiler-export CTests, module-runtime
+integration, and packaged graphical smoke passed. Runtime/test/compiler/CLI
+builds, strict MkDocs validation, all retained binding freshness checks, and
+byte-identical grammar regeneration passed. No manual gameplay validation was
+performed.
+
+Next after review: migrate Entity's handwritten rectangle bindings to the
+generated wrapper/cache, then select other game-object consumers.
 
 ## Language: properties and private declarations
 

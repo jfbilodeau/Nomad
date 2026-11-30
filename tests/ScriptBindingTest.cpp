@@ -1,12 +1,10 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
+#include <nomad/generated/game/Bindings.hpp>
 #include <nomad/generated/log/Bindings.hpp>
 
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
-
-#include <nomad/game/NomadPoint.hpp>
-#include <nomad/game/NomadRectangle.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -471,26 +469,26 @@ BOOST_AUTO_TEST_CASE(geometry_wrappers_share_adapters_and_distinguish_live_stora
     ScriptBindings bindings(runtime);
     VirtualMachine machine(&runtime);
     const Interpreter interpreter(machine);
-    const auto& pointAdapter = NomadPoint::bind(bindings);
-    const auto& rectangleAdapter = NomadRectangle::bind(bindings);
-    BOOST_TEST(&NomadPoint::bind(bindings) == &pointAdapter);
-    BOOST_TEST(&NomadRectangle::bind(bindings) == &rectangleAdapter);
-    auto origin = NomadPoint::create(bindings, interpreter);
+    const auto& pointAdapter = generated::game::Point::bind(bindings);
+    const auto& rectangleAdapter = generated::game::Rectangle::bind(bindings);
+    BOOST_TEST(&generated::game::Point::bind(bindings) == &pointAdapter);
+    BOOST_TEST(&generated::game::Rectangle::bind(bindings) == &rectangleAdapter);
+    auto origin = generated::game::Point::create(bindings, interpreter);
     BOOST_TEST(origin.getX() == 0.0f);
     BOOST_TEST(origin.getY() == 0.0f);
-    auto point = NomadPoint::create(bindings, interpreter, 2.0f, -3.0f);
+    auto point = generated::game::Point::create(bindings, interpreter, 2.0f, -3.0f);
     point.move(4.0f, 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
     BOOST_TEST(point.getY() == 2.0f);
     InterpreterStorage live(point.getValue().getType(), point.getStorage());
-    NomadPoint first(bindings, interpreter, live);
-    NomadPoint alias(bindings, interpreter, live);
+    generated::game::Point first(bindings, interpreter, live);
+    generated::game::Point alias(bindings, interpreter, live);
     first.setX(30.0f);
     alias.move(-2.0f, 3.0f);
     BOOST_TEST(first.getX() == 28.0f);
     BOOST_TEST(first.getY() == 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
-    NomadPoint snapshot(bindings, interpreter, first.getValue());
+    generated::game::Point snapshot(bindings, interpreter, first.getValue());
     snapshot.setY(-10.0f);
     BOOST_TEST(alias.getY() == 5.0f);
     const auto* address = snapshot.getStorage().data();
@@ -499,9 +497,9 @@ BOOST_AUTO_TEST_CASE(geometry_wrappers_share_adapters_and_distinguish_live_stora
     BOOST_TEST(moved.getY() == -10.0f);
     BOOST_CHECK_THROW((void)snapshot.getX(), NomadException);
 
-    std::optional<NomadPoint> retainedSize;
+    std::optional<generated::game::Point> retainedSize;
     {
-        auto rectangle = NomadRectangle::create(bindings, interpreter, -4.0f, 2.0f, 8.0f, 6.0f);
+        auto rectangle = generated::game::Rectangle::create(bindings, interpreter, -4.0f, 2.0f, 8.0f, 6.0f);
         rectangle.move(3.0f, -5.0f);
         BOOST_TEST(rectangle.getLeft() == -1.0f);
         BOOST_TEST(rectangle.getTop() == -3.0f);
@@ -524,7 +522,7 @@ BOOST_AUTO_TEST_CASE(geometry_wrappers_share_adapters_and_distinguish_live_stora
     }
 
     BOOST_TEST(retainedSize->getX() == 8.0f);
-    auto empty = NomadRectangle::create(bindings, interpreter);
+    auto empty = generated::game::Rectangle::create(bindings, interpreter);
     BOOST_TEST(empty.getRight() == 0.0f);
     BOOST_TEST(empty.getBottom() == 0.0f);
 }
@@ -567,7 +565,7 @@ BOOST_AUTO_TEST_CASE(geometry_wrappers_execute_nomad_properties_and_release_extr
     const Interpreter interpreter(machine);
     const auto objectsBefore = NomadObject::getLiveObjectCount();
     {
-        auto rectangle = NomadRectangle::create(bindings, interpreter, 2.0f, 3.0f, 5.0f, 7.0f);
+        auto rectangle = generated::game::Rectangle::create(bindings, interpreter, 2.0f, 3.0f, 5.0f, 7.0f);
         BOOST_TEST(rectangle.getX() == 2.0f);
         BOOST_TEST(rectangle.getRight() == 18.0f);
         rectangle.setX(10.0f);
@@ -624,11 +622,11 @@ BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexa
     VirtualMachine otherMachine(&otherRuntime);
     const Interpreter interpreter(machine);
     const Interpreter otherInterpreter(otherMachine);
-    BOOST_TEST(&NomadPoint::bind(bindings) != &NomadPoint::bind(otherBindings));
-    BOOST_CHECK_THROW((void)NomadPoint::create(bindings, otherInterpreter), NomadException);
-    auto rectangle = NomadRectangle::create(bindings, interpreter);
+    BOOST_TEST(&generated::game::Point::bind(bindings) != &generated::game::Point::bind(otherBindings));
+    BOOST_CHECK_THROW((void)generated::game::Point::create(bindings, otherInterpreter), NomadException);
+    auto rectangle = generated::game::Rectangle::create(bindings, interpreter);
     InterpreterStorage wrong(rectangle.getValue().getType(), rectangle.getStorage());
-    BOOST_CHECK_THROW(NomadPoint(bindings, interpreter, wrong), NomadException);
+    BOOST_CHECK_THROW(generated::game::Point(bindings, interpreter, wrong), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without_shadow_fields) {

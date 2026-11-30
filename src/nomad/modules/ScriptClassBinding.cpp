@@ -26,16 +26,10 @@ BindingType typeContract(Runtime& runtime, const BindingClass& contract) {
         bindingError("class shape mismatch for '" + contract.name + "'");
     }
 
-    return {contract.name, BindingTypeKind::Class, contract.fields, {}, {}, {{}}};
+    return {contract.name, BindingTypeKind::Class, contract.fields, {}, {}, {{}}, contract.enums};
 }
 
 } // namespace
-
-bool BindingEnum::operator==(const BindingEnum& other) const {
-    return name == other.name && std::ranges::equal(values, other.values, [](const auto& first, const auto& second) {
-        return first.name == second.name && first.value == second.value;
-    });
-}
 
 bool isScriptBindingClass(const ClassType& type) {
     if (!type.getTypeArguments().empty() || !type.getNativeIndexers().empty() || type.getIterableInfo()) {
@@ -58,19 +52,6 @@ ScriptClassBinding::ScriptClassBinding(Runtime& runtime, const BindingClass& con
     TypeAdapter(runtime, typeContract(runtime, contract)),
     m_contract(contract),
     m_classType(getType().asClassType()) {
-    for (const auto& expected : contract.enums) {
-        const auto* enumType = runtime.getTypeByName(expected.name);
-        const auto* enumeration = enumType == nullptr ? nullptr : enumType->asEnum();
-        if (enumeration == nullptr || enumeration->getValueCount() != expected.values.size()) {
-            bindingError("enum mismatch for '" + expected.name + "'");
-        }
-        for (const auto& value : expected.values) {
-            NomadInteger actual{};
-            if (!enumeration->getValueByName(value.name, actual) || actual != value.value) {
-                bindingError("enum mapping mismatch for '" + expected.name + "." + value.name + "'");
-            }
-        }
-    }
     for (auto slot = NomadIndex{0}; slot < contract.fields.size(); ++slot) {
         const auto& expected = contract.fields[slot];
         const auto* fieldType = getVariableBinding(slot).valueType;

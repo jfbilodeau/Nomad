@@ -42,4 +42,18 @@ const TypeAdapter& ScriptBindings::getTypeAdapter(const BindingType& contract) {
     return result;
 }
 
+const HubAdapter& ScriptBindings::getHubAdapter(const BindingHub& contract) {
+    for (const auto& adapter : m_hubAdapters) {
+        if (adapter->getContract() == contract) {
+            return *adapter;
+        }
+    }
+
+    auto adapter = std::make_unique<HubAdapter>(*m_runtime, contract);
+    const auto& result = *adapter;
+    m_hubAdapters.push_back(std::move(adapter));
+
+    return result;
+}
+
 } // namespace nomad

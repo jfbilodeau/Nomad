@@ -226,6 +226,7 @@ public:
     [[nodiscard]] bool isHub(const NomadString& name) const;
     [[nodiscard]] HubId getHubId(const NomadString& name) const;
     [[nodiscard]] const Hub* getHub(HubId id) const;
+    void getHubs(std::vector<const Hub*>& hubs) const;
     [[nodiscard]] NomadString getContainingHub(const NomadString& name) const;
     [[nodiscard]] ContextVariableId registerHubVariable(const NomadString& name);
     [[nodiscard]] ContextVariableId registerHubVariable(HubId hubId, const NomadString& name);
