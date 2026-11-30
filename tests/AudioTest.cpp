@@ -15,6 +15,7 @@
 
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/Type.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
 #include <nomad/system/SystemFunctions.hpp>
@@ -62,13 +63,14 @@ std::string makeWaveFile() {
     return data;
 }
 
-std::unique_ptr<Game> createHeadlessGame(const TestDirectory& directory) {
+std::unique_ptr<Game> createHeadlessGame(Runtime& runtime, const TestDirectory& directory) {
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    return Game::createHeadless(std::move(options));
+    return Game::createHeadless(&runtime, std::move(options));
 }
 
-std::unique_ptr<Game> createAudioGame(Runtime& runtime, GameOptions options) {
+std::unique_ptr<Game> createAudioGame(VirtualMachine& machine, GameOptions options) {
+    auto& runtime = *machine.getRuntime();
     registerSystemFunctions(&runtime);
     auto game = Game::createForRuntime(&runtime, options, false);
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
@@ -83,6 +85,7 @@ std::unique_ptr<Game> createAudioGame(Runtime& runtime, GameOptions options) {
             throw GameException(message);
         }
     });
+    game->setVirtualMachine(machine);
     runtime.initializeScripts();
     game->executeEntry();
     game->onEntryExecuted();
@@ -156,7 +159,8 @@ BOOST_AUTO_TEST_CASE(game_startup_preloads_configured_audio_roots)
     options.resourcePath = directory.getPath().string();
     options.audio.directories = std::vector<NomadPath>{"sounds"};
     Runtime runtime;
-    auto game = createAudioGame(runtime, std::move(options));
+    VirtualMachine machine(&runtime);
+    auto game = createAudioGame(machine, std::move(options));
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->isAvailable());
@@ -201,7 +205,8 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_preloaded_audio_instances)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
-    auto game = createAudioGame(runtime, std::move(options));
+    VirtualMachine machine(&runtime);
+    auto game = createAudioGame(machine, std::move(options));
     auto* audio = game->getResources()->getAudio();
     const auto* audioType = game->getRuntime()->getTypeByName("Audio");
 
@@ -242,7 +247,8 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_streamed_music)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
-    auto game = createAudioGame(runtime, std::move(options));
+    VirtualMachine machine(&runtime);
+    auto game = createAudioGame(machine, std::move(options));
     const auto* audio = game->getResources()->getAudio();
 
     BOOST_TEST(audio->getMusicVolume() == 0.4, boost::test_tools::tolerance(0.001));
@@ -265,7 +271,8 @@ BOOST_AUTO_TEST_CASE(game_scripts_log_invalid_audio_volume)
     options.resourcePath = directory.getPath().string();
 
     Runtime runtime;
-    auto game = createAudioGame(runtime, std::move(options));
+    VirtualMachine machine(&runtime);
+    auto game = createAudioGame(machine, std::move(options));
     BOOST_TEST(game->getResources()->getAudio()->getVolume() == 1.0);
 }
 
@@ -288,8 +295,9 @@ BOOST_AUTO_TEST_CASE(game_audio_load_faults_when_playback_is_unavailable)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
+    VirtualMachine machine(&runtime);
     BOOST_CHECK_EXCEPTION(
-        (void)createAudioGame(runtime, std::move(options)),
+        (void)createAudioGame(machine, std::move(options)),
         GameException,
         [](const GameException& error) {
             return NomadString(error.what()).find("Audio playback is unavailable") != NomadString::npos;
@@ -306,7 +314,8 @@ BOOST_AUTO_TEST_CASE(preloads_and_finds_discovered_audio_resources)
     TestDirectory directory("nomad_audio_preload");
     directory.write("audio/hit.wav", makeWaveFile());
     directory.write("audio/player/jump.WAV", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->isAvailable());
@@ -326,7 +335,8 @@ BOOST_AUTO_TEST_CASE(rejects_decode_failures_without_partial_registration)
     TestDirectory directory("nomad_audio_preload_failure");
     directory.write("audio/good.wav", makeWaveFile());
     directory.write("audio/invalid.wav", "not a wave file");
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->isAvailable());
@@ -338,7 +348,8 @@ BOOST_AUTO_TEST_CASE(audio_objects_control_one_reusable_track)
 {
     TestDirectory directory("nomad_audio_object");
     directory.write("audio/hit.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->isAvailable());
@@ -383,7 +394,8 @@ BOOST_AUTO_TEST_CASE(audio_last_reference_unregisters_and_cancels_playback)
 {
     TestDirectory directory("nomad_audio_reference_lifetime");
     directory.write("audio/hit.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
     auto* object = audio->createAudioObject("audio.hit");
@@ -408,7 +420,8 @@ BOOST_AUTO_TEST_CASE(audio_reference_can_be_released_after_manager_shutdown)
 {
     TestDirectory directory("nomad_audio_manager_shutdown");
     directory.write("audio/hit.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
     auto* object = audio->createAudioObject("audio.hit");
@@ -424,7 +437,8 @@ BOOST_AUTO_TEST_CASE(audio_registry_tracks_only_surviving_instances)
 {
     TestDirectory directory("nomad_audio_live_registry");
     directory.write("audio/hit.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
     auto* first = audio->createAudioObject("audio.hit");
@@ -454,7 +468,8 @@ BOOST_AUTO_TEST_CASE(audio_manager_controls_all_tracks_and_master_volume)
     TestDirectory directory("nomad_audio_global_controls");
     directory.write("audio/first.wav", makeWaveFile());
     directory.write("audio/second.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->isAvailable());
@@ -497,7 +512,8 @@ BOOST_AUTO_TEST_CASE(audio_manager_streams_music_on_a_separate_track)
 {
     TestDirectory directory("nomad_music_stream");
     directory.write("music/theme.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->isAvailable());
@@ -540,7 +556,8 @@ BOOST_AUTO_TEST_CASE(audio_completion_callbacks_run_after_playback_and_cancel_on
     TestDirectory directory("nomad_audio_completion");
     directory.write("audio/hit.wav", makeWaveFile());
     directory.write("music/theme.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
@@ -599,7 +616,8 @@ BOOST_AUTO_TEST_CASE(game_pause_automatically_controls_configured_audio_categori
     TestDirectory directory("nomad_audio_automatic_pause");
     directory.write("audio/hit.wav", makeWaveFile());
     directory.write("music/theme.wav", makeWaveFile());
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
@@ -635,7 +653,8 @@ BOOST_AUTO_TEST_CASE(game_pause_automatically_controls_configured_audio_categori
 BOOST_AUTO_TEST_CASE(rejects_unknown_resources_and_invalid_object_ids)
 {
     TestDirectory directory("nomad_audio_invalid_ids");
-    auto game = createHeadlessGame(directory);
+    Runtime runtime;
+    auto game = createHeadlessGame(runtime, directory);
     auto* audio = game->getResources()->getAudio();
 
     BOOST_REQUIRE(audio->isAvailable());

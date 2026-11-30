@@ -238,16 +238,22 @@ bool registerNativeMember(
     if (member.getKind() == CompositeMemberKind::Constructor) {
         if (owner != nullptr) {
             id = runtime->declareNativeConstructor(owner->getId(), {
-                .parameters = parameterDefinitions(member.getParameters())
+                .parameters = parameterDefinitions(member.getParameters()),
+                .function = nullptr,
+                .documentation = ""
             });
         }
     } else if (member.getKind() == CompositeMemberKind::Method) {
         if (owner != nullptr) {
-            id = runtime->declareNativeMethod(owner->getId(), {
-                .name = name,
-                .parameters = parameterDefinitions(member.getParameters()),
-                .returnTypeId = member.getDeclaredType()->getId()
-            });
+            id = runtime->declareNativeMethod(
+                owner->getId(), {
+                    .name = name,
+                    .parameters = parameterDefinitions(member.getParameters()),
+                    .returnTypeId = member.getDeclaredType()->getId(),
+                    .function = nullptr,
+                    .documentation = ""
+                }
+            );
         } else {
             id = runtime->declareNativeFunction(name, member.getParameters(), member.getDeclaredType());
         }
@@ -258,15 +264,22 @@ bool registerNativeMember(
         auto setterId = CallableId::INVALID;
         const auto hasSetter = member.getSetterLine() != NOMAD_INVALID_INDEX;
         if (owner != nullptr) {
-            id = runtime->declareNativeMethod(owner->getId(), {
-                .name = prefix + "$get",
-                .returnTypeId = valueType->getId()
-            });
+            id = runtime->declareNativeMethod(
+                owner->getId(), {
+                    .name = prefix + "$get",
+                    .parameters = {},
+                    .returnTypeId = valueType->getId(),
+                    .function = nullptr,
+                    .documentation = "",
+                }
+            );
             if (hasSetter) {
                 setterId = runtime->declareNativeMethod(owner->getId(), {
                     .name = prefix + "$set",
                     .parameters = {{valueType->getId(), "value", ""}},
-                    .returnTypeId = runtime->getVoidType()->getId()
+                    .returnTypeId = runtime->getVoidType()->getId(),
+                    .function = nullptr,
+                    .documentation = "",
                 });
             }
         } else {

@@ -22,6 +22,7 @@ class CompilerContext;
 class Logger;
 class NomadConfiguration;
 class Runtime;
+class VirtualMachine;
 struct ProjectMetadata;
 
 enum class ModuleMode {
@@ -44,6 +45,7 @@ struct ModuleContext {
     std::function<bool()> pollExit;
     std::function<void()> compileScripts;
     const ProjectMetadata* projectMetadata;
+    VirtualMachine* virtualMachine = nullptr;
 };
 
 struct ModulePackageContext {

@@ -729,7 +729,8 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     GameOptions options;
     options.resourcePath = directory.getPath().generic_string();
 
-    auto game = Game::createHeadless(std::move(options));
+    Runtime gameRuntime;
+    auto game = Game::createHeadless(&gameRuntime, std::move(options));
     auto* runtime = game->getRuntime();
 
     // The dummy drivers still produce a real renderer, so the engine is fully constructed.

@@ -25,7 +25,6 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
-#include <nomad/system/SystemFunctions.hpp>
 
 #include <nomad/system/TempHeap.hpp>
 
@@ -64,10 +63,8 @@ Game::Game(GameOptions options) :
     m_options(std::move(options))
 {}
 
-std::unique_ptr<Game> Game::createHeadless(GameOptions options) {
-    auto game = std::unique_ptr<Game>(new Game(std::move(options)));
-    game->initializeHeadless();
-    return game;
+std::unique_ptr<Game> Game::createHeadless(Runtime* runtime, GameOptions options) {
+    return createForRuntime(runtime, std::move(options), true);
 }
 
 std::unique_ptr<Game> Game::createForRuntime(
@@ -228,10 +225,6 @@ Game::~Game() {
     // (including the error message buffer), which is allocated even when no subsystem was initialized.
     SDL_Quit();
 
-    m_interpreter.reset();
-    m_scriptBindings.reset();
-    m_virtualMachine.reset();
-    m_ownedRuntime.reset();
     m_windowObject.reset();
     m_runtime = nullptr;
 }
@@ -258,6 +251,9 @@ void Game::releaseScriptState() {
     m_onWindowMove.reset();
     m_onWindowResize.reset();
     m_onWindowRestore.reset();
+    m_interpreter.reset();
+    m_scriptBindings.reset();
+    m_virtualMachine = nullptr;
 }
 
 Runtime* Game::getRuntime() const {
@@ -265,11 +261,46 @@ Runtime* Game::getRuntime() const {
 }
 
 ScriptBindings& Game::getScriptBindings() const {
+    if (m_scriptBindings == nullptr) {
+        throw GameException("Game script bindings have been released");
+    }
+
     return *m_scriptBindings;
 }
 
 const Interpreter& Game::getInterpreter() const {
+    (void)getVirtualMachine();
+
     return *m_interpreter;
+}
+
+VirtualMachine& Game::getVirtualMachine() const {
+    if (m_virtualMachine == nullptr) {
+        throw GameException("Game requires a host-provided virtual machine before script execution");
+    }
+
+    return *m_virtualMachine;
+}
+
+void Game::setVirtualMachine(VirtualMachine& machine) {
+    if (machine.getRuntime() != m_runtime) {
+        throw GameException("Game virtual machine must use the game's runtime");
+    }
+
+    if (m_virtualMachine != nullptr) {
+        if (m_virtualMachine != &machine) {
+            throw GameException("Game is already bound to another virtual machine");
+        }
+
+        return;
+    }
+
+    if (m_scriptBindings == nullptr) {
+        m_scriptBindings = std::make_unique<ScriptBindings>(*m_runtime);
+    }
+
+    m_interpreter = std::make_unique<Interpreter>(machine);
+    m_virtualMachine = &machine;
 }
 
 ResourceManager* Game::getResources() const {
@@ -787,7 +818,7 @@ void Game::executeFunction(const CallableId functionId, Scene *scene, Entity *th
         m_currentContext.addOtherEntity(otherEntity);
     }
 
-    m_virtualMachine->executeFunction(functionId);
+    getVirtualMachine().executeFunction(functionId);
 }
 
 void Game::executeFunction(
@@ -799,7 +830,7 @@ void Game::executeFunction(
 ) {
     m_currentContext.reset(scene, entity);
 
-    m_virtualMachine->executeFunction(functionId, args, returnValue);
+    getVirtualMachine().executeFunction(functionId, args, returnValue);
 }
 
 void Game::executeFunction(
@@ -812,7 +843,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(functionId, args);
+    getVirtualMachine().executeFunction(functionId, args);
 }
 
 void Game::executeFunction(
@@ -826,7 +857,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(functionId, args, returnValue);
+    getVirtualMachine().executeFunction(functionId, args, returnValue);
 }
 
 void Game::executeFunction(
@@ -844,7 +875,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(closure, args);
+    getVirtualMachine().executeFunction(closure, args);
 }
 
 void Game::executeFunction(
@@ -863,7 +894,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(closure, args, returnValue);
+    getVirtualMachine().executeFunction(closure, args, returnValue);
 }
 
 //
@@ -940,7 +971,7 @@ void Game::executeFunction(
 bool Game::executePredicate(const CallableId functionId) const {
     RuntimeValue return_value;
 
-    m_virtualMachine->executeFunction(functionId, {}, return_value);
+    getVirtualMachine().executeFunction(functionId, {}, return_value);
 
     return return_value.getBooleanValue();
 }
@@ -1265,14 +1296,7 @@ void Game::initResourcePath() {
 void Game::initRuntime() {
     log::info("Initializing function runtime");
 
-    if (m_runtime == nullptr) {
-        m_ownedRuntime = std::make_unique<Runtime>();
-        m_runtime = m_ownedRuntime.get();
-        registerSystemFunctions(m_runtime);
-    }
-    m_virtualMachine = m_runtime->createVirtualMachine();
     m_scriptBindings = std::make_unique<ScriptBindings>(*m_runtime);
-    m_interpreter = std::make_unique<Interpreter>(*m_virtualMachine);
 
     for (const auto* hubName : {
         "game",
@@ -1665,7 +1689,7 @@ void Game::executeEntry() {
 
     try {
         m_currentContext.reset(nullptr, nullptr);
-        m_virtualMachine->executeFunction(initFunctionId);
+        getVirtualMachine().executeFunction(initFunctionId);
     } catch (std::exception& e) {
         raiseError(
             "Failed to execute entry function '" + m_options.entryFunction + "': " + e.what()

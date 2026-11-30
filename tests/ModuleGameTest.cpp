@@ -49,6 +49,13 @@ struct ModuleGameFixture {
     std::unique_ptr<VirtualMachine> virtualMachine = runtime.createVirtualMachine();
     GameOptions options;
 
+    std::unique_ptr<Game> createGame(const bool headless = true) {
+        auto game = Game::createForRuntime(&runtime, options, headless);
+        game->setVirtualMachine(*virtualMachine);
+
+        return game;
+    }
+
     ModuleGameFixture() {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
@@ -105,7 +112,7 @@ BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
 
 BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
 
     for (const auto* hubName : {
         "game",
@@ -186,7 +193,7 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 
 BOOST_AUTO_TEST_CASE(borrowed_runtime_remains_usable_after_game_destruction)
 {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     BOOST_TEST(game->getRuntime() == &runtime);
     game.reset();
 
@@ -197,7 +204,7 @@ BOOST_AUTO_TEST_CASE(borrowed_runtime_remains_usable_after_game_destruction)
 }
 
 BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_their_receiver) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const Interpreter interpreter(*virtualMachine);
     const auto accessorId = runtime.getFunctionId("game.scene");
     const auto reportsNoScene = [](const NomadException& error) {
@@ -254,7 +261,7 @@ BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_the
 }
 
 BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destruction) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto firstInitializer = compile("initializeFirstScene", "global.firstScene = game.scene");
     const auto secondInitializer = compile("initializeSecondScene", "global.secondScene = game.scene");
     runtime.initializeScripts();
@@ -313,7 +320,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances_independent) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto initializer = compileObjectScript(
         "game.Scene",
         "scenes.storedFields",
@@ -370,7 +377,7 @@ BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retained_self_references) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto initializer = compileObjectScript(
         "game.Scene",
         "scenes.ownedFields",
@@ -411,7 +418,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_field_layouts_do_not_expand_after_creation) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     Scene existing(game.get(), 1);
     const auto initializer = compileObjectScript(
         "game.Scene",
@@ -484,6 +491,7 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_honors_nomad_construction_a
     );
     BOOST_REQUIRE_MESSAGE(geometry.compile(), geometry.getDiagnostics());
     auto game = Game::createForRuntime(&geometryRuntime, options, true);
+    game->setVirtualMachine(geometry.getVirtualMachine());
     geometryRuntime.initializeScripts();
     Scene scene(game.get(), 1);
     const auto objectsBefore = NomadObject::getLiveObjectCount();
@@ -534,6 +542,7 @@ BOOST_AUTO_TEST_CASE(native_entity_reports_geometry_binding_failures_at_construc
 
             auto& geometryRuntime = geometry.getRuntime();
             auto game = Game::createForRuntime(&geometryRuntime, options, true);
+            game->setVirtualMachine(geometry.getVirtualMachine());
             geometryRuntime.initializeScripts();
             Scene scene(game.get(), 1);
             BOOST_CHECK_EXCEPTION(
@@ -556,7 +565,7 @@ BOOST_AUTO_TEST_CASE(native_entity_reports_geometry_binding_failures_at_construc
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_resetting_destinations) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     auto definition = b2DefaultWorldDef();
@@ -602,7 +611,7 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_preserve_setter_behavior) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto initializer = compileObjectScript(
         "game.Entity",
         "entities.geometry",
@@ -686,7 +695,7 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_pr
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instances_independent) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto initializer = compileObjectScript(
         "game.Entity",
         "entities.storedFields",
@@ -761,7 +770,7 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_invalidates_references) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto initializer = compileObjectScript(
         "game.Entity",
         "entities.ownedFields",
@@ -863,7 +872,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     scene.addEntity(std::make_unique<Entity>(
@@ -902,7 +911,7 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
 }
 
 BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_captures) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto declarations = compile(
         "declareSceneRequests",
         "class SceneRequests\ncompleted = 0\n"
@@ -966,7 +975,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
 }
 
 BOOST_AUTO_TEST_CASE(window_aliases_and_child_views_mutate_live_game_state) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto functionId = compile(
         "updateWindow",
         "window = game.window\nmouse = window.mouse\nresolution = window.resolution\n"
@@ -1007,7 +1016,7 @@ BOOST_AUTO_TEST_CASE(window_aliases_and_child_views_mutate_live_game_state) {
 }
 
 BOOST_AUTO_TEST_CASE(window_members_enforce_permissions_without_legacy_registrations) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     for (
         auto id = runtime.getFirstDynamicVariableId();
         id.isValid();
@@ -1041,7 +1050,7 @@ BOOST_AUTO_TEST_CASE(window_members_enforce_permissions_without_legacy_registrat
 }
 
 BOOST_AUTO_TEST_CASE(retained_window_and_child_references_reject_use_after_game_destruction) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const Interpreter interpreter(*virtualMachine);
     const auto constantId = runtime.getConstantId("game.window");
     RuntimeValue value;
@@ -1094,7 +1103,7 @@ BOOST_AUTO_TEST_CASE(retained_window_and_child_references_reject_use_after_game_
 }
 
 BOOST_AUTO_TEST_CASE(window_callbacks_capture_lexical_receivers_and_can_clear_themselves) {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     const auto functionId = compile(
         "installWindowCallbacks",
         "class WindowEvents\nresizeWidth = 0\nresizeHeight = 0\ncloseCount = 0\n"
@@ -1153,7 +1162,7 @@ BOOST_AUTO_TEST_CASE(window_callbacks_capture_lexical_receivers_and_can_clear_th
 
 BOOST_AUTO_TEST_CASE(window_properties_remain_available_in_debug_inspection) {
     options.debug = true;
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     game->onEntryExecuted();
     game->setDebugConsoleVisible(true);
     auto polls = 0;
@@ -1168,7 +1177,7 @@ BOOST_AUTO_TEST_CASE(window_properties_remain_available_in_debug_inspection) {
 BOOST_AUTO_TEST_CASE(windowed_creation_does_not_compile_or_execute_entry)
 {
     const auto functionCount = runtime.getScriptFunctionCount();
-    auto game = Game::createForRuntime(&runtime, options, false);
+    auto game = createGame(false);
 
     BOOST_TEST(game->getRuntime() == &runtime);
     BOOST_TEST(game->getResources() != nullptr);
@@ -1181,7 +1190,7 @@ BOOST_AUTO_TEST_CASE(headless_creation_does_not_compile_or_execute_entry)
 {
     const auto functionCount = runtime.getScriptFunctionCount();
     options.debug = true;
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
 
     BOOST_TEST(game->getRuntime() == &runtime);
     BOOST_TEST(runtime.isDebug());
@@ -1192,7 +1201,7 @@ BOOST_AUTO_TEST_CASE(headless_creation_does_not_compile_or_execute_entry)
 BOOST_AUTO_TEST_CASE(debug_console_interprets_format_literal_arithmetic)
 {
     options.debug = true;
-    auto game = Game::createForRuntime(&runtime, options, false);
+    auto game = createGame(false);
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -1208,7 +1217,7 @@ BOOST_AUTO_TEST_CASE(debug_console_interprets_format_literal_arithmetic)
 
 BOOST_AUTO_TEST_CASE(script_preparation_runs_host_compilation_on_a_worker)
 {
-    auto game = Game::createForRuntime(&runtime, options, false);
+    auto game = createGame(false);
     const auto mainThread = std::this_thread::get_id();
     std::thread::id compilationThread;
     game->prepareScripts([this, &compilationThread] {
@@ -1227,7 +1236,7 @@ BOOST_AUTO_TEST_CASE(sprite_loading_is_deferred_until_script_preparation)
 {
     directory.write("sprites/broken.png", "not a PNG");
     options.sprites.directories = std::vector<NomadPath>{"sprites"};
-    auto game = Game::createForRuntime(&runtime, options, false);
+    auto game = createGame(false);
     auto compiled = false;
 
     BOOST_CHECK_THROW(
@@ -1241,7 +1250,7 @@ BOOST_AUTO_TEST_CASE(sprite_loading_is_deferred_until_script_preparation)
 
 BOOST_AUTO_TEST_CASE(script_preparation_propagates_host_compilation_failure)
 {
-    auto game = Game::createForRuntime(&runtime, options, false);
+    auto game = createGame(false);
 
     BOOST_CHECK_EXCEPTION(
         game->prepareScripts([] {
@@ -1257,7 +1266,7 @@ BOOST_AUTO_TEST_CASE(script_preparation_propagates_host_compilation_failure)
 BOOST_AUTO_TEST_CASE(game_executes_its_entry_and_releases_script_state)
 {
     options.entryFunction = "init";
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     game->executeEntry();
     game->onEntryExecuted();
 
@@ -1270,7 +1279,7 @@ BOOST_AUTO_TEST_CASE(game_executes_its_entry_and_releases_script_state)
 
 BOOST_AUTO_TEST_CASE(exit_poll_stops_run_before_processing_a_frame)
 {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     auto pollCount = 0;
     auto requestCount = 0;
     game->setExitHandler(
@@ -1292,7 +1301,7 @@ BOOST_AUTO_TEST_CASE(exit_poll_stops_run_before_processing_a_frame)
 
 BOOST_AUTO_TEST_CASE(quit_stops_game_before_notifying_host)
 {
-    auto game = Game::createForRuntime(&runtime, options, true);
+    auto game = createGame();
     auto requested = false;
     game->setExitHandler(
         [&game, &requested] {

@@ -2,6 +2,8 @@
 
 #include <nomad/system/Module.hpp>
 
+#include <nomad/compiler/CompilerContext.hpp>
+
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameConfiguration.hpp>
 #include <nomad/game/GamePackaging.hpp>
@@ -88,6 +90,15 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     callbacks->shutdown = [game] { game->releaseScriptState(); };
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
     if (context->mode == nomad::ModuleMode::Application) {
+        callbacks->compilationCompleted = [game, context](nomad::CompilerContext* compilerContext) {
+            if (!compilerContext->hasError()) {
+                if (context->virtualMachine == nullptr) {
+                    throw nomad::GameException("Game module requires the host's application virtual machine");
+                }
+
+                game->setVirtualMachine(*context->virtualMachine);
+            }
+        };
         callbacks->prepareCompilation = [game, context] { game->prepareScripts(context->compileScripts); };
         callbacks->run = [game] { return runModule(*game); };
         callbacks->exit = [game] { game->quit(); };

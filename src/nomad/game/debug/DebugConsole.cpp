@@ -1188,7 +1188,7 @@ void DebugConsole::collectContextVariableRows(std::vector<VariableRow>& rows) co
 }
 
 void DebugConsole::collectDynamicVariableRows(std::vector<VariableRow>& rows) const {
-    auto* runtime = m_game->getRuntime();
+    const auto* runtime = m_game->getRuntime();
 
     // Dynamic getters re-evaluate live game state and may warn when that state
     // is unavailable. Keep those warnings out of the log while inspecting.

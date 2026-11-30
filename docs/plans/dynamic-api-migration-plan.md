@@ -505,8 +505,8 @@ Status: generic class/struct constructor privacy and shared compiler-side
 visibility queries, bodyless foreign callable declarations, and the real
 post-compile binding fixture are implemented and validated. The source modifier
 rename to contextual `foreign` is complete. Typed class/hub implementation-binding
-helpers are implemented and validated; game startup/declaration migration remains
-deferred until review.
+helpers and the game/application-VM ownership split are implemented and validated.
+Entity/Scene declaration migration remains deferred until review.
 
 Scope and contracts:
 
@@ -586,6 +586,16 @@ Reviewable sequence:
 5. Separate game configuration/resource preparation from binding-dependent
    runtime startup where needed. Reuse the four phases above without a Game
    geometry-validation pass.
+   Approved ownership: the host owns Runtime, Compiler, and VirtualMachine;
+   Game never creates or owns them, including in its headless path. Game may own
+   an Interpreter facade and game-specific ScriptBindings cache borrowing those
+   host services. ModuleContext supplies the application VM, and Game attaches
+   to it after successful compilation through the existing completion callback.
+   Preserve current SDL/splash/resource preparation timing and parallel sprite
+   loading/compilation. Analysis and packaging do not require an application VM.
+   Direct C++ callers supply and retain their Runtime/VM explicitly.
+   The approved scope is the application VM only: retain the debug console's
+   isolated evaluation/inspection VMs rather than redesign their provisioning.
 6. Migrate Entity's existing scalar properties first, then Scene and other game
    APIs in reviewed increments. Callback-bearing signatures require explicit
    generator support; preserve closures rather than reducing them to IDs or
@@ -712,6 +722,42 @@ semantics, allocation unification, or camera storage were changed.
 Next is step 5: separate game configuration/resource preparation from
 binding-dependent startup using the approved module phases; then migrate Entity
 scalar declarations, Scene, and other game APIs in reviewed increments.
+
+Game startup/ownership separation: ModuleHost now owns and exposes the
+application VM alongside its Runtime and Compiler. ModuleContext supplies that
+borrowed VM to application modules; analysis and packaging have no application VM.
+Game configures its API and resources against a caller-owned Runtime, then
+attaches the host VM after successful compilation through the existing
+`compilationCompleted` callback, before script initialization or entry execution.
+
+Game no longer creates or owns an application Runtime or VM, including in its
+headless factory. Direct C++ callers supply both lifetimes. Game retains its
+borrowed-runtime binding cache and Interpreter facade; script-state shutdown
+releases those views before host services are destroyed. A missing VM, a VM from
+another Runtime, or replacement of an attached VM fails explicitly. Resource,
+SDL/splash, audio, and parallel sprite-loading timing are unchanged. No geometry
+validation pass, new module phase, or game declaration migration was added.
+The debug console's isolated evaluation/inspection VMs remain unchanged, as
+approved separately from application-VM ownership.
+
+Focused regressions verify that Game borrows the exact host VM, does not execute
+or attach it during configuration, attaches it before initializers, uses it for
+entry, and can be destroyed without destroying host language services. Analysis
+compiles the same game API without an application VM. Direct game/audio/rendering
+test consumers now retain their Runtime/VM explicitly.
+
+Audio and tooling CTests, the new game lifecycle regressions, compiler exports,
+LSP process, module-runtime integration, and packaged graphical smoke passed.
+The remaining-unit suite reports the two previously known LogModuleTest
+diagnostic assertions and an unchanged contextual-foreign grammar-keyword
+assertion in NativeStringMemberTest; these unrelated failures were left untouched.
+Runtime/test/compiler/CLI/LSP builds and refreshed strict documentation validation
+passed. No manual editor or gameplay validation was performed.
+
+Stop for review. Next is step 6: move Entity's existing scalar declarations to
+Nomad foreign members and attach their C++ implementations using the generated
+helpers; agree on creation signatures before moving constructor declarations.
+Then migrate Scene and the remaining game APIs in reviewed increments.
 
 ## Language: properties and private declarations
 

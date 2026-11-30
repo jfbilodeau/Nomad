@@ -20,6 +20,11 @@ After resources and scripts are initialized, the game executes `game.entry` (def
 returns, the game event loop handles input,
 updates, and rendering until shutdown is requested.
 
+The module host supplies the game's application VM after successful compilation,
+before script initializers run. Checking and editor analysis configure the game
+API without an application VM or entry execution. Resource preparation, splash
+display, and compilation still finish before entry.
+
 Configure the initial window with `window.title`, `window.resolution`,
 `window.size`, and `window.fullscreen`. Set `resources.directory` to choose the
 asset root; this setting does not affect script locations. Script directories

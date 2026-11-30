@@ -9,6 +9,7 @@
 #include <nomad/log/Logger.hpp>
 
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
 
@@ -66,6 +67,7 @@ ModuleHostImpl::~ModuleHostImpl() {
         }
     }
     m_compiler.reset();
+    m_virtualMachine.reset();
     m_runtime.reset();
     for (auto module = m_modules.rbegin(); module != m_modules.rend(); ++module) {
         (*module)->callbacks = {};
@@ -113,6 +115,10 @@ ModuleHostImpl::ModuleHostImpl(
         m_runtime = std::make_unique<Runtime>();
         m_compiler = m_runtime->createCompiler();
     }
+
+    if (mode == ModuleMode::Application) {
+        m_virtualMachine = m_runtime->createVirtualMachine();
+    }
 }
 
 void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
@@ -157,7 +163,7 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
             m_projectDirectory, manifest.directory, m_arguments,
             [this](const int status) { requestExit(status); },
             [this] { return pollExit(); }, {},
-            &m_projectMetadata
+            &m_projectMetadata, m_virtualMachine.get()
         };
         m_modules.push_back(std::move(loaded));
     }
@@ -225,6 +231,10 @@ Runtime* ModuleHostImpl::getRuntime() const {
 
 Compiler* ModuleHostImpl::getCompiler() const {
     return m_compiler.get();
+}
+
+VirtualMachine* ModuleHostImpl::getVirtualMachine() const {
+    return m_virtualMachine.get();
 }
 
 int ModuleHostImpl::run() {

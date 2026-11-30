@@ -27,7 +27,10 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     TestDirectory directory("nomad_entity_sprite_anchor");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
+    Runtime runtime;
+    VirtualMachine hostMachine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(hostMachine);
     compileGameGeometry(*game->getRuntime());
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
@@ -57,7 +60,10 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     TestDirectory directory("nomad_entity_center_sprite");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
+    Runtime runtime;
+    VirtualMachine hostMachine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(hostMachine);
     compileGameGeometry(*game->getRuntime());
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);

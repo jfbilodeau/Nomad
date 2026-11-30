@@ -60,8 +60,8 @@ class Game {
 public:
     // Creates a fully initialized engine against SDL's dummy video and audio drivers: no display
     // server or visible window, but a valid window, renderer and canvas. The complete script API is
-    // registered without compiling or running the game's own scripts.
-    [[nodiscard]] static std::unique_ptr<Game> createHeadless(GameOptions options);
+    // registered against the borrowed runtime without compiling or running scripts.
+    [[nodiscard]] static std::unique_ptr<Game> createHeadless(Runtime* runtime, GameOptions options);
 
     [[nodiscard]] static std::unique_ptr<Game> createForRuntime(
         Runtime* runtime,
@@ -76,6 +76,8 @@ public:
     [[nodiscard]] Runtime* getRuntime() const;
     [[nodiscard]] ScriptBindings& getScriptBindings() const;
     [[nodiscard]] const Interpreter& getInterpreter() const;
+    [[nodiscard]] VirtualMachine& getVirtualMachine() const;
+    void setVirtualMachine(VirtualMachine& machine);
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 
@@ -373,9 +375,8 @@ private:
 
     std::unique_ptr<DebugConsole> m_debugConsole;
 
-    std::unique_ptr<Runtime> m_ownedRuntime;
     Runtime* m_runtime = nullptr;
-    std::unique_ptr<VirtualMachine> m_virtualMachine;
+    VirtualMachine* m_virtualMachine = nullptr;
     std::unique_ptr<ScriptBindings> m_scriptBindings;
     std::unique_ptr<Interpreter> m_interpreter;
     GameExecutionContext m_currentContext;

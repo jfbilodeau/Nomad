@@ -933,8 +933,10 @@ BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)
     nomad::test::TestDirectory directory("nomad_scene_entity_ownership");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
-    auto& runtime = *game->getRuntime();
+    Runtime runtime;
+    VirtualMachine machine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(machine);
     nomad::test::compileGameGeometry(runtime);
     runtime.initializeScripts();
     Scene scene(game.get(), 1);

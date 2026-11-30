@@ -3040,9 +3040,35 @@ compilation fails; an unknown requested dump function is an error.
 Omitted metadata defaults to blank fields, including for standalone tooling.
 Metadata does not control compilation.
 
+`ModuleHost` owns the Runtime, Compiler, and application VirtualMachine.
+`getVirtualMachine()` and `ModuleContext::virtualMachine` expose a borrowed
+application VM; both are `nullptr` in analysis and packaging modes. Modules must
+release their borrowed execution views during shutdown, before the host destroys
+the VM and Runtime.
+
 There is no standalone `Game::create()` startup path. Use a game-module host
 for applications; `Game::createForRuntime` registers the game API against a
-borrowed runtime without compiling or executing scripts.
+borrowed runtime without compiling or executing scripts. `Game::createHeadless`
+also requires a caller-owned Runtime; it initializes dummy-driver game resources
+but does not create a Runtime or an application VM.
+
+The game module attaches the host VM after successful compilation, before script
+initialization and entry execution. SDL/window/splash setup, resource preparation,
+and parallel sprite loading/compilation retain their existing timing. Analysis
+exposes the game API without attaching an application VM.
+
+Direct C++ callers retain their Runtime and VM until Game is destroyed. Call
+`Game::setVirtualMachine(machine)` before executing scripts through Game or
+constructing game objects that use generated wrappers. The VM must belong to the
+same Runtime. Reattaching the same VM is harmless; replacing an attached VM with a
+different one is rejected. `getVirtualMachine()` and `getInterpreter()` throw
+`GameException` when no application VM is attached.
+
+Game owns its game-specific ScriptBindings cache and Interpreter facade, not the
+borrowed Runtime or VM. `releaseScriptState()` releases game script state and
+detaches the execution facade; it does not destroy host services. The debug
+console's isolated evaluation/inspection VMs are separate from the application VM
+and retain their existing ownership.
 
 Embedders invoking callbacks or using their own VM without a module host must
 call `Runtime::initializeScripts()` first. It executes script initializers once;

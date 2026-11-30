@@ -7,6 +7,8 @@
 #include <nomad/game/resource/SpritePacker.hpp>
 #include <nomad/game/resource/Texture.hpp>
 
+#include <nomad/script/Runtime.hpp>
+
 #include <TestDirectory.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -34,10 +36,10 @@ PackedSpritePage makePage(const NomadInteger width, const NomadInteger height) {
     return {width, height, std::move(surface)};
 }
 
-std::unique_ptr<Game> createTestGame(const TestDirectory& directory) {
+std::unique_ptr<Game> createTestGame(Runtime& runtime, const TestDirectory& directory) {
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    return Game::createHeadless(std::move(options));
+    return Game::createHeadless(&runtime, std::move(options));
 }
 
 } // namespace
@@ -47,7 +49,8 @@ BOOST_AUTO_TEST_SUITE(packed_sprite_registration)
 BOOST_AUTO_TEST_CASE(owns_generated_textures_and_registers_page_qualified_sprites)
 {
     TestDirectory directory("nomad_packed_sprite_registration");
-    auto game = createTestGame(directory);
+    Runtime runtime;
+    auto game = createTestGame(runtime, directory);
     std::vector<PackedSpriteGroup> groups;
     PackedSpriteGroup group;
     group.name = "sprites.player";
@@ -89,7 +92,8 @@ BOOST_AUTO_TEST_CASE(owns_generated_textures_and_registers_page_qualified_sprite
 BOOST_AUTO_TEST_CASE(rejects_a_batch_collision_without_partial_registration)
 {
     TestDirectory directory("nomad_packed_sprite_registration_collision");
-    auto game = createTestGame(directory);
+    Runtime runtime;
+    auto game = createTestGame(runtime, directory);
     PackedSpriteGroup existing;
     existing.name = "sprites.player";
     existing.pages.push_back(makePage(2, 2));
@@ -134,7 +138,8 @@ BOOST_AUTO_TEST_CASE(rejects_a_batch_collision_without_partial_registration)
 BOOST_AUTO_TEST_CASE(rejects_invalid_metadata_without_registering_textures)
 {
     TestDirectory directory("nomad_packed_sprite_registration_invalid");
-    auto game = createTestGame(directory);
+    Runtime runtime;
+    auto game = createTestGame(runtime, directory);
     PackedSpriteGroup group;
     group.name = "sprites.player";
     group.pages.push_back(makePage(2, 2));
@@ -155,7 +160,8 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_metadata_without_registering_textures)
 BOOST_AUTO_TEST_CASE(rejects_frames_outside_the_page)
 {
     TestDirectory directory("nomad_packed_sprite_registration_frame");
-    auto game = createTestGame(directory);
+    Runtime runtime;
+    auto game = createTestGame(runtime, directory);
     PackedSpriteGroup group;
     group.name = "sprites.player";
     group.pages.push_back(makePage(2, 2));
