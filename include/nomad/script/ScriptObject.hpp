@@ -14,7 +14,7 @@ namespace nomad {
 class ClassType;
 class Type;
 
-class ScriptObject : public NomadObject {
+class ScriptObject final : public NomadObject {
 public:
     explicit ScriptObject(const ClassType* classType);
     ~ScriptObject() override;

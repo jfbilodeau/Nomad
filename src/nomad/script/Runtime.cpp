@@ -20,7 +20,6 @@
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptHubProperty.hpp>
-#include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/ScriptProperty.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -1897,24 +1896,6 @@ IndexerId Runtime::registerNativeClassIndexer(const TypeId ownerId, NativeIndexe
             std::move(definition.getter), std::move(definition.setter), definition.documentation
         }
     );
-}
-
-void Runtime::bindClassAllocator(const TypeId typeId, ClassAllocator allocator) {
-    const auto type = getType(typeId);
-    const auto* classType = type.has_value() ? (*type)->asClassType() : nullptr;
-    if (classType == nullptr || !allocator) {
-        throw NomadException("Class allocator requires a registered class and a nonempty callback");
-    }
-
-    m_typeManager.getMutableClassType(classType)->setAllocator(std::move(allocator));
-}
-
-ScriptObjectRef Runtime::allocateScriptObject(const ClassType& type) const {
-    if (!ownsType(&type)) {
-        throw NomadException("Class allocation requires a type owned by this runtime");
-    }
-
-    return type.allocateScriptObject();
 }
 
 CallableId Runtime::registerMethod(

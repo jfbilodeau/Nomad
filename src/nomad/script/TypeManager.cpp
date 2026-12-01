@@ -19,15 +19,7 @@ TypeManager::TypeManager(Runtime& runtime):
     m_runtime(runtime)
 {}
 
-TypeManager::~TypeManager() {
-    // Release captured values before any referenced type metadata is destroyed.
-    for (const auto& type : m_types) {
-        const auto* classType = type != nullptr ? type->asClassType() : nullptr;
-        if (auto* owner = getMutableClassType(classType)) {
-            owner->setAllocator({});
-        }
-    }
-}
+TypeManager::~TypeManager() = default;
 
 Runtime& TypeManager::getRuntime() const {
     return m_runtime;

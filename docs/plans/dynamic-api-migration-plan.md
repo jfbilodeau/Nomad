@@ -17,6 +17,10 @@ behavior unless a change is reviewed and approved.
 - Prefer Nomad implementations for behavior that existing primitive members and
   ordinary functions can express. Keep native integration where live engine
   state, resources, or asynchronous scheduling require it.
+- Entity and Scene should be ordinary Nomad classes composed of reusable native
+  resources, not custom-allocated C++ script objects. Use existing foreign
+  constructors and methods for native resources. This supersedes the earlier
+  native game-object allocation/consolidation mechanism.
 - Declare the `math` and `system` hubs in the system module's `.nomad` sources,
   not in C++. Both hubs are open.
 - Attach module-native hub functions through the existing module parse callback,
@@ -639,12 +643,12 @@ Reviewable sequence:
       warn once at registration for a non-void result. Do not skip handlers,
       suppress execution failures, log every dispatch, or invent result
       aggregation semantics.
-7. Migrate ordinary game-object state and real private constructors into Nomad.
-   Consolidate each C++ engine/wrapper pair into one runtime object:
-   GameObject, EntityObject, and SceneObject. Retire Game, Entity, and Scene as
-   each replacement becomes complete; do not keep duplicate C++ state or a
-   second hand-maintained entity implementation. Keep genuinely native
-   resources, physics, and rendering infrastructure in C++.
+7. Migrate ordinary Entity/Scene state and real constructors into Nomad classes
+   composed of reusable native resources. Retire the existing Entity/EntityObject
+   and Scene/SceneObject engine/wrapper pairs as their replacements become
+   complete; do not introduce another native Entity/Scene implementation or
+   duplicate their state. Keep genuinely native resources, physics, and rendering
+   operations in C++. Game consolidation remains a separate reviewed step.
 
 The actual Entity constructor should initialize Nomad-declared members, for
 example scene, id, coordinates, and layer. A separate per-Entity variable-map
@@ -653,14 +657,12 @@ constructor preference is superseded: do not add an artificial ID-wrapper
 constructor, an empty incompatible constructor, or an intentionally failing
 constructor in place of real initialization.
 
-The generic host allocation/initialization bridge still needs design review
-before implementation: ordinary Nomad construction currently allocates a plain
-ScriptObject, whereas the consolidated C++ objects must retain the same runtime
-identity. Reuse existing instructions and shared construction paths; do not add
-game-specific VM rules. Preserve engine ownership, removal invalidation, setter
-effects, and legacy `this.*`/`other.*` behavior while their state moves to Nomad.
-The supplied init-script closure remains separate from the real constructor.
-Do not change collection allocation/defaults to solve this boundary.
+Use ordinary ScriptObject construction for Entity/Scene and existing native
+constructors for resources they reference. No allocation bridge, native payload
+extension, or game-specific VM rules are needed. Preserve engine ownership,
+removal invalidation, setter effects, and legacy `this.*`/`other.*` behavior while
+state moves to Nomad. The supplied init-script closure remains separate from the
+real constructor. Do not change collection allocation/defaults.
 
 Validate each increment with focused language/binding/module-host regressions,
 the required CMake build, and relevant runtime/documentation checks. Stop after
@@ -1030,8 +1032,7 @@ was performed.
 
 Stop for review. Next is non-void notification handling: execute each handler,
 warn once when registered, and discard results through normal typed cleanup.
-The host allocation/initialization bridge and single game-object consolidation
-follow after their separate design review.
+The Nomad-owned game-object migration follows after its separate design review.
 
 Approved notification-result increment: registration uses the declared
 delegate's complete signature, including its return type. Return-valued handlers
@@ -1064,85 +1065,73 @@ three known unrelated assertions: the stale event-dispatch diagnostic text
 and two LogModuleTest diagnostic assertions. No manual editor or gameplay
 validation was performed.
 
-Stop for review. Closure/delegate prerequisites are complete. Next discuss and
-approve the generic host allocation/initialization bridge for ordinary Nomad
-constructors on consolidated runtime objects. Only then resume the staged
-GameObject/EntityObject/SceneObject consolidation and real Nomad-owned state;
-no allocation or game-object architecture changed in this increment.
+Closure/delegate prerequisites are complete. The subsequently implemented host
+allocation bridge is superseded by the composition direction below.
 
-### Approved host allocation bridge
+### Approved Nomad game-object composition
 
-Ordinary script `new`, typed interpreter construction, and generated host
-factories already converge on VirtualMachine::createScriptObject. Add an
-optional Runtime-owned per-class allocator at that shared boundary. TypeManager
-continues to own declarations only; allocation callbacks are execution bindings.
-Bind after compilation through the existing module completion phase, before
-initializers/entry. No compiler hooks, source modifiers, instructions, or new
-module lifecycle phases are proposed.
+Entity and Scene are ordinary Nomad classes. Their fields, defaults, real
+constructors, and expressible behavior belong in module `.nomad` sources.
+Generated C++ wrappers access those same objects; they are not another
+hand-maintained engine implementation.
 
-Make ScriptObject extensible in C++, with host payload classes
-deriving from it. An allocator receives the ClassType and returns a fresh
-ScriptObjectRef, normally holding a derived instance. This gives native methods,
-Nomad fields, closures, interpreter access, and generated wrappers the same
-object identity and the existing per-instance layout snapshot. This does not
-add inheritance to the Nomad language.
+Native objects represent reusable resources or services, such as physics worlds,
+physics bodies, textures, and fonts. Construct them through existing native/
+foreign constructors and reference them from ordinary Nomad fields. Do not
+replace the old Entity/Scene classes with an equally broad native state bag.
+No custom allocator registration, allocation-state tracking, source syntax,
+VM instructions, or collection behavior changes are part of this approach.
 
-The allocator performs C++ allocation/native setup only, not script field
-initialization or argument assignment. Existing compiled field initializers,
-defaults, and the real selected Nomad constructor run exactly once afterward.
-Factories may capture borrowed host services; those services must outlive
-allocator use. Ordinary constructor arguments remain owned by the normal call
-path. Native work that depends on initialized Nomad state belongs in ordinary
-foreign methods called by Nomad initialization, not another automatic hook.
+The field inventory supports moving identity, geometry, movement configuration,
+animation playback, text layout, entity/layer membership, camera state, tile
+data, action mappings, and scheduling state to Nomad. Sprite and animation
+descriptors are mostly ordinary data; their texture resources remain native.
+Generic signature-erased delegate dispatch still uses the existing runtime
+machinery until an actual migration requirement is separately reviewed.
 
-Unbound classes retain ordinary ScriptObject allocation. Empty bindings,
-wrong-runtime/type metadata, null results, and mismatched returned class
-storage must fail explicitly; a failing bound allocator must not fall back to
-a plain object. Reference-based cleanup releases unpublished partial objects
-on allocation/constructor failure; this adds no general VM rollback or ban on
-constructors deliberately exposing `this`.
+Preserve immediate logical removal and native-resource invalidation even when
+script references survive. Parent/child references must not introduce strong
+cycles. Resource ownership and removal ordering must be agreed before changing
+those lifecycles. Preserve setter side effects, creation/init-script/post-create
+order, and selection semantics. The host continues to own Runtime, Compiler,
+and the application VM; this does not change Game's service responsibilities.
 
-First implementation: the generic bridge and a nongame host-payload
-fixture proving single identity, native access, field/default/constructor order,
-normal new/interpreter/generated-factory paths, private constructor access, and
-failure cleanup. Leave foreign constructors, structs, collections, and existing
-game classes unchanged. Stop for review after that fixture.
+Reviewable sequence:
 
-Game consolidation follows separately. Parent/child ownership without strong
-cycles, immediate logical removal/resource invalidation, game-context setup,
-and real Nomad state/constructors still require an explicit migration design;
-the allocation bridge does not decide those policies.
+1. Remove the unused host allocation bridge, its reentrancy tracking and
+   allocator-only teardown, and its nongame fixtures. Restore normal script
+   construction while retaining existing constructor, native-binding, closure,
+   generated-wrapper, and cleanup coverage. Leave game behavior unchanged.
+2. Agree the smallest reusable physics-resource API and ownership model,
+   preserving the existing per-layer worlds and immediate removal behavior.
+   Reuse Font and other existing resource APIs before introducing new ones.
+3. Move Entity's constructor, ordinary state, and behavior into Nomad in
+   reviewable groups, using resource APIs and generated bindings. Retire the
+   old engine/wrapper pair when the migration is complete.
+4. Move Scene's ordinary state and behavior into Nomad with the same model,
+   retaining only genuine native resource/platform operations. Retire its old
+   engine/wrapper pair when complete.
 
-Host allocation bridge completed: Runtime owns bindClassAllocator bindings
-returning ScriptObjectRef, and both script construction and the existing raw
-allocation operation use them. ScriptObject is extensible for C++ payload
-subclasses, retaining one identity and field store. Unbound classes keep
-plain allocation; invalid/null/mismatched results fail without fallback.
-Allocator callbacks are stored directly on ClassType, without a parallel Runtime
-allocator catalog or shared ownership. Runtime remains the validating binding
-entry point. Mutable callback state persists between allocations; rebinding an
-executing allocator is rejected without changing its binding. Recursive
-allocation and binding other classes remain allowed. Captured values are released
-before type metadata is destroyed.
+Validate each increment with the focused existing CTests, the workspace build,
+and directly related documentation checks. Validate consuming games when an
+increment changes their behavior. Stop for review after each implementation
+step; this direction does not authorize an autonomous full game rewrite.
 
-The nongame fixture verifies normal new, typed host construction, generated
-factories, native receiver access and captured `this` identity, initializer/
-default/constructor order, private constructor access, invalid bindings and
-storage, allocator/constructor exceptions, and native-resource/field cleanup.
-Foreign constructors, structs, collections, and existing game classes were not
-migrated.
+First increment completed: the custom allocation APIs, callback storage,
+allocation-state tracking, allocator-only teardown, and payload fixture are
+removed. Script construction again creates ordinary ScriptObjects. Existing
+native/foreign constructors, collection defaults, and game behavior are unchanged.
+A focused regression verifies that a Nomad constructor creates an existing
+native Counter through its lexical factory, aliases share its state, and
+releasing the Nomad owner releases the native resource.
 
 ALL_BUILD, bindings, value-cleanup, module-runtime integration, and freshly staged
-strict documentation validation passed. The language CTest has only the known
-stale event-dispatch diagnostic assertion; the new construction regressions pass.
-The broader remaining-unit suite and manual gameplay were not run for this
-nongame increment.
+strict documentation validation passed. The language CTest retains only the known
+stale event/delegate diagnostic assertion. Entity/Scene lifecycles have not been
+migrated, and no manual gameplay validation was performed.
 
-Stop for review. Next design the first consolidated game object's ownership,
-removal invalidation, context provisioning, and Nomad constructor/state migration
-using this bridge. Do not retain duplicate engine/wrapper objects or introduce
-strong parent/child cycles. Implement that migration only after its design is
-approved; the generic allocation bridge does not authorize it automatically.
+Stop for review. Next agree the reusable physics-resource ownership and removal
+API before moving Entity/Scene state.
 
 ## Language: properties and private declarations
 

@@ -461,10 +461,12 @@ void VirtualMachine::executeCreationBody(const ScriptCallableBase* callable, con
 
 NomadObject* VirtualMachine::createScriptObject(const CallableId constructorId) {
     const auto* constructor = m_runtime->getConstructor(constructorId)->asScriptConstructor();
-    auto object = m_runtime->allocateScriptObject(*constructor->getClassType()->asClassType());
+    const auto* type = constructor->getClassType()->asClassType();
+    auto object = ScriptObjectRef::adopt(new ScriptObject(type));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     executeCreationBody(constructor, receiver);
+
     return object.detach();
 }
 
@@ -556,8 +558,7 @@ void VirtualMachine::callScriptMethod(
 
 void VirtualMachine::allocateScriptObject(const TypeId typeId) {
     const auto* type = m_runtime->getType(typeId).value()->asClassType();
-    auto object = m_runtime->allocateScriptObject(*type);
-    m_this.setObjectValue(object.detach());
+    m_this.setObjectValue(new ScriptObject(type));
 }
 
 void VirtualMachine::pushScriptFrame(const CallableId callableId, const NomadIndex reservedStackSlots) {

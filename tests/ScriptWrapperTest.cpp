@@ -14,11 +14,11 @@
 
 #include <nomad/script/NomadObject.hpp>
 #include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
 
-#include <HostAllocatedObject.hpp>
 #include <NativeCounterObject.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -191,31 +191,45 @@ static_assert(!CanBindForeignDelegate<decltype([](const foreignApi_Equivalent& o
 
 BOOST_AUTO_TEST_SUITE(script_bindings)
 
-BOOST_AUTO_TEST_CASE(generated_factories_use_host_allocators_and_the_same_script_field_storage) {
-    nomad::test::HostAllocationCounts counts;
-    Runtime runtime;
-    compileWrapperFixture(runtime);
-    ScriptBindings bindings(runtime);
-    VirtualMachine machine(&runtime);
-    const auto typeId = runtime.getTypeId("adapters.Configuration");
-    runtime.bindClassAllocator(typeId, [&](const ClassType& type) -> ScriptObjectRef {
-        return nomad::test::HostAllocatedObjectRef::adopt(new nomad::test::HostAllocatedObject(type, counts));
-    });
-    runtime.initializeScripts();
-    const auto createdBefore = counts.created;
-    const auto destroyedBefore = counts.destroyed;
+BOOST_AUTO_TEST_CASE(script_objects_own_native_resources_through_existing_foreign_constructors) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
     {
-        auto configuration = adapters_Configuration::create(bindings, machine);
-        auto* object = dynamic_cast<nomad::test::HostAllocatedObject*>(configuration.getObject());
-        BOOST_REQUIRE(object != nullptr);
-        BOOST_TEST(object->getPayloadValue() == 41);
-        BOOST_TEST(configuration.getValue() == 5);
-        configuration.setValue(29);
-        BOOST_TEST(object->getField(0).getIntegerValue() == 29);
-        BOOST_TEST(counts.created == createdBefore + 1);
+        Runtime runtime;
+        compileForeignFixture(
+            runtime,
+            "class ResourceOwner\n"
+            "init initial:int\nthis.resource = foreignApi.Counter.make initial\nend\n"
+            "fun advance amount:int\nreturn this.resource.advance amount\nend\n"
+            "prop value this.resource.value\nend\n"
+            "owner = new ResourceOwner 7\nalias = owner\n"
+            "result = alias.advance 4\nassert result == 11\nassert owner.value == 11\nreturn owner"
+        );
+        ScriptBindings bindings(runtime);
+        VirtualMachine machine(&runtime);
+        const Interpreter interpreter(machine);
+        auto current = NomadInteger{0};
+        bindForeignFixture(bindings, interpreter, current);
+        runtime.initializeScripts();
+        const auto initializedObjects = NomadObject::getLiveObjectCount();
+        {
+            const auto owner = interpreter.runFunction(runtime.getScriptFunctionId("main"), {});
+            const auto* object = owner.getValue().getObjectValue()->asScriptObject();
+            BOOST_REQUIRE(object != nullptr);
+            const auto* type = object->getClassType();
+            const auto* field = type->getVariable("resource");
+            BOOST_REQUIRE(field != nullptr);
+            const auto* resource = object->getField(type->getFieldIndex(field->getId()))
+                .asObject<nomad::test::NativeCounterObject>();
+            BOOST_REQUIRE(resource != nullptr);
+            BOOST_TEST(resource->getValue() == 11);
+            BOOST_TEST(NomadObject::getLiveObjectCount() == initializedObjects + 2);
+        }
+
+        BOOST_TEST(NomadObject::getLiveObjectCount() == initializedObjects);
     }
 
-    BOOST_TEST(counts.destroyed == destroyedBefore + 1);
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_invoke_typed_values) {

@@ -8,8 +8,6 @@
 
 #include <nomad/system/String.hpp>
 
-#include <boost/scope_exit.hpp>
-
 #include <algorithm>
 #include <utility>
 
@@ -28,35 +26,6 @@ ClassType::ClassType(
     CompositeType(runtime, id, std::move(name), mode, std::move(documentation)),
     m_typeArguments(std::move(typeArguments))
 {
-}
-
-void ClassType::setAllocator(Allocator allocator) {
-    if (m_isAllocating) {
-        throw NomadException("Cannot replace a class allocator while it is executing");
-    }
-
-    m_allocator = std::move(allocator);
-}
-
-ScriptObjectRef ClassType::allocateScriptObject() const {
-    const auto wasAllocating = std::exchange(m_isAllocating, true);
-    BOOST_SCOPE_EXIT_ALL(&, this) {
-        m_isAllocating = wasAllocating;
-    };
-
-    auto object = m_allocator
-        ? m_allocator(*this)
-        : ScriptObjectRef::adopt(new ScriptObject(this));
-    if (
-        object == nullptr ||
-        object->getClassType() != this ||
-        object->getFieldCount() != getVariableCount() ||
-        object->getStorageSize() != getFieldStorageSize()
-    ) {
-        throw NomadException("Class allocator returned null or incompatible script object storage");
-    }
-
-    return object;
 }
 
 void ClassType::initValue(RuntimeValue* value) const {
