@@ -618,14 +618,23 @@ Reviewable sequence:
       Approved model: each declaration links a named callback signature used in
       type positions with its own notification identity used by `this.on` and
       trigger APIs. Reuse existing callback descriptors and notification catalogs;
-      keep C++ `Event*` API names. Predeclare names before resolving signatures so
+      use the C++ `Delegate*` declaration metadata names introduced by the host
+      rename. Predeclare names before resolving signatures so
       source/file order does not control whether a delegate type is available.
       Closure-value forwarding/invocation and non-void notification handling
       remain separate reviewed increments.
-   3. Support passing, forwarding, and invoking delegate parameters with captured
+   3. Make the existing Closure a NomadObject with reference-counted lifetime.
+      Existing owning C++ handles must release their references rather than
+      directly delete the closure. Preserve capture snapshots, typed cleanup,
+      invocation, and window-callback reentrancy. Validate this independent
+      ownership foundation and stop before changing delegate-value storage or
+      introducing VM instructions.
+   4. Support passing, forwarding, and invoking delegate parameters with captured
       closure state intact. Extend generated bindings for those values before
       moving callback-bearing game APIs; do not reduce closures to callable IDs.
-   4. Event registration may accept delegates that return values. Invoke each
+      Review generic closure creation/indirect-invocation operations before
+      adding instructions; the ownership approval does not approve those changes.
+   5. Event registration may accept delegates that return values. Invoke each
       handler normally, discard its result through normal ownership cleanup, and
       warn once at registration for a non-void result. Do not skip handlers,
       suppress execution failures, log every dispatch, or invent result
@@ -832,12 +841,12 @@ declaration keyword. The return clause is optional and defaults to void.
 Declarations work at script/hub scope and are predeclared before signatures, so
 callbacks can refer to later declarations or types in other sources.
 
-Each declaration links a named FunctionType to a distinct EventId. Callback
+Each declaration links a named FunctionType to a distinct DelegateId. Callback
 compatibility compares parameter types/order and return types rather than
 parameter names, including recursive delegate signatures. Existing named and
 inline callback arguments use those signatures without a parallel callable
 system. Notification identities remain separate even for equivalent signatures.
-C++ Event APIs retain their names; TypeManager owns the linked metadata and
+C++ declaration metadata now uses Delegate names; TypeManager owns the linked metadata and
 Runtime publishes notification names in hubs.
 
 Focused regressions cover void/value-returning declarations, cross-source
@@ -863,6 +872,30 @@ currently reports an explicit void-only diagnostic until the approved
 warn-on-registration and safe result-discard policy is implemented.
 No new VM instructions, object-allocation changes, or game-object consolidation
 were added in this increment.
+
+Closure ownership foundation: Closure now derives from NomadObject, without a
+second callable wrapper or a parallel capture implementation. Existing
+default-deleting owners use reference-releasing ClosureOwner handles; shared
+window-callback handles preserve the releaser when taking ownership.
+Capture and execution behavior, callable-ID argument passing, and notification
+result policy remain unchanged.
+
+Focused lifetime regressions verify that RuntimeValue references preserve
+captured strings and class objects after unique/shared host owners release
+their references. Queued scene/entity closures remain alive when retained
+separately after completion or cancellation, and release captures after the
+last reference. Existing struct, empty-capture, receiver, and failure-cleanup
+coverage remains passing.
+
+Runtime/test/compiler/CLI/LSP builds, the language CTest, module-runtime
+integration, and refreshed strict MkDocs validation passed. The remaining-unit
+suite reports only the two known LogModuleTest diagnostic assertions and the
+unchanged NativeStringMemberTest foreign-keyword assertion. No manual gameplay
+validation was performed.
+
+Stop for review before delegate-value storage/forwarding/invocation or
+generated-binding changes. No new VM instructions or delegate argument ABI
+changes were added; creation/indirect-invocation operations still need review.
 
 ## Language: properties and private declarations
 

@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "nomad/script/Event.hpp"
+#include "nomad/script/Delegate.hpp"
 
 #include <nomad/Nomad.hpp>
 
@@ -18,6 +18,7 @@
 #include <nomad/geometry/PointF.hpp>
 #include <nomad/geometry/RectangleF.hpp>
 
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/NomadObject.hpp>
 
 #include <box2d/box2d.h>
@@ -31,7 +32,6 @@ class Animation;
 class Canvas;
 class EntityObject;
 class FontObject;
-class Closure;
 class Game;
 class Scene;
 class Sprite;
@@ -119,8 +119,8 @@ public:
     void startMovingInDirection(NomadFloat angle, NomadFloat speed);
     void moveTo(const PointF& destination, NomadFloat speed, CallableId callableId = CallableId::INVALID);
     void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, CallableId onArriveAtDestination = CallableId::INVALID);
-    void moveTo(const PointF& destination, NomadFloat speed, std::unique_ptr<Closure> onArriveAtDestination);
-    void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, std::unique_ptr<Closure> onArriveAtDestination);
+    void moveTo(const PointF& destination, NomadFloat speed, ClosureOwner onArriveAtDestination);
+    void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, ClosureOwner onArriveAtDestination);
     [[nodiscard]]
     bool isMoving() const;
 
@@ -242,7 +242,7 @@ public:
     [[nodiscard]] bool getAnimationReverse() const;
 
     void setOnAnimationEnd(CallableId functionId);
-    void setOnAnimationEnd(std::unique_ptr<Closure> closure);
+    void setOnAnimationEnd(ClosureOwner closure);
     [[nodiscard]] CallableId getOnAnimationEnd() const;
 
     void playAnimation(
@@ -257,7 +257,7 @@ public:
         NomadInteger duration,
         NomadBoolean repeat,
         NomadBoolean reverse,
-        std::unique_ptr<Closure> onAnimationEnd
+        ClosureOwner onAnimationEnd
     );
 
     void setText(const NomadString& text);
@@ -297,9 +297,9 @@ public:
     void registerUserEvent(const NomadString& name, CallableId functionId);
     void unregisterUserEvent(const NomadString& name);
     void triggerUserEvent(const NomadString& name);
-    void registerEvent(EventId eventId, std::unique_ptr<Closure> closure);
-    void unregisterEvent(EventId eventId);
-    void dispatchEvent(const EventDispatch& dispatch);
+    void registerEvent(DelegateId eventId, ClosureOwner closure);
+    void unregisterEvent(DelegateId eventId);
+    void dispatchEvent(const DelegateDispatch& dispatch);
 
     [[nodiscard]] CallableId getOnUpdate() const;
     void setOnUpdate(CallableId functionId);
@@ -348,7 +348,7 @@ private: // Data members
     PointF m_destination = {};
     NomadFloat m_speed = 0;
     CallableId m_onArriveAtDestination{};
-    std::unique_ptr<Closure> m_onArriveAtDestinationClosure;
+    ClosureOwner m_onArriveAtDestinationClosure;
 
     // Mask, body and collision
     BodyShape m_bodyShape = BodyShape::None;
@@ -389,7 +389,7 @@ private: // Data members
     NomadBoolean m_animationRepeat = true;
     NomadBoolean m_animationReverse = false;
     CallableId m_onAnimationEnd = CallableId::INVALID;
-    std::unique_ptr<Closure> m_onAnimationEndClosure;
+    ClosureOwner m_onAnimationEndClosure;
     bool m_animationDirty = false;
 
     // Text
@@ -409,8 +409,8 @@ private: // Data members
     EventRegistrationManager m_oldEvents;
 
     struct NewEventRegistration {
-        EventId eventId;
-        std::unique_ptr<Closure> closure;
+        DelegateId eventId;
+        ClosureOwner closure;
     };
     std::vector<NewEventRegistration> m_eventRegistrations;
 

@@ -453,7 +453,7 @@ const FunctionType* Type::asCallback() const {
     return nullptr;
 }
 
-const EventType * Type::asEvent() const {
+const DelegateType * Type::asDelegate() const {
     return nullptr;
 }
 

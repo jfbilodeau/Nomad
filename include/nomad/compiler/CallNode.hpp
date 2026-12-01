@@ -5,12 +5,12 @@
 #include <nomad/compiler/SyntaxTree.hpp>
 
 #include <nomad/script/Callable.hpp>
-#include <nomad/script/Event.hpp>
+#include <nomad/script/Delegate.hpp>
 
 namespace nomad {
 
 class InterpreterValue;
-struct EventDefinition;
+struct DelegateDefinition;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// ArgumentList
@@ -22,8 +22,8 @@ public:
     void addExpressionArgument(NomadIndex line, NomadIndex column, const Type* type, std::unique_ptr<Expression> expression);
     void addPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
     void addCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-    void addEventCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, EventId eventId, CallableId functionId);
-    void addEventDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const EventDefinition& eventDefinition);
+    void addDelegateCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, DelegateId delegateId, CallableId functionId);
+    void addDelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
     void addFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
     void addLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);
 
@@ -64,7 +64,7 @@ private:
 };
 
 // Resolves a free-function call and assigns selected parameter types to overloaded arguments.
-// Non-overloaded signatures retain specialized argument validation, including expanded event arguments.
+// Non-overloaded signatures retain specialized argument validation, including expanded delegate arguments.
 [[nodiscard]] const Function* resolveFunctionCallArguments(
     CompilerContext* context,
     ScriptCallableBase* function,

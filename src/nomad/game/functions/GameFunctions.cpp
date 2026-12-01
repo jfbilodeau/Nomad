@@ -217,11 +217,11 @@ void Game::initGameFunctions() {
         hubId,
         "trigger",
         [this](VirtualMachine* interpreter) {
-            const auto eventId = EventId{interpreter->getIdParameter(0)};
+            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
 
             std::vector<RuntimeValue> args;
 
-            const auto* event = m_runtime->getEventDefinition(eventId);
+            const auto* event = m_runtime->getDelegateDefinition(eventId);
 
             if (!event) {
                 log::error(NomadString("Invalid event id for game.trigger: ") + toString(eventId.id));
@@ -244,7 +244,7 @@ void Game::initGameFunctions() {
                 args.emplace_back(value);
             }
 
-            dispatchEvent(EventDispatch {
+            dispatchEvent(DelegateDispatch {
                 eventId,
                 NOMAD_INVALID_ID,
                 NOMAD_INVALID_ID,
@@ -253,7 +253,7 @@ void Game::initGameFunctions() {
                 std::move(args),
             });
         }, {
-            defParameter("event", m_runtime->getEventDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
+            defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
         },
         m_runtime->getVoidType(),
         NomadDoc("Trigger a global event.")

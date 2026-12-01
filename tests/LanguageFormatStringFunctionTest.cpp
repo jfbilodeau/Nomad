@@ -617,7 +617,7 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> callback;
+    ClosureOwner callback;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepFormatCallback",
         [&](VirtualMachine* active) {

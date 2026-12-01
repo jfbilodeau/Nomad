@@ -10,10 +10,10 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/DynamicVariable.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/FunctionResolution.hpp>
 #include <nomad/script/IteratorObject.hpp>
 #include <nomad/script/Member.hpp>
@@ -70,7 +70,14 @@ struct HubTypeFamily {
 };
 
 using HubMember = std::variant<
-    VariableId, HubFunctions, ConstantId, const Type*, EventId, DynamicVariableId, HubTypeFamily, PropertyId
+    VariableId, 
+    HubFunctions, 
+    ConstantId, 
+    const Type*, 
+    DelegateId, 
+    DynamicVariableId, 
+    HubTypeFamily, 
+    PropertyId
 >;
 
 struct KeywordDefinition {
@@ -456,8 +463,8 @@ public:
     [[nodiscard]] const Type* getFloatType() const;
     [[nodiscard]] const Type* getStringType() const;
     [[nodiscard]] const Type* getFunctionType() const;
-    [[nodiscard]] const Type* getEventCallbackType() const;
-    [[nodiscard]] const Type* getEventDispatchType() const;
+    [[nodiscard]] const Type* getDelegateCallbackType() const;
+    [[nodiscard]] const Type* getDelegateDispatchType() const;
     [[nodiscard]] const Type* getFileNameType() const;
     [[nodiscard]] const Type* getFunctionNameType() const;
     [[nodiscard]] const Type* getLineNumberType() const;
@@ -631,24 +638,24 @@ public:
     [[nodiscard]] ConstantId getFirstConstantId() const;
     [[nodiscard]] ConstantId getNextConstantId(ConstantId currentId) const;
 
-    // Events
-    EventId registerEvent(
+    // Delegates
+    DelegateId registerDelegate(
         const NomadString& name,
-        const std::vector<EventParameter>& parameterTypes,
+        const std::vector<DelegateParameter>& parameterTypes,
         const Type* returnType = nullptr
     );
-    [[nodiscard]] EventId declareEvent(const NomadString& name);
-    bool resolveEventSignature(
-        EventId id,
-        const std::vector<EventParameter>& parameters,
+    [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
+    bool resolveDelegateSignature(
+        DelegateId id,
+        const std::vector<DelegateParameter>& parameters,
         const Type* returnType
     );
-    [[nodiscard]] EventId getEventId(const NomadString& name) const;
-    // Borrows read-only metadata until Runtime destruction, including across event registration.
+    [[nodiscard]] DelegateId getDelegateId(const NomadString& name) const;
+    // Borrows read-only metadata until Runtime destruction, including across delegate registration.
     // Invalid or unregistered IDs return nullptr without logging.
-    [[nodiscard]] const EventDefinition* getEventDefinition(EventId id) const;
-    [[nodiscard]] EventId getFirstEventId() const;
-    [[nodiscard]] EventId getNextEventId(EventId currentId) const;
+    [[nodiscard]] const DelegateDefinition* getDelegateDefinition(DelegateId id) const;
+    [[nodiscard]] DelegateId getFirstDelegateId() const;
+    [[nodiscard]] DelegateId getNextDelegateId(DelegateId currentId) const;
 
     // Static strings
     // String literals and hidden `$file`/`$function` arguments are registered during compilation only. `$stringref`
@@ -909,14 +916,14 @@ private:
     const Type* m_integerType = nullptr;
     const Type* m_floatType = nullptr;
     const Type* m_stringType = nullptr;
-    const Type* m_eventCallbackType = nullptr;
-    const Type* m_eventDispatchType = nullptr;
+    const Type* m_delegateCallbackType = nullptr;
+    const Type* m_delegateDispatchType = nullptr;
     const Type* m_fileNameType = nullptr;
     const Type* m_functionNameType = nullptr;
     const Type* m_lineNumberType = nullptr;
     std::vector<const Type*> m_hubTypes;
     std::vector<TypeFamilyNamespace> m_hubTypeFamilies;
-    std::vector<EventId> m_hubEvents;
+    std::vector<DelegateId> m_hubDelegates;
     std::vector<UnaryOperatorRegistration> m_unaryOperators;
     std::vector<BinaryOperatorRegistration> m_binaryOperators;
     std::vector<std::unique_ptr<Function>> m_functions;

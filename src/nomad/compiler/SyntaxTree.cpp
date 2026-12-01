@@ -526,7 +526,7 @@ void AssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase
     case IdentifierType::ScriptFunction:
         reportError(context, function, "Cannot assign value to function '" + m_identifier + "'");
         break;
-    case IdentifierType::Event:
+    case IdentifierType::Delegate:
         reportError(context, function, "Cannot assign value to event type '" + m_identifier + "'");
         break;
     case IdentifierType::Parameter:

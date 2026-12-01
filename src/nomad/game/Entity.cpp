@@ -494,11 +494,11 @@ void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat spe
     m_onArriveAtDestinationClosure.reset();
 }
 
-void Entity::moveTo(const PointF& destination, const NomadFloat speed, std::unique_ptr<Closure> onArriveAtDestination) {
+void Entity::moveTo(const PointF& destination, const NomadFloat speed, ClosureOwner onArriveAtDestination) {
     moveTo(destination.getX(), destination.getY(), speed, std::move(onArriveAtDestination));
 }
 
-void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, std::unique_ptr<Closure> onArriveAtDestination) {
+void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, ClosureOwner onArriveAtDestination) {
     m_destination.set(x, y);
     m_speed = speed;
     m_velocityInvalidated = true;
@@ -1164,7 +1164,7 @@ void Entity::setOnAnimationEnd(const CallableId callableId) {
     m_onAnimationEndClosure.reset();
 }
 
-void Entity::setOnAnimationEnd(std::unique_ptr<Closure> closure) {
+void Entity::setOnAnimationEnd(ClosureOwner closure) {
     m_onAnimationEnd = CallableId::INVALID;
     m_onAnimationEndClosure = std::move(closure);
 }
@@ -1195,7 +1195,7 @@ void Entity::playAnimation(
     const NomadInteger duration,
     const NomadBoolean repeat,
     const NomadBoolean reverse,
-    std::unique_ptr<Closure> onAnimationEnd
+    ClosureOwner onAnimationEnd
     ) {
     m_animationVariant = variant;
     m_animationDuration = duration;
@@ -1357,8 +1357,8 @@ void Entity::triggerUserEvent(const NomadString &name) {
     }
 }
 
-void Entity::registerEvent(EventId eventId, std::unique_ptr<Closure> closure) {
-    if (eventId == EventId::INVALID) return;
+void Entity::registerEvent(DelegateId eventId, ClosureOwner closure) {
+    if (eventId == DelegateId::INVALID) return;
     if (closure == nullptr) return;
 
     // Update event if already defined.
@@ -1377,8 +1377,8 @@ void Entity::registerEvent(EventId eventId, std::unique_ptr<Closure> closure) {
     });
 }
 
-void Entity::unregisterEvent(EventId eventId) {
-    if (eventId == EventId::INVALID) return;
+void Entity::unregisterEvent(DelegateId eventId) {
+    if (eventId == DelegateId::INVALID) return;
 
     std::erase_if(
         m_eventRegistrations,
@@ -1388,17 +1388,17 @@ void Entity::unregisterEvent(EventId eventId) {
     );
 }
 
-void Entity::dispatchEvent(const EventDispatch& dispatch) {
+void Entity::dispatchEvent(const DelegateDispatch& dispatch) {
     if (dispatch.entityId != m_id && dispatch.entityId != NOMAD_INVALID_ID) return;
 
-    if (dispatch.eventId == EventId::INVALID) {
+    if (dispatch.delegateId == DelegateId::INVALID) {
         return;
     }
 
     const NewEventRegistration* callback = nullptr;
 
     for (const auto& registration : m_eventRegistrations) {
-        if (registration.eventId == dispatch.eventId) {
+        if (registration.eventId == dispatch.delegateId) {
             callback = &registration;
             break;
         }
@@ -1411,7 +1411,7 @@ void Entity::dispatchEvent(const EventDispatch& dispatch) {
     const auto function = callback->closure->getFunction();
 
     if (function == nullptr) {
-        log::error("Unable to resolve event callback function for event " + toString(dispatch.eventId.id));
+        log::error("Unable to resolve event callback function for event " + toString(dispatch.delegateId.id));
         return;
     }
 

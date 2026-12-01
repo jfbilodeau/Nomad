@@ -400,7 +400,7 @@ BOOST_AUTO_TEST_CASE(script_construction_orders_defaults_initializers_and_overlo
 BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_constructor) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "saveCallback", [&](VirtualMachine* machine) {
@@ -429,7 +429,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_co
 BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound_native_receiver) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     const auto* sinkType = registerClass(runtime, "Sink");
     BOOST_REQUIRE(runtime.registerNativeClassConstructor(sinkType->getId(), {
@@ -501,7 +501,7 @@ BOOST_AUTO_TEST_CASE(host_arguments_remain_borrowed_while_script_parameter_slots
 BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_reentry) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     const auto relayId = runtime.registerNativeFunction(
         "relay", [&](VirtualMachine* machine) {

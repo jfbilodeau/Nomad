@@ -81,11 +81,11 @@ private:
 };
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackArgument
+// DelegateCallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
-class EventCallbackArgument : public Argument {
+class DelegateCallbackArgument : public Argument {
 public:
-    EventCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, EventId eventId, CallableId functionId);
+    DelegateCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, DelegateId delegateId, CallableId functionId);
 
     [[nodiscard]]
     NomadIndex getStackValueCount() const override { return 2; }
@@ -94,22 +94,22 @@ protected:
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
 
 private:
-    EventId m_eventId;
+    DelegateId m_delegateId;
     CallableId m_functionId;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventDispatchArgument
+// DelegateDispatchArgument
 ///////////////////////////////////////////////////////////////////////////////
-class EventDispatchArgument : public Argument {
+class DelegateDispatchArgument : public Argument {
 public:
-    EventDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const EventDefinition& eventDefinition);
+    DelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
 
 protected:
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
 
 private:
-    const EventDefinition m_eventDefinition;
+    const DelegateDefinition m_delegateDefinition;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -343,45 +343,45 @@ InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackArgument
+// DelegateCallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
-EventCallbackArgument::EventCallbackArgument(
+DelegateCallbackArgument::DelegateCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    EventId eventId,
+    DelegateId delegateId,
     CallableId functionId
 ):
     Argument(line, column, type),
-    m_eventId(eventId),
+    m_delegateId(delegateId),
     m_functionId(functionId)
 {
 }
 
-void EventCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
+void DelegateCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
     compiler->addOpCode(OpCodes::op_id_push_v);
     compiler->addIndex(toNomadIndex(m_functionId.id));
     compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_eventId.id));
+    compiler->addIndex(toNomadIndex(m_delegateId.id));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackArgument
+// DelegateCallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
-EventDispatchArgument::EventDispatchArgument(
+DelegateDispatchArgument::DelegateDispatchArgument(
     const NomadIndex line,
     const NomadIndex column,
     const Type* type,
-    const EventDefinition& eventDefinition
+    const DelegateDefinition& delegateDefinition
 ):
     Argument(line, column, type),
-    m_eventDefinition(eventDefinition)
+    m_delegateDefinition(delegateDefinition)
 {
 }
 
-void EventDispatchArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
+void DelegateDispatchArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
     compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_eventDefinition.id.id));
+    compiler->addIndex(toNomadIndex(m_delegateDefinition.id.id));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -485,23 +485,23 @@ std::unique_ptr<Argument> createCallbackArgument(
     return std::make_unique<CallbackArgument>(line, column, type, functionId);
 }
 
-std::unique_ptr<Argument> createEventCallbackArgument(
+std::unique_ptr<Argument> createDelegateCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    EventId eventId,
+    DelegateId delegateId,
     CallableId functionId
 ) {
-    return std::make_unique<EventCallbackArgument>(line, column, type, eventId, functionId);
+    return std::make_unique<DelegateCallbackArgument>(line, column, type, delegateId, functionId);
 }
 
-std::unique_ptr<Argument> createEventDispatchArgument(
+std::unique_ptr<Argument> createDelegateDispatchArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    const EventDefinition& eventDefinition
+    const DelegateDefinition& delegateDefinition
 ) {
-    return std::make_unique<EventDispatchArgument>(line, column, type, eventDefinition);
+    return std::make_unique<DelegateDispatchArgument>(line, column, type, delegateDefinition);
 }
 
 std::unique_ptr<Argument> createFileNameArgument(

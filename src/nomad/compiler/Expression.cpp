@@ -2210,7 +2210,7 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
             reportError(context, function, "Cannot use native function as identifier: " + m_identifier);
             return;
 
-        case IdentifierType::Event:
+        case IdentifierType::Delegate:
             reportError(context, function, "Cannot use event as identifier: " + m_identifier);
             return;
 

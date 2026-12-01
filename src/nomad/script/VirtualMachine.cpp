@@ -827,7 +827,7 @@ void VirtualMachine::runNativeIndexer(
     callNativeIndexer(indexerId, receiver, write);
 }
 
-std::unique_ptr<Closure> VirtualMachine::createClosure(
+ClosureOwner VirtualMachine::createClosure(
     const Runtime* runtime,
     const CallableId functionId
 ) const {
@@ -931,7 +931,7 @@ std::unique_ptr<Closure> VirtualMachine::createClosure(
             offset += size;
         }
 
-        return std::make_unique<Closure>(function, std::move(storage));
+        return ClosureOwner(new Closure(function, std::move(storage)));
     } catch (...) {
         auto offset = NomadIndex{0};
         for (const auto& capture : captures) {

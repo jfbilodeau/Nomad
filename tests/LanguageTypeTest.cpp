@@ -42,7 +42,7 @@ BOOST_AUTO_TEST_CASE(type_lookup_uses_strong_ids)
     static_assert(!std::is_convertible_v<NomadId, TypeId>);
     static_assert(!std::is_convertible_v<TypeId, NomadId>);
     static_assert(!std::is_invocable_v<decltype(&Runtime::getType), const Runtime&, NomadId>);
-    static_assert(std::is_same_v<decltype(EventParameter{}.typeId), TypeId>);
+    static_assert(std::is_same_v<decltype(DelegateParameter{}.typeId), TypeId>);
 
     Runtime runtime;
     const auto integerId = runtime.getIntegerType()->getId();
@@ -56,11 +56,11 @@ BOOST_AUTO_TEST_CASE(type_lookup_uses_strong_ids)
     BOOST_TEST(!runtime.getType(TypeId{NOMAD_ID_MAX}).has_value());
     BOOST_TEST(!runtime.getType(TypeId{NOMAD_ID_MAX - 1}).has_value());
 
-    const auto eventId = runtime.registerEvent(
+    const auto eventId = runtime.registerDelegate(
         "typedEvent", {{"value", integerId, "int"}}
     );
     BOOST_REQUIRE(eventId.isValid());
-    const auto* event = runtime.getEventDefinition(eventId);
+    const auto* event = runtime.getDelegateDefinition(eventId);
     BOOST_REQUIRE(event != nullptr);
     BOOST_REQUIRE(event->parameters.size() == 1);
     BOOST_TEST(event->parameters.front().typeId.id == integerId.id);
@@ -78,12 +78,12 @@ BOOST_AUTO_TEST_CASE(fixed_type_getters_preserve_per_runtime_identity_through_re
     constexpr auto getters = std::array{
         &Runtime::getVoidType, &Runtime::getBooleanType, &Runtime::getIntegerType, &Runtime::getFloatType,
         &Runtime::getStringType, &Runtime::getFileNameType, &Runtime::getFunctionNameType,
-        &Runtime::getLineNumberType, &Runtime::getEventCallbackType, &Runtime::getEventDispatchType
+        &Runtime::getLineNumberType, &Runtime::getDelegateCallbackType, &Runtime::getDelegateDispatchType
     };
     const auto names = std::array{
         VOID_TYPE_NAME, BOOLEAN_TYPE_NAME, INTEGER_TYPE_NAME, FLOAT_TYPE_NAME, STRING_TYPE_NAME,
         FILE_NAME_TYPE_NAME, FUNCTION_NAME_TYPE_NAME, FUNCTION_LINE_NUMBER_TYPE_NAME,
-        EVENT_CALLBACK_TYPE_NAME, EVENT_DISPATCH_TYPE_NAME
+        DELEGATE_CALLBACK_TYPE_NAME, DELEGATE_DISPATCH_TYPE_NAME
     };
     Runtime firstRuntime;
     Runtime secondRuntime;

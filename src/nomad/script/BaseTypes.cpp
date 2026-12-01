@@ -336,15 +336,15 @@ const FunctionType* FunctionType::asCallback() const {
 
 ///////////////////////////////////////////////////////////////////////////////
 // EventCallbackType
-void EventCallbackType::initValue(RuntimeValue* value) const {
+void DelegateCallbackType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }
 
-NomadString EventCallbackType::getTypeName() const {
-    return EVENT_CALLBACK_TYPE_NAME;
+NomadString DelegateCallbackType::getTypeName() const {
+    return DELEGATE_CALLBACK_TYPE_NAME;
 }
 
-NomadIndex EventCallbackType::getParameterStackValueCount() const {
+NomadIndex DelegateCallbackType::getParameterStackValueCount() const {
     if (getRuntime()->getType(getId()) != this) {
 
         return getSize();
@@ -353,30 +353,30 @@ NomadIndex EventCallbackType::getParameterStackValueCount() const {
     return 2;
 }
 
-void EventCallbackType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
+void DelegateCallbackType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIdValue(sourceValue->getIdValue());
 }
 
-void EventCallbackType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = std::format("{}({})", EVENT_CALLBACK_TYPE_NAME, value->getIdValue());
+void DelegateCallbackType::toString(const RuntimeValue* value, NomadString& string) const {
+    string = std::format("{}({})", DELEGATE_CALLBACK_TYPE_NAME, value->getIdValue());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 // EventDispatchType
-void EventDispatchType::initValue(RuntimeValue* value) const {
+void DelegateDispatchType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }
 
-NomadString EventDispatchType::getTypeName() const {
-    return EVENT_DISPATCH_TYPE_NAME;
+NomadString DelegateDispatchType::getTypeName() const {
+    return DELEGATE_DISPATCH_TYPE_NAME;
 }
 
-void EventDispatchType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
+void DelegateDispatchType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIdValue(sourceValue->getIdValue());
 }
 
-void EventDispatchType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = std::format("{}({})", EVENT_DISPATCH_TYPE_NAME, value->getIdValue());
+void DelegateDispatchType::toString(const RuntimeValue* value, NomadString& string) const {
+    string = std::format("{}({})", DELEGATE_DISPATCH_TYPE_NAME, value->getIdValue());
 }
 
 } // namespace nomad

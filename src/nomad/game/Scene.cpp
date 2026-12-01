@@ -829,8 +829,8 @@ void Scene::registerEntityEvent(const NomadString &name, NomadId entityId, Calla
     }
 }
 
-void Scene::registerEntityEvent(const EventId eventId, const NomadId entityId, const CallableId callableId) {
-    if (const auto* eventDeclaration = m_game->getRuntime()->getEventDefinition(eventId)) {
+void Scene::registerEntityEvent(const DelegateId eventId, const NomadId entityId, const CallableId callableId) {
+    if (const auto* eventDeclaration = m_game->getRuntime()->getDelegateDefinition(eventId)) {
         registerEntityEvent(eventDeclaration->name, entityId, callableId);
     } else {
         log::warning("Event ID " + toString(eventId.id) + " not found");
@@ -874,8 +874,8 @@ void Scene::triggerUserEvent(const NomadString &name, Entity *entity) const {
     entity->triggerUserEvent(name);
 }
 
-void Scene::dispatchEvent(const EventDispatch& dispatch) {
-    if (dispatch.eventId == EventId::INVALID) {
+void Scene::dispatchEvent(const DelegateDispatch& dispatch) {
+    if (dispatch.delegateId == DelegateId::INVALID) {
         return;
     }
 

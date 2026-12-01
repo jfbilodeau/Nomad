@@ -61,10 +61,10 @@ void Game::initSceneFunctions() {
         [this](const VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot set onEvent outside of a scene")
 
-            const auto eventId = EventId{interpreter->getIdParameter(0)};
+            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
             const auto functionId = interpreter->getCallableIdParameter(1);
 
-            const auto* event = m_runtime->getEventDefinition(eventId);
+            const auto* event = m_runtime->getDelegateDefinition(eventId);
 
             if (!event) {
                 log::error(NomadString("Invalid event id for scene.on: ") + toString(eventId.id));
@@ -76,7 +76,7 @@ void Game::initSceneFunctions() {
         {
             defParameter(
                 "event",
-                m_runtime->getEventCallbackType(),
+                m_runtime->getDelegateCallbackType(),
                 NomadParamDoc("The event to set the callback for")
             )
         },
@@ -147,11 +147,11 @@ void Game::initSceneFunctions() {
         [this](VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot trigger event outside of a scene")
 
-            const auto eventId = EventId{interpreter->getIdParameter(0)};
+            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
 
             std::vector<RuntimeValue> args;
 
-            const auto* event = m_runtime->getEventDefinition(eventId);
+            const auto* event = m_runtime->getDelegateDefinition(eventId);
 
             if (!event) {
                 log::error(NomadString("Invalid event id for scene.trigger: ") + toString(eventId.id));
@@ -174,7 +174,7 @@ void Game::initSceneFunctions() {
                 args.emplace_back(value);
             }
 
-            scene->getGame()->dispatchEvent(EventDispatch {
+            scene->getGame()->dispatchEvent(DelegateDispatch {
                 eventId,
                 scene->getId(),
                 NOMAD_INVALID_ID,
@@ -183,7 +183,7 @@ void Game::initSceneFunctions() {
                 std::move(args),
             });
         }, {
-            defParameter("event", m_runtime->getEventDispatchType(), NomadParamDoc("The event to dispatch (trigger)."))
+            defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger)."))
         },
         m_runtime->getVoidType(),
         NomadDoc("Trigger an event for all entities on this scene.")
@@ -194,12 +194,12 @@ void Game::initSceneFunctions() {
         [this](VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot trigger event outside of a scene")
 
-            const auto eventId = EventId{interpreter->getIdParameter(0)};
+            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
             const auto layerId = interpreter->getIntegerParameter(1);
 
             std::vector<RuntimeValue> args;
 
-            const auto* event = m_runtime->getEventDefinition(eventId);
+            const auto* event = m_runtime->getDelegateDefinition(eventId);
 
             if (!event) {
                 log::error(NomadString("Invalid event id for scene.trigger.layer: ") + toString(eventId.id));
@@ -222,7 +222,7 @@ void Game::initSceneFunctions() {
                 args.emplace_back(value);
             }
 
-            scene->getGame()->dispatchEvent(EventDispatch {
+            scene->getGame()->dispatchEvent(DelegateDispatch {
                 eventId,
                 scene->getId(),
                 static_cast<NomadId>(layerId),
@@ -231,7 +231,7 @@ void Game::initSceneFunctions() {
                 std::move(args),
             });
         }, {
-            defParameter("event", m_runtime->getEventDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
+            defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
             defParameter("layerId", m_runtime->getIntegerType(), NomadParamDoc("Layer ID to trigger the event on."))
         },
         m_runtime->getVoidType(),

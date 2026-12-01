@@ -24,6 +24,7 @@ HubAdapter::HubAdapter(Runtime& runtime, BindingHub contract):
     m_hubId(runtime.getHubId(m_contract.name))
 {
     const auto* hub = runtime.getHub(m_hubId);
+
     if (hub == nullptr) {
         hubAdapterError("missing hub '" + m_contract.name + "'");
     }
@@ -32,10 +33,12 @@ HubAdapter::HubAdapter(Runtime& runtime, BindingHub contract):
     const auto qualify = [this](const NomadString& name) {
         return m_contract.name + "." + name;
     };
+
     for (const auto& expected : m_contract.variables) {
         const auto* member = hub->getMember(expected.name);
         const auto name = qualify(expected.name);
         const auto* type = adapter::resolveValueType(runtime, expected.type);
+
         if (
             member == nullptr ||
             !std::holds_alternative<VariableId>(*member) ||
@@ -45,6 +48,7 @@ HubAdapter::HubAdapter(Runtime& runtime, BindingHub contract):
         }
 
         const auto id = runtime.getContextVariableId(name);
+
         if (id.isInvalid() || runtime.getContextVariableType(id) != type) {
             hubAdapterError("stored variable type mismatch for '" + name + "'");
         }
@@ -72,6 +76,7 @@ HubAdapter::HubAdapter(Runtime& runtime, BindingHub contract):
         const auto* id = member != nullptr ? std::get_if<PropertyId>(member) : nullptr;
         const auto* property = id != nullptr ? runtime.getProperty(*id) : nullptr;
         const auto* type = adapter::resolveValueType(runtime, expected.type);
+
         if (
             property == nullptr ||
             property->getDeclaringHub() != hub ||
@@ -96,12 +101,14 @@ HubAdapter::HubAdapter(Runtime& runtime, BindingHub contract):
         const auto parameters = adapter::resolveParameters(runtime, expected.parameters);
         const auto name = qualify(expected.name);
         const auto resolved = runtime.resolveFunction(name, parameters);
+
         if (!resolved.isResolved()) {
             hubAdapterError(runtime.describeResolveFailure(name, resolved));
         }
 
         const auto* callable = runtime.getFunction(resolved.id);
         adapter::requireExactParameters(*callable, parameters);
+
         if (
             callable->getDeclaringHub() != hub ||
             callable->getReturnType() != adapter::resolveValueType(runtime, expected.returnType)

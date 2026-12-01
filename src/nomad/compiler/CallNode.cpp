@@ -104,23 +104,23 @@ void ArgumentList::addCallbackArgument(NomadIndex line, NomadIndex column, const
     m_arguments.emplace_back(createCallbackArgument(line, column, type, functionId));
 }
 
-void ArgumentList::addEventCallbackArgument(
+void ArgumentList::addDelegateCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    EventId eventId,
+    DelegateId delegateId,
     CallableId functionId
 ) {
-    m_arguments.emplace_back(createEventCallbackArgument(line, column, type, eventId, functionId));
+    m_arguments.emplace_back(createEventCallbackArgument(line, column, type, delegateId, functionId));
 }
 
-void ArgumentList::addEventDispatchArgument(
+void ArgumentList::addDelegateDispatchArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    const EventDefinition& eventDefinition
+    const DelegateDefinition& delegateDefinition
 ) {
-    m_arguments.emplace_back(createEventDispatchArgument(line, column, type, eventDefinition));
+    m_arguments.emplace_back(createEventDispatchArgument(line, column, type, delegateDefinition));
 }
 
 void ArgumentList::addFileNameArgument(

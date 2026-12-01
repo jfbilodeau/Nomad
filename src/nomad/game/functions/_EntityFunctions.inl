@@ -206,7 +206,7 @@ END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(on)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        const auto eventId = EventId{interpreter->getIdParameter(0)};
+        const auto eventId = DelegateId{interpreter->getIdParameter(0)};
         auto functionId = interpreter->getCallableIdParameter(1);
 
         auto closure = interpreter->createClosure(m_runtime, functionId);
@@ -217,7 +217,7 @@ BEGIN_ENTITY_FUNCTION(on)
 
         END_ENTITY_BLOCK()
     }, {
-        defParameter("event", m_runtime->getEventCallbackType(), NomadParamDoc("The event to register for.")),
+        defParameter("event", m_runtime->getDelegateCallbackType(), NomadParamDoc("The event to register for.")),
     },
     m_runtime->getVoidType(),
     NomadDoc("Assign a function or function to an event for this entity.")
@@ -681,13 +681,13 @@ END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(trigger)
     [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        const auto eventId = EventId{interpreter->getIdParameter(0)};
+        const auto eventId = DelegateId{interpreter->getIdParameter(0)};
 
         auto scene = getCurrentContext()->getScene();
 
         std::vector<RuntimeValue> args;
 
-        auto event = m_runtime->getEventDefinition(eventId);
+        auto event = m_runtime->getDelegateDefinition(eventId);
 
         if (!event) {
             log::error(NomadString("Invalid event id for ") + ENTITY_FUNCTION_NAME + ": " + toString(eventId.id));
@@ -714,7 +714,7 @@ BEGIN_ENTITY_FUNCTION(trigger)
 
         BEGIN_ENTITY_BLOCK()
 
-        scene->getGame()->dispatchEvent(EventDispatch {
+        scene->getGame()->dispatchEvent(DelegateDispatch {
             eventId,
             scene->getId(),
             NOMAD_INVALID_ID,
@@ -725,7 +725,7 @@ BEGIN_ENTITY_FUNCTION(trigger)
 
         END_ENTITY_BLOCK()
     }, {
-        defParameter("event", m_runtime->getEventDispatchType(), NomadParamDoc("The event to dispatch (trigger)")),
+        defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger)")),
     },
     m_runtime->getVoidType(),
     NomadDoc("Trigger an event for this entity.")

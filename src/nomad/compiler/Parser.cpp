@@ -1521,7 +1521,7 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         return false;
     }
 
-    const auto eventId = context->getRuntime()->getEventId(eventName);
+    const auto eventId = context->getRuntime()->getDelegateId(eventName);
 
     if (eventId.isInvalid()) {
         context->addError("Unknown event name '" + eventName + "'", tokens);
@@ -1529,7 +1529,7 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         return false;
     }
 
-    const auto* event = context->getRuntime()->getEventDefinition(eventId);
+    const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
 
     if (!event) {
         context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
@@ -1541,10 +1541,10 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         return false;
     }
 
-    auto eventArgument = createEventDispatchArgument(
+    auto eventArgument = createDelegateDispatchArgument(
         tokens->getLineIndex(),
         tokens->getColumnIndex(),
-        context->getRuntime()->getEventDispatchType(),
+        context->getRuntime()->getDelegateDispatchType(),
         *event
     );
 
@@ -1681,7 +1681,7 @@ bool parseCallableArguments(
                 return false;
             }
 
-            const auto eventId = context->getRuntime()->getEventId(eventName);
+            const auto eventId = context->getRuntime()->getDelegateId(eventName);
 
             if (eventId.isInvalid()) {
                 context->addError("Unknown event name '" + eventName + "'", tokens);
@@ -1689,7 +1689,7 @@ bool parseCallableArguments(
                 return false;
             }
 
-            const auto* event = context->getRuntime()->getEventDefinition(eventId);
+            const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
 
             if (!event) {
                 context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
@@ -1729,10 +1729,10 @@ bool parseCallableArguments(
                 return false;
             }
 
-            auto eventCallbackArgument = createEventCallbackArgument(
+            auto eventCallbackArgument = createDelegateCallbackArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
-                context->getRuntime()->getEventCallbackType(),
+                context->getRuntime()->getDelegateCallbackType(),
                 eventId,
                 functionId
             );

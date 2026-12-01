@@ -33,7 +33,7 @@ struct Parameter {
     NomadDocField;
 
     [[nodiscard]] NomadString getTypeName() const;
-    // Signature-only width; event dispatch requires the expanded call-site arguments.
+    // Signature-only width; delegate dispatch requires the expanded call-site arguments.
     [[nodiscard]] NomadIndex getStackValueCount() const;
 };
 
@@ -91,7 +91,7 @@ public:
     [[nodiscard]] NomadIndex getParameterStorageSize() const;
     // Compiler metadata only; explicit parameter layout excludes hidden storage pointers.
     [[nodiscard]] CallStorageLayout getCallStorageLayout() const;
-    // Use resolved call-site widths for specialized arguments such as event dispatch.
+    // Use resolved call-site widths for specialized arguments such as delegate dispatch.
     [[nodiscard]] CallStorageLayout getCallStorageLayout(NomadIndex argumentSlotCount) const;
     // The type of the value the callable yields; void when it yields nothing.
     [[nodiscard]] const Type* getReturnType() const;

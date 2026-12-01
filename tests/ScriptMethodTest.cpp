@@ -1011,7 +1011,7 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* machine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> saved;
+    ClosureOwner saved;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "evaluate",
         [&](VirtualMachine* active) {
@@ -1249,7 +1249,7 @@ BOOST_AUTO_TEST_CASE(method_callbacks_and_format_expressions_capture_the_method_
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
@@ -1280,7 +1280,7 @@ BOOST_AUTO_TEST_CASE(dynamic_formatting_reads_constructor_method_and_captured_re
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
             closure = machine->createClosure(&runtime, machine->getCallableIdParameter(0));

@@ -43,8 +43,8 @@ Runtime::Runtime():
         registerType(std::make_unique<FileNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionLineNumberType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<EventCallbackType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<EventDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid()
+        registerType(std::make_unique<DelegateCallbackType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
+        registerType(std::make_unique<DelegateDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid()
     ) {
         throw NomadException("Failed to register built-in types");
     }
@@ -54,8 +54,8 @@ Runtime::Runtime():
     m_integerType = getTypeByName(INTEGER_TYPE_NAME);
     m_floatType = getTypeByName(FLOAT_TYPE_NAME);
     m_stringType = getTypeByName(STRING_TYPE_NAME);
-    m_eventCallbackType = getTypeByName(EVENT_CALLBACK_TYPE_NAME);
-    m_eventDispatchType = getTypeByName(EVENT_DISPATCH_TYPE_NAME);
+    m_delegateCallbackType = getTypeByName(DELEGATE_CALLBACK_TYPE_NAME);
+    m_delegateDispatchType = getTypeByName(DELEGATE_DISPATCH_TYPE_NAME);
     m_fileNameType = getTypeByName(FILE_NAME_TYPE_NAME);
     m_functionNameType = getTypeByName(FUNCTION_NAME_TYPE_NAME);
     m_lineNumberType = getTypeByName(FUNCTION_LINE_NUMBER_TYPE_NAME);
@@ -66,8 +66,8 @@ Runtime::Runtime():
         m_integerType == nullptr ||
         m_floatType == nullptr ||
         m_stringType == nullptr ||
-        m_eventCallbackType == nullptr ||
-        m_eventDispatchType == nullptr ||
+        m_delegateCallbackType == nullptr ||
+        m_delegateDispatchType == nullptr ||
         m_fileNameType == nullptr ||
         m_functionNameType == nullptr ||
         m_lineNumberType == nullptr
@@ -487,7 +487,7 @@ ContextVariableId Runtime::registerHubVariable(const NomadString& name) {
         functionExists(name) ||
         getConstantId(name).isValid() ||
         getTypeByName(name) != nullptr ||
-        getEventId(name).isValid() ||
+        getDelegateId(name).isValid() ||
         getDynamicVariableId(name).isValid() ||
         getVariableContextIdByPrefix(name).isValid()
     ) {
@@ -681,7 +681,7 @@ void Runtime::rebuildHubMembers() {
         add(getConstantName(id), id);
     }
     for (const auto* type : m_hubTypes) {
-        if (getEventId(type->getTypeName()).isInvalid()) {
+        if (getDelegateId(type->getTypeName()).isInvalid()) {
             add(type->getTypeName(), type);
         }
     }
@@ -691,9 +691,9 @@ void Runtime::rebuildHubMembers() {
             add(property->getName(), property->getId());
         }
     }
-    for (const auto id : m_hubEvents) {
-        const auto* event = m_typeManager.getEventDefinition(id);
-        add(event->name, event->id);
+    for (const auto id : m_hubDelegates) {
+        const auto* delegate = m_typeManager.getDelegateDefinition(id);
+        add(delegate->name, delegate->id);
     }
     for (auto index = NomadIndex{0}; index < m_dynamicVariables.size(); ++index) {
         add(m_dynamicVariables[index].name, DynamicVariableId{toNomadId(index)});
@@ -754,7 +754,7 @@ HubId Runtime::registerHub(const NomadString& name, const HubMode mode) {
         functionExists(name) ||
         getConstantId(name).isValid() ||
         getTypeByName(name) != nullptr ||
-        getEventId(name).isValid() ||
+        getDelegateId(name).isValid() ||
         getDynamicVariableId(name).isValid() ||
         isHubVariable(name) ||
         getVariableContextIdByPrefix(name + ".").isValid() ||
@@ -2342,7 +2342,7 @@ TypeId Runtime::registerStruct(NomadString name, NomadString documentation) {
 }
 
 bool Runtime::canPublishTypeNamespace(const Type& type) const {
-    if (type.asCallback() != nullptr || type.asEvent() != nullptr) {
+    if (type.asCallback() != nullptr || type.asDelegate() != nullptr) {
         return true;
     }
 
@@ -2351,7 +2351,7 @@ bool Runtime::canPublishTypeNamespace(const Type& type) const {
         return false;
     }
 
-    return getEventId(name).isValid() || canRegisterHubMember(name);
+    return getDelegateId(name).isValid() || canRegisterHubMember(name);
 }
 
 TypeId Runtime::registerType(std::unique_ptr<Type> type) {
@@ -2499,7 +2499,7 @@ void Runtime::publishTypeHub(const Type& type) {
     if (!m_typeManager.ownsType(&type)) {
         throw NomadException("Cannot publish a type without matching registered catalog identity");
     }
-    if (type.asCallback() == nullptr && type.asEvent() == nullptr) {
+    if (type.asCallback() == nullptr && type.asDelegate() == nullptr) {
         if (std::ranges::find(m_hubTypes, &type) != m_hubTypes.end()) {
             throw NomadException("Type namespace '" + type.getTypeName() + "' is already published");
         }
@@ -2507,7 +2507,7 @@ void Runtime::publishTypeHub(const Type& type) {
         if (isHub(type.getTypeName()) || isHubVariable(type.getTypeName())) {
             throw NomadException("Type name '" + type.getTypeName() + "' is reserved by a hub");
         }
-        if (getEventId(type.getTypeName()).isInvalid()) {
+        if (getDelegateId(type.getTypeName()).isInvalid()) {
             if (!canRegisterHubMember(type.getTypeName())) {
                 throw NomadException("Type name '" + type.getTypeName() + "' is already a hub member");
             }
@@ -3115,12 +3115,12 @@ const Type* Runtime::getFunctionType() const {
     return getTypeByName(FUNCTION_TYPE_NAME);
 }
 
-const Type* Runtime::getEventCallbackType() const {
-    return m_eventCallbackType;
+const Type* Runtime::getDelegateCallbackType() const {
+    return m_delegateCallbackType;
 }
 
-const Type* Runtime::getEventDispatchType() const {
-    return m_eventDispatchType;
+const Type* Runtime::getDelegateDispatchType() const {
+    return m_delegateDispatchType;
 }
 
 const Type* Runtime::getFileNameType() const {
@@ -3463,66 +3463,66 @@ ConstantId Runtime::getNextConstantId(const ConstantId currentId) const {
     return ConstantId{currentId.id + 1};
 }
 
-EventId Runtime::registerEvent(
+DelegateId Runtime::registerDelegate(
     const NomadString& name,
-    const std::vector<EventParameter>& parameterTypes,
+    const std::vector<DelegateParameter>& parameterTypes,
     const Type* returnType
 ) {
     if (!canRegisterHubMember(name)) {
-        log::error("Cannot register event '" + name + "': name is reserved by a hub");
+        log::error("Cannot register delegate '" + name + "': name is reserved by a hub");
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    if (getEventId(name).isValid()) {
-        log::error("Event with name '" + name + "' already registered.");
+    if (getDelegateId(name).isValid()) {
+        log::error("Delegate with name '" + name + "' already registered.");
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
     // Reserve publication bookkeeping before mutating the declaration catalog.
-    m_hubEvents.reserve(m_hubEvents.size() + 1);
-    const auto id = m_typeManager.createEvent(name, parameterTypes, returnType);
+    m_hubDelegates.reserve(m_hubDelegates.size() + 1);
+    const auto id = m_typeManager.createDelegate(name, parameterTypes, returnType);
     if (id.isInvalid()) {
-        log::error("Cannot register event '" + name + "': event type registration failed");
+        log::error("Cannot register delegate '" + name + "': delegate type registration failed");
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    m_hubEvents.push_back(id);
+    m_hubDelegates.push_back(id);
     registerHubMember(name, id);
 
     return id;
 }
 
-EventId Runtime::declareEvent(const NomadString& name) {
+DelegateId Runtime::declareDelegate(const NomadString& name) {
     if (!canRegisterHubMember(name)) {
         log::error("Cannot declare delegate '" + name + "': name is reserved by a hub");
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    m_hubEvents.reserve(m_hubEvents.size() + 1);
-    const auto id = m_typeManager.declareEvent(name);
+    m_hubDelegates.reserve(m_hubDelegates.size() + 1);
+    const auto id = m_typeManager.declareDelegate(name);
     
     if (id.isInvalid()) {
         log::error("Cannot declare delegate '" + name + "': name is already declared or invalid");
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    m_hubEvents.push_back(id);
+    m_hubDelegates.push_back(id);
     registerHubMember(name, id);
 
     return id;
 }
 
-bool Runtime::resolveEventSignature(
-    const EventId id,
-    const std::vector<EventParameter>& parameters,
+bool Runtime::resolveDelegateSignature(
+    const DelegateId id,
+    const std::vector<DelegateParameter>& parameters,
     const Type* returnType
 ) {
-    if (!m_typeManager.resolveEventSignature(id, parameters, returnType)) {
+    if (!m_typeManager.resolveDelegateSignature(id, parameters, returnType)) {
         log::error("Cannot resolve delegate signature: invalid declaration, signature, or state");
 
         return false;
@@ -3531,24 +3531,24 @@ bool Runtime::resolveEventSignature(
     return true;
 }
 
-EventId Runtime::getEventId(const NomadString& name) const {
+DelegateId Runtime::getDelegateId(const NomadString& name) const {
 
-    return m_typeManager.getEventId(name);
+    return m_typeManager.getDelegateId(name);
 }
 
-const EventDefinition* Runtime::getEventDefinition(const EventId id) const {
+const DelegateDefinition* Runtime::getDelegateDefinition(const DelegateId id) const {
 
-    return m_typeManager.getEventDefinition(id);
+    return m_typeManager.getDelegateDefinition(id);
 }
 
-EventId Runtime::getFirstEventId() const {
+DelegateId Runtime::getFirstDelegateId() const {
 
-    return m_typeManager.getFirstEventId();
+    return m_typeManager.getFirstDelegateId();
 }
 
-EventId Runtime::getNextEventId(const EventId currentId) const {
+DelegateId Runtime::getNextDelegateId(const DelegateId currentId) const {
 
-    return m_typeManager.getNextEventId(currentId);
+    return m_typeManager.getNextDelegateId(currentId);
 }
 
 StringId Runtime::registerString(const NomadString& string) {

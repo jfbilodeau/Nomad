@@ -16,6 +16,7 @@
 #include <nomad/game/InputManager.hpp>
 
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 #include <nomad/script/Variable.hpp>
 
@@ -37,7 +38,6 @@ class Resource;
 class ResourceManager;
 class Scene;
 class ScriptFunction;
-class Closure;
 class Interpreter;
 class ScriptBindings;
 class VirtualMachine;
@@ -153,8 +153,8 @@ public:
 
     NomadId createScene(
         const NomadString& sceneName,
-        std::unique_ptr<Closure> initClosure,
-        std::unique_ptr<Closure> postCreateClosure = nullptr
+        ClosureOwner initClosure,
+        ClosureOwner postCreateClosure = nullptr
     );
     void removeScene(const Scene* scene);
     [[nodiscard]] Scene* getSceneById(NomadId id) const;
@@ -163,24 +163,24 @@ public:
 
     NomadId addEntityToScene(
         NomadId sceneId,
-        std::unique_ptr<Closure> initClosure,
+        ClosureOwner initClosure,
         NomadFloat x,
         NomadFloat y,
         NomadFloat width,
         NomadFloat height,
         NomadInteger layer,
         const NomadString& text,
-        std::unique_ptr<Closure> postCreateClosure = nullptr
+        ClosureOwner postCreateClosure = nullptr
     );
     void removeEntityFromScene(NomadId sceneId, NomadId entityId);
 
-    void dispatchEvent(const EventDispatch& dispatch);
+    void dispatchEvent(const DelegateDispatch& dispatch);
     void triggerEvent(const NomadString& eventName);
     void triggerSceneEvent(NomadId sceneId, const NomadString& eventName);
     void triggerSceneLayerEvent(NomadId sceneId, NomadInteger layerNumber, const NomadString& eventName);
     void triggerEntityEvent(NomadId sceneId, NomadId entityId, const NomadString& eventName, std::vector<RuntimeValue> args = {});
     void triggerEntityEvent(
-        EventId eventId,
+        DelegateId eventId,
         NomadId sceneId,
         NomadId entityId,
         std::vector<RuntimeValue> args

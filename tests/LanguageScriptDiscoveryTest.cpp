@@ -257,7 +257,7 @@ BOOST_AUTO_TEST_CASE(object_script_roots_compile_receiver_bound_initializers_and
 BOOST_AUTO_TEST_CASE(object_script_inline_callbacks_capture_the_live_receiver) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
-    std::unique_ptr<Closure> callback;
+    ClosureOwner callback;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepCallback",
@@ -320,7 +320,7 @@ BOOST_AUTO_TEST_CASE(object_script_receiver_and_method_errors_preserve_class_rul
 BOOST_AUTO_TEST_CASE(object_scripts_and_retained_callbacks_can_use_private_receiver_members) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
-    std::unique_ptr<Closure> callback;
+    ClosureOwner callback;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepPrivateCallback",
         [&](VirtualMachine* machine) {

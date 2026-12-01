@@ -132,7 +132,7 @@ bool preParseParamsStatement(
     Tokenizer* tokens,
     PreParsePhase phase
 );
-std::unique_ptr<Statement> parseEventStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
+std::unique_ptr<Statement> parseDelegateStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 std::unique_ptr<Statement> parseOnStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 
 } // nomad

@@ -1346,7 +1346,7 @@ std::unique_ptr<Statement> parseEnumStatement(
     );
 }
 
-std::unique_ptr<Statement> parseEventStatement(CompilerContext* context, ScriptCallableBase* /*function*/, Tokenizer* tokens) {
+std::unique_ptr<Statement> parseDelegateStatement(CompilerContext* context, ScriptCallableBase* /*function*/, Tokenizer* tokens) {
     // Delegate signatures were resolved during pre-parse.
     if (!tokens->is(TokenType::Identifier)) {
         context->addError("Delegate name expected", tokens);
@@ -1357,7 +1357,7 @@ std::unique_ptr<Statement> parseEventStatement(CompilerContext* context, ScriptC
     const auto eventName = context->qualifyDeclaration(tokens->next().textValue);
 
     auto eventDecl = std::make_unique<EventDeclaration>(tokens->getLineIndex(), tokens->getColumnIndex(), eventName);
-    const auto* declaration = context->getRuntime()->getEventDefinition(context->getRuntime()->getEventId(eventName));
+    const auto* declaration = context->getRuntime()->getDelegateDefinition(context->getRuntime()->getDelegateId(eventName));
     if (
         declaration == nullptr ||
         declaration->callbackType == nullptr ||

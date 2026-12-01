@@ -4,6 +4,7 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/NomadStringObject.hpp>
@@ -25,7 +26,6 @@ class Runtime;
 class ScriptFunction;
 class ScriptMethod;
 class ScriptCallableBase;
-class Closure;
 enum class IdentifierType;
 
 class VirtualMachineException : public NomadException {
@@ -166,7 +166,7 @@ public:
     [[nodiscard]] Object* getThisAs() const;
 
     [[nodiscard]]
-    std::unique_ptr<Closure> createClosure(
+    ClosureOwner createClosure(
         const Runtime* runtime,
         CallableId functionId
     ) const;

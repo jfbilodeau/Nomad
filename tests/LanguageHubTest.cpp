@@ -32,7 +32,7 @@ static_assert(std::is_same_v<std::variant_alternative_t<0, HubMember>, VariableI
 static_assert(std::is_same_v<std::variant_alternative_t<1, HubMember>, HubFunctions>);
 static_assert(std::is_same_v<std::variant_alternative_t<2, HubMember>, ConstantId>);
 static_assert(std::is_same_v<std::variant_alternative_t<3, HubMember>, const Type*>);
-static_assert(std::is_same_v<std::variant_alternative_t<4, HubMember>, EventId>);
+static_assert(std::is_same_v<std::variant_alternative_t<4, HubMember>, DelegateId>);
 static_assert(std::is_same_v<std::variant_alternative_t<5, HubMember>, DynamicVariableId>);
 static_assert(std::is_same_v<std::variant_alternative_t<6, HubMember>, HubTypeFamily>);
 
@@ -213,7 +213,7 @@ BOOST_AUTO_TEST_CASE(namespace_conflict_checks_do_not_log_and_registration_repor
     BOOST_TEST(runtime.registerConstant(
         "conflicts.taken", RuntimeValue{NomadInteger{7}}, runtime.getIntegerType()
     ).isInvalid());
-    BOOST_TEST(runtime.registerEvent("conflicts.taken", {}).isInvalid());
+    BOOST_TEST(runtime.registerDelegate("conflicts.taken", {}).isInvalid());
     BOOST_TEST(runtime.registerDynamicVariable(
         "conflicts.taken", {}, {}, runtime.getIntegerType(), ""
     ).isInvalid());
@@ -223,7 +223,7 @@ BOOST_AUTO_TEST_CASE(namespace_conflict_checks_do_not_log_and_registration_repor
         "Cannot register function 'conflicts.taken': name is reserved by a hub",
         "Function registration failed for 'conflicts.taken' due to hub name conflict.",
         "Cannot register constant 'conflicts.taken': name is reserved by a hub",
-        "Cannot register event 'conflicts.taken': name is reserved by a hub",
+        "Cannot register delegate 'conflicts.taken': name is reserved by a hub",
         "Cannot register dynamic variable 'conflicts.taken': name is reserved by a hub declaration",
         "Cannot register hub variable 'conflicts.taken': missing hub or conflicting declaration"
     };
@@ -1330,9 +1330,9 @@ BOOST_AUTO_TEST_CASE(hub_objects_index_members_without_duplicating_callable_owne
     BOOST_TEST(std::get<const Type*>(*hub->getMember("State")) == runtime.getTypeByName("example.State"));
     BOOST_REQUIRE(hub->getMember("State.Ready") != nullptr);
     BOOST_TEST(std::holds_alternative<ConstantId>(*hub->getMember("State.Ready")));
-    BOOST_REQUIRE(runtime.registerEvent("example.changed", {}).isValid());
+    BOOST_REQUIRE(runtime.registerDelegate("example.changed", {}).isValid());
     BOOST_REQUIRE(hub->getMember("changed") != nullptr);
-    BOOST_TEST(std::holds_alternative<EventId>(*hub->getMember("changed")));
+    BOOST_TEST(std::holds_alternative<DelegateId>(*hub->getMember("changed")));
     BOOST_REQUIRE(runtime.registerHub("example.child", HubMode::Opened).isValid());
     const auto childId = runtime.getHubId("example.child");
     BOOST_REQUIRE(runtime.getHub(childId) != nullptr);
@@ -1400,7 +1400,7 @@ BOOST_AUTO_TEST_CASE(rebuilding_hubs_preserves_native_member_values_and_overload
     const auto typeId = runtime.createEnum("example.child.State", {{"Ready", 1}});
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value();
-    const auto eventId = runtime.registerEvent("example.child.changed", {});
+    const auto eventId = runtime.registerDelegate("example.child.changed", {});
     const auto dynamicVariableId = runtime.registerDynamicVariable(
         "example.child.current", nullptr,
         [](VirtualMachine*, RuntimeValue& value) { value.setIntegerValue(42); },
@@ -1440,7 +1440,7 @@ BOOST_AUTO_TEST_CASE(rebuilding_hubs_preserves_native_member_values_and_overload
         };
         BOOST_TEST(std::get<ConstantId>(*requireMember("answer")) == constantId);
         BOOST_TEST(std::get<const Type*>(*requireMember("State")) == type);
-        BOOST_TEST(std::get<EventId>(*requireMember("changed")) == eventId);
+        BOOST_TEST(std::get<DelegateId>(*requireMember("changed")) == eventId);
         BOOST_TEST(std::get<DynamicVariableId>(*requireMember("current")) == dynamicVariableId);
         BOOST_TEST(std::get<HubTypeFamily>(*requireMember("Box")).argumentCount == 1U);
     };

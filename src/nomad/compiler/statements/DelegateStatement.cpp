@@ -1,6 +1,6 @@
 // Copyright (c) 2024-2026 Jean-François Bilodeau (@jfbilodeau).
 
-#include <nomad/compiler/statements/EventStatement.hpp>
+#include <nomad/compiler/statements/DelegateStatement.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/Parser.hpp>
@@ -8,7 +8,7 @@
 
 namespace nomad {
 
-bool preParseEventStatement(
+bool preParseDelegateStatement(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,

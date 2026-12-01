@@ -6,8 +6,8 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/StructType.hpp>
 
 #include <algorithm>
@@ -35,7 +35,7 @@ TypeId TypeManager::registerType(std::unique_ptr<Type> type) {
 
     if (
         type->asCallback() == nullptr &&
-        type->asEvent() == nullptr &&
+        type->asDelegate() == nullptr &&
         getTypeId(type->getTypeName()).isValid()
     ) {
         return TypeId::INVALID;
@@ -193,11 +193,11 @@ ParameterShape TypeManager::getParameterShape(const Type* type) const {
         return ParameterShape::SourceLine;
     }
 
-    if (type == getTypeByName(EVENT_DISPATCH_TYPE_NAME)) {
+    if (type == getTypeByName(DELEGATE_DISPATCH_TYPE_NAME)) {
         return ParameterShape::EventDispatch;
     }
 
-    if (type == getTypeByName(EVENT_CALLBACK_TYPE_NAME)) {
+    if (type == getTypeByName(DELEGATE_CALLBACK_TYPE_NAME)) {
         return ParameterShape::EventCallback;
     }
 
@@ -717,7 +717,7 @@ const Type* TypeManager::getParameterizedType(
     const auto hasAvailableName = matchesIdentity &&
         (
             type->asCallback() != nullptr ||
-            type->asEvent() != nullptr ||
+            type->asDelegate() != nullptr ||
             getTypeByName(type->getTypeName()) == nullptr
         );
     if (!hasAvailableName) {
@@ -857,9 +857,9 @@ TypeId TypeManager::createEnum(
     ));
 }
 
-EventId TypeManager::createEvent(
+DelegateId TypeManager::createDelegate(
     const NomadString& name,
-    const std::vector<EventParameter>& parameters,
+    const std::vector<DelegateParameter>& parameters,
     const Type* returnType
 ) {
     if (returnType == nullptr) {
@@ -867,36 +867,36 @@ EventId TypeManager::createEvent(
     }
 
     if (!ownsType(returnType)) {
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
     for (const auto& parameter : parameters) {
         const auto type = getType(parameter.typeId);
         if (!type || (*type)->isVoid()) {
-            return EventId::INVALID;
+            return DelegateId::INVALID;
         }
     }
 
-    return createEventEntry(name, parameters, returnType);
+    return createDelegateEntry(name, parameters, returnType);
 }
 
-EventId TypeManager::declareEvent(const NomadString& name) {
-    return createEventEntry(name, {}, nullptr);
+DelegateId TypeManager::declareDelegate(const NomadString& name) {
+    return createDelegateEntry(name, {}, nullptr);
 }
 
-EventId TypeManager::createEventEntry(
+DelegateId TypeManager::createDelegateEntry(
     const NomadString& name,
-    const std::vector<EventParameter>& parameters,
+    const std::vector<DelegateParameter>& parameters,
     const Type* returnType
 ) {
-    if (getEventId(name).isValid() || getTypeId(name).isValid()) {
-        return EventId::INVALID;
+    if (getDelegateId(name).isValid() || getTypeId(name).isValid()) {
+        return DelegateId::INVALID;
     }
 
     const auto eventTypeId = reserveTypeId();
     const auto signatureId = reserveTypeId();
     if (eventTypeId.isInvalid() || signatureId.isInvalid()) {
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
     std::vector<const Type*> parameterTypes;
@@ -906,40 +906,40 @@ EventId TypeManager::createEventEntry(
 
     auto signature = std::make_unique<FunctionType>(&m_runtime, signatureId, parameterTypes, returnType, name);
     const auto* callbackType = signature.get();
-    const auto id = EventId{toNomadId(m_events.size())};
-    auto declaration = std::make_unique<EventDefinition>(id, name, parameters);
+    const auto id = DelegateId{toNomadId(m_delegates.size())};
+    auto declaration = std::make_unique<DelegateDefinition>(id, name, parameters);
     declaration->callbackType = callbackType;
-    m_events.push_back(std::move(declaration));
+    m_delegates.push_back(std::move(declaration));
 
     if (registerType(std::move(signature)).isInvalid()) {
-        m_events.pop_back();
+        m_delegates.pop_back();
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
     if (
         registerType(
-            std::make_unique<EventType>(
+            std::make_unique<DelegateType>(
                 &m_runtime,
                 eventTypeId,
-                m_events.back().get()
+                m_delegates.back().get()
             )
         ).isInvalid()
     ) {
-        m_events.pop_back();
+        m_delegates.pop_back();
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
     return id;
 }
 
-bool TypeManager::resolveEventSignature(
-    const EventId id,
-    const std::vector<EventParameter>& parameters,
+bool TypeManager::resolveDelegateSignature(
+    const DelegateId id,
+    const std::vector<DelegateParameter>& parameters,
     const Type* returnType
 ) {
-    const auto* declaration = getEventDefinition(id);
+    const auto* declaration = getDelegateDefinition(id);
 
     if (
         declaration == nullptr ||
@@ -964,48 +964,48 @@ bool TypeManager::resolveEventSignature(
     auto definitions = parameters;
     auto* callback = static_cast<FunctionType*>(m_types[toNomadIndex(declaration->callbackType->getId().id)].get());
     callback->resolveSignature(std::move(types), returnType);
-    m_events[toNomadIndex(id.id)]->parameters = std::move(definitions);
+    m_delegates[toNomadIndex(id.id)]->parameters = std::move(definitions);
 
     return true;
 }
 
-EventId TypeManager::getEventId(const NomadString& name) const {
-    for (const auto& event : m_events) {
+DelegateId TypeManager::getDelegateId(const NomadString& name) const {
+    for (const auto& event : m_delegates) {
         if (event->name == name) {
 
             return event->id;
         }
     }
 
-    return EventId::INVALID;
+    return DelegateId::INVALID;
 }
 
-const EventDefinition* TypeManager::getEventDefinition(const EventId id) const {
-    if (isIdOutOfRange(id.id, m_events.size())) {
+const DelegateDefinition* TypeManager::getDelegateDefinition(const DelegateId id) const {
+    if (isIdOutOfRange(id.id, m_delegates.size())) {
 
         return nullptr;
     }
 
-    return m_events[toNomadIndex(id.id)].get();
+    return m_delegates[toNomadIndex(id.id)].get();
 }
 
-EventId TypeManager::getFirstEventId() const {
-    if (m_events.empty()) {
+DelegateId TypeManager::getFirstDelegateId() const {
+    if (m_delegates.empty()) {
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    return EventId{0};
+    return DelegateId{0};
 }
 
-EventId TypeManager::getNextEventId(const EventId currentId) const {
+DelegateId TypeManager::getNextDelegateId(const DelegateId currentId) const {
     const auto currentIndex = toNomadIndex(currentId.id);
-    if (currentIndex + 1 >= m_events.size()) {
+    if (currentIndex + 1 >= m_delegates.size()) {
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    return EventId{currentId.id + 1};
+    return DelegateId{currentId.id + 1};
 }
 
 const Type* TypeManager::getCallbackType(

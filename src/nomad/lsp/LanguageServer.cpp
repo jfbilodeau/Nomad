@@ -216,7 +216,7 @@ ApiAnalysis analyzeApiSymbols(
         const auto visibleType = runtime->getInaccessibleType(type, uri) == nullptr &&
             isVisibleDeclaration(type->getTypeName());
         const auto typeName = runtime->getDeclarationName(type->getTypeName());
-        const auto* declaration = runtime->getEventDefinition(runtime->getEventId(type->getTypeName()));
+        const auto* declaration = runtime->getDelegateDefinition(runtime->getDelegateId(type->getTypeName()));
 
         if (visibleType && declaration != nullptr && declaration->callbackType == type) {
             auto signature = "delegate " + typeName;

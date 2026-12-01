@@ -4,8 +4,10 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/NomadObject.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -16,7 +18,7 @@ class ScriptFunction;
 class Type;
 
 // A closure references function and type metadata owned by its Runtime and must not outlive that Runtime.
-class Closure {
+class Closure : public NomadObject {
 public:
     // Adopts complete, owned capture slots only after validating their layout.
     explicit Closure(
@@ -25,7 +27,7 @@ public:
     );
     Closure(const Closure& other) = delete;
     Closure& operator=(const Closure&) = delete;
-    ~Closure();
+    ~Closure() override;
 
     [[nodiscard]]
     const ScriptFunction* getFunction() const { return m_function; }
@@ -52,5 +54,13 @@ private:
     NomadIndex m_captureCount = 0;
     std::vector<RuntimeValue> m_captureStorage;
 };
+
+struct ClosureReleaser {
+    void operator()(Closure* closure) const noexcept {
+        releaseRef(closure);
+    }
+};
+
+using ClosureOwner = std::unique_ptr<Closure, ClosureReleaser>;
 
 } // namespace nomad

@@ -1043,7 +1043,7 @@ BOOST_AUTO_TEST_CASE(raw_host_calls_reject_unexpanded_event_parameters_and_relea
     const RuntimeValueGuard textOwner(*runtime.getStringType(), &text);
     RuntimeValue receiver{NomadString{"borrowed expanded-call receiver"}};
     const RuntimeValueGuard receiverOwner(*runtime.getStringType(), &receiver);
-    for (const auto* type : {runtime.getEventDispatchType(), runtime.getEventCallbackType()}) {
+    for (const auto* type : {runtime.getDelegateDispatchType(), runtime.getDelegateCallbackType()}) {
         const auto functionId = runtime.registerScriptFunction(
             "expandedHost" + type->getTypeName(), "expanded-host.nomad", ""
         );
@@ -1458,7 +1458,7 @@ BOOST_AUTO_TEST_CASE(closure_arguments_and_captures_are_copied_once_directly_int
         type,
         ""
     ).isValid());
-    std::vector<std::unique_ptr<Closure>> callbacks;
+    std::vector<ClosureOwner> callbacks;
     const Closure* activeClosure = nullptr;
     const RuntimeValue* explicitSource = nullptr;
     auto probes = 0;
@@ -1692,7 +1692,7 @@ BOOST_AUTO_TEST_CASE(typed_closure_call_failures_release_capture_arguments_and_r
         type,
         ""
     ).isValid());
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepFailingTypedClosure",
         [&](VirtualMachine* active) {

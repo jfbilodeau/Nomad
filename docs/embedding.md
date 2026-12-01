@@ -3089,7 +3089,7 @@ and retain their existing ownership.
 
 `Game::createScene(sceneName, initClosure, postCreateClosure)` and
 `Game::addEntityToScene(sceneId, initClosure, ...)` take ownership of initializer
-`std::unique_ptr<Closure>` values instead of callable IDs. Create them with
+`ClosureOwner` values instead of callable IDs. Create them with
 `VirtualMachine::createClosure(runtime, callableId)` while the defining frame is
 active if captures are needed. Named functions without captures use the same
 API. Closures must belong to the game's Runtime and match the existing
@@ -3978,6 +3978,14 @@ receiver access and compiled getter/setter calls. Struct captures, typed callbac
 invocation, and struct-aware format expressions are supported.
 
 ### Closure capture storage
+
+`Closure` derives from `NomadObject` and uses its reference-counting contract.
+`VirtualMachine::createClosure` returns a `ClosureOwner`, a move-only owner of
+one reference that calls `releaseRef` on destruction instead of deleting the
+closure directly. A separately retained reference keeps the closure and its
+captures alive after that owner is reset. A conversion from `ClosureOwner` to
+`std::shared_ptr<Closure>` preserves the reference-releasing deleter.
+Raw closure-pointer invocation APIs borrow the closure for the call.
 
 `Closure` owns one flat buffer containing complete captures in logical capture
 order. Scalars/references occupy their normal slots, structs occupy all their

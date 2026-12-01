@@ -166,8 +166,8 @@ private:
     const Type* m_returnType;
 };
 
-const NomadString EVENT_CALLBACK_TYPE_NAME = "eventCallback";
-class EventCallbackType final : public ValueType {
+const NomadString DELEGATE_CALLBACK_TYPE_NAME = "delegate";
+class DelegateCallbackType final : public ValueType {
 public:
     using ValueType::ValueType;
     void initValue(RuntimeValue* value) const override;
@@ -177,8 +177,8 @@ public:
     void toString(const RuntimeValue* value, NomadString& string) const override;
 };
 
-const NomadString EVENT_DISPATCH_TYPE_NAME = "eventDispatch";
-class EventDispatchType final : public ValueType {
+const NomadString DELEGATE_DISPATCH_TYPE_NAME = "dispatch";
+class DelegateDispatchType final : public ValueType {
 public:
     using ValueType::ValueType;
     void initValue(RuntimeValue* value) const override;

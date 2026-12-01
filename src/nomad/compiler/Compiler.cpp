@@ -18,7 +18,7 @@
 #include <nomad/compiler/StructDeclaration.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
-#include <nomad/compiler/statements/EventStatement.hpp>
+#include <nomad/compiler/statements/DelegateStatement.hpp>
 #include <nomad/compiler/statements/ReturnStatement.hpp>
 
 #include <nomad/interpreter/InterpreterContext.hpp>
@@ -59,8 +59,8 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
     );
     registerParseStatementFn("delegate",
         StatementAvailability::Compiler, 
-        parseEventStatement, 
-        preParseEventStatement
+        parseDelegateStatement,
+        preParseDelegateStatement
     );
     registerParseStatementFn(
         "fun",
@@ -469,8 +469,8 @@ IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const 
         return IdentifierType::ScriptFunction;
     }
 
-    if (m_runtime->getEventId(name).isValid()) {
-        return IdentifierType::Event;
+    if (m_runtime->getDelegateId(name).isValid()) {
+        return IdentifierType::Delegate;
     }
 
     if (m_runtime->getDynamicVariableId(name).isValid()) {
@@ -557,11 +557,11 @@ void Compiler::getIdentifierDefinition(const NomadString& sourceName, const Scri
         return;
     }
 
-    const auto eventId = m_runtime->getEventId(name);
+    const auto delegateId = m_runtime->getDelegateId(name);
 
-    if (eventId.isValid()) {
-        definition.identifierType = IdentifierType::Event;
-        definition.eventId = eventId;
+    if (delegateId.isValid()) {
+        definition.identifierType = IdentifierType::Delegate;
+        definition.delegateId = delegateId;
 
         return;
     }

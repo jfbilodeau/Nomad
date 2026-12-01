@@ -7,7 +7,7 @@
 #include <nomad/interpreter/InterpreterContext.hpp>
 
 #include <nomad/script/Closure.hpp>
-#include <nomad/script/Event.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/ExecutionStateGuard.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
@@ -1706,11 +1706,11 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
         BOOST_REQUIRE(hubId.isValid());
         auto& manager = runtime.getTypeManager();
         const auto typeId = TypeId{toNomadId(manager.getTypeCount())};
-        const std::vector<EventParameter> parameters{
+        const std::vector<DelegateParameter> parameters{
             {NomadString(64, 'p'), runtime.getIntegerType()->getId(), "int"}
         };
         auto failed = false;
-        auto registered = EventId::INVALID;
+        auto registered = DelegateId::INVALID;
         catalogAllocationRequests = 0;
         callAllocationRejected = false;
         const auto originalChain = previousAllocationHook;
@@ -1726,7 +1726,7 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
 
             rejectedCatalogAllocation = failureAt;
             try {
-                registered = runtime.registerEvent(eventName, parameters);
+                registered = runtime.registerDelegate(eventName, parameters);
             } catch (const std::bad_alloc&) {
                 failed = true;
             }
@@ -1735,14 +1735,14 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
         if (failureAt == 0) {
             allocationCount = catalogAllocationRequests;
             BOOST_REQUIRE(allocationCount != 0);
-            BOOST_REQUIRE(registered == EventId{0});
+            BOOST_REQUIRE(registered == DelegateId{0});
         }
 
         BOOST_REQUIRE(failed == (failureAt != 0));
         BOOST_REQUIRE(callAllocationRejected == (failureAt != 0));
-        const auto id = manager.getEventId(eventName);
-        const auto* declaration = manager.getEventDefinition(id);
-        BOOST_TEST(runtime.getEventDefinition(id) == declaration);
+        const auto id = manager.getDelegateId(eventName);
+        const auto* declaration = manager.getDelegateDefinition(id);
+        BOOST_TEST(runtime.getDelegateDefinition(id) == declaration);
         if (manager.getTypeByName(eventName) != nullptr) {
             BOOST_REQUIRE(declaration != nullptr);
             BOOST_TEST(manager.getTypeByName(eventName) == declaration->callbackType);
@@ -1750,7 +1750,7 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
 
         const auto complete = manager.getType(typeId).has_value();
         if (declaration != nullptr) {
-            BOOST_TEST(id == EventId{0});
+            BOOST_TEST(id == DelegateId{0});
             BOOST_TEST(declaration->name == eventName);
             BOOST_REQUIRE(declaration->parameters.size() == 1U);
             BOOST_TEST(declaration->parameters.front().name == parameters.front().name);
@@ -1765,12 +1765,12 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
         if (complete) {
             BOOST_REQUIRE(declaration != nullptr);
             BOOST_REQUIRE(member != nullptr);
-            BOOST_TEST(std::get<EventId>(*member) == id);
+            BOOST_TEST(std::get<DelegateId>(*member) == id);
         } else {
             BOOST_TEST(member == nullptr);
         }
 
-        BOOST_TEST(manager.getEventDefinition(id) == declaration);
+        BOOST_TEST(manager.getDelegateDefinition(id) == declaration);
     }
 
     BOOST_TEST(incompleteDeclarations != 0U);

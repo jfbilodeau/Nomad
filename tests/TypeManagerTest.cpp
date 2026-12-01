@@ -5,8 +5,8 @@
 #include <nomad/log/Logger.hpp>
 #include <nomad/log/MemorySink.hpp>
 
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -137,28 +137,28 @@ BOOST_AUTO_TEST_CASE(catalog_only_events_keep_opaque_names_without_hub_publicati
         runtime.getIntegerType()
     );
     BOOST_REQUIRE(constantId.isValid());
-    BOOST_TEST(manager.getFirstEventId() == EventId::INVALID);
-    BOOST_TEST(manager.getEventId("missing") == EventId::INVALID);
-    for (const auto id : {EventId::INVALID, EventId{-2}, EventId{0}, EventId{NOMAD_ID_MAX}}) {
-        BOOST_TEST(manager.getEventDefinition(id) == nullptr);
+    BOOST_TEST(manager.getFirstDelegateId() == DelegateId::INVALID);
+    BOOST_TEST(manager.getDelegateId("missing") == DelegateId::INVALID);
+    for (const auto id : {DelegateId::INVALID, DelegateId{-2}, DelegateId{0}, DelegateId{NOMAD_ID_MAX}}) {
+        BOOST_TEST(manager.getDelegateDefinition(id) == nullptr);
     }
 
     auto expectedId = NomadId{0};
     for (const auto* name : {"", "$opaque", "eventCatalog", "eventCatalog.taken", "eventCatalog.private", "with spaces"}) {
         const auto typeId = TypeId{toNomadId(manager.getTypeCount())};
-        std::vector<EventParameter> parameters{{"value", runtime.getIntegerType()->getId(), "int"}};
-        const auto id = manager.createEvent(name, parameters);
-        BOOST_REQUIRE(id == EventId{expectedId});
-        const auto* declaration = manager.getEventDefinition(id);
+        std::vector<DelegateParameter> parameters{{"value", runtime.getIntegerType()->getId(), "int"}};
+        const auto id = manager.createDelegate(name, parameters);
+        BOOST_REQUIRE(id == DelegateId{expectedId});
+        const auto* declaration = manager.getDelegateDefinition(id);
         BOOST_REQUIRE(declaration != nullptr);
-        BOOST_TEST(runtime.getEventDefinition(id) == declaration);
-        BOOST_TEST(runtime.getEventId(name) == id);
+        BOOST_TEST(runtime.getDelegateDefinition(id) == declaration);
+        BOOST_TEST(runtime.getDelegateId(name) == id);
         BOOST_TEST(declaration->name == name);
         BOOST_TEST(declaration->doc.empty());
         BOOST_REQUIRE(declaration->parameters.size() == 1U);
-        const auto* type = manager.getType(typeId).value()->asEvent();
+        const auto* type = manager.getType(typeId).value()->asDelegate();
         BOOST_REQUIRE(type != nullptr);
-        BOOST_TEST(type->getEventName() == name);
+        BOOST_TEST(type->getDelegateName() == name);
         parameters.front() = {"changed", TypeId::INVALID, "changed"};
         BOOST_TEST(declaration->parameters.front().name == "value");
         BOOST_TEST(declaration->parameters.front().typeId == runtime.getIntegerType()->getId());
@@ -169,9 +169,9 @@ BOOST_AUTO_TEST_CASE(catalog_only_events_keep_opaque_names_without_hub_publicati
         type->toString(&value, text);
         BOOST_TEST(text == NomadString{name} + " value:int");
         const auto typeCount = manager.getTypeCount();
-        BOOST_TEST(manager.createEvent(name, {}).isInvalid());
+        BOOST_TEST(manager.createDelegate(name, {}).isInvalid());
         BOOST_TEST(manager.getTypeCount() == typeCount);
-        BOOST_TEST(manager.getEventDefinition(id) == declaration);
+        BOOST_TEST(manager.getDelegateDefinition(id) == declaration);
         ++expectedId;
     }
 
@@ -187,21 +187,21 @@ BOOST_AUTO_TEST_CASE(catalog_only_events_keep_opaque_names_without_hub_publicati
 BOOST_AUTO_TEST_CASE(public_events_share_catalog_ids_without_adopting_private_declarations) {
     Runtime runtime;
     auto& manager = runtime.getTypeManager();
-    const auto first = runtime.registerEvent(
+    const auto first = runtime.registerDelegate(
         "eventOwnership.first",
         {{"value", runtime.getIntegerType()->getId(), "int"}}
     );
-    const auto privateId = manager.createEvent("eventOwnership.private", {});
-    const auto child = runtime.registerEvent("eventOwnership.child.changed", {});
-    BOOST_REQUIRE(first == EventId{0});
-    BOOST_REQUIRE(privateId == EventId{1});
-    BOOST_REQUIRE(child == EventId{2});
-    const auto* declaration = manager.getEventDefinition(first);
+    const auto privateId = manager.createDelegate("eventOwnership.private", {});
+    const auto child = runtime.registerDelegate("eventOwnership.child.changed", {});
+    BOOST_REQUIRE(first == DelegateId{0});
+    BOOST_REQUIRE(privateId == DelegateId{1});
+    BOOST_REQUIRE(child == DelegateId{2});
+    const auto* declaration = manager.getDelegateDefinition(first);
     BOOST_REQUIRE(declaration != nullptr);
     const auto* parameterAddress = &declaration->parameters.front();
-    BOOST_TEST(runtime.getFirstEventId() == manager.getFirstEventId());
-    BOOST_TEST(runtime.getNextEventId(first) == privateId);
-    BOOST_TEST(runtime.registerEvent("eventOwnership.private", {}).isInvalid());
+    BOOST_TEST(runtime.getFirstDelegateId() == manager.getFirstDelegateId());
+    BOOST_TEST(runtime.getNextDelegateId(first) == privateId);
+    BOOST_TEST(runtime.registerDelegate("eventOwnership.private", {}).isInvalid());
     const auto ownerId = runtime.registerHub("eventOwnership", HubMode::Opened);
     BOOST_REQUIRE(ownerId.isValid());
     const auto childId = runtime.registerHub("eventOwnership.child", HubMode::Opened);
@@ -212,19 +212,19 @@ BOOST_AUTO_TEST_CASE(public_events_share_catalog_ids_without_adopting_private_de
     BOOST_TEST(owner->getMember("child.changed") == nullptr);
     BOOST_REQUIRE(owner->getMember("first") != nullptr);
     BOOST_REQUIRE(childHub->getMember("changed") != nullptr);
-    BOOST_TEST(std::get<EventId>(*owner->getMember("first")) == first);
-    BOOST_TEST(std::get<EventId>(*childHub->getMember("changed")) == child);
+    BOOST_TEST(std::get<DelegateId>(*owner->getMember("first")) == first);
+    BOOST_TEST(std::get<DelegateId>(*childHub->getMember("changed")) == child);
 
     auto last = child;
     for (auto index = 0; index < 64; ++index) {
         const auto name = "eventOwnership.extra" + std::to_string(index);
-        last = index % 2 == 0 ? manager.createEvent(name, {}) : runtime.registerEvent(name, {});
-        BOOST_REQUIRE(last == EventId{toNomadId(index + 3)});
+        last = index % 2 == 0 ? manager.createDelegate(name, {}) : runtime.registerDelegate(name, {});
+        BOOST_REQUIRE(last == DelegateId{toNomadId(index + 3)});
     }
 
     BOOST_REQUIRE(runtime.registerHub("eventOwnershipGrowth", HubMode::Opened).isValid());
-    BOOST_TEST(manager.getEventDefinition(first) == declaration);
-    BOOST_TEST(runtime.getEventDefinition(first) == declaration);
+    BOOST_TEST(manager.getDelegateDefinition(first) == declaration);
+    BOOST_TEST(runtime.getDelegateDefinition(first) == declaration);
     BOOST_TEST(&declaration->parameters.front() == parameterAddress);
     BOOST_TEST(declaration->parameters.front().name == "value");
     for (auto index = 0; index < 64; ++index) {
@@ -233,21 +233,21 @@ BOOST_AUTO_TEST_CASE(public_events_share_catalog_ids_without_adopting_private_de
             BOOST_TEST(member == nullptr);
         } else {
             BOOST_REQUIRE(member != nullptr);
-            BOOST_TEST(std::get<EventId>(*member) == EventId{toNomadId(index + 3)});
+            BOOST_TEST(std::get<DelegateId>(*member) == DelegateId{toNomadId(index + 3)});
         }
     }
 
     auto count = NomadIndex{0};
-    for (auto id = manager.getFirstEventId(); id.isValid(); id = manager.getNextEventId(id)) {
+    for (auto id = manager.getFirstDelegateId(); id.isValid(); id = manager.getNextDelegateId(id)) {
         BOOST_REQUIRE(count < 67U);
-        BOOST_TEST(id == EventId{toNomadId(count)});
-        BOOST_TEST(runtime.getEventDefinition(id) == manager.getEventDefinition(id));
-        BOOST_TEST(runtime.getNextEventId(id) == manager.getNextEventId(id));
+        BOOST_TEST(id == DelegateId{toNomadId(count)});
+        BOOST_TEST(runtime.getDelegateDefinition(id) == manager.getDelegateDefinition(id));
+        BOOST_TEST(runtime.getNextDelegateId(id) == manager.getNextDelegateId(id));
         ++count;
     }
 
     BOOST_TEST(count == 67U);
-    BOOST_TEST(runtime.getNextEventId(last) == EventId::INVALID);
+    BOOST_TEST(runtime.getNextDelegateId(last) == DelegateId::INVALID);
 }
 
 BOOST_AUTO_TEST_CASE(catalog_only_creation_paths_accept_empty_type_and_family_names) {

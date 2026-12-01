@@ -31,7 +31,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/SyntaxTree.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Tokenizer.cpp
 
-    ${NOMAD_SOURCE_DIR}/nomad/compiler/statements/EventStatement.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/statements/DelegateStatement.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/statements/ReturnStatement.cpp
 
     ${NOMAD_SOURCE_DIR}/nomad/interpreter/Interpreter.cpp
@@ -67,10 +67,10 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/script/ClassType.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/Closure.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/CompositeType.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/script/Delegate.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/Documentation.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/DynamicVariable.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/EnumType.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/script/Event.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/ExecutionStateGuard.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/FormatString.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/Hub.cpp

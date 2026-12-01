@@ -223,7 +223,7 @@ BOOST_AUTO_TEST_CASE(discarded_closure_string_result_is_freed)
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
 
     runtime.registerNativeFunction(
         "test.storeText",
@@ -338,7 +338,7 @@ BOOST_AUTO_TEST_CASE(closures_keep_captured_parameters_alive)
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureOwner closure;
     std::vector<NomadString> consumed;
 
     registerLifetimeNativeFunctions(runtime, consumed);

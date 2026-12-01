@@ -240,7 +240,7 @@ std::optional<NomadString> compileFormatString(
                 case IdentifierType::Statement:
                     return "Cannot use statement in format string: " + variableName;
 
-                case IdentifierType::Event:
+                case IdentifierType::Delegate:
                     return "Cannot use event type in format string: " + variableName;
 
                 default:

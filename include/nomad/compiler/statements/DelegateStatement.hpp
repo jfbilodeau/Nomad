@@ -31,7 +31,7 @@ private:
     std::vector<NomadString> m_parameters;
 };
 
-bool preParseEventStatement(
+bool preParseDelegateStatement(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,

@@ -26,7 +26,7 @@ BOOST_AUTO_TEST_CASE(runtime_type_descriptors_report_their_owning_runtime) {
     BOOST_REQUIRE(runtime.registerClass("AssociatedObject", ClassMode::Closed).isValid());
     BOOST_REQUIRE(runtime.createEnum("AssociatedEnum", {{"Ready", 1}}).isValid());
     BOOST_REQUIRE(runtime.registerOpaqueIdType("AssociatedHandle", "") != nullptr);
-    BOOST_REQUIRE(runtime.registerEvent("AssociatedEvent", {}).isValid());
+    BOOST_REQUIRE(runtime.registerDelegate("AssociatedEvent", {}).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getBooleanType()) != nullptr);
     BOOST_REQUIRE(runtime.getTypeManager().getIteratorType(runtime.getIntegerType()) != nullptr);
 

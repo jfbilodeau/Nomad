@@ -4,14 +4,14 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/FunctionResolution.hpp>
 #include <nomad/script/Member.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/Property.hpp>
-#include <nomad/script/Variable.hpp>
 #include <nomad/script/Type.hpp>
+#include <nomad/script/Variable.hpp>
 
 #include <concepts>
 #include <memory>
@@ -69,22 +69,22 @@ public:
         NomadString documentation = {}
     );
     // Catalog-only declaration/signature creation; duplicate names return INVALID without logging.
-    [[nodiscard]] EventId createEvent(
+    [[nodiscard]] DelegateId createDelegate(
         const NomadString& name,
-        const std::vector<EventParameter>& parameters,
+        const std::vector<DelegateParameter>& parameters,
         const Type* returnType = nullptr
     );
-    [[nodiscard]] EventId declareEvent(const NomadString& name);
-    bool resolveEventSignature(
-        EventId id,
-        const std::vector<EventParameter>& parameters,
+    [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
+    bool resolveDelegateSignature(
+        DelegateId id,
+        const std::vector<DelegateParameter>& parameters,
         const Type* returnType
     );
-    [[nodiscard]] EventId getEventId(const NomadString& name) const;
+    [[nodiscard]] DelegateId getDelegateId(const NomadString& name) const;
     // Borrows stable read-only metadata until catalog destruction; invalid or missing IDs return nullptr.
-    [[nodiscard]] const EventDefinition* getEventDefinition(EventId id) const;
-    [[nodiscard]] EventId getFirstEventId() const;
-    [[nodiscard]] EventId getNextEventId(EventId currentId) const;
+    [[nodiscard]] const DelegateDefinition* getDelegateDefinition(DelegateId id) const;
+    [[nodiscard]] DelegateId getFirstDelegateId() const;
+    [[nodiscard]] DelegateId getNextDelegateId(DelegateId currentId) const;
     [[nodiscard]] const Type* getCallbackType(
         const std::vector<const Type*>& parameterTypes,
         const Type* returnType
@@ -203,9 +203,9 @@ private:
 
     [[nodiscard]] bool canRegisterClass(const NomadString& name, ClassMode mode) const;
     [[nodiscard]] bool hasConstructor(const NomadString& name) const;
-    [[nodiscard]] EventId createEventEntry(
+    [[nodiscard]] DelegateId createDelegateEntry(
         const NomadString& name,
-        const std::vector<EventParameter>& parameters,
+        const std::vector<DelegateParameter>& parameters,
         const Type* returnType
     );
     [[nodiscard]] TypeId registerClassDescriptor(
@@ -221,7 +221,7 @@ private:
     );
     Runtime& m_runtime;
     std::vector<std::unique_ptr<Type>> m_types;
-    std::vector<std::unique_ptr<EventDefinition>> m_events;
+    std::vector<std::unique_ptr<DelegateDefinition>> m_delegates;
     std::vector<Variable*> m_variables;
     std::vector<Property*> m_properties;
     std::vector<std::unique_ptr<Property>> m_hubProperties;

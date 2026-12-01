@@ -33,10 +33,10 @@ NomadIndex Parameter::getStackValueCount() const {
     }
 
     if (
-        dynamic_cast<const EventDispatchType*>(type) != nullptr &&
+        dynamic_cast<const DelegateDispatchType*>(type) != nullptr &&
         type->getRuntime()->getType(type->getId()) == type
     ) {
-        throw NomadException("Parameter '" + name + "' has a call-site-dependent event-dispatch layout");
+        throw NomadException("Parameter '" + name + "' has a call-site-dependent delegate-dispatch layout");
     }
 
     return type->getParameterStackValueCount();

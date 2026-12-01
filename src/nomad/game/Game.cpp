@@ -978,8 +978,8 @@ bool Game::executePredicate(const CallableId functionId) const {
 
 NomadId Game::createScene(
     const NomadString& sceneName,
-    std::unique_ptr<Closure> initClosure,
-    std::unique_ptr<Closure> postCreateClosure
+    ClosureOwner initClosure,
+    ClosureOwner postCreateClosure
 ) {
     // Generate scene ID
     const auto sceneId = getNextSceneId();
@@ -1034,14 +1034,14 @@ void Game::forEachScene(const std::function<void(Scene*)>& callback) const {
 
 NomadId Game::addEntityToScene(
     const NomadId sceneId,
-    std::unique_ptr<Closure> initClosure,
+    ClosureOwner initClosure,
     const NomadFloat x,
     const NomadFloat y,
     const NomadFloat width,
     const NomadFloat height,
     const NomadInteger layer,
     const NomadString& text,
-    std::unique_ptr<Closure> postCreateClosure
+    ClosureOwner postCreateClosure
 ) {
     const auto scene = getSceneById(sceneId);
 
@@ -1074,14 +1074,14 @@ void Game::removeEntityFromScene(const NomadId sceneId, const NomadId entityId) 
     });
 }
 
-void Game::dispatchEvent(const EventDispatch& dispatch) {
-    if (dispatch.eventId == EventId::INVALID) {
+void Game::dispatchEvent(const DelegateDispatch& dispatch) {
+    if (dispatch.delegateId == DelegateId::INVALID) {
         log::error("Cannot dispatch event: invalid event id");
         return;
     }
 
-    if (!m_runtime->getEventDefinition(dispatch.eventId)) {
-        log::error("Cannot dispatch event: event id " + toString(dispatch.eventId.id) + " not found");
+    if (!m_runtime->getDelegateDefinition(dispatch.delegateId)) {
+        log::error("Cannot dispatch event: event id " + toString(dispatch.delegateId.id) + " not found");
         return;
     }
 
@@ -1121,12 +1121,12 @@ void Game::triggerEntityEvent(const NomadId sceneId, const NomadId entityId, con
 }
 
 void Game::triggerEntityEvent(
-    const EventId eventId,
+    const DelegateId eventId,
     const NomadId sceneId,
     const NomadId entityId,
     std::vector<RuntimeValue> args
 ) {
-    if (const auto* event = m_runtime->getEventDefinition(eventId)) {
+    if (const auto* event = m_runtime->getDelegateDefinition(eventId)) {
        triggerEntityEvent(sceneId, entityId, event->name, std::move(args));
     } else {
         log::warning("Event ID " + toString(eventId.id) + " not found");
@@ -1385,9 +1385,9 @@ void Game::initObjects() {
 void Game::initEvents() const {
     log::info("Initializing events");
 
-    m_runtime->registerEvent("update", {});
-    m_runtime->registerEvent("beforeUpdate", {});
-    m_runtime->registerEvent("afterUpdate", {});
+    m_runtime->registerDelegate("update", {});
+    m_runtime->registerDelegate("beforeUpdate", {});
+    m_runtime->registerDelegate("afterUpdate", {});
 }
 
 void Game::initFunctions() {
