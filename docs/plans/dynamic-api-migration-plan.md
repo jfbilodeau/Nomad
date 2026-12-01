@@ -1228,9 +1228,8 @@ Stop for review before defining or implementing that next resource API.
 
 #### PhysicsBody design review
 
-Status: design approved, with the existing-enum migration approved as the next
-implementation increment. This review changed only the plan; no body, shape,
-collision, or enum implementation changed.
+Status: enum prerequisite and native body/shape extraction completed. A generic
+collision-result API and ordinary Nomad Entity/Scene state remain later steps.
 
 Approved resource contracts:
 
@@ -1280,11 +1279,10 @@ no Entity/Scene dependencies, callbacks, reverse-lookup registry, or parallel
 application-state store. Tile bodies and a public collision-result API remain
 separate later increments.
 
-The existing `body` enum needs an explicit declaration/binding decision before
-this source API is implemented. It is currently created in Game::initEnums;
-legacy entity-body functions consume its descriptor immediately. Source-only
-binding generation cannot discover that C++ declaration. Its `static` value is
-also a reserved C++ identifier rejected by the current generator.
+Before this prerequisite, Game::initEnums created `body` in C++ and legacy
+entity-body functions consumed its descriptor immediately. Source-only binding
+generation could not discover that declaration, and its `static` value was
+rejected as a reserved C++ identifier.
 
 Approved prerequisite: move the existing enum declaration into module Nomad
 sources without changing `body.static`, `body.dynamic`, or `body.kinematic`.
@@ -1294,15 +1292,69 @@ using those APIs. Add generic enum-member keyword escaping in generated C++
 (`static` becomes `static_`), including emitted-name collision checks, without
 changing Nomad names or existing non-keyword C++ names. Do not introduce a second
 body enum, magic integer API, source modifier, or physics-specific compiler rule.
-The user approved these declaration-availability and generator changes for the
-next increment; they are not implemented by this design review.
+The user approved these declaration-availability and generator changes as a
+separate implementation increment.
 
-Next implement and validate the enum/declaration prerequisite as a
-reviewable increment, then extract PhysicsBody with the contracts above. Cover
-actual simulation, shape origins/filters, body/world lifetime ordering, explicit
-and repeated removal, layer changes, and unchanged game collision callbacks.
-Then agree generic collision results before moving Entity's real constructor
-and ordinary state into Nomad. Do not migrate all of these in one increment.
+The prerequisite is complete: `modules/nomad-game/scripts/body.nomad` declares
+the existing names and values. The shared legacy body-function fragment is bound
+through the existing module parse phase. Standalone hosts explicitly load the
+game-owned declaration and call Game::registerBodyFunctions before compiling
+callers. Missing/incompatible declarations fail without creating a fallback enum.
+
+Generated C++ escapes keyword enum members with a trailing underscore and checks
+collisions using the emitted names. Script enum names and contract metadata remain
+unchanged. Retained game bindings compile with `body::static_`; non-keyword
+generated output, including the retained log module, remains unchanged.
+
+Regressions verify unchanged enum mappings and native signatures, actual receiver
+and multi-selection body configuration/removal, missing/incompatible declarations,
+generic keyword escaping, and collision rejection in either declaration order
+without writing output. Module-runtime integration checks the declared enum in
+analysis and execution.
+
+ALL_BUILD, bindings, tooling, compiler exports, LSP process, module-runtime
+integration, packaged graphical smoke, refreshed strict documentation, and
+retained-binding freshness checks passed. The remaining-unit CTest has only the
+two known LogModuleTest diagnostic assertions. The editor grammar was regenerated;
+the language suite and manual gameplay/editor validation were not run for this
+declaration/binding increment.
+
+PhysicsBody extraction completed: the resource retains its world, owns attached
+native shapes, and exposes the approved source constructor, validity/pose
+properties, transform/velocity setters, shape operations, and destruction through
+generated foreign bindings. It has no Entity/Scene dependency or application
+state. Body destruction releases its retained world; world destruction
+immediately invalidates surviving body references.
+
+Entity now owns a PhysicsBodyRef instead of raw body/shape handles and duplicate
+presence flags. Its existing configuration and update state remain in place.
+Scene resolves body handles through its existing entity collection; Box2D user
+data no longer stores Entity pointers, and no reverse registry was introduced.
+The existing sensor-pair records and dispatch remain in the game layer.
+Layer transfer re-invalidates the body after moving the entity collection, so
+the next physics pass rebuilds it in the destination world without changing
+the scene's update-phase ordering. Tile bodies remain unchanged.
+
+Native regressions verify actual motion, local circle/rectangle origins,
+multiple shape filters, parent retention without cycles, explicit/repeated and
+final-reference cleanup, world-before-body destruction, and failed input without
+losing existing resources. Game regressions verify sensor begin/end receiver and
+visitor contexts without native user data, retained-reference invalidation on
+removal, and layer migration. Script integration verifies initialization-time
+construction, typed geometry/enum arguments, shared aliases, motion, retained
+parents, and explicit errors after world destruction.
+
+ALL_BUILD, bindings, tooling, compiler exports, LSP process, module-runtime
+integration, packaged graphical smoke, refreshed strict documentation, and
+retained-binding freshness checks passed. All new body/game regressions pass;
+the remaining-unit CTest has only the two known LogModuleTest diagnostic
+assertions. The editor grammar was regenerated. The language suite and manual
+gameplay/editor validation were not run for this native-resource increment.
+
+Stop for review. Next agree a generic collision-result API, including event
+identity/lifetime after destruction, before moving Entity's real constructor
+and ordinary state into Nomad. Ordinary Entity/Scene parent ownership still
+requires review; this increment does not authorize that migration automatically.
 
 ## Language: properties and private declarations
 

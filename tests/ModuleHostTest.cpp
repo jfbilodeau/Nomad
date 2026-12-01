@@ -434,7 +434,8 @@ BOOST_AUTO_TEST_CASE(game_module_rejects_missing_script_body_enum_before_binding
     const auto compilation = host->compileSources(host->loadSources({}, overrides), CompilationTarget::Analysis);
     BOOST_TEST(!compilation.succeeded());
     BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const CompilerDiagnostic& diagnostic) {
-        return diagnostic.message.find("script-declared body enum") != NomadString::npos;
+        return diagnostic.message.find("script-declared body enum") != NomadString::npos ||
+            diagnostic.message.find("Unknown type 'body'") != NomadString::npos;
     }));
     BOOST_TEST(host->getRuntime()->getNativeFunction("this.body.circle") == nullptr);
     BOOST_TEST(host->getRuntime()->getNativeFunction("other.body.rectangle") == nullptr);

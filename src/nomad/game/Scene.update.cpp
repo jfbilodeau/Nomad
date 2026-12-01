@@ -176,6 +176,17 @@ void Scene::generateLayerPhysicsBodies(Scene::Layer& layer) const {
     }
 }
 
+Entity* Scene::getEntityByPhysicsBodyId(const b2BodyId bodyId) const {
+    for (const auto& entity : m_entities) {
+        const auto* body = entity->getPhysicsBody();
+        if (body != nullptr && body->getValid() && B2_ID_EQUALS(body->getBodyId(), bodyId)) {
+            return entity.get();
+        }
+    }
+
+    return nullptr;
+}
+
 void Scene::updatePhysics() {
     auto timeStep = 1.0f / static_cast<float>(m_game->getFps());
 
@@ -190,7 +201,7 @@ void Scene::updatePhysics() {
         const auto worldId = layer.physicsWorld->getWorldId();
 
         for (auto entity : layer.entities) {
-            entity->beforeSimulationUpdate(worldId);
+            entity->beforeSimulationUpdate(layer.physicsWorld);
         }
 
         layer.physicsWorld->step(timeStep);
@@ -203,8 +214,11 @@ void Scene::updatePhysics() {
             auto bodyIdSensor = b2Shape_GetBody(shapeIdSensor);
             auto bodyIdVisitor = b2Shape_GetBody(shapeIdVisitor);
 
-            auto entitySensor = static_cast<Entity*>(b2Body_GetUserData(bodyIdSensor));
-            auto entityVisitor = static_cast<Entity*>(b2Body_GetUserData(bodyIdVisitor));
+            auto entitySensor = getEntityByPhysicsBodyId(bodyIdSensor);
+            auto entityVisitor = getEntityByPhysicsBodyId(bodyIdVisitor);
+            if (entitySensor == nullptr) {
+                continue;
+            }
 
             NomadInteger visitorMask = entityVisitor ?
                 entityVisitor->getMask() :
@@ -254,8 +268,8 @@ void Scene::updatePhysics() {
                 auto bodyIdSensor = b2Shape_GetBody(shapeIdSensor);
                 auto bodyIdVisitor = b2Shape_GetBody(shapeIdVisitor);
 
-                entitySensor = static_cast<Entity*>(b2Body_GetUserData(bodyIdSensor));
-                entityVisitor = static_cast<Entity*>(b2Body_GetUserData(bodyIdVisitor));
+                entitySensor = getEntityByPhysicsBodyId(bodyIdSensor);
+                entityVisitor = getEntityByPhysicsBodyId(bodyIdVisitor);
 
                 visitorMask = entityVisitor ?
                     entityVisitor->getMask() :
@@ -283,8 +297,8 @@ void Scene::updatePhysics() {
             auto bodyIdA = b2Shape_GetBody(shapeIdA);
             auto bodyIdB = b2Shape_GetBody(shapeIdB);
 
-            auto entityA = static_cast<Entity*>(b2Body_GetUserData(bodyIdA));
-            auto entityB = static_cast<Entity*>(b2Body_GetUserData(bodyIdB));
+            auto entityA = getEntityByPhysicsBodyId(bodyIdA);
+            auto entityB = getEntityByPhysicsBodyId(bodyIdB);
 
             const auto closureA = entityA ? entityA->getOnBeginCollision() : ClosureRef{};
             const auto closureB = entityB ? entityB->getOnBeginCollision() : ClosureRef{};
@@ -306,8 +320,8 @@ void Scene::updatePhysics() {
             auto bodyIdA = b2Shape_GetBody(shapeIdA);
             auto bodyIdB = b2Shape_GetBody(shapeIdB);
 
-            auto entityA = static_cast<Entity*>(b2Body_GetUserData(bodyIdA));
-            auto entityB = static_cast<Entity*>(b2Body_GetUserData(bodyIdB));
+            auto entityA = getEntityByPhysicsBodyId(bodyIdA);
+            auto entityB = getEntityByPhysicsBodyId(bodyIdB);
 
             const auto closureA = entityA ? entityA->getOnEndCollision() : ClosureRef{};
             const auto closureB = entityB ? entityB->getOnEndCollision() : ClosureRef{};
@@ -330,17 +344,9 @@ void Scene::updatePhysics() {
         }
 
         for (auto entity : layer.entities) {
-            entity->afterSimulationUpdate(worldId);
+            entity->afterSimulationUpdate();
         }
 
-        // If entity does not have a body, update the velocity manually.
-        // for (auto entity : layer.entities) {
-        //     auto bodyType = entity->getBodyType();
-        //
-        //     // if (bodyType == BodyType::Static) {
-        //     //     entity->afterSimulationUpdate(worldId);
-        //     // }
-        // }
     }
 }
 
@@ -370,6 +376,8 @@ void Scene::updateEntityLayers() {
 
                 m_layers[static_cast<std::size_t>(entityLayer)].entities.push_back(entity);
                 layer->entities.erase(layer->entities.begin() + entityIndex);
+                // The earlier physics pass still used the source layer's world.
+                entity->invalidatePhysicsBody();
             }
             else {
                 // Entity is in the right layer, move to next entity.

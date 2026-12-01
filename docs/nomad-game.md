@@ -107,7 +107,44 @@ error. Releasing the last reference also destroys a world that has not been
 explicitly destroyed.
 
 Existing scene physics keeps its per-layer worlds and current behavior.
-Constructing bodies and shapes from Nomad is not exposed yet.
+
+## Physics bodies
+
+Construct a body in a live world using the existing `body` enum:
+
+```nomad
+world = new PhysicsWorld 0.0 0.0
+physicsBody = new PhysicsBody world body.dynamic
+physicsBody.addCircle (new Point) 1.0 1 3 false
+physicsBody.addRectangle (new Rectangle 0.0 0.0 2.0 3.0) 2 3 true
+physicsBody.setTransform 10.0 20.0 0.0
+physicsBody.setVelocity 2.0 0.0
+world.step 0.5
+physicsBody.destroy
+world.destroy
+```
+
+`valid`, `x`, `y`, and `angle` are read-only properties. Transforms use world
+coordinates and radians; velocity is in world units per second.
+`addCircle center radius category mask sensor` and
+`addRectangle rectangle category mask sensor` attach shapes owned by the body.
+Shape coordinates are body-local: a circle uses its center, while a rectangle
+uses its top-left corner and dimensions. Multiple solid or sensor shapes may be
+attached. Categories and masks use their integer bit patterns; sensor shapes
+detect overlaps without producing a solid collision response.
+
+Transforms, velocities, and shape coordinates must be finite. Circle radii must
+be finite and nonnegative; rectangle dimensions must be finite and positive.
+Other Box2D material and event settings retain their defaults.
+
+A body retains its world. Releasing the last body reference or calling `destroy`
+immediately releases its native body, attached shapes, and retained world
+reference. Repeated destruction is safe. Destroying a world invalidates all its
+bodies even when references survive; `valid` becomes false and other body
+operations raise runtime errors.
+
+Existing entity body configuration and collision callbacks continue to work.
+Standalone physics resources do not expose a collision-result API yet.
 
 ## Window
 

@@ -649,11 +649,14 @@ void Entity::setRectangleBody(const BodyType bodyType, const NomadFloat width, c
 }
 
 void Entity::destroyBody() {
-    if (b2Body_IsValid(m_b2Body)) {
-        b2DestroyBody(m_b2Body);
+    if (m_physicsBody != nullptr) {
+        m_physicsBody->destroy();
+        m_physicsBody.reset();
     }
+}
 
-    m_hasBody = false;
+PhysicsBody* Entity::getPhysicsBody() const {
+    return m_physicsBody.get();
 }
 
 BodyType Entity::getBodyType() const {
@@ -924,13 +927,9 @@ void Entity::invalidatePhysicsBody() {
     m_bodyInvalidated = true;
 }
 
-void Entity::beforeSimulationUpdate(const b2WorldId world) {
+void Entity::beforeSimulationUpdate(const PhysicsWorldRef& world) {
     if (m_bodyInvalidated) {
-        if (m_hasBody) {
-            destroyBody();
-        }
-
-        m_bodyInvalidated = false;
+        destroyBody();
 
         if (m_bodyShape != BodyShape::None) {
             generateBody(world);
@@ -938,35 +937,21 @@ void Entity::beforeSimulationUpdate(const b2WorldId world) {
             // Re-initialize position and velocity
             m_positionInvalidated = true;
             m_velocityInvalidated = true;
-
-            m_hasBody = true;
         }
+
+        m_bodyInvalidated = false;
     }
 
-    if (m_hasBody) {
+    if (m_physicsBody != nullptr) {
         if (m_positionInvalidated) {
-            // Make sure body is at the same position as the entity
-            b2Body_SetTransform(
-                m_b2Body,
-                b2Vec2{
-                    static_cast<float>(getX()),
-                    static_cast<float>(getY())
-                }, b2Rot_identity
-            );
+            m_physicsBody->setTransform(getX(), getY(), 0.0f);
         }
 
         if  (m_velocityInvalidated) {
-            b2Vec2 velocity;
-
-            if (!m_paused) {
-                velocity.x = static_cast<float>(m_velocity.getX());
-                velocity.y = static_cast<float>(m_velocity.getY());
-            } else {
-                velocity.x = 0;
-                velocity.y = 0;
-            }
-
-            b2Body_SetLinearVelocity(m_b2Body, velocity);
+            m_physicsBody->setVelocity(
+                m_paused ? 0.0f : m_velocity.getX(),
+                m_paused ? 0.0f : m_velocity.getY()
+            );
         }
     }
 
@@ -974,18 +959,10 @@ void Entity::beforeSimulationUpdate(const b2WorldId world) {
     m_velocityInvalidated = false;
 }
 
-void Entity::afterSimulationUpdate(b2WorldId /*world*/) {
+void Entity::afterSimulationUpdate() {
     // Update entity position based on physics body.
-    if (m_hasBody) {
-        auto position = b2Body_GetPosition(m_b2Body);
-        setGeometryPosition(position.x, position.y);
-
-        // auto contactCount = b2Shape_GetSensorCapacity(m_b2Shape);
-        //
-        // if (contactCount > 0) {
-        //     log::info("Contact count: " + toString(contactCount));
-        // }
-
+    if (m_physicsBody != nullptr) {
+        setGeometryPosition(m_physicsBody->getX(), m_physicsBody->getY());
     } else {
         // When no physics body, manually update velocity.
         setGeometryPosition(getX() + m_velocity.getX(), getY() + m_velocity.getY());
@@ -1501,95 +1478,24 @@ void Entity::generateTextTexture(Canvas* canvas) {
     }
 }
 
-void Entity::generateBody(const b2WorldId world) {
-    auto bodyDef = b2DefaultBodyDef();
-    bodyDef.userData = this;
+void Entity::generateBody(const PhysicsWorldRef& world) {
+    auto body = PhysicsBodyRef::adopt(new PhysicsBody(world, m_bodyType));
+    for (const auto sensor : {false, true}) {
+        const auto mask = sensor ? m_sensorMask : m_collisionMask;
+        if (mask == 0) {
+            continue;
+        }
 
-    if (m_bodyType == BodyType::Static) {
-        bodyDef.type = b2_staticBody;
-    } else if (m_bodyType == BodyType::Dynamic) {
-        bodyDef.type = b2_dynamicBody;
-    } else if (m_bodyType == BodyType::Kinematic) {
-        bodyDef.type = b2_kinematicBody;
-    } else {
-        log::error("Invalid body type: " + toString(static_cast<int>(m_bodyType)));
-        return;
+        if (m_bodyShape == BodyShape::Rectangle) {
+            (void)body->addRectangle({0.0f, 0.0f, m_bodyWidth, m_bodyHeight}, m_mask, mask, sensor);
+        } else if (m_bodyShape == BodyShape::Circle) {
+            (void)body->addCircle({0.0f, 0.0f}, m_bodyRadius, m_mask, mask, sensor);
+        } else {
+            throw NomadException("Invalid entity body shape");
+        }
     }
 
-    // Create collision body.
-    m_b2Body = b2CreateBody(world, &bodyDef);
-
-    if (!b2Body_IsValid(m_b2Body)) {
-        log::error("Failed to create body");
-        return;
-    }
-
-    if (m_collisionMask) {
-        m_b2Shape = createShape(false);
-    }
-
-    if (m_sensorMask) {
-        m_b2SensorShape = createShape(true);
-    }
-}
-
-b2ShapeId Entity::createShape(const bool sensor) {
-    b2ShapeDef shapeDef = b2DefaultShapeDef();
-
-    std::uint64_t mask;
-
-    const auto categoryMask = static_cast<std::uint64_t>(m_mask); // All categories
-
-    if (sensor) {
-        mask = static_cast<std::uint64_t>(m_sensorMask);
-    } else {
-        mask = static_cast<std::uint64_t>(m_collisionMask);
-    }
-
-    shapeDef.userData = this;
-    shapeDef.isSensor = sensor;
-    shapeDef.enableSensorEvents = true;
-    shapeDef.filter = {
-        categoryMask,
-        mask,
-        0
-    };
-
-    b2ShapeId shapeId;
-
-    const auto bodyShape = m_bodyShape;
-
-    if (bodyShape == BodyShape::Rectangle) {
-        const auto halfWidth = static_cast<float>(m_bodyWidth) / 2.0f;
-        const auto halfHeight = static_cast<float>(m_bodyHeight) / 2.0f;
-        // Why do I need to flip width and height here?
-        const b2Polygon rectangle = b2MakeOffsetBox(
-            halfWidth,
-            halfHeight,
-            {
-                halfWidth,
-                halfHeight,
-            },
-            b2Rot_identity
-        );
-        shapeId = b2CreatePolygonShape(m_b2Body, &shapeDef, &rectangle);
-    } else if (bodyShape == BodyShape::Circle) {
-        const b2Circle circle = {
-            {0.0f, 0.0f},
-            static_cast<float>(m_bodyRadius)
-        };
-        shapeId = b2CreateCircleShape(m_b2Body, &shapeDef, &circle);
-    } else {
-        log::error("Invalid body shape: " + toString(static_cast<int>(bodyShape)));
-        return {};
-    }
-
-    if (b2Shape_IsValid(shapeId) == false) {
-        log::error("Failed to create shape");
-        return {};
-    }
-
-    return shapeId;
+    m_physicsBody = std::move(body);
 }
 
 } // namespace nomad

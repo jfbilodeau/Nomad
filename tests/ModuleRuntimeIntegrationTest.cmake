@@ -96,19 +96,49 @@ file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
 fun isDynamic type:body
     return type == body.dynamic
 end
+fun retainedPhysicsBody
+    ownWorld = new PhysicsWorld 0.0 0.0
+    return new PhysicsBody ownWorld body.kinematic
+end
 assert (isDynamic body.dynamic)
 assert (isDynamic body.static) == false
 assert (isDynamic body.kinematic) == false
 open hub physicsFixture
     world = new PhysicsWorld 0.0 0.0
+    resource = new PhysicsBody physicsFixture.world body.dynamic
 end
 world = physicsFixture.world
 alias = world
+resource = physicsFixture.resource
+resourceAlias = resource
 assert world.valid
-world.step (1.0 / 60.0)
+assert resource.valid
+resource.addCircle (new Point) 1.0 1 3 false
+resource.addRectangle (new Rectangle 0.0 0.0 2.0 2.0) 2 3 true
+resource.setTransform 3.0 4.0 0.25
+initialAngle = resource.angle
+assert initialAngle > 0.24
+assert initialAngle < 0.26
+resource.setVelocity 2.0 0.0
+world.step 0.5
+assert resource.x > 3.99
+assert resource.x < 4.01
+assert resource.y > 3.99
+assert resource.y < 4.01
+assert resource.angle > initialAngle - 0.0001
+assert resource.angle < initialAngle + 0.0001
 world.step 0.0
+resource.destroy
+assert resourceAlias.valid == false
+resourceAlias.destroy
+retained = retainedPhysicsBody
+assert retained.valid
+retained.destroy
+remaining = new PhysicsBody world body.static
 world.destroy
 assert alias.valid == false
+assert remaining.valid == false
+remaining.destroy
 alias.destroy
 print "PHYSICS_WORLD_COMPLETE"
 system.exit
@@ -124,6 +154,16 @@ nomadRunTestCommand("Reject stepping a destroyed physics world"
     OUTPUT_VARIABLE PHYSICS_OUTPUT ERROR_VARIABLE PHYSICS_ERROR)
 if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsWorld has been destroyed")
     message(FATAL_ERROR "Expected a destroyed-world diagnostic: ${PHYSICS_OUTPUT}${PHYSICS_ERROR}")
+endif()
+file(WRITE "${PROJECT}/res/scripts/main.nomad"
+    "world = new PhysicsWorld 0.0 0.0\n"
+    "resource = new PhysicsBody world body.dynamic\n"
+    "world.destroy\nresource.setVelocity 0.0 0.0\n")
+nomadRunTestCommand("Reject using a physics body after its world is destroyed"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" EXPECT_FAILURE
+    OUTPUT_VARIABLE PHYSICS_OUTPUT ERROR_VARIABLE PHYSICS_ERROR)
+if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsBody has been destroyed")
+    message(FATAL_ERROR "Expected a destroyed-body diagnostic: ${PHYSICS_OUTPUT}${PHYSICS_ERROR}")
 endif()
 file(WRITE "${PROJECT}/res/scripts/main.nomad"
     "assert os.argv.count == 0\nprint \"OS_EMPTY_ARGUMENTS_COMPLETE\"\nsystem.exit\n")

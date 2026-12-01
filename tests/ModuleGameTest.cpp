@@ -7,6 +7,7 @@
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
+#include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/SceneObject.hpp>
@@ -209,6 +210,187 @@ BOOST_AUTO_TEST_CASE(physics_world_steps_match_existing_box2d_substeps) {
     BOOST_TEST(actualPosition.y == expectedPosition.y, boost::test_tools::tolerance(0.00001f));
     BOOST_TEST(actualPosition.x > 0.0f);
     BOOST_TEST(b2Body_GetLinearVelocity(actualBody).y > 0.0f);
+}
+
+BOOST_AUTO_TEST_CASE(physics_body_owns_shapes_and_retains_its_world_without_cycles) {
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    {
+        auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+        auto body = PhysicsBodyRef::adopt(new PhysicsBody(world, BodyType::Dynamic));
+        auto retained = body;
+        const auto worldId = world->getWorldId();
+        const auto bodyId = body->getBodyId();
+        const auto shapeId = body->addCircle({0.0f, 0.0f}, 1.0f, 1, -1, false);
+        world.reset();
+        body.reset();
+        BOOST_TEST(retained->getValid());
+        BOOST_TEST(b2World_IsValid(worldId));
+        retained->destroy();
+        BOOST_TEST(!retained->getValid());
+        BOOST_TEST(!b2Shape_IsValid(shapeId));
+        BOOST_TEST(!b2Body_IsValid(bodyId));
+        BOOST_TEST(!b2World_IsValid(worldId));
+        BOOST_CHECK_NO_THROW(retained->destroy());
+        BOOST_CHECK_THROW((void)retained->getX(), NomadException);
+
+        const auto parent = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+        const auto child = PhysicsBodyRef::adopt(new PhysicsBody(parent, BodyType::Kinematic));
+        const auto rectangle = child->addRectangle({0.0f, 0.0f, 2.0f, 3.0f}, 1, -1, true);
+        parent->destroy();
+        BOOST_TEST(!child->getValid());
+        BOOST_TEST(!b2Shape_IsValid(rectangle));
+        BOOST_CHECK_THROW(child->setVelocity(0.0f, 0.0f), NomadException);
+        BOOST_CHECK_NO_THROW(child->destroy());
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    b2BodyId releasedBody = {};
+    b2ShapeId releasedShape = {};
+    {
+        const auto body = PhysicsBodyRef::adopt(new PhysicsBody(world, BodyType::Static));
+        releasedBody = body->getBodyId();
+        releasedShape = body->addCircle({0.0f, 0.0f}, 0.0f, 1, -1, false);
+    }
+
+    BOOST_TEST(!b2Body_IsValid(releasedBody));
+    BOOST_TEST(!b2Shape_IsValid(releasedShape));
+    BOOST_TEST(world->getValid());
+}
+
+BOOST_AUTO_TEST_CASE(physics_body_shapes_preserve_local_geometry_filters_and_motion) {
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    PhysicsBody body(world, BodyType::Dynamic);
+    const auto circleId = body.addCircle({-1.0f, 2.0f}, 3.0f, 4, -1, false);
+    const auto rectangleId = body.addRectangle({2.0f, 3.0f, 4.0f, 6.0f}, 8, 2, true);
+    BOOST_TEST(b2Body_GetShapeCount(body.getBodyId()) == 2);
+    const auto circle = b2Shape_GetCircle(circleId);
+    BOOST_TEST(circle.center.x == -1.0f);
+    BOOST_TEST(circle.center.y == 2.0f);
+    BOOST_TEST(circle.radius == 3.0f);
+    const auto rectangle = b2Shape_GetPolygon(rectangleId);
+    BOOST_TEST(rectangle.centroid.x == 4.0f);
+    BOOST_TEST(rectangle.centroid.y == 6.0f);
+    BOOST_TEST(b2Shape_GetFilter(circleId).categoryBits == 4U);
+    BOOST_TEST(b2Shape_GetFilter(circleId).maskBits == std::numeric_limits<std::uint64_t>::max());
+    BOOST_TEST(b2Shape_GetFilter(rectangleId).categoryBits == 8U);
+    BOOST_TEST(b2Shape_GetFilter(rectangleId).maskBits == 2U);
+    BOOST_TEST(!b2Shape_IsSensor(circleId));
+    BOOST_TEST(b2Shape_IsSensor(rectangleId));
+    BOOST_TEST(b2Body_GetUserData(body.getBodyId()) == nullptr);
+    BOOST_TEST(b2Shape_GetUserData(circleId) == nullptr);
+    body.setTransform(1.0f, -2.0f, 0.25f);
+    body.setVelocity(2.0f, -3.0f);
+    world->step(0.5f);
+    BOOST_TEST(body.getX() == 2.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(body.getY() == -3.5f, boost::test_tools::tolerance(0.001f));
+    const auto expectedAngle = b2Rot_GetAngle(b2MakeRot(0.25f));
+    BOOST_TEST(body.getAngle() == expectedAngle, boost::test_tools::tolerance(0.0001f));
+}
+
+BOOST_AUTO_TEST_CASE(physics_body_invalid_inputs_preserve_existing_native_resources) {
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    BOOST_CHECK_THROW((void)PhysicsBody({}, BodyType::Dynamic), NomadException);
+    BOOST_CHECK_THROW((void)PhysicsBody(world, static_cast<BodyType>(0)), NomadException);
+    BOOST_TEST(b2World_GetCounters(world->getWorldId()).bodyCount == 0);
+    PhysicsBody body(world, BodyType::Dynamic);
+    const auto invalid = std::numeric_limits<NomadFloat>::quiet_NaN();
+    const auto infinite = std::numeric_limits<NomadFloat>::infinity();
+    const auto shape = body.addCircle({0.0f, 0.0f}, 1.0f, 1, -1, false);
+    BOOST_CHECK_THROW(body.setTransform(invalid, 0.0f, 0.0f), NomadException);
+    BOOST_CHECK_THROW(body.setTransform(0.0f, 0.0f, infinite), NomadException);
+    BOOST_CHECK_THROW(body.setVelocity(0.0f, infinite), NomadException);
+    BOOST_CHECK_THROW((void)body.addCircle({invalid, 0.0f}, 1.0f, 1, -1, false), NomadException);
+    BOOST_CHECK_THROW((void)body.addCircle({0.0f, 0.0f}, -1.0f, 1, -1, false), NomadException);
+    BOOST_CHECK_THROW((void)body.addRectangle({0.0f, 0.0f, 0.0f, 1.0f}, 1, -1, false), NomadException);
+    BOOST_CHECK_THROW((void)body.addRectangle({0.0f, 0.0f, 1.0f, infinite}, 1, -1, false), NomadException);
+    BOOST_TEST(body.getValid());
+    BOOST_TEST(b2Shape_IsValid(shape));
+    BOOST_TEST(b2Body_GetShapeCount(body.getBodyId()) == 1);
+    BOOST_TEST(b2World_GetCounters(world->getWorldId()).bodyCount == 1);
+    world->destroy();
+    BOOST_CHECK_THROW((void)PhysicsBody(world, BodyType::Static), NomadException);
+    BOOST_CHECK_THROW((void)body.getBodyId(), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(scene_sensor_callbacks_resolve_entities_without_native_user_data) {
+    auto game = createGame();
+    std::vector<NomadInteger> observed;
+    Entity* sensor = nullptr;
+    Entity* visitor = nullptr;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordPhysicsNotice",
+        [&](VirtualMachine* active) {
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == sensor);
+            BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == visitor);
+            observed.push_back(active->getIntegerParameter(0));
+        },
+        {defParameter("code", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto begin = compile("physicsBegin", "recordPhysicsNotice 1");
+    const auto end = compile("physicsEnd", "recordPhysicsNotice 2");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    auto sensorOwner = std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    auto visitorOwner = std::make_unique<Entity>(scene, game->getEntityVariables(), 2, 1.0f, 0.0f, 0);
+    sensor = sensorOwner.get();
+    visitor = visitorOwner.get();
+    sensor->setCircleBody(BodyType::Kinematic, 2.0f);
+    sensor->setMask(1);
+    sensor->setSensorMask(2);
+    visitor->setCircleBody(BodyType::Dynamic, 1.0f);
+    visitor->setMask(2);
+    visitor->setCollisionMask(1);
+    sensor->setOnBeginCollisionWith(2, virtualMachine->createClosure(&runtime, begin));
+    sensor->setOnEndCollisionWith(2, virtualMachine->createClosure(&runtime, end));
+    scene.addEntity(std::move(sensorOwner));
+    scene.addEntity(std::move(visitorOwner));
+    scene.update(game.get());
+    BOOST_TEST(observed == std::vector<NomadInteger>({1}));
+    BOOST_TEST(b2Body_GetUserData(sensor->getPhysicsBody()->getBodyId()) == nullptr);
+    BOOST_TEST(b2Body_GetUserData(visitor->getPhysicsBody()->getBodyId()) == nullptr);
+    visitor->setLocation(20.0f, 0.0f);
+    scene.update(game.get());
+    BOOST_TEST(observed == std::vector<NomadInteger>({1, 2}));
+    visitor->setLocation(1.0f, 0.0f);
+    scene.update(game.get());
+    BOOST_TEST(observed == std::vector<NomadInteger>({1, 2, 1}));
+    const auto retained = PhysicsBodyRef(visitor->getPhysicsBody());
+    scene.removeEntity(visitor);
+    visitor = nullptr;
+    BOOST_TEST(!retained->getValid());
+    scene.update(game.get());
+    BOOST_TEST(observed == std::vector<NomadInteger>({1, 2, 1}));
+}
+
+BOOST_AUTO_TEST_CASE(scene_layer_changes_recreate_body_resources_in_the_destination_world) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    auto movingOwner = std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    auto anchorOwner = std::make_unique<Entity>(scene, game->getEntityVariables(), 2, 100.0f, 0.0f, 1);
+    auto* moving = movingOwner.get();
+    auto* anchor = anchorOwner.get();
+    moving->setCircleBody(BodyType::Dynamic, 1.0f);
+    anchor->setRectangleBody(BodyType::Static, 2.0f, 3.0f);
+    scene.addEntity(std::move(movingOwner));
+    scene.addEntity(std::move(anchorOwner));
+    scene.update(game.get());
+    const auto previous = PhysicsBodyRef(moving->getPhysicsBody());
+    const auto sourceWorld = b2Body_GetWorld(previous->getBodyId());
+    const auto targetWorld = b2Body_GetWorld(anchor->getPhysicsBody()->getBodyId());
+    BOOST_TEST(b2StoreWorldId(sourceWorld) != b2StoreWorldId(targetWorld));
+    moving->setLayer(1);
+    scene.update(game.get());
+    scene.update(game.get());
+    const auto migrated = PhysicsBodyRef(moving->getPhysicsBody());
+    BOOST_TEST(!previous->getValid());
+    BOOST_TEST(b2StoreWorldId(b2Body_GetWorld(migrated->getBodyId())) == b2StoreWorldId(targetWorld));
+    scene.removeEntity(moving);
+    BOOST_TEST(!migrated->getValid());
+    scene.update(game.get());
 }
 
 BOOST_AUTO_TEST_CASE(physics_world_destruction_invalidates_bodies_despite_retained_references) {
@@ -869,18 +1051,13 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
     auto game = createGame();
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
-    auto definition = b2DefaultWorldDef();
-    definition.gravity = {0.0f, 0.0f};
-    const auto world = b2CreateWorld(&definition);
-    BOOST_SCOPE_EXIT_ALL(world) {
-        b2DestroyWorld(world);
-    };
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
     Entity entity(scene, game->getEntityVariables(), 1, 3.0f, 4.0f, 0);
     entity.setRectangleBody(BodyType::Dynamic, 2.0f, 2.0f);
     entity.setDestination(20.0f, 30.0f);
     entity.beforeSimulationUpdate(world);
     entity.setLocation(PointF{100.0f, 200.0f});
-    entity.afterSimulationUpdate(world);
+    entity.afterSimulationUpdate();
     BOOST_TEST(entity.getX() == 3.0f);
     BOOST_TEST(entity.getY() == 4.0f);
     BOOST_TEST(entity.getDestination().getX() == 20.0f);
@@ -891,8 +1068,8 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
     entity.setPreviousPosition(entity.getPosition());
     entity.setVelocity(3.0f, 4.0f);
     entity.beforeSimulationUpdate(world);
-    b2World_Step(world, 1.0f, 1);
-    entity.afterSimulationUpdate(world);
+    world->step(1.0f);
+    entity.afterSimulationUpdate();
     BOOST_TEST(entity.getX() == 13.0f, boost::test_tools::tolerance(0.001f));
     BOOST_TEST(entity.getY() == 2.0f, boost::test_tools::tolerance(0.001f));
     BOOST_TEST(entity.getWidth() == -7.0f);
@@ -904,7 +1081,7 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
     Entity unbodied(scene, game->getEntityVariables(), 2, 1.0f, 2.0f, 0);
     unbodied.setDestination(50.0f, 60.0f);
     unbodied.setVelocity(-3.0f, 4.0f);
-    unbodied.afterSimulationUpdate(world);
+    unbodied.afterSimulationUpdate();
     BOOST_TEST(unbodied.getX() == -2.0f);
     BOOST_TEST(unbodied.getY() == 6.0f);
     BOOST_TEST(unbodied.getDestination().getX() == 50.0f);

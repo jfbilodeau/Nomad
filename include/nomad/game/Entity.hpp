@@ -12,6 +12,7 @@
 #include <nomad/game/Color.hpp>
 #include <nomad/game/EventRegistration.hpp>
 #include <nomad/game/GameExecutionContext.hpp>
+#include <nomad/game/PhysicsBody.hpp>
 
 #include <nomad/generated/game/Bindings.hpp>
 
@@ -21,8 +22,6 @@
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/NomadObject.hpp>
 #include <nomad/script/Reference.hpp>
-
-#include <box2d/box2d.h>
 
 #include <memory>
 
@@ -161,6 +160,7 @@ public:
     void setCircleBody(BodyType bodyType, NomadFloat radius);
     void setRectangleBody(BodyType bodyType, NomadFloat width, NomadFloat height);
     void destroyBody();
+    [[nodiscard]] PhysicsBody* getPhysicsBody() const;
 
     [[nodiscard]] BodyType getBodyType() const;
     [[nodiscard]] BodyShape getBodyShape() const;
@@ -202,8 +202,8 @@ public:
     [[nodiscard]] bool isInCamera() const;
 
     void invalidatePhysicsBody();
-    void beforeSimulationUpdate(b2WorldId world);
-    void afterSimulationUpdate(b2WorldId world);
+    void beforeSimulationUpdate(const PhysicsWorldRef& world);
+    void afterSimulationUpdate();
 
     void setLayer(NomadInteger layer);
     [[nodiscard]] NomadInteger getLayer() const;
@@ -324,9 +324,7 @@ private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
     void invalidateTextTexture();
     void generateTextTexture(Canvas* canvas);
-    void generateBody(b2WorldId);
-    // Helper to create shape.
-    b2ShapeId createShape(bool sensor);
+    void generateBody(const PhysicsWorldRef& world);
 
 private: // Data members
     NomadId m_id = NOMAD_INVALID_ID;
@@ -364,16 +362,11 @@ private: // Data members
     NomadInteger m_mask = 0;
     NomadInteger m_collisionMask = 0;
     NomadInteger m_sensorMask = 0;
-    NomadBoolean m_hasBody = false;
-    NomadBoolean m_hasSensorBody = false;
     NomadBoolean m_bodyInvalidated = true;
     NomadBoolean m_positionInvalidated = true;
     NomadBoolean m_velocityInvalidated = true;
 
-    // Box2D body & shape
-    b2BodyId m_b2Body = {};
-    b2ShapeId m_b2Shape = {};
-    b2ShapeId m_b2SensorShape = {};
+    PhysicsBodyRef m_physicsBody;
 
     // Camera
     bool m_inCamera = false;

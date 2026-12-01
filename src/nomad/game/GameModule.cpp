@@ -8,6 +8,7 @@
 #include <nomad/game/GameConfiguration.hpp>
 #include <nomad/game/GamePackaging.hpp>
 #include <nomad/game/GameResourceCheck.hpp>
+#include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
 #include <nomad/generated/game/Bindings.hpp>
@@ -38,6 +39,83 @@ void bindPhysicsWorld(nomad::ScriptBindings& bindings) {
     });
     ForeignBindings::bindDestroy<World>(bindings, [](World& world) {
         world.destroy();
+    });
+}
+
+void bindPhysicsBody(nomad::ScriptBindings& bindings) {
+    using Body = nomad::PhysicsBody;
+    using World = nomad::PhysicsWorld;
+    using ForeignBindings = nomad::generated::game::PhysicsBodyForeignBindings;
+    ForeignBindings::bindConstructor<Body>(
+        bindings,
+        [](const nomad::generated::game::PhysicsWorld& world, const nomad::generated::game::body type) {
+            return new Body(
+                nomad::PhysicsWorldRef(static_cast<World*>(world.getObject())),
+                static_cast<nomad::BodyType>(type)
+            );
+        }
+    );
+    ForeignBindings::bindGetValid<Body>(bindings, [](const Body& body) {
+        return body.getValid();
+    });
+    ForeignBindings::bindGetX<Body>(bindings, [](const Body& body) {
+        return body.getX();
+    });
+    ForeignBindings::bindGetY<Body>(bindings, [](const Body& body) {
+        return body.getY();
+    });
+    ForeignBindings::bindGetAngle<Body>(bindings, [](const Body& body) {
+        return body.getAngle();
+    });
+    ForeignBindings::bindSetTransform<Body>(
+        bindings,
+        [](
+            Body& body,
+            const nomad::NomadFloat x,
+            const nomad::NomadFloat y,
+            const nomad::NomadFloat angle
+        ) {
+            body.setTransform(x, y, angle);
+        }
+    );
+    ForeignBindings::bindSetVelocity<Body>(
+        bindings,
+        [](Body& body, const nomad::NomadFloat x, const nomad::NomadFloat y) {
+            body.setVelocity(x, y);
+        }
+    );
+    ForeignBindings::bindAddCircle<Body>(
+        bindings,
+        [](
+            Body& body,
+            const nomad::generated::game::Point& center,
+            const nomad::NomadFloat radius,
+            const nomad::NomadInteger category,
+            const nomad::NomadInteger mask,
+            const nomad::NomadBoolean sensor
+        ) {
+            (void)body.addCircle({center.getX(), center.getY()}, radius, category, mask, sensor);
+        }
+    );
+    ForeignBindings::bindAddRectangle<Body>(
+        bindings,
+        [](
+            Body& body,
+            const nomad::generated::game::Rectangle& rectangle,
+            const nomad::NomadInteger category,
+            const nomad::NomadInteger mask,
+            const nomad::NomadBoolean sensor
+        ) {
+            (void)body.addRectangle(
+                {rectangle.getX(), rectangle.getY(), rectangle.getWidth(), rectangle.getHeight()},
+                category,
+                mask,
+                sensor
+            );
+        }
+    );
+    ForeignBindings::bindDestroy<Body>(bindings, [](Body& body) {
+        body.destroy();
     });
 }
 
@@ -126,6 +204,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
         }
 
         bindPhysicsWorld(game->getScriptBindings());
+        bindPhysicsBody(game->getScriptBindings());
         if (context->mode == nomad::ModuleMode::Application) {
             if (context->virtualMachine == nullptr) {
                 throw nomad::GameException("Game module requires the host's application virtual machine");

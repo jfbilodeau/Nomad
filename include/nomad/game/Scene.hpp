@@ -261,6 +261,7 @@ private: // methods
     ActionMapping* getActionMapping(const NomadString& name, InputAction type, NomadId entityId = NOMAD_INVALID_ID);
 
     void removeEntityFromCollisionTracking(Entity* entity);
+    [[nodiscard]] Entity* getEntityByPhysicsBodyId(b2BodyId bodyId) const;
 
     void updateScheduledEvents();
     void updatePhysics();
