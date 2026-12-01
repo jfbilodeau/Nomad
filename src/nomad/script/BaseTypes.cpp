@@ -4,6 +4,7 @@
 
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/String.hpp>
@@ -233,26 +234,19 @@ FunctionType::FunctionType(
     const Type* returnType,
     NomadString name
 ):
-    ValueType(runtime, id),
+    ClassType(runtime, id, name, ClassMode::Closed),
     m_name(std::move(name)),
     m_parameterTypes(parameterTypes),
     m_returnType(returnType)
 {}
 
-void FunctionType::initValue(RuntimeValue* value) const {
-    value->setIdValue(0);
-}
-
 NomadString FunctionType::getTypeName() const {
     return m_name;
 }
 
-void FunctionType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
-    destinationValue->setIdValue(sourceValue->getIdValue());
-}
-
 void FunctionType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = nomad::toString(value->getIdValue());
+    const auto* closure = value->asObject<Closure>();
+    string = m_name + "(" + (closure != nullptr ? closure->getFunction()->getName() : "unbound") + ")";
 }
 
 NomadIndex FunctionType::getParameterCount() const {
@@ -351,6 +345,13 @@ NomadIndex DelegateCallbackType::getParameterStackValueCount() const {
     }
 
     return 2;
+}
+
+void DelegateCallbackType::emitFreeStackValue(OpCodeEmitter& emitter, const NomadIndex offset) const {
+    if (getRuntime()->getType(getId()) == this) {
+        emitter.addOpCode(op_object_free_stack);
+        emitter.addIndex(offset + 1);
+    }
 }
 
 void DelegateCallbackType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {

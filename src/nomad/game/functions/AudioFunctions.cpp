@@ -26,10 +26,7 @@ AudioManager::CompletionCallback createCompletionCallback(
     Game* game, const VirtualMachine* virtualMachine,
     const NomadIndex parameterIndex
 ) {
-    auto closure = virtualMachine->createClosure(
-        game->getRuntime(),
-        virtualMachine->getCallableIdParameter(parameterIndex)
-    );
+    auto closure = ClosureRef(virtualMachine->getParameter(parameterIndex).asObject<Closure>());
     const auto* context = game->getCurrentContext();
     const auto* scene = context->getScene();
     const auto* entity = context->getThisEntity();
@@ -234,7 +231,7 @@ void Game::initAudioFunctions() {
     const auto playOnceThenId = m_runtime->registerNativeClassMethod(audioTypeId, {
         .name = "playOnceThen",
         .parameters = {{
-            m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType())->getId(),
+            m_runtime->getCallbackType({}, m_runtime->getVoidType())->getId(),
             "callback",
             NomadParamDoc("Function to execute after the sound effect finishes.")
         }},
@@ -351,7 +348,7 @@ void Game::initAudioFunctions() {
             ),
             defParameter(
                 "callback",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("Function to execute after the music finishes.")
             )
         },

@@ -642,6 +642,11 @@ public:
     [[nodiscard]] ConstantId getNextConstantId(ConstantId currentId) const;
 
     // Delegates
+    [[nodiscard]] const Type* getCallbackType(
+        const std::vector<const Type*>& parameterTypes,
+        const Type* returnType
+    );
+    [[nodiscard]] const Constructor* getCallbackConstructor(const FunctionType* type);
     DelegateId registerDelegate(
         const NomadString& name,
         const std::vector<DelegateParameter>& parameterTypes,

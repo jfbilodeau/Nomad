@@ -686,6 +686,7 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
         if (
             dependencyTypes.contains(type->getTypeName()) ||
             type->isInternal() ||
+            type->asCallback() != nullptr ||
             runtime.getInaccessibleType(type) != nullptr
         ) {
             continue;

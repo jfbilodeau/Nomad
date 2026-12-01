@@ -405,9 +405,9 @@ BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_co
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "saveCallback", [&](VirtualMachine* machine) {
             BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
-            const auto callbackId = machine->getCallableIdParameter(0);
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
             machine->run(runtime.getScriptFunction(runtime.getScriptFunctionId("helper")), {});
-            closure = machine->createClosure(&runtime, callbackId);
+            closure = callback;
         }, {defParameter("callback", callbackType, "")}, runtime.getVoidType(), ""
     ).isValid());
     const auto id = compileConstruction(runtime,
@@ -443,11 +443,11 @@ BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound
         .function = [&](VirtualMachine* machine) {
             auto* nativeReceiver = machine->getThisAs<ConstructedObject>();
             BOOST_REQUIRE(nativeReceiver != nullptr);
-            const auto callbackId = machine->getCallableIdParameter(0);
-            BOOST_TEST(machine->peekStack(0).getIdValue() == callbackId.id);
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
+            BOOST_TEST(machine->peekStack(0).getObjectValue() == callback.get());
             machine->run(runtime.getScriptFunction(runtime.getScriptFunctionId("helper")), {});
             BOOST_TEST(machine->getThis() == nativeReceiver);
-            closure = machine->createClosure(&runtime, callbackId);
+            closure = callback;
         }
     }).isValid());
     const auto id = compileConstruction(runtime,
@@ -505,18 +505,17 @@ BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_re
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     const auto relayId = runtime.registerNativeFunction(
         "relay", [&](VirtualMachine* machine) {
-            const auto callbackId = machine->getCallableIdParameter(0);
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
             BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
             machine->run(runtime.getScriptFunction(runtime.getScriptFunctionId("helper")), {});
             BOOST_TEST(machine->getEnclosingParameter(0).getIntegerValue() == 24);
-            closure = machine->createClosure(&runtime, callbackId);
+            closure = callback;
         }, {defParameter("callback", callbackType, "")}, runtime.getVoidType(), ""
     );
     BOOST_REQUIRE(relayId.isValid());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
-            RuntimeValue callback;
-            callback.setIdValue(machine->getCallableIdParameter(0).id);
+            const auto callback = machine->getParameter(0);
             const InterpreterValue argument(callbackType, callback);
             static_cast<void>(Interpreter{*machine}.runFunction(relayId, {&argument, 1}));
             BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);

@@ -109,9 +109,9 @@ void ArgumentList::addDelegateCallbackArgument(
     NomadIndex column,
     const Type* type,
     DelegateId delegateId,
-    CallableId functionId
+    std::unique_ptr<Argument> callback
 ) {
-    m_arguments.emplace_back(createDelegateCallbackArgument(line, column, type, delegateId, functionId));
+    m_arguments.emplace_back(createDelegateCallbackArgument(line, column, type, delegateId, std::move(callback)));
 }
 
 void ArgumentList::addDelegateDispatchArgument(

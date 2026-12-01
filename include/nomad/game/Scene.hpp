@@ -100,8 +100,8 @@ public:
     void saveActionMapping(const NomadString& mappingName);
     void resetActionMapping(const NomadString& mappingName);
 
-    void addActionPressed(const NomadString& actionName, CallableId callableId, NomadId entityId = NOMAD_INVALID_ID);
-    void addActionReleased(const NomadString& actionName, CallableId callableId, NomadId entityId = NOMAD_INVALID_ID);
+    void addActionPressed(const NomadString& actionName, ClosureRef closure, NomadId entityId = NOMAD_INVALID_ID);
+    void addActionReleased(const NomadString& actionName, ClosureRef closure, NomadId entityId = NOMAD_INVALID_ID);
 
     void removeActionPressed(const NomadString& actionName, NomadId entityId = NOMAD_INVALID_ID);
     void removeActionReleased(const NomadString& actionName, NomadId entityId = NOMAD_INVALID_ID);
@@ -154,24 +154,24 @@ public:
     [[nodiscard]] NomadInteger getMaskInCircle(NomadInteger layer, const CircleF& circle, const Entity* exclude) const;
 
     // Scene events
-    void registerUserEvent(const NomadString& eventName, CallableId callableId);
+    void registerUserEvent(const NomadString& eventName, ClosureRef closure);
     void unregisterUserEvent(const NomadString& eventName);
     void triggerUserEvent(const NomadString& name);
     void scheduleEvent(const NomadString &name, NomadInteger frameCount);
 
-    void setOnUpdate(CallableId callableId);
+    void setOnUpdate(ClosureRef closure);
     void clearUpdate();
-    [[nodiscard]] CallableId getOnUpdateCallback() const;
-    void setOnPostUpdateCallback(CallableId callableId);
+    [[nodiscard]] ClosureRef getOnUpdateCallback() const;
+    void setOnPostUpdateCallback(ClosureRef closure);
     void clearPostUpdateCallback();
-    [[nodiscard]] CallableId getOnPostUpdateCallback() const;
+    [[nodiscard]] ClosureRef getOnPostUpdateCallback() const;
 
     // Layer events
     void triggerEventLayer(const NomadString& name, NomadInteger layer);
 
     // Entity events
-    void registerEntityEvent(const NomadString& name, NomadId entityId, CallableId callableId);
-    void registerEntityEvent(DelegateId eventId, NomadId entityId, CallableId callableId);
+    void registerEntityEvent(const NomadString& name, NomadId entityId, ClosureRef closure);
+    void registerEntityEvent(DelegateId eventId, NomadId entityId, ClosureRef closure);
     void unregisterEntityEvent(const NomadString& name, NomadId entityId);
     void unregisterEntityFromAllEvents(NomadId entityId);
     void triggerUserEvent(const NomadString& name, Entity* entity) const;
@@ -223,7 +223,7 @@ private: // structs
     struct ActionMapping {
         NomadString name;
         InputAction action = InputAction::Unknown;
-        CallableId callableId;
+        ClosureRef closure;
         NomadId entityId = NOMAD_INVALID_ID;
         NomadBoolean pressed = false;
         NomadBoolean released = false;
@@ -240,7 +240,7 @@ private: // structs
 
     struct Event {
         NomadId entityId;
-        CallableId callableId;
+        ClosureRef closure;
     };
 
     struct EventRegistrations {

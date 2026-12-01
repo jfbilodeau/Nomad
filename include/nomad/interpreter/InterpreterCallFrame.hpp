@@ -33,6 +33,8 @@ public:
         const Closure& closure,
         std::span<const RuntimeValue> arguments
     );
+    // Copies explicit arguments from the active native call and supplies the closure's captures.
+    InterpreterCallFrame(VirtualMachine& machine, const Closure& closure);
     InterpreterCallFrame(
         VirtualMachine& machine,
         const ScriptFunction& function

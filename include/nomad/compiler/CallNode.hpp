@@ -22,7 +22,13 @@ public:
     void addExpressionArgument(NomadIndex line, NomadIndex column, const Type* type, std::unique_ptr<Expression> expression);
     void addPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
     void addCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-    void addDelegateCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, DelegateId delegateId, CallableId functionId);
+    void addDelegateCallbackArgument(
+        NomadIndex line,
+        NomadIndex column,
+        const Type* type,
+        DelegateId delegateId,
+        std::unique_ptr<Argument> callback
+    );
     void addDelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
     void addFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
     void addLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);

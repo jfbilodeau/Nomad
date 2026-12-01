@@ -156,7 +156,7 @@ void Game::initWindowCallbacks() {
         const std::vector<const Type*>& parameterTypes,
         const NomadString& documentation
     ) {
-        const auto callbackTypeId = m_runtime->getTypeManager().getCallbackType(
+        const auto callbackTypeId = m_runtime->getCallbackType(
             parameterTypes, m_runtime->getVoidType()
         )->getId();
         const auto registerId = m_runtime->registerNativeClassMethod(typeId, {
@@ -167,8 +167,7 @@ void Game::initWindowCallbacks() {
             .returnTypeId = m_runtime->getVoidType()->getId(),
             .function = [callback](VirtualMachine* machine) {
                 auto& game = machine->getThisAs<WindowObject>()->getGame();
-                const auto callableId = machine->getCallableIdParameter(0);
-                game.*callback = machine->createClosure(game.m_runtime, callableId);
+                game.*callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
             },
             .documentation = NomadDoc(documentation)
         });

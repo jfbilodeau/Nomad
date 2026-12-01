@@ -79,7 +79,7 @@ struct GameEventTriggerEntityCallback {
     NomadInteger frameCount;
     NomadInteger triggerAtFrame;
     NomadBoolean repeat;
-    CallableId functionId;
+    ClosureRef closure;
 };
 
 using GameEvent = std::variant<

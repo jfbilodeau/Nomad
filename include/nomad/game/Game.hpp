@@ -152,7 +152,7 @@ public:
     // The caller owns the copy placed in `returnValue` and must free it through the function's return type.
     void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
 
-    [[nodiscard]] bool executePredicate(CallableId functionId) const;
+    [[nodiscard]] bool executePredicate(const Closure* closure) const;
 
     NomadId createScene(
         const NomadString& sceneName,
@@ -189,7 +189,7 @@ public:
         std::vector<RuntimeValue> args
     );
     void scheduleEntityEvent(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, const NomadString& eventName);
-    void scheduleEntityCallback(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, CallableId callback);
+    void scheduleEntityCallback(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, ClosureRef callback);
 
     [[nodiscard]] bool running() const;
     [[nodiscard]] bool isPaused() const;

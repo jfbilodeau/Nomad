@@ -227,8 +227,7 @@ BOOST_AUTO_TEST_CASE(type_category_predicates_distinguish_structs_classes_and_ot
     BOOST_REQUIRE(enumId.isValid());
     for (const auto* type : std::vector<const Type*>{
         runtime.getVoidType(), runtime.getIntegerType(), runtime.getFloatType(), runtime.getBooleanType(),
-        runtime.getType(enumId).value(),
-        runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getIntegerType())
+        runtime.getType(enumId).value()
     }) {
         BOOST_REQUIRE(type != nullptr);
         BOOST_TEST_CONTEXT(type->getTypeName()) {
@@ -2581,7 +2580,7 @@ BOOST_AUTO_TEST_CASE(named_struct_returns_elide_only_fresh_adjacent_tail_pairs) 
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     const auto inspectCapture = runtime.registerNativeFunction("inspectNamedCapture", [&](VirtualMachine* active) {
-        const auto closure = active->createClosure(&runtime, active->getCallableIdParameter(0));
+        const auto closure = ClosureRef(active->getParameter(0).asObject<Closure>());
         const auto result = Interpreter(*active).runFunction(*closure, {});
         BOOST_TEST(result.getValue().getIntegerValue() == 0);
     }, {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},

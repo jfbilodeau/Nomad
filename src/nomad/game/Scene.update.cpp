@@ -20,10 +20,10 @@ static inline bool shapeIdsEqual(const b2ShapeId& a, const b2ShapeId& b) {
 
 // Scene tick update
 void Scene::update(Game* game) {
-    const auto callableId = getOnUpdateCallback();
+    const auto closure = getOnUpdateCallback();
 
-    if (callableId.isValid()) {
-        game->executeFunction(callableId, this, nullptr);
+    if (closure != nullptr) {
+        game->executeFunction(closure.get(), this, nullptr);
     }
 
     for (const auto& entity : m_entities) {
@@ -65,10 +65,10 @@ void Scene::update(Game* game) {
     }
 
     // Execute post-update event
-    const auto postUpdateFunctionId = getOnPostUpdateCallback();
+    const auto postUpdateClosure = getOnPostUpdateCallback();
 
-    if (postUpdateFunctionId.isValid()) {
-        game->executeFunction(postUpdateFunctionId, this, nullptr);
+    if (postUpdateClosure != nullptr) {
+        game->executeFunction(postUpdateClosure.get(), this, nullptr);
     }
 
     // Increment frame number
@@ -286,15 +286,15 @@ void Scene::updatePhysics() {
             auto entityA = static_cast<Entity*>(b2Body_GetUserData(bodyIdA));
             auto entityB = static_cast<Entity*>(b2Body_GetUserData(bodyIdB));
 
-            auto functionIdA = entityA ? entityA->getOnBeginCollision() : CallableId::INVALID;
-            auto functionIdB = entityB ? entityB->getOnBeginCollision() : CallableId::INVALID;
+            const auto closureA = entityA ? entityA->getOnBeginCollision() : ClosureRef{};
+            const auto closureB = entityB ? entityB->getOnBeginCollision() : ClosureRef{};
 
-            if (!functionIdA.isInvalid() && entityB) {
-                m_game->executeFunction(functionIdA, this, entityA, entityB);
+            if (closureA != nullptr && entityB) {
+                m_game->executeFunction(closureA.get(), this, entityA, {entityB});
             }
 
-            if (!functionIdB.isInvalid() && entityA) {
-                m_game->executeFunction(functionIdB, this, entityB, entityA);
+            if (closureB != nullptr && entityA) {
+                m_game->executeFunction(closureB.get(), this, entityB, {entityA});
             }
         }
 
@@ -309,22 +309,22 @@ void Scene::updatePhysics() {
             auto entityA = static_cast<Entity*>(b2Body_GetUserData(bodyIdA));
             auto entityB = static_cast<Entity*>(b2Body_GetUserData(bodyIdB));
 
-            auto functionIdA = entityA ? entityA->getOnEndCollision() : CallableId::INVALID;
-            auto functionIdB = entityB ? entityB->getOnEndCollision() : CallableId::INVALID;
+            const auto closureA = entityA ? entityA->getOnEndCollision() : ClosureRef{};
+            const auto closureB = entityB ? entityB->getOnEndCollision() : ClosureRef{};
 
-            if (!functionIdA.isInvalid()) {
+            if (closureA != nullptr) {
                 if (entityB) {
-                    m_game->executeFunction(functionIdA, this, entityA, entityB);
+                    m_game->executeFunction(closureA.get(), this, entityA, {entityB});
                 } else {
-                    m_game->executeFunction(functionIdA, this, entityA);
+                    m_game->executeFunction(closureA.get(), this, entityA);
                 }
             }
 
-            if (!functionIdB.isInvalid()) {
+            if (closureB != nullptr) {
                 if (entityA) {
-                    m_game->executeFunction(functionIdB, this, entityB, entityA);
+                    m_game->executeFunction(closureB.get(), this, entityB, {entityA});
                 } else {
-                    m_game->executeFunction(functionIdB, this, entityB);
+                    m_game->executeFunction(closureB.get(), this, entityB);
                 }
             }
         }

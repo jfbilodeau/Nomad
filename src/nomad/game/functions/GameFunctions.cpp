@@ -49,7 +49,11 @@ void Game::initGameFunctions() {
         hubId,
         "createScene",
         [this](VirtualMachine* interpreter) {
-            auto initClosure = interpreter->createClosure(m_runtime, interpreter->getCallableIdParameter(0));
+            auto initClosure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
+            if (initClosure == nullptr) {
+                interpreter->fault("Scene initializer is unbound");
+            }
+
             const auto& functionName = initClosure->getFunction()->getName();
             const auto sceneId = createScene(functionName, std::move(initClosure));
 
@@ -57,7 +61,7 @@ void Game::initGameFunctions() {
         }, {
             defParameter(
                 "function",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("The function to execute to initialize the scene. Return the scene id.")
             )
         },
@@ -97,9 +101,7 @@ void Game::initGameFunctions() {
         "createSceneByNameThen",
         [this](VirtualMachine* interpreter) {
             const auto& functionName = interpreter->getStringParameter(0)->getString();
-            const auto postCreateFunction = interpreter->getCallableIdParameter(1);
-
-            auto postCreateClosure = interpreter->createClosure(m_runtime, postCreateFunction);
+            auto postCreateClosure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
             const auto functionId = getFunctionId(functionName);
 
@@ -121,7 +123,7 @@ void Game::initGameFunctions() {
             ),
             defParameter(
                 "postCreateFunction",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("Function to execute once the scene is created.")
             )
         },
@@ -133,11 +135,12 @@ void Game::initGameFunctions() {
         hubId,
         "createSceneThen",
         [this](VirtualMachine* interpreter) {
-            const auto functionId = interpreter->getCallableIdParameter(0);
-            const auto postCreateFunction = interpreter->getCallableIdParameter(1);
+            auto initClosure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
+            auto postCreateClosure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
+            if (initClosure == nullptr) {
+                interpreter->fault("Scene initializer is unbound");
+            }
 
-            auto initClosure = interpreter->createClosure(m_runtime, functionId);
-            auto postCreateClosure = interpreter->createClosure(m_runtime, postCreateFunction);
             const auto& functionName = initClosure->getFunction()->getName();
             const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 
@@ -145,11 +148,11 @@ void Game::initGameFunctions() {
         },
         {
             defParameter(
-                "function", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                "function", m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("The function to execute to initialize the scene.")
             ),
             defParameter(
-                "postCreateFunction", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                "postCreateFunction", m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("Function to execute once the scene is created.")
             )
         },

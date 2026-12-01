@@ -889,7 +889,7 @@ BOOST_AUTO_TEST_CASE(struct_receivers_shadow_runtime_this_contexts_in_members_ca
     const auto invokeId = runtime.registerNativeFunction(
         "invoke",
         [&](VirtualMachine* machine) {
-            const auto closure = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            const auto closure = ClosureRef(machine->getParameter(0).asObject<Closure>());
             const auto result = Interpreter(*machine).runFunction(*closure, {});
             machine->setFloatResult(result.getValue().getFloatValue());
         },

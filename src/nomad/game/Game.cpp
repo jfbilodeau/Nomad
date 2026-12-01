@@ -968,10 +968,10 @@ void Game::executeFunction(
 //     executeFunctionInNewContext(function_id, scene, entity, returnValue);
 // }
 
-bool Game::executePredicate(const CallableId functionId) const {
+bool Game::executePredicate(const Closure* closure) const {
     RuntimeValue return_value;
 
-    getVirtualMachine().executeFunction(functionId, {}, return_value);
+    getVirtualMachine().executeFunction(closure, {}, return_value);
 
     return return_value.getBooleanValue();
 }
@@ -1158,7 +1158,7 @@ void Game::scheduleEntityCallback(
     const NomadId entityId,
     const NomadInteger frameCount,
     const NomadBoolean repeat,
-    const CallableId callback)
+    ClosureRef callback)
 {
     m_eventQueue.push(GameEventTriggerEntityCallback {
         sceneId,
@@ -1166,7 +1166,7 @@ void Game::scheduleEntityCallback(
         frameCount,
         m_currentFrame + frameCount,
         repeat,
-        callback
+        std::move(callback)
     });
 }
 
@@ -1946,7 +1946,7 @@ bool Game::processGameEventTriggerEntityCallback(const GameEventTriggerEntityCal
         return true;
     }
 
-    executeFunction(event.functionId, scene, entity);
+    executeFunction(event.closure.get(), scene, entity);
 
     if (event.repeat) {
         scheduleEntityCallback(
@@ -1954,7 +1954,7 @@ bool Game::processGameEventTriggerEntityCallback(const GameEventTriggerEntityCal
             event.entityId,
             event.frameCount,
             event.repeat,
-            event.functionId
+            event.closure
         );
     }
 

@@ -121,7 +121,8 @@ void Scene::processInputEvent(const InputEvent& event) {
 
                 const auto entity = getEntityById(map.entityId);
 
-                m_game->executeFunction(map.callableId, this, entity);
+                const auto closure = map.closure;
+                m_game->executeFunction(closure.get(), this, entity);
             }
         }
     }
@@ -296,36 +297,36 @@ void Scene::resetActionMapping(const NomadString& mappingName) {
     m_actionManager.resetMappingToDefaults(m_game, mappingName);
 }
 
-void Scene::addActionPressed(const NomadString& actionName, CallableId callableId, NomadId entityId) {
+void Scene::addActionPressed(const NomadString& actionName, ClosureRef closure, NomadId entityId) {
     auto mapping = getActionMapping(actionName, InputAction::Pressed, entityId);
 
     if (mapping) {
         // Update mapping:
-        mapping->callableId = callableId;
+        mapping->closure = std::move(closure);
     } else {
         m_actionMapping.emplace_back(
             ActionMapping{
                 actionName,
                 InputAction::Pressed,
-                callableId,
+                std::move(closure),
                 entityId
             }
         );
     }
 }
 
-void Scene::addActionReleased(const NomadString& actionName, CallableId callableId, NomadId entityId) {
+void Scene::addActionReleased(const NomadString& actionName, ClosureRef closure, NomadId entityId) {
     auto mapping = getActionMapping(actionName, InputAction::Released, entityId);
 
     if (mapping) {
         // Update mapping:
-        mapping->callableId = callableId;
+        mapping->closure = std::move(closure);
     } else {
         m_actionMapping.emplace_back(
             ActionMapping{
                 actionName,
                 InputAction::Released,
-                callableId,
+                std::move(closure),
                 entityId
             }
         );
@@ -767,39 +768,39 @@ NomadInteger Scene::getMaskInCircle(const NomadInteger layer, const CircleF& cir
     return mask;
 }
 
-void Scene::registerUserEvent(const NomadString &eventName, const CallableId callableId) {
-    m_events.registerUserEvent(eventName, callableId);
+void Scene::registerUserEvent(const NomadString &eventName, ClosureRef closure) {
+    m_events.registerUserEvent(eventName, std::move(closure));
 }
 
 void Scene::unregisterUserEvent(const NomadString &eventName) {
     m_events.unregisterUserEvent(eventName);
 }
 
-void Scene::setOnUpdate(const CallableId callableId) {
-    m_events.registerSystemEvent(SystemEvent::Update, callableId);
+void Scene::setOnUpdate(ClosureRef closure) {
+    m_events.registerSystemEvent(SystemEvent::Update, std::move(closure));
 }
 
 void Scene::clearUpdate() {
     m_events.unregisterSystemEvent(SystemEvent::Update);
 }
 
-CallableId Scene::getOnUpdateCallback() const {
-    return m_events.getFunctionIdForSystemEvent(SystemEvent::PostUpdate);
+ClosureRef Scene::getOnUpdateCallback() const {
+    return m_events.getClosureForSystemEvent(SystemEvent::PostUpdate);
 }
 
-void Scene::setOnPostUpdateCallback(const CallableId callableId) {
-    m_events.registerSystemEvent(SystemEvent::PostUpdate, callableId);
+void Scene::setOnPostUpdateCallback(ClosureRef closure) {
+    m_events.registerSystemEvent(SystemEvent::PostUpdate, std::move(closure));
 }
 
 void Scene::clearPostUpdateCallback() {
     m_events.unregisterSystemEvent(SystemEvent::PostUpdate);
 }
 
-CallableId Scene::getOnPostUpdateCallback() const {
-    return m_events.getFunctionIdForSystemEvent(SystemEvent::PostUpdate);
+ClosureRef Scene::getOnPostUpdateCallback() const {
+    return m_events.getClosureForSystemEvent(SystemEvent::PostUpdate);
 }
 
-void Scene::registerEntityEvent(const NomadString &name, NomadId entityId, CallableId callableId) {
+void Scene::registerEntityEvent(const NomadString &name, NomadId entityId, ClosureRef closure) {
     const auto registrationsIt = std::ranges::find_if(
         m_entityEvents,
         [&name](const auto& event) {
@@ -809,7 +810,7 @@ void Scene::registerEntityEvent(const NomadString &name, NomadId entityId, Calla
 
     if (registrationsIt == m_entityEvents.end()) {
         auto registration = std::vector<Event>();
-        registration.emplace_back(entityId, callableId);
+        registration.emplace_back(entityId, std::move(closure));
         m_entityEvents.emplace_back(name, registration);
     } else {
         auto& registrations = registrationsIt->registrations;
@@ -822,16 +823,16 @@ void Scene::registerEntityEvent(const NomadString &name, NomadId entityId, Calla
         );
 
         if (it == registrations.end()) {
-            registrations.emplace_back(entityId, callableId);
+            registrations.emplace_back(entityId, std::move(closure));
         } else {
-            it->callableId = callableId;
+            it->closure = std::move(closure);
         }
     }
 }
 
-void Scene::registerEntityEvent(const DelegateId eventId, const NomadId entityId, const CallableId callableId) {
+void Scene::registerEntityEvent(const DelegateId eventId, const NomadId entityId, ClosureRef closure) {
     if (const auto* eventDeclaration = m_game->getRuntime()->getDelegateDefinition(eventId)) {
-        registerEntityEvent(eventDeclaration->name, entityId, callableId);
+        registerEntityEvent(eventDeclaration->name, entityId, std::move(closure));
     } else {
         log::warning("Event ID " + toString(eventId.id) + " not found");
     }
@@ -893,10 +894,10 @@ void Scene::dispatchEvent(const DelegateDispatch& dispatch) {
 }
 
 void Scene::triggerUserEvent(const NomadString &name) {
-    const auto callableId = m_events.getFunctionIdForUserEvent(name);
+    const auto closure = m_events.getClosureForUserEvent(name);
 
-    if (callableId.isValid()) {
-        m_game->executeFunction(callableId, this, nullptr);
+    if (closure != nullptr) {
+        m_game->executeFunction(closure.get(), this, nullptr);
     }
 
     for (const auto& entity: m_entities) {
@@ -915,11 +916,12 @@ void Scene::triggerEventLayer(const NomadString &name, const NomadInteger layer)
     if (eventsIt != m_entityEvents.end()) {
         const auto& registrations = eventsIt->registrations;
 
-        for (const auto&[entityId, functionId] : registrations) {
+        for (const auto&[entityId, callback] : registrations) {
             const auto entity = getEntityById(entityId);
 
             if (entity && entity->getLayer() == static_cast<NomadInteger>(layer)) {
-                m_game->executeFunction(functionId, this, entity);
+                const auto closure = callback;
+                m_game->executeFunction(closure.get(), this, entity);
             }
         }
     } else {
@@ -958,7 +960,8 @@ void Scene::dispatchEvent(const NomadString &name) {
             const auto entity = getEntityById(registration.entityId);
 
             if (entity) {
-                m_game->executeFunction(registration.callableId, this, entity);
+                const auto closure = registration.closure;
+                m_game->executeFunction(closure.get(), this, entity);
             }
         }
     } else {
@@ -983,7 +986,8 @@ void Scene::dispatchEventForEntity(const NomadString &name, Entity *entity) {
 
     for (const auto& registration : registrations) {
         if (registration.entityId == entity->getId()) {
-            m_game->executeFunction(registration.callableId, this, entity);
+            const auto closure = registration.closure;
+            m_game->executeFunction(closure.get(), this, entity);
             return;
         }
     }

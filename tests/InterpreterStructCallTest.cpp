@@ -1465,7 +1465,7 @@ BOOST_AUTO_TEST_CASE(closure_arguments_and_captures_are_copied_once_directly_int
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepDirectClosure",
         [&](VirtualMachine* active) {
-            callbacks.push_back(active->createClosure(&runtime, active->getCallableIdParameter(0)));
+            callbacks.emplace_back(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({field}, runtime.getIntegerType()), "")},
         runtime.getVoidType(),
@@ -1696,7 +1696,7 @@ BOOST_AUTO_TEST_CASE(typed_closure_call_failures_release_capture_arguments_and_r
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepFailingTypedClosure",
         [&](VirtualMachine* active) {
-            closure = active->createClosure(&runtime, active->getCallableIdParameter(0));
+            closure = ClosureRef(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, type), "")},
         runtime.getVoidType(),

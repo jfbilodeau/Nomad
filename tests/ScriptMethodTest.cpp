@@ -115,7 +115,7 @@ BOOST_AUTO_TEST_CASE(receiver_requirements_are_available_after_parsing_before_ty
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "evaluateReceiverScan",
         [&runtime](VirtualMachine* machine) {
-            const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
             machine->setIntegerResult(Interpreter(*machine).runFunction(*callback, {}).getValue().getIntegerValue());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
@@ -247,7 +247,7 @@ BOOST_AUTO_TEST_CASE(auto_static_inference_counts_receiver_captures_and_preserve
         BOOST_REQUIRE(runtime.registerNativeFunction(
             "evaluateStaticCapture",
             [&runtime](VirtualMachine* machine) {
-                const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+                const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
                 machine->setIntegerResult(Interpreter(*machine).runFunction(*callback, {}).getValue().getIntegerValue());
             },
             {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
@@ -475,7 +475,7 @@ BOOST_AUTO_TEST_CASE(shortcut_getters_and_setters_allow_inline_fun_callbacks) {
         BOOST_REQUIRE(runtime.registerNativeFunction(
             "evaluateShortcut",
             [&runtime](VirtualMachine* machine) {
-                const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+                const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
                 machine->setIntegerResult(Interpreter(*machine).runFunction(*callback, {}).getValue().getIntegerValue());
             },
             {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
@@ -657,7 +657,7 @@ BOOST_AUTO_TEST_CASE(private_constructors_keep_lexical_access_in_factories_callb
         BOOST_REQUIRE(runtime.registerNativeFunction(
             "evaluatePrivateConstruction",
             [&runtime](VirtualMachine* machine) {
-                const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+                const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
                 const auto result = Interpreter(*machine).runFunction(*callback, {});
                 machine->setIntegerResult(result.getValue().getIntegerValue());
             },
@@ -1015,7 +1015,7 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "evaluate",
         [&](VirtualMachine* active) {
-            const auto closure = active->createClosure(&runtime, active->getCallableIdParameter(0));
+            const auto closure = ClosureRef(active->getParameter(0).asObject<Closure>());
             const auto result = Interpreter(*active).runFunction(*closure, {});
             active->setIntegerResult(result.getValue().getIntegerValue());
         },
@@ -1025,7 +1025,7 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save",
         [&](VirtualMachine* active) {
-            saved = active->createClosure(&runtime, active->getCallableIdParameter(0));
+            saved = ClosureRef(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), "")},
         runtime.getVoidType(), ""
@@ -1253,7 +1253,7 @@ BOOST_AUTO_TEST_CASE(method_callbacks_and_format_expressions_capture_the_method_
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
-            closure = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            closure = ClosureRef(machine->getParameter(0).asObject<Closure>());
         }, {defParameter("callback", callbackType, "")}, runtime.getVoidType(), ""
     ).isValid());
     fixture.addFunction("main",
@@ -1283,7 +1283,7 @@ BOOST_AUTO_TEST_CASE(dynamic_formatting_reads_constructor_method_and_captured_re
     ClosureRef closure;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
-            closure = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            closure = ClosureRef(machine->getParameter(0).asObject<Closure>());
         }, {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), "")},
         runtime.getVoidType(), ""
     ).isValid());

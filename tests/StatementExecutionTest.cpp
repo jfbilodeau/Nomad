@@ -429,7 +429,7 @@ BOOST_AUTO_TEST_CASE(nativeFunction_execution_accepts_named_compiled_callback_fu
     runtime.registerNativeFunction(
         "acceptCallback",
         [&receivedCallbackId](VirtualMachine* interpreter) {
-            receivedCallbackId = CallableId{interpreter->getIdParameter(0)};
+            receivedCallbackId = interpreter->getParameter(0).asObject<Closure>()->getFunction()->getId();
         },
         {
             defParameter("callback", callbackType, NomadParamDoc("Callback to accept"))

@@ -62,7 +62,7 @@ void Game::initSceneFunctions() {
             CHECK_SCENE_NOT_NULL("Cannot set onEvent outside of a scene")
 
             const auto eventId = DelegateId{interpreter->getIdParameter(0)};
-            const auto functionId = interpreter->getCallableIdParameter(1);
+            const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
             const auto* event = m_runtime->getDelegateDefinition(eventId);
 
@@ -71,7 +71,7 @@ void Game::initSceneFunctions() {
                 return;
             }
 
-            scene->registerUserEvent(event->name, functionId);
+            scene->registerUserEvent(event->name, closure);
         },
         {
             defParameter(
@@ -89,14 +89,14 @@ void Game::initSceneFunctions() {
         [this](const VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot set onPostUpdate outside of a scene")
 
-            const auto functionId = interpreter->getCallableIdParameter(0);
+            const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
-            scene->setOnPostUpdateCallback(functionId);
+            scene->setOnPostUpdateCallback(closure);
         },
         {
             defParameter(
                 "function",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("Function to execute after each update of the scene")
             )
         },
@@ -109,14 +109,14 @@ void Game::initSceneFunctions() {
         [this](const VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot set onUpdate outside of a scene")
 
-            const auto functionId = interpreter->getCallableIdParameter(0);
+            const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
-            scene->setOnUpdate(functionId);
+            scene->setOnUpdate(closure);
         },
         {
             defParameter(
                 "function",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("Function to execute on each update of the scene")
             )
         },
@@ -243,7 +243,7 @@ void Game::initSceneFunctions() {
         [this](VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot load input mapping outside of a scene")
 
-            auto predicateId = interpreter->getCallableIdParameter(0);
+            const auto predicate = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
             auto executionContext = getCurrentContext();
             auto thisEntity = executionContext->getThisEntity();
@@ -258,7 +258,7 @@ void Game::initSceneFunctions() {
                     if (entity != thisEntity) {
                         executionContext->clearOtherEntitiesAndAdd(entity);
 
-                        const auto result = executePredicate(predicateId);
+                        const auto result = executePredicate(predicate.get());
 
                         if (result) {
                             otherEntities.push_back(entity);
@@ -270,7 +270,7 @@ void Game::initSceneFunctions() {
             executionContext->setOtherEntities(otherEntities);
         }, {
             defParameter(
-                "predicate", m_runtime->getTypeManager().getPredicateType(),
+                "predicate", m_runtime->getCallbackType({}, m_runtime->getBooleanType()),
                 NomadParamDoc("The predicate used to select other entities")
             ),
         },
@@ -283,7 +283,7 @@ void Game::initSceneFunctions() {
         [this](const VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot load input mapping outside of a scene")
 
-            auto predicateId = interpreter->getCallableIdParameter(0);
+            const auto predicate = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
             auto executionContext = getCurrentContext();
             auto thisEntity = executionContext->getThisEntity();
@@ -297,7 +297,7 @@ void Game::initSceneFunctions() {
                     if (entity != thisEntity) {
                         executionContext->clearOtherEntitiesAndAdd(entity);
 
-                        auto result = executePredicate(predicateId);
+                        auto result = executePredicate(predicate.get());
 
                         if (result) {
                             otherEntities.push_back(entity);
@@ -309,7 +309,7 @@ void Game::initSceneFunctions() {
             executionContext->setOtherEntities(otherEntities);
         }, {
             defParameter(
-                "predicate", m_runtime->getTypeManager().getPredicateType(),
+                "predicate", m_runtime->getCallbackType({}, m_runtime->getBooleanType()),
                 NomadParamDoc("The predicate used to select other entities")
             ),
         },

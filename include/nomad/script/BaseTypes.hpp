@@ -133,9 +133,8 @@ public:
 };
 
 const NomadString FUNCTION_TYPE_NAME = "callback";
-class FunctionType final : public ValueType {
+class FunctionType final : public ClassType {
 public:
-    void initValue(RuntimeValue* value) const override;
     FunctionType(
         Runtime* runtime,
         TypeId id,
@@ -145,7 +144,6 @@ public:
     );
 
     [[nodiscard]] NomadString getTypeName() const override;
-    void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
     [[nodiscard]] bool sameType(const Type* other) const override;
 
@@ -173,6 +171,7 @@ public:
     void initValue(RuntimeValue* value) const override;
     [[nodiscard]] NomadString getTypeName() const override;
     [[nodiscard]] NomadIndex getParameterStackValueCount() const override;
+    void emitFreeStackValue(OpCodeEmitter& emitter, NomadIndex offset) const override;
     void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
 };

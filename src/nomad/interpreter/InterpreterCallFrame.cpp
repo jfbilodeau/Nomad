@@ -226,6 +226,27 @@ InterpreterCallFrame::InterpreterCallFrame(
     m_machine.setIntermediate(RuntimeValue{});
 }
 
+InterpreterCallFrame::InterpreterCallFrame(VirtualMachine& machine, const Closure& closure):
+    InterpreterCallFrame(
+        machine,
+        *closure.getFunction(),
+        closure.getFunction()->getReturnType(),
+        nullptr,
+        closure.getFunction()->getParameterStorageSize()
+    )
+{
+    copyCaptures(closure);
+    const auto* function = closure.getFunction();
+    const auto explicitCount = function->getParameterCount() - closure.getCaptureCount();
+    for (auto index = explicitCount; index > 0; --index) {
+        const auto* type = function->getParameterType(toNomadId(index - 1));
+        copyArgument(
+            *type,
+            machine.getParameterStorage(function->getParameterOffset(toNomadId(index - 1)), type->getSize())
+        );
+    }
+}
+
 InterpreterCallFrame::~InterpreterCallFrame() {
     if (m_resultType->isStruct()) {
         if (m_resultStorage != nullptr) {

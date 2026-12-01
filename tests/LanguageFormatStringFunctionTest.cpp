@@ -621,7 +621,7 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepFormatCallback",
         [&](VirtualMachine* active) {
-            callback = active->createClosure(&runtime, active->getCallableIdParameter(0));
+            callback = ClosureRef(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), "")},
         runtime.getVoidType(),

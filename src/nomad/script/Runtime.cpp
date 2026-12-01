@@ -4,6 +4,8 @@
 
 #include <nomad/compiler/Compiler.hpp>
 
+#include <nomad/interpreter/InterpreterCallFrame.hpp>
+
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Closure.hpp>
@@ -894,6 +896,17 @@ CallableId Runtime::registerNativeFunctionEntry(
         }
     }
 
+    for (const auto& parameter : parameters) {
+        const auto* callback = parameter.type != nullptr ? parameter.type->asCallback() : nullptr;
+        if (callback != nullptr && callback->isSignatureResolved()) {
+            static_cast<void>(getCallbackConstructor(callback));
+        }
+    }
+
+    if (const auto* callback = returnType->asCallback(); callback != nullptr && callback->isSignatureResolved()) {
+        static_cast<void>(getCallbackConstructor(callback));
+    }
+
     auto function = std::make_unique<NativeFunction>(
         getNextCallableId(),
         name,
@@ -1613,6 +1626,17 @@ CallableId Runtime::registerNativeMethod(
         log::error("Cannot register native method '" + definition.name + "': " + error);
 
         return CallableId::INVALID;
+    }
+
+    for (const auto& parameter : parameters) {
+        const auto* callback = parameter.type->asCallback();
+        if (callback != nullptr && callback->isSignatureResolved()) {
+            static_cast<void>(getCallbackConstructor(callback));
+        }
+    }
+
+    if (const auto* callback = (*returnType)->asCallback(); callback != nullptr && callback->isSignatureResolved()) {
+        static_cast<void>(getCallbackConstructor(callback));
     }
 
     const auto id = registerMethod(owner, std::make_unique<NativeMethod>(
@@ -3459,6 +3483,93 @@ ConstantId Runtime::getNextConstantId(const ConstantId currentId) const {
     return ConstantId{currentId.id + 1};
 }
 
+const Type* Runtime::getCallbackType(
+    const std::vector<const Type*>& parameterTypes,
+    const Type* returnType
+) {
+    const auto* type = m_typeManager.getCallbackType(parameterTypes, returnType);
+    if (type != nullptr) {
+        static_cast<void>(getCallbackConstructor(type->asCallback()));
+    }
+
+    return type;
+}
+
+const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
+    if (!ownsType(type) || !type->isSignatureResolved()) {
+        throw NomadException("Callback bindings require a resolved callback type in this runtime");
+    }
+
+    auto constructors = type->getConstructors();
+    if (constructors.empty()) {
+        const auto id = registerNativeClassConstructor(type->getId(), {
+            .parameters = {{getTypeByName(ID_TYPE_NAME)->getId(), "$function", ""}},
+            .function = [](VirtualMachine* machine) {
+                auto closure = machine->createClosure(machine->getRuntime(), machine->getCallableIdParameter(0));
+                machine->getResult().setObjectValue(closure.detach());
+            },
+            .documentation = ""
+        });
+        if (id.isInvalid()) {
+            throw NomadException("Failed to register callback construction");
+        }
+
+        setCallableVisibility(id, MemberVisibility::Private);
+        constructors = type->getConstructors();
+    }
+
+    if (type->getMethod("invoke") == nullptr) {
+        std::vector<Parameter> parameters;
+        for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
+            const auto* parameterType = type->getParameterType(index);
+            parameters.push_back(defParameter("argument" + toString(index + 1), parameterType, ""));
+        }
+
+        const auto* returnType = type->getReturnType();
+        auto invocation = [returnType](VirtualMachine* machine) {
+            const auto* closure = machine->getThisAs<Closure>();
+            const auto* function = closure->getFunction();
+            const auto explicitCount = function->getParameterCount() - closure->getCaptureCount();
+            const auto argumentSlots = closure->getCaptureCount() == 0
+                ? function->getParameterStorageSize()
+                : function->getParameterOffset(toNomadId(explicitCount));
+            auto* destination = returnType->isStruct() && returnType->getSize() != 0
+                ? machine->getParameter(argumentSlots).getStorageAddress() : nullptr;
+            RuntimeValue result;
+            {
+                InterpreterCallFrame frame(*machine, *closure);
+                machine->executeClosure(*closure);
+                if (returnType->isStruct()) {
+                    returnType->copyValue(frame.getResult(), destination);
+                } else {
+                    result = frame.releaseResult();
+                }
+            }
+
+            if (!returnType->isStruct()) {
+                machine->setResult(result);
+            }
+        };
+        const auto id = registerMethod(
+            m_typeManager.getMutableClassType(type),
+            std::make_unique<NativeMethod>(
+                getNextCallableId(),
+                "invoke",
+                type,
+                std::move(invocation),
+                std::move(parameters),
+                returnType,
+                "Invokes this delegate with its captured values."
+            )
+        );
+        if (id.isInvalid()) {
+            throw NomadException("Failed to register callback invocation");
+        }
+    }
+
+    return constructors.front();
+}
+
 DelegateId Runtime::registerDelegate(
     const NomadString& name,
     const std::vector<DelegateParameter>& parameterTypes,
@@ -3487,6 +3598,7 @@ DelegateId Runtime::registerDelegate(
 
     m_hubDelegates.push_back(id);
     registerHubMember(name, id);
+    static_cast<void>(getCallbackConstructor(getDelegateDefinition(id)->callbackType));
 
     return id;
 }
@@ -3523,6 +3635,8 @@ bool Runtime::resolveDelegateSignature(
 
         return false;
     }
+
+    static_cast<void>(getCallbackConstructor(getDelegateDefinition(id)->callbackType));
 
     return true;
 }

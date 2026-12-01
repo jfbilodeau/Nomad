@@ -19,7 +19,7 @@ void Game::initSceneMethods() {
     const auto integerTypeId = m_runtime->getIntegerType()->getId();
     const auto floatTypeId = m_runtime->getFloatType()->getId();
     const auto stringTypeId = m_runtime->getStringType()->getId();
-    const auto callbackTypeId = m_runtime->getTypeManager().getCallbackType(
+    const auto callbackTypeId = m_runtime->getCallbackType(
         {}, m_runtime->getVoidType()
     )->getId();
 
@@ -57,7 +57,7 @@ void Game::initSceneMethods() {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             scene.getGame()->addEntityToScene(
                 scene.getId(),
-                machine->createClosure(scene.getGame()->getRuntime(), machine->getCallableIdParameter(0)),
+                ClosureRef(machine->getParameter(0).asObject<Closure>()),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -124,8 +124,7 @@ void Game::initSceneMethods() {
                 return;
             }
 
-            const auto callbackId = machine->getCallableIdParameter(4);
-            auto callback = machine->createClosure(game->getRuntime(), callbackId);
+            auto callback = ClosureRef(machine->getParameter(4).asObject<Closure>());
             game->addEntityToScene(
                 scene.getId(),
                 machine->createClosure(game->getRuntime(), functionId),
@@ -154,12 +153,11 @@ void Game::initSceneMethods() {
         .function = [](VirtualMachine* machine) {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             auto* game = scene.getGame();
-            const auto functionId = machine->getCallableIdParameter(0);
-            const auto callbackId = machine->getCallableIdParameter(4);
-            auto callback = machine->createClosure(game->getRuntime(), callbackId);
+            auto initializer = ClosureRef(machine->getParameter(0).asObject<Closure>());
+            auto callback = ClosureRef(machine->getParameter(4).asObject<Closure>());
             game->addEntityToScene(
                 scene.getId(),
-                machine->createClosure(game->getRuntime(), functionId),
+                std::move(initializer),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -221,7 +219,7 @@ void Game::initSceneMethods() {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             scene.getGame()->addEntityToScene(
                 scene.getId(),
-                machine->createClosure(scene.getGame()->getRuntime(), machine->getCallableIdParameter(0)),
+                ClosureRef(machine->getParameter(0).asObject<Closure>()),
                 machine->getFloatParameter(1),
                 machine->getFloatParameter(2),
                 0.0,
@@ -255,8 +253,7 @@ void Game::initSceneMethods() {
                 return;
             }
 
-            const auto callbackId = machine->getCallableIdParameter(5);
-            auto callback = machine->createClosure(game->getRuntime(), callbackId);
+            auto callback = ClosureRef(machine->getParameter(5).asObject<Closure>());
             game->addEntityToScene(
                 scene.getId(),
                 machine->createClosure(game->getRuntime(), functionId),

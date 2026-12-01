@@ -694,6 +694,51 @@ CallableId parseCallbackParameter(
     return funId;
 }
 
+std::unique_ptr<Argument> parseCallbackArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const FunctionType* callbackType
+) {
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
+    auto isValue = !tokens->is(TokenType::Identifier);
+    if (!tokens->is("fun") && !tokens->is("then")) {
+        const auto& name = tokens->currentToken().textValue;
+        const auto namedFunction = context->getRuntime()->getScriptFunctionId(
+            context->getCompiler()->resolveDeclarationName(name, function)
+        );
+        isValue = isValue || (name.find('.') != NomadString::npos && namedFunction.isInvalid());
+        for (auto* scope = function; scope != nullptr;
+            scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
+            IdentifierDefinition definition;
+            context->getCompiler()->getIdentifierDefinition(name, scope, definition);
+            if (
+                definition.identifierType == IdentifierType::FunctionVariable ||
+                definition.identifierType == IdentifierType::Parameter ||
+                definition.identifierType == IdentifierType::HubProperty ||
+                definition.identifierType == IdentifierType::Constant ||
+                definition.identifierType == IdentifierType::DynamicVariable ||
+                definition.identifierType == IdentifierType::ContextVariable
+            ) {
+                isValue = true;
+                break;
+            }
+        }
+
+        if (isValue) {
+            return parseExpressionArgument(context, callbackType, function, tokens);
+        }
+    }
+
+    const auto functionId = parseCallbackParameter(context, function, tokens, callbackType);
+    if (functionId.isInvalid()) {
+        return nullptr;
+    }
+
+    return createCallbackArgument(line, column, callbackType, functionId);
+}
+
 std::unique_ptr<Statement> parseFunctionCall(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -1723,9 +1768,9 @@ bool parseCallableArguments(
                 context->getCompiler()->reportInternalError("Failed to get callback type for event '" + eventName + "'");
             }
 
-            const auto functionId = parseCallbackParameter(context, function, tokens, callbackType->asCallback());
+            auto callback = parseCallbackArgument(context, function, tokens, callbackType->asCallback());
 
-            if (functionId.isInvalid()) {
+            if (callback == nullptr) {
                 return false;
             }
 
@@ -1734,7 +1779,7 @@ bool parseCallableArguments(
                 tokens->getColumnIndex(),
                 context->getRuntime()->getDelegateCallbackType(),
                 eventId,
-                functionId
+                std::move(callback)
             );
 
             arguments->add(std::move(eventCallbackArgument));
@@ -1748,18 +1793,10 @@ bool parseCallableArguments(
                 return false;
             }
 
-            auto functionId = parseCallbackParameter(context, function, tokens, callbackType);
-
-            if (functionId.isInvalid()) {
+            auto argument = parseCallbackArgument(context, function, tokens, callbackType);
+            if (argument == nullptr) {
                 return false;
             }
-
-            auto argument = createCallbackArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                argumentType,
-                functionId
-            );
 
             arguments->add(std::move(argument));
         } else if (argumentType == context->getRuntime()->getTypeManager().getPredicateType()) {

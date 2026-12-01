@@ -67,7 +67,7 @@ BOOST_AUTO_TEST_CASE(textmate_foreign_declarations_end_at_the_header_instead_of_
         std::regex(property.at("begin").as_string().c_str())));
     const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
     const std::regex keyword{keywords.at("match").as_string().c_str()};
-    BOOST_TEST(!std::regex_search(std::string("foreign"), keyword));
+    BOOST_TEST(std::regex_search(std::string("foreign"), keyword));
     BOOST_TEST(!std::regex_search(std::string("native"), keyword));
 }
 

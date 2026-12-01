@@ -75,10 +75,10 @@ void Entity::update(const Scene* scene) {
     // Run system functions
     executeSystemsBeforeUpdate();
 
-    const auto updateFunctionId = m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::Update);
+    const auto updateClosure = m_oldEvents.getClosureForSystemEvent(SystemEvent::Update);
 
-    if (updateFunctionId.isValid()) {
-        game->executeFunction(updateFunctionId, m_scene, this);
+    if (updateClosure != nullptr) {
+        game->executeFunction(updateClosure.get(), m_scene, this);
     }
 
     // Run after update systems.
@@ -786,29 +786,29 @@ RectangleF& Entity::getBoundingBox(RectangleF &boundingBox) const {
     return boundingBox;
 }
 
-void Entity::addSystemBeforeUpdate(NomadString systemId, CallableId functionId) {
+void Entity::addSystemBeforeUpdate(NomadString systemId, ClosureRef closure) {
     // Is system already registered?
     auto i = std::ranges::find_if(m_systemsBeforeUpdate, [systemId](auto& s) { return s.systemId == systemId; });
 
     if (i != m_systemsBeforeUpdate.end()) {
         // Already registered, update registration
-        i->functionId = functionId;
+        i->closure = std::move(closure);
     } else {
         // Let's register it.
-        m_systemsBeforeUpdate.emplace_back(systemId, functionId);
+        m_systemsBeforeUpdate.emplace_back(systemId, std::move(closure));
     }
 }
 
-void Entity::addSystemAfterUpdate(NomadString systemId, CallableId functionId) {
+void Entity::addSystemAfterUpdate(NomadString systemId, ClosureRef closure) {
     // Is system already registered?
     auto i = std::ranges::find_if(m_systemsAfterUpdate, [systemId](auto& s) { return s.systemId == systemId; });
 
     if (i != m_systemsAfterUpdate.end()) {
         // Already registered, update registration
-        i->functionId = functionId;
+        i->closure = std::move(closure);
     } else {
         // Let's register it.
-        m_systemsAfterUpdate.emplace_back(systemId, functionId);
+        m_systemsAfterUpdate.emplace_back(systemId, std::move(closure));
     }
 }
 
@@ -824,49 +824,53 @@ void Entity::removeAllSystems() {
 
 void Entity::executeSystemsBeforeUpdate() {
     for (const auto& system : m_systemsBeforeUpdate) {
-        m_scene->getGame()->executeFunction(system.functionId, m_scene, this);
+        const auto closure = system.closure;
+        m_scene->getGame()->executeFunction(closure.get(), m_scene, this);
     }
 }
 
 void Entity::executeSystemsAfterUpdate() {
     for (const auto& system : m_systemsAfterUpdate) {
-        m_scene->getGame()->executeFunction(system.functionId, m_scene, this);
+        const auto closure = system.closure;
+        m_scene->getGame()->executeFunction(closure.get(), m_scene, this);
     }
 }
 
 void Entity::triggerBeginCollision(Entity* other, const NomadInteger mask) {
-    const auto functionId = m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::BeginCollision);
+    const auto closure = m_oldEvents.getClosureForSystemEvent(SystemEvent::BeginCollision);
 
-    if (functionId.isValid()) {
-        m_scene->getGame()->executeFunction(functionId, m_scene, this, other);
+    if (closure != nullptr) {
+        m_scene->getGame()->executeFunction(closure.get(), m_scene, this, {other});
     }
 
     m_oldEvents.enumerateRegistrations([&](const EventRegistration& registration) {
         if (registration.eventId == SystemEvent::BeginCollisionWith && registration.mask & mask) {
+            const auto callback = registration.closure;
             m_scene->getGame()->executeFunction(
-                registration.functionId,
+                callback.get(),
                 m_scene,
                 this,
-                other
+                {other}
             );
         }
     });
 }
 
 void Entity::triggerEndCollision(Entity *other, const NomadInteger mask) {
-    const auto functionId = m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::EndCollision);
+    const auto closure = m_oldEvents.getClosureForSystemEvent(SystemEvent::EndCollision);
 
-    if (functionId.isValid()) {
-        m_scene->getGame()->executeFunction(functionId, m_scene, this, other);
+    if (closure != nullptr) {
+        m_scene->getGame()->executeFunction(closure.get(), m_scene, this, {other});
     }
 
     m_oldEvents.enumerateRegistrations([&](const EventRegistration& registration) {
         if (registration.eventId == SystemEvent::EndCollisionWith && registration.mask & mask) {
+            const auto callback = registration.closure;
             m_scene->getGame()->executeFunction(
-                registration.functionId,
+                callback.get(),
                 m_scene,
                 this,
-                other
+                {other}
             );
         }
     });
@@ -877,10 +881,10 @@ void Entity::enterCamera() {
         return;
     }
 
-    const auto functionId = m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::EnterCamera);
+    const auto closure = m_oldEvents.getClosureForSystemEvent(SystemEvent::EnterCamera);
 
-    if (functionId.isValid()) {
-        m_scene->getGame()->executeFunction(functionId, m_scene, this);
+    if (closure != nullptr) {
+        m_scene->getGame()->executeFunction(closure.get(), m_scene, this);
     }
 }
 
@@ -889,27 +893,27 @@ void Entity::exitCamera() {
         return;
     }
 
-    auto functionId = m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::ExitCamera);
+    const auto closure = m_oldEvents.getClosureForSystemEvent(SystemEvent::ExitCamera);
 
-    if (functionId.isValid()) {
-        m_scene->getGame()->executeFunction(functionId, m_scene, this);
+    if (closure != nullptr) {
+        m_scene->getGame()->executeFunction(closure.get(), m_scene, this);
     }
 }
 
-void Entity::setOnEnterCamera(CallableId callableId) {
-    m_oldEvents.registerSystemEvent(SystemEvent::EnterCamera, callableId);
+void Entity::setOnEnterCamera(ClosureRef closure) {
+    m_oldEvents.registerSystemEvent(SystemEvent::EnterCamera, std::move(closure));
 }
 
-CallableId Entity::getOnEnterCamera() const {
-    return m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::EnterCamera);
+ClosureRef Entity::getOnEnterCamera() const {
+    return m_oldEvents.getClosureForSystemEvent(SystemEvent::EnterCamera);
 }
 
-void Entity::setOnExitCamera(CallableId callableId) {
-    m_oldEvents.registerSystemEvent(SystemEvent::ExitCamera, callableId);
+void Entity::setOnExitCamera(ClosureRef closure) {
+    m_oldEvents.registerSystemEvent(SystemEvent::ExitCamera, std::move(closure));
 }
 
-CallableId Entity::getOnExitCamera() const {
-    return m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::ExitCamera);
+ClosureRef Entity::getOnExitCamera() const {
+    return m_oldEvents.getClosureForSystemEvent(SystemEvent::ExitCamera);
 }
 
 bool Entity::isInCamera() const {
@@ -1340,8 +1344,8 @@ void Entity::getVariableValue(const VariableId variableId, RuntimeValue& value) 
     }
 }
 
-void Entity::registerUserEvent(const NomadString& name, const CallableId callableId) {
-    m_oldEvents.registerUserEvent(name, callableId);
+void Entity::registerUserEvent(const NomadString& name, ClosureRef closure) {
+    m_oldEvents.registerUserEvent(name, std::move(closure));
 }
 
 void Entity::unregisterUserEvent(const NomadString& name) {
@@ -1349,10 +1353,10 @@ void Entity::unregisterUserEvent(const NomadString& name) {
 }
 
 void Entity::triggerUserEvent(const NomadString &name) {
-    const auto functionId = m_oldEvents.getFunctionIdForUserEvent(name);
+    const auto closure = m_oldEvents.getClosureForUserEvent(name);
 
-    if (functionId.isValid()) {
-        m_scene->getGame()->executeFunction(functionId, m_scene, this);
+    if (closure != nullptr) {
+        m_scene->getGame()->executeFunction(closure.get(), m_scene, this);
     }
 }
 
@@ -1417,44 +1421,44 @@ void Entity::dispatchEvent(const DelegateDispatch& dispatch) {
     m_scene->getGame()->executeFunction(callback->closure.get(), m_scene, this, {}, dispatch.arguments);
 }
 
-CallableId Entity::getOnUpdate() const {
-    return m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::Update);
+ClosureRef Entity::getOnUpdate() const {
+    return m_oldEvents.getClosureForSystemEvent(SystemEvent::Update);
 }
 
-void Entity::setOnUpdate(const CallableId callableId) {
-    m_oldEvents.registerSystemEvent(SystemEvent::Update, callableId);
+void Entity::setOnUpdate(ClosureRef closure) {
+    m_oldEvents.registerSystemEvent(SystemEvent::Update, std::move(closure));
 }
 
-void Entity::setOnBeginCollision(const CallableId callableId) {
-    m_oldEvents.registerSystemEvent(SystemEvent::BeginCollision, callableId);
+void Entity::setOnBeginCollision(ClosureRef closure) {
+    m_oldEvents.registerSystemEvent(SystemEvent::BeginCollision, std::move(closure));
 }
 
-CallableId Entity::getOnBeginCollision() const {
-    return m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::BeginCollisionWith);
+ClosureRef Entity::getOnBeginCollision() const {
+    return m_oldEvents.getClosureForSystemEvent(SystemEvent::BeginCollisionWith);
 }
 
-void Entity::setOnBeginCollisionWith(const NomadInteger mask, const CallableId callableId) {
-    m_oldEvents.registerMaskEvent(SystemEvent::BeginCollisionWith, callableId, mask);
+void Entity::setOnBeginCollisionWith(const NomadInteger mask, ClosureRef closure) {
+    m_oldEvents.registerMaskEvent(SystemEvent::BeginCollisionWith, std::move(closure), mask);
 }
 
-CallableId Entity::getOnBeginCollisionWith(const NomadInteger mask) const {
-    return m_oldEvents.getFunctionIdForMaskEvent(SystemEvent::BeginCollisionWith, mask);
+ClosureRef Entity::getOnBeginCollisionWith(const NomadInteger mask) const {
+    return m_oldEvents.getClosureForMaskEvent(SystemEvent::BeginCollisionWith, mask);
 }
 
-void Entity::setOnEndCollision(const CallableId callableId) {
-    m_oldEvents.registerSystemEvent(SystemEvent::EndCollision, callableId);
+void Entity::setOnEndCollision(ClosureRef closure) {
+    m_oldEvents.registerSystemEvent(SystemEvent::EndCollision, std::move(closure));
 }
 
-CallableId Entity::getOnEndCollision() const {
-    return m_oldEvents.getFunctionIdForSystemEvent(SystemEvent::EndCollision);
+ClosureRef Entity::getOnEndCollision() const {
+    return m_oldEvents.getClosureForSystemEvent(SystemEvent::EndCollision);
 }
 
-void Entity::setOnEndCollisionWith(const NomadInteger mask, const CallableId callableId) {
-    m_oldEvents.registerMaskEvent(SystemEvent::EndCollisionWith, callableId, mask);
+void Entity::setOnEndCollisionWith(const NomadInteger mask, ClosureRef closure) {
+    m_oldEvents.registerMaskEvent(SystemEvent::EndCollisionWith, std::move(closure), mask);
 }
 
-CallableId Entity::getOnEndCollisionWith(const NomadInteger mask) const {
-    return m_oldEvents.getFunctionIdForMaskEvent(SystemEvent::EndCollisionWith, mask);
+ClosureRef Entity::getOnEndCollisionWith(const NomadInteger mask) const {
+    return m_oldEvents.getClosureForMaskEvent(SystemEvent::EndCollisionWith, mask);
 }
 
 void Entity::invalidateTextTexture() {

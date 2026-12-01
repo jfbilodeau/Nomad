@@ -228,7 +228,7 @@ BOOST_AUTO_TEST_CASE(discarded_closure_string_result_is_freed)
     runtime.registerNativeFunction(
         "test.storeText",
         [&runtime, &closure](VirtualMachine* virtualMachine) {
-            closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), NomadParamDoc("Callback to store")),
@@ -345,7 +345,7 @@ BOOST_AUTO_TEST_CASE(closures_keep_captured_parameters_alive)
     runtime.registerNativeFunction(
         "test.storeText",
         [&runtime, &closure](VirtualMachine* virtualMachine) {
-            closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), NomadParamDoc("Callback to store")),

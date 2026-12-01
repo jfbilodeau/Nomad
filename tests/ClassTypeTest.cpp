@@ -761,8 +761,7 @@ BOOST_AUTO_TEST_CASE(class_conversion_returns_null_for_non_class_descriptors) {
     BOOST_REQUIRE(enumId.isValid());
     for (const auto* type : {
         runtime.getVoidType(), runtime.getIntegerType(), runtime.getFloatType(), runtime.getBooleanType(),
-        runtime.getType(enumId).value(),
-        runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getBooleanType())
+        runtime.getType(enumId).value()
     }) {
         BOOST_REQUIRE(type != nullptr);
         BOOST_TEST_CONTEXT(type->getTypeName()) {

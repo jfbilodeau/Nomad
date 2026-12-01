@@ -85,17 +85,25 @@ private:
 ///////////////////////////////////////////////////////////////////////////////
 class DelegateCallbackArgument : public Argument {
 public:
-    DelegateCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, DelegateId delegateId, CallableId functionId);
+    DelegateCallbackArgument(
+        NomadIndex line,
+        NomadIndex column,
+        const Type* type,
+        DelegateId delegateId,
+        std::unique_ptr<Argument> callback
+    );
 
     [[nodiscard]]
     NomadIndex getStackValueCount() const override { return 2; }
+    [[nodiscard]] bool usesReceiver() const override { return m_callback->usesReceiver(); }
 
 protected:
+    void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
 
 private:
     DelegateId m_delegateId;
-    CallableId m_functionId;
+    std::unique_ptr<Argument> m_callback;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -302,8 +310,15 @@ void CallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* f
 }
 
 void CallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
+    const auto* constructor = compiler->getRuntime()->getCallbackConstructor(getType()->asCallback());
+    compiler->addOpCode(OpCodes::op_push_this);
     compiler->addOpCode(OpCodes::op_id_push_v);
     compiler->addIndex(toNomadIndex(m_functionId.id));
+    compiler->addOpCode(OpCodes::op_create_native_object);
+    compiler->addId(constructor->getId().id);
+    compiler->addOpCode(OpCodes::op_pop_1);
+    compiler->addOpCode(OpCodes::op_pop_this);
+    getType()->emitMoveResultToStack(*compiler);
 }
 
 InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const {
@@ -339,7 +354,11 @@ InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const
         }
     }
 
-    return InterpreterValue(getType(), RuntimeValue{m_functionId.id});
+    const auto closure = context.getInterpreter().getVirtualMachine().createClosure(runtime, m_functionId);
+    RuntimeValue value;
+    value.setObjectValue(closure.get());
+
+    return InterpreterValue(getType(), value);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -350,17 +369,20 @@ DelegateCallbackArgument::DelegateCallbackArgument(
     NomadIndex column,
     const Type* type,
     DelegateId delegateId,
-    CallableId functionId
+    std::unique_ptr<Argument> callback
 ):
     Argument(line, column, type),
     m_delegateId(delegateId),
-    m_functionId(functionId)
+    m_callback(std::move(callback))
 {
 }
 
-void DelegateCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
-    compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_functionId.id));
+void DelegateCallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
+    static_cast<void>(m_callback->resolve(context, function));
+}
+
+void DelegateCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* function) {
+    m_callback->generateCode(compiler, function);
     compiler->addOpCode(OpCodes::op_id_push_v);
     compiler->addIndex(toNomadIndex(m_delegateId.id));
 }
@@ -490,9 +512,9 @@ std::unique_ptr<Argument> createDelegateCallbackArgument(
     NomadIndex column,
     const Type* type,
     DelegateId delegateId,
-    CallableId functionId
+    std::unique_ptr<Argument> callback
 ) {
-    return std::make_unique<DelegateCallbackArgument>(line, column, type, delegateId, functionId);
+    return std::make_unique<DelegateCallbackArgument>(line, column, type, delegateId, std::move(callback));
 }
 
 std::unique_ptr<Argument> createDelegateDispatchArgument(

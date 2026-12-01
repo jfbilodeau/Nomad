@@ -29,7 +29,7 @@ BOOST_AUTO_TEST_CASE(file_private_names_shadow_public_names_and_keep_same_basena
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "invokePrivate",
         [&runtime](VirtualMachine* machine) {
-            const auto callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
             const auto result = Interpreter(*machine).runFunction(*callback, {});
             machine->setIntegerResult(result.getValue().getIntegerValue());
         },
@@ -262,7 +262,7 @@ BOOST_AUTO_TEST_CASE(object_script_inline_callbacks_capture_the_live_receiver) {
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepCallback",
         [&](VirtualMachine* machine) {
-            callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", callbackType, "")},
         runtime.getVoidType(),
@@ -324,7 +324,7 @@ BOOST_AUTO_TEST_CASE(object_scripts_and_retained_callbacks_can_use_private_recei
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepPrivateCallback",
         [&](VirtualMachine* machine) {
-            callback = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
         runtime.getVoidType(),

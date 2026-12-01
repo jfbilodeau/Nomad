@@ -950,6 +950,18 @@ and refreshed strict documentation validation passed. The remaining-unit CTest
 retains only its three known logging/highlighting assertions. No runtime behavior
 changed; delegate-value behavior remains the next separate step.
 
+Approved delegate-value increment: bare delegate identifiers remain values for
+assignment, storage, return, and forwarding. Invoke them through an ordinary
+typed `invoke` method on the callback descriptor. Do not recognize `invoke`
+specially in the compiler. Reuse normal native constructor/method registration,
+object storage instructions, and existing closure capture/typed invocation.
+Copies share the same closure without recapturing; capture snapshots retain
+their existing semantics. Defaults are null and invocation fails explicitly
+for an unbound value. Native callback consumers retain actual ClosureRefs rather
+than recreating closures from callable IDs. No new VM instructions are approved
+or needed for this approach. Generated bindings, notification return handling,
+and consolidated game objects remain later increments.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

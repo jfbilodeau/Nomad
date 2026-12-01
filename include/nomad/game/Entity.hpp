@@ -175,8 +175,8 @@ public:
     RectangleF& getBoundingBox(RectangleF& boundingBox) const;
 
     // System
-    void addSystemBeforeUpdate(NomadString systemId, CallableId functionId);
-    void addSystemAfterUpdate(NomadString systemId, CallableId functionId);
+    void addSystemBeforeUpdate(NomadString systemId, ClosureRef closure);
+    void addSystemAfterUpdate(NomadString systemId, ClosureRef closure);
     void removeSystem(const NomadString& systemId);
     void removeAllSystems();
     void executeSystemsBeforeUpdate();
@@ -192,12 +192,12 @@ public:
     void exitCamera();
 
     // Function to execute when the entity enters the camera frame.
-    void setOnEnterCamera(CallableId functionId);
-    [[nodiscard]] CallableId getOnEnterCamera() const;
+    void setOnEnterCamera(ClosureRef closure);
+    [[nodiscard]] ClosureRef getOnEnterCamera() const;
 
     // Function to execute when the entity exits the camera frame.
-    void setOnExitCamera(CallableId functionId);
-    [[nodiscard]] CallableId getOnExitCamera() const;
+    void setOnExitCamera(ClosureRef closure);
+    [[nodiscard]] ClosureRef getOnExitCamera() const;
 
     [[nodiscard]] bool isInCamera() const;
 
@@ -298,27 +298,27 @@ public:
     void setVariableValue(VariableId variableId, const RuntimeValue& value);
     void getVariableValue(VariableId variableId, RuntimeValue& value) const;
 
-    void registerUserEvent(const NomadString& name, CallableId functionId);
+    void registerUserEvent(const NomadString& name, ClosureRef closure);
     void unregisterUserEvent(const NomadString& name);
     void triggerUserEvent(const NomadString& name);
     void registerEvent(DelegateId eventId, ClosureRef closure);
     void unregisterEvent(DelegateId eventId);
     void dispatchEvent(const DelegateDispatch& dispatch);
 
-    [[nodiscard]] CallableId getOnUpdate() const;
-    void setOnUpdate(CallableId functionId);
+    [[nodiscard]] ClosureRef getOnUpdate() const;
+    void setOnUpdate(ClosureRef closure);
 
-    void setOnBeginCollision(CallableId functionId);
-    [[nodiscard]] CallableId getOnBeginCollision() const;
+    void setOnBeginCollision(ClosureRef closure);
+    [[nodiscard]] ClosureRef getOnBeginCollision() const;
 
-    void setOnBeginCollisionWith(NomadInteger mask, CallableId functionId);
-    [[nodiscard]] CallableId getOnBeginCollisionWith(NomadInteger mask) const;
+    void setOnBeginCollisionWith(NomadInteger mask, ClosureRef closure);
+    [[nodiscard]] ClosureRef getOnBeginCollisionWith(NomadInteger mask) const;
 
-    void setOnEndCollision(CallableId functionId);
-    [[nodiscard]] CallableId getOnEndCollision() const;
+    void setOnEndCollision(ClosureRef closure);
+    [[nodiscard]] ClosureRef getOnEndCollision() const;
 
-    void setOnEndCollisionWith(NomadInteger mask, CallableId functionId);
-    [[nodiscard]] CallableId getOnEndCollisionWith(NomadInteger mask) const;
+    void setOnEndCollisionWith(NomadInteger mask, ClosureRef closure);
+    [[nodiscard]] ClosureRef getOnEndCollisionWith(NomadInteger mask) const;
 
 private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
@@ -421,7 +421,7 @@ private: // Data members
     // Systems
     struct SystemRegistration {
         NomadString systemId;
-        CallableId functionId;
+        ClosureRef closure;
     };
     std::vector<SystemRegistration> m_systemsBeforeUpdate;
     std::vector<SystemRegistration> m_systemsAfterUpdate;
