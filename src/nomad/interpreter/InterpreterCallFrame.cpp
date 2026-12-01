@@ -154,7 +154,8 @@ InterpreterCallFrame::InterpreterCallFrame(
         *closure.getFunction(),
         closure.getFunction()->getReturnType(),
         nullptr,
-        addArgumentSlots(arguments.size(), getCaptureSlotCount(closure))
+        addArgumentSlots(arguments.size(), getCaptureSlotCount(closure)),
+        false
     )
 {
     const auto* function = closure.getFunction();

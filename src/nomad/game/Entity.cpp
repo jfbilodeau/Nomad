@@ -1361,23 +1361,30 @@ void Entity::triggerUserEvent(const NomadString &name) {
 }
 
 void Entity::registerEvent(DelegateId eventId, ClosureRef closure) {
-    if (eventId == DelegateId::INVALID) return;
-    if (closure == nullptr) return;
-
-    // Update event if already defined.
-    for (auto& registration : m_eventRegistrations) {
-        if (registration.eventId == eventId) {
-            // Update existing registration
-            registration.closure = std::move(closure);
-            return;
-        }
+    if (eventId == DelegateId::INVALID || closure == nullptr) {
+        return;
     }
 
-    // Event not registered.
-    m_eventRegistrations.push_back({
-        eventId,
-        std::move(closure)
-    });
+    const auto* function = closure->getFunction();
+    const auto existing = std::ranges::find_if(
+        m_eventRegistrations,
+        [eventId](const NewEventRegistration& registration) {
+            return registration.eventId == eventId;
+        }
+    );
+    if (existing != m_eventRegistrations.end()) {
+        existing->closure = std::move(closure);
+    } else {
+        m_eventRegistrations.push_back({eventId, std::move(closure)});
+    }
+
+    const auto* returnType = function->getReturnType();
+    if (returnType != nullptr && !returnType->isVoid()) {
+        log::warning(
+            "Notification handler '" + function->getName() + "' returns '" +
+            returnType->getTypeName() + "'; its result will be ignored"
+        );
+    }
 }
 
 void Entity::unregisterEvent(DelegateId eventId) {
@@ -1411,14 +1418,15 @@ void Entity::dispatchEvent(const DelegateDispatch& dispatch) {
         return;
     }
 
-    const auto function = callback->closure->getFunction();
+    const auto closure = callback->closure;
+    const auto function = closure->getFunction();
 
     if (function == nullptr) {
         log::error("Unable to resolve event callback function for event " + toString(dispatch.delegateId.id));
         return;
     }
 
-    m_scene->getGame()->executeFunction(callback->closure.get(), m_scene, this, {}, dispatch.arguments);
+    m_scene->getGame()->executeFunction(closure.get(), m_scene, this, {}, dispatch.arguments);
 }
 
 ClosureRef Entity::getOnUpdate() const {

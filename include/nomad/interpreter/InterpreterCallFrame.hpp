@@ -28,6 +28,7 @@ public:
         RuntimeValue* receiverStorage = nullptr,
         const Closure* closure = nullptr
     );
+    // Raw closure-call frames borrow the scalar result until a completed result is released.
     InterpreterCallFrame(
         VirtualMachine& machine,
         const Closure& closure,

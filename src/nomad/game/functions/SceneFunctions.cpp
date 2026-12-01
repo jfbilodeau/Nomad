@@ -81,7 +81,7 @@ void Game::initSceneFunctions() {
             )
         },
         m_runtime->getVoidType(),
-        NomadDoc("Sets the onEvent callback for this scene. The callback function is called when the specified event is triggered.")
+        NomadDoc("Sets the notification callback for this scene. Non-void results are discarded, with one warning when registered.")
     );
 
     m_runtime->registerNativeFunction(

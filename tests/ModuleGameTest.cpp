@@ -13,6 +13,8 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <nomad/log/MemorySink.hpp>
+
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -30,6 +32,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -109,6 +112,164 @@ struct ModuleGameFixture {
 } // namespace
 
 BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
+
+BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_when_registered) {
+    auto game = createGame();
+    std::vector<NomadInteger> observed;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeNotification",
+        [&observed](VirtualMachine* active) {
+            observed.push_back(active->getIntegerParameter(0));
+        },
+        {defParameter("value", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto install = compile(
+        "installResultNotifications",
+        "class NotificationObject\ntext = \"\"\ninit value:int\nthis.text = $\"object {value}\"\nend\nend\n"
+        "struct NotificationValue\ntext = \"\"\nobject = new NotificationObject 0\n"
+        "init value:int\nthis.text = $\"value {value}\"\nthis.object = new NotificationObject value\nend\nend\n"
+        "struct NotificationEmpty\nend\n"
+        "delegate NumberNotice value:int return int\n"
+        "delegate TextNotice value:int return string\n"
+        "delegate ObjectNotice value:int return NotificationObject\n"
+        "delegate StructNotice value:int return NotificationValue\n"
+        "delegate EmptyNotice value:int return NotificationEmpty\n"
+        "delegate VoidNotice value:int\n"
+        "delegate SceneNotice return NotificationValue\n"
+        "offset = 3\n"
+        "this.on NumberNotice fun value\nobserveNotification (value + offset)\nreturn value + offset\nend\n"
+        "this.on TextNotice fun value\nobserveNotification (value + offset)\nreturn $\"text {value}\"\nend\n"
+        "this.on ObjectNotice fun value\nobserveNotification (value + offset)\nreturn new NotificationObject value\nend\n"
+        "this.on StructNotice fun value\nobserveNotification (value + offset)\nreturn new NotificationValue value\nend\n"
+        "this.on EmptyNotice fun value\nobserveNotification (value + offset)\nreturn new NotificationEmpty\nend\n"
+        "this.on VoidNotice fun value\nobserveNotification (value + offset)\nend\n"
+        "scene.on SceneNotice fun\nobserveNotification 99\nreturn new NotificationValue 99\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    auto& logger = log::getLogger();
+    logger.flush();
+    const auto previousLevel = logger.getLogLevel();
+    const auto sinkId = logger.createMemorySink();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        logger.removeSink(sinkId);
+        logger.setLogLevel(previousLevel);
+    };
+
+    logger.setLogLevel(LogLevel::Warning);
+    auto* sink = static_cast<MemorySink*>(logger.getSink(sinkId));
+    BOOST_REQUIRE(sink != nullptr);
+    const auto warningCount = [&]() {
+        logger.flush();
+
+        return std::ranges::count_if(sink->getEntries(), [](const LogEntry& entry) {
+            return entry.level == LogLevel::Warning &&
+                entry.message.find("result will be ignored") != NomadString::npos;
+        });
+    };
+    game->executeFunction(install, &scene, &first);
+    game->executeFunction(install, &scene, &second);
+    BOOST_TEST(warningCount() == 12);
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    for (auto iteration = 0; iteration < 3; ++iteration) {
+        for (const auto* name : {
+            "NumberNotice", "TextNotice", "ObjectNotice", "StructNotice", "EmptyNotice", "VoidNotice"
+        }) {
+            const DelegateDispatch dispatch{
+                runtime.getDelegateId(name), scene.getId(), NOMAD_INVALID_ID, NOMAD_INVALID_ID,
+                0, {RuntimeValue{NomadInteger{10}}}
+            };
+            first.dispatchEvent(dispatch);
+            second.dispatchEvent(dispatch);
+        }
+
+        scene.triggerUserEvent("SceneNotice");
+        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(warningCount() == 12);
+    }
+
+    BOOST_TEST(observed.size() == 39U);
+    BOOST_TEST(std::ranges::count(observed, NomadInteger{13}) == 36);
+    BOOST_TEST(std::ranges::count(observed, NomadInteger{99}) == 3);
+    game->executeFunction(install, &scene, &first);
+    BOOST_TEST(warningCount() == 18);
+    first.dispatchEvent({
+        runtime.getDelegateId("StructNotice"), scene.getId(), NOMAD_INVALID_ID, first.getId(),
+        0, {RuntimeValue{NomadInteger{10}}}
+    });
+    BOOST_TEST(observed.back() == 13);
+    BOOST_TEST(warningCount() == 18);
+}
+
+BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_replace_themselves) {
+    auto game = createGame();
+    std::vector<NomadInteger> observed;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordReturningNotification",
+        [&observed](VirtualMachine* active) {
+            observed.push_back(active->getIntegerParameter(0));
+        },
+        {defParameter("value", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "failReturningNotification",
+        [](VirtualMachine*) {
+            throw NomadException("Expected notification failure");
+        },
+        {},
+        runtime.getStringType(),
+        ""
+    ).isValid());
+    const auto install = compile(
+        "installReplacingNotification",
+        "delegate ReplacingNotice value:int return string\n"
+        "delegate FailingNotice value:int return string\n"
+        "offset = 7\nthis.on ReplacingNotice fun value\n"
+        "this.on ReplacingNotice fun next\nrecordReturningNotification (next + offset)\n"
+        "return $\"replacement {next}\"\nend\n"
+        "recordReturningNotification (value + offset)\nreturn $\"original {value}\"\nend\n"
+        "this.on FailingNotice fun value\nrecordReturningNotification value\nreturn failReturningNotification\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    game->executeFunction(install, &scene, &entity);
+    const DelegateDispatch replacement{
+        runtime.getDelegateId("ReplacingNotice"), scene.getId(), NOMAD_INVALID_ID, entity.getId(),
+        0, {RuntimeValue{NomadInteger{10}}}
+    };
+    entity.dispatchEvent(replacement);
+    entity.dispatchEvent(replacement);
+    BOOST_TEST(observed == std::vector<NomadInteger>({17, 17}));
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    for (auto attempt = 0; attempt < 3; ++attempt) {
+        BOOST_CHECK_EXCEPTION(
+            entity.dispatchEvent({
+                runtime.getDelegateId("FailingNotice"), scene.getId(), NOMAD_INVALID_ID, entity.getId(),
+                0, {RuntimeValue{NomadInteger{11}}}
+            }),
+            NomadException,
+            [](const NomadException& exception) {
+                return NomadString{exception.what()} == "Expected notification failure";
+            }
+        );
+        BOOST_TEST(observed.back() == 11);
+        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    }
+
+    entity.dispatchEvent(replacement);
+    BOOST_TEST(observed.back() == 17);
+}
 
 BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 {

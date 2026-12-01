@@ -2,6 +2,10 @@
 
 #include <nomad/game/EventRegistration.hpp>
 
+#include <nomad/log/Logger.hpp>
+
+#include <nomad/script/ScriptCallable.hpp>
+
 #include <utility>
 
 namespace nomad {
@@ -22,9 +26,16 @@ void EventRegistrationManager::unregisterSystemEvent(SystemEvent event) {
 }
 
 void EventRegistrationManager::registerUserEvent(const NomadString &name, ClosureRef closure) {
+    const auto* returnType = closure != nullptr ? closure->getFunction()->getReturnType() : nullptr;
     unregisterUserEvent(name);
 
     m_registrations.emplace_back(SystemEvent::User, std::move(closure), name);
+    if (returnType != nullptr && !returnType->isVoid()) {
+        log::warning(
+            "Notification handler for '" + name + "' returns '" +
+            returnType->getTypeName() + "'; its result will be ignored"
+        );
+    }
 }
 
 void EventRegistrationManager::unregisterUserEvent(const NomadString &name) {

@@ -216,7 +216,7 @@ BEGIN_ENTITY_FUNCTION(on)
         defParameter("event", m_runtime->getDelegateCallbackType(), NomadParamDoc("The event to register for.")),
     },
     m_runtime->getVoidType(),
-    NomadDoc("Assign a function or function to an event for this entity.")
+    NomadDoc("Registers a notification handler for this entity. Non-void results are discarded, with one warning when registered.")
 END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(onBeginCollision)

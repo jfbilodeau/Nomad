@@ -1580,12 +1580,6 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
     }
 
-    if (event->callbackType == nullptr || !event->callbackType->getReturnType()->isVoid()) {
-        context->addError("Notification dispatch currently requires a void delegate", tokens);
-
-        return false;
-    }
-
     auto eventArgument = createDelegateDispatchArgument(
         tokens->getLineIndex(),
         tokens->getColumnIndex(),
@@ -1740,35 +1734,7 @@ bool parseCallableArguments(
                 context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
             }
 
-            if (event->callbackType == nullptr || !event->callbackType->getReturnType()->isVoid()) {
-                context->addError("Notification registration currently requires a void delegate", tokens);
-
-                return false;
-            }
-
-            auto& eventParameters = event->parameters;
-
-            std::vector<const Type*> eventParameterTypes(eventParameters.size());
-
-            std::ranges::transform(eventParameters, eventParameterTypes.begin(), [context](const auto& p) {
-                if (auto type = context->getRuntime()->getType(p.typeId)) {
-                    return *type;
-                }
-
-                context->getCompiler()->reportInternalError("Invalid type id in event: " + toString(p.typeId.id) + " (" +
-                                                            p.typeName + ")");
-            });
-
-            const auto callbackType =
-                context->getRuntime()->getTypeManager().getCallbackType(
-                    eventParameterTypes, context->getRuntime()->getVoidType()
-                );
-
-            if (!callbackType) {
-                context->getCompiler()->reportInternalError("Failed to get callback type for event '" + eventName + "'");
-            }
-
-            auto callback = parseCallbackArgument(context, function, tokens, callbackType->asCallback());
+            auto callback = parseCallbackArgument(context, function, tokens, event->callbackType);
 
             if (callback == nullptr) {
                 return false;

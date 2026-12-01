@@ -37,8 +37,10 @@ Use `machine->executeFunction(functionId, arguments)` to execute and discard a
 scalar/reference/void result without copying it. The overload taking a
 `RuntimeValue& returnValue` supplies an owned copy; free that copy through the
 function's return type. Supply separate output storage, not the VM's result
-register. Closure-pointer overloads provide the same ownership contract.
-Explicit struct arguments/results require typed interpreter calls instead.
+register. Closure-pointer overloads provide the same ownership contract; the
+no-result closure overload additionally discards full and empty struct results
+without copying them and restores the enclosing VM registers. Explicit struct
+arguments and returned struct values require typed interpreter calls instead.
 
 The host is responsible for calling `Runtime::initializeScripts()` before
 executing scripts that need shared initialization. VM execution does not
@@ -4119,11 +4121,20 @@ Copying/execution failures propagate to the host;
 temporary argument/result cleanup occurs, but shared-object side effects are
 not rolled back. Fatal VM fault recovery remains unsupported.
 
-`VirtualMachine::executeFunction(closure, rawArguments)` and its raw-result overload
-also accept struct captures, so existing event/game callback adapters can invoke
-them without reading captures as scalars. These adapters retain their scalar/
-reference explicit-argument and scalar/reference/void result limits. Use the typed
-interpreter overload for aggregate explicit arguments or results.
+`VirtualMachine::executeFunction(closure, rawArguments)` accepts struct captures
+and discards results of any type, including full and empty structs, without
+copying a result just to release it. Its typed call storage releases returned
+references and struct fields and restores the enclosing VM registers.
+The raw-result overload remains limited to scalar/reference/void results.
+Both overloads retain scalar/reference explicit arguments. Use typed interpreter
+calls for aggregate explicit arguments or for retrieving struct results.
+
+Game notification registration uses the declared delegate's full signature.
+`Entity::registerEvent` and named user-event registration warn once per
+registration/replacement when a handler returns a non-void value. Dispatch still
+executes the handler, discards the result through its type, and does not repeat
+the warning or aggregate values. Handler exceptions propagate. Dispatch retains
+the executing closure so the handler can unregister or replace itself.
 
 `VirtualMachine::run(closure, rawArgumentSpan)` provides the raw closure-call
 contract on a caller-owned VM. It borrows the explicit arguments and the closure's
@@ -4137,8 +4148,9 @@ scalar/reference/void results. Its completed result is owned by the VM result
 register; hosts copy or release it through the declared result type.
 
 `InterpreterCallFrame(machine, closure)` copies explicit arguments from the
-active native call and supplies the closure's captures. It owns its argument
-copies and struct-result buffer, but borrows the scalar result register until
+active native call and supplies the closure's captures. The overload taking a
+raw argument span uses those scalar/reference arguments instead. These closure
+frames own their argument copies and struct-result buffer, but borrow the scalar result register until
 the caller transfers a completed result with `releaseResult()`. An interrupted
 bytecode register is not treated as a typed return value during cleanup.
 This low-level frame does not validate host arguments or provide general VM

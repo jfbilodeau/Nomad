@@ -1660,10 +1660,15 @@ new function body and may use `then` at its own root.
 delegate bespokeEvent x:int y:float z:string
 ```
 
-Notification registration and dispatch currently require a void delegate.
-Return-valued delegates may be used for individual callback parameters; support
-for invoking notification handlers and discarding their results follows
-separately.
+Notifications may declare a return type. In the game engine, `this.on` still
+executes return-valued handlers normally, but ignores their results and warns
+once each time a handler is registered or replaced. Dispatch does not repeat the
+warning. Results are not collected or combined, and handler errors propagate.
+
+The handler must match the notification's complete delegate signature, including
+its return type. Void, scalar, reference, struct, and empty-struct results are
+released normally after notification execution. Calling the same delegate value
+directly through `invoke` still returns its result.
 
 ### Registering an entity callback handler
 

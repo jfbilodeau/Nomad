@@ -73,8 +73,19 @@ const ScriptFunction* VirtualMachine::runClosure(
 }
 
 void VirtualMachine::executeFunction(const Closure* closure, const std::vector<RuntimeValue>& args) {
-    if (const auto* function = runClosure(closure, args)) {
-        discardFunctionResult(*function);
+    if (closure == nullptr) {
+        log::error("Invalid function in closure");
+
+        return;
+    }
+
+    validateClosureArguments(*closure, args);
+    const auto* returnType = closure->getFunction()->getReturnType();
+    InterpreterCallFrame frame(*this, *closure, args);
+    executeClosure(*closure);
+    if (!returnType->isStruct()) {
+        auto result = frame.releaseResult();
+        returnType->freeValue(&result);
     }
 }
 
@@ -298,10 +309,10 @@ void VirtualMachine::run(
     executeScript();
 }
 
-void VirtualMachine::run(
+void VirtualMachine::validateClosureArguments(
     const Closure& closure,
     const std::span<const RuntimeValue> arguments
-) {
+) const {
     const auto* function = closure.getFunction();
     if (
         m_runtime->getScriptFunction(function->getId()) != function ||
@@ -318,8 +329,8 @@ void VirtualMachine::run(
     }
 
     const auto* returnType = function->getReturnType();
-    if (returnType == nullptr || returnType->isStruct()) {
-        throw std::invalid_argument("Raw closure calls require a scalar, reference, or void result");
+    if (returnType == nullptr) {
+        throw std::invalid_argument("Closure has an unresolved return type");
     }
 
     for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
@@ -345,6 +356,16 @@ void VirtualMachine::run(
             throw std::invalid_argument("Closure capture storage does not match the callable");
         }
 
+    }
+}
+
+void VirtualMachine::run(
+    const Closure& closure,
+    const std::span<const RuntimeValue> arguments
+) {
+    validateClosureArguments(closure, arguments);
+    if (closure.getFunction()->getReturnType()->isStruct()) {
+        throw std::invalid_argument("Raw closure calls require a scalar, reference, or void result");
     }
 
     RuntimeValue result;

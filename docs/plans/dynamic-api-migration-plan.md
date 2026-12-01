@@ -1033,6 +1033,43 @@ warn once when registered, and discard results through normal typed cleanup.
 The host allocation/initialization bridge and single game-object consolidation
 follow after their separate design review.
 
+Approved notification-result increment: registration uses the declared
+delegate's complete signature, including its return type. Return-valued handlers
+execute normally; each successful registration or replacement warns once that
+the result is ignored. Dispatch does not repeat the warning or aggregate values.
+Extend the existing no-result closure execution overload with the typed call
+frame so scalar/reference/struct/empty results are released without copying.
+Raw result-returning APIs keep their existing limits. Preserve handler errors,
+capture ownership, and callback self-replacement; no instructions or general VM
+fault-unwinding policy are introduced.
+
+Notification-result increment completed: return-valued declarations now register
+and dispatch with their complete signatures. Game notification registrations
+warn once per registration/replacement; handlers still execute and their
+results are discarded through normal type cleanup, without aggregation or
+per-dispatch warnings. The no-result closure API supports full and empty struct
+results without copying them and preserves the enclosing registers. Raw
+result-returning APIs and explicit-argument limits are unchanged.
+
+Regressions verify named/forwarded signature checks, actual handler execution
+across entities, scalar/string/object/struct/empty/void results, exact warning
+counts across repeated dispatch and replacement, self-replacing callbacks,
+propagated errors, and stable owned-value/capture lifetimes. Fault-injection
+coverage verifies zero result copies when discarding structs.
+
+ALL_BUILD, bindings, audio, value-cleanup, compiler exports, module-runtime
+integration, packaged graphical smoke, and refreshed strict documentation
+validation passed. The language and remaining-unit CTests retain only their
+three known unrelated assertions: the stale event-dispatch diagnostic text
+and two LogModuleTest diagnostic assertions. No manual editor or gameplay
+validation was performed.
+
+Stop for review. Closure/delegate prerequisites are complete. Next discuss and
+approve the generic host allocation/initialization bridge for ordinary Nomad
+constructors on consolidated runtime objects. Only then resume the staged
+GameObject/EntityObject/SceneObject consolidation and real Nomad-owned state;
+no allocation or game-object architecture changed in this increment.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

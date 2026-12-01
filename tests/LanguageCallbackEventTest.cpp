@@ -1985,14 +1985,39 @@ BOOST_AUTO_TEST_CASE(recursive_delegate_signatures_do_not_loop_during_visibility
     BOOST_TEST(outcome.integerValue == 3);
 }
 
-BOOST_AUTO_TEST_CASE(non_void_notifications_report_the_pending_dispatch_contract) {
-    for (const auto* invocation : {"test.on Query fun\nreturn 1\nend", "test.trigger Query"}) {
-        LanguageTestFixture fixture;
-        CallbackStore store;
-        registerCallbackNativeFunctions(fixture.getRuntime(), store);
-        fixture.addFunction("main", "delegate Query return int\n" + NomadString{invocation});
-        BOOST_TEST(!fixture.compile());
-        BOOST_TEST(fixture.hasError("currently requires a void delegate"), fixture.getDiagnostics());
+BOOST_AUTO_TEST_CASE(non_void_notification_registration_and_dispatch_use_the_declared_signature) {
+    LanguageTestFixture fixture;
+    CallbackStore store;
+    registerCallbackNativeFunctions(fixture.getRuntime(), store);
+    fixture.addFunction(
+        "main",
+        "delegate Query value:int return int\n"
+        "fun forward operation:Query\ntest.on Query operation\nend\n"
+        "offset = 7\nforward fun value\nreturn value + offset\nend\n"
+        "test.trigger Query 5"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(store.dispatchedIntegers == std::vector<NomadInteger>{5});
+    BOOST_REQUIRE(store.closure.get() != nullptr);
+    const auto invoked = invokeStoredClosure(
+        fixture.getRuntime(), fixture.getVirtualMachine(), store, {RuntimeValue{NomadInteger{5}}}
+    );
+    BOOST_REQUIRE_MESSAGE(!invoked.fault.has_value(), invoked.fault.value_or(""));
+    BOOST_TEST(invoked.integerValue == 12);
+
+    for (const auto* callback : {"fun value\nreturn\nend", "fun value\nreturn \"wrong\"\nend"}) {
+        LanguageTestFixture mismatch;
+        CallbackStore mismatchedStore;
+        registerCallbackNativeFunctions(mismatch.getRuntime(), mismatchedStore);
+        mismatch.addFunction(
+            "main",
+            "delegate Query value:int return int\ntest.on Query " + NomadString{callback}
+        );
+        BOOST_TEST(!mismatch.compile());
+        BOOST_TEST(mismatch.hasError("Callback return type mismatch"), mismatch.getDiagnostics());
     }
 }
 

@@ -398,6 +398,70 @@ BOOST_AUTO_TEST_CASE(host_execution_releases_results_on_discard_and_copy_failure
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
 }
 
+BOOST_AUTO_TEST_CASE(discarded_closure_struct_results_use_owned_storage_without_copying) {
+    nomad::test::LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    auto copyCount = NomadIndex{0};
+    auto failCopyAt = NomadIndex{1};
+    auto executions = NomadIndex{0};
+    const auto objectId = runtime.registerClass<nomad::test::FailingArgumentCopyType>(
+        "DiscardedObject", ClassMode::Closed, copyCount, failCopyAt
+    );
+    BOOST_REQUIRE(objectId.isValid());
+    const auto payloadId = runtime.registerStruct("DiscardedPayload");
+    BOOST_REQUIRE(payloadId.isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(
+        payloadId, "object", runtime.getType(objectId).value()
+    ).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(
+        payloadId, "text", runtime.getStringType()
+    ).isValid());
+    runtime.getTypeManager().finalizeCompositeFieldLayout(payloadId);
+    const auto* payload = runtime.getType(payloadId).value();
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "makeDiscardedPayload",
+        [payload, &executions](VirtualMachine* active) {
+            auto* destination = active->getParameter(0).getStorageAddress();
+            payload->freeValue(destination);
+            destination[0].setObjectValue(new NomadObject);
+            destination[1].setStringValue("discarded text");
+            ++executions;
+        },
+        {},
+        payload,
+        ""
+    ).isValid());
+    fixture.addFunction("returnDiscardedPayload", "return makeDiscardedPayload");
+    fixture.addFunction("returnDiscardedEmpty", "struct DiscardedEmpty\nend\nreturn new DiscardedEmpty");
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    runtime.initializeScripts();
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    for (const auto* name : {"returnDiscardedPayload", "returnDiscardedEmpty"}) {
+        const Closure closure(runtime.getScriptFunction(runtime.getScriptFunctionId(name)));
+        VirtualMachine machine(&runtime);
+        machine.setIntegerResult(17);
+        machine.setIntegerIntermediate(23);
+        for (auto attempt = 0; attempt < 3; ++attempt) {
+            machine.executeFunction(&closure, {});
+            BOOST_TEST(copyCount == 0U);
+            BOOST_TEST(machine.getIntegerResult() == 17);
+            BOOST_TEST(machine.getIntermediate().getIntegerValue() == 23);
+            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1);
+            BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        }
+
+        RuntimeValue unsupported;
+        BOOST_CHECK_THROW(machine.executeFunction(&closure, {}, unsupported), std::invalid_argument);
+        BOOST_CHECK_THROW(machine.run(closure, {}), std::invalid_argument);
+    }
+
+    BOOST_TEST(executions == 3U);
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
 BOOST_AUTO_TEST_CASE(contiguous_parameter_blocks_and_local_views_keep_physical_order) {
     Runtime runtime;
     const auto& frame = registerFrameFunction(runtime);

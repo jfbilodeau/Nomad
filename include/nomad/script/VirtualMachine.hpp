@@ -60,8 +60,8 @@ public:
 
     // The host initializes shared script state through Runtime::initializeScripts before execution.
     // With returnValue, the caller receives an owned copy and must free it through the return type.
-    // Without returnValue, the result is discarded without copying. Explicit arguments/results
-    // remain scalar-only; closures can contain struct captures.
+    // Without returnValue, closure results of any type are discarded without copying.
+    // Explicit arguments and raw returnValue results remain scalar/reference-only.
     void executeFunction(const Closure* closure, const std::vector<RuntimeValue>& args);
     void executeFunction(const Closure* closure, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
     void executeFunction(CallableId functionId);
@@ -299,6 +299,7 @@ private:
         const std::vector<RuntimeValue>& arguments
     );
     const ScriptFunction* runClosure(const Closure* closure, const std::vector<RuntimeValue>& args);
+    void validateClosureArguments(const Closure& closure, std::span<const RuntimeValue> arguments) const;
     void discardFunctionResult(const ScriptFunction& function);
     void copyFunctionResult(const ScriptFunction& function, RuntimeValue& returnValue);
 
