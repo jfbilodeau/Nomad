@@ -33,7 +33,7 @@ public:
         const Closure& closure,
         std::span<const RuntimeValue> arguments
     );
-    // Copies explicit arguments from the active native call and supplies the closure's captures.
+    // Copies native-call arguments/captures and borrows the scalar result until releaseResult transfers it.
     InterpreterCallFrame(VirtualMachine& machine, const Closure& closure);
     InterpreterCallFrame(
         VirtualMachine& machine,
@@ -57,7 +57,8 @@ private:
         const Callable& callable,
         const Type* resultType,
         RuntimeValue* receiverStorage,
-        NomadIndex argumentSlotCount
+        NomadIndex argumentSlotCount,
+        bool ownsScalarResult = true
     );
 
     struct ArgumentStorage {
@@ -72,6 +73,7 @@ private:
 
     VirtualMachine& m_machine;
     const Type* m_resultType;
+    const bool m_ownsScalarResult;
     RuntimeValue m_savedResult;
     RuntimeValue m_savedIntermediate;
     std::unique_ptr<RuntimeValue[]> m_resultStorage;

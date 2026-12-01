@@ -20,9 +20,9 @@ class Statement;
 class SyntaxTree;
 class Tokenizer;
 
-class EventStatementNode final : public Statement {
+class DelegateStatementNode final : public Statement {
 public:
-    explicit EventStatementNode(NomadIndex line, NomadIndex column, const NomadString& eventName, std::vector<NomadString> parameters);
+    explicit DelegateStatementNode(NomadIndex line, NomadIndex column, const NomadString& delegateName, std::vector<NomadString> parameters);
 
 protected:
     //Pre-parsed declaration only--nothing to compile

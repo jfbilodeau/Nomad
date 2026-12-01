@@ -981,13 +981,25 @@ Runtime enum creation rather than register operators separately.
 and returns a borrowed descriptor. Its TypeManager counterpart creates only a
 catalog entry with an opaque name.
 `TypeManager::getCallbackType(parameterTypes, returnType)` interns callback descriptors by
-their exact parameter and return-type pointers. Matching signatures reuse a
+compatible parameter and return types. Matching signatures reuse a
 descriptor; different signatures have distinct IDs even when their type names
 match. `TypeManager::getPredicateType()` returns the parameterless callback whose
 result is this catalog's boolean type. It reuses the same descriptor as
 `getCallbackType({}, booleanType)`. If the catalog has no boolean entry, it throws
 `NomadException` without logging or creating a callback; it does not borrow a
 return type from another catalog.
+
+`Runtime::getCallbackType(parameterTypes, returnType)` also prepares the callback
+type's ordinary runtime methods. Use it when exposing callback-valued signatures
+from C++; TypeManager remains the catalog-only interface. The returned
+`FunctionType` uses object-reference storage and has a typed native `invoke`
+method discoverable through the normal class member APIs.
+
+`Runtime::getCallbackConstructor(type)` returns the trusted native construction
+adapter for a resolved callback type owned by that Runtime, preparing its
+methods if necessary. Invalid or unresolved types throw `NomadException`.
+The constructor is private to Nomad code. Hosts normally create closure values
+with `VirtualMachine::createClosure` instead.
 
 Creation also registers typed constants named `EnumName.MemberName` and
 same-enum equality and inequality operators. Existing script enum syntax is
@@ -1045,39 +1057,38 @@ registration order, ending at `ConstantId::INVALID`. Hub constant members also
 contain a `ConstantId`. Constant IDs do not implicitly convert to integers or
 other ID categories.
 
-### Event IDs
+### Delegate notification IDs
 
-Include `<nomad/script/Event.hpp>` for `EventId`, `EventDefinition`, and
-`EventDispatch`. `Runtime::registerEvent(name, parameters, returnType)` returns an `EventId`,
-or `EventId::INVALID` when registration fails. Duplicate names are logged and
-rejected without replacing the original definition. `getEventId(name)` returns
-`EventId::INVALID` when absent; `getEventDefinition(id)` borrows a
-`const EventDefinition*`, or returns `nullptr` for an invalid or unregistered ID
+Include `<nomad/script/Delegate.hpp>` for `DelegateId`, `DelegateDefinition`, and
+`DelegateDispatch`. `Runtime::registerDelegate(name, parameters, returnType)` returns a `DelegateId`,
+or `DelegateId::INVALID` when registration fails. Duplicate names are logged and
+rejected without replacing the original definition. `getDelegateId(name)` returns
+`DelegateId::INVALID` when absent; `getDelegateDefinition(id)` borrows a
+`const DelegateDefinition*`, or returns `nullptr` for an invalid or unregistered ID
 without logging.
 
-The source spelling is `delegate`; the C++ `Event*` APIs retain their names.
-Omitting `returnType` declares a void signature. `EventDefinition::callbackType`
+The source spelling is `delegate`.
+Omitting `returnType` declares a void signature. `DelegateDefinition::callbackType`
 borrows the named `FunctionType` signature; `getReturnType()` exposes its result.
 `Runtime::getTypeByName(name)` resolves that callback signature for parameter
 annotations. Signature compatibility compares parameter types/order and return
-type; the declaration's separate EventId keeps notification identities distinct.
-The existing closure-capture and callback execution contracts are unchanged.
+type; the declaration's separate DelegateId keeps notification identities distinct.
 
-`TypeManager::createEvent(name, parameters, returnType)` creates a catalog-only
-notification, named callback signature, and EventType without publishing hub
+`TypeManager::createDelegate(name, parameters, returnType)` creates a catalog-only
+notification, named callback signature, and DelegateType without publishing hub
 members. Names are opaque strings;
-duplicate names return `EventId::INVALID` without logging. Use
-`Runtime::registerEvent` for public declarations: catalog-only events are not
+duplicate names return `DelegateId::INVALID` without logging. Use
+`Runtime::registerDelegate` for public declarations: catalog-only notifications are not
 adopted when hubs are registered later, and public registration still rejects
 names already present in the catalog.
 
-Runtime and TypeManager event lookup/enumeration APIs read the same catalog
+Runtime and TypeManager delegate lookup/enumeration APIs read the same catalog
 and return the same IDs and definition pointers, including catalog-only
-declarations. TypeManager owns the definitions and allocates their EventIds.
-EventType borrows its declaration metadata from the catalog.
+declarations. TypeManager owns the definitions and allocates their DelegateIds.
+DelegateType borrows its declaration metadata from the catalog.
 
-Source compilation predeclares delegate names with `Runtime::declareEvent(name)`
-before completing their signatures through `resolveEventSignature`. TypeManager
+Source compilation predeclares delegate names with `Runtime::declareDelegate(name)`
+before completing their signatures through `resolveDelegateSignature`. TypeManager
 provides corresponding catalog-only operations. `FunctionType::isSignatureResolved`
 distinguishes an incomplete declaration; do not invoke callbacks or retain
 parameter-slot addresses before resolution completes. `FunctionType::resolveSignature`
@@ -1091,26 +1102,29 @@ thread-safe. Check the pointer before reading a name or parameters, or use its
 presence directly when only testing whether an ID is registered.
 
 Allocation and construction exceptions propagate; event registration is not a
-whole-registration transaction. A definition retained after EventType
+whole-registration transaction. A definition retained after DelegateType
 construction fails remains queryable but is not published by later hub
 rebuilding. A completed public declaration retains its publication intent if
 hub insertion subsequently throws, so later rebuilding can still adopt it.
 
 For independently mutable or longer-lived metadata, explicitly copy the
-definition after checking the pointer: `EventDefinition snapshot = *definition;`.
+definition after checking the pointer: `DelegateDefinition snapshot = *definition;`.
 The snapshot owns its name/parameter metadata, but its IDs and callbackType still
 belong to the issuing runtime. Do not retain the callbackType past that Runtime.
 
-`getFirstEventId` and `getNextEventId` enumerate registered events in registration
-order, ending at `EventId::INVALID`. IDs belong to the runtime that issued them
+`getFirstDelegateId` and `getNextDelegateId` enumerate declarations in registration
+order, ending at `DelegateId::INVALID`. IDs belong to the runtime that issued them
 and remain stable as more events are registered. Event definitions, hub event
-members, and dispatch requests use `EventId`; scene, layer, and entity IDs are
+members, and dispatch requests use `DelegateId`; scene, layer, and entity IDs are
 separate identities. Event IDs do not implicitly convert to integers or other ID
 categories.
 
-Event callback and dispatch native APIs receive raw IDs through the existing
-VM parameter slots. Construct `EventId{machine->getIdParameter(0)}` before looking
-up the definition or forwarding a dispatch request.
+Notification registration and dispatch receive the notification identity in the
+first slot: construct `DelegateId{machine->getIdParameter(0)}` before lookup or
+dispatch. A registration parameter additionally supplies a borrowed `Closure*`
+in slot 1. Retain it with
+`ClosureRef(machine->getParameter(1).asObject<Closure>())` when storing a handler.
+The notification ID remains distinct from the callback reference.
 
 ### Keyword IDs
 
@@ -3096,11 +3110,20 @@ active if captures are needed. Named functions without captures use the same
 API. Closures must belong to the game's Runtime and match the existing
 parameterless initializer contract.
 
+For a callback already received from Nomad, retain its existing closure instead
+of recapturing it with `createClosure`.
+
 The creation queue retains its initializer references until execution or cancellation.
 Construction precedes the initializer, followed by the optional post-create
 closure. The game context targets the created scene/entity while lexical
 captures remain intact. Initializer failures propagate without invoking the
 post-create closure. Release queued game state before destroying the Runtime.
+
+`EventRegistrationManager` registration methods accept `ClosureRef` handles.
+`getClosureForSystemEvent`, `getClosureForUserEvent`, and
+`getClosureForMaskEvent` return a retained reference, or an empty reference when
+no handler is registered. Scene/entity updates, input actions, systems, and
+timers likewise retain closures rather than callable IDs.
 
 Embedders invoking callbacks or using their own VM without a module host must
 call `Runtime::initializeScripts()` first. It executes script initializers once;
@@ -3980,6 +4003,14 @@ invocation, and struct-aware format expressions are supported.
 
 ### Closure capture storage
 
+Nomad callback parameters contain borrowed `Closure*` object values, not callable
+IDs. For a normal callback parameter, use
+`machine->getParameter(index).asObject<Closure>()`; construct a `ClosureRef` from
+that pointer when retaining it beyond the native call. Do not pass callback
+parameters to `getCallableIdParameter` or recreate their closures. Named and
+inline callback arguments capture before the native consumer runs; forwarding
+and copying retain the same closure and its original captures.
+
 `Closure` derives from `NomadObject` and uses its reference-counting contract.
 `VirtualMachine::createClosure` returns a `ClosureRef`, an alias for
 `Reference<Closure>`. Copies retain the same closure; moves transfer the
@@ -4072,6 +4103,14 @@ no slots, and insufficient argument stack capacity is reported before copying.
 The raw VM overload accepts only scalar/reference explicit arguments and
 scalar/reference/void results. Its completed result is owned by the VM result
 register; hosts copy or release it through the declared result type.
+
+`InterpreterCallFrame(machine, closure)` copies explicit arguments from the
+active native call and supplies the closure's captures. It owns its argument
+copies and struct-result buffer, but borrows the scalar result register until
+the caller transfers a completed result with `releaseResult()`. An interrupted
+bytecode register is not treated as a typed return value during cleanup.
+This low-level frame does not validate host arguments or provide general VM
+fault unwinding.
 
 For already prepared calls, `VirtualMachine::executeFunction(function)` and
 `executeClosure(closure)` require

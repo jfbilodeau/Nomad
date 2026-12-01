@@ -177,10 +177,12 @@ InterpreterCallFrame::InterpreterCallFrame(
     const Callable& callable,
     const Type* resultType,
     RuntimeValue* receiverStorage,
-    const NomadIndex argumentSlotCount
+    const NomadIndex argumentSlotCount,
+    const bool ownsScalarResult
 ):
     m_machine(machine),
     m_resultType(resultType),
+    m_ownsScalarResult(ownsScalarResult),
     m_savedResult(machine.getResult()),
     m_savedIntermediate(machine.getIntermediate())
 {
@@ -232,7 +234,8 @@ InterpreterCallFrame::InterpreterCallFrame(VirtualMachine& machine, const Closur
         *closure.getFunction(),
         closure.getFunction()->getReturnType(),
         nullptr,
-        closure.getFunction()->getParameterStorageSize()
+        closure.getFunction()->getParameterStorageSize(),
+        false
     )
 {
     copyCaptures(closure);
@@ -252,7 +255,7 @@ InterpreterCallFrame::~InterpreterCallFrame() {
         if (m_resultStorage != nullptr) {
             m_resultType->freeValue(m_resultStorage.get());
         }
-    } else {
+    } else if (m_ownsScalarResult) {
         m_resultType->freeValue(&m_machine.getResult());
     }
 

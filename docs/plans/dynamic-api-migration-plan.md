@@ -962,6 +962,39 @@ than recreating closures from callable IDs. No new VM instructions are approved
 or needed for this approach. Generated bindings, notification return handling,
 and consolidated game objects remain later increments.
 
+Approved failure-path refinement: the native delegate invocation frame borrows
+the scalar result register until execution succeeds and transfers the completed
+result. An interrupted bytecode register is not a typed return value and must
+not be released as one. Existing typed arguments, captures, and struct result
+storage retain normal cleanup. This is not general VM unwinding of script locals
+or nested native-call arguments; broader fatal-fault recovery remains deferred.
+
+Delegate-value increment completed: FunctionType uses the existing class
+reference storage and owns a normal native invoke method registered through
+the type-local callable catalog. The compiler does not recognize the name
+invoke specially, and no new instructions were added. Callback construction
+uses the existing native-constructor operation and capture implementation.
+Native functions, methods, handlers, actions, systems, and timers retain actual
+ClosureRefs. Forwarding, returns, and fields preserve closure identity.
+
+Focused regressions cover invocation after the creator returns, compatible
+delegate names, captured state, normal interpreter member calls, native-returned
+callbacks, forwarded notification handlers, void/scalar/reference/struct/empty
+results, incompatible arguments, unbound defaults, and failure-path capture
+cleanup. The approved native-frame result-ownership fix is included; general
+script fault unwinding remains unsupported.
+
+ALL_BUILD, bindings, tooling, audio, value-cleanup, compiler exports, LSP process,
+module-runtime integration, and packaged graphical smoke passed. Language and
+remaining-unit CTests retain only three unrelated assertions: the stale
+event-dispatch diagnostic expectation and the two LogModuleTest diagnostic
+assertions. Refreshed strict documentation validation and reproducible TextMate
+regeneration passed. No manual editor or gameplay validation was performed.
+
+Stop for review. Next extend generated C++ bindings to preserve delegate values,
+then implement the separately approved non-void notification warning/result
+discard policy. Game-object allocation/consolidation remains a later step.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

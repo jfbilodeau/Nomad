@@ -1553,9 +1553,9 @@ Overloading applies to foreign functions. Functions written in Nomad are not ove
 ## Callbacks and Events
 
 Nomad supports named delegate signatures and event notifications. A delegate name
-can identify both a callback parameter type and a notification. Callback scope,
-invocation context, and lifetime are defined by the foreign function or embedding
-engine.
+identifies both a callback value type and a distinct notification. Delegate values
+retain their captured state; foreign functions and the embedding engine decide
+when registered notification handlers run.
 
 The `delegate` declaration replaces `event`, with no compatibility alias.
 Registering callbacks and dispatching notifications use foreign functions supplied
@@ -1584,15 +1584,47 @@ Parameter names document the signature and need not match the implementation.
 Each delegate still identifies a distinct notification, even when two delegate
 signatures are compatible.
 
-Named delegate parameters currently support the existing named-function and
-inline callback argument forms. Forwarding or invoking delegate-valued parameters
-from Nomad, general closure-valued storage, and generated C++ callback-value
-bindings are not implemented yet.
+### Delegate values and invocation
+
+A bare delegate-valued identifier is a value: assign it, return it, store it in
+a member, or forward it to a compatible callback parameter. Invoke the value
+through its ordinary typed `invoke` method:
+
+```nomad
+delegate Measure value:int return int
+
+fun keep operation:Measure
+    return operation
+end
+
+fun make offset:int
+    return keep fun value
+        return offset + value
+    end
+end
+
+operation = make 17
+copy = operation
+assert (copy.invoke 25) == 42
+```
+
+Copies retain the same closure rather than recapturing its surroundings.
+Captured values remain alive after the creating function returns. Invocation
+supports scalar, reference, struct, and empty-struct arguments, with those
+result types or void.
+Struct arguments and captured structs retain their usual value-copy semantics;
+contained class references remain shared.
+
+The default value of a delegate-valued field is unbound. Invoking an unbound
+value raises a runtime error. A bare name never implicitly invokes a delegate,
+including delegates without parameters; write `operation.invoke`.
+
+Generated C++ callback-value bindings are not implemented yet.
 
 ### Callback forms
 
-A callback argument accepts a named function, an inline `fun ... end`, or a
-`then` continuation. Inline callbacks capture surrounding variables and
+A callback argument accepts an existing compatible delegate value, a named
+function, an inline `fun ... end`, or a `then` continuation. Inline callbacks capture surrounding variables and
 parameters when created.
 
 ```nomad
