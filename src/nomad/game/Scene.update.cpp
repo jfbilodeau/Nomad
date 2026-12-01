@@ -155,7 +155,7 @@ void Scene::generateLayerPhysicsBodies(Scene::Layer& layer) const {
                 static_cast<float>(y1 + y2) / 2.0f
             };
 
-            auto bodyId = b2CreateBody(layer.worldId, &bodyDef);
+            auto bodyId = b2CreateBody(layer.physicsWorld->getWorldId(), &bodyDef);
 
             b2Polygon rectangle = b2MakeBox(
                 static_cast<float>(x2 - x1) / 2.0f,
@@ -187,13 +187,13 @@ void Scene::updatePhysics() {
             generateLayerPhysicsBodies(layer);
         }
 
-        auto worldId = layer.worldId;
+        const auto worldId = layer.physicsWorld->getWorldId();
 
         for (auto entity : layer.entities) {
             entity->beforeSimulationUpdate(worldId);
         }
 
-        b2World_Step(worldId, timeStep, 4);
+        layer.physicsWorld->step(timeStep);
 
         auto sensorEvents = b2World_GetSensorEvents(worldId);
 

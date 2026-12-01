@@ -529,10 +529,7 @@ BOOST_AUTO_TEST_CASE(geometry_wrappers_share_adapters_and_distinguish_live_stora
 
 BOOST_AUTO_TEST_CASE(geometry_wrappers_execute_nomad_properties_and_release_extra_owned_fields) {
     Runtime runtime;
-    const std::vector roots{
-        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
-    };
-    auto sources = loadSourceRoots(roots);
+    auto sources = loadGameGeometrySources();
     for (auto& script : sources.sources) {
         if (script.scriptName == "$game.point") {
             script.source.text.insert(0, "class AdapterPayload\nend\n");

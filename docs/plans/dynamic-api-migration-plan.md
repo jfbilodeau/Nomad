@@ -1133,6 +1133,69 @@ migrated, and no manual gameplay validation was performed.
 Stop for review. Next agree the reusable physics-resource ownership and removal
 API before moving Entity/Scene state.
 
+#### Physics-resource review: first extraction proposal
+
+Status: PhysicsWorld-only extraction approved. PhysicsBody, collision-result APIs,
+and ordinary Entity/Scene parent ownership remain separate reviewed steps.
+
+Current behavior to preserve:
+
+- Scene creates five independent, zero-gravity worlds, one per layer.
+- Each update synchronizes entity transforms/velocities, steps its world with
+  `1 / fps` and four substeps, dispatches collisions, then reads positions back.
+- Coordinates and velocities pass directly to Box2D; do not introduce a new
+  pixel/metre conversion or change rectangle/circle origins in this extraction.
+- Entity removal destroys its body and removes collision registrations before
+  releasing the entity. Scene removal removes entities before destroying worlds.
+- Collision dispatch currently uses Entity pointers in Box2D user data. Leave
+  that mechanism unchanged during the world-only extraction; review its generic
+  replacement before introducing PhysicsBody or moving collision logic to Nomad.
+
+Approved first native resource:
+
+```nomad
+class PhysicsWorld
+    foreign init gravityX:float gravityY:float
+    foreign prop valid:bool
+    foreign fun step timeStep:float
+    foreign fun destroy
+end
+```
+
+The constructor creates an owned native world with the supplied gravity.
+`step` takes seconds explicitly, uses the current four substeps, and does not
+read Game, Scene, or global context. `valid` reports native-handle validity.
+`destroy` immediately releases the world and is safe to repeat; the C++
+destructor performs the same cleanup if needed. Other operations on a destroyed
+world fail explicitly, rather than returning success-shaped defaults.
+Gravity must be finite and timesteps finite and nonnegative; a zero step remains
+valid. Validate those inputs at this native API boundary.
+
+Use the existing foreign-constructor/method/property binding path and the
+standard PhysicsWorldRef alias. The C++ resource can expose a borrowed Box2D
+world handle to the existing native physics code, but not to Nomad.
+No custom ScriptObject storage, callback registry, mutable activity flag, or
+new module lifecycle phase is needed.
+
+First implementation scope: expose this resource and replace Scene's raw world
+ownership with it, preserving layer count, stepping order, collision behavior,
+and explicit destruction during scene removal. Do not migrate body storage,
+shape configuration, Entity/Scene fields, or collision dispatch in the same step.
+Cover script construction, stepping, explicit/repeated destruction, final-release
+cleanup, and existing Scene/Entity behavior with focused tests.
+
+Proposed later body ownership: PhysicsBody retains its PhysicsWorld wrapper;
+PhysicsWorld does not retain body wrappers or Entity/Scene objects. This avoids
+a strong cycle and dangling parent pointers. Explicit world destruction must
+invalidate the native bodies immediately, even when body references survive;
+retained wrappers are inert resources, not live physics. Agree this contract
+and the body/shape/collision-result API before implementing PhysicsBody.
+
+After the world extraction is reviewed, define/extract PhysicsBody and remove
+Entity-specific user data from the reusable physics layer. Then begin moving
+Entity's real constructor and ordinary state into Nomad. Ordinary Entity/Scene
+parent-reference ownership remains a separate decision before that migration.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

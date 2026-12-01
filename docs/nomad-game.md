@@ -68,6 +68,33 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Physics worlds
+
+`PhysicsWorld` is a reference-semantic native resource:
+
+```nomad
+world = new PhysicsWorld 0.0 0.0
+alias = world
+world.step (1.0 / 60.0)
+world.destroy
+assert alias.valid == false
+alias.destroy
+```
+
+Supply horizontal and vertical gravity to the constructor. `step timeStep`
+advances the world by the supplied number of seconds using four Box2D substeps.
+Gravity must be finite; the timestep must be finite and nonnegative. A zero
+timestep is accepted.
+
+The read-only `valid` property reports whether the native world still exists.
+`destroy` immediately releases the world and its native bodies, even when aliases
+remain. Repeated destruction is safe; stepping a destroyed world raises a runtime
+error. Releasing the last reference also destroys a world that has not been
+explicitly destroyed.
+
+Existing scene physics keeps its per-layer worlds and current behavior.
+Constructing bodies and shapes from Nomad is not exposed yet.
+
 ## Window
 
 Use `game.window` to read or change the running game's window:

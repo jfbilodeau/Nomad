@@ -6,6 +6,7 @@
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/SceneObject.hpp>
 
@@ -33,6 +34,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -112,6 +114,77 @@ struct ModuleGameFixture {
 } // namespace
 
 BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
+
+BOOST_AUTO_TEST_CASE(physics_world_steps_match_existing_box2d_substeps) {
+    PhysicsWorld actual(0.0f, 10.0f);
+    PhysicsWorld expected(0.0f, 10.0f);
+    const auto createBody = [](const b2WorldId world) {
+        auto bodyDefinition = b2DefaultBodyDef();
+        bodyDefinition.type = b2_dynamicBody;
+        bodyDefinition.linearVelocity = {3.0f, -2.0f};
+        const auto body = b2CreateBody(world, &bodyDefinition);
+        const auto shapeDefinition = b2DefaultShapeDef();
+        const b2Circle circle{{0.0f, 0.0f}, 1.0f};
+        b2CreateCircleShape(body, &shapeDefinition, &circle);
+
+        return body;
+    };
+    const auto actualBody = createBody(actual.getWorldId());
+    const auto expectedBody = createBody(expected.getWorldId());
+    for (auto index = 0; index < 4; ++index) {
+        actual.step(0.25f);
+        b2World_Step(expected.getWorldId(), 0.25f, 4);
+    }
+
+    const auto actualPosition = b2Body_GetPosition(actualBody);
+    const auto expectedPosition = b2Body_GetPosition(expectedBody);
+    BOOST_TEST(actualPosition.x == expectedPosition.x, boost::test_tools::tolerance(0.00001f));
+    BOOST_TEST(actualPosition.y == expectedPosition.y, boost::test_tools::tolerance(0.00001f));
+    BOOST_TEST(actualPosition.x > 0.0f);
+    BOOST_TEST(b2Body_GetLinearVelocity(actualBody).y > 0.0f);
+}
+
+BOOST_AUTO_TEST_CASE(physics_world_destruction_invalidates_bodies_despite_retained_references) {
+    auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    auto retained = world;
+    const auto worldId = world->getWorldId();
+    const auto definition = b2DefaultBodyDef();
+    const auto bodyId = b2CreateBody(worldId, &definition);
+    world.reset();
+    BOOST_REQUIRE(b2World_IsValid(worldId));
+    retained->destroy();
+    BOOST_TEST(!retained->getValid());
+    BOOST_TEST(!b2World_IsValid(worldId));
+    BOOST_TEST(!b2Body_IsValid(bodyId));
+    BOOST_CHECK_THROW(retained->step(0.0f), NomadException);
+    BOOST_CHECK_THROW((void)retained->getWorldId(), NomadException);
+    BOOST_CHECK_NO_THROW(retained->destroy());
+
+    b2WorldId releasedWorld = {};
+    b2BodyId releasedBody = {};
+    {
+        const auto finalReference = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+        releasedWorld = finalReference->getWorldId();
+        releasedBody = b2CreateBody(releasedWorld, &definition);
+    }
+
+    BOOST_TEST(!b2World_IsValid(releasedWorld));
+    BOOST_TEST(!b2Body_IsValid(releasedBody));
+}
+
+BOOST_AUTO_TEST_CASE(physics_world_rejects_nonfinite_gravity_and_invalid_timesteps) {
+    const auto invalid = std::numeric_limits<NomadFloat>::quiet_NaN();
+    const auto infinite = std::numeric_limits<NomadFloat>::infinity();
+    BOOST_CHECK_THROW((void)PhysicsWorld(invalid, 0.0f), NomadException);
+    BOOST_CHECK_THROW((void)PhysicsWorld(0.0f, infinite), NomadException);
+    PhysicsWorld world(0.0f, 0.0f);
+    for (const auto timeStep : {-1.0f, invalid, infinite}) {
+        BOOST_CHECK_THROW(world.step(timeStep), NomadException);
+    }
+
+    BOOST_CHECK_NO_THROW(world.step(0.0f));
+    BOOST_TEST(world.getValid());
+}
 
 BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_when_registered) {
     auto game = createGame();

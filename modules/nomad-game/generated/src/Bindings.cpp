@@ -19,6 +19,94 @@ namespace {
 
 const nomad::BindingType& typeContract0() {
     static const nomad::BindingType contract{
+        "PhysicsWorld",
+        nomad::BindingTypeKind::Class,
+        {
+        },
+        {
+            {"valid", "bool", true, false},
+        },
+        {
+            {"destroy", {}, "void"},
+            {"step", {"float"}, "void"},
+        },
+        {
+            {"float", "float"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+PhysicsWorld::PhysicsWorld(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
+    nomad::NomadObject* object
+):
+    nomad::ObjectTypeWrapper(bind(bindings), interpreter, object),
+    m_bindings(&bindings)
+{}
+
+nomad::TypeReference PhysicsWorld::typeReference() {
+    return {"PhysicsWorld"};
+}
+
+const nomad::TypeAdapter& PhysicsWorld::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getTypeAdapter(typeContract0());
+}
+
+PhysicsWorld PhysicsWorld::create(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
+    nomad::NomadFloat gravityXArgument,
+    nomad::NomadFloat gravityYArgument
+) {
+    const auto& adapter = bind(bindings);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{gravityXArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{gravityYArgument})
+    };
+
+    return PhysicsWorld(bindings, nomad::ObjectTypeWrapper::create(adapter, interpreter, 0, arguments));
+}
+
+nomad::NomadBoolean PhysicsWorld::getValid() const {
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(0);
+
+    return value.getValue().getBooleanValue();
+}
+
+void PhysicsWorld::destroy() {
+    (void)nomad::ObjectTypeWrapper::callMethod(0, {});
+}
+
+void PhysicsWorld::step(
+    nomad::NomadFloat timeStepArgument
+) {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(1).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{timeStepArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(1, arguments);
+}
+
+PhysicsWorld::PhysicsWorld(
+    nomad::ScriptBindings& bindings,
+    nomad::ObjectTypeWrapper wrapper
+):
+    nomad::ObjectTypeWrapper(std::move(wrapper)),
+    m_bindings(&bindings)
+{}
+
+namespace {
+
+const nomad::BindingType& typeContract1() {
+    static const nomad::BindingType contract{
         "Point",
         nomad::BindingTypeKind::Struct,
         {
@@ -66,7 +154,7 @@ nomad::TypeReference Point::typeReference() {
 }
 
 const nomad::TypeAdapter& Point::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract0());
+    return bindings.getTypeAdapter(typeContract1());
 }
 
 Point Point::create(
@@ -136,7 +224,7 @@ Point::Point(
 
 namespace {
 
-const nomad::BindingType& typeContract1() {
+const nomad::BindingType& typeContract2() {
     static const nomad::BindingType contract{
         "Rectangle",
         nomad::BindingTypeKind::Struct,
@@ -193,7 +281,7 @@ nomad::TypeReference Rectangle::typeReference() {
 }
 
 const nomad::TypeAdapter& Rectangle::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract1());
+    return bindings.getTypeAdapter(typeContract2());
 }
 
 Rectangle Rectangle::create(
@@ -329,8 +417,40 @@ Rectangle::Rectangle(
     m_bindings(&bindings)
 {}
 
+namespace {
+
+const nomad::BindingType& foreignTypeContract0() {
+    static const nomad::BindingType contract{
+        "PhysicsWorld",
+        nomad::BindingTypeKind::Class,
+        {
+        },
+        {
+            {"valid", "bool", true, false},
+        },
+        {
+            {"destroy", {}, "void"},
+            {"step", {"float"}, "void"},
+        },
+        {
+            {"float", "float"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getTypeAdapter(foreignTypeContract0());
+}
+
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
     return {
+        compiler.deferType(PhysicsWorld::typeReference()),
         compiler.deferType(Point::typeReference()),
         compiler.deferType(Rectangle::typeReference()),
     };

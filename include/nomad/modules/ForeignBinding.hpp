@@ -55,8 +55,8 @@ void requireForeignCallback(const Function& function) {
         if (function == nullptr) {
             throw NomadException("Foreign binding: callback is null");
         }
-    } else if constexpr (requires { static_cast<bool>(function); }) {
-        if (!static_cast<bool>(function)) {
+    } else if constexpr (requires { function.operator bool(); }) {
+        if (!function.operator bool()) {
             throw NomadException("Foreign binding: callback is empty");
         }
     }

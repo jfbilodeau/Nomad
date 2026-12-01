@@ -8,6 +8,11 @@
 #include <nomad/game/GameConfiguration.hpp>
 #include <nomad/game/GamePackaging.hpp>
 #include <nomad/game/GameResourceCheck.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
+
+#include <nomad/modules/ScriptBindings.hpp>
 
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
@@ -15,6 +20,26 @@
 #include <memory>
 
 namespace {
+
+void bindPhysicsWorld(nomad::ScriptBindings& bindings) {
+    using World = nomad::PhysicsWorld;
+    using ForeignBindings = nomad::generated::game::PhysicsWorldForeignBindings;
+    ForeignBindings::bindConstructor<World>(
+        bindings,
+        [](const nomad::NomadFloat gravityX, const nomad::NomadFloat gravityY) {
+            return new World(gravityX, gravityY);
+        }
+    );
+    ForeignBindings::bindGetValid<World>(bindings, [](const World& world) {
+        return world.getValid();
+    });
+    ForeignBindings::bindStep<World>(bindings, [](World& world, const nomad::NomadFloat timeStep) {
+        world.step(timeStep);
+    });
+    ForeignBindings::bindDestroy<World>(bindings, [](World& world) {
+        world.destroy();
+    });
+}
 
 void packageModule(nomad::ModulePackageContext& context) {
     context.resourceDirectory = nomad::resolveGameResourcePath(*context.source, context.projectDirectory);
@@ -89,16 +114,22 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     const auto game = createGame(*context);
     callbacks->shutdown = [game] { game->releaseScriptState(); };
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
-    if (context->mode == nomad::ModuleMode::Application) {
-        callbacks->compilationCompleted = [game, context](nomad::CompilerContext* compilerContext) {
-            if (!compilerContext->hasError()) {
-                if (context->virtualMachine == nullptr) {
-                    throw nomad::GameException("Game module requires the host's application virtual machine");
-                }
+    callbacks->compilationCompleted = [game, context](nomad::CompilerContext* compilerContext) {
+        if (compilerContext->hasError()) {
+            return;
+        }
 
-                game->setVirtualMachine(*context->virtualMachine);
+        bindPhysicsWorld(game->getScriptBindings());
+        if (context->mode == nomad::ModuleMode::Application) {
+            if (context->virtualMachine == nullptr) {
+                throw nomad::GameException("Game module requires the host's application virtual machine");
             }
-        };
+
+            game->setVirtualMachine(*context->virtualMachine);
+        }
+    };
+
+    if (context->mode == nomad::ModuleMode::Application) {
         callbacks->prepareCompilation = [game, context] { game->prepareScripts(context->compileScripts); };
         callbacks->run = [game] { return runModule(*game); };
         callbacks->exit = [game] { game->quit(); };

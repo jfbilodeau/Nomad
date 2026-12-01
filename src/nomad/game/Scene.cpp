@@ -42,15 +42,7 @@ void Scene::initializePhysicsLayers() {
 
         layerDefinition.number = layerNumber;
 
-        b2WorldDef world_def = b2DefaultWorldDef();
-
-        // No gravity
-        world_def.gravity = { 0.0f, 0.0f };
-        // world_def.hitEventThreshold = 0.001f;
-        // world_def.enableSleep = false;
-        // world_def.contactHertz = 30.0f;
-
-        layerDefinition.worldId = b2CreateWorld(&world_def);
+        layerDefinition.physicsWorld = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
     }
 }
 
@@ -65,7 +57,7 @@ Scene::~Scene() {
     }
 
     for (const auto& layer : m_layers) {
-        b2DestroyWorld(layer.worldId);
+        layer.physicsWorld->destroy();
     }
 }
 

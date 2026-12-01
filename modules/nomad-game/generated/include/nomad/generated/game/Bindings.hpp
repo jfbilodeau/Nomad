@@ -2,12 +2,16 @@
 
 #pragma once
 
-#include <nomad/modules/ScriptBindingObject.hpp>
+#include <nomad/modules/ForeignBinding.hpp>
 #include <nomad/modules/HubWrapper.hpp>
 #include <nomad/modules/ObjectTypeWrapper.hpp>
+#include <nomad/modules/ScriptBindingObject.hpp>
 #include <nomad/modules/ScriptBindings.hpp>
 #include <nomad/modules/StructTypeWrapper.hpp>
 #include <nomad/modules/TypeReference.hpp>
+
+#include <functional>
+#include <utility>
 
 namespace nomad {
 class Compiler;
@@ -16,8 +20,38 @@ class Type;
 
 namespace nomad::generated::game {
 
+class PhysicsWorld;
 class Point;
 class Rectangle;
+
+class PhysicsWorld final : public nomad::ObjectTypeWrapper {
+public:
+    PhysicsWorld(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static PhysicsWorld create(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadFloat gravityXArgument,
+        nomad::NomadFloat gravityYArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getValid() const;
+    void destroy();
+    void step(
+        nomad::NomadFloat timeStepArgument
+    );
+
+private:
+    PhysicsWorld(
+        nomad::ScriptBindings& bindings,
+        nomad::ObjectTypeWrapper wrapper
+    );
+    nomad::ScriptBindings* m_bindings;
+};
 
 class Point final : public nomad::StructTypeWrapper {
 public:
@@ -125,7 +159,87 @@ private:
     nomad::ScriptBindings* m_bindings;
 };
 
+class PhysicsWorldForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadBoolean, Receiver&>
+    static void bindGetValid(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&>
+    static void bindDestroy(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getMethodBinding(0).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            std::invoke(function, *machine->getThisAs<Receiver>());
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
+    static void bindStep(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getMethodBinding(1).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto timeStepArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), timeStepArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, Receiver*, nomad::NomadFloat, nomad::NomadFloat>
+    static void bindConstructor(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getConstructorId(0);
+        const auto* callable = &nomad::binding::requireForeignConstructor(runtime, id, adapter.getType());
+        runtime.bindNativeConstructor(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto gravityXArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto gravityYArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            auto* object = std::invoke(function, gravityXArgument, gravityYArgument);
+            if (object == nullptr) {
+                throw nomad::NomadException("Foreign binding: constructor returned a null object");
+            }
+
+            machine->getResult().setObjectValue(object);
+        });
+    }
+
+};
+
 struct DeferredTypes {
+    const nomad::Type* physicsWorld;
     const nomad::Type* point;
     const nomad::Type* rectangle;
 };

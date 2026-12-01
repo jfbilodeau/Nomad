@@ -5,6 +5,7 @@
 #include <nomad/game/ActionManager.hpp>
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EventRegistration.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
 
 #include <nomad/geometry/Rectangle.hpp>
 
@@ -216,7 +217,7 @@ private: // structs
         std::vector<b2BodyId> bodies;
         NomadBoolean bodiesInvalidated = true;
 
-        b2WorldId worldId = {};  // Initialized by Scene
+        PhysicsWorldRef physicsWorld;
         std::vector<SensorCollisionPair> activeSensorCollisions;
     };
 

@@ -43,7 +43,7 @@ void Scene::render(Canvas* canvas) const {
         createDebugDraw(canvas, &debugDraw);
 
         for (const auto& layer : m_layers) {
-            b2World_Draw(layer.worldId, &debugDraw);
+            b2World_Draw(layer.physicsWorld->getWorldId(), &debugDraw);
         }
     }
 

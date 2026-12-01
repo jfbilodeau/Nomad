@@ -92,6 +92,33 @@ string(REPLACE "modules = [\"system\", \"collections\"]"
 set(ENV{SDL_VIDEODRIVER} "dummy")
 set(ENV{SDL_AUDIODRIVER} "dummy")
 file(WRITE "${PROJECT}/nomad.toml" "${CONFIGURATION}")
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+open hub physicsFixture
+    world = new PhysicsWorld 0.0 0.0
+end
+world = physicsFixture.world
+alias = world
+assert world.valid
+world.step (1.0 / 60.0)
+world.step 0.0
+world.destroy
+assert alias.valid == false
+alias.destroy
+print "PHYSICS_WORLD_COMPLETE"
+system.exit
+]=])
+nomadRunTestCommand("Check native physics world declarations"
+    COMMAND "${NOMAD_CLI}" check "${PROJECT}")
+nomadRunTestCommand("Construct physics worlds before entry and share resource lifetimes"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "PHYSICS_WORLD_COMPLETE")
+file(WRITE "${PROJECT}/res/scripts/main.nomad"
+    "world = new PhysicsWorld 0.0 0.0\nworld.destroy\nworld.step 0.0\n")
+nomadRunTestCommand("Reject stepping a destroyed physics world"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" EXPECT_FAILURE
+    OUTPUT_VARIABLE PHYSICS_OUTPUT ERROR_VARIABLE PHYSICS_ERROR)
+if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsWorld has been destroyed")
+    message(FATAL_ERROR "Expected a destroyed-world diagnostic: ${PHYSICS_OUTPUT}${PHYSICS_ERROR}")
+endif()
 file(WRITE "${PROJECT}/res/scripts/main.nomad"
     "assert os.argv.count == 0\nprint \"OS_EMPTY_ARGUMENTS_COMPLETE\"\nsystem.exit\n")
 nomadRunTestCommand("Run OS application without separator"
