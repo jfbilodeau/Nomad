@@ -129,6 +129,7 @@ public:
     // Borrows the active script's object receiver, or null for functions, auto-static methods, and struct receivers.
     [[nodiscard]] NomadObject* getScriptReceiver() const;
 
+    void allocateScriptObject(TypeId typeId);
     void callScriptFunction(
         const ScriptCallableBase& callable,
         NomadIndex reservedStackSlots
@@ -137,7 +138,6 @@ public:
         const ScriptCallableBase& callable,
         NomadIndex reservedStackSlots
     );
-    void allocateScriptObject(TypeId typeId);
     void callNativeFunction(CallableId nativeFunctionId);
     void callNativeMethod(CallableId methodId);
     void returnFunction(NomadIndex variableCount);

@@ -10,6 +10,7 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/ClassType.hpp>
 #include <nomad/script/Delegate.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/DynamicVariable.hpp>
@@ -27,6 +28,7 @@
 #include <nomad/script/VariableContext.hpp>
 
 #include <concepts>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -43,6 +45,7 @@ class FormatString;
 class Hub;
 class VirtualMachine;
 class NomadStringObject;
+class ScriptObject;
 class Parser;
 class FunctionBuilder;
 class Tokenizer;
@@ -52,6 +55,7 @@ class EnumType;
 struct EnumValueDefinition;
 
 using NomadStringObjectRef = Reference<NomadStringObject>;
+using ScriptObjectRef = Reference<ScriptObject>;
 
 DeclareId(ConstantId);
 DeclareId(FormatStringId);
@@ -578,6 +582,10 @@ public:
         CompositeType* owner,
         std::unique_ptr<Constructor> constructor
     );
+    using ClassAllocator = ClassType::Allocator;
+    // Allocation only; the normal script construction path runs field initializers and the constructor.
+    void bindClassAllocator(TypeId typeId, ClassAllocator allocator);
+    [[nodiscard]] ScriptObjectRef allocateScriptObject(const ClassType& type) const;
 
     // Callable table
     // Every function, method and constructor shares this ID space. Native member IDs are separate.

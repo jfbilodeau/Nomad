@@ -2280,6 +2280,66 @@ instance storage for stored variables. Construct it with a `const ClassType*`
 whose field layout has been resolved. The runtime and its type descriptors must
 outlive the object. Properties do not occupy storage slots.
 
+### Host allocation for Nomad constructors
+
+C++ classes may derive from `ScriptObject` to keep native resources and ordinary
+Nomad fields on the same reference-counted object. Register their allocation
+with `Runtime::bindClassAllocator(typeId, allocator)` after compilation and
+before script initialization or entry. Existing module hosts can use
+`ModuleCallbacks::compilationCompleted`.
+
+The callback has type
+`Runtime::ClassAllocator = std::function<ScriptObjectRef(const ClassType&)>`.
+Return a fresh instance with cleared field storage, using the supplied class
+type. For example, after defining a `CounterObject : public ScriptObject` whose
+C++ constructor accepts a `const ClassType*`, with its `CounterObjectRef` alias:
+
+```cpp
+runtime.bindClassAllocator(
+    runtime.getTypeId("Counter"),
+    [](const nomad::ClassType& type) -> nomad::ScriptObjectRef {
+        return CounterObjectRef::adopt(new CounterObject(&type));
+    }
+);
+```
+
+The C++ constructor allocates native state only. It must not run Nomad field
+initializers, defaults, or constructor code. The normal construction path runs
+those once, afterward, on the returned object. Constructor arguments retain
+their ordinary types and ownership; native work depending on initialized fields
+can be an ordinary foreign method called by the Nomad constructor.
+
+Script `new`, typed `Interpreter::construct`, and generated host factories all
+use this allocator for script constructors. Private-constructor visibility is
+unchanged: source code still needs lexical access, while trusted host construction
+can select a private constructor. Native/foreign constructors and struct
+construction keep their existing behavior.
+
+An unbound class uses plain `ScriptObject` allocation. Binding requires a
+registered class in that Runtime and a nonempty callback. Null results,
+wrong class/runtime metadata, and field-storage dimensions that do not match
+the current class layout throw `NomadException`; a failed allocator does not
+silently fall back to a plain object. Callback exceptions propagate. An object
+that fails construction is released normally, including initialized field
+references and native resources; references deliberately published by the
+constructor are not revoked.
+
+Rebinding between allocator calls affects subsequent allocations. Replacing an
+allocator while it is executing throws `NomadException` and leaves the binding
+unchanged. Recursive allocation and binding other classes remain allowed.
+Mutable callback state persists between allocations.
+Borrowed host services captured by the callback must outlive its use; allocation
+bindings do not make concurrent registration/execution thread-safe.
+
+`Runtime::allocateScriptObject(type)` returns a `ScriptObjectRef` with raw
+allocated storage only. It validates that the class belongs to that Runtime
+and that the returned storage matches. It does not initialize fields or run a
+Nomad constructor. Use ordinary construction APIs for ready-to-use instances.
+Existing `VirtualMachine::allocateScriptObject(typeId)` uses the same allocation
+binding and binds the raw object as `this`, without running a constructor.
+
+### Stored field access and initialization
+
 Direct allocation snapshots each stored field's type, physical offset, and size.
 Inline struct layouts must be finalized before allocation; allocation does not
 freeze an enclosing open class. Each instance's storage remains fixed if fields

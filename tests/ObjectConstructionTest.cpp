@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <FailingArgumentCopyType.hpp>
+#include <HostAllocatedObject.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -8,6 +9,8 @@
 #include <nomad/compiler/Tokenizer.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
+
+#include <nomad/modules/TypeAdapter.hpp>
 
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -18,10 +21,13 @@
 #include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <initializer_list>
+#include <stdexcept>
 #include <utility>
 
 using namespace nomad;
+using namespace nomad::test;
 
 namespace {
 
@@ -105,6 +111,323 @@ NomadObject* createTestObject(
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(object_construction)
+
+BOOST_AUTO_TEST_CASE(host_allocated_script_objects_share_identity_and_normal_initialization) {
+    HostAllocationCounts counts;
+    std::vector<NomadString> sequence;
+    Runtime runtime;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "initialHostValue",
+        [&sequence](VirtualMachine* active) {
+            sequence.push_back("field");
+            active->setIntegerResult(5);
+        },
+        {},
+        runtime.getIntegerType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordHostConstructor",
+        [&sequence](VirtualMachine* active) {
+            BOOST_REQUIRE(dynamic_cast<HostAllocatedObject*>(active->getScriptReceiver()) != nullptr);
+            sequence.push_back("constructor");
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto* callbackType = runtime.getCallbackType({}, runtime.getIntegerType());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "keepHostCallback",
+        [](VirtualMachine* active) {
+            active->getResult().copyObjectValue(active->getParameter(0));
+        },
+        {defParameter("callback", callbackType, "")},
+        callbackType,
+        ""
+    ).isValid());
+    const auto main = compileConstruction(
+        runtime,
+        "class HostedCounter\nvalue = initialHostValue\n"
+        "init value:int\nassert this.later == 0\nthis.value = value\nrecordHostConstructor\nend\n"
+        "private init label:string\nthis.value = label.length\nthis.later = 7\nrecordHostConstructor\nend\n"
+        "foreign fun readPayload return int\n"
+        "fun fromText label:string\nreturn new HostedCounter label\nend\n"
+        "fun callback\nreturn keepHostCallback fun\nreturn this.value\nend\nend\nend\n"
+        "return new HostedCounter 13"
+    );
+    const auto* type = runtime.getTypeByName("HostedCounter")->asClassType();
+    BOOST_REQUIRE(type != nullptr);
+    BOOST_TEST(sequence.empty());
+    runtime.bindClassAllocator(type->getId(), [&](const ClassType& allocatedType) -> ScriptObjectRef {
+        sequence.push_back("allocate");
+
+        return HostAllocatedObjectRef::adopt(new HostAllocatedObject(allocatedType, counts));
+    });
+    const auto read = runtime.resolveMethod(type, "readPayload", {});
+    BOOST_REQUIRE(read.isResolved());
+    runtime.bindNativeMethod(read.id, [](VirtualMachine* active) {
+        auto* object = active->getThisAs<HostAllocatedObject>();
+        BOOST_TEST(object->asScriptObject() == object);
+        active->setIntegerResult(object->getPayloadValue());
+    });
+    auto machine = runtime.createVirtualMachine();
+    const Interpreter interpreter(*machine);
+    runtime.initializeScripts();
+    BOOST_TEST(sequence.empty());
+    {
+        const auto created = interpreter.runFunction(main, {});
+        auto* object = dynamic_cast<HostAllocatedObject*>(created.getValue().getObjectValue());
+        BOOST_REQUIRE(object != nullptr);
+        BOOST_TEST(object->getClassType() == type);
+        BOOST_TEST(sequence == std::vector<NomadString>({"allocate", "field", "constructor"}));
+        BOOST_TEST(object->getField(type->getFieldIndex(type->getVariable("value")->getId())).getIntegerValue() == 13);
+        BOOST_TEST(interpreter.runObjectMethod(created, read.id, {}).getValue().getIntegerValue() == 41);
+        const auto callback = runtime.resolveMethod(type, "callback", {});
+        BOOST_REQUIRE(callback.isResolved());
+        const auto captured = interpreter.runObjectMethod(created, callback.id, {});
+        const auto* closure = captured.getValue().asObject<Closure>();
+        BOOST_TEST(closure->getCaptureValue(0).getObjectValue() == object);
+        BOOST_TEST(interpreter.runFunction(*closure, {}).getValue().getIntegerValue() == 13);
+        const auto constructor = runtime.resolveConstructor(type, {runtime.getIntegerType()});
+        BOOST_REQUIRE(constructor.isResolved());
+        const InterpreterValue argument(runtime.getIntegerType(), RuntimeValue{NomadInteger{21}});
+        const auto hostCreated = interpreter.construct(constructor.id, {&argument, 1});
+        BOOST_REQUIRE(dynamic_cast<HostAllocatedObject*>(hostCreated.getValue().getObjectValue()) != nullptr);
+        const auto privateConstructor = runtime.resolveConstructor(type, {runtime.getStringType()});
+        BOOST_REQUIRE(privateConstructor.isResolved());
+        const auto text = makeBindingStringValue(*runtime.getStringType(), "host");
+        const auto privateCreated = interpreter.construct(privateConstructor.id, {&text, 1});
+        BOOST_REQUIRE(dynamic_cast<HostAllocatedObject*>(privateCreated.getValue().getObjectValue()) != nullptr);
+        const auto factory = runtime.resolveMethod(type, "fromText", {runtime.getStringType()});
+        BOOST_REQUIRE(factory.isResolved());
+        const auto lexicalCreated = interpreter.runFunction(factory.id, {&text, 1});
+        BOOST_REQUIRE(dynamic_cast<HostAllocatedObject*>(lexicalCreated.getValue().getObjectValue()) != nullptr);
+        BOOST_TEST(counts.created == 4U);
+        BOOST_TEST(std::ranges::count(sequence, NomadString{"field"}) == 4);
+        BOOST_TEST(std::ranges::count(sequence, NomadString{"constructor"}) == 4);
+    }
+
+    BOOST_TEST(counts.destroyed == counts.created);
+    auto compiler = runtime.createCompiler();
+    CompilerContext rejected(compiler.get());
+    compiler->registerSources(&rejected, {{{"forbiddenHostedConstruction", {
+        "forbidden.nomad", "return new HostedCounter \"hidden\""
+    }}}, {}});
+    BOOST_TEST(!compiler->compileFunctions(&rejected));
+    BOOST_REQUIRE(rejected.getFirstError().has_value());
+    BOOST_TEST(rejected.getFirstError()->message.find("private") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(host_allocators_reject_invalid_bindings_and_results_without_fallback) {
+    HostAllocationCounts counts;
+    Runtime runtime;
+    auto failConstructor = false;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "maybeFailHostConstructor",
+        [&failConstructor](VirtualMachine*) {
+            if (failConstructor) {
+                throw NomadException("Expected host-backed constructor failure");
+            }
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compileConstruction(
+        runtime,
+        "open class Allocated\ntext = \"owned\"\ninit\nmaybeFailHostConstructor\nend\nend\n"
+        "class Other\nend\nreturn 0"
+    );
+    const auto* type = runtime.getTypeByName("Allocated")->asClassType();
+    const auto* other = runtime.getTypeByName("Other")->asClassType();
+    const auto constructor = runtime.resolveConstructor(type, {});
+    BOOST_REQUIRE(constructor.isResolved());
+    auto machine = runtime.createVirtualMachine();
+    const Interpreter interpreter(*machine);
+    runtime.initializeScripts();
+    BOOST_CHECK_THROW(runtime.bindClassAllocator(TypeId::INVALID, {}), NomadException);
+    BOOST_CHECK_THROW(runtime.bindClassAllocator(runtime.getIntegerType()->getId(), {}), NomadException);
+    BOOST_CHECK_THROW(runtime.bindClassAllocator(type->getId(), {}), NomadException);
+    runtime.bindClassAllocator(type->getId(), [](const ClassType&) { return ScriptObjectRef{}; });
+    BOOST_CHECK_THROW((void)interpreter.construct(constructor.id, {}), NomadException);
+    runtime.bindClassAllocator(type->getId(), [other](const ClassType&) {
+        return ScriptObjectRef::adopt(new ScriptObject(other));
+    });
+    BOOST_CHECK_THROW((void)interpreter.construct(constructor.id, {}), NomadException);
+    Runtime foreignRuntime;
+    compileConstruction(foreignRuntime, "class ForeignAllocated\nend\nreturn 0");
+    const auto* foreign = foreignRuntime.getTypeByName("ForeignAllocated")->asClassType();
+    BOOST_CHECK_THROW((void)runtime.allocateScriptObject(*foreign), NomadException);
+    runtime.bindClassAllocator(type->getId(), [foreign](const ClassType&) {
+        return ScriptObjectRef::adopt(new ScriptObject(foreign));
+    });
+    BOOST_CHECK_THROW((void)interpreter.construct(constructor.id, {}), NomadException);
+    runtime.bindClassAllocator(type->getId(), [](const ClassType&) -> ScriptObjectRef {
+        throw NomadException("Expected allocator failure");
+    });
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.construct(constructor.id, {}),
+        NomadException,
+        [](const NomadException& exception) {
+            return NomadString{exception.what()} == "Expected allocator failure";
+        }
+    );
+    runtime.bindClassAllocator(type->getId(), [&](const ClassType& allocatedType) -> ScriptObjectRef {
+        return HostAllocatedObjectRef::adopt(new HostAllocatedObject(allocatedType, counts));
+    });
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    failConstructor = true;
+    BOOST_CHECK_THROW((void)interpreter.construct(constructor.id, {}), NomadException);
+    BOOST_TEST(counts.created == 1U);
+    BOOST_TEST(counts.destroyed == 1U);
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    failConstructor = false;
+    {
+        const auto successful = interpreter.construct(constructor.id, {});
+        BOOST_REQUIRE(dynamic_cast<HostAllocatedObject*>(successful.getValue().getObjectValue()) != nullptr);
+    }
+
+    BOOST_TEST(counts.destroyed == counts.created);
+    auto stale = ScriptObjectRef::adopt(new ScriptObject(type));
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(
+        type->getId(), "added", runtime.getIntegerType()
+    ).isValid());
+    runtime.getTypeManager().finalizeCompositeFieldLayout(type->getId());
+    runtime.bindClassAllocator(type->getId(), [&](const ClassType&) {
+        return std::move(stale);
+    });
+    BOOST_CHECK_THROW((void)runtime.allocateScriptObject(*type), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(host_allocator_rebinding_preserves_mutable_state_between_calls) {
+    HostAllocationCounts counts;
+    std::vector<NomadIndex> calls;
+    Runtime runtime;
+    compileConstruction(runtime, "class Allocated\nend\nreturn 0");
+    const auto* type = runtime.getTypeByName("Allocated")->asClassType();
+    runtime.bindClassAllocator(type->getId(),
+        [&, callCount = NomadIndex{0}](const ClassType& allocatedType) mutable -> ScriptObjectRef {
+            calls.push_back(++callCount);
+
+            return HostAllocatedObjectRef::adopt(new HostAllocatedObject(allocatedType, counts));
+        });
+    BOOST_CHECK_THROW(runtime.bindClassAllocator(type->getId(), {}), NomadException);
+    {
+        const auto first = runtime.allocateScriptObject(*type);
+        const auto second = runtime.allocateScriptObject(*type);
+        BOOST_TEST(calls == std::vector<NomadIndex>({1, 2}));
+    }
+
+    runtime.bindClassAllocator(
+        type->getId(),
+        [&, callCount = NomadIndex{2}](const ClassType& allocatedType) mutable -> ScriptObjectRef {
+            calls.push_back(++callCount);
+
+            return HostAllocatedObjectRef::adopt(new HostAllocatedObject(allocatedType, counts));
+        }
+    );
+    {
+        const auto first = runtime.allocateScriptObject(*type);
+        const auto second = runtime.allocateScriptObject(*type);
+        BOOST_TEST(calls == std::vector<NomadIndex>({1, 2, 3, 4}));
+    }
+
+    BOOST_TEST(counts.destroyed == 4U);
+}
+
+BOOST_AUTO_TEST_CASE(host_allocator_rebinding_is_rejected_until_recursive_allocations_finish) {
+    HostAllocationCounts counts;
+    Runtime runtime;
+    compileConstruction(runtime, "class Allocated\nend\nclass Other\nend\nreturn 0");
+    const auto* type = runtime.getTypeByName("Allocated")->asClassType();
+    const auto* other = runtime.getTypeByName("Other")->asClassType();
+    auto allocateNested = true;
+    auto rebindAttempts = NomadIndex{0};
+    const auto replacement = [&](const ClassType& allocatedType) -> ScriptObjectRef {
+        return HostAllocatedObjectRef::adopt(new HostAllocatedObject(allocatedType, counts));
+    };
+    const auto rejectsActiveAllocator = [](const NomadException& exception) {
+        return NomadString{exception.what()}.find("while it is executing") != NomadString::npos;
+    };
+    runtime.bindClassAllocator(type->getId(), [&](const ClassType& allocatedType) -> ScriptObjectRef {
+        if (allocateNested) {
+            allocateNested = false;
+            const auto nested = runtime.allocateScriptObject(allocatedType);
+        }
+
+        ++rebindAttempts;
+        BOOST_CHECK_EXCEPTION(
+            runtime.bindClassAllocator(type->getId(), replacement),
+            NomadException,
+            rejectsActiveAllocator
+        );
+        runtime.bindClassAllocator(other->getId(), replacement);
+
+        return replacement(allocatedType);
+    });
+    {
+        const auto first = runtime.allocateScriptObject(*type);
+        const auto second = runtime.allocateScriptObject(*type);
+        BOOST_TEST(rebindAttempts == 3U);
+    }
+
+    BOOST_TEST(counts.destroyed == 3U);
+    runtime.bindClassAllocator(type->getId(), [&](const ClassType& allocatedType) -> ScriptObjectRef {
+        runtime.bindClassAllocator(type->getId(), replacement);
+
+        return replacement(allocatedType);
+    });
+    BOOST_CHECK_EXCEPTION(
+        (void)runtime.allocateScriptObject(*type),
+        NomadException,
+        rejectsActiveAllocator
+    );
+    runtime.bindClassAllocator(type->getId(), replacement);
+    {
+        const auto allocated = runtime.allocateScriptObject(*type);
+        const auto otherAllocated = runtime.allocateScriptObject(*other);
+        BOOST_TEST(counts.created == 5U);
+    }
+
+    BOOST_TEST(counts.destroyed == counts.created);
+}
+
+BOOST_AUTO_TEST_CASE(host_allocator_captures_release_before_type_metadata) {
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    {
+        Runtime runtime;
+        compileConstruction(
+            runtime,
+            "class Captured\ntext = \"retained\"\nend\nclass Allocated\nend\nreturn 0"
+        );
+        const auto* capturedType = runtime.getTypeByName("Captured")->asClassType();
+        const auto* allocatedType = runtime.getTypeByName("Allocated")->asClassType();
+        const auto constructor = runtime.resolveConstructor(capturedType, {});
+        BOOST_REQUIRE(constructor.isResolved());
+        auto machine = runtime.createVirtualMachine();
+        const Interpreter interpreter(*machine);
+        runtime.initializeScripts();
+        const auto captured = interpreter.construct(constructor.id, {});
+        runtime.bindClassAllocator(
+            allocatedType->getId(),
+            [retained = ScriptObjectRef(captured.getValue().asObject<ScriptObject>())](
+                const ClassType& type
+            ) {
+                BOOST_REQUIRE(retained->getClassType()->getVariable("text") != nullptr);
+
+                return ScriptObjectRef::adopt(new ScriptObject(&type));
+            }
+        );
+        const auto allocated = runtime.allocateScriptObject(*allocatedType);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
 
 BOOST_AUTO_TEST_CASE(call_opcodes_have_specialized_operands) {
     Runtime runtime;

@@ -18,6 +18,7 @@
 
 #include <nomad/system/Path.hpp>
 
+#include <HostAllocatedObject.hpp>
 #include <NativeCounterObject.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -189,6 +190,33 @@ static_assert(!CanBindForeignDelegate<decltype([](const foreignApi_Equivalent& o
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(script_bindings)
+
+BOOST_AUTO_TEST_CASE(generated_factories_use_host_allocators_and_the_same_script_field_storage) {
+    nomad::test::HostAllocationCounts counts;
+    Runtime runtime;
+    compileWrapperFixture(runtime);
+    ScriptBindings bindings(runtime);
+    VirtualMachine machine(&runtime);
+    const auto typeId = runtime.getTypeId("adapters.Configuration");
+    runtime.bindClassAllocator(typeId, [&](const ClassType& type) -> ScriptObjectRef {
+        return nomad::test::HostAllocatedObjectRef::adopt(new nomad::test::HostAllocatedObject(type, counts));
+    });
+    runtime.initializeScripts();
+    const auto createdBefore = counts.created;
+    const auto destroyedBefore = counts.destroyed;
+    {
+        auto configuration = adapters_Configuration::create(bindings, machine);
+        auto* object = dynamic_cast<nomad::test::HostAllocatedObject*>(configuration.getObject());
+        BOOST_REQUIRE(object != nullptr);
+        BOOST_TEST(object->getPayloadValue() == 41);
+        BOOST_TEST(configuration.getValue() == 5);
+        configuration.setValue(29);
+        BOOST_TEST(object->getField(0).getIntegerValue() == 29);
+        BOOST_TEST(counts.created == createdBefore + 1);
+    }
+
+    BOOST_TEST(counts.destroyed == destroyedBefore + 1);
+}
 
 BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_invoke_typed_values) {
     NomadStringObject::createEmpty()->releaseRef();

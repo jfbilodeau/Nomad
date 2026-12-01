@@ -37,6 +37,8 @@ add_executable(
     ./GameEventQueueTest.cpp
     ./GameStartupTest.cpp
     ./GeometryTest.cpp
+    ./HostAllocatedObject.cpp
+    ./HostAllocatedObject.hpp
     ./InterpreterReceiverTest.cpp
     ./InterpreterStorageTest.cpp
     ./InterpreterStructAssignmentTest.cpp

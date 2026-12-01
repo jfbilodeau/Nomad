@@ -4,7 +4,9 @@
 
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/NativeMember.hpp>
+#include <nomad/script/ScriptObject.hpp>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -19,6 +21,8 @@ struct IterableInfo {
 
 class ClassType : public CompositeType {
 public:
+    using Allocator = std::function<ScriptObjectRef(const ClassType&)>;
+
     explicit ClassType(
         Runtime* runtime,
         TypeId id,
@@ -33,6 +37,9 @@ public:
     [[nodiscard]] NomadIndex getSize() const override;
     [[nodiscard]] const std::vector<const Type*>& getTypeArguments() const;
     [[nodiscard]] const ClassType* asClassType() const override;
+    // An empty allocator restores plain ScriptObject allocation.
+    void setAllocator(Allocator allocator);
+    [[nodiscard]] ScriptObjectRef allocateScriptObject() const;
     void toString(const RuntimeValue* value, NomadString& string) const override;
 
     void initValue(RuntimeValue* value) const override;
@@ -105,6 +112,8 @@ public:
 
 private:
     std::vector<const Type*> m_typeArguments;
+    Allocator m_allocator;
+    mutable bool m_isAllocating = false;
     std::vector<std::unique_ptr<NativeIndexerInfo>> m_nativeIndexers;
     std::optional<IterableInfo> m_iterableInfo;
 };

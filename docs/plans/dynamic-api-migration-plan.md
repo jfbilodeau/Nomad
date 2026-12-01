@@ -1070,6 +1070,80 @@ constructors on consolidated runtime objects. Only then resume the staged
 GameObject/EntityObject/SceneObject consolidation and real Nomad-owned state;
 no allocation or game-object architecture changed in this increment.
 
+### Approved host allocation bridge
+
+Ordinary script `new`, typed interpreter construction, and generated host
+factories already converge on VirtualMachine::createScriptObject. Add an
+optional Runtime-owned per-class allocator at that shared boundary. TypeManager
+continues to own declarations only; allocation callbacks are execution bindings.
+Bind after compilation through the existing module completion phase, before
+initializers/entry. No compiler hooks, source modifiers, instructions, or new
+module lifecycle phases are proposed.
+
+Make ScriptObject extensible in C++, with host payload classes
+deriving from it. An allocator receives the ClassType and returns a fresh
+ScriptObjectRef, normally holding a derived instance. This gives native methods,
+Nomad fields, closures, interpreter access, and generated wrappers the same
+object identity and the existing per-instance layout snapshot. This does not
+add inheritance to the Nomad language.
+
+The allocator performs C++ allocation/native setup only, not script field
+initialization or argument assignment. Existing compiled field initializers,
+defaults, and the real selected Nomad constructor run exactly once afterward.
+Factories may capture borrowed host services; those services must outlive
+allocator use. Ordinary constructor arguments remain owned by the normal call
+path. Native work that depends on initialized Nomad state belongs in ordinary
+foreign methods called by Nomad initialization, not another automatic hook.
+
+Unbound classes retain ordinary ScriptObject allocation. Empty bindings,
+wrong-runtime/type metadata, null results, and mismatched returned class
+storage must fail explicitly; a failing bound allocator must not fall back to
+a plain object. Reference-based cleanup releases unpublished partial objects
+on allocation/constructor failure; this adds no general VM rollback or ban on
+constructors deliberately exposing `this`.
+
+First implementation: the generic bridge and a nongame host-payload
+fixture proving single identity, native access, field/default/constructor order,
+normal new/interpreter/generated-factory paths, private constructor access, and
+failure cleanup. Leave foreign constructors, structs, collections, and existing
+game classes unchanged. Stop for review after that fixture.
+
+Game consolidation follows separately. Parent/child ownership without strong
+cycles, immediate logical removal/resource invalidation, game-context setup,
+and real Nomad state/constructors still require an explicit migration design;
+the allocation bridge does not decide those policies.
+
+Host allocation bridge completed: Runtime owns bindClassAllocator bindings
+returning ScriptObjectRef, and both script construction and the existing raw
+allocation operation use them. ScriptObject is extensible for C++ payload
+subclasses, retaining one identity and field store. Unbound classes keep
+plain allocation; invalid/null/mismatched results fail without fallback.
+Allocator callbacks are stored directly on ClassType, without a parallel Runtime
+allocator catalog or shared ownership. Runtime remains the validating binding
+entry point. Mutable callback state persists between allocations; rebinding an
+executing allocator is rejected without changing its binding. Recursive
+allocation and binding other classes remain allowed. Captured values are released
+before type metadata is destroyed.
+
+The nongame fixture verifies normal new, typed host construction, generated
+factories, native receiver access and captured `this` identity, initializer/
+default/constructor order, private constructor access, invalid bindings and
+storage, allocator/constructor exceptions, and native-resource/field cleanup.
+Foreign constructors, structs, collections, and existing game classes were not
+migrated.
+
+ALL_BUILD, bindings, value-cleanup, module-runtime integration, and freshly staged
+strict documentation validation passed. The language CTest has only the known
+stale event-dispatch diagnostic assertion; the new construction regressions pass.
+The broader remaining-unit suite and manual gameplay were not run for this
+nongame increment.
+
+Stop for review. Next design the first consolidated game object's ownership,
+removal invalidation, context provisioning, and Nomad constructor/state migration
+using this bridge. Do not retain duplicate engine/wrapper objects or introduce
+strong parent/child cycles. Implement that migration only after its design is
+approved; the generic allocation bridge does not authorize it automatically.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
