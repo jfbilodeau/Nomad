@@ -68,6 +68,20 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Body types
+
+The module declares the `body` enum in Nomad. Its values remain `body.static`,
+`body.dynamic`, and `body.kinematic`, numbered 1, 2, and 3. Legacy
+`this.body.circle`, `this.body.rectangle`, and their `other` equivalents retain
+their arguments and selection behavior.
+
+Module hosts bind the legacy body functions after script declarations are
+available. Standalone C++ hosts must compile the module's body declaration and
+call `Game::registerBodyFunctions()` before compiling code that calls those
+functions. Load declarations with the game module's source-root ownership, as
+module hosts do. Creating a Game alone no longer declares this enum or these
+functions.
+
 ## Physics worlds
 
 `PhysicsWorld` is a reference-semantic native resource:

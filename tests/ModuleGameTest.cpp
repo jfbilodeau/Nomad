@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EntityObject.hpp>
@@ -21,6 +22,8 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
+
+#include <nomad/system/ProjectSession.hpp>
 
 #include <LanguageTestFixture.hpp>
 #include <TestDirectory.hpp>
@@ -114,6 +117,70 @@ struct ModuleGameFixture {
 } // namespace
 
 BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
+
+BOOST_AUTO_TEST_CASE(script_body_enum_preserves_receiver_and_broadcast_body_configuration) {
+    auto game = createGame();
+    BOOST_TEST(runtime.getTypeByName("body") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("this.body.circle") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("other.body.rectangle") == nullptr);
+    BOOST_CHECK_THROW(game->registerBodyFunctions(), GameException);
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    auto bodySources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    std::erase_if(bodySources.sources, [](const ScriptSource& source) {
+        return source.scriptName != "$game.body";
+    });
+    compiler->registerSources(&context, bodySources);
+    const auto compiled = compiler->compileFunctions(&context);
+    BOOST_REQUIRE_MESSAGE(
+        compiled,
+        (context.getFirstError().has_value() ? formatDiagnostic(*context.getFirstError()) : "Compilation failed")
+    );
+    game->registerBodyFunctions();
+    const auto configure = compile(
+        "configureBodies",
+        "this.body.circle body.dynamic 3.0\nother.body.rectangle body.kinematic 4.0 5.0"
+    );
+    const auto clear = compile("clearBodies", "this.body.none\nother.body.none");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity receiver(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity firstOther(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    Entity secondOther(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0);
+    const std::vector<Entity*> others{&firstOther, &secondOther};
+    game->executeFunction(configure, &scene, &receiver, others, {});
+    BOOST_CHECK(receiver.getBodyShape() == BodyShape::Circle);
+    BOOST_CHECK(receiver.getBodyType() == BodyType::Dynamic);
+    BOOST_TEST(receiver.getBodyRadius() == 3.0f);
+    for (const auto* entity : others) {
+        BOOST_CHECK(entity->getBodyShape() == BodyShape::Rectangle);
+        BOOST_CHECK(entity->getBodyType() == BodyType::Kinematic);
+        BOOST_TEST(entity->getBodyWidth() == 4.0f);
+        BOOST_TEST(entity->getBodyHeight() == 5.0f);
+    }
+
+    game->executeFunction(clear, &scene, &receiver, others, {});
+    BOOST_CHECK(receiver.getBodyShape() == BodyShape::None);
+    for (const auto* entity : others) {
+        BOOST_CHECK(entity->getBodyShape() == BodyShape::None);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(incompatible_body_enum_fails_before_registering_legacy_functions) {
+    auto game = createGame();
+    compile("incompatibleBody", "enum body\nstatic\nkinematic\ndynamic\nend");
+    BOOST_CHECK_EXCEPTION(
+        game->registerBodyFunctions(),
+        GameException,
+        [](const GameException& error) {
+            return NomadString{error.what()}.find("incompatible value 'dynamic'") != NomadString::npos;
+        }
+    );
+    BOOST_TEST(runtime.getNativeFunction("this.body.circle") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("other.body.rectangle") == nullptr);
+}
 
 BOOST_AUTO_TEST_CASE(physics_world_steps_match_existing_box2d_substeps) {
     PhysicsWorld actual(0.0f, 10.0f);

@@ -16,6 +16,8 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 
+#include <nomad/system/ProjectSession.hpp>
+
 #include <TestDirectory.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -732,6 +734,21 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     Runtime gameRuntime;
     auto game = Game::createHeadless(&gameRuntime, std::move(options));
     auto* runtime = game->getRuntime();
+    BOOST_TEST(runtime->getTypeByName("body") == nullptr);
+    BOOST_TEST(runtime->getNativeFunction("this.body.circle") == nullptr);
+    auto bodySources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    std::erase_if(bodySources.sources, [](const ScriptSource& source) {
+        return source.scriptName != "$game.body";
+    });
+    auto declarationCompiler = runtime->createCompiler();
+    const auto declarations = compileSources(bodySources, *declarationCompiler);
+    BOOST_REQUIRE_MESSAGE(
+        declarations.succeeded(),
+        (declarations.diagnostics.empty() ? "" : formatDiagnostic(declarations.diagnostics.front()))
+    );
+    game->registerBodyFunctions();
 
     // The dummy drivers still produce a real renderer, so the engine is fully constructed.
     BOOST_TEST(game->getCanvas() != nullptr);

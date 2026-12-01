@@ -24,6 +24,25 @@ class PhysicsWorld;
 class Point;
 class Rectangle;
 
+enum class body : nomad::NomadInteger {
+    static_ = 1LL,
+    dynamic = 2LL,
+    kinematic = 3LL,
+};
+
+[[nodiscard]] constexpr nomad::NomadInteger bodyToInteger(body value) noexcept {
+    return static_cast<nomad::NomadInteger>(value);
+}
+
+[[nodiscard]] constexpr body bodyFromInteger(nomad::NomadInteger value) noexcept {
+    return static_cast<body>(value);
+}
+
+class bodyBinding final {
+public:
+    [[nodiscard]] static nomad::TypeReference typeReference();
+};
+
 class PhysicsWorld final : public nomad::ObjectTypeWrapper {
 public:
     PhysicsWorld(
@@ -239,6 +258,7 @@ public:
 };
 
 struct DeferredTypes {
+    const nomad::Type* body;
     const nomad::Type* physicsWorld;
     const nomad::Type* point;
     const nomad::Type* rectangle;

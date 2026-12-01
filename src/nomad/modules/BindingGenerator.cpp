@@ -34,8 +34,7 @@ namespace binding {
     throw NomadException("Binding generation: " + message);
 }
 
-NomadString identifier(NomadString name, char separator) {
-    std::ranges::replace(name, separator, '_');
+bool isCppKeyword(const NomadString& name) {
     static const std::set<NomadString> keywords{
         "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break",
         "case", "catch", "char", "char8_t", "char16_t", "char32_t", "class", "compl", "concept",
@@ -48,16 +47,30 @@ NomadString identifier(NomadString name, char separator) {
         "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename",
         "union", "unsigned", "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq"
     };
+
+    return keywords.contains(name);
+}
+
+NomadString identifier(NomadString name, char separator) {
+    std::ranges::replace(name, separator, '_');
     const auto letter = [](char character) {
         return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
     };
     if (name.empty() || !letter(name.front()) || name.find("__") != NomadString::npos ||
         !std::ranges::all_of(name, [&](char character) {
             return letter(character) || (character >= '0' && character <= '9') || character == '_';
-        }) || keywords.contains(name)) {
+        }) || isCppKeyword(name)) {
         generatorError("unsupported or reserved C++ name '" + name + "'");
     }
     return name;
+}
+
+NomadString enumMemberIdentifier(NomadString name) {
+    if (isCppKeyword(name)) {
+        name += '_';
+    }
+
+    return identifier(std::move(name), '.');
 }
 
 NomadString typeIdentifier(const NomadString& name) {
@@ -249,7 +262,7 @@ void validateModel(const BindingModel& model) {
         }
         std::set<NomadString> values{name};
         for (const auto& value : enumeration.values) {
-            if (!values.insert(identifier(value.name, '.')).second) {
+            if (!values.insert(enumMemberIdentifier(value.name)).second) {
                 generatorError("C++ enum name collision in '" + enumeration.name + "'");
             }
         }
@@ -847,7 +860,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         const auto bindingName = name + "Binding";
         header << "enum class " << name << " : nomad::NomadInteger {\n";
         for (const auto& value : enumeration.values) {
-            header << "    " << value.name << " = " << integerLiteral(value.value) << ",\n";
+            header << "    " << enumMemberIdentifier(value.name) << " = " << integerLiteral(value.value) << ",\n";
         }
         header << "};\n\n"
             "[[nodiscard]] constexpr nomad::NomadInteger " << name << "ToInteger(" << name << " value) noexcept {\n"

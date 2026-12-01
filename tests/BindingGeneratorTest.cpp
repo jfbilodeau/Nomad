@@ -195,7 +195,7 @@ BOOST_AUTO_TEST_CASE(dependency_struct_fields_generate_only_referenced_wrappers)
 BOOST_AUTO_TEST_CASE(cpp_keywords_flattened_names_and_accessor_collisions_are_rejected) {
     const BindingTestFixture fixture;
     for (const auto& script : {
-        "enum Mode\ntemplate\nend\n",
+        "class template\nend\n",
         "class Settings\nactive = true\nActive = false\nend\n",
         "class Settings\nobject = 1\nend\n",
         "class Settings\nbinding = 1\nend\n",
@@ -217,6 +217,35 @@ BOOST_AUTO_TEST_CASE(cpp_keywords_flattened_names_and_accessor_collisions_are_re
     }) {
         fixture.setScript(script);
         BOOST_CHECK_THROW((void)generateModuleBindings(fixture.getOptions()), NomadException);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(enum_member_keywords_are_escaped_without_changing_script_contracts) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "enum Kind\nstatic\ntemplate\ndynamic\nend\n"
+        "class Settings\nkind = Kind.static\nend\n"
+    );
+    const auto outputs = renderModuleBindings(analyzeModuleBindings(fixture.getOptions()));
+    BOOST_TEST(outputs[0].content.find("    static_ = 1LL,") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("    template_ = 2LL,") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("    dynamic = 3LL,") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("{\"static\", 1LL}") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("{\"template\", 2LL}") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(escaped_enum_member_collisions_are_rejected_before_writing) {
+    const BindingTestFixture fixture;
+    for (const auto* values : {"static\nstatic_\n", "static_\nstatic\n"}) {
+        fixture.setScript(NomadString{"enum Kind\n"} + values + "end\n");
+        BOOST_CHECK_EXCEPTION(
+            (void)generateModuleBindings(fixture.getOptions()),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadString{error.what()}.find("C++ enum name collision") != NomadString::npos;
+            }
+        );
+        BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
     }
 }
 

@@ -21,57 +21,6 @@ BEGIN_ENTITY_FUNCTION(addSystem)
     NomadDoc("Add a system function to the entity. The function will be executed every frame (update).")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(body.circle)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto bodyType = static_cast<BodyType>(interpreter->getIntegerParameter(0));
-        auto radius = interpreter->getFloatParameter(1);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setCircleBody(bodyType, radius);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("bodyType", m_runtime->getTypeByName("body"), NomadParamDoc("Body type.")),
-        defParameter("radius", m_runtime->getFloatType(), NomadParamDoc("Radius of the circle body.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Set the circle body of the entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(body.none)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* /*interpreter*/) {
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setNoBody();
-
-        END_ENTITY_BLOCK()
-    },
-    {},
-    m_runtime->getVoidType(),
-    NomadDoc("Set no body on the entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(body.rectangle)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto bodyType = static_cast<BodyType>(interpreter->getIntegerParameter(0));
-        auto width = interpreter->getFloatParameter(1);
-        auto height = interpreter->getFloatParameter(2);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setRectangleBody(bodyType, width, height);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("bodyType", m_runtime->getTypeByName("body"), NomadParamDoc("Body type.")),
-        defParameter("width", m_runtime->getFloatType(), NomadParamDoc("Width of the rectangle body.")),
-        defParameter("height", m_runtime->getFloatType(), NomadParamDoc("Height of the rectangle body.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Set the rectangle body of the entity.")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(getCollidingMask)
     [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
         BEGIN_SINGLE_ENTITY_BLOCK()

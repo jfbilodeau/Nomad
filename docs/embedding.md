@@ -69,8 +69,10 @@ Generated names live in `nomad::generated::<module-name>` with module hyphens
 changed to underscores. Qualified script type names use underscores in C++;
 for example `log.FileSinkConfiguration` becomes `log_FileSinkConfiguration`
 in `nomad::generated::log`. Stored fields expose `getXXX()` and `setXXX(value)`.
-Enum names and numeric mappings are preserved. Unsupported names and collisions
-are errors rather than silently renamed APIs.
+Enum numeric mappings and script names are preserved. Enum members that are C++
+keywords receive a trailing underscore in C++ (`static` becomes `static_`);
+other member names are unchanged. Collisions after escaping and other unsupported
+names are errors.
 
 The generator supports public class and struct fields, properties, methods,
 and constructor overloads, plus hub variables, constants, properties, and

@@ -62,8 +62,8 @@ const NomadString DEBUG_DRAW_VISIBLE_VARIABLE = "game.debug.draw.visible";
 class Game {
 public:
     // Creates a fully initialized engine against SDL's dummy video and audio drivers: no display
-    // server or visible window, but a valid window, renderer and canvas. The complete script API is
-    // registered against the borrowed runtime without compiling or running scripts.
+    // server or visible window, but a valid window, renderer and canvas. Script-declared APIs
+    // require their module sources and the corresponding binding phase.
     [[nodiscard]] static std::unique_ptr<Game> createHeadless(Runtime* runtime, GameOptions options);
 
     [[nodiscard]] static std::unique_ptr<Game> createForRuntime(
@@ -81,6 +81,7 @@ public:
     [[nodiscard]] const Interpreter& getInterpreter() const;
     [[nodiscard]] VirtualMachine& getVirtualMachine() const;
     void setVirtualMachine(VirtualMachine& machine);
+    void registerBodyFunctions();
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 
@@ -240,10 +241,12 @@ private:
     void initEntityProperties();
     void initGameFunctions();
     void initInputFunctions();
+    void initOtherEntityBodyFunctions();
     void initOtherEntityFunctions();
     void initSceneFunctions();
     void initSceneMethods();
     void initSystemFunctions();
+    void initThisEntityBodyFunctions();
     void initThisEntityFunctions();
     void initWindowFunctions();
     void initWindowProperties();

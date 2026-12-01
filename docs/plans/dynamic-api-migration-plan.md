@@ -1226,6 +1226,84 @@ Entity's real constructor and ordinary state into Nomad. Ordinary Entity/Scene
 parent-reference ownership remains a separate decision before that migration.
 Stop for review before defining or implementing that next resource API.
 
+#### PhysicsBody design review
+
+Status: design approved, with the existing-enum migration approved as the next
+implementation increment. This review changed only the plan; no body, shape,
+collision, or enum implementation changed.
+
+Approved resource contracts:
+
+- PhysicsBody retains its PhysicsWorld with PhysicsWorldRef. The world does not
+  retain body wrappers, so there is no reference cycle or borrowed parent pointer.
+- A body owns all attached native shapes. Allow multiple circle/rectangle shapes
+  and independent solid/sensor filters; do not hard-code Entity's current
+  one-solid/one-sensor layout or add another reference-counted shape wrapper yet.
+- `valid` checks both the owning world and body. Explicit body destruction
+  immediately removes its shapes and releases its retained world reference.
+  Explicit world destruction invalidates surviving body references immediately.
+  Repeated destruction is safe; other operations on invalid resources fail.
+- Native fields are limited to the world reference and Box2D handle. Keep
+  application position/destination, shape configuration, dirty flags, callbacks,
+  entity IDs, and scene/layer membership out of this resource.
+
+Approved public surface, using the existing body enum and geometry values:
+
+```nomad
+class PhysicsBody
+    foreign init world:PhysicsWorld type:body
+    foreign prop valid:bool
+    foreign prop x:float
+    foreign prop y:float
+    foreign prop angle:float
+    foreign fun setTransform x:float y:float angle:float
+    foreign fun setVelocity x:float y:float
+    foreign fun addCircle center:Point radius:float category:int mask:int sensor:bool
+    foreign fun addRectangle rectangle:Rectangle category:int mask:int sensor:bool
+    foreign fun destroy
+end
+```
+
+Coordinates are world units for transforms and body-local units for shapes;
+angles are radians. Rectangle coordinates identify its local top-left corner;
+circle coordinates identify its local center. Thus Entity can preserve its
+current rectangle origin and circle origin by passing zero offsets. Keep the
+existing Box2D defaults and filter bit patterns. Native input checks should
+enforce Box2D requirements, not new language or general geometry restrictions.
+
+For the first body extraction, Entity owns a PhysicsBodyRef instead of raw
+body/shape handles and keeps its current application state. Scene continues
+dispatching its existing collision events and retaining its existing sensor-pair
+records. Resolve native body handles through Scene's existing entity collection
+instead of storing Entity pointers in Box2D user data. The resource itself has
+no Entity/Scene dependencies, callbacks, reverse-lookup registry, or parallel
+application-state store. Tile bodies and a public collision-result API remain
+separate later increments.
+
+The existing `body` enum needs an explicit declaration/binding decision before
+this source API is implemented. It is currently created in Game::initEnums;
+legacy entity-body functions consume its descriptor immediately. Source-only
+binding generation cannot discover that C++ declaration. Its `static` value is
+also a reserved C++ identifier rejected by the current generator.
+
+Approved prerequisite: move the existing enum declaration into module Nomad
+sources without changing `body.static`, `body.dynamic`, or `body.kinematic`.
+Move the directly dependent legacy binding registrations to the existing module
+parse/binding phase; standalone hosts must load the module declarations before
+using those APIs. Add generic enum-member keyword escaping in generated C++
+(`static` becomes `static_`), including emitted-name collision checks, without
+changing Nomad names or existing non-keyword C++ names. Do not introduce a second
+body enum, magic integer API, source modifier, or physics-specific compiler rule.
+The user approved these declaration-availability and generator changes for the
+next increment; they are not implemented by this design review.
+
+Next implement and validate the enum/declaration prerequisite as a
+reviewable increment, then extract PhysicsBody with the contracts above. Cover
+actual simulation, shape origins/filters, body/world lifetime ordering, explicit
+and repeated removal, layer changes, and unchanged game collision callbacks.
+Then agree generic collision results before moving Entity's real constructor
+and ordinary state into Nomad. Do not migrate all of these in one increment.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

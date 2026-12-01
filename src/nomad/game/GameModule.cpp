@@ -114,6 +114,12 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     const auto game = createGame(*context);
     callbacks->shutdown = [game] { game->releaseScriptState(); };
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
+    callbacks->parse = [game, registered = false](nomad::CompilerContext* compilerContext) mutable {
+        if (!registered && !compilerContext->hasError()) {
+            game->registerBodyFunctions();
+            registered = true;
+        }
+    };
     callbacks->compilationCompleted = [game, context](nomad::CompilerContext* compilerContext) {
         if (compilerContext->hasError()) {
             return;

@@ -15,6 +15,10 @@
 
 namespace nomad::generated::game {
 
+nomad::TypeReference bodyBinding::typeReference() {
+    return {"body"};
+}
+
 namespace {
 
 const nomad::BindingType& typeContract0() {
@@ -450,6 +454,7 @@ const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::ScriptBinding
 
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
     return {
+        compiler.deferType(bodyBinding::typeReference()),
         compiler.deferType(PhysicsWorld::typeReference()),
         compiler.deferType(Point::typeReference()),
         compiler.deferType(Rectangle::typeReference()),

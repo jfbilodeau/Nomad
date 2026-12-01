@@ -421,6 +421,25 @@ BOOST_AUTO_TEST_CASE(system_module_rejects_missing_script_hub_declarations) {
     BOOST_TEST(host->getRuntime()->getNativeFunctionId("system.exit").isInvalid());
 }
 
+BOOST_AUTO_TEST_CASE(game_module_rejects_missing_script_body_enum_before_binding_functions) {
+    const TestDirectory directory("host-game-missing-body-enum");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    BOOST_TEST(host->getRuntime()->getTypeByName("body") == nullptr);
+    BOOST_TEST(host->getRuntime()->getNativeFunction("this.body.circle") == nullptr);
+    const auto declaration = getSdkDirectory() / "modules" / "game" / "scripts" / "body.nomad";
+    const std::vector<ScriptSource> overrides{
+        {"ignored", {"editor:body", "", declaration}}
+    };
+    const auto compilation = host->compileSources(host->loadSources({}, overrides), CompilationTarget::Analysis);
+    BOOST_TEST(!compilation.succeeded());
+    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const CompilerDiagnostic& diagnostic) {
+        return diagnostic.message.find("script-declared body enum") != NomadString::npos;
+    }));
+    BOOST_TEST(host->getRuntime()->getNativeFunction("this.body.circle") == nullptr);
+    BOOST_TEST(host->getRuntime()->getNativeFunction("other.body.rectangle") == nullptr);
+}
+
 BOOST_AUTO_TEST_CASE(module_script_declarations_are_available_without_running_the_file_body) {
     TestDirectory directory("host-module-script-declarations");
     const auto modules = scriptFixtureModules(directory);

@@ -53,6 +53,7 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/debug/DebugConsole.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/debug/DebugDraw.cpp
 
+    ${NOMAD_SOURCE_DIR}/nomad/game/functions/_EntityBodyFunctions.inl
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/AudioFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/EntityProperties.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/GameFunctions.cpp
@@ -98,7 +99,7 @@ target_link_libraries(nomad-game PUBLIC
     SDL3_ttf::SDL3_ttf
     box2d
 )
-target_include_directories(nomad-game PRIVATE ${dearimgui_SOURCE_DIR})
+target_include_directories(nomad-game PRIVATE ${NOMAD_SOURCE_DIR} ${dearimgui_SOURCE_DIR})
 target_include_directories(nomad-game PUBLIC "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
 
 if(MSVC)

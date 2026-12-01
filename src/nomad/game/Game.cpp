@@ -1390,6 +1390,28 @@ void Game::initEvents() const {
     m_runtime->registerDelegate("afterUpdate", {});
 }
 
+void Game::registerBodyFunctions() {
+    const auto* type = m_runtime->getTypeByName("body");
+    const auto* bodyType = type != nullptr ? type->asEnum() : nullptr;
+    if (bodyType == nullptr) {
+        throw GameException("Game body functions require the script-declared body enum");
+    }
+
+    for (const auto& [name, expected] : {
+        std::pair{"static", BodyType::Static},
+        std::pair{"dynamic", BodyType::Dynamic},
+        std::pair{"kinematic", BodyType::Kinematic}
+    }) {
+        auto value = NomadInteger{0};
+        if (!bodyType->getValueByName(name, value) || value != static_cast<NomadInteger>(expected)) {
+            throw GameException("Game body enum has incompatible value '" + NomadString(name) + "'");
+        }
+    }
+
+    initThisEntityBodyFunctions();
+    initOtherEntityBodyFunctions();
+}
+
 void Game::initFunctions() {
     log::info("Initializing functions");
 
@@ -1476,11 +1498,6 @@ void Game::initEnums() {
         {"top", static_cast<NomadInteger>(VerticalAlignment::Top)},
         {"center", static_cast<NomadInteger>(VerticalAlignment::Center)},
         {"bottom", static_cast<NomadInteger>(VerticalAlignment::Bottom)},
-    });
-    createEnum("body", {
-        {"static", static_cast<NomadInteger>(BodyType::Static)},
-        {"dynamic", static_cast<NomadInteger>(BodyType::Dynamic)},
-        {"kinematic", static_cast<NomadInteger>(BodyType::Kinematic)},
     });
     createEnum("cardinal", {
         {"north", static_cast<NomadInteger>(Cardinal::North)},

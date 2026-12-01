@@ -93,6 +93,12 @@ set(ENV{SDL_VIDEODRIVER} "dummy")
 set(ENV{SDL_AUDIODRIVER} "dummy")
 file(WRITE "${PROJECT}/nomad.toml" "${CONFIGURATION}")
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+fun isDynamic type:body
+    return type == body.dynamic
+end
+assert (isDynamic body.dynamic)
+assert (isDynamic body.static) == false
+assert (isDynamic body.kinematic) == false
 open hub physicsFixture
     world = new PhysicsWorld 0.0 0.0
 end

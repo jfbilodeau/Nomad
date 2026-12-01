@@ -48,6 +48,10 @@ namespace nomad {
             interpreter->setResult(RuntimeValue(defaultValue)); \
         }
 
+void Game::initOtherEntityBodyFunctions() {
+#include <nomad/game/functions/_EntityBodyFunctions.inl>
+}
+
 void Game::initOtherEntityFunctions() {
     log::debug("Initializing other entity functions");
 
