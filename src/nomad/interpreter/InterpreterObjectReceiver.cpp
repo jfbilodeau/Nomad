@@ -27,16 +27,13 @@ InterpreterObjectReceiver::InterpreterObjectReceiver(
     InterpreterReceiver(interpreter, type),
     m_object(object)
 {
-    nomad::addRef(m_object);
 }
 
-InterpreterObjectReceiver::~InterpreterObjectReceiver() {
-    nomad::releaseRef(m_object);
-}
+InterpreterObjectReceiver::~InterpreterObjectReceiver() = default;
 
 InterpreterValue InterpreterObjectReceiver::getValue() const {
     RuntimeValue value;
-    value.setObjectValue(m_object);
+    value.setObjectValue(m_object.get());
     return InterpreterValue(getType(), value);
 }
 
@@ -51,7 +48,7 @@ InterpreterValue InterpreterObjectReceiver::getMemberValue(const MemberReference
         if (property->hasGetterMethod()) {
 
             return getInterpreter().runObjectMethod(
-                *getType()->asClassType(), m_object, property->getGetterMethodId(), {}
+                *getType()->asClassType(), m_object.get(), property->getGetterMethodId(), {}
             );
         }
 
@@ -64,7 +61,7 @@ InterpreterValue InterpreterObjectReceiver::getMemberValue(const MemberReference
         }
 
         RuntimeValue receiver;
-        receiver.setObjectValue(m_object);
+        receiver.setObjectValue(m_object.get());
         RuntimeValue result;
         const RuntimeValueGuard guard(*property->getValueType(), &result);
         getInterpreter().getVirtualMachine().getNativeProperty(*propertyId, receiver, result);
@@ -89,7 +86,7 @@ InterpreterValue InterpreterObjectReceiver::getMemberValue(const MemberReference
             variable->getOwnerType()->getFieldIndex(*variableId)));
     }
     RuntimeValue receiver;
-    receiver.setObjectValue(m_object);
+    receiver.setObjectValue(m_object.get());
     RuntimeValue result;
     const RuntimeValueGuard guard(*type, &result);
     getInterpreter().getVirtualMachine().getVariable(*variableId, receiver, result);
@@ -141,7 +138,7 @@ void InterpreterObjectReceiver::setMemberValue(const MemberReference& member, co
 
         if (property->hasSetterMethod()) {
             static_cast<void>(getInterpreter().runObjectMethod(
-                *getType()->asClassType(), m_object, property->getSetterMethodId(), {&value, 1}));
+                *getType()->asClassType(), m_object.get(), property->getSetterMethodId(), {&value, 1}));
 
             return;
         }
@@ -151,7 +148,7 @@ void InterpreterObjectReceiver::setMemberValue(const MemberReference& member, co
         }
 
         RuntimeValue receiver;
-        receiver.setObjectValue(m_object);
+        receiver.setObjectValue(m_object.get());
         getInterpreter().getVirtualMachine().setNativeProperty(*propertyId, receiver, value.getValue());
 
         return;
@@ -177,7 +174,7 @@ void InterpreterObjectReceiver::setMemberValue(const MemberReference& member, co
         return;
     }
     RuntimeValue receiver;
-    receiver.setObjectValue(m_object);
+    receiver.setObjectValue(m_object.get());
     getInterpreter().getVirtualMachine().setVariable(*variableId, receiver, value.getValue());
 }
 
@@ -185,7 +182,7 @@ InterpreterValue InterpreterObjectReceiver::callMethod(
     const CallableId methodId,
     const std::span<const InterpreterValue> arguments
 ) {
-    return getInterpreter().runObjectMethod(*getType()->asClassType(), m_object, methodId, arguments);
+    return getInterpreter().runObjectMethod(*getType()->asClassType(), m_object.get(), methodId, arguments);
 }
 
 void InterpreterObjectReceiver::setMemberValue(

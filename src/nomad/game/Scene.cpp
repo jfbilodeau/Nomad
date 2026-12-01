@@ -19,7 +19,7 @@ namespace nomad {
 
 Scene::Scene(Game* game, const NomadId sceneId):
     m_game(game),
-    m_sceneObject(new SceneObject(*this), nomad::releaseRef),
+    m_sceneObject(Reference<SceneObject>::adopt(new SceneObject(*this))),
     m_id (sceneId),
     m_variables(game->getSceneVariables())
 {
@@ -28,7 +28,7 @@ Scene::Scene(Game* game, const NomadId sceneId):
 
 Scene::Scene(const NomadId sceneId, const VariableMap* variableMap):
     m_game(nullptr),
-    m_sceneObject(new SceneObject(*this), nomad::releaseRef),
+    m_sceneObject(Reference<SceneObject>::adopt(new SceneObject(*this))),
     m_id(sceneId),
     m_variables(variableMap)
 {

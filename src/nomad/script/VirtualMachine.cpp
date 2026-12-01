@@ -10,6 +10,7 @@
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
@@ -439,13 +440,13 @@ void VirtualMachine::executeCreationBody(const ScriptCallableBase* callable, con
 
 NomadObject* VirtualMachine::createScriptObject(const CallableId constructorId) {
     const auto* constructor = m_runtime->getConstructor(constructorId)->asScriptConstructor();
-    const auto release = [](ScriptObject* object) { object->releaseRef(); };
-    std::unique_ptr<ScriptObject, decltype(release)> object(
-        new ScriptObject(constructor->getClassType()->asClassType()), release);
+    auto object = Reference<ScriptObject>::adopt(
+        new ScriptObject(constructor->getClassType()->asClassType())
+    );
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     executeCreationBody(constructor, receiver);
-    return object.release();
+    return object.detach();
 }
 
 void VirtualMachine::initializeStructStorage(RuntimeValue* destination, const Type* type) {
@@ -827,7 +828,7 @@ void VirtualMachine::runNativeIndexer(
     callNativeIndexer(indexerId, receiver, write);
 }
 
-ClosureOwner VirtualMachine::createClosure(
+ClosureRef VirtualMachine::createClosure(
     const Runtime* runtime,
     const CallableId functionId
 ) const {
@@ -931,7 +932,7 @@ ClosureOwner VirtualMachine::createClosure(
             offset += size;
         }
 
-        return ClosureOwner(new Closure(function, std::move(storage)));
+        return ClosureRef::adopt(new Closure(function, std::move(storage)));
     } catch (...) {
         auto offset = NomadIndex{0};
         for (const auto& capture : captures) {

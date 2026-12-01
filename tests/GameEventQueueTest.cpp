@@ -59,12 +59,11 @@ BOOST_AUTO_TEST_CASE(game_event_queue_releases_only_its_reference_to_retained_cl
             TrackingType trackingType(&runtime, TypeId::INVALID, valueFreed);
             ScriptFunction function(CallableId{0}, "initializer", "initializer.nomad", "");
             function.createCapture(VariableId{0}, "capture", &trackingType);
-            ClosureOwner retained;
+            ClosureRef retained;
             {
                 GameEventQueue queue;
-                auto initializer = ClosureOwner(new Closure(&function, std::vector<RuntimeValue>{RuntimeValue{0}}));
-                initializer->addRef();
-                retained.reset(initializer.get());
+                auto initializer = ClosureRef::adopt(new Closure(&function, std::vector<RuntimeValue>{RuntimeValue{0}}));
+                retained = initializer;
                 if (entity) {
                     queue.push(GameEventCreateEntity{1, 1, std::move(initializer), 0.0, 0.0, 0.0, 0.0, 0, "", {}});
                 } else {
@@ -180,7 +179,7 @@ BOOST_AUTO_TEST_CASE(game_event_queue_preserves_fifo_order)
     BOOST_TEST(queue.empty());
 }
 
-BOOST_AUTO_TEST_CASE(game_event_queue_destroys_queued_move_only_payloads)
+BOOST_AUTO_TEST_CASE(game_event_queue_releases_queued_closure_references)
 {
     auto valueFreed = false;
     Runtime runtime;
@@ -191,7 +190,7 @@ BOOST_AUTO_TEST_CASE(game_event_queue_destroys_queued_move_only_payloads)
     {
         GameEventQueue queue;
         std::vector<RuntimeValue> captures{RuntimeValue{0}};
-        auto closure = ClosureOwner(new Closure(&function, std::move(captures)));
+        auto closure = ClosureRef::adopt(new Closure(&function, std::move(captures)));
 
         queue.push(GameEventCreateScene{1, "scene", nullptr, std::move(closure)});
 
@@ -212,7 +211,7 @@ BOOST_AUTO_TEST_CASE(game_event_queue_retains_initializer_captures_until_complet
             function.createCapture(VariableId{0}, "capture", &trackingType);
             {
                 GameEventQueue queue;
-                auto initializer = ClosureOwner(new Closure(&function, std::vector<RuntimeValue>{RuntimeValue{0}}));
+                auto initializer = ClosureRef::adopt(new Closure(&function, std::vector<RuntimeValue>{RuntimeValue{0}}));
                 if (entity) {
                     queue.push(GameEventCreateEntity{1, 1, std::move(initializer), 0.0, 0.0, 0.0, 0.0, 0, "", {}});
                 } else {

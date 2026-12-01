@@ -4,6 +4,8 @@
 
 #include <nomad/interpreter/InterpreterReceiver.hpp>
 
+#include <nomad/script/Reference.hpp>
+
 namespace nomad {
 
 class ClassType;
@@ -30,7 +32,7 @@ public:
     ) override;
 
 private:
-    NomadObject* m_object;
+    Reference<NomadObject> m_object;
 };
 
 } // namespace nomad

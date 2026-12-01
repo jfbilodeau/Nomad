@@ -7,9 +7,6 @@
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptObject.hpp>
 
-#include <memory>
-#include <utility>
-
 namespace nomad {
 
 ScriptBindingObject::ScriptBindingObject(ScriptBindings& bindings, NomadObject* object, const BindingClass& contract) :
@@ -23,45 +20,23 @@ ScriptBindingObject::ScriptBindingObject(const ScriptClassBinding& binding, Noma
         throw NomadException("Script binding contract: wrong runtime or receiver for '" +
             binding.getContract().name + "'");
     }
-    m_object->addRef();
 }
 
-ScriptBindingObject::ScriptBindingObject(const ScriptBindingObject& other) :
-    m_object(other.m_object), m_binding(other.m_binding) {
-    addRef(m_object);
-}
+ScriptBindingObject::ScriptBindingObject(const ScriptBindingObject& other) = default;
 
-ScriptBindingObject::ScriptBindingObject(ScriptBindingObject&& other) noexcept :
-    m_object(std::exchange(other.m_object, nullptr)), m_binding(other.m_binding) {
-}
+ScriptBindingObject::ScriptBindingObject(ScriptBindingObject&& other) noexcept = default;
 
-ScriptBindingObject& ScriptBindingObject::operator=(const ScriptBindingObject& other) {
-    if (this != &other) {
-        m_object = replace(m_object, other.m_object);
-        m_binding = other.m_binding;
-    }
-    return *this;
-}
+ScriptBindingObject& ScriptBindingObject::operator=(const ScriptBindingObject& other) = default;
 
-ScriptBindingObject& ScriptBindingObject::operator=(ScriptBindingObject&& other) noexcept {
-    if (this != &other) {
-        releaseRef(m_object);
-        m_object = std::exchange(other.m_object, nullptr);
-        m_binding = other.m_binding;
-    }
-    return *this;
-}
+ScriptBindingObject& ScriptBindingObject::operator=(ScriptBindingObject&& other) noexcept = default;
 
-ScriptBindingObject::~ScriptBindingObject() {
-    releaseRef(m_object);
-}
+ScriptBindingObject::~ScriptBindingObject() = default;
 
 ScriptBindingObject ScriptBindingObject::construct(
     const ScriptClassBinding& binding,
     VirtualMachine& machine
 ) {
-    const auto release = [](NomadObject* object) noexcept { nomad::releaseRef(object); };
-    const auto object = std::unique_ptr<NomadObject, decltype(release)>(binding.construct(machine), release);
+    const auto object = Reference<NomadObject>::adopt(binding.construct(machine));
 
     return ScriptBindingObject(binding, object.get());
 }
@@ -78,7 +53,7 @@ NomadObject* ScriptBindingObject::getObject() const {
     if (m_object == nullptr) {
         throw NomadException("Script binding contract: access to a moved-from handle");
     }
-    return m_object;
+    return m_object.get();
 }
 
 Runtime& ScriptBindingObject::getRuntime() const {

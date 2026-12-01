@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/IteratorObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 #include <cstdint>
 
@@ -19,7 +20,7 @@ protected:
     [[nodiscard]] bool onMoveNext(RuntimeValue& value) override;
 
 private:
-    ListObject* m_list;
+    Reference<ListObject> m_list;
     std::uint64_t m_version;
     NomadIndex m_next = 0;
 };

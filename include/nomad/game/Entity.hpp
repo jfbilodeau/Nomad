@@ -20,6 +20,7 @@
 
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 #include <box2d/box2d.h>
 
@@ -119,8 +120,8 @@ public:
     void startMovingInDirection(NomadFloat angle, NomadFloat speed);
     void moveTo(const PointF& destination, NomadFloat speed, CallableId callableId = CallableId::INVALID);
     void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, CallableId onArriveAtDestination = CallableId::INVALID);
-    void moveTo(const PointF& destination, NomadFloat speed, ClosureOwner onArriveAtDestination);
-    void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, ClosureOwner onArriveAtDestination);
+    void moveTo(const PointF& destination, NomadFloat speed, ClosureRef onArriveAtDestination);
+    void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, ClosureRef onArriveAtDestination);
     [[nodiscard]]
     bool isMoving() const;
 
@@ -242,7 +243,7 @@ public:
     [[nodiscard]] bool getAnimationReverse() const;
 
     void setOnAnimationEnd(CallableId functionId);
-    void setOnAnimationEnd(ClosureOwner closure);
+    void setOnAnimationEnd(ClosureRef closure);
     [[nodiscard]] CallableId getOnAnimationEnd() const;
 
     void playAnimation(
@@ -257,7 +258,7 @@ public:
         NomadInteger duration,
         NomadBoolean repeat,
         NomadBoolean reverse,
-        ClosureOwner onAnimationEnd
+        ClosureRef onAnimationEnd
     );
 
     void setText(const NomadString& text);
@@ -297,7 +298,7 @@ public:
     void registerUserEvent(const NomadString& name, CallableId functionId);
     void unregisterUserEvent(const NomadString& name);
     void triggerUserEvent(const NomadString& name);
-    void registerEvent(DelegateId eventId, ClosureOwner closure);
+    void registerEvent(DelegateId eventId, ClosureRef closure);
     void unregisterEvent(DelegateId eventId);
     void dispatchEvent(const DelegateDispatch& dispatch);
 
@@ -328,7 +329,7 @@ private: // Data members
     NomadId m_id = NOMAD_INVALID_ID;
     NomadString m_name;
     Scene* m_scene;
-    std::unique_ptr<EntityObject, decltype(&nomad::releaseRef)> m_entityObject;
+    Reference<EntityObject> m_entityObject;
     NomadString m_functionName;
 
     // World position
@@ -348,7 +349,7 @@ private: // Data members
     PointF m_destination = {};
     NomadFloat m_speed = 0;
     CallableId m_onArriveAtDestination{};
-    ClosureOwner m_onArriveAtDestinationClosure;
+    ClosureRef m_onArriveAtDestinationClosure;
 
     // Mask, body and collision
     BodyShape m_bodyShape = BodyShape::None;
@@ -389,7 +390,7 @@ private: // Data members
     NomadBoolean m_animationRepeat = true;
     NomadBoolean m_animationReverse = false;
     CallableId m_onAnimationEnd = CallableId::INVALID;
-    ClosureOwner m_onAnimationEndClosure;
+    ClosureRef m_onAnimationEndClosure;
     bool m_animationDirty = false;
 
     // Text
@@ -400,7 +401,7 @@ private: // Data members
     NomadFloat m_textWidth = 0;
     NomadFloat m_textHeight = 0;
     NomadFloat m_textLineSpacing = 0;
-    FontObject* m_textFont = nullptr;
+    Reference<FontObject> m_textFont;
     Color m_textColor = Colors::Black;
     Texture* m_textTexture = nullptr;
 
@@ -410,7 +411,7 @@ private: // Data members
 
     struct NewEventRegistration {
         DelegateId eventId;
-        ClosureOwner closure;
+        ClosureRef closure;
     };
     std::vector<NewEventRegistration> m_eventRegistrations;
 

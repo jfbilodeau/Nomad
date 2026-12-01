@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
 #include <span>
@@ -18,7 +19,7 @@ public:
 
     [[nodiscard]] const Type* getElementType() const;
     [[nodiscard]] NomadIndex getCount() const;
-    [[nodiscard]] std::unique_ptr<ArrayObject> createCopy() const;
+    [[nodiscard]] Reference<ArrayObject> createCopy() const;
     [[nodiscard]] virtual NomadIndex getDimensionCount() const = 0;
     [[nodiscard]] virtual NomadIndex getDimensionSize(NomadIndex dimension) const = 0;
 

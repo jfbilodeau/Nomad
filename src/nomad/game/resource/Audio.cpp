@@ -7,6 +7,8 @@
 
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/script/Reference.hpp>
+
 #include <nomad/system/Path.hpp>
 #include <nomad/system/String.hpp>
 
@@ -236,10 +238,10 @@ AudioObject* AudioManager::createAudioObject(const NomadId resourceId) {
     }
 
     try {
-        auto object = std::make_unique<AudioObject>(resource, m_mixer, m_volume);
+        auto object = Reference<AudioObject>::adopt(new AudioObject(resource, m_mixer, m_volume));
         m_audioObjects.push_back(object.get());
         object->m_manager = this;
-        return object.release();
+        return object.detach();
     } catch (const AudioException& error) {
         log::error(error.what());
         return nullptr;

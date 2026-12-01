@@ -9,6 +9,7 @@
 #include <nomad/geometry/Rectangle.hpp>
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 #include <box2d/box2d.h>
 
@@ -269,7 +270,7 @@ private: // methods
 
 private: // data
     Game* m_game;
-    std::unique_ptr<SceneObject, decltype(&nomad::releaseRef)> m_sceneObject;
+    Reference<SceneObject> m_sceneObject;
     NomadId m_id = NOMAD_INVALID_ID;
     NomadString m_name;
     NomadInteger m_z = 0;

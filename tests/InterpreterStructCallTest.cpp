@@ -1458,7 +1458,7 @@ BOOST_AUTO_TEST_CASE(closure_arguments_and_captures_are_copied_once_directly_int
         type,
         ""
     ).isValid());
-    std::vector<ClosureOwner> callbacks;
+    std::vector<ClosureRef> callbacks;
     const Closure* activeClosure = nullptr;
     const RuntimeValue* explicitSource = nullptr;
     auto probes = 0;
@@ -1692,7 +1692,7 @@ BOOST_AUTO_TEST_CASE(typed_closure_call_failures_release_capture_arguments_and_r
         type,
         ""
     ).isValid());
-    ClosureOwner closure;
+    ClosureRef closure;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepFailingTypedClosure",
         [&](VirtualMachine* active) {
@@ -1714,7 +1714,7 @@ BOOST_AUTO_TEST_CASE(typed_closure_call_failures_release_capture_arguments_and_r
         {
             const auto outcome = fixture.execute("main");
             BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_REQUIRE(closure != nullptr);
+            BOOST_REQUIRE(closure.get() != nullptr);
             auto machine = runtime.createVirtualMachine();
             const Interpreter interpreter(*machine);
             machine->pushInteger(1234);

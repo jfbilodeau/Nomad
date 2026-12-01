@@ -17,6 +17,7 @@
 
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/Closure.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 #include <nomad/script/Variable.hpp>
 
@@ -153,8 +154,8 @@ public:
 
     NomadId createScene(
         const NomadString& sceneName,
-        ClosureOwner initClosure,
-        ClosureOwner postCreateClosure = nullptr
+        ClosureRef initClosure,
+        ClosureRef postCreateClosure = nullptr
     );
     void removeScene(const Scene* scene);
     [[nodiscard]] Scene* getSceneById(NomadId id) const;
@@ -163,14 +164,14 @@ public:
 
     NomadId addEntityToScene(
         NomadId sceneId,
-        ClosureOwner initClosure,
+        ClosureRef initClosure,
         NomadFloat x,
         NomadFloat y,
         NomadFloat width,
         NomadFloat height,
         NomadInteger layer,
         const NomadString& text,
-        ClosureOwner postCreateClosure = nullptr
+        ClosureRef postCreateClosure = nullptr
     );
     void removeEntityFromScene(NomadId sceneId, NomadId entityId);
 
@@ -303,7 +304,7 @@ private:
     void processInput(SDL_MouseButtonEvent& event);
     void processInput(SDL_GamepadButtonEvent& event) const;
     void dispatchInputEvent(const InputEvent& event) const;
-    void executeWindowCallback(const std::shared_ptr<Closure>& callback, const std::vector<RuntimeValue>& args = {});
+    void executeWindowCallback(const ClosureRef& callback, const std::vector<RuntimeValue>& args = {});
 
     [[nodiscard]] NomadId getNextSceneId();
     // The current scene being processed
@@ -351,20 +352,20 @@ private:
     std::function<bool()> m_pollExit;
 
     SDL_Window* m_window = nullptr;
-    std::unique_ptr<WindowObject, decltype(&releaseRef)> m_windowObject{nullptr, releaseRef};
+    Reference<WindowObject> m_windowObject;
     SDL_Renderer* m_renderer = nullptr;
     bool m_sdlTtfInitialized = false;
     std::unique_ptr<Canvas> m_canvas;
     Color m_clearColor = Colors::White;
     // Using shared pointers for window event closures to allows closures to be replaced in the event handler.
-    std::shared_ptr<Closure> m_onWindowResize;
-    std::shared_ptr<Closure> m_onWindowMove;
-    std::shared_ptr<Closure> m_onWindowGainFocus;
-    std::shared_ptr<Closure> m_onWindowLoseFocus;
-    std::shared_ptr<Closure> m_onWindowMaximize;
-    std::shared_ptr<Closure> m_onWindowMinimize;
-    std::shared_ptr<Closure> m_onWindowRestore;
-    std::shared_ptr<Closure> m_onWindowClose;
+    ClosureRef m_onWindowResize;
+    ClosureRef m_onWindowMove;
+    ClosureRef m_onWindowGainFocus;
+    ClosureRef m_onWindowLoseFocus;
+    ClosureRef m_onWindowMaximize;
+    ClosureRef m_onWindowMinimize;
+    ClosureRef m_onWindowRestore;
+    ClosureRef m_onWindowClose;
 
     // Performance
     NomadInteger m_currentFrame = 0;

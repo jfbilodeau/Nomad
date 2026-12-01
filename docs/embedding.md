@@ -3088,14 +3088,15 @@ console's isolated evaluation/inspection VMs are separate from the application V
 and retain their existing ownership.
 
 `Game::createScene(sceneName, initClosure, postCreateClosure)` and
-`Game::addEntityToScene(sceneId, initClosure, ...)` take ownership of initializer
-`ClosureOwner` values instead of callable IDs. Create them with
+`Game::addEntityToScene(sceneId, initClosure, ...)` receive initializer
+`ClosureRef` handles instead of callable IDs. Copy a handle to retain a separate
+reference, or move it to transfer that reference. Create closures with
 `VirtualMachine::createClosure(runtime, callableId)` while the defining frame is
 active if captures are needed. Named functions without captures use the same
 API. Closures must belong to the game's Runtime and match the existing
 parameterless initializer contract.
 
-The creation queue owns initializer captures until execution or cancellation.
+The creation queue retains its initializer references until execution or cancellation.
 Construction precedes the initializer, followed by the optional post-create
 closure. The game context targets the created scene/entity while lexical
 captures remain intact. Initializer failures propagate without invoking the
@@ -3980,12 +3981,12 @@ invocation, and struct-aware format expressions are supported.
 ### Closure capture storage
 
 `Closure` derives from `NomadObject` and uses its reference-counting contract.
-`VirtualMachine::createClosure` returns a `ClosureOwner`, a move-only owner of
-one reference that calls `releaseRef` on destruction instead of deleting the
-closure directly. A separately retained reference keeps the closure and its
-captures alive after that owner is reset. A conversion from `ClosureOwner` to
-`std::shared_ptr<Closure>` preserves the reference-releasing deleter.
-Raw closure-pointer invocation APIs borrow the closure for the call.
+`VirtualMachine::createClosure` returns a `ClosureRef`, an alias for
+`Reference<Closure>`. Copies retain the same closure; moves transfer the
+reference. Copying a handle does not recapture or clone captured values.
+Separately retained references keep the closure and its captures alive after
+another handle is reset. Raw closure-pointer invocation APIs borrow the closure
+for the call; keep a reference alive until the call finishes.
 
 `Closure` owns one flat buffer containing complete captures in logical capture
 order. Scalars/references occupy their normal slots, structs occupy all their
@@ -4858,6 +4859,38 @@ Members require a registered class type. Property setters mutate that instance,
 not the variable holding its reference.
 
 ## Object reference helpers
+
+Include `<nomad/script/Reference.hpp>` to use `Reference<T>` for strong references
+to `NomadObject`-derived C++ objects. Each nonempty handle keeps one reference
+alive; it does not provide exclusive ownership of the object.
+
+- `Reference<T>(pointer)` retains a borrowed pointer.
+- `Reference<T>::adopt(pointer)` takes over one existing reference without
+  retaining it. Use this for a new object or a factory result that already
+  transfers a reference to the caller.
+- Copies retain the same object. Moves transfer the reference and empty the
+  source. Derived-to-base conversions follow ordinary pointer convertibility;
+  downcasts are not provided.
+- `reset(pointer)` retains a borrowed replacement before releasing the previous
+  reference. `reset()` and destruction release the handle's reference.
+- `get()`, `operator->`, and `operator*` provide borrowed access. Dereferencing
+  requires a nonempty handle.
+- `detach()` empties the handle and transfers its reference to the caller
+  without releasing it. The caller must release or adopt that reference.
+- Default construction, `nullptr`, and adopting a null pointer create empty
+  handles. Boolean conversion is true for nonempty handles; comparisons with
+  `nullptr` test for emptiness.
+
+Object types may be forward-declared in member declarations; their
+`NomadObject` inheritance must be visible where reference operations are used.
+Reference management does not throw. It does not collect reference cycles or
+extend the lifetime of runtime metadata borrowed by the object.
+
+`ArrayObject::createCopy` and the `MapObject` copy/snapshot methods return
+`Reference<T>` handles. Their container values remain independent snapshots;
+nested object values retain their shared-reference semantics. Use `detach()`
+when transferring a returned handle's reference into a raw `RuntimeValue` slot.
+Value slots remain raw typed storage, and raw-pointer getters remain borrowed.
 
 `nomad::addRef(object)` and `nomad::releaseRef(object)` accept null pointers.
 Use `current = nomad::replace(current, next)` to retain a replacement before

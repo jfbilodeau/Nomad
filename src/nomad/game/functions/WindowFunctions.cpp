@@ -152,7 +152,7 @@ void Game::initWindowCallbacks() {
     const auto registerWindowCallback = [this, typeId](
         const NomadString& name,
         const NomadString& clearName,
-        std::shared_ptr<Closure> Game::* callback,
+        ClosureRef Game::* callback,
         const std::vector<const Type*>& parameterTypes,
         const NomadString& documentation
     ) {

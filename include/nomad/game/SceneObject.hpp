@@ -3,8 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
-
-#include <memory>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -25,7 +24,7 @@ public:
 
 private:
     Scene* m_scene;
-    std::unique_ptr<ScriptObject, decltype(&nomad::releaseRef)> m_storage{nullptr, nomad::releaseRef};
+    Reference<ScriptObject> m_storage;
 };
 
 } // namespace nomad

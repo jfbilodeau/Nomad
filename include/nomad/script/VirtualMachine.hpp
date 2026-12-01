@@ -166,7 +166,7 @@ public:
     [[nodiscard]] Object* getThisAs() const;
 
     [[nodiscard]]
-    ClosureOwner createClosure(
+    ClosureRef createClosure(
         const Runtime* runtime,
         CallableId functionId
     ) const;

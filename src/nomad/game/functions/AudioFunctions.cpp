@@ -26,11 +26,9 @@ AudioManager::CompletionCallback createCompletionCallback(
     Game* game, const VirtualMachine* virtualMachine,
     const NomadIndex parameterIndex
 ) {
-    auto closure = std::shared_ptr(
-        virtualMachine->createClosure(
-            game->getRuntime(),
-            virtualMachine->getCallableIdParameter(parameterIndex)
-        )
+    auto closure = virtualMachine->createClosure(
+        game->getRuntime(),
+        virtualMachine->getCallableIdParameter(parameterIndex)
     );
     const auto* context = game->getCurrentContext();
     const auto* scene = context->getScene();

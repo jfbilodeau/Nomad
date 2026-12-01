@@ -16,6 +16,7 @@
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Texture.hpp>
 
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -124,8 +125,7 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     game->setVirtualMachine(machine);
     auto* canvas = game->getCanvas();
     auto* font = game->getResources()->getFonts()->registerFont("font.ttf", 13.0f);
-    const auto releaseFont = [](FontObject* value) { value->releaseRef(); };
-    const std::unique_ptr<FontObject, decltype(releaseFont)> ownedFont(font, releaseFont);
+    const auto fontReference = Reference<FontObject>::adopt(font);
     const auto white = Color{255, 255, 255, 255};
     const auto black = Color{0, 0, 0, 255};
     const auto texture = std::unique_ptr<Texture>(
@@ -197,8 +197,7 @@ BOOST_AUTO_TEST_CASE(fixed_width_text_applies_horizontal_alignment)
     auto game = Game::createHeadless(&runtime, options);
     auto* canvas = game->getCanvas();
     auto* font = game->getResources()->getFonts()->registerFont("font.ttf", 13.0f);
-    const auto releaseFont = [](FontObject* value) { value->releaseRef(); };
-    const std::unique_ptr<FontObject, decltype(releaseFont)> ownedFont(font, releaseFont);
+    const auto fontReference = Reference<FontObject>::adopt(font);
     const auto white = Color{255, 255, 255, 255};
     const auto black = Color{0, 0, 0, 255};
     constexpr NomadInteger textureWidth = 100;
@@ -252,8 +251,7 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
     game->setVirtualMachine(machine);
     auto* canvas = game->getCanvas();
     auto* font = game->getResources()->getFonts()->registerFont("font.ttf", 13.0f);
-    const auto releaseFont = [](FontObject* value) { value->releaseRef(); };
-    const std::unique_ptr<FontObject, decltype(releaseFont)> ownedFont(font, releaseFont);
+    const auto fontReference = Reference<FontObject>::adopt(font);
     const auto white = Color{255, 255, 255, 255};
     const auto black = Color{0, 0, 0, 255};
     constexpr NomadInteger textureWidth = 100;

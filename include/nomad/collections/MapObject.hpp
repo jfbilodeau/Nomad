@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
 #include <unordered_map>
@@ -20,10 +21,10 @@ public:
 
     [[nodiscard]] const Type* getValueType() const;
     [[nodiscard]] NomadIndex getCount() const;
-    [[nodiscard]] std::unique_ptr<MapObject> createCopy() const;
-    [[nodiscard]] std::unique_ptr<Array1dObject> getKeys(const Type* keyType) const;
-    [[nodiscard]] std::unique_ptr<Array1dObject> getValues() const;
-    [[nodiscard]] std::unique_ptr<Array1dObject> getEntries(const KeyValueType* entryType) const;
+    [[nodiscard]] Reference<MapObject> createCopy() const;
+    [[nodiscard]] Reference<Array1dObject> getKeys(const Type* keyType) const;
+    [[nodiscard]] Reference<Array1dObject> getValues() const;
+    [[nodiscard]] Reference<Array1dObject> getEntries(const KeyValueType* entryType) const;
     [[nodiscard]] bool contains(NomadStringView key) const;
     [[nodiscard]] bool remove(NomadStringView key);
     void clear();

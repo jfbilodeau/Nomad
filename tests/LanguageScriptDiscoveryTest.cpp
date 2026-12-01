@@ -257,7 +257,7 @@ BOOST_AUTO_TEST_CASE(object_script_roots_compile_receiver_bound_initializers_and
 BOOST_AUTO_TEST_CASE(object_script_inline_callbacks_capture_the_live_receiver) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
-    ClosureOwner callback;
+    ClosureRef callback;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepCallback",
@@ -280,7 +280,7 @@ BOOST_AUTO_TEST_CASE(object_script_inline_callbacks_capture_the_live_receiver) {
     const Interpreter interpreter(fixture.getVirtualMachine());
     const auto entity = interpreter.construct(type->getConstructors().front()->getId(), {});
     (void)interpreter.runObjectMethod(entity, initializer.id, {});
-    BOOST_REQUIRE(callback != nullptr);
+    BOOST_REQUIRE(callback.get() != nullptr);
     auto receiver = interpreter.createObjectReceiver(*type, entity.getValue().getObjectValue());
     const InterpreterValue value(runtime.getIntegerType(), RuntimeValue{NomadInteger{49}});
     receiver->setMemberValue("value", value);
@@ -320,7 +320,7 @@ BOOST_AUTO_TEST_CASE(object_script_receiver_and_method_errors_preserve_class_rul
 BOOST_AUTO_TEST_CASE(object_scripts_and_retained_callbacks_can_use_private_receiver_members) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
-    ClosureOwner callback;
+    ClosureRef callback;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "keepPrivateCallback",
         [&](VirtualMachine* machine) {
@@ -348,7 +348,7 @@ BOOST_AUTO_TEST_CASE(object_scripts_and_retained_callbacks_can_use_private_recei
     const Interpreter interpreter(fixture.getVirtualMachine());
     const auto entity = interpreter.construct(type->getConstructors().front()->getId(), {});
     BOOST_TEST(interpreter.runObjectMethod(entity, initializer.id, {}).getValue().getIntegerValue() == 7);
-    BOOST_REQUIRE(callback != nullptr);
+    BOOST_REQUIRE(callback.get() != nullptr);
     BOOST_TEST(interpreter.runFunction(*callback, {}).getValue().getIntegerValue() == 6);
     BOOST_TEST(interpreter.runObjectMethod(entity, reset.id, {}).getValue().getIntegerValue() == 1);
     BOOST_TEST(interpreter.runFunction(*callback, {}).getValue().getIntegerValue() == 1);

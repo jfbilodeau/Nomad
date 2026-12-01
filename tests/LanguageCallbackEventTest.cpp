@@ -51,7 +51,7 @@ static_assert(!std::is_invocable_v<decltype(&Runtime::getDelegateDefinition), Ru
 namespace {
 
 struct CallbackStore {
-    ClosureOwner closure;
+    ClosureRef closure;
     DelegateId eventId = DelegateId::INVALID;
     std::vector<DelegateId> dispatchedEvents;
     std::vector<NomadInteger> dispatchedIntegers;
@@ -170,7 +170,7 @@ FunctionOutcome invokeStoredClosure(
 
 BOOST_AUTO_TEST_SUITE(language_callbacks)
 
-BOOST_AUTO_TEST_CASE(retained_closure_values_survive_unique_and_shared_host_owners) {
+BOOST_AUTO_TEST_CASE(retained_closure_values_survive_copied_host_references) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     CallbackStore store;
@@ -190,7 +190,7 @@ BOOST_AUTO_TEST_CASE(retained_closure_values_survive_unique_and_shared_host_owne
     runtime.initializeScripts();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = NomadObject::getLiveObjectCount();
-    for (const auto shared : {false, true}) {
+    for (const auto copyReference : {false, true}) {
         RuntimeValue original;
         RuntimeValue retained;
         BOOST_SCOPE_EXIT_ALL(&) {
@@ -200,14 +200,16 @@ BOOST_AUTO_TEST_CASE(retained_closure_values_survive_unique_and_shared_host_owne
 
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_REQUIRE(store.closure != nullptr);
+        BOOST_REQUIRE(store.closure.get() != nullptr);
         store.closure->addRef();
         original.setObjectValue(store.closure.get());
         retained.copyObjectValue(original);
         original.freeObjectValue();
-        if (shared) {
-            std::shared_ptr<Closure> sharedOwner = std::move(store.closure);
-            sharedOwner.reset();
+        if (copyReference) {
+            auto copied = store.closure;
+            store.closure.reset();
+            BOOST_TEST(copied->getReferenceCount() == 2U);
+            copied.reset();
         } else {
             store.closure.reset();
         }
@@ -230,7 +232,7 @@ BOOST_AUTO_TEST_CASE(source_struct_captures_are_snapshots_across_nested_and_repe
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<ClosureOwner> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepStructCapture",
         [&](VirtualMachine* active) {
@@ -348,7 +350,7 @@ BOOST_AUTO_TEST_CASE(source_struct_and_empty_receiver_captures_copy_this_without
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<ClosureOwner> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepReceiverCapture",
         [&](VirtualMachine* active) {
@@ -423,7 +425,7 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
     BOOST_REQUIRE(runtime.registerNativeStructConstructor(emptyId, {
         .parameters = {}, .function = [](VirtualMachine*) {}
     }).isValid());
-    std::vector<ClosureOwner> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepTypedCallback",
         [&](VirtualMachine* active) {
@@ -534,7 +536,7 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
 BOOST_AUTO_TEST_CASE(aggregate_and_scalar_callbacks_complete_after_stop_and_restore_frames) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
-    std::vector<ClosureOwner> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepCompletedCallback",
         [&](VirtualMachine* active) {
@@ -627,7 +629,7 @@ BOOST_AUTO_TEST_CASE(event_callback_adapters_copy_struct_captures_and_release_th
     for (auto iteration = 0; iteration < 3; ++iteration) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_REQUIRE(store.closure != nullptr);
+        BOOST_REQUIRE(store.closure.get() != nullptr);
         BOOST_TEST(store.eventId.isValid());
         observed.clear();
         const auto live = RuntimeValue::getLiveStringCount();
@@ -712,7 +714,7 @@ BOOST_AUTO_TEST_CASE(closure_storage_adopts_complete_slots_and_preserves_logical
 
     ScriptFunction emptyFunction(CallableId{}, "emptyCaptureStorage", "", "");
     emptyFunction.createCapture(VariableId{0}, "empty", empty);
-    auto emptyClosure = ClosureOwner(new Closure(&emptyFunction));
+    auto emptyClosure = ClosureRef::adopt(new Closure(&emptyFunction));
     BOOST_TEST(emptyClosure->getCaptureCount() == 1U);
     BOOST_TEST(emptyClosure->getCaptureType(0) == empty);
     BOOST_TEST(emptyClosure->getCaptureStorage(0).data() == nullptr);
@@ -785,7 +787,7 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_em
     descriptor->createCapture(tailVariable, "localTail", runtime.getIntegerType());
     auto currentFrame = true;
     std::span<const RuntimeValue> localSource;
-    ClosureOwner closure;
+    ClosureRef closure;
     const auto probeId = runtime.registerNativeFunction(
         "test.captureStorageProbe",
         [&](VirtualMachine* active) {
@@ -910,7 +912,7 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_em
             BOOST_TEST(interpreter.runFunction(parentId, arguments).getType()->isVoid());
             BOOST_TEST(machine->getIntegerResult() == 41);
             BOOST_TEST(machine->getIntegerIntermediate() == 43);
-            BOOST_REQUIRE(closure != nullptr);
+            BOOST_REQUIRE(closure.get() != nullptr);
             BOOST_TEST(closure->getCaptureCount() == 6U);
             BOOST_TEST(closure->getCaptureValue(0).getIntegerValue() == 23);
             BOOST_TEST(closure->getCaptureType(1) == empty);
@@ -954,7 +956,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_copy_borrowed_struct_storage_and_preserve
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
-    ClosureOwner closure;
+    ClosureRef closure;
     CallableId descriptorId;
     auto currentFrame = true;
     const auto probeId = runtime.registerNativeFunction(
@@ -1069,7 +1071,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_copy_borrowed_struct_storage_and_preserve
             const auto result = interpreter.runStructMethod(receiver, methods[0], {});
             BOOST_TEST(result.receiver.getStorage()[0].getIntegerValue() == 99);
             BOOST_TEST(receiver.getStorage()[0].getIntegerValue() == 43);
-            BOOST_REQUIRE(closure != nullptr);
+            BOOST_REQUIRE(closure.get() != nullptr);
             BOOST_TEST(closure->getCaptureCount() == 1U);
             BOOST_TEST(closure->getCaptureType(0) == type);
             BOOST_TEST(closure->getCaptureStorage(0)[0].getIntegerValue() == 43);
@@ -1110,7 +1112,7 @@ BOOST_AUTO_TEST_CASE(loop_callbacks_capture_each_iteration_value)
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<ClosureOwner> callbacks;
+    std::vector<ClosureRef> callbacks;
     runtime.registerNativeFunction(
         "test.keep",
         [&runtime, &callbacks](VirtualMachine* machine) {
@@ -1141,7 +1143,7 @@ BOOST_AUTO_TEST_CASE(callbacks_capture_mutated_parameters_and_allow_parameter_re
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<ClosureOwner> callbacks;
+    std::vector<ClosureRef> callbacks;
     runtime.registerNativeFunction(
         "test.keep",
         [&runtime, &callbacks](VirtualMachine* machine) {
@@ -1214,7 +1216,7 @@ BOOST_AUTO_TEST_CASE(then_in_a_named_function_stops_at_its_end)
     const auto outcome = fixture.execute("main");
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 42);
-    BOOST_REQUIRE(store.closure != nullptr);
+    BOOST_REQUIRE(store.closure.get() != nullptr);
     BOOST_TEST(!invokeStoredClosure(fixture.getRuntime(), fixture.getVirtualMachine(), store, {}).fault.has_value());
 }
 

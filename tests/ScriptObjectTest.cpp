@@ -9,6 +9,7 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/InstructionDump.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
@@ -79,10 +80,8 @@ private:
 
 auto constructScriptObject(VirtualMachine& machine, const ClassType* type) {
     BOOST_REQUIRE(type->getConstructors().size() == 1u);
-    const auto release = [](ScriptObject* object) { object->releaseRef(); };
-    return std::unique_ptr<ScriptObject, decltype(release)>(
-        static_cast<ScriptObject*>(machine.createScriptObject(type->getConstructors()[0]->getId())),
-        release
+    return Reference<ScriptObject>::adopt(
+        static_cast<ScriptObject*>(machine.createScriptObject(type->getConstructors()[0]->getId()))
     );
 }
 
@@ -442,8 +441,8 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
         BOOST_REQUIRE(runtime.registerNativeClassConstructor(type->getId(), {
             .parameters = {},
             .function = [type](VirtualMachine* machine) {
-                auto object = std::make_unique<ScriptObject>(type);
-                machine->getResult().setObjectValue(object.release());
+                auto object = Reference<ScriptObject>::adopt(new ScriptObject(type));
+                machine->getResult().setObjectValue(object.detach());
             },
             .documentation = ""
         }).isValid());

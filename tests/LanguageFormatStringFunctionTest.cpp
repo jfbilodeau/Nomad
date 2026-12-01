@@ -617,7 +617,7 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    ClosureOwner callback;
+    ClosureRef callback;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepFormatCallback",
         [&](VirtualMachine* active) {
@@ -641,7 +641,7 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
     for (auto iteration = 0; iteration < 3; ++iteration) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_REQUIRE(callback != nullptr);
+        BOOST_REQUIRE(callback.get() != nullptr);
         for (auto invocation = 0; invocation < 2; ++invocation) {
             RuntimeValue result;
             virtualMachine->executeFunction(callback.get(), {}, result);

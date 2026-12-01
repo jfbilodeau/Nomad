@@ -221,10 +221,6 @@ Runtime::~Runtime() {
             type->freeValue(&m_constants[constantIndex]);
         }
     }
-
-    for (auto* string : m_strings) {
-        string->releaseRef();
-    }
 }
 
 void Runtime::setDebug(const bool debug) {
@@ -3560,7 +3556,7 @@ StringId Runtime::registerString(const NomadString& string) {
 
     id = StringId{toNomadId(m_strings.size())};
 
-    m_strings.push_back(NomadStringObject::create(string));
+    m_strings.push_back(Reference<NomadStringObject>::adopt(NomadStringObject::create(string)));
 
     return id;
 }
@@ -3582,7 +3578,7 @@ NomadStringObject* Runtime::getString(const StringId stringId) const {
 
     const auto stringIndex = toNomadIndex(stringId.id);
 
-    return m_strings[stringIndex];
+    return m_strings[stringIndex].get();
 }
 
 NomadStringObject* Runtime::getStringByName(const NomadString& name) const {

@@ -3,8 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
-
-#include <memory>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -26,8 +25,8 @@ public:
 
 private:
     Game* m_game;
-    std::unique_ptr<WindowMouseObject, decltype(&nomad::releaseRef)> m_mouse;
-    std::unique_ptr<WindowResolutionObject, decltype(&nomad::releaseRef)> m_resolution;
+    Reference<WindowMouseObject> m_mouse;
+    Reference<WindowResolutionObject> m_resolution;
 };
 
 } // namespace nomad

@@ -25,7 +25,7 @@ SceneObject::SceneObject(Scene& scene) : m_scene(&scene) {
         throw NomadException("Scene field storage requires the registered game.Scene class");
     }
 
-    m_storage.reset(new ScriptObject(classType));
+    m_storage = Reference<ScriptObject>::adopt(new ScriptObject(classType));
     auto fieldIndex = NomadIndex{0};
     for (const auto* property : classType->getVariables()) {
         const auto field = m_storage->getFieldStorage(fieldIndex++);

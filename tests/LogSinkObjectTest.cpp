@@ -8,6 +8,7 @@
 #include <nomad/log/LogSinkObject.hpp>
 
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -219,7 +220,7 @@ BOOST_AUTO_TEST_CASE(native_active_property_reads_current_state_and_controls_del
     const auto* type = runtime.getTypeByName("log.ConsoleSink")->asClassType();
     const auto activeId = type->getProperty("active")->getId();
     auto machine = runtime.createVirtualMachine();
-    auto object = std::make_unique<LogSinkObject>(logger, sinkId);
+    auto object = Reference<LogSinkObject>::adopt(new LogSinkObject(logger, sinkId));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     RuntimeValue result;
@@ -250,7 +251,7 @@ BOOST_AUTO_TEST_CASE(native_active_property_rejects_removed_sink_without_touchin
     const auto* type = runtime.getTypeByName("log.ConsoleSink")->asClassType();
     const auto activeId = type->getProperty("active")->getId();
     auto machine = runtime.createVirtualMachine();
-    auto object = std::make_unique<LogSinkObject>(logger, sinkId);
+    auto object = Reference<LogSinkObject>::adopt(new LogSinkObject(logger, sinkId));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     logger.removeSink(sinkId);
@@ -271,7 +272,7 @@ BOOST_AUTO_TEST_CASE(native_active_property_rejects_cleared_sink) {
     const auto* type = runtime.getTypeByName("log.ConsoleSink")->asClassType();
     const auto activeId = type->getProperty("active")->getId();
     auto machine = runtime.createVirtualMachine();
-    auto object = std::make_unique<LogSinkObject>(logger, sinkId);
+    auto object = Reference<LogSinkObject>::adopt(new LogSinkObject(logger, sinkId));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     logger.clearAllSinks();

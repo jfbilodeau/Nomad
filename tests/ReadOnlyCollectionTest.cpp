@@ -1,4 +1,6 @@
+#include <nomad/collections/Array1dObject.hpp>
 #include <nomad/collections/ListObject.hpp>
+#include <nomad/collections/MapObject.hpp>
 #include <nomad/collections/RegisterArrayType.hpp>
 #include <nomad/collections/RegisterKeyValueType.hpp>
 #include <nomad/collections/RegisterListType.hpp>
@@ -10,6 +12,7 @@
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -61,6 +64,40 @@ void reject(const NomadString& setup, const NomadString& expression) {
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(read_only_collections)
+
+BOOST_AUTO_TEST_CASE(snapshot_factory_references_keep_copies_alive_after_other_handles_reset) {
+    Runtime runtime;
+    const auto before = NomadObject::getLiveObjectCount();
+    {
+        auto source = Reference<MapObject>::adopt(new MapObject(runtime.getIntegerType()));
+        source->setValue("value", RuntimeValue{NomadInteger{17}});
+        auto snapshot = source->createCopy();
+        auto retainedSnapshot = snapshot;
+        snapshot.reset();
+        source->setValue("value", RuntimeValue{NomadInteger{99}});
+        source.reset();
+        RuntimeValue value;
+        retainedSnapshot->getValue("value", value);
+        BOOST_TEST(value.getIntegerValue() == 17);
+        auto values = retainedSnapshot->getValues();
+        auto retainedValues = values;
+        auto array = values->createCopy();
+        auto retainedArray = array;
+        values.reset();
+        array.reset();
+        retainedSnapshot.reset();
+        retainedValues->getValue(NomadInteger{0}, value);
+        BOOST_TEST(value.getIntegerValue() == 17);
+        retainedValues.reset();
+        auto* copiedArray = dynamic_cast<Array1dObject*>(retainedArray.get());
+        BOOST_REQUIRE(copiedArray != nullptr);
+        copiedArray->getValue(NomadInteger{0}, value);
+        BOOST_TEST(value.getIntegerValue() == 17);
+        BOOST_TEST(retainedArray->getReferenceCount() == 1U);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+}
 
 BOOST_AUTO_TEST_CASE(collection_iterable_factories_belong_to_their_specialized_types) {
     Runtime runtime;
@@ -138,12 +175,12 @@ BOOST_AUTO_TEST_CASE(native_lists_can_be_exposed_directly_as_read_only) {
     auto virtualMachine = runtime.createVirtualMachine();
     registerCollections(runtime);
     const auto* type = runtime.getTypeManager().getParameterizedType("ReadOnlyList", {runtime.getIntegerType()});
-    auto list = std::make_unique<ListObject>(runtime.getIntegerType());
+    auto list = Reference<ListObject>::adopt(new ListObject(runtime.getIntegerType()));
     (void)list->append(RuntimeValue(NomadInteger{42}));
     RuntimeValue value;
     value.setObjectValue(list.get());
     BOOST_REQUIRE(runtime.registerConstant("snapshot", value, type).isValid());
-    list.release()->releaseRef();
+    list.reset();
     execute(runtime, *virtualMachine, "assert snapshot.count == 1\nassert snapshot[0] == 42");
 }
 

@@ -111,7 +111,7 @@ void ArgumentList::addDelegateCallbackArgument(
     DelegateId delegateId,
     CallableId functionId
 ) {
-    m_arguments.emplace_back(createEventCallbackArgument(line, column, type, delegateId, functionId));
+    m_arguments.emplace_back(createDelegateCallbackArgument(line, column, type, delegateId, functionId));
 }
 
 void ArgumentList::addDelegateDispatchArgument(
@@ -120,7 +120,7 @@ void ArgumentList::addDelegateDispatchArgument(
     const Type* type,
     const DelegateDefinition& delegateDefinition
 ) {
-    m_arguments.emplace_back(createEventDispatchArgument(line, column, type, delegateDefinition));
+    m_arguments.emplace_back(createDelegateDispatchArgument(line, column, type, delegateDefinition));
 }
 
 void ArgumentList::addFileNameArgument(

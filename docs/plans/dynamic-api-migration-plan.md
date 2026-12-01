@@ -897,6 +897,49 @@ Stop for review before delegate-value storage/forwarding/invocation or
 generated-binding changes. No new VM instructions or delegate argument ABI
 changes were added; creation/indirect-invocation operations still need review.
 
+Reference-handle foundation: the header-only Reference<T> manages strong
+NomadObject references. Borrowed-pointer construction retains; explicit adopt
+takes over an existing reference. Copies retain, moves transfer,
+destruction/reset release, and detach transfers the raw reference to the caller.
+Forward-declared members and safe derived-to-base transfers are supported.
+Existing ClosureOwner handles are unchanged in this first step; their
+follow-up alias will be ClosureRef, not ClosureOwner. Broader adoption and
+delegate-value behavior remain separate steps.
+
+The required test-target build and four focused reference lifetime regressions
+passed. The language CTest has one unrelated stale event-dispatch diagnostic
+expectation in CallableCatalogTest; the remaining-unit CTest retains the three
+known logging/highlighting assertions. The user-approved corrections to two
+stale createEvent argument-factory calls in CallNode.cpp are included.
+Refreshed strict documentation validation passed. Stop for review before
+migrating Closure handles or other consumers.
+
+Counted-reference migration: ClosureOwner and shared window/audio callback
+handles now use ClosureRef, an alias of Reference<Closure>. Counted game
+object/storage/font handles, collection iterators and snapshots, cached empty
+arrays, the runtime string pool, binding/interpreter receivers, and temporary
+construction guards now use Reference<T>. New/factory references use explicit
+adopt; raw ownership-transfer results use detach. Callback self-replacement
+retention and immediate scene/entity/window invalidation are preserved.
+
+Borrowed pointers, raw RuntimeValue/typed-storage slots, native resource
+ownership, and the intentionally process-lifetime empty-string sentinel remain
+unchanged. Collection defaults, shapes, snapshot values, and nested sharing
+semantics do not change.
+
+The full ALL_BUILD target passed. Focused copied-closure, queued-reference,
+snapshot-factory lifetime regressions and existing window callback self-clearing
+checks passed. Audio, bindings, tooling, value-cleanup contract, module-runtime
+integration, and packaged graphical smoke CTests passed. The language and
+remaining-unit CTests retain only the same four unrelated diagnostic/highlighting
+assertions described above. Refreshed strict MkDocs validation passed.
+No manual gameplay validation was performed.
+
+Stop for review. The next step is closure-backed delegate storage, forwarding,
+and invocation. Delegate arguments still carry callable IDs; no delegate ABI,
+notification-result policy, new VM instructions, generated delegate bindings,
+or game-object consolidation was implemented in this migration.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

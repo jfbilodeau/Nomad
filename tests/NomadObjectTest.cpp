@@ -10,6 +10,7 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 
@@ -42,6 +43,12 @@ static_assert(!std::is_move_assignable_v<RuntimeValueGuard>);
 static_assert(noexcept(std::declval<RuntimeValueGuard&>().release()));
 
 namespace {
+
+class CountingObject;
+
+struct ReferenceHolder {
+    Reference<CountingObject> object;
+};
 
 class CountingObject final : public NomadObject {
 public:
@@ -187,6 +194,105 @@ private:
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(NomadObjectTests)
+
+BOOST_AUTO_TEST_CASE(ReferenceRetainsBorrowedPointersAndAdoptsExistingReferences) {
+    auto destroyed = NomadIndex{0};
+    {
+        auto adopted = Reference<CountingObject>::adopt(new CountingObject(destroyed));
+        auto* object = adopted.get();
+        BOOST_TEST(object->getReferenceCount() == 1U);
+        {
+            const Reference<CountingObject> retained(object);
+            BOOST_TEST(object->getReferenceCount() == 2U);
+            adopted.reset();
+            BOOST_TEST(destroyed == 0U);
+            BOOST_TEST(retained->getReferenceCount() == 1U);
+            BOOST_TEST(&*retained == object);
+        }
+
+        BOOST_TEST(destroyed == 1U);
+    }
+
+    BOOST_TEST(destroyed == 1U);
+}
+
+BOOST_AUTO_TEST_CASE(ReferenceAssignmentPreservesAliasedReferencesAndReleasesReplacedObjects) {
+    auto firstDestroyed = NomadIndex{0};
+    auto replacementDestroyed = NomadIndex{0};
+    auto first = Reference<CountingObject>::adopt(new CountingObject(firstDestroyed));
+    auto copied = first;
+    BOOST_TEST(first->getReferenceCount() == 2U);
+    auto moved = std::move(copied);
+    BOOST_CHECK(copied == nullptr);
+    BOOST_TEST(moved.get() == first.get());
+    BOOST_TEST(moved->getReferenceCount() == 2U);
+    auto replacement = Reference<CountingObject>::adopt(new CountingObject(replacementDestroyed));
+    first = replacement;
+    BOOST_TEST(firstDestroyed == 0U);
+    BOOST_TEST(replacement->getReferenceCount() == 2U);
+    moved = std::move(first);
+    BOOST_CHECK(!first);
+    BOOST_TEST(firstDestroyed == 1U);
+    BOOST_TEST(moved.get() == replacement.get());
+    BOOST_TEST(moved->getReferenceCount() == 2U);
+    auto* alias = &moved;
+    moved = *alias;
+    moved = std::move(*alias);
+    moved.reset(replacement.get());
+    BOOST_TEST(moved.get() == replacement.get());
+    BOOST_TEST(moved->getReferenceCount() == 2U);
+    BOOST_TEST(replacementDestroyed == 0U);
+    replacement = nullptr;
+    BOOST_TEST(moved->getReferenceCount() == 1U);
+    moved.reset();
+    BOOST_CHECK(nullptr == moved);
+    BOOST_TEST(replacementDestroyed == 1U);
+}
+
+BOOST_AUTO_TEST_CASE(ReferenceDetachAndSwapTransferReferencesWithoutRetainingOrReleasing) {
+    auto firstDestroyed = NomadIndex{0};
+    auto secondDestroyed = NomadIndex{0};
+    auto first = Reference<CountingObject>::adopt(new CountingObject(firstDestroyed));
+    auto second = Reference<CountingObject>::adopt(new CountingObject(secondDestroyed));
+    auto* firstObject = first.get();
+    auto* secondObject = second.get();
+    first.swap(second);
+    BOOST_TEST(first.get() == secondObject);
+    BOOST_TEST(second.get() == firstObject);
+    BOOST_TEST(first->getReferenceCount() == 1U);
+    BOOST_TEST(second->getReferenceCount() == 1U);
+    auto* detached = second.detach();
+    BOOST_CHECK(!second);
+    BOOST_TEST(detached == firstObject);
+    BOOST_TEST(detached->getReferenceCount() == 1U);
+    first.reset();
+    BOOST_TEST(secondDestroyed == 1U);
+    BOOST_TEST(firstDestroyed == 0U);
+    nomad::releaseRef(detached);
+    BOOST_TEST(firstDestroyed == 1U);
+}
+
+BOOST_AUTO_TEST_CASE(ReferenceSupportsForwardDeclaredMembersAndSafeDerivedToBaseTransfers) {
+    static_assert(!std::is_constructible_v<Reference<CountingObject>, Reference<NomadObject>>);
+    auto destroyed = NomadIndex{0};
+    {
+        ReferenceHolder holder;
+        BOOST_CHECK(!holder.object);
+        holder.object = Reference<CountingObject>::adopt(new CountingObject(destroyed));
+        Reference<NomadObject> copied = holder.object;
+        BOOST_TEST(copied.get() == holder.object.get());
+        BOOST_TEST(copied->getReferenceCount() == 2U);
+        Reference<NomadObject> moved = std::move(holder.object);
+        BOOST_CHECK(!holder.object);
+        BOOST_TEST(moved.get() == copied.get());
+        BOOST_TEST(moved->getReferenceCount() == 2U);
+        copied.reset();
+        BOOST_TEST(destroyed == 0U);
+        BOOST_TEST(moved->getReferenceCount() == 1U);
+    }
+
+    BOOST_TEST(destroyed == 1U);
+}
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardAdoptsWithoutCopyingOrRetaining) {
     Runtime runtime;

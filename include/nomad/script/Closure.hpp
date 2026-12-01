@@ -5,9 +5,9 @@
 #include <nomad/Nomad.hpp>
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
-#include <memory>
 #include <span>
 #include <vector>
 
@@ -55,12 +55,6 @@ private:
     std::vector<RuntimeValue> m_captureStorage;
 };
 
-struct ClosureReleaser {
-    void operator()(Closure* closure) const noexcept {
-        releaseRef(closure);
-    }
-};
-
-using ClosureOwner = std::unique_ptr<Closure, ClosureReleaser>;
+using ClosureRef = Reference<Closure>;
 
 } // namespace nomad

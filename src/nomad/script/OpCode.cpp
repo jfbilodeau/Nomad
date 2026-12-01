@@ -11,6 +11,7 @@
 #include <nomad/script/FormatString.hpp>
 #include <nomad/script/NomadStringObject.hpp>
 
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
@@ -1230,14 +1231,12 @@ void op_dynamic_format_execute(VirtualMachine* machine) {
         machine->fault("Dynamic formatting requires an active script callable");
     }
 
-    auto* formatText = machine->getStringResult();
+    const auto formatText = Reference<NomadStringObject>::adopt(machine->getStringResult());
     machine->setResult(RuntimeValue{});
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter, *function);
 
     const auto result = interpreter.formatString(context, formatText->getText(), function->getPath(), line, column);
-
-    formatText->releaseRef();
 
     machine->setStringResult(result.text);
 }

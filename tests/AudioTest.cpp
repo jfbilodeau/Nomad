@@ -13,6 +13,7 @@
 #include <nomad/log/Logger.hpp>
 #include <nomad/log/MemorySink.hpp>
 
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -355,8 +356,7 @@ BOOST_AUTO_TEST_CASE(audio_objects_control_one_reusable_track)
     BOOST_REQUIRE(audio->isAvailable());
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
     auto* object = audio->createAudioObject("audio.hit");
-    const auto releaseObject = [](AudioObject* value) { if (value != nullptr) { value->releaseRef(); } };
-    const std::unique_ptr<AudioObject, decltype(releaseObject)> ownedObject(object, releaseObject);
+    const auto objectReference = Reference<AudioObject>::adopt(object);
 
     BOOST_REQUIRE(object != nullptr);
     BOOST_TEST(audio->getAudioObjectCount() == 1U);
@@ -475,11 +475,9 @@ BOOST_AUTO_TEST_CASE(audio_manager_controls_all_tracks_and_master_volume)
     BOOST_REQUIRE(audio->isAvailable());
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 2U);
     auto* first = audio->createAudioObject("audio.first");
-    const auto releaseFirst = [](AudioObject* value) { if (value != nullptr) { value->releaseRef(); } };
-    const std::unique_ptr<AudioObject, decltype(releaseFirst)> ownedFirst(first, releaseFirst);
+    const auto firstReference = Reference<AudioObject>::adopt(first);
     auto* second = audio->createAudioObject("audio.second");
-    const auto releaseSecond = [](AudioObject* value) { if (value != nullptr) { value->releaseRef(); } };
-    const std::unique_ptr<AudioObject, decltype(releaseSecond)> ownedSecond(second, releaseSecond);
+    const auto secondReference = Reference<AudioObject>::adopt(second);
     BOOST_REQUIRE(first != nullptr);
     BOOST_REQUIRE(second != nullptr);
 
@@ -562,8 +560,7 @@ BOOST_AUTO_TEST_CASE(audio_completion_callbacks_run_after_playback_and_cancel_on
 
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
     auto* object = audio->createAudioObject("audio.hit");
-    const auto releaseObject = [](AudioObject* value) { if (value != nullptr) { value->releaseRef(); } };
-    const std::unique_ptr<AudioObject, decltype(releaseObject)> ownedObject(object, releaseObject);
+    const auto objectReference = Reference<AudioObject>::adopt(object);
     BOOST_REQUIRE(object != nullptr);
 
     auto soundCompleted = false;
@@ -622,8 +619,7 @@ BOOST_AUTO_TEST_CASE(game_pause_automatically_controls_configured_audio_categori
 
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
     auto* object = audio->createAudioObject("audio.hit");
-    const auto releaseObject = [](AudioObject* value) { if (value != nullptr) { value->releaseRef(); } };
-    const std::unique_ptr<AudioObject, decltype(releaseObject)> ownedObject(object, releaseObject);
+    const auto objectReference = Reference<AudioObject>::adopt(object);
     BOOST_REQUIRE(object != nullptr);
     object->playLoop();
     BOOST_REQUIRE(audio->playMusic(directory.getPath(), "music.theme", true));

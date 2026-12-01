@@ -400,7 +400,7 @@ BOOST_AUTO_TEST_CASE(script_construction_orders_defaults_initializers_and_overlo
 BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_constructor) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    ClosureOwner closure;
+    ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "saveCallback", [&](VirtualMachine* machine) {
@@ -417,7 +417,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_co
     const auto before = NomadObject::getLiveObjectCount();
     RuntimeValue result;
     virtualMachine->executeFunction(id, {}, result);
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
     BOOST_TEST(closure->getCaptureCount() == 1u);
     BOOST_TEST(closure->getCaptureValue(0).getObjectValue()->getReferenceCount() == 1u);
     virtualMachine->executeFunction(closure.get(), {}, result);
@@ -429,7 +429,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_co
 BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound_native_receiver) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    ClosureOwner closure;
+    ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     const auto* sinkType = registerClass(runtime, "Sink");
     BOOST_REQUIRE(runtime.registerNativeClassConstructor(sinkType->getId(), {
@@ -458,7 +458,7 @@ BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound
     const auto before = NomadObject::getLiveObjectCount();
     RuntimeValue result;
     virtualMachine->executeFunction(id, {}, result);
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
     BOOST_TEST(closure->getCaptureValue(0).asObject<ScriptObject>()->getClassType()->getTypeName() == "Owner");
     BOOST_TEST(closure->getCaptureValue(0).getObjectValue()->getReferenceCount() == 1u);
     virtualMachine->executeFunction(closure.get(), {}, result);
@@ -501,7 +501,7 @@ BOOST_AUTO_TEST_CASE(host_arguments_remain_borrowed_while_script_parameter_slots
 BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_reentry) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    ClosureOwner closure;
+    ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     const auto relayId = runtime.registerNativeFunction(
         "relay", [&](VirtualMachine* machine) {
@@ -532,7 +532,7 @@ BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_re
     for (auto attempt = 0; attempt < 2; ++attempt) {
         RuntimeValue result;
         virtualMachine->executeFunction(id, {}, result);
-        BOOST_REQUIRE(closure != nullptr);
+        BOOST_REQUIRE(closure.get() != nullptr);
         BOOST_TEST(closure->getCaptureCount() == 3u);
         virtualMachine->executeFunction(closure.get(), {}, result);
         BOOST_TEST(result.getIntegerValue() == 41);

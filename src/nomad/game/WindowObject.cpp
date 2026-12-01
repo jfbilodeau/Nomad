@@ -9,8 +9,8 @@ namespace nomad {
 
 WindowObject::WindowObject(Game& game) :
     m_game(&game),
-    m_mouse(new WindowMouseObject(game), nomad::releaseRef),
-    m_resolution(new WindowResolutionObject(game), nomad::releaseRef) {
+    m_mouse(Reference<WindowMouseObject>::adopt(new WindowMouseObject(game))),
+    m_resolution(Reference<WindowResolutionObject>::adopt(new WindowResolutionObject(game))) {
 }
 
 WindowObject::~WindowObject() = default;

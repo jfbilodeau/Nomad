@@ -46,7 +46,7 @@ Entity::Entity(
 ):
     m_id(id),
     m_scene(bindEntityScene(scene)),
-    m_entityObject(new EntityObject(*this), nomad::releaseRef),
+    m_entityObject(Reference<EntityObject>::adopt(new EntityObject(*this))),
     m_rectangle(
         generated::game::Rectangle::create(
             m_scene->getGame()->getScriptBindings(),
@@ -67,7 +67,6 @@ Entity::Entity(
 Entity::~Entity() {
     m_entityObject->detachEntity();
     invalidateTextTexture(); // Clear the text texture if it exists
-    releaseRef(m_textFont);
 }
 
 void Entity::update(const Scene* scene) {
@@ -494,11 +493,11 @@ void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat spe
     m_onArriveAtDestinationClosure.reset();
 }
 
-void Entity::moveTo(const PointF& destination, const NomadFloat speed, ClosureOwner onArriveAtDestination) {
+void Entity::moveTo(const PointF& destination, const NomadFloat speed, ClosureRef onArriveAtDestination) {
     moveTo(destination.getX(), destination.getY(), speed, std::move(onArriveAtDestination));
 }
 
-void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, ClosureOwner onArriveAtDestination) {
+void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, ClosureRef onArriveAtDestination) {
     m_destination.set(x, y);
     m_speed = speed;
     m_velocityInvalidated = true;
@@ -1164,7 +1163,7 @@ void Entity::setOnAnimationEnd(const CallableId callableId) {
     m_onAnimationEndClosure.reset();
 }
 
-void Entity::setOnAnimationEnd(ClosureOwner closure) {
+void Entity::setOnAnimationEnd(ClosureRef closure) {
     m_onAnimationEnd = CallableId::INVALID;
     m_onAnimationEndClosure = std::move(closure);
 }
@@ -1195,7 +1194,7 @@ void Entity::playAnimation(
     const NomadInteger duration,
     const NomadBoolean repeat,
     const NomadBoolean reverse,
-    ClosureOwner onAnimationEnd
+    ClosureRef onAnimationEnd
     ) {
     m_animationVariant = variant;
     m_animationDuration = duration;
@@ -1318,17 +1317,17 @@ Color Entity::getTextColor() const {
 }
 
 void Entity::setFont(FontObject* font) {
-    if (font == m_textFont) {
+    if (font == m_textFont.get()) {
         return;
     }
 
-    m_textFont = replace(m_textFont, font);
+    m_textFont.reset(font);
 
     invalidateTextTexture();
 }
 
 FontObject* Entity::getFont() const {
-    return m_textFont;
+    return m_textFont.get();
 }
 
 void Entity::setVariableValue(const VariableId variableId, const RuntimeValue& value) {
@@ -1357,7 +1356,7 @@ void Entity::triggerUserEvent(const NomadString &name) {
     }
 }
 
-void Entity::registerEvent(DelegateId eventId, ClosureOwner closure) {
+void Entity::registerEvent(DelegateId eventId, ClosureRef closure) {
     if (eventId == DelegateId::INVALID) return;
     if (closure == nullptr) return;
 
@@ -1476,7 +1475,7 @@ void Entity::generateTextTexture(Canvas* canvas) {
     if (m_textFont == nullptr) {
         log::warning("No font set for entity '" + m_name + "'");
     } else {
-        const auto* font = m_textFont;
+        const auto* font = m_textFont.get();
 
         m_textTexture = font->generateTexture(
             canvas,

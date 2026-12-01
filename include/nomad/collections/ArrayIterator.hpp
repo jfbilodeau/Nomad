@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/IteratorObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -17,7 +18,7 @@ protected:
     [[nodiscard]] bool onMoveNext(RuntimeValue& value) override;
 
 private:
-    Array1dObject* m_array;
+    Reference<Array1dObject> m_array;
     NomadIndex m_next = 0;
 };
 

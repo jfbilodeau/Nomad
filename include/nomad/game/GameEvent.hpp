@@ -21,8 +21,8 @@ class RuntimeValue;
 struct GameEventCreateScene {
     NomadId sceneId;
     NomadString sceneName;
-    ClosureOwner initClosure;
-    ClosureOwner postCreateClosure;
+    ClosureRef initClosure;
+    ClosureRef postCreateClosure;
 };
 
 struct GameEventRemoveScene {
@@ -32,12 +32,12 @@ struct GameEventRemoveScene {
 struct GameEventCreateEntity {
     NomadId entityId;
     NomadId sceneId;
-    ClosureOwner initClosure;
+    ClosureRef initClosure;
     NomadFloat x, y;
     NomadFloat width, height;
     NomadInteger layer;
     NomadString text;
-    ClosureOwner postCreateClosure;
+    ClosureRef postCreateClosure;
 };
 
 struct GameEventRemoveEntity {

@@ -20,6 +20,7 @@
 #include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/OpCode.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/TypeManager.hpp>
 #include <nomad/script/TypedNativeFunction.hpp>
@@ -933,7 +934,7 @@ private:
     VariableMap m_constantsMap;
     std::vector<RuntimeValue> m_constants;
     // Compile-time only; see `registerString`.
-    std::vector<NomadStringObject*> m_strings;
+    std::vector<Reference<NomadStringObject>> m_strings;
     std::vector<DynamicVariableRegistration> m_dynamicVariables;
     std::vector<VariableContextRegistration> m_variables;
     std::vector<ContextVariable> m_contextVariables;

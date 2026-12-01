@@ -20,6 +20,7 @@
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/ExecutionStateGuard.hpp>
 #include <nomad/script/NativeFunction.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/StructType.hpp>
@@ -500,8 +501,7 @@ InterpreterValue Interpreter::construct(
     auto* created = constructor->asNativeConstructor() != nullptr
         ? machine.createNativeObject(constructorId)
         : machine.createScriptObject(constructorId);
-    const auto release = [](NomadObject* object) { object->releaseRef(); };
-    const std::unique_ptr<NomadObject, decltype(release)> object(created, release);
+    const auto object = Reference<NomadObject>::adopt(created);
     RuntimeValue value;
     value.setObjectValue(object.get());
     return InterpreterValue(type, value);

@@ -771,7 +771,7 @@ void Game::run() {
     }
 }
 
-void Game::executeWindowCallback(const std::shared_ptr<Closure>& callback, const std::vector<RuntimeValue>& args) {
+void Game::executeWindowCallback(const ClosureRef& callback, const std::vector<RuntimeValue>& args) {
     if (callback == nullptr) {
         return;
     }
@@ -978,8 +978,8 @@ bool Game::executePredicate(const CallableId functionId) const {
 
 NomadId Game::createScene(
     const NomadString& sceneName,
-    ClosureOwner initClosure,
-    ClosureOwner postCreateClosure
+    ClosureRef initClosure,
+    ClosureRef postCreateClosure
 ) {
     // Generate scene ID
     const auto sceneId = getNextSceneId();
@@ -1034,14 +1034,14 @@ void Game::forEachScene(const std::function<void(Scene*)>& callback) const {
 
 NomadId Game::addEntityToScene(
     const NomadId sceneId,
-    ClosureOwner initClosure,
+    ClosureRef initClosure,
     const NomadFloat x,
     const NomadFloat y,
     const NomadFloat width,
     const NomadFloat height,
     const NomadInteger layer,
     const NomadString& text,
-    ClosureOwner postCreateClosure
+    ClosureRef postCreateClosure
 ) {
     const auto scene = getSceneById(sceneId);
 
@@ -1371,7 +1371,7 @@ void Game::initObjects() {
     }
 
     const auto* windowType = m_runtime->getTypeByName("game.Window");
-    m_windowObject.reset(new WindowObject(*this));
+    m_windowObject = Reference<WindowObject>::adopt(new WindowObject(*this));
     RuntimeValue windowValue;
     windowValue.setObjectValue(m_windowObject.get());
     m_windowObject->addRef();

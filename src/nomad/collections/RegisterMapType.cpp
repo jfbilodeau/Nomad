@@ -70,7 +70,7 @@ void registerMapFamily(
                 .function = [keyType](nomad::VirtualMachine* machine) {
                     const auto* map = machine->getThisAs<nomad::MapObject>();
                     auto keys = map->getKeys(keyType);
-                    machine->getResult().setObjectValue(keys.release());
+                    machine->getResult().setObjectValue(keys.detach());
                 },
                 .documentation = NomadDoc("A fixed-size snapshot of all keys in unspecified order. Changes to the array and map are independent.")
             });
@@ -81,7 +81,7 @@ void registerMapFamily(
                 .function = [](nomad::VirtualMachine* machine) {
                     const auto* map = machine->getThisAs<nomad::MapObject>();
                     auto values = map->getValues();
-                    machine->getResult().setObjectValue(values.release());
+                    machine->getResult().setObjectValue(values.detach());
                 },
                 .documentation = NomadDoc("A fixed-size snapshot of all values in unspecified order. Object values share references.")
             });
@@ -92,7 +92,7 @@ void registerMapFamily(
                 .function = [entryType](nomad::VirtualMachine* machine) {
                     const auto* map = machine->getThisAs<nomad::MapObject>();
                     auto entries = map->getEntries(entryType);
-                    machine->getResult().setObjectValue(entries.release());
+                    machine->getResult().setObjectValue(entries.detach());
                 },
                 .documentation = NomadDoc("A fixed-size snapshot of fresh read-only key/value pairs in unspecified order. Object values share references.")
             });
@@ -144,7 +144,7 @@ void registerMapFamily(
                 .returnTypeId = readOnlyType->getId(),
                 .function = [](VirtualMachine* machine) {
                     auto snapshot = machine->getThisAs<MapObject>()->createCopy();
-                    machine->getResult().setObjectValue(snapshot.release());
+                    machine->getResult().setObjectValue(snapshot.detach());
                 },
                 .documentation = NomadDoc("Creates an independent read-only snapshot. Object values share references.")
             }).isInvalid()) {

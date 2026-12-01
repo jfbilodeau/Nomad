@@ -1011,7 +1011,7 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* machine = &fixture.getVirtualMachine();
-    ClosureOwner saved;
+    ClosureRef saved;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "evaluate",
         [&](VirtualMachine* active) {
@@ -1043,7 +1043,7 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
     RuntimeValue result;
     machine->executeFunction(runtime.getScriptFunctionId("main"), {}, result);
     BOOST_TEST(result.getIntegerValue() == 8);
-    BOOST_REQUIRE(saved != nullptr);
+    BOOST_REQUIRE(saved.get() != nullptr);
     RuntimeValue callbackResult;
     machine->executeFunction(saved.get(), {}, callbackResult);
     BOOST_TEST(callbackResult.getStringValue() == "stored 7 value 8 width 8");
@@ -1249,7 +1249,7 @@ BOOST_AUTO_TEST_CASE(method_callbacks_and_format_expressions_capture_the_method_
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    ClosureOwner closure;
+    ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
@@ -1269,7 +1269,7 @@ BOOST_AUTO_TEST_CASE(method_callbacks_and_format_expressions_capture_the_method_
     virtualMachine->executeFunction(runtime.getScriptFunctionId("main"), {}, result);
     BOOST_TEST(result.getStringObject()->getString() == "value 8 number 5");
     result.freeObjectValue();
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
     virtualMachine->executeFunction(closure.get(), {}, result);
     BOOST_TEST(result.getIntegerValue() == 16);
     closure.reset();
@@ -1280,7 +1280,7 @@ BOOST_AUTO_TEST_CASE(dynamic_formatting_reads_constructor_method_and_captured_re
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    ClosureOwner closure;
+    ClosureRef closure;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
             closure = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
@@ -1303,7 +1303,7 @@ BOOST_AUTO_TEST_CASE(dynamic_formatting_reads_constructor_method_and_captured_re
     virtualMachine->executeFunction(runtime.getScriptFunctionId("main"), {}, result);
     BOOST_TEST(result.getStringObject()->getString() == "method 3 8 5");
     result.freeObjectValue();
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
     virtualMachine->executeFunction(closure.get(), {}, result);
     BOOST_TEST(result.getStringObject()->getString() == "captured 5 3 8");
     result.freeObjectValue();

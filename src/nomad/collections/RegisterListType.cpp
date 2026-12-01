@@ -102,11 +102,11 @@ void registerListType(Runtime* runtime) {
                 .returnTypeId = readOnlyType->getId(),
                 .function = [](VirtualMachine* machine) {
                     const auto* source = machine->getThisAs<ListObject>();
-                    auto snapshot = std::make_unique<ListObject>(source->getElementType());
+                    auto snapshot = Reference<ListObject>::adopt(new ListObject(source->getElementType()));
                     for (auto index = NomadIndex{0}; index < source->getCount(); ++index) {
                         (void)snapshot->append(source->getValue(static_cast<NomadInteger>(index)));
                     }
-                    machine->getResult().setObjectValue(snapshot.release());
+                    machine->getResult().setObjectValue(snapshot.detach());
                 },
                 .documentation = NomadDoc("Creates an independent read-only snapshot. Object elements share references.")
             }).isInvalid()) {
