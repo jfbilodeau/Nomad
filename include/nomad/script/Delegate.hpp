@@ -15,42 +15,42 @@ namespace nomad {
 class FunctionType;
 class Type;
 
-DeclareId(EventId);
+DeclareId(DelegateId);
 
-struct EventParameter {
+struct DelegateParameter {
     NomadString name;
     TypeId typeId;
     NomadString typeName;
 };
 
-struct EventDefinition {
-    EventId id;
+struct DelegateDefinition {
+    DelegateId id;
     NomadString name;
-    std::vector<EventParameter> parameters;
+    std::vector<DelegateParameter> parameters;
     NomadString doc;
     const FunctionType* callbackType = nullptr;
 };
 
-const NomadString EVENT_TYPE_NAME = "event";
-class EventType final : public ValueType {
+const NomadString DELEGATE_TYPE_NAME = "delegate";
+class DelegateType final : public ValueType {
 public:
     void initValue(RuntimeValue* value) const override;
-    EventType(Runtime* runtime, TypeId id, const EventDefinition* declaration);
+    DelegateType(Runtime* runtime, TypeId id, const DelegateDefinition* declaration);
 
     [[nodiscard]] NomadString getTypeName() const override;
-    [[nodiscard]] const EventType* asEvent() const override;
+    [[nodiscard]] const DelegateType* asDelegate() const override;
     void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
     [[nodiscard]] bool sameType(const Type* other) const override;
 
-    [[nodiscard]] const NomadString& getEventName() const;
+    [[nodiscard]] const NomadString& getDelegateName() const;
 
 private:
-    const EventDefinition* m_event;
+    const DelegateDefinition* m_delegate;
 };
 
-struct EventDispatch {
-    EventId eventId;
+struct DelegateDispatch {
+    DelegateId delegateId;
     NomadId sceneId;
     NomadId layerId;
     NomadId entityId;

@@ -28,13 +28,13 @@ bool preParseEventStatement(
     name = context->qualifyDeclaration(name);
     auto* runtime = context->getRuntime();
     if (phase == PreParsePhase::Declarations) {
-        if (runtime->getEventId(name).isValid()) {
+        if (runtime->getDelegateId(name).isValid()) {
             context->addError("Delegate '" + name + "' is already declared", tokens);
 
             return false;
         }
 
-        if (runtime->declareEvent(name).isInvalid()) {
+        if (runtime->declareDelegate(name).isInvalid()) {
             context->addError("Cannot declare delegate '" + name + "': name is reserved or already declared", tokens);
 
             return false;
@@ -80,7 +80,7 @@ bool preParseEventStatement(
         return false;
     }
 
-    std::vector<EventParameter> definitions;
+    std::vector<DelegateParameter> definitions;
     
     for (const auto& parameter : parameters) {
         if (parameter.type->isVoid() || !checkPublicType(parameter.type)) {
@@ -92,7 +92,7 @@ bool preParseEventStatement(
         definitions.push_back({parameter.name, parameter.type->getId(), parameter.type->getTypeName()});
     }
 
-    if (!runtime->resolveEventSignature(runtime->getEventId(name), definitions, returnType)) {
+    if (!runtime->resolveDelegateSignature(runtime->getDelegateId(name), definitions, returnType)) {
         context->addError("Cannot resolve delegate '" + name + "'", tokens);
 
         return false;
