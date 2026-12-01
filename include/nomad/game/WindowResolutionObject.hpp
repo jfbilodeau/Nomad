@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -21,5 +22,7 @@ public:
 private:
     Game* m_game;
 };
+
+using WindowResolutionObjectRef = Reference<WindowResolutionObject>;
 
 } // namespace nomad

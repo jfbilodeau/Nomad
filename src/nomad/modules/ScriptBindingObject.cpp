@@ -36,7 +36,7 @@ ScriptBindingObject ScriptBindingObject::construct(
     const ScriptClassBinding& binding,
     VirtualMachine& machine
 ) {
-    const auto object = Reference<NomadObject>::adopt(binding.construct(machine));
+    const auto object = NomadObjectRef::adopt(binding.construct(machine));
 
     return ScriptBindingObject(binding, object.get());
 }

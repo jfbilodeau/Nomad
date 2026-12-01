@@ -10,6 +10,8 @@ namespace nomad {
 class Entity;
 class ScriptObject;
 
+using ScriptObjectRef = Reference<ScriptObject>;
+
 class EntityObject final : public NomadObject {
 public:
     explicit EntityObject(Entity& entity);
@@ -24,7 +26,9 @@ public:
 
 private:
     Entity* m_entity;
-    Reference<ScriptObject> m_storage;
+    ScriptObjectRef m_storage;
 };
+
+using EntityObjectRef = Reference<EntityObject>;
 
 } // namespace nomad

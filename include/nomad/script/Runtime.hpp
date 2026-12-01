@@ -51,6 +51,8 @@ class ClassType;
 class EnumType;
 struct EnumValueDefinition;
 
+using NomadStringObjectRef = Reference<NomadStringObject>;
+
 DeclareId(ConstantId);
 DeclareId(FormatStringId);
 DeclareId(HubId);
@@ -934,7 +936,7 @@ private:
     VariableMap m_constantsMap;
     std::vector<RuntimeValue> m_constants;
     // Compile-time only; see `registerString`.
-    std::vector<Reference<NomadStringObject>> m_strings;
+    std::vector<NomadStringObjectRef> m_strings;
     std::vector<DynamicVariableRegistration> m_dynamicVariables;
     std::vector<VariableContextRegistration> m_variables;
     std::vector<ContextVariable> m_contextVariables;

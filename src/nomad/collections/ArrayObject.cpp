@@ -68,26 +68,26 @@ NomadIndex ArrayObject::getCount() const {
     return m_values.size();
 }
 
-Reference<ArrayObject> ArrayObject::createCopy() const {
+ArrayObjectRef ArrayObject::createCopy() const {
     const auto size = [this](const NomadIndex dimension) {
         return static_cast<NomadInteger>(getDimensionSize(dimension));
     };
-    Reference<ArrayObject> snapshot;
+    ArrayObjectRef snapshot;
     switch (getDimensionCount()) {
     case 1:
-        snapshot = Reference<ArrayObject>::adopt(
+        snapshot = ArrayObjectRef::adopt(
             m_values.empty() ? new Array1dObject(m_elementType) :
                 new Array1dObject(m_elementType, size(0))
         );
         break;
     case 2:
-        snapshot = Reference<ArrayObject>::adopt(
+        snapshot = ArrayObjectRef::adopt(
             m_values.empty() ? new Array2dObject(m_elementType) :
                 new Array2dObject(m_elementType, size(0), size(1))
         );
         break;
     case 3:
-        snapshot = Reference<ArrayObject>::adopt(
+        snapshot = ArrayObjectRef::adopt(
             m_values.empty() ? new Array3dObject(m_elementType) :
                 new Array3dObject(m_elementType, size(0), size(1), size(2))
         );

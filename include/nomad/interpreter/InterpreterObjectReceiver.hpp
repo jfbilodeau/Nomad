@@ -32,7 +32,7 @@ public:
     ) override;
 
 private:
-    Reference<NomadObject> m_object;
+    NomadObjectRef m_object;
 };
 
 } // namespace nomad

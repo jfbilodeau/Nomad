@@ -110,7 +110,7 @@ void captureEnvironment(MapObject& environment) {
 #endif
 }
 
-Reference<Array1dObject> captureArguments(const ModuleContext& context, const Type* stringType) {
+Array1dObjectRef captureArguments(const ModuleContext& context, const Type* stringType) {
     auto applicationArguments = std::span<const NomadString>{};
     if (context.mode != ModuleMode::Analysis) {
         const auto separator = std::ranges::find(context.arguments, "--");
@@ -123,7 +123,7 @@ Reference<Array1dObject> captureArguments(const ModuleContext& context, const Ty
     if (applicationArguments.size() > static_cast<NomadIndex>(std::numeric_limits<NomadInteger>::max())) {
         throw NomadException("Too many application arguments");
     }
-    auto arguments = Reference<Array1dObject>::adopt(
+    auto arguments = Array1dObjectRef::adopt(
         applicationArguments.empty()
             ? new Array1dObject(stringType)
             : new Array1dObject(stringType, static_cast<NomadInteger>(applicationArguments.size()))
@@ -161,7 +161,7 @@ void registerOs(ModuleContext* context) {
 
     const auto analysis = context->mode == ModuleMode::Analysis;
     auto arguments = captureArguments(*context, stringType);
-    auto environment = Reference<MapObject>::adopt(new MapObject(stringType));
+    auto environment = MapObjectRef::adopt(new MapObject(stringType));
     if (!analysis) {
         captureEnvironment(*environment);
     }

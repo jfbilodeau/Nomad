@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 #include <SDL3_mixer/SDL_mixer.h>
 
@@ -62,5 +63,7 @@ private:
     std::atomic_bool m_completionPending = false;
     CompletionCallback m_completionCallback;
 };
+
+using AudioObjectRef = Reference<AudioObject>;
 
 } // namespace nomad

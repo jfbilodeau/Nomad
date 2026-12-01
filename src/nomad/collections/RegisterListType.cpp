@@ -102,7 +102,7 @@ void registerListType(Runtime* runtime) {
                 .returnTypeId = readOnlyType->getId(),
                 .function = [](VirtualMachine* machine) {
                     const auto* source = machine->getThisAs<ListObject>();
-                    auto snapshot = Reference<ListObject>::adopt(new ListObject(source->getElementType()));
+                    auto snapshot = ListObjectRef::adopt(new ListObject(source->getElementType()));
                     for (auto index = NomadIndex{0}; index < source->getCount(); ++index) {
                         (void)snapshot->append(source->getValue(static_cast<NomadInteger>(index)));
                     }

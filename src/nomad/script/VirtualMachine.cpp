@@ -440,7 +440,7 @@ void VirtualMachine::executeCreationBody(const ScriptCallableBase* callable, con
 
 NomadObject* VirtualMachine::createScriptObject(const CallableId constructorId) {
     const auto* constructor = m_runtime->getConstructor(constructorId)->asScriptConstructor();
-    auto object = Reference<ScriptObject>::adopt(
+    auto object = ScriptObjectRef::adopt(
         new ScriptObject(constructor->getClassType()->asClassType())
     );
     RuntimeValue receiver;

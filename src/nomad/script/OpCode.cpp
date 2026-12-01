@@ -1231,7 +1231,7 @@ void op_dynamic_format_execute(VirtualMachine* machine) {
         machine->fault("Dynamic formatting requires an active script callable");
     }
 
-    const auto formatText = Reference<NomadStringObject>::adopt(machine->getStringResult());
+    const auto formatText = NomadStringObjectRef::adopt(machine->getStringResult());
     machine->setResult(RuntimeValue{});
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter, *function);

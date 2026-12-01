@@ -80,7 +80,7 @@ private:
 
 auto constructScriptObject(VirtualMachine& machine, const ClassType* type) {
     BOOST_REQUIRE(type->getConstructors().size() == 1u);
-    return Reference<ScriptObject>::adopt(
+    return ScriptObjectRef::adopt(
         static_cast<ScriptObject*>(machine.createScriptObject(type->getConstructors()[0]->getId()))
     );
 }
@@ -441,7 +441,7 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
         BOOST_REQUIRE(runtime.registerNativeClassConstructor(type->getId(), {
             .parameters = {},
             .function = [type](VirtualMachine* machine) {
-                auto object = Reference<ScriptObject>::adopt(new ScriptObject(type));
+                auto object = ScriptObjectRef::adopt(new ScriptObject(type));
                 machine->getResult().setObjectValue(object.detach());
             },
             .documentation = ""

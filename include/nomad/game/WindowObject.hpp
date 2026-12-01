@@ -11,6 +11,9 @@ class Game;
 class WindowMouseObject;
 class WindowResolutionObject;
 
+using WindowMouseObjectRef = Reference<WindowMouseObject>;
+using WindowResolutionObjectRef = Reference<WindowResolutionObject>;
+
 class WindowObject final : public NomadObject {
 public:
     explicit WindowObject(Game& game);
@@ -25,8 +28,10 @@ public:
 
 private:
     Game* m_game;
-    Reference<WindowMouseObject> m_mouse;
-    Reference<WindowResolutionObject> m_resolution;
+    WindowMouseObjectRef m_mouse;
+    WindowResolutionObjectRef m_resolution;
 };
+
+using WindowObjectRef = Reference<WindowObject>;
 
 } // namespace nomad

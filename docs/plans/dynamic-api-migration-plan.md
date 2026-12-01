@@ -940,6 +940,16 @@ and invocation. Delegate arguments still carry callable IDs; no delegate ABI,
 notification-result policy, new VM instructions, generated delegate bindings,
 or game-object consolidation was implemented in this migration.
 
+Reference alias convention: each NomadObject-derived C++ type declares its
+`<CppTypeName>Ref` alias for Reference<T>. Existing counted handles use these
+names, including NomadObjectRef, NomadStringObjectRef, EntityObjectRef, and the
+existing ClosureRef. Non-reference-counted engine classes and borrowed raw
+pointers are unchanged. The convention is recorded in contributor instructions.
+The full build, bindings CTest, existing reference/snapshot lifetime regressions,
+and refreshed strict documentation validation passed. The remaining-unit CTest
+retains only its three known logging/highlighting assertions. No runtime behavior
+changed; delegate-value behavior remains the next separate step.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

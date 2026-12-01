@@ -84,6 +84,7 @@ The Nomad game engine is a 2D game engine written in C++ using modern C++20 feat
 - Use meaningful names for identifier names, variables, functions, and classes. Avoid single-letter names except for loop indices.
 - Avoid names like `temp`, `util`, or `helper` for identifiers. Use descriptive names that convey purpose.
 - Use smart pointers (`std::shared_ptr`, `std::unique_ptr`) for resource management; avoid raw pointers unless necessary for performance or API compatibility.
+- For each `NomadObject`-derived C++ type, declare a `<TypeName>Ref` alias for `Reference<TypeName>` alongside the type and prefer that alias for strong references. Keep borrowed pointers and `RuntimeValue` slots raw.
 - Use `[[nodiscard]]` for functions returning important values to prevent accidental discards.
 - Avoid copyable classes for core engine systems unless explicitly required; use `delete` for copy constructors/assignment where appropriate.
 - Use `#pragma once` for header guards.

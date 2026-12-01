@@ -35,7 +35,7 @@ ArrayType::~ArrayType() = default;
 
 void ArrayType::initValue(RuntimeValue* value) const {
     if (m_emptyArray == nullptr) {
-        m_emptyArray = Reference<ArrayObject>::adopt(createEmptyArray());
+        m_emptyArray = ArrayObjectRef::adopt(createEmptyArray());
     }
     addRef(m_emptyArray.get());
     value->setObjectValue(m_emptyArray.get());

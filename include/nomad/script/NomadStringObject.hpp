@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -31,5 +32,7 @@ private:
     NomadString m_text;
     bool m_counted;
 };
+
+using NomadStringObjectRef = Reference<NomadStringObject>;
 
 } // namespace nomad

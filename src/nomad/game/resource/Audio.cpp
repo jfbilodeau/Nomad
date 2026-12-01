@@ -238,7 +238,7 @@ AudioObject* AudioManager::createAudioObject(const NomadId resourceId) {
     }
 
     try {
-        auto object = Reference<AudioObject>::adopt(new AudioObject(resource, m_mixer, m_volume));
+        auto object = AudioObjectRef::adopt(new AudioObject(resource, m_mixer, m_volume));
         m_audioObjects.push_back(object.get());
         object->m_manager = this;
         return object.detach();

@@ -501,7 +501,7 @@ InterpreterValue Interpreter::construct(
     auto* created = constructor->asNativeConstructor() != nullptr
         ? machine.createNativeObject(constructorId)
         : machine.createScriptObject(constructorId);
-    const auto object = Reference<NomadObject>::adopt(created);
+    const auto object = NomadObjectRef::adopt(created);
     RuntimeValue value;
     value.setObjectValue(object.get());
     return InterpreterValue(type, value);

@@ -273,16 +273,16 @@ BOOST_AUTO_TEST_CASE(ReferenceDetachAndSwapTransferReferencesWithoutRetainingOrR
 }
 
 BOOST_AUTO_TEST_CASE(ReferenceSupportsForwardDeclaredMembersAndSafeDerivedToBaseTransfers) {
-    static_assert(!std::is_constructible_v<Reference<CountingObject>, Reference<NomadObject>>);
+    static_assert(!std::is_constructible_v<Reference<CountingObject>, NomadObjectRef>);
     auto destroyed = NomadIndex{0};
     {
         ReferenceHolder holder;
         BOOST_CHECK(!holder.object);
         holder.object = Reference<CountingObject>::adopt(new CountingObject(destroyed));
-        Reference<NomadObject> copied = holder.object;
+        NomadObjectRef copied = holder.object;
         BOOST_TEST(copied.get() == holder.object.get());
         BOOST_TEST(copied->getReferenceCount() == 2U);
-        Reference<NomadObject> moved = std::move(holder.object);
+        NomadObjectRef moved = std::move(holder.object);
         BOOST_CHECK(!holder.object);
         BOOST_TEST(moved.get() == copied.get());
         BOOST_TEST(moved->getReferenceCount() == 2U);

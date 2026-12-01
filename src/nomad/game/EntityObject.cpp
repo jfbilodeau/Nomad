@@ -27,7 +27,7 @@ EntityObject::EntityObject(Entity& entity) : m_entity(&entity) {
         throw NomadException("Entity field storage requires the registered game.Entity class");
     }
 
-    m_storage = Reference<ScriptObject>::adopt(new ScriptObject(classType));
+    m_storage = ScriptObjectRef::adopt(new ScriptObject(classType));
     auto fieldIndex = NomadIndex{0};
     for (const auto* property : classType->getVariables()) {
         const auto field = m_storage->getFieldStorage(fieldIndex++);

@@ -69,7 +69,7 @@ BOOST_AUTO_TEST_CASE(snapshot_factory_references_keep_copies_alive_after_other_h
     Runtime runtime;
     const auto before = NomadObject::getLiveObjectCount();
     {
-        auto source = Reference<MapObject>::adopt(new MapObject(runtime.getIntegerType()));
+        auto source = MapObjectRef::adopt(new MapObject(runtime.getIntegerType()));
         source->setValue("value", RuntimeValue{NomadInteger{17}});
         auto snapshot = source->createCopy();
         auto retainedSnapshot = snapshot;
@@ -175,7 +175,7 @@ BOOST_AUTO_TEST_CASE(native_lists_can_be_exposed_directly_as_read_only) {
     auto virtualMachine = runtime.createVirtualMachine();
     registerCollections(runtime);
     const auto* type = runtime.getTypeManager().getParameterizedType("ReadOnlyList", {runtime.getIntegerType()});
-    auto list = Reference<ListObject>::adopt(new ListObject(runtime.getIntegerType()));
+    auto list = ListObjectRef::adopt(new ListObject(runtime.getIntegerType()));
     (void)list->append(RuntimeValue(NomadInteger{42}));
     RuntimeValue value;
     value.setObjectValue(list.get());

@@ -1371,7 +1371,7 @@ void Game::initObjects() {
     }
 
     const auto* windowType = m_runtime->getTypeByName("game.Window");
-    m_windowObject = Reference<WindowObject>::adopt(new WindowObject(*this));
+    m_windowObject = WindowObjectRef::adopt(new WindowObject(*this));
     RuntimeValue windowValue;
     windowValue.setObjectValue(m_windowObject.get());
     m_windowObject->addRef();

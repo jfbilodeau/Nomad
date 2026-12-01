@@ -46,7 +46,7 @@ Entity::Entity(
 ):
     m_id(id),
     m_scene(bindEntityScene(scene)),
-    m_entityObject(Reference<EntityObject>::adopt(new EntityObject(*this))),
+    m_entityObject(EntityObjectRef::adopt(new EntityObject(*this))),
     m_rectangle(
         generated::game::Rectangle::create(
             m_scene->getGame()->getScriptBindings(),

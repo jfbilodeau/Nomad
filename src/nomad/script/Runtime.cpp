@@ -3556,7 +3556,7 @@ StringId Runtime::registerString(const NomadString& string) {
 
     id = StringId{toNomadId(m_strings.size())};
 
-    m_strings.push_back(Reference<NomadStringObject>::adopt(NomadStringObject::create(string)));
+    m_strings.push_back(NomadStringObjectRef::adopt(NomadStringObject::create(string)));
 
     return id;
 }

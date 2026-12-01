@@ -4864,6 +4864,12 @@ Include `<nomad/script/Reference.hpp>` to use `Reference<T>` for strong referenc
 to `NomadObject`-derived C++ objects. Each nonempty handle keeps one reference
 alive; it does not provide exclusive ownership of the object.
 
+Object headers expose a `<CppTypeName>Ref` alias for their strong-reference
+handle, such as `NomadObjectRef`, `NomadStringObjectRef`, `ScriptObjectRef`,
+`ClosureRef`, and `EntityObjectRef`. Prefer these aliases over spelling
+`Reference<T>` at call sites. Include `Reference.hpp` when using the base
+`NomadObjectRef` alias.
+
 - `Reference<T>(pointer)` retains a borrowed pointer.
 - `Reference<T>::adopt(pointer)` takes over one existing reference without
   retaining it. Use this for a new object or a factory result that already
@@ -4886,8 +4892,9 @@ Object types may be forward-declared in member declarations; their
 Reference management does not throw. It does not collect reference cycles or
 extend the lifetime of runtime metadata borrowed by the object.
 
-`ArrayObject::createCopy` and the `MapObject` copy/snapshot methods return
-`Reference<T>` handles. Their container values remain independent snapshots;
+`ArrayObject::createCopy` returns `ArrayObjectRef`; `MapObject::createCopy`
+returns `MapObjectRef`, and its array snapshot methods return `Array1dObjectRef`.
+Their container values remain independent snapshots;
 nested object values retain their shared-reference semantics. Use `detach()`
 when transferring a returned handle's reference into a raw `RuntimeValue` slot.
 Value slots remain raw typed storage, and raw-pointer getters remain borrowed.

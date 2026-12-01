@@ -38,6 +38,9 @@ class Scene;
 class Sprite;
 class Texture;
 
+using EntityObjectRef = Reference<EntityObject>;
+using FontObjectRef = Reference<FontObject>;
+
 class Entity {
 public:
     explicit Entity(
@@ -329,7 +332,7 @@ private: // Data members
     NomadId m_id = NOMAD_INVALID_ID;
     NomadString m_name;
     Scene* m_scene;
-    Reference<EntityObject> m_entityObject;
+    EntityObjectRef m_entityObject;
     NomadString m_functionName;
 
     // World position
@@ -401,7 +404,7 @@ private: // Data members
     NomadFloat m_textWidth = 0;
     NomadFloat m_textHeight = 0;
     NomadFloat m_textLineSpacing = 0;
-    Reference<FontObject> m_textFont;
+    FontObjectRef m_textFont;
     Color m_textColor = Colors::Black;
     Texture* m_textTexture = nullptr;
 

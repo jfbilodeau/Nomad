@@ -10,6 +10,8 @@ namespace nomad {
 class Scene;
 class ScriptObject;
 
+using ScriptObjectRef = Reference<ScriptObject>;
+
 class SceneObject final : public NomadObject {
 public:
     explicit SceneObject(Scene& scene);
@@ -24,7 +26,9 @@ public:
 
 private:
     Scene* m_scene;
-    Reference<ScriptObject> m_storage;
+    ScriptObjectRef m_storage;
 };
+
+using SceneObjectRef = Reference<SceneObject>;
 
 } // namespace nomad

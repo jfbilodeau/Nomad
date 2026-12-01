@@ -28,6 +28,8 @@ struct DelegateDispatch;
 class Game;
 class SceneObject;
 
+using SceneObjectRef = Reference<SceneObject>;
+
 struct TileInformation {
     NomadInteger x;
     NomadInteger y;
@@ -270,7 +272,7 @@ private: // methods
 
 private: // data
     Game* m_game;
-    Reference<SceneObject> m_sceneObject;
+    SceneObjectRef m_sceneObject;
     NomadId m_id = NOMAD_INVALID_ID;
     NomadString m_name;
     NomadInteger m_z = 0;

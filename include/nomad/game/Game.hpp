@@ -44,6 +44,8 @@ class ScriptBindings;
 class VirtualMachine;
 class WindowObject;
 
+using WindowObjectRef = Reference<WindowObject>;
+
 class GameException final : public NomadException {
 public:
     explicit GameException(const NomadString& message) : NomadException(message) {}
@@ -352,7 +354,7 @@ private:
     std::function<bool()> m_pollExit;
 
     SDL_Window* m_window = nullptr;
-    Reference<WindowObject> m_windowObject;
+    WindowObjectRef m_windowObject;
     SDL_Renderer* m_renderer = nullptr;
     bool m_sdlTtfInitialized = false;
     std::unique_ptr<Canvas> m_canvas;

@@ -9,6 +9,8 @@ namespace nomad {
 
 class ArrayObject;
 
+using ArrayObjectRef = Reference<ArrayObject>;
+
 class ArrayType : public ClassType {
 public:
     ArrayType(const ArrayType&) = delete;
@@ -33,7 +35,7 @@ protected:
 
 private:
     NomadIndex m_dimensionCount;
-    mutable Reference<ArrayObject> m_emptyArray;
+    mutable ArrayObjectRef m_emptyArray;
 };
 
 } // namespace nomad
