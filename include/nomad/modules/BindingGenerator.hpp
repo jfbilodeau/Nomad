@@ -37,12 +37,19 @@ struct BindingWrapperHub {
     std::vector<BindingCallable> foreignFunctions{};
 };
 
+struct BindingDelegate {
+    NomadString name;
+    std::vector<BindingField> parameters;
+    NomadString returnType;
+};
+
 struct BindingModel {
     NomadString module;
     std::vector<BindingEnum> enums;
     std::vector<BindingClass> classes;
     std::vector<BindingWrapperType> types{};
     std::vector<BindingWrapperHub> hubs{};
+    std::vector<BindingDelegate> delegates{};
 };
 
 struct BindingOutput {

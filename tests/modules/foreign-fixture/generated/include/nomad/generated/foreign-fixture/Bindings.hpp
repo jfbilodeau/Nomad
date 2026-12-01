@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <nomad/modules/CallbackTypeWrapper.hpp>
 #include <nomad/modules/ForeignBinding.hpp>
 #include <nomad/modules/HubWrapper.hpp>
 #include <nomad/modules/ObjectTypeWrapper.hpp>
@@ -23,6 +24,16 @@ namespace nomad::generated::foreign_fixture {
 class foreignApi_Child;
 class foreignApi_Counter;
 class foreignApi_Data;
+class foreignApi_DelegateHolder;
+class foreignApi_Empty;
+class foreignApi_Action;
+class foreignApi_DataTransform;
+class foreignApi_EmptyTransform;
+class foreignApi_Equivalent;
+class foreignApi_HigherOrder;
+class foreignApi_Measure;
+class foreignApi_Recursive;
+class foreignApi_TextTransform;
 
 enum class foreignApi_Mode : nomad::NomadInteger {
     Ready = 1LL,
@@ -99,6 +110,10 @@ public:
     [[nodiscard]] nomad::NomadString append(
         const nomad::NomadString& suffixArgument
     );
+    [[nodiscard]] nomad::NomadInteger apply(
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument,
+        nomad::NomadInteger valueArgument
+    );
     void clear(
         nomad::NomadInteger amountArgument
     );
@@ -156,6 +171,68 @@ private:
     nomad::ScriptBindings* m_bindings;
 };
 
+class foreignApi_DelegateHolder final : public nomad::ObjectTypeWrapper {
+public:
+    foreignApi_DelegateHolder(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static foreignApi_DelegateHolder create(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] static foreignApi_DelegateHolder create(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+    );
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure getOperation() const;
+    void setOperation(
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure getCallback() const;
+    void setCallback(
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& valueArgument
+    );
+
+private:
+    foreignApi_DelegateHolder(
+        nomad::ScriptBindings& bindings,
+        nomad::ObjectTypeWrapper wrapper
+    );
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_Empty final : public nomad::StructTypeWrapper {
+public:
+    foreignApi_Empty(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::InterpreterStorage& storage
+    );
+    foreignApi_Empty(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static foreignApi_Empty create(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+
+private:
+    foreignApi_Empty(
+        nomad::ScriptBindings& bindings,
+        nomad::StructTypeWrapper wrapper
+    );
+    nomad::ScriptBindings* m_bindings;
+};
+
 class foreignApiHub final : public nomad::HubWrapper {
 public:
     foreignApiHub(
@@ -171,6 +248,9 @@ public:
     [[nodiscard]] nomad::NomadString echo(
         const nomad::NomadString& valueArgument
     ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action echoAction(
+        const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
+    ) const;
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Child echoChild(
         const ::nomad::generated::foreign_fixture::foreignApi_Child& valueArgument
     ) const;
@@ -181,11 +261,249 @@ public:
         const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument,
         nomad::NomadInteger tailArgument
     ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform echoDataDelegate(
+        const ::nomad::generated::foreign_fixture::foreignApi_DataTransform& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure echoDelegate(
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform echoEmptyDelegate(
+        const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder echoHigherOrder(
+        const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
+    ) const;
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Mode echoMode(
         ::nomad::generated::foreign_fixture::foreignApi_Mode valueArgument
     ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform echoTextDelegate(
+        const ::nomad::generated::foreign_fixture::foreignApi_TextTransform& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure keep(
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action keepAction(
+        const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform keepData(
+        const ::nomad::generated::foreign_fixture::foreignApi_DataTransform& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform keepEmpty(
+        const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder keepHigherOrder(
+        const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform keepText(
+        const ::nomad::generated::foreign_fixture::foreignApi_TextTransform& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action makeAction(
+        const ::nomad::generated::foreign_fixture::foreignApi_Child& counterArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform makeData(
+        nomad::NomadInteger offsetArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform makeEmpty() const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder makeHigherOrder() const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure makeMeasure(
+        nomad::NomadInteger offsetArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform makeText(
+        const nomad::NomadString& prefixArgument
+    ) const;
     void replaceCurrent(
         nomad::NomadInteger amountArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_Action final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_Action(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_Action(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_Action(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    void invoke(
+        const nomad::Interpreter& interpreter
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_DataTransform final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_DataTransform(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_DataTransform(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_DataTransform(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Data invoke(
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_EmptyTransform final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_EmptyTransform(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_EmptyTransform(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_EmptyTransform(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Empty invoke(
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::foreign_fixture::foreignApi_Empty& valueArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_Equivalent final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_Equivalent(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_Equivalent(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_Equivalent(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::NomadInteger invoke(
+        const nomad::Interpreter& interpreter,
+        nomad::NomadInteger renamedArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_HigherOrder final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_HigherOrder(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_HigherOrder(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_HigherOrder(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure invoke(
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_Measure final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_Measure(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_Measure(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_Measure(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::NomadInteger invoke(
+        const nomad::Interpreter& interpreter,
+        nomad::NomadInteger valueArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_Recursive final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_Recursive(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_Recursive(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_Recursive(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Recursive invoke(
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::foreign_fixture::foreignApi_Recursive& nextArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
+class foreignApi_TextTransform final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_TextTransform(
+        nomad::ScriptBindings& bindings
+    );
+    foreignApi_TextTransform(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    foreignApi_TextTransform(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::NomadString invoke(
+        const nomad::Interpreter& interpreter,
+        const nomad::NomadString& valueArgument
     ) const;
 
 private:
@@ -267,6 +585,29 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&, const ::nomad::generated::foreign_fixture::foreignApi_Measure&, nomad::NomadInteger>
+    static void bindApply(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getMethodBinding(2).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_Measure(
+                *bindings,
+                operationArgumentValue
+            );
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>(), operationArgument, valueArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
         requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
     static void bindReset(
         nomad::ScriptBindings& bindings,
@@ -275,7 +616,7 @@ public:
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(bindings);
         auto& runtime = adapter.getRuntime();
-        const auto id = adapter.getMethodBinding(2).id;
+        const auto id = adapter.getMethodBinding(3).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto amountArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
@@ -406,6 +747,30 @@ public:
     }
 
     template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_Action, const ::nomad::generated::foreign_fixture::foreignApi_Action&>
+    static void bindEchoAction(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getFunctionId(2);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_Action(
+                *bindings,
+                operationArgumentValue
+            );
+            auto returnValue = std::invoke(function, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+        });
+    }
+
+    template<typename Function>
         requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_Child, const ::nomad::generated::foreign_fixture::foreignApi_Child&>
     static void bindEchoChild(
         nomad::ScriptBindings& bindings,
@@ -414,7 +779,7 @@ public:
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(bindings);
         auto& runtime = adapter.getRuntime();
-        const auto id = adapter.getFunctionId(2);
+        const auto id = adapter.getFunctionId(3);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::Interpreter interpreter(*machine);
@@ -440,7 +805,7 @@ public:
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(bindings);
         auto& runtime = adapter.getRuntime();
-        const auto id = adapter.getFunctionId(3);
+        const auto id = adapter.getFunctionId(4);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -468,7 +833,7 @@ public:
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(bindings);
         auto& runtime = adapter.getRuntime();
-        const auto id = adapter.getFunctionId(4);
+        const auto id = adapter.getFunctionId(5);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::Interpreter interpreter(*machine);
@@ -492,6 +857,102 @@ public:
     }
 
     template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_DataTransform, const ::nomad::generated::foreign_fixture::foreignApi_DataTransform&>
+    static void bindEchoDataDelegate(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getFunctionId(6);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_DataTransform(
+                *bindings,
+                operationArgumentValue
+            );
+            auto returnValue = std::invoke(function, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_Measure, const ::nomad::generated::foreign_fixture::foreignApi_Measure&>
+    static void bindEchoDelegate(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getFunctionId(7);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_Measure(
+                *bindings,
+                operationArgumentValue
+            );
+            auto returnValue = std::invoke(function, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform, const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform&>
+    static void bindEchoEmptyDelegate(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getFunctionId(8);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform(
+                *bindings,
+                operationArgumentValue
+            );
+            auto returnValue = std::invoke(function, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_HigherOrder, const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder&>
+    static void bindEchoHigherOrder(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getFunctionId(9);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_HigherOrder(
+                *bindings,
+                operationArgumentValue
+            );
+            auto returnValue = std::invoke(function, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+        });
+    }
+
+    template<typename Function>
         requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_Mode, ::nomad::generated::foreign_fixture::foreignApi_Mode>
     static void bindEchoMode(
         nomad::ScriptBindings& bindings,
@@ -500,12 +961,36 @@ public:
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(bindings);
         auto& runtime = adapter.getRuntime();
-        const auto id = adapter.getFunctionId(5);
+        const auto id = adapter.getFunctionId(10);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto valueArgument = foreignApi_ModeFromInteger(machine->getIntegerParameter(callable->getParameterOffset(0)));
             auto returnValue = std::invoke(function, valueArgument);
             machine->setIntegerResult(foreignApi_ModeToInteger(returnValue));
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_TextTransform, const ::nomad::generated::foreign_fixture::foreignApi_TextTransform&>
+    static void bindEchoTextDelegate(
+        nomad::ScriptBindings& bindings,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(bindings);
+        auto& runtime = adapter.getRuntime();
+        const auto id = adapter.getFunctionId(11);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_TextTransform(
+                *bindings,
+                operationArgumentValue
+            );
+            auto returnValue = std::invoke(function, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
         });
     }
 
@@ -517,6 +1002,16 @@ struct DeferredTypes {
     const nomad::Type* foreignApiChild;
     const nomad::Type* foreignApiCounter;
     const nomad::Type* foreignApiData;
+    const nomad::Type* foreignApiDelegateHolder;
+    const nomad::Type* foreignApiEmpty;
+    const nomad::Type* foreignApiAction;
+    const nomad::Type* foreignApiDataTransform;
+    const nomad::Type* foreignApiEmptyTransform;
+    const nomad::Type* foreignApiEquivalent;
+    const nomad::Type* foreignApiHigherOrder;
+    const nomad::Type* foreignApiMeasure;
+    const nomad::Type* foreignApiRecursive;
+    const nomad::Type* foreignApiTextTransform;
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);

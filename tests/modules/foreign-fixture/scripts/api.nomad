@@ -14,6 +14,18 @@ hub foreignApi
         end
     end
 
+    struct Empty
+    end
+
+    delegate Measure value:int return int
+    delegate Equivalent renamed:int return int
+    delegate TextTransform value:string return string
+    delegate DataTransform value:foreignApi.Data return foreignApi.Data
+    delegate EmptyTransform value:foreignApi.Empty return foreignApi.Empty
+    delegate Action
+    delegate HigherOrder operation:foreignApi.Measure return foreignApi.Measure
+    delegate Recursive next:foreignApi.Recursive return foreignApi.Recursive
+
     class Child
         label = ""
 
@@ -26,6 +38,18 @@ hub foreignApi
         value = 5
     end
 
+    class DelegateHolder
+        init operation:foreignApi.Measure
+            this.operation = operation
+        end
+
+        init
+        end
+
+        prop callback this.operation
+        set this.operation = value
+    end
+
     class Counter
         private foreign init initial:int
 
@@ -34,6 +58,7 @@ hub foreignApi
 
         foreign fun advance amount:int return int
         foreign fun append suffix:string return string
+        foreign fun apply operation:foreignApi.Measure value:int return int
         private foreign fun reset amount:int
 
         fun make initial:int
@@ -57,6 +82,12 @@ hub foreignApi
     foreign fun echoData value:foreignApi.Data tail:int return foreignApi.Data
     foreign fun echoChild value:foreignApi.Child return foreignApi.Child
     foreign fun echoConfiguration value:foreignApi.Configuration return foreignApi.Configuration
+    foreign fun echoDelegate operation:foreignApi.Measure return foreignApi.Measure
+    foreign fun echoTextDelegate operation:foreignApi.TextTransform return foreignApi.TextTransform
+    foreign fun echoDataDelegate operation:foreignApi.DataTransform return foreignApi.DataTransform
+    foreign fun echoEmptyDelegate operation:foreignApi.EmptyTransform return foreignApi.EmptyTransform
+    foreign fun echoAction operation:foreignApi.Action return foreignApi.Action
+    foreign fun echoHigherOrder operation:foreignApi.HigherOrder return foreignApi.HigherOrder
 
     foreign prop current:int
     private set
@@ -65,5 +96,70 @@ hub foreignApi
 
     fun replaceCurrent amount:int
         foreignApi.current = amount
+    end
+
+    fun keep operation:foreignApi.Measure
+        return operation
+    end
+
+    fun keepText operation:foreignApi.TextTransform
+        return operation
+    end
+
+    fun keepData operation:foreignApi.DataTransform
+        return operation
+    end
+
+    fun keepEmpty operation:foreignApi.EmptyTransform
+        return operation
+    end
+
+    fun keepAction operation:foreignApi.Action
+        return operation
+    end
+
+    fun keepHigherOrder operation:foreignApi.HigherOrder
+        return operation
+    end
+
+    fun makeMeasure offset:int
+        return foreignApi.keep fun value
+            return offset + value
+        end
+    end
+
+    fun makeText prefix:string
+        return foreignApi.keepText fun value
+            if value.length == 0
+                return prefix
+            end
+
+            return value
+        end
+    end
+
+    fun makeData offset:int
+        return foreignApi.keepData fun value
+            value.number = value.number + offset
+            return value
+        end
+    end
+
+    fun makeEmpty
+        return foreignApi.keepEmpty fun value
+            return value
+        end
+    end
+
+    fun makeAction counter:foreignApi.Child
+        return foreignApi.keepAction fun
+            counter.label = "invoked"
+        end
+    end
+
+    fun makeHigherOrder
+        return foreignApi.keepHigherOrder fun operation
+            return operation
+        end
     end
 end

@@ -73,12 +73,12 @@ are errors rather than silently renamed APIs.
 The generator supports public class and struct fields, properties, methods,
 and constructor overloads, plus hub variables, constants, properties, and
 functions. Fields and callable signatures can contain primitive, string, enum,
-class, and complete struct values, including empty structs. Referenced dependency
+class, named delegate, and complete struct values, including empty structs. Referenced dependency
 types receive wrappers; unrelated dependency declarations are omitted. Private
 members are not exposed, and private setters produce read-only C++ properties.
 
 Generation analyzes scripts without running them or loading native modules.
-Callbacks and generic value types are unsupported. Stored hub struct variables
+Anonymous callback signatures and generic value types are unsupported. Stored hub struct variables
 are also unsupported; use a struct-valued hub property or function instead.
 General class/struct/hub usage is described under
 [bound wrappers](#runtime-type-adapters-and-bound-wrappers).
@@ -284,7 +284,7 @@ Referenced dependency types do not gain implementation-binding helpers.
 
 Parameter/result mappings are the same as generated wrappers: `NomadBoolean`,
 `NomadInteger`, `NomadFloat`, `NomadString`, generated enums, class-reference
-wrappers, and full struct-value wrappers. Numeric and enum types must match
+wrappers, generated named-delegate wrappers, and full struct-value wrappers. Numeric and enum types must match
 exactly; no implicit C++ numeric conversions are accepted. Parameters may use
 values or const references when copyable; noncopyable wrappers use const
 references. Return values are owned values, or `void`. Strings retain embedded
@@ -299,14 +299,14 @@ does not install an empty callback.
 
 The runtime-local `ScriptBindings` used at binding time must remain valid through
 the last invocation. Captured references must outlive the callback's use. Do not
-retain callback argument wrappers or references after returning; copy an owned
-value or retain the underlying object explicitly as appropriate. Returned
+retain references to callback argument wrappers after returning; copy a
+delegate wrapper or retain the underlying object explicitly as appropriate. Returned
 wrappers must have a valid interpreter/binding context until marshalling finishes.
 Callback exceptions follow the existing VM contract; these helpers add no global
 unwind policy or thread safety.
 
 Struct receiver implementations, free functions outside hubs, file-private hub
-declarations, callback-valued signatures, and generic collection signatures still
+declarations, anonymous callback signatures, and generic collection signatures still
 use the existing manual binding APIs. Ordinary Nomad callables do not receive
 implementation-binding helpers.
 
@@ -355,6 +355,38 @@ private constructors do not generate public `create` overloads.
 Instance methods are called on the wrapper. Receiverless class/struct methods
 are static C++ functions taking `bindings` and `interpreter` before their
 ordinary arguments.
+
+### Generated delegate wrappers
+
+Each public named delegate produces a copyable C++ wrapper derived from
+`CallbackTypeWrapper`. For example, `delegate api.Measure value:int return int`
+produces `api_Measure`. It retains the existing `ClosureRef`; copying the wrapper
+preserves closure identity and does not recapture surrounding values.
+
+Construct a wrapper from `(bindings, closureRef)` or
+`(bindings, interpreterValue)`. The value must have a compatible delegate
+signature and belong to the same runtime; a nonempty closure must reference a
+compiled script function registered in that runtime. Incompatible values throw
+`NomadException`. `(bindings)` constructs an unbound value. Unbound delegates
+can be stored, passed, and returned without becoming valid call targets.
+
+Call `operation.invoke(interpreter, arguments...)` for typed arguments and a
+typed result. Invocation uses the delegate's ordinary `invoke` method and
+supports void results, strings with embedded nulls, enums, object references,
+complete/empty structs, and other named delegates. The interpreter must belong
+to the wrapper's runtime; unbound invocation fails explicitly. Callback
+exceptions propagate without changing the saved captures.
+
+Delegate wrappers do not retain an interpreter. The runtime and `ScriptBindings`
+cache must outlive the wrapper; the supplied interpreter must outlive any
+ordinary object/struct wrappers returned from an invocation. `getClosure()`
+borrows the retained `ClosureRef`; copy it to retain a separate reference.
+`getValue()` returns an owned typed `InterpreterValue`.
+
+Generated foreign helpers accept/return the corresponding typed delegate
+wrappers, not callable IDs or arbitrary C++ lambdas. A foreign implementation
+may copy a delegate argument for later invocation. Creating a Nomad delegate
+from an arbitrary C++ callable is not supported by these wrappers.
 
 The game module supplies generated `nomad::generated::game::Point` and
 `nomad::generated::game::Rectangle` wrappers. The former handwritten

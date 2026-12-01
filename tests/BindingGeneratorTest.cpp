@@ -396,7 +396,7 @@ BOOST_AUTO_TEST_CASE(foreign_bindings_keep_private_implementations_separate_from
     BOOST_TEST(!property->writable);
     BOOST_REQUIRE(counter->foreignProperties.size() == 1U);
     BOOST_TEST(counter->foreignProperties.front().writable);
-    BOOST_TEST(counter->foreignMethods.size() == 3U);
+    BOOST_TEST(counter->foreignMethods.size() == 4U);
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find("class foreignApi_CounterForeignBindings final") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("class foreignApiForeignBindings final") != NomadString::npos);
@@ -438,6 +438,70 @@ BOOST_AUTO_TEST_CASE(foreign_hub_only_members_are_discoverable_without_declaring
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find("class apiForeignBindings final") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("bindSetCurrent") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(named_and_recursive_delegate_only_modules_generate_typed_wrappers) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "delegate Measure value:int return int\n"
+        "delegate Recursive next:Recursive return Recursive\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.delegates.size() == 2U);
+    BOOST_TEST(model.types.empty());
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class Measure final : public nomad::CallbackTypeWrapper") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("const nomad::Interpreter& interpreter") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class Recursive final") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("nomad::CallbackTypeWrapper::invoke(interpreter, arguments)") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("compiler.deferType(Measure::typeReference())") != NomadString::npos);
+    const auto written = generateModuleBindings(fixture.getOptions());
+    BOOST_TEST(!written.fresh);
+    auto options = fixture.getOptions();
+    options.check = true;
+    BOOST_TEST(generateModuleBindings(options).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(delegate_dependencies_follow_signatures_without_emitting_unrelated_declarations) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['dependency']\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
+        "schema = 1\n[module]\nname = 'dependency'\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
+        "hub shared\nstruct Data\nvalue = 1\nend\n"
+        "delegate Transform value:shared.Data return shared.Data\n"
+        "delegate Unused\nend");
+    fixture.setScript("hub api\nforeign fun echo operation:shared.Transform return shared.Transform\nend");
+    auto options = fixture.getOptions();
+    options.sdkDirectory = fixture.getDirectory() / "sdk";
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.delegates.size() == 1U);
+    BOOST_TEST(model.delegates.front().name == "shared.Transform");
+    BOOST_REQUIRE(model.types.size() == 1U);
+    BOOST_TEST(model.types.front().name == "shared.Data");
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class shared_Transform final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class shared_Unused") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(delegate_wrapper_names_reject_collisions_before_writing) {
+    const BindingTestFixture fixture;
+    for (const auto* source : {
+        "delegate invoke\n",
+        "delegate Measure\nclass delegateContract0\nend",
+        "hub api\ndelegate Measure\nend\nclass api_Measure\nend"
+    }) {
+        fixture.setScript(source);
+        BOOST_CHECK_EXCEPTION(
+            static_cast<void>(generateModuleBindings(fixture.getOptions())),
+            NomadException,
+            [](const NomadException& exception) {
+                return NomadString{exception.what()}.find("collision") != NomadString::npos;
+            }
+        );
+        BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
+    }
 }
 
 BOOST_AUTO_TEST_CASE(dependency_hub_extensions_generate_only_selected_members_without_initializing) {

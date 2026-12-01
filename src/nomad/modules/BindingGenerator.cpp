@@ -201,6 +201,9 @@ void validateModel(const BindingModel& model) {
         names.insert("hubContract" + std::to_string(index));
         names.insert("foreignHubContract" + std::to_string(index));
     }
+    for (auto index = NomadIndex{0}; index < model.delegates.size(); ++index) {
+        names.insert("delegateContract" + std::to_string(index));
+    }
     std::set<NomadString> typeNames;
     std::set<NomadString> deferredTypeMembers;
     const auto addDeferredTypeMember = [&](const NomadString& name) {
@@ -219,6 +222,10 @@ void validateModel(const BindingModel& model) {
         typeNames.insert(typeIdentifier(classType.name));
     }
     for (const auto& type : model.types) {
+        addDeferredTypeMember(type.name);
+        typeNames.insert(typeIdentifier(type.name));
+    }
+    for (const auto& type : model.delegates) {
         addDeferredTypeMember(type.name);
         typeNames.insert(typeIdentifier(type.name));
     }
@@ -468,6 +475,24 @@ void appendWrapperType(BindingModel& model, const CompositeType& type, const boo
     }
 }
 
+void appendDelegate(BindingModel& model, const FunctionType& type) {
+    const auto* definition = type.getRuntime()->getDelegateDefinition(
+        type.getRuntime()->getDelegateId(type.getTypeName())
+    );
+    if (definition == nullptr || !type.isSignatureResolved()) {
+        generatorError("callback value '" + type.getTypeName() + "' requires a named, resolved delegate declaration");
+    }
+
+    BindingDelegate description{type.getTypeName(), {}, type.getReturnType()->getTypeName()};
+    for (auto index = NomadIndex{0}; index < definition->parameters.size(); ++index) {
+        description.parameters.push_back({
+            definition->parameters[index].name,
+            type.getParameterType(index)->getTypeName()
+        });
+    }
+    model.delegates.push_back(std::move(description));
+}
+
 struct HubSnapshot {
     std::set<NomadString> members;
     std::vector<BindingCallable> functions;
@@ -641,6 +666,10 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
         appendFields(hub.foreignProperties);
         appendCallables(hub.foreignFunctions);
     }
+    for (const auto& type : model.delegates) {
+        appendFields(type.parameters);
+        names.push_back(type.returnType);
+    }
 
     return names;
 }
@@ -686,12 +715,15 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
         if (
             dependencyTypes.contains(type->getTypeName()) ||
             type->isInternal() ||
-            type->asCallback() != nullptr ||
             runtime.getInaccessibleType(type) != nullptr
         ) {
             continue;
         }
-        if (const auto* enumeration = type->asEnum()) {
+        if (const auto* callback = type->asCallback()) {
+            if (runtime.getDelegateId(type->getTypeName()).isValid()) {
+                appendDelegate(model, *callback);
+            }
+        } else if (const auto* enumeration = type->asEnum()) {
             model.enums.push_back(describeEnum(*enumeration));
             enumNames.insert(enumeration->getTypeName());
         } else if (const auto* composite = type->asCompositeType()) {
@@ -708,6 +740,9 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     for (const auto& type : model.types) {
         knownTypes.insert(type.name);
     }
+    for (const auto& type : model.delegates) {
+        knownTypes.insert(type.name);
+    }
     // Include wrappers for referenced dependency values, but not unrelated declarations.
     for (;;) {
         auto added = false;
@@ -721,7 +756,9 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
                 generatorError("unsupported or private value type '" + name + "'");
             }
 
-            if (const auto* enumeration = type->asEnum()) {
+            if (const auto* callback = type->asCallback()) {
+                appendDelegate(model, *callback);
+            } else if (const auto* enumeration = type->asEnum()) {
                 model.enums.push_back(describeEnum(*enumeration));
             } else if (const auto* composite = type->asCompositeType()) {
                 appendWrapperType(model, *composite, false);
@@ -736,13 +773,17 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
             break;
         }
     }
-    if (model.enums.empty() && model.classes.empty() && model.types.empty() && model.hubs.empty()) {
+    if (
+        model.enums.empty() && model.classes.empty() && model.types.empty() &&
+        model.hubs.empty() && model.delegates.empty()
+    ) {
         generatorError("selected module declares no supported enums, types, or hub members");
     }
     std::ranges::sort(model.enums, {}, &BindingEnum::name);
     std::ranges::sort(model.classes, {}, &BindingClass::name);
     std::ranges::sort(model.types, {}, &BindingWrapperType::name);
     std::ranges::sort(model.hubs, {}, &BindingWrapperHub::name);
+    std::ranges::sort(model.delegates, {}, &BindingDelegate::name);
     validateModel(model);
     return model;
 }
@@ -760,6 +801,9 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty();
     });
     header << "// " << generatedMarker << "\n\n#pragma once\n\n";
+    if (!model.delegates.empty()) {
+        header << "#include <nomad/modules/CallbackTypeWrapper.hpp>\n";
+    }
     if (foreignBindings) {
         header << "#include <nomad/modules/ForeignBinding.hpp>\n"
             "#include <nomad/modules/HubWrapper.hpp>\n"
@@ -769,7 +813,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
             "#include <nomad/modules/StructTypeWrapper.hpp>\n";
     } else {
         header << "#include <nomad/modules/ScriptBindingObject.hpp>\n";
-        if (!model.types.empty() || !model.hubs.empty()) {
+        if (!model.types.empty() || !model.hubs.empty() || !model.delegates.empty()) {
             header << "#include <nomad/modules/HubWrapper.hpp>\n"
                 "#include <nomad/modules/ObjectTypeWrapper.hpp>\n"
                 "#include <nomad/modules/ScriptBindings.hpp>\n"
@@ -782,7 +826,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         << "namespace nomad {\nclass Compiler;\nclass Type;\n}\n\nnamespace " << scope << " {\n\n";
     source << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
         "#include <nomad/compiler/Compiler.hpp>\n";
-    if (!model.types.empty() || !model.hubs.empty()) {
+    if (!model.types.empty() || !model.hubs.empty() || !model.delegates.empty()) {
         source << "\n#include <nomad/interpreter/Interpreter.hpp>\n"
             "\n#include <nomad/script/NomadStringObject.hpp>\n"
             "#include <nomad/script/Runtime.hpp>\n"
@@ -792,7 +836,10 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     for (const auto& type : model.types) {
         header << "class " << typeIdentifier(type.name) << ";\n";
     }
-    if (!model.types.empty()) {
+    for (const auto& type : model.delegates) {
+        header << "class " << typeIdentifier(type.name) << ";\n";
+    }
+    if (!model.types.empty() || !model.delegates.empty()) {
         header << "\n";
     }
     for (const auto& enumeration : model.enums) {
@@ -883,6 +930,10 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         source << "        compiler.deferType(" << typeIdentifier(classType.name) << "::typeReference()),\n";
     }
     for (const auto& type : model.types) {
+        header << "    const nomad::Type* " << deferredTypeMemberName(model, type.name) << ";\n";
+        source << "        compiler.deferType(" << typeIdentifier(type.name) << "::typeReference()),\n";
+    }
+    for (const auto& type : model.delegates) {
         header << "    const nomad::Type* " << deferredTypeMemberName(model, type.name) << ";\n";
         source << "        compiler.deferType(" << typeIdentifier(type.name) << "::typeReference()),\n";
     }

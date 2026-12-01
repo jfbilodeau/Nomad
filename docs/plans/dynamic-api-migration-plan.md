@@ -995,6 +995,44 @@ Stop for review. Next extend generated C++ bindings to preserve delegate values,
 then implement the separately approved non-void notification warning/result
 discard policy. Game-object allocation/consolidation remains a later step.
 
+Approved generated-delegate bindings: emit a copyable typed C++ wrapper for each
+named delegate, backed by the existing ClosureRef. Invoke with an explicit
+Interpreter argument so retained wrappers do not borrow a temporary native-call
+facade. Preserve unbound values during round-trips and fail explicitly on
+invocation. Reuse normal callback methods, TypeAdapter, and typed marshalling;
+there is no second closure implementation. Foreign binding helpers accept and
+return these wrappers with signature/runtime validation. Wrapping existing
+closures is in scope; constructing Nomad closures from arbitrary C++ lambdas
+is not. Notification-result policy and game-object consolidation remain separate.
+
+Generated-delegate increment completed: public named delegates now produce
+copyable typed wrappers using CallbackTypeWrapper and the existing runtime-local
+TypeAdapter cache. Generated callable/field/property marshalling and foreign
+implementation helpers preserve ClosureRef identity, including unbound values
+and structurally compatible delegate signatures. No interpreter facade is
+retained by the callback wrapper; invocation takes one explicitly.
+
+The retained foreign fixture compiles generated C++ and executes copied/retained
+callbacks after their native receiver returns, class and hub callables,
+delegate-valued fields/properties, embedded-null strings/captures, independent
+struct values, empty structs, void handlers, and higher-order delegates.
+Regressions reject incompatible signatures, forged non-closure values, wrong
+runtimes and foreign results, and verify failure-path reference cleanup.
+Recursive delegate wrappers compile; generator coverage verifies recursive
+signatures, referenced dependency traversal, naming collisions, deterministic
+output, and nonmutating freshness checks.
+
+ALL_BUILD, the binding CTest, module-runtime integration, retained output
+freshness, and freshly staged strict MkDocs validation passed. Existing logging
+and language diagnostic baseline assertions were outside this focused check;
+the broader unit suites were not rerun. No manual editor/gameplay validation
+was performed.
+
+Stop for review. Next is non-void notification handling: execute each handler,
+warn once when registered, and discard results through normal typed cleanup.
+The host allocation/initialization bridge and single game-object consolidation
+follow after their separate design review.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

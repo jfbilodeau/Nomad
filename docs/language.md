@@ -1619,7 +1619,8 @@ The default value of a delegate-valued field is unbound. Invoking an unbound
 value raises a runtime error. A bare name never implicitly invokes a delegate,
 including delegates without parameters; write `operation.invoke`.
 
-Generated C++ callback-value bindings are not implemented yet.
+Generated C++ bindings preserve named delegate values through copyable typed
+wrappers. See [generated delegate wrappers](embedding.md#generated-delegate-wrappers).
 
 ### Callback forms
 

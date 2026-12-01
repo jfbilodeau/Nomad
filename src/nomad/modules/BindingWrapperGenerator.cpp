@@ -28,6 +28,12 @@ const BindingWrapperType* findWrapperType(const BindingModel& model, const Nomad
     return found != model.types.end() ? &*found : nullptr;
 }
 
+const BindingDelegate* findDelegate(const BindingModel& model, const NomadString& name) {
+    const auto found = std::ranges::find(model.delegates, name, &BindingDelegate::name);
+
+    return found != model.delegates.end() ? &*found : nullptr;
+}
+
 NomadString scopeName(const BindingModel& model) {
     return "nomad::generated::" + identifier(model.module, '-');
 }
@@ -59,6 +65,7 @@ void requireValueType(const BindingModel& model, const NomadString& name, const 
         (allowVoid && name == VOID_TYPE_NAME) ||
         findEnum(model, name) != nullptr ||
         isConfiguration(model, name) ||
+        findDelegate(model, name) != nullptr ||
         findWrapperType(model, name) != nullptr
     ) {
         return;
@@ -326,6 +333,10 @@ NomadString makeArgument(
         return "nomad::InterpreterValue(&" + name +
             ".nomad::ScriptBindingObject::getBinding().getType(), " + name + "Value)";
     }
+    if (findDelegate(model, parameter.type) != nullptr) {
+        return name + ".nomad::CallbackTypeWrapper::getValue()";
+    }
+
     const auto* wrapper = findWrapperType(model, parameter.type);
     const auto base = wrapper->kind == BindingTypeKind::Struct ? "StructTypeWrapper" : "ObjectTypeWrapper";
 
@@ -395,6 +406,11 @@ NomadString convertedResult(
         return cpp + "(\n" + argumentIndent + bindings + ",\n" + argumentIndent +
             value + ".getValue().getObjectValue()\n" + indent + ")";
     }
+    if (findDelegate(model, type) != nullptr) {
+        return cpp + "(\n" + argumentIndent + bindings + ",\n" +
+            argumentIndent + value + "\n" + indent + ")";
+    }
+
     if (findWrapperType(model, type)->kind == BindingTypeKind::Struct) {
         return cpp + "(\n" + argumentIndent + bindings + ",\n" + argumentIndent + interpreter +
             ",\n" + argumentIndent + value + "\n" + indent + ")";
@@ -634,6 +650,71 @@ void writeHubWrapper(
     header << "\nprivate:\n    nomad::ScriptBindings* m_bindings;\n};\n\n";
 }
 
+void writeDelegateWrapper(
+    const BindingModel& model,
+    const BindingDelegate& type,
+    const NomadIndex index,
+    std::ostream& header,
+    std::ostream& source
+) {
+    const auto name = typeIdentifier(type.name);
+    const auto contractName = "delegateContract" + std::to_string(index);
+    const BindingWrapperType contract{
+        type.name, BindingTypeKind::Class, {}, {},
+        {{"invoke", type.parameters, type.returnType}}, {}
+    };
+    writeTypeContract(model, contract, contractName, source);
+    header << "class " << name << " final : public nomad::CallbackTypeWrapper {\npublic:\n";
+    const CppParameters emptyParameters{{"nomad::ScriptBindings&", "bindings"}};
+    writeSignature(header, "explicit ", name, emptyParameters, ";\n", 4);
+    writeSignature(source, "", name + "::" + name, emptyParameters, ":\n");
+    source << "    " << name << "(bindings, nomad::ClosureRef{})\n{}\n\n";
+    for (const auto& value : CppParameters{
+        {"nomad::ClosureRef", "closure"},
+        {"const nomad::InterpreterValue&", "value"}
+    }) {
+        auto parameters = emptyParameters;
+        parameters.push_back(value);
+        writeSignature(header, "", name, parameters, ";\n", 4);
+        writeSignature(source, "", name + "::" + name, parameters, ":\n");
+        source << "    nomad::CallbackTypeWrapper(bind(bindings), "
+            << (value.second == "closure" ? "std::move(closure)" : "value") << "),\n"
+            "    m_bindings(&bindings)\n{}\n\n";
+    }
+
+    header << "    [[nodiscard]] static nomad::TypeReference typeReference();\n"
+        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);\n";
+    source << "nomad::TypeReference " << name << "::typeReference() {\n"
+        "    return {\"" << type.name << "\"};\n}\n\n"
+        "const nomad::TypeAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
+        "    return bindings.getTypeAdapter(" << contractName << "());\n}\n\n";
+    CppParameters parameters{{"const nomad::Interpreter&", "interpreter"}};
+    const auto arguments = valueParameters(model, type.parameters);
+    parameters.insert(parameters.end(), arguments.begin(), arguments.end());
+    const auto returnsValue = type.returnType != VOID_TYPE_NAME;
+    const auto cpp = valueCppType(model, type.returnType);
+    writeSignature(header, (returnsValue ? "[[nodiscard]] " : "") + cpp + " ", "invoke",
+        parameters, " const;\n", 4);
+    writeSignature(source, cpp + " ", name + "::invoke", parameters, " const {\n");
+    if (!type.parameters.empty()) {
+        source << "    const auto* callable = getAdapter().getRuntime().getCallable("
+            "getAdapter().getMethodBinding(0).id);\n";
+        writeArguments(source, model, type.parameters);
+    }
+
+    const auto call = "nomad::CallbackTypeWrapper::invoke(interpreter, " +
+        NomadString(type.parameters.empty() ? "{}" : "arguments") + ")";
+    if (returnsValue) {
+        source << "    const auto result = " << call << ";\n\n    return " <<
+            convertedResult(model, type.returnType, "result", "*m_bindings", "interpreter") << ";\n";
+    } else {
+        source << "    (void)" << call << ";\n";
+    }
+
+    source << "}\n\n";
+    header << "\nprivate:\n    nomad::ScriptBindings* m_bindings;\n};\n\n";
+}
+
 bool hasForeignBindings(const BindingWrapperType& type) {
     return !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
 }
@@ -649,6 +730,7 @@ void writeForeignArguments(
 ) {
     const auto needsInterpreter = std::ranges::any_of(parameters, [&model](const auto& parameter) {
         return !isPrimitive(parameter.type) && findEnum(model, parameter.type) == nullptr &&
+            findDelegate(model, parameter.type) == nullptr &&
             !isConfiguration(model, parameter.type);
     });
     if (needsInterpreter) {
@@ -699,6 +781,8 @@ void writeForeignResult(std::ostream& header, const BindingModel& model, const N
                 "            const nomad::InterpreterValue value(\n"
                 "                &returnValue.nomad::ScriptBindingObject::getBinding().getType(), reference\n"
                 "            );\n";
+        } else if (findDelegate(model, type) != nullptr) {
+            header << "            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();\n";
         } else {
             const auto base = findWrapperType(model, type)->kind == BindingTypeKind::Struct ?
                 "StructTypeWrapper" : "ObjectTypeWrapper";
@@ -873,6 +957,20 @@ void validateWrapperModel(
     const std::set<NomadString>& typeNames,
     std::set<NomadString>& names
 ) {
+    for (const auto& type : model.delegates) {
+        const auto name = typeIdentifier(type.name);
+        if (
+            !names.insert(name).second || name == "bind" || name == "typeReference" ||
+            name == "invoke" || name == "getClosure" || name == "getValue" ||
+            name == "getAdapter" || name == "m_bindings"
+        ) {
+            generatorError("C++ delegate wrapper name collision: '" + name + "'");
+        }
+
+        auto members = reservedMembers(name);
+        addCallable(model, members, typeNames, type.name, {"invoke", type.parameters, type.returnType});
+    }
+
     for (const auto& type : model.types) {
         const auto name = typeIdentifier(type.name);
         if (!names.insert(name).second || name == "bind" || name == "create" || name == "typeReference") {
@@ -987,6 +1085,9 @@ void renderWrapperBindings(const BindingModel& model, std::ostream& header, std:
     }
     for (auto index = NomadIndex{0}; index < model.hubs.size(); ++index) {
         writeHubWrapper(model, model.hubs[index], index, header, source);
+    }
+    for (auto index = NomadIndex{0}; index < model.delegates.size(); ++index) {
+        writeDelegateWrapper(model, model.delegates[index], index, header, source);
     }
 
     for (auto index = NomadIndex{0}; index < model.types.size(); ++index) {

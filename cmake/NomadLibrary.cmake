@@ -53,6 +53,7 @@ add_library(nomad-language SHARED
 
     ${NOMAD_SOURCE_DIR}/nomad/modules/BindingGenerator.cpp
     ${NOMAD_SOURCE_DIR}/nomad/modules/BindingWrapperGenerator.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/modules/CallbackTypeWrapper.cpp
     ${NOMAD_SOURCE_DIR}/nomad/modules/HubAdapter.cpp
     ${NOMAD_SOURCE_DIR}/nomad/modules/HubWrapper.cpp
     ${NOMAD_SOURCE_DIR}/nomad/modules/ObjectTypeWrapper.cpp

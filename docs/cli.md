@@ -13,7 +13,7 @@ command-specific help. Options belong to individual verbs.
 | `nomad check [directory]` | Validate project scripts and sprite packing through the sibling `nomadc`. |
 | `nomad run [directory] [--debug\|--no-debug] [-- application-arguments...]` | Launch the sibling runtime from the project root, forwarding application arguments unchanged. |
 | `nomad package [directory] [--force] [--dry-run]` | Create a standalone game ZIP using the included runtime bundle. |
-| `nomad generate-bindings <module-directory> [--output <directory>] [--sdk <directory>] [--check]` | Generate experimental C++ enum, class, struct, and hub interfaces from module scripts. |
+| `nomad generate-bindings <module-directory> [--output <directory>] [--sdk <directory>] [--check]` | Generate experimental C++ enum, class, struct, delegate, and hub interfaces from module scripts. |
 | `nomad version` | Print the SDK version. |
 
 Project discovery searches the requested directory and its parents for
@@ -47,14 +47,14 @@ relative to the current working directory. Commit the generated files:
 - `src/Bindings.cpp`
 - `nomad-module.cmake`
 
-Supported declarations are enums, classes, structs, and hubs. Public fields,
+Supported declarations are enums, classes, structs, named delegates, and hubs. Public fields,
 properties, methods/functions, and constructor overloads expose typed C++
-interfaces. Signatures support primitive, string, enum, class-reference, and
+interfaces. Signatures support primitive, string, enum, class-reference, named delegate, and
 complete struct values. Private members/setters are not exposed by public
 wrappers. Referenced dependency types are included without exporting unrelated
 dependency APIs.
 
-Callbacks, generic value types, and stored hub struct variables are unsupported;
+Anonymous callback signatures, generic value types, and stored hub struct variables are unsupported;
 hub properties/functions can carry structs. Foreign declarations written in Nomad
 are available to source analysis. Foreign class and public hub callables also
 produce typed implementation-binding helpers for post-compile C++ registration,
