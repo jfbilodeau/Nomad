@@ -769,8 +769,12 @@ BOOST_AUTO_TEST_CASE(initialization_failure_prevents_the_run_callback_and_is_not
     );
     BOOST_REQUIRE(compileFixture(*host, CompilationTarget::Executable, "hub example\nvalue = fixture.fail\nend"));
 
-    BOOST_CHECK_THROW((void)host->run(), VirtualMachineException);
-    BOOST_CHECK_THROW((void)host->run(), VirtualMachineException);
+    BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
+        return NomadStringView(error.what()) == "Requested initialization failure";
+    });
+    BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
+        return NomadStringView(error.what()) == "Script initialization failed: Requested initialization failure";
+    });
     BOOST_TEST(calls == 1);
     BOOST_TEST(events(directory).find("run\n") == NomadString::npos);
 }
@@ -854,7 +858,7 @@ BOOST_AUTO_TEST_CASE(missing_game_entry_is_reported_during_startup)
     auto host = ModuleHost::create(configuration, directory.getPath(), modules, {}, ModuleMode::Application);
     const auto result = host->compileSources(SourceBatch{});
     BOOST_REQUIRE(result.succeeded());
-    BOOST_CHECK_EXCEPTION((void)host->run(), GameException, [](const auto& error) {
+    BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
         return NomadStringView(error.what()).find("Configured entry function 'missing' was not found")
             != NomadStringView::npos;
     });

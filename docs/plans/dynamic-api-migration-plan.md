@@ -1133,9 +1133,9 @@ migrated, and no manual gameplay validation was performed.
 Stop for review. Next agree the reusable physics-resource ownership and removal
 API before moving Entity/Scene state.
 
-#### Physics-resource review: first extraction proposal
+#### Physics-resource review and world extraction
 
-Status: PhysicsWorld-only extraction approved. PhysicsBody, collision-result APIs,
+Status: PhysicsWorld-only extraction completed. PhysicsBody, collision-result APIs,
 and ordinary Entity/Scene parent ownership remain separate reviewed steps.
 
 Current behavior to preserve:
@@ -1184,6 +1184,35 @@ shape configuration, Entity/Scene fields, or collision dispatch in the same step
 Cover script construction, stepping, explicit/repeated destruction, final-release
 cleanup, and existing Scene/Entity behavior with focused tests.
 
+Additional approved boundary fix: translate module initialization/execution
+exceptions to a host-owned ModuleException while the library is loaded, preserving
+the diagnostic. The destroyed-world integration check exposed a DLL-owned
+GameException escaping past module unloading. This does not add VM unwinding,
+execution-state recovery, or new allocation machinery.
+
+PhysicsWorld now owns the native handle and exposes the approved source API
+through generated foreign bindings. Scene layers use the same resource for
+allocation, stepping, explicit destruction, tile bodies, and debug drawing.
+Box2D body/shape storage and Entity-specific collision dispatch remain unchanged.
+
+Focused regressions verify gravity/stepping against the existing four-substep
+Box2D path, invalid input, explicit/repeated destruction, surviving aliases,
+native-body invalidation, and final-reference cleanup. The process integration
+test constructs a world during script initialization, shares it through aliases,
+and verifies the destroyed-world error exits normally rather than crashing.
+The host tests verify the translated exception type and preserved diagnostics.
+Geometry-only fixtures now explicitly load geometry declarations rather than
+unbound native resource declarations. Captureless foreign callbacks compile
+without treating their function-pointer conversion as an emptiness test.
+
+ALL_BUILD, bindings, tooling, compiler exports, LSP process, module-runtime
+integration, packaged graphical smoke, refreshed strict documentation, and
+retained-binding freshness checks passed. The new physics regressions and
+existing game tests pass; the remaining-unit CTest has only the two known
+LogModuleTest diagnostic assertions. The language suite was not rerun for this
+world-only increment. The editor grammar was regenerated. No manual gameplay
+or editor validation was performed.
+
 Proposed later body ownership: PhysicsBody retains its PhysicsWorld wrapper;
 PhysicsWorld does not retain body wrappers or Entity/Scene objects. This avoids
 a strong cycle and dangling parent pointers. Explicit world destruction must
@@ -1195,6 +1224,7 @@ After the world extraction is reviewed, define/extract PhysicsBody and remove
 Entity-specific user data from the reusable physics layer. Then begin moving
 Entity's real constructor and ordinary state into Nomad. Ordinary Entity/Scene
 parent-reference ownership remains a separate decision before that migration.
+Stop for review before defining or implementing that next resource API.
 
 ## Language: properties and private declarations
 

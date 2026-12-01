@@ -3054,6 +3054,10 @@ initialize scripts and invoke the runnable module. The module receives fully
 initialized scripting state and owns its entry-point convention. The game
 module executes `game.entry` through its retained caller-owned VM.
 
+Standard exceptions from initialization or module execution are reported as
+`ModuleException`, preserving their diagnostic message. Callers should catch the
+host exception rather than depend on a module-specific exception type.
+
 Use `ModuleHost::compileProject()` to load configured script roots and compile them.
 It returns a `CompilationResult` containing diagnostics and error/warning counts;
 the caller chooses how to display them. Application sessions produce executable

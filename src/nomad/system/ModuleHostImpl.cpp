@@ -250,19 +250,27 @@ int ModuleHostImpl::run() {
     if (m_compilationFailed) {
         throw ModuleException("Cannot run an application after script compilation failed");
     }
-    m_runtime->validateNativeBindings();
-    m_runtime->initializeScripts();
-    if (!pollExit()) {
-        const auto status = (*runnable)->callbacks.run();
-        if (!m_exitRequested.load()) {
-            requestExit(status);
+    try {
+        m_runtime->validateNativeBindings();
+        m_runtime->initializeScripts();
+        if (!pollExit()) {
+            const auto status = (*runnable)->callbacks.run();
+            if (!m_exitRequested.load()) {
+                requestExit(status);
+            }
         }
+
+        if (!m_exitRequested.load()) {
+            requestExit();
+        }
+
+        (void)pollExit();
+
+        return m_exitStatus.load();
+    } catch (const std::exception& error) {
+        // The caller may handle this exception after the module library is unloaded.
+        throw ModuleException(error.what());
     }
-    if (!m_exitRequested.load()) {
-        requestExit();
-    }
-    (void)pollExit();
-    return m_exitStatus.load();
 }
 
 void ModuleHostImpl::package(ModulePackageContext& context) {
