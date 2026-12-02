@@ -1783,6 +1783,61 @@ checks passed. No manual gameplay/editor validation was performed.
 Stop for review; the next game migration step remains the ordinary Entity
 declaration/constructor/scalar-state cutover.
 
+#### Generated DLL registration and scoped module-test sessions: complete
+
+The user approved one active module-runtime session per process and a small
+RAII module-test harness, rather than preserve overlapping application/analysis
+hosts merely for in-process tests. All selected modules still receive the same
+Runtime, which owns the canonical binding cache; independent bare language
+Runtimes and multiple VMs remain supported.
+
+The generator now emits a separate ModuleBindings.cpp and an explicit
+NOMAD_BINDING_MODULE_SOURCES inventory entry. Compile that source only into the
+owning module DLL; its optional getModuleBindings export supplies registration
+and noexcept release callbacks. Ordinary host targets can still combine the
+binding headers/sources from multiple modules without conflicting DLL exports.
+Game and log compile the bridge; modules without generated bindings keep their
+existing registration path.
+
+ModuleHost invokes generated registration after successful existing compilation
+callbacks, including VM-less analysis, before initialization. Generated module
+state borrows a Runtime pointer and publishes it only after contract validation
+succeeds. It neither owns the Runtime/cache nor retains a VM. A different Runtime
+cannot replace a bound module's state until release. Runtime/callback destruction
+still happens with DLLs loaded; registered generated state is then cleared
+before unloading the DLLs and ending the active session. No new compiler phase,
+language syntax, opcode, custom allocation, or interpreter context was added.
+The log module's manual post-compile binding-validation callback is removed in
+favor of the generated hook; actual foreign implementation callbacks remain.
+
+ModuleTestFixture owns a test directory and one ModuleHost, borrowing rather
+than duplicating the Runtime/Compiler/VM that host owns. Starting a new session
+fully tears down the old one; reset explicitly ends it. The process guard rejects
+overlapping application/analysis hosts before module loading, rolls back failed
+startup, and excludes Runtime-free packaging. Tests that formerly overlapped
+hosts now use sequential sessions while preserving their observable assertions.
+Existing bare-runtime logging fixtures no longer assume the removed manual
+completion callback exists. LanguageTestFixture remains unchanged.
+
+Focused regressions cover overlap rejection without damaging the active host,
+bare-runtime and packaging coexistence, startup failure/retry, auto-registration
+without a VM, stale-layout compilation diagnostics, and fresh-session recovery.
+The lifetime test retains the actual module DLL image across host resets to
+verify that borrowed static state is cleared even without DLL unloading.
+
+ALL_BUILD, bindings, tooling, module-runtime integration, packaged graphical
+smoke, compiler exports, LSP process, and value-cleanup validation passed.
+The full language group retains only the known CallableCatalogTest.cpp:319
+diagnostic-text assertion; remaining units retain only the two known
+LogModuleTest.cpp:271 assertions. Generated-output freshness, unchanged
+regenerated grammar, refreshed strict documentation, and whitespace checks
+passed. No manual gameplay/editor validation was performed.
+
+Stop for review. The next game migration step remains the
+ordinary Entity declaration, constructor, and scalar-state cutover; Entity/Scene
+allocation, queued creation/removal, and the placeholder-scene design are
+unchanged in this increment.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

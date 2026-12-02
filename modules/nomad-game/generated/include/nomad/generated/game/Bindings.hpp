@@ -661,5 +661,7 @@ struct DeferredTypes {
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);
+void registerBindings(nomad::Runtime& runtime);
+void releaseBindings() noexcept;
 
 } // namespace nomad::generated::game

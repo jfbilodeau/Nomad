@@ -3,3 +3,4 @@
 set(NOMAD_BINDING_INCLUDE_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/include")
 set(NOMAD_BINDING_HEADERS "${CMAKE_CURRENT_LIST_DIR}/include/nomad/generated/foreign-fixture/Bindings.hpp")
 set(NOMAD_BINDING_SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/Bindings.cpp")
+set(NOMAD_BINDING_MODULE_SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/ModuleBindings.cpp")

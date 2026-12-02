@@ -564,12 +564,6 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
     registerSinkClass(context, hubId, types);
     registerLogConstants(context, hubId);
     registerLogFunctions(context, hubId, types);
-    callbacks->compilationCompleted = [runtime = context->runtime](CompilerContext* compilerContext) {
-        if (!compilerContext->hasError()) {
-            (void)generated::log::log_SinkConfiguration::bind(*runtime);
-            (void)generated::log::log_FileSinkConfiguration::bind(*runtime);
-        }
-    };
     if (context->mode == ModuleMode::Application) {
         std::vector<std::unique_ptr<LogSink>> sinks;
         sinks.reserve(settings.sinks.size());

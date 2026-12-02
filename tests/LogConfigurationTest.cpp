@@ -68,15 +68,7 @@ struct LogConfigurationFixture {
         };
         ModuleCallbacks callbacks;
         library.get<RegisterModuleFn>("registerModule")(&context, &callbacks);
-        BOOST_REQUIRE(static_cast<bool>(callbacks.compilationCompleted));
         compiler->registerSourceRoots(getModuleScriptRoots(modules));
-        compiler->registerPhaseHook([completed = callbacks.compilationCompleted](
-            CompilerContext* compilerContext, const CompilationPhase phase
-        ) {
-            if (phase == CompilationPhase::Completed) {
-                completed(compilerContext);
-            }
-        });
         const auto compilation = compileSources({}, *compiler);
         BOOST_REQUIRE_MESSAGE(compilation.succeeded(), (compilation.diagnostics.empty() ?
             "Log module compilation failed" : compilation.diagnostics.front().message));

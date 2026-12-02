@@ -41,8 +41,10 @@
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
+#include <ModuleTestFixture.hpp>
 #include <TestDirectory.hpp>
 
+#include <boost/dll/shared_library.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <SDL3/SDL.h>
@@ -109,6 +111,95 @@ NomadPath writeForeignFixtureDeclarations(
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(module_host)
+
+BOOST_AUTO_TEST_CASE(module_test_sessions_reject_overlap_and_recover_after_teardown_and_failed_startup) {
+    ModuleTestFixture first;
+    ModuleTestFixture second;
+    auto& host = first.start(fixtureModules(), ModuleMode::Application);
+    BOOST_REQUIRE(host.getRuntime() != nullptr);
+    BOOST_REQUIRE(host.getVirtualMachine() != nullptr);
+    Runtime languageRuntime;
+    auto languageMachine = languageRuntime.createVirtualMachine();
+    BOOST_TEST(languageMachine->getRuntime() == &languageRuntime);
+    auto& packaging = second.start(fixtureModules(), ModuleMode::Packaging);
+    BOOST_TEST(packaging.getRuntime() == nullptr);
+    BOOST_CHECK_EXCEPTION(
+        (void)second.start(fixtureModules()),
+        ModuleException,
+        [](const ModuleException& error) {
+            return NomadStringView(error.what()).find("Only one module runtime session") != NomadStringView::npos;
+        }
+    );
+    BOOST_REQUIRE(compileFixture(host, CompilationTarget::Executable));
+    BOOST_TEST(host.run() == 7);
+    first.reset();
+    const auto failing = NomadConfiguration::parse("[fixture]\nfail-registration = true\n");
+    BOOST_CHECK_THROW((void)second.start(fixtureModules(), ModuleMode::Application, failing), ModuleException);
+    auto& replacement = second.start(fixtureModules(), ModuleMode::Application);
+    BOOST_REQUIRE(compileFixture(replacement, CompilationTarget::Executable));
+    BOOST_TEST(replacement.run() == 7);
+}
+
+BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_between_sessions) {
+    ModuleTestFixture fixture;
+    Runtime independent;
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game", "log"});
+    const auto game = std::ranges::find(modules, "game", &ModuleManifest::name);
+    BOOST_REQUIRE(game != modules.end());
+    const boost::dll::shared_library library(
+        std::filesystem::absolute(game->directory / getModuleLibraryName("game")).native()
+    );
+    const auto& callbacks = library.get<GetModuleBindingsFn>("getModuleBindings")();
+    for (auto attempt = 0; attempt < 2; ++attempt) {
+        auto& host = fixture.start(modules);
+        BOOST_TEST(host.getVirtualMachine() == nullptr);
+        const auto result = host.compileSources(
+            SourceBatch{{{"main", {"main.nomad", "return 42"}}}, {}},
+            CompilationTarget::Analysis
+        );
+        BOOST_REQUIRE_MESSAGE(result.succeeded(),
+            (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front())));
+        BOOST_CHECK_EXCEPTION(
+            callbacks.registerBindings(independent),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("already belong to another runtime") != NomadStringView::npos;
+            }
+        );
+        fixture.reset();
+        BOOST_CHECK_EXCEPTION(
+            callbacks.registerBindings(independent),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("missing class or struct") != NomadStringView::npos;
+            }
+        );
+    }
+}
+
+BOOST_AUTO_TEST_CASE(generated_binding_validation_failure_allows_a_fresh_module_session) {
+    ModuleTestFixture fixture;
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto& host = fixture.start(modules);
+    auto sources = host.loadSources(std::vector<NomadPath>{});
+    const auto point = std::ranges::find(sources.sources, "$game.point", &ScriptSource::scriptName);
+    BOOST_REQUIRE(point != sources.sources.end());
+    const auto declarationEnd = point->source.text.find('\n');
+    BOOST_REQUIRE(declarationEnd != NomadString::npos);
+    point->source.text.insert(declarationEnd + 1, "    private extra = 1\n");
+    const auto failed = host.compileSources(sources, CompilationTarget::Analysis);
+    BOOST_TEST(!failed.succeeded());
+    BOOST_TEST(std::ranges::any_of(failed.diagnostics, [](const CompilerDiagnostic& diagnostic) {
+        return diagnostic.message.find("struct storage size mismatch for 'Point'") != NomadString::npos;
+    }));
+    auto& replacement = fixture.start(modules);
+    const auto result = replacement.compileSources(
+        SourceBatch{{{"main", {"main.nomad", "return 42"}}}, {}},
+        CompilationTarget::Analysis
+    );
+    BOOST_REQUIRE_MESSAGE(result.succeeded(),
+        (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front())));
+}
 
 BOOST_AUTO_TEST_CASE(source_foreign_bindings_complete_before_initialization_and_entry) {
     TestDirectory directory("host-source-foreign-bindings");
@@ -722,22 +813,22 @@ BOOST_AUTO_TEST_CASE(missing_module_script_directories_are_optional_but_files_ar
 
 BOOST_AUTO_TEST_CASE(project_metadata_is_host_owned_and_defaults_to_blank)
 {
-    const TestDirectory directory("host-project-metadata");
+    ModuleTestFixture fixture;
     auto metadata = ProjectMetadata{"Original project", "org.nomad.test", "1.0.0", "test"};
-    auto projectHost = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Application, metadata);
+    auto& projectHost = fixture.start(fixtureModules(), ModuleMode::Application, {}, metadata);
     metadata.name = "Changed by caller";
-    const auto projectResult = projectHost->compileSources(SourceBatch{{
+    const auto projectResult = projectHost.compileSources(SourceBatch{{
         {"init", {"init.nomad", "assert fixture.projectName == \"Original project\"\nfixture.exit"}}
     }, {}});
     BOOST_REQUIRE(projectResult.succeeded());
-    BOOST_TEST(projectHost->run() == 7);
+    BOOST_TEST(projectHost.run() == 7);
 
-    auto standaloneHost = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
-    const auto standaloneResult = standaloneHost->compileSources(SourceBatch{{
+    auto& standaloneHost = fixture.start(fixtureModules(), ModuleMode::Application);
+    const auto standaloneResult = standaloneHost.compileSources(SourceBatch{{
         {"init", {"init.nomad", "assert fixture.projectName == \"\"\nfixture.exit"}}
     }, {}});
     BOOST_REQUIRE(standaloneResult.succeeded());
-    BOOST_TEST(standaloneHost->run() == 7);
+    BOOST_TEST(standaloneHost.run() == 7);
 }
 
 BOOST_AUTO_TEST_CASE(game_title_defaults_to_nomad_unless_explicitly_configured)
@@ -965,16 +1056,16 @@ BOOST_AUTO_TEST_CASE(initialization_failure_prevents_the_run_callback_and_is_not
 
 BOOST_AUTO_TEST_CASE(running_requires_an_application_session_and_a_runnable_module)
 {
-    const TestDirectory directory("host-run-contract");
+    ModuleTestFixture fixture;
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
-    auto application = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Application);
-    BOOST_CHECK_EXCEPTION((void)application->run(), ModuleException, [](const auto& error) {
+    auto& application = fixture.start(modules, ModuleMode::Application);
+    BOOST_CHECK_EXCEPTION((void)application.run(), ModuleException, [](const auto& error) {
         return NomadString(error.what()).find("requires a module with a run callback") != NomadString::npos;
     });
-    auto analysis = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis);
-    BOOST_CHECK_THROW((void)analysis->run(), ModuleException);
-    auto packaging = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Packaging);
-    BOOST_CHECK_THROW((void)packaging->run(), ModuleException);
+    auto& analysis = fixture.start(fixtureModules(), ModuleMode::Analysis);
+    BOOST_CHECK_THROW((void)analysis.run(), ModuleException);
+    auto& packaging = fixture.start(fixtureModules(), ModuleMode::Packaging);
+    BOOST_CHECK_THROW((void)packaging.run(), ModuleException);
 }
 
 BOOST_AUTO_TEST_CASE(game_module_executes_its_configured_entry_after_initialization)

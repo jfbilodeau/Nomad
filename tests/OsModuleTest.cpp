@@ -18,6 +18,7 @@
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
+#include <ModuleTestFixture.hpp>
 #include <TestDirectory.hpp>
 
 #include <boost/dll/runtime_symbol_info.hpp>
@@ -235,10 +236,10 @@ BOOST_AUTO_TEST_CASE(no_separator_means_no_application_arguments_and_packaging_h
 BOOST_AUTO_TEST_CASE(empty_environment_values_are_preserved_and_snapshots_are_independent) {
     EnvironmentRestore restore;
     BOOST_REQUIRE(boost::nowide::setenv(ENVIRONMENT_NAME, "", 1) == 0);
-    TestDirectory directory("nomad_os_empty_environment");
+    ModuleTestFixture fixture;
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"os"});
-    auto first = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Application);
-    auto* firstEnvironment = constant(*first->getRuntime(), "os.env").asObject<MapObject>();
+    auto& first = fixture.start(modules, ModuleMode::Application);
+    auto* firstEnvironment = constant(*first.getRuntime(), "os.env").asObject<MapObject>();
 #if !defined(_WIN32)
     // The Windows C runtime may remove variables assigned an empty value.
     BOOST_TEST(firstEnvironment->contains(ENVIRONMENT_NAME));
@@ -248,12 +249,15 @@ BOOST_AUTO_TEST_CASE(empty_environment_values_are_preserved_and_snapshots_are_in
     value.freeObjectValue();
 #endif
     BOOST_REQUIRE(boost::nowide::setenv(ENVIRONMENT_NAME, "second snapshot", 1) == 0);
-    auto second = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Application);
-    auto* secondEnvironment = constant(*second->getRuntime(), "os.env").asObject<MapObject>();
-    BOOST_TEST(firstEnvironment != secondEnvironment);
     (void)firstEnvironment->remove(ENVIRONMENT_NAME);
     BOOST_TEST(!firstEnvironment->contains(ENVIRONMENT_NAME));
+    auto& second = fixture.start(modules, ModuleMode::Application);
+    auto* secondEnvironment = constant(*second.getRuntime(), "os.env").asObject<MapObject>();
     BOOST_TEST(secondEnvironment->contains(ENVIRONMENT_NAME));
+    RuntimeValue secondValue;
+    secondEnvironment->getValue(ENVIRONMENT_NAME, secondValue);
+    BOOST_TEST(NomadString(secondValue.getStringValue()) == "second snapshot");
+    secondValue.freeObjectValue();
 }
 
 BOOST_AUTO_TEST_CASE(snapshot_objects_are_released_with_the_runtime) {

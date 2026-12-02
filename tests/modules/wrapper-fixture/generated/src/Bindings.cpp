@@ -1533,4 +1533,32 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
     };
 }
 
+namespace {
+
+nomad::Runtime* s_moduleRuntime = nullptr;
+
+} // namespace
+
+void registerBindings(nomad::Runtime& runtime) {
+    if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {
+        throw nomad::NomadException("Generated module bindings already belong to another runtime");
+    }
+
+    (void)adapters_Configuration::bind(runtime);
+    (void)adapters_Bundle::bind(runtime);
+    (void)adapters_Child::bind(runtime);
+    (void)adapters_Data::bind(runtime);
+    (void)adapters_Empty::bind(runtime);
+    (void)adapters_Owner::bind(runtime);
+    (void)adaptersHub::bind(runtime);
+    (void)adapters_nestedHub::bind(runtime);
+    (void)adapters_Inspect::bind(runtime);
+
+    s_moduleRuntime = &runtime;
+}
+
+void releaseBindings() noexcept {
+    s_moduleRuntime = nullptr;
+}
+
 } // namespace nomad::generated::wrapper_fixture

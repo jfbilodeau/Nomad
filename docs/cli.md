@@ -45,7 +45,13 @@ relative to the current working directory. Commit the generated files:
 
 - `include/nomad/generated/<module-name>/Bindings.hpp`
 - `src/Bindings.cpp`
+- `src/ModuleBindings.cpp`
 - `nomad-module.cmake`
+
+The inventory exposes `NOMAD_BINDING_MODULE_SOURCES` for the owning module DLL's
+automatic binding-registration export. Ordinary C++ consumers use
+`NOMAD_BINDING_SOURCES`; do not combine several module-registration exports in
+one target.
 
 Supported declarations are enums, classes, structs, named delegates, and hubs. Public fields,
 properties, methods/functions, and constructor overloads expose typed C++

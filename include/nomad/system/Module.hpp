@@ -84,4 +84,11 @@ struct ModuleCallbacks {
 
 using RegisterModuleFn = void(ModuleContext*, ModuleCallbacks*);
 
+struct ModuleBindingCallbacks {
+    void (*registerBindings)(Runtime&);
+    void (*releaseBindings)() noexcept;
+};
+
+using GetModuleBindingsFn = const ModuleBindingCallbacks&();
+
 } // namespace nomad

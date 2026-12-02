@@ -1773,4 +1773,38 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
     };
 }
 
+namespace {
+
+nomad::Runtime* s_moduleRuntime = nullptr;
+
+} // namespace
+
+void registerBindings(nomad::Runtime& runtime) {
+    if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {
+        throw nomad::NomadException("Generated module bindings already belong to another runtime");
+    }
+
+    (void)foreignApi_Configuration::bind(runtime);
+    (void)foreignApi_Child::bind(runtime);
+    (void)foreignApi_Counter::bind(runtime);
+    (void)foreignApi_Data::bind(runtime);
+    (void)foreignApi_DelegateHolder::bind(runtime);
+    (void)foreignApi_Empty::bind(runtime);
+    (void)foreignApiHub::bind(runtime);
+    (void)foreignApi_Action::bind(runtime);
+    (void)foreignApi_DataTransform::bind(runtime);
+    (void)foreignApi_EmptyTransform::bind(runtime);
+    (void)foreignApi_Equivalent::bind(runtime);
+    (void)foreignApi_HigherOrder::bind(runtime);
+    (void)foreignApi_Measure::bind(runtime);
+    (void)foreignApi_Recursive::bind(runtime);
+    (void)foreignApi_TextTransform::bind(runtime);
+
+    s_moduleRuntime = &runtime;
+}
+
+void releaseBindings() noexcept {
+    s_moduleRuntime = nullptr;
+}
+
 } // namespace nomad::generated::foreign_fixture

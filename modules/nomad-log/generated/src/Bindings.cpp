@@ -220,4 +220,25 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
     };
 }
 
+namespace {
+
+nomad::Runtime* s_moduleRuntime = nullptr;
+
+} // namespace
+
+void registerBindings(nomad::Runtime& runtime) {
+    if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {
+        throw nomad::NomadException("Generated module bindings already belong to another runtime");
+    }
+
+    (void)log_FileSinkConfiguration::bind(runtime);
+    (void)log_SinkConfiguration::bind(runtime);
+
+    s_moduleRuntime = &runtime;
+}
+
+void releaseBindings() noexcept {
+    s_moduleRuntime = nullptr;
+}
+
 } // namespace nomad::generated::log

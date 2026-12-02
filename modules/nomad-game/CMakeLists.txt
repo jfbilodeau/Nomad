@@ -13,6 +13,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/generated/nomad-module.cmake")
 add_library(nomad-game SHARED
     ${DEAR_IMGUI_SOURCE}
     ${NOMAD_BINDING_HEADERS}
+    ${NOMAD_BINDING_MODULE_SOURCES}
     ${NOMAD_BINDING_SOURCES}
 
     ${NOMAD_SOURCE_DIR}/nomad/game/ActionManager.cpp

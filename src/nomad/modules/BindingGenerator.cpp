@@ -203,6 +203,9 @@ void validateModel(const BindingModel& model) {
     names.insert("std");
     names.insert("DeferredTypes");
     names.insert("deferTypes");
+    names.insert("registerBindings");
+    names.insert("releaseBindings");
+    names.insert("s_moduleRuntime");
     for (auto index = NomadIndex{0}; index < model.classes.size(); ++index) {
         names.insert("contract" + std::to_string(index));
     }
@@ -980,16 +983,48 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         header << "    const nomad::Type* " << deferredTypeMemberName(model, type.name) << ";\n";
         source << "        compiler.deferType(" << typeIdentifier(type.name) << "::typeReference()),\n";
     }
-    header << "};\n\n[[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);\n\n"
+    header << "};\n\n[[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);\n"
+        "void registerBindings(nomad::Runtime& runtime);\n"
+        "void releaseBindings() noexcept;\n\n"
         "} // namespace " << scope << "\n";
-    source << "    };\n}\n\n} // namespace " << scope << "\n";
+    source << "    };\n}\n\n"
+        "namespace {\n\nnomad::Runtime* s_moduleRuntime = nullptr;\n\n} // namespace\n\n"
+        "void registerBindings(nomad::Runtime& runtime) {\n"
+        "    if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {\n"
+        "        throw nomad::NomadException(\"Generated module bindings already belong to another runtime\");\n"
+        "    }\n\n";
+    for (const auto& classType : model.classes) {
+        source << "    (void)" << typeIdentifier(classType.name) << "::bind(runtime);\n";
+    }
+    for (const auto& type : model.types) {
+        source << "    (void)" << typeIdentifier(type.name) << "::bind(runtime);\n";
+    }
+    for (const auto& hub : model.hubs) {
+        source << "    (void)" << typeIdentifier(hub.name) << "Hub::bind(runtime);\n";
+    }
+    for (const auto& type : model.delegates) {
+        source << "    (void)" << typeIdentifier(type.name) << "::bind(runtime);\n";
+    }
+
+    source << "\n    s_moduleRuntime = &runtime;\n}\n\n"
+        "void releaseBindings() noexcept {\n    s_moduleRuntime = nullptr;\n}\n\n"
+        "} // namespace " << scope << "\n";
+    const auto moduleSource = NomadString("// ") + generatedMarker +
+        "\n\n#include <" + includePath + ">\n\n#include <nomad/system/Module.hpp>\n\n"
+        "NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {\n"
+        "    static const nomad::ModuleBindingCallbacks callbacks{\n"
+        "        " + scope + "::registerBindings,\n"
+        "        " + scope + "::releaseBindings\n"
+        "    };\n\n    return callbacks;\n}\n";
     const auto inventory = NomadString("# ") + generatedMarker +
         "\n# Include explicitly from a consuming target; this file never runs the generator.\n"
         "set(NOMAD_BINDING_INCLUDE_DIRECTORY \"${CMAKE_CURRENT_LIST_DIR}/include\")\n"
         "set(NOMAD_BINDING_HEADERS \"${CMAKE_CURRENT_LIST_DIR}/include/" + includePath + "\")\n"
-        "set(NOMAD_BINDING_SOURCES \"${CMAKE_CURRENT_LIST_DIR}/src/Bindings.cpp\")\n";
+        "set(NOMAD_BINDING_SOURCES \"${CMAKE_CURRENT_LIST_DIR}/src/Bindings.cpp\")\n"
+        "set(NOMAD_BINDING_MODULE_SOURCES \"${CMAKE_CURRENT_LIST_DIR}/src/ModuleBindings.cpp\")\n";
     return {{pathFromUtf8("include/" + includePath), header.str()},
-        {NomadPath("src") / "Bindings.cpp", source.str()}, {"nomad-module.cmake", inventory}};
+        {NomadPath("src") / "Bindings.cpp", source.str()}, {"nomad-module.cmake", inventory},
+        {NomadPath("src") / "ModuleBindings.cpp", moduleSource}};
 }
 
 namespace {

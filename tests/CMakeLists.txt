@@ -72,6 +72,8 @@ add_executable(
     ./ModuleGameTest.cpp
     ./ModuleHostTest.cpp
     ./ModuleManifestTest.cpp
+    ./ModuleTestFixture.cpp
+    ./ModuleTestFixture.hpp
     ./NativeCounterObject.cpp
     ./NativeMemberConflictTest.cpp
     ./NativeMemberExecutionTest.cpp

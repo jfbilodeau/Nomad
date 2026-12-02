@@ -23,7 +23,7 @@ BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) 
     BOOST_TEST(model.module == "test-module");
     const auto first = renderModuleBindings(model);
     const auto second = renderModuleBindings(analyzeModuleBindings(fixture.getOptions()));
-    BOOST_REQUIRE(first.size() == 3U);
+    BOOST_REQUIRE(first.size() == 4U);
     BOOST_REQUIRE(second.size() == first.size());
     for (auto index = NomadIndex{0}; index < first.size(); ++index) {
         BOOST_TEST(first[index].path == second[index].path);
@@ -47,7 +47,10 @@ BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) 
     BOOST_TEST(first[1].content.find("getBoolean(\"") == NomadString::npos);
     const auto written = generateModuleBindings(fixture.getOptions());
     BOOST_TEST(!written.fresh);
-    BOOST_TEST(written.changedFiles.size() == 3U);
+    BOOST_TEST(written.changedFiles.size() == 4U);
+    BOOST_TEST(first[3].content.find("NOMAD_MODULE_EXPORT") != NomadString::npos);
+    BOOST_TEST(first[3].content.find("getModuleBindings") != NomadString::npos);
+    BOOST_TEST(first[1].content.find("Settings::bind(runtime)") != NomadString::npos);
     const auto header = fixture.getDirectory() / "generated" / first[0].path;
     const auto timestamp = std::filesystem::last_write_time(header);
     BOOST_TEST(generateModuleBindings(fixture.getOptions()).fresh);

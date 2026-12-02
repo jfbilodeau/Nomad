@@ -47,6 +47,8 @@ private:
         boost::dll::shared_library library;
         ModuleContext context;
         ModuleCallbacks callbacks;
+        const ModuleBindingCallbacks* bindings = nullptr;
+        bool bindingsRegistered = false;
     };
 
     void prepareCompilation(const std::function<void()>& compileScripts);

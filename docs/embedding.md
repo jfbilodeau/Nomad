@@ -51,8 +51,9 @@ Raw VM `run` and prepared-frame execution retain their lower-level contracts.
 
 ## Experimental generated script bindings
 
-`nomad generate-bindings <module-directory>` produces a C++ header, source, and
-`nomad-module.cmake` inventory. Generate explicitly and commit the outputs; use
+`nomad generate-bindings <module-directory>` produces a C++ header, binding source,
+module-registration source, and `nomad-module.cmake` inventory.
+Generate explicitly and commit the outputs; use
 `--check` in a separate freshness check. See [CLI reference](cli.md#experimental-module-bindings)
 for supported declaration shapes and dependency discovery.
 
@@ -64,6 +65,27 @@ target_sources(my_host PRIVATE ${NOMAD_BINDING_HEADERS} ${NOMAD_BINDING_SOURCES}
 target_include_directories(my_host PRIVATE "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
 target_link_libraries(my_host PRIVATE Nomad::Language)
 ```
+
+For the owning module DLL, also compile `${NOMAD_BINDING_MODULE_SOURCES}` into
+that DLL. It exports `getModuleBindings`, which lets `ModuleHost` automatically
+validate/register the generated contracts after successful compilation, including
+VM-less analysis, and before script initialization. Do not compile this
+module-only source into hosts combining bindings from several modules: each DLL
+has one such entry point. Merely loading or registering a DLL does not require
+its script types to have been compiled.
+
+The generated module state borrows its session's Runtime; it does not own it or
+retain a VM. Resolved metadata stays in the Runtime-owned cache. The host clears
+that borrowed state during teardown before unloading the DLL, allowing a later
+session to register a different Runtime even when the library remains loaded.
+Contract validation errors are compilation diagnostics and prevent startup.
+The hook does not supply foreign implementations; bind those in the existing
+module compilation callback as described below.
+Custom DLL hosts can obtain the `ModuleBindingCallbacks` table through
+`GetModuleBindingsFn`: call `registerBindings(runtime)` after successful
+compilation and `releaseBindings()` after runtime teardown, before unloading
+the DLL. Registration against a different Runtime without releasing the previous
+module state fails explicitly.
 
 Generated names live in `nomad::generated::<module-name>` with module hyphens
 changed to underscores. Qualified script type names use underscores in C++;
@@ -143,8 +165,10 @@ Bundle pointers remain placeholders, not forwarding types; use resolved native
 signatures or runtime type lookup after compilation.
 
 Compile the module scripts into the host runtime before using a wrapper.
-`ModuleHost` includes selected modules' scripts automatically. Bare runtimes
-must compile those declarations explicitly.
+`ModuleHost` includes selected modules' scripts automatically and invokes the
+generated DLL registration hook when the owning module includes it. Bare runtimes
+must compile those declarations explicitly; ordinary generated value operations
+and `bind(runtime)` still validate their contracts on demand.
 
 ```cpp
 #include <nomad/generated/log/Bindings.hpp>
@@ -3117,12 +3141,23 @@ Create a host with `ModuleHost::create(...)`, which returns a
 `std::unique_ptr<ModuleHost>`. `ModuleHost` is a pure virtual interface; callers
 do not construct or depend on its concrete implementation.
 
+Only one application or analysis module-host session may be active per process.
+All its modules share one Runtime, and that Runtime can serve multiple VMs.
+Attempting to create an overlapping module-runtime session raises
+`ModuleException` before loading modules; destroy the previous host before
+starting another. Runtime-free packaging sessions and independent bare language
+Runtimes do not reserve this module-session slot. Failed host startup releases
+the slot.
+
 `ModuleContext::compiler` is the host-owned compiler, available during native
 module registration in application and analysis sessions. `ModuleHost::getCompiler()`
 returns that same compiler. Use it for deferred types and compilation targets;
 host compilation and phase callbacks use this instance. Packaging supplies neither
 a runtime nor a compiler. Shutdown callbacks run before the compiler and runtime
 are destroyed, and both are destroyed before module libraries are unloaded.
+Generated binding-release callbacks run after host execution state and module
+callback objects are destroyed but before DLL unload. They only clear borrowed
+module state; they must not access the already-destroyed Runtime.
 
 `<nomad/compiler/Compilation.hpp>` provides `CompilationResult` and
 `compileSources(batch, compiler, target)`. Compilation uses the supplied compiler

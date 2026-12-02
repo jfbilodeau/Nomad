@@ -1134,4 +1134,29 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
     };
 }
 
+namespace {
+
+nomad::Runtime* s_moduleRuntime = nullptr;
+
+} // namespace
+
+void registerBindings(nomad::Runtime& runtime) {
+    if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {
+        throw nomad::NomadException("Generated module bindings already belong to another runtime");
+    }
+
+    (void)PhysicsBody::bind(runtime);
+    (void)PhysicsCollision::bind(runtime);
+    (void)PhysicsWorld::bind(runtime);
+    (void)Point::bind(runtime);
+    (void)Rectangle::bind(runtime);
+    (void)PhysicsCollisionHandler::bind(runtime);
+
+    s_moduleRuntime = &runtime;
+}
+
+void releaseBindings() noexcept {
+    s_moduleRuntime = nullptr;
+}
+
 } // namespace nomad::generated::game
