@@ -345,6 +345,13 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadBoolean getPaused(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setPaused(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
     [[nodiscard]] ::nomad::generated::game::Point getPreviousPosition(
         nomad::VirtualMachine& machine
     ) const;
@@ -358,6 +365,13 @@ public:
     void setRectangle(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Rectangle& valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getSpeed(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSpeed(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
     );
     [[nodiscard]] ::nomad::generated::game::Point getVelocity(
         nomad::VirtualMachine& machine
@@ -407,6 +421,12 @@ public:
     void setY(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
+    );
+    void pause(
+        nomad::VirtualMachine& machine
+    );
+    void unpause(
+        nomad::VirtualMachine& machine
     );
 };
 

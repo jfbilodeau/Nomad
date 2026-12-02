@@ -2003,6 +2003,42 @@ physics/resources and callback-lifetime changes separate. Continue retiring the
 native Entity/EntityObject bridge only as their remaining responsibilities move;
 the parent/Scene lifecycle cutover remains a separately approved step.
 
+#### Source Entity pause/speed controls increment: complete
+
+The bounded follow-up moves paused and speed into ordinary source fields with
+their existing false/0.0 defaults. Source pause/unpause methods set paused and
+invalidate the same source velocity-dirty flag used by native physics. Native
+Entity accessors and controls forward through generated bindings; the parallel
+native paused/speed members and native pause/unpause implementations are removed.
+Both move-to overloads write the source speed, and movement/physics read source
+state. No new resource binding, compiler behavior, opcode, or retained VM is added.
+
+Direct paused assignment deliberately retains setPause and legacy-context
+semantics: it does not force a physics velocity refresh. Pause/unpause invalidate
+velocity even when paused already has the requested value. Speed remains
+unrestricted, changes the next active move-to update, and does not start movement.
+No new restrictions or automatic property-setter effects are introduced.
+
+Focused regressions cover source defaults, native/generated/typed and legacy
+state sharing, per-instance isolation, invocation through another VM, ordinary
+class-internal storage, method-driven physics stop/resume versus direct state
+assignment, and source speed edits during active movement. Queued application
+creation also checks pause/speed defaults and direct field writes.
+
+ALL_BUILD, bindings, tooling, all game/standalone regressions, and module-runtime
+integration passed. The remaining-unit group retains only the two known
+LogModuleTest.cpp:271 assertions. Generated binding freshness, unchanged
+regenerated grammar, refreshed strict documentation, and whitespace checks passed.
+The full language group, packaged graphical smoke, and manual gameplay/editor
+validation were not run for this slice.
+
+Layer/name/identity, rendering resources, movement-control and callback migration,
+parent references, EntityObject detachment/removal, and the placeholder Scene
+remain outside this increment. Stop for review. Next review source ownership of
+velocity mutation, stop/move controls, and their shared move-to-active flag;
+keep arrival callbacks, frame-dependent scheduling, physics resources, and
+parent/Scene lifecycle changes separate.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

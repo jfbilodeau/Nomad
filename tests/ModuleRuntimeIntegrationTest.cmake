@@ -188,6 +188,8 @@ fun initializeEntity
     assert this.visible
     assert this.opacity == 1.0
     assert this.z == 0.0
+    assert this.paused == false
+    assert this.speed == 0.0
     assert this.x == 1.0
     assert this.y == 2.0
     assert this.width == 0.0
@@ -206,6 +208,11 @@ fun initializeEntity
     assert this.y == -9.0
     assert this.width == -3.0
     assert this.height == 0.0
+    this.paused = true
+    this.speed = -2.5
+    assert this.paused
+    assert this.speed == -2.5
+    this.paused = false
     print "ENTITY_SOURCE_STATE_COMPLETE"
     system.exit
 end

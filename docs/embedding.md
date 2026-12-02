@@ -3407,6 +3407,15 @@ back. Direct backing-field writes do not update movement destinations or mark
 position/velocity for physics synchronization. Use coordinate properties and the
 native movement APIs when those side effects are required.
 
+The same generated handle exposes stored `paused`/`speed` fields and the Nomad
+`pause(machine)`/`unpause(machine)` methods. Native `Entity::setPause` and generated
+`setPaused` update only the stored state; they do not force a physics velocity
+refresh. Native and generated pause/unpause methods also schedule the body's
+velocity change while preserving the stored velocity. Both move-to overloads
+store their speed in the source field; subsequent native or source speed changes
+affect the active movement on its next update. These source members need no
+additional native implementation bindings.
+
 Scene or entity removal releases its stored fields, including owned strings and
 objects. Retained references cannot access those fields after removal. This does
 not guarantee release of temporary values evaluated by a later failing compiled
@@ -3415,10 +3424,10 @@ method.
 Object-script file bodies must still be invoked explicitly by the host; the game factories and
 project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
-Native `x`, `y`, `width`, and `height` properties are members of `game.Entity`;
-their foreign declarations now belong to the game module sources. Stored
-`opacity`, `visible`, and `z` fields are shared with the native accessors and
-legacy contexts. Other engine state and callbacks have not yet been migrated.
+The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
+`game.Entity`. Stored presentation, geometry/vector, pause, and speed fields are
+shared with their native accessors and existing legacy contexts. Other engine
+state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their
 engine members and factory binding have been migrated.
 

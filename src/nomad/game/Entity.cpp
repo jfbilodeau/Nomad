@@ -105,7 +105,7 @@ void Entity::update(const Scene* scene) {
         const auto position = getPosition();
         const auto destination = getDestination();
         const auto distance = position.distanceTo(destination);
-        const auto speed = m_speed / static_cast<NomadFloat>(m_scene->getGame()->getFps());
+        const auto speed = getSpeed() / static_cast<NomadFloat>(m_scene->getGame()->getFps());
 
         if (distance > speed) {
             const auto angle = position.angleTo(destination);
@@ -499,25 +499,28 @@ PointF Entity::getSize() const {
 }
 
 void Entity::pause() {
-    m_paused = true;
-
-    // Invalidate velocity to ensure sprite stops moving while paused.
-    setVelocityInvalidated(true);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.pause(machine);
 }
 
 void Entity::unpause() {
-    m_paused = false;
-
-    // Invalidate velocity to ensure sprite starts moving again.
-    setVelocityInvalidated(true);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.unpause(machine);
 }
 
 void Entity::setPause(bool pause) {
-    m_paused = pause;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setPaused(machine, pause);
 }
 
 bool Entity::isPaused() const {
-    return m_paused;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getPaused(machine);
 }
 
 void Entity::hide() {
@@ -587,7 +590,7 @@ void Entity::moveTo(const PointF& destination, const NomadFloat speed, const Cal
 
 void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, const CallableId onArriveAtDestination) {
     setDestination(x, y);
-    m_speed = speed;
+    setSpeed(speed);
     setVelocityInvalidated(true);
     m_moveToDestination = true;
     m_onArriveAtDestination = onArriveAtDestination;
@@ -600,7 +603,7 @@ void Entity::moveTo(const PointF& destination, const NomadFloat speed, ClosureRe
 
 void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, ClosureRef onArriveAtDestination) {
     setDestination(x, y);
-    m_speed = speed;
+    setSpeed(speed);
     setVelocityInvalidated(true);
     m_moveToDestination = true;
     m_onArriveAtDestination = CallableId::INVALID;
@@ -724,11 +727,16 @@ NomadFloat Entity::getDestinationY() const {
 }
 
 void Entity::setSpeed(NomadFloat speed) {
-    m_speed = speed;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setSpeed(machine, speed);
 }
 
 NomadFloat Entity::getSpeed() const {
-    return m_speed;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getSpeed(machine);
 }
 
 void Entity::setMask(const NomadInteger mask) {
@@ -1084,9 +1092,10 @@ void Entity::beforeSimulationUpdate(const PhysicsWorldRef& world) {
 
         if (getVelocityInvalidated()) {
             const auto velocity = getVelocity();
+            const auto paused = isPaused();
             m_physicsBody->setVelocity(
-                m_paused ? 0.0f : velocity.getX(),
-                m_paused ? 0.0f : velocity.getY()
+                paused ? 0.0f : velocity.getX(),
+                paused ? 0.0f : velocity.getY()
             );
         }
     }

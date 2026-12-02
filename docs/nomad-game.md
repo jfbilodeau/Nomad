@@ -286,6 +286,8 @@ Entity references also expose writable stored fields:
 | Field | Type | Initial value |
 | --- | --- | --- |
 | `opacity` | `float` | `1.0` |
+| `paused` | `bool` | `false` |
+| `speed` | `float` | `0.0` |
 | `visible` | `bool` | `true` |
 | `z` | `float` | `0.0` |
 | `rectangle` | `Rectangle` | The supplied position and zero width/height |
@@ -316,6 +318,22 @@ Legacy `this.*` and `other.*` APIs retain their existing context and selection
 behavior. Project directory configuration and factory invocation for object
 scripts are not connected yet. This increment does not add native `position`,
 `size`, or bounding-box properties.
+
+### Pause and speed controls
+
+Use `target.pause` and `target.unpause` to change the entity's paused state and
+schedule its physics velocity to stop or resume at the next synchronization.
+Pausing preserves the stored velocity for resumption. These are ordinary methods
+on the selected `game.Entity`, independent of the current entity.
+
+Assigning `target.paused` directly changes the state without scheduling a physics
+velocity refresh, matching the legacy `this.paused`/`other.paused` assignments.
+An existing body keeps its velocity until another operation refreshes it. Use the
+methods when the body's velocity must also change.
+
+`target.speed` is the pixels-per-second speed used by an active move-to operation.
+Changing it affects the next movement update. It accepts unrestricted values and
+does not start movement or change a stored velocity by itself.
 
 ## Features and guides
 

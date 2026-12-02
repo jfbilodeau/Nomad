@@ -1147,6 +1147,12 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     const auto opacity = source.find("opacity = 1.0");
     BOOST_REQUIRE(opacity != NomadString::npos);
     source.replace(opacity, NomadStringView{"opacity = 1.0"}.size(), "opacity = 0.4");
+    const auto paused = source.find("paused = false");
+    BOOST_REQUIRE(paused != NomadString::npos);
+    source.replace(paused, NomadStringView{"paused = false"}.size(), "paused = true");
+    const auto speed = source.find("speed = 0.0");
+    BOOST_REQUIRE(speed != NomadString::npos);
+    source.replace(speed, NomadStringView{"speed = 0.0"}.size(), "speed = -2.5");
     const auto constructor = source.find("private init");
     BOOST_REQUIRE(constructor != NomadString::npos);
     const auto headerEnd = source.find('\n', constructor);
@@ -1171,8 +1177,16 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
         BOOST_TEST(constructions == 2);
         BOOST_TEST(first.getOpacity() == 0.4f);
         BOOST_TEST(second.getOpacity() == 0.4f);
+        BOOST_TEST(first.isPaused());
+        BOOST_TEST(second.isPaused());
+        BOOST_TEST(first.getSpeed() == -2.5f);
+        BOOST_TEST(second.getSpeed() == -2.5f);
         first.setOpacity(0.8f);
+        first.unpause();
+        first.setSpeed(5.5f);
         BOOST_TEST(second.getOpacity() == 0.4f);
+        BOOST_TEST(second.isPaused());
+        BOOST_TEST(second.getSpeed() == -2.5f);
         BOOST_TEST(constructions == 2);
     }
 
@@ -1214,6 +1228,154 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("destination.x").getValue().getFloatValue() == 2.0f);
     BOOST_TEST(receiver->getMemberValue("y").getValue().getFloatValue() == 9.0f);
     BOOST_TEST(receiver->getMemberValue("previousPosition.x").getValue().getFloatValue() == 7.0f);
+    generated::game::game_Entity object(*virtualMachine, value.getValue().getObjectValue());
+    object.pause(*virtualMachine);
+    object.setSpeed(*virtualMachine, -3.0f);
+    BOOST_TEST(receiver->getMemberValue("paused").getValue().getBooleanValue());
+    BOOST_TEST(receiver->getMemberValue("speed").getValue().getFloatValue() == -3.0f);
+    object.unpause(*virtualMachine);
+    BOOST_TEST(!receiver->getMemberValue("paused").getValue().getBooleanValue());
+}
+
+BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_storage) {
+    auto game = createGame();
+    compile(
+        "entityControls",
+        "fun pauseTarget entity:game.Entity\nentity.pause\nentity.speed = -2.5\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    BOOST_TEST(!first.isPaused());
+    BOOST_TEST(first.getSpeed() == 0.0f);
+    game->getCurrentContext()->reset(&scene, &second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first.getEntityObject());
+    VirtualMachine caller(&runtime);
+    caller.executeFunction(runtime.getScriptFunctionId("pauseTarget"), {receiver});
+    BOOST_TEST(first.isPaused());
+    BOOST_TEST(first.getSpeed() == -2.5f);
+    BOOST_TEST(!second.isPaused());
+    BOOST_TEST(second.getSpeed() == 0.0f);
+    generated::game::game_Entity alias(caller, first.getEntityObject());
+    BOOST_TEST(alias.getPaused(caller));
+    BOOST_TEST(alias.getSpeed(caller) == -2.5f);
+    first.unpause();
+    first.setSpeed(5.5f);
+    BOOST_TEST(!alias.getPaused(caller));
+    BOOST_TEST(alias.getSpeed(caller) == 5.5f);
+    alias.setPaused(caller, true);
+    alias.setSpeed(caller, 0.0f);
+    BOOST_TEST(first.isPaused());
+    BOOST_TEST(first.getSpeed() == 0.0f);
+    alias.unpause(caller);
+    BOOST_TEST(!first.isPaused());
+    const Interpreter interpreter(caller);
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("this.paused = true", context));
+    BOOST_TEST(second.isPaused());
+    BOOST_TEST(!first.isPaused());
+    game->getCurrentContext()->addOtherEntity(&first);
+    game->getCurrentContext()->addOtherEntity(&second);
+    BOOST_REQUIRE(interpreter.execute("other.paused = true", context));
+    BOOST_TEST(alias.getPaused(caller));
+    BOOST_TEST(second.isPaused());
+    BOOST_REQUIRE(interpreter.execute("other.paused = false", context));
+    BOOST_TEST(!first.isPaused());
+    BOOST_TEST(!second.isPaused());
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+}
+
+BOOST_AUTO_TEST_CASE(entity_source_pause_controls_preserve_physics_velocity_invalidation) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    entity.setRectangleBody(BodyType::Dynamic, 2.0f, 2.0f);
+    entity.setVelocity(4.0f, -2.0f);
+    entity.beforeSimulationUpdate(world);
+    const PhysicsBodyRef body(entity.getPhysicsBody());
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    const Interpreter interpreter(caller);
+    InterpreterContext context(interpreter);
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    BOOST_REQUIRE(interpreter.execute("target.paused = true", context));
+    entity.beforeSimulationUpdate(world);
+    world->step(0.5f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 2.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == -1.0f, boost::test_tools::tolerance(0.001f));
+    alias.pause(caller);
+    entity.beforeSimulationUpdate(world);
+    world->step(0.5f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 2.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == -1.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getVelocity().getX() == 4.0f);
+    BOOST_TEST(entity.getVelocity().getY() == -2.0f);
+    entity.setPause(false);
+    entity.beforeSimulationUpdate(world);
+    world->step(0.5f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 2.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == -1.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_REQUIRE(interpreter.execute("target.unpause", context));
+    entity.beforeSimulationUpdate(world);
+    world->step(0.5f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 4.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == -2.0f, boost::test_tools::tolerance(0.001f));
+    entity.pause();
+    entity.beforeSimulationUpdate(world);
+    world->step(0.5f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 4.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == -2.0f, boost::test_tools::tolerance(0.001f));
+    entity.unpause();
+    entity.beforeSimulationUpdate(world);
+    world->step(0.5f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 6.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == -3.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getPhysicsBody() == body.get());
+    BOOST_TEST(body->getValid());
+}
+
+BOOST_AUTO_TEST_CASE(entity_move_to_consumes_source_speed_changes) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    const auto framesPerSecond = static_cast<NomadFloat>(game->getFps());
+    entity.moveTo(10.0f, 0.0f, 2.0f * framesPerSecond);
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    BOOST_TEST(alias.getSpeed(caller) == 2.0f * framesPerSecond);
+    alias.setSpeed(caller, 4.0f * framesPerSecond);
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 4.0f);
+    const Interpreter interpreter(caller);
+    InterpreterContext context(interpreter);
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    BOOST_REQUIRE(interpreter.execute("target.speed = target.speed / 2.0", context));
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 6.0f);
+    entity.setSpeed(framesPerSecond);
+    BOOST_TEST(alias.getSpeed(caller) == framesPerSecond);
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 7.0f);
+    BOOST_TEST(entity.getY() == 0.0f);
+    BOOST_TEST(entity.getDestination().getX() == 10.0f);
 }
 
 BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_storage) {

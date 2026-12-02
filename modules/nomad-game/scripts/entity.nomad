@@ -1,6 +1,8 @@
 open hub game
     class Entity
         opacity = 1.0
+        paused = false
+        speed = 0.0
         visible = true
         z = 0.0
 
@@ -17,6 +19,16 @@ open hub game
             this.velocity = velocity
             destination = new Point
             this.destination = destination
+        end
+
+        fun pause
+            this.paused = true
+            this.velocityInvalidated = true
+        end
+
+        fun unpause
+            this.paused = false
+            this.velocityInvalidated = true
         end
 
         prop height

@@ -340,12 +340,8 @@ private: // Data members
     // World position
     NomadInteger m_layer = 0;
 
-    // State
-    NomadBoolean m_paused = false;
-
     // Movement
     bool m_moveToDestination = false;
-    NomadFloat m_speed = 0;
     CallableId m_onArriveAtDestination{};
     ClosureRef m_onArriveAtDestinationClosure;
 
