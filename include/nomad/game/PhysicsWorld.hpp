@@ -2,10 +2,14 @@
 
 #pragma once
 
+#include <nomad/game/PhysicsCollision.hpp>
+
 #include <nomad/script/NomadObject.hpp>
 #include <nomad/script/Reference.hpp>
 
 #include <box2d/box2d.h>
+
+#include <vector>
 
 namespace nomad {
 
@@ -18,6 +22,7 @@ public:
 
     [[nodiscard]] bool getValid() const noexcept;
     [[nodiscard]] b2WorldId getWorldId() const;
+    [[nodiscard]] std::vector<PhysicsCollision> getCollisions() const;
     void step(NomadFloat timeStep);
     void destroy() noexcept;
 

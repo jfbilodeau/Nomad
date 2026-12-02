@@ -1356,6 +1356,137 @@ identity/lifetime after destruction, before moving Entity's real constructor
 and ordinary state into Nomad. Ordinary Entity/Scene parent ownership still
 requires review; this increment does not authorize that migration automatically.
 
+#### Collision-result API review
+
+Status: approved snapshot API implemented and validated. Entity/Scene ownership
+and ordinary-state migration are not part of this increment.
+
+The native boundary should expose copied notifications, not application objects.
+Box2D sensor/contact end events may refer to already-destroyed shapes, so resolving
+every notification to a live PhysicsBody is not a valid general contract.
+Keeping bodies alive in a world-owned event cache would also introduce the
+world/body reference cycle the resource design deliberately avoids.
+
+Approved source-defined values and ordinary callback:
+
+```nomad
+enum PhysicsCollisionKind
+    SensorBegin
+    SensorEnd
+    ContactBegin
+    ContactEnd
+end
+
+struct PhysicsCollision
+    kind = PhysicsCollisionKind.SensorBegin
+    firstShape = 0
+    secondShape = 0
+
+    init kind:PhysicsCollisionKind firstShape:int secondShape:int
+        this.kind = kind
+        this.firstShape = firstShape
+        this.secondShape = secondShape
+    end
+end
+
+delegate PhysicsCollisionHandler collision:PhysicsCollision
+```
+
+Add an ordinary foreign `PhysicsWorld.forEachCollision handler:PhysicsCollisionHandler`.
+`step` remains simulation-only; applications explicitly enumerate notifications
+after stepping. Copy all sensor/contact begin/end records into local value
+storage before invoking any callback. Preserve the existing group order:
+sensor begin, sensor end, contact begin, contact end, and Box2D order within each
+group. For sensor events, firstShape is the sensor and secondShape the visitor.
+Contact pairs retain Box2D's A/B order. Do not coalesce multiple shape pairs into
+one body/entity event or add hit/manifold payloads in this increment.
+
+The copied values remain readable if a callback destroys bodies/worlds or steps
+again. A retained PhysicsCollision is ordinary Nomad struct data, not a borrowed
+Box2D buffer or native resource. The world stores no callbacks, body references,
+event objects, or application lookup table. Repeated enumeration reads the
+currently available notifications again; it is not a consuming queue.
+Handler errors propagate and stop that enumeration through the existing delegate
+call path. Calling enumeration on an already-destroyed world fails explicitly.
+World destruction does not synthesize a final notification batch.
+
+Shape identity is the intentional API trade-off:
+
+- Return an opaque integer shape token from existing addCircle/addRectangle
+  methods, reusing their existing native shape IDs. Existing callers may ignore
+  the result. Do not add a PhysicsShape wrapper, ID allocator, or runtime registry.
+- PhysicsCollision carries those same tokens. They are scoped to the originating
+  world and are not persistent IDs or promises of validity. Do not decode their
+  numeric representation or compare identities from different world lifetimes.
+- Tokens in saved notifications remain values after native destruction; they
+  never keep a body/world alive or permit reading destroyed shape metadata.
+- Callers retain the association between shapes and their application state.
+  Active-pair bookkeeping and entity-removal policy stay in the application
+  layer, where they can ultimately be ordinary Nomad code. Native end-event
+  conversion must not query an invalid shape for its body, category, or mask.
+
+Expose explicit `PhysicsBody.setContactEvents shape:int enabled:bool` so standalone
+users can opt a shape into solid-contact notifications before stepping. Validate
+the body's lifetime, shape validity, and ownership at this native boundary.
+Keep existing contact-event defaults disabled and sensor-event behavior unchanged;
+do not enable new game callbacks as an incidental effect of extraction.
+
+The delegate surface reuses existing generated struct/delegate bindings and
+avoids expanding generic collection binding support or adding a custom event
+container. Applications that want a list can collect the callback's values with
+their ordinary Nomad collections; the game module need not acquire a collections
+dependency merely to expose notifications.
+
+Approved next implementation scope: expose this source API and its
+generic native snapshot path, then use the same copied notifications in Scene.
+Keep the current game-level entity association, sensor-pair records, callback
+contexts, and removal suppression. No Entity/Scene state migration is included.
+Cover multiple shapes, sensor and opt-in contact begin/end events, destroyed
+shape identities, callback-time mutation, saved values, repeated enumeration,
+error propagation, ownership cleanup, and existing scene collision behavior.
+
+Next, review ordinary Entity/Scene parent-reference ownership, then select the
+first real constructor/state migration into Nomad. Neither returning live body
+references in events nor a new lifecycle/lookup subsystem is approved implicitly
+by the shape-snapshot approval. Stop for review after each implementation step.
+
+Collision snapshots completed: the source-defined enum, struct, and delegate
+use existing generated bindings. PhysicsWorld copies all sensor/contact
+begin/end records before enumeration; Scene consumes the same native value
+snapshots while retaining its current entity association, sensor-pair records,
+callback contexts, and removal suppression. Shape-creation methods return opaque
+tokens, and setContactEvents validates native lifetime and body ownership without
+changing notification defaults.
+
+The enumeration binding uses the existing VM-aware native method API so the
+generated handler invokes on the actual caller's VM, not Game's application VM.
+No interpreter is retained by the callback wrapper. There is no world-owned
+event/callback/body cache, native reverse registry, custom container, compiler
+hook, or new VM instruction.
+
+The generated wrapper argument writer now omits callable metadata lookups when
+all arguments already carry their own types. The collision delegate/struct
+signatures exposed an unused-variable build error in that shared path. Game and
+affected retained fixture outputs were regenerated; log outputs remain unchanged.
+
+Regressions verify group and pair ordering, multiple shapes, opt-in contacts,
+sensor/contact end identities after destruction, repeat enumeration, forged/
+foreign/stale shape rejection, saved struct copies, callback-time stepping and
+resource destruction, and handler errors stopping enumeration. Separate caller
+VMs and live-object counts verify invocation context and reference cleanup.
+The application-process integration test also enumerates an actual sensor pair.
+
+ALL_BUILD, bindings, tooling, value-cleanup, compiler exports, LSP process,
+module-runtime integration, packaged graphical smoke, refreshed strict
+documentation, and retained-output freshness checks passed. All new collision
+and existing game regressions pass; the remaining-unit CTest has only the two
+known LogModuleTest diagnostic assertions. The editor grammar was regenerated.
+The language suite and manual gameplay/editor validation were not run for this
+native-resource and binding increment.
+
+Stop for review. Next agree ordinary Nomad Entity/Scene parent-reference
+ownership and removal behavior, then select the first constructor/state migration.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

@@ -15,6 +15,10 @@
 
 namespace nomad::generated::game {
 
+nomad::TypeReference PhysicsCollisionKindBinding::typeReference() {
+    return {"PhysicsCollisionKind"};
+}
+
 nomad::TypeReference bodyBinding::typeReference() {
     return {"body"};
 }
@@ -34,9 +38,10 @@ const nomad::BindingType& typeContract0() {
             {"y", "float", true, false},
         },
         {
-            {"addCircle", {"Point", "float", "int", "int", "bool"}, "void"},
-            {"addRectangle", {"Rectangle", "int", "int", "bool"}, "void"},
+            {"addCircle", {"Point", "float", "int", "int", "bool"}, "int"},
+            {"addRectangle", {"Rectangle", "int", "int", "bool"}, "int"},
             {"destroy", {}, "void"},
+            {"setContactEvents", {"int", "bool"}, "void"},
             {"setTransform", {"float", "float", "float"}, "void"},
             {"setVelocity", {"float", "float"}, "void"},
         },
@@ -110,7 +115,7 @@ nomad::NomadFloat PhysicsBody::getY() const {
     return value.getValue().getFloatValue();
 }
 
-void PhysicsBody::addCircle(
+nomad::NomadInteger PhysicsBody::addCircle(
     const ::nomad::generated::game::Point& centerArgument,
     nomad::NomadFloat radiusArgument,
     nomad::NomadInteger categoryArgument,
@@ -125,10 +130,12 @@ void PhysicsBody::addCircle(
         nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{maskArgument}),
         nomad::InterpreterValue(callable->getParameters()[4].type, nomad::RuntimeValue{sensorArgument})
     };
-    (void)nomad::ObjectTypeWrapper::callMethod(0, arguments);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(0, arguments);
+
+    return result.getValue().getIntegerValue();
 }
 
-void PhysicsBody::addRectangle(
+nomad::NomadInteger PhysicsBody::addRectangle(
     const ::nomad::generated::game::Rectangle& rectangleArgument,
     nomad::NomadInteger categoryArgument,
     nomad::NomadInteger maskArgument,
@@ -141,11 +148,25 @@ void PhysicsBody::addRectangle(
         nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{maskArgument}),
         nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{sensorArgument})
     };
-    (void)nomad::ObjectTypeWrapper::callMethod(1, arguments);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(1, arguments);
+
+    return result.getValue().getIntegerValue();
 }
 
 void PhysicsBody::destroy() {
     (void)nomad::ObjectTypeWrapper::callMethod(2, {});
+}
+
+void PhysicsBody::setContactEvents(
+    nomad::NomadInteger shapeArgument,
+    nomad::NomadBoolean enabledArgument
+) {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(3).id);
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{shapeArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{enabledArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(3, arguments);
 }
 
 void PhysicsBody::setTransform(
@@ -153,25 +174,25 @@ void PhysicsBody::setTransform(
     nomad::NomadFloat yArgument,
     nomad::NomadFloat angleArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(3).id);
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(4).id);
     const std::array<nomad::InterpreterValue, 3> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
         nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{angleArgument})
     };
-    (void)nomad::ObjectTypeWrapper::callMethod(3, arguments);
+    (void)nomad::ObjectTypeWrapper::callMethod(4, arguments);
 }
 
 void PhysicsBody::setVelocity(
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(4).id);
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(5).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
     };
-    (void)nomad::ObjectTypeWrapper::callMethod(4, arguments);
+    (void)nomad::ObjectTypeWrapper::callMethod(5, arguments);
 }
 
 PhysicsBody::PhysicsBody(
@@ -186,6 +207,141 @@ namespace {
 
 const nomad::BindingType& typeContract1() {
     static const nomad::BindingType contract{
+        "PhysicsCollision",
+        nomad::BindingTypeKind::Struct,
+        {
+            {"firstShape", "int"},
+            {"kind", "PhysicsCollisionKind"},
+            {"secondShape", "int"},
+        },
+        {
+        },
+        {
+        },
+        {
+            {"PhysicsCollisionKind", "int", "int"},
+        },
+        {
+            {"PhysicsCollisionKind", {{"SensorBegin", 1LL}, {"SensorEnd", 2LL}, {"ContactBegin", 3LL}, {"ContactEnd", 4LL}, }},
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+PhysicsCollision::PhysicsCollision(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
+    nomad::InterpreterStorage& storage
+):
+    nomad::StructTypeWrapper(bind(bindings), interpreter, storage),
+    m_bindings(&bindings)
+{}
+
+PhysicsCollision::PhysicsCollision(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
+    const nomad::InterpreterValue& value
+):
+    nomad::StructTypeWrapper(bind(bindings), interpreter, value),
+    m_bindings(&bindings)
+{}
+
+nomad::TypeReference PhysicsCollision::typeReference() {
+    return {"PhysicsCollision"};
+}
+
+const nomad::TypeAdapter& PhysicsCollision::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getTypeAdapter(typeContract1());
+}
+
+PhysicsCollision PhysicsCollision::create(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
+    ::nomad::generated::game::PhysicsCollisionKind kindArgument,
+    nomad::NomadInteger firstShapeArgument,
+    nomad::NomadInteger secondShapeArgument
+) {
+    const auto& adapter = bind(bindings);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{static_cast<nomad::NomadInteger>(kindArgument)}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{firstShapeArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{secondShapeArgument})
+    };
+
+    return PhysicsCollision(bindings, nomad::StructTypeWrapper::create(adapter, interpreter, 0, arguments));
+}
+
+nomad::NomadInteger PhysicsCollision::getFirstShape() const {
+    const auto value = nomad::StructTypeWrapper::getVariableValue(0);
+
+    return value.getValue().getIntegerValue();
+}
+
+void PhysicsCollision::setFirstShape(
+    nomad::NomadInteger valueArgument
+) {
+    nomad::StructTypeWrapper::setVariableValue(
+        0,
+        nomad::InterpreterValue(getAdapter().getVariableBinding(0).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+::nomad::generated::game::PhysicsCollisionKind PhysicsCollision::getKind() const {
+    const auto value = nomad::StructTypeWrapper::getVariableValue(1);
+
+    return ::nomad::generated::game::PhysicsCollisionKindFromInteger(value.getValue().getIntegerValue());
+}
+
+nomad::NomadInteger PhysicsCollision::getKindAsInteger() const {
+    return nomad::StructTypeWrapper::getVariableValue(1).getValue().getIntegerValue();
+}
+
+void PhysicsCollision::setKind(
+    ::nomad::generated::game::PhysicsCollisionKind valueArgument
+) {
+    nomad::StructTypeWrapper::setVariableValue(
+        1,
+        nomad::InterpreterValue(getAdapter().getVariableBinding(1).valueType, nomad::RuntimeValue{static_cast<nomad::NomadInteger>(valueArgument)})
+    );
+}
+
+void PhysicsCollision::setKind(
+    nomad::NomadInteger valueArgument
+) {
+    setKind(::nomad::generated::game::PhysicsCollisionKindFromInteger(valueArgument));
+}
+
+nomad::NomadInteger PhysicsCollision::getSecondShape() const {
+    const auto value = nomad::StructTypeWrapper::getVariableValue(2);
+
+    return value.getValue().getIntegerValue();
+}
+
+void PhysicsCollision::setSecondShape(
+    nomad::NomadInteger valueArgument
+) {
+    nomad::StructTypeWrapper::setVariableValue(
+        2,
+        nomad::InterpreterValue(getAdapter().getVariableBinding(2).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+PhysicsCollision::PhysicsCollision(
+    nomad::ScriptBindings& bindings,
+    nomad::StructTypeWrapper wrapper
+):
+    nomad::StructTypeWrapper(std::move(wrapper)),
+    m_bindings(&bindings)
+{}
+
+namespace {
+
+const nomad::BindingType& typeContract2() {
+    static const nomad::BindingType contract{
         "PhysicsWorld",
         nomad::BindingTypeKind::Class,
         {
@@ -195,6 +351,7 @@ const nomad::BindingType& typeContract1() {
         },
         {
             {"destroy", {}, "void"},
+            {"forEachCollision", {"PhysicsCollisionHandler"}, "void"},
             {"step", {"float"}, "void"},
         },
         {
@@ -223,7 +380,7 @@ nomad::TypeReference PhysicsWorld::typeReference() {
 }
 
 const nomad::TypeAdapter& PhysicsWorld::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract1());
+    return bindings.getTypeAdapter(typeContract2());
 }
 
 PhysicsWorld PhysicsWorld::create(
@@ -252,14 +409,23 @@ void PhysicsWorld::destroy() {
     (void)nomad::ObjectTypeWrapper::callMethod(0, {});
 }
 
+void PhysicsWorld::forEachCollision(
+    const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
+) {
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        handlerArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(1, arguments);
+}
+
 void PhysicsWorld::step(
     nomad::NomadFloat timeStepArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(1).id);
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(2).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{timeStepArgument})
     };
-    (void)nomad::ObjectTypeWrapper::callMethod(1, arguments);
+    (void)nomad::ObjectTypeWrapper::callMethod(2, arguments);
 }
 
 PhysicsWorld::PhysicsWorld(
@@ -272,7 +438,7 @@ PhysicsWorld::PhysicsWorld(
 
 namespace {
 
-const nomad::BindingType& typeContract2() {
+const nomad::BindingType& typeContract3() {
     static const nomad::BindingType contract{
         "Point",
         nomad::BindingTypeKind::Struct,
@@ -321,7 +487,7 @@ nomad::TypeReference Point::typeReference() {
 }
 
 const nomad::TypeAdapter& Point::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract2());
+    return bindings.getTypeAdapter(typeContract3());
 }
 
 Point Point::create(
@@ -391,7 +557,7 @@ Point::Point(
 
 namespace {
 
-const nomad::BindingType& typeContract3() {
+const nomad::BindingType& typeContract4() {
     static const nomad::BindingType contract{
         "Rectangle",
         nomad::BindingTypeKind::Struct,
@@ -448,7 +614,7 @@ nomad::TypeReference Rectangle::typeReference() {
 }
 
 const nomad::TypeAdapter& Rectangle::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract3());
+    return bindings.getTypeAdapter(typeContract4());
 }
 
 Rectangle Rectangle::create(
@@ -586,6 +752,70 @@ Rectangle::Rectangle(
 
 namespace {
 
+const nomad::BindingType& delegateContract0() {
+    static const nomad::BindingType contract{
+        "PhysicsCollisionHandler",
+        nomad::BindingTypeKind::Class,
+        {
+        },
+        {
+        },
+        {
+            {"invoke", {"PhysicsCollision"}, "void"},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+PhysicsCollisionHandler::PhysicsCollisionHandler(
+    nomad::ScriptBindings& bindings
+):
+    PhysicsCollisionHandler(bindings, nomad::ClosureRef{})
+{}
+
+PhysicsCollisionHandler::PhysicsCollisionHandler(
+    nomad::ScriptBindings& bindings,
+    nomad::ClosureRef closure
+):
+    nomad::CallbackTypeWrapper(bind(bindings), std::move(closure)),
+    m_bindings(&bindings)
+{}
+
+PhysicsCollisionHandler::PhysicsCollisionHandler(
+    nomad::ScriptBindings& bindings,
+    const nomad::InterpreterValue& value
+):
+    nomad::CallbackTypeWrapper(bind(bindings), value),
+    m_bindings(&bindings)
+{}
+
+nomad::TypeReference PhysicsCollisionHandler::typeReference() {
+    return {"PhysicsCollisionHandler"};
+}
+
+const nomad::TypeAdapter& PhysicsCollisionHandler::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getTypeAdapter(delegateContract0());
+}
+
+void PhysicsCollisionHandler::invoke(
+    const nomad::Interpreter& interpreter,
+    const ::nomad::generated::game::PhysicsCollision& collisionArgument
+) const {
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        collisionArgument.nomad::StructTypeWrapper::getValue()
+    };
+    (void)nomad::CallbackTypeWrapper::invoke(interpreter, arguments);
+}
+
+namespace {
+
 const nomad::BindingType& foreignTypeContract0() {
     static const nomad::BindingType contract{
         "PhysicsBody",
@@ -599,9 +829,10 @@ const nomad::BindingType& foreignTypeContract0() {
             {"y", "float", true, false},
         },
         {
-            {"addCircle", {"Point", "float", "int", "int", "bool"}, "void"},
-            {"addRectangle", {"Rectangle", "int", "int", "bool"}, "void"},
+            {"addCircle", {"Point", "float", "int", "int", "bool"}, "int"},
+            {"addRectangle", {"Rectangle", "int", "int", "bool"}, "int"},
             {"destroy", {}, "void"},
+            {"setContactEvents", {"int", "bool"}, "void"},
             {"setTransform", {"float", "float", "float"}, "void"},
             {"setVelocity", {"float", "float"}, "void"},
         },
@@ -624,7 +855,7 @@ const nomad::TypeAdapter& PhysicsBodyForeignBindings::bind(nomad::ScriptBindings
 
 namespace {
 
-const nomad::BindingType& foreignTypeContract1() {
+const nomad::BindingType& foreignTypeContract2() {
     static const nomad::BindingType contract{
         "PhysicsWorld",
         nomad::BindingTypeKind::Class,
@@ -635,6 +866,7 @@ const nomad::BindingType& foreignTypeContract1() {
         },
         {
             {"destroy", {}, "void"},
+            {"forEachCollision", {"PhysicsCollisionHandler"}, "void"},
             {"step", {"float"}, "void"},
         },
         {
@@ -650,16 +882,19 @@ const nomad::BindingType& foreignTypeContract1() {
 } // namespace
 
 const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(foreignTypeContract1());
+    return bindings.getTypeAdapter(foreignTypeContract2());
 }
 
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
     return {
+        compiler.deferType(PhysicsCollisionKindBinding::typeReference()),
         compiler.deferType(bodyBinding::typeReference()),
         compiler.deferType(PhysicsBody::typeReference()),
+        compiler.deferType(PhysicsCollision::typeReference()),
         compiler.deferType(PhysicsWorld::typeReference()),
         compiler.deferType(Point::typeReference()),
         compiler.deferType(Rectangle::typeReference()),
+        compiler.deferType(PhysicsCollisionHandler::typeReference()),
     };
 }
 

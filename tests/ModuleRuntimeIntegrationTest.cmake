@@ -93,6 +93,9 @@ set(ENV{SDL_VIDEODRIVER} "dummy")
 set(ENV{SDL_AUDIODRIVER} "dummy")
 file(WRITE "${PROJECT}/nomad.toml" "${CONFIGURATION}")
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+class CollisionProcessState
+    count = 0
+end
 fun isDynamic type:body
     return type == body.dynamic
 end
@@ -113,7 +116,9 @@ resource = physicsFixture.resource
 resourceAlias = resource
 assert world.valid
 assert resource.valid
-resource.addCircle (new Point) 1.0 1 3 false
+resourceShape = resource.addCircle (new Point) 1.0 1 3 false
+resource.setContactEvents resourceShape true
+resource.setContactEvents resourceShape false
 resource.addRectangle (new Rectangle 0.0 0.0 2.0 2.0) 2 3 true
 resource.setTransform 3.0 4.0 0.25
 initialAngle = resource.angle
@@ -135,6 +140,19 @@ retained = retainedPhysicsBody
 assert retained.valid
 retained.destroy
 remaining = new PhysicsBody world body.static
+sensor = new PhysicsBody world body.kinematic
+visitor = new PhysicsBody world body.dynamic
+sensorShape = sensor.addCircle (new Point) 2.0 1 2 true
+visitorShape = visitor.addCircle (new Point) 1.0 2 1 false
+notifications = new CollisionProcessState
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.firstShape == sensorShape
+    assert collision.secondShape == visitorShape
+    notifications.count = notifications.count + 1
+end
+assert notifications.count == 1
 world.destroy
 assert alias.valid == false
 assert remaining.valid == false

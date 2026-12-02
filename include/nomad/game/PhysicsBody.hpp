@@ -42,6 +42,7 @@ public:
         NomadInteger mask,
         NomadBoolean sensor
     );
+    void setContactEvents(b2ShapeId shapeId, NomadBoolean enabled);
     void destroy() noexcept;
 
 private:

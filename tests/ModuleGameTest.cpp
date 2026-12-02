@@ -8,6 +8,7 @@
 #include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/PhysicsBody.hpp>
+#include <nomad/game/PhysicsCollision.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/SceneObject.hpp>
@@ -311,6 +312,142 @@ BOOST_AUTO_TEST_CASE(physics_body_invalid_inputs_preserve_existing_native_resour
     world->destroy();
     BOOST_CHECK_THROW((void)PhysicsBody(world, BodyType::Static), NomadException);
     BOOST_CHECK_THROW((void)body.getBodyId(), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(physics_collision_snapshots_preserve_destroyed_shape_identity_without_ownership) {
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    std::vector<PhysicsCollision> saved;
+    NomadInteger visitorToken = 0;
+    {
+        const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+        PhysicsBody sensor(world, BodyType::Kinematic);
+        PhysicsBody visitor(world, BodyType::Dynamic);
+        const auto firstSensor = sensor.addCircle({0.0f, 0.0f}, 2.0f, 1, 2, true);
+        const auto secondSensor = sensor.addCircle({1.0f, 0.0f}, 2.0f, 1, 2, true);
+        const auto visitorShape = visitor.addCircle({0.0f, 0.0f}, 1.0f, 2, 1, false);
+        visitorToken = getPhysicsShapeToken(visitorShape);
+        world->step(1.0f / 60.0f);
+        saved = world->getCollisions();
+        const auto repeated = world->getCollisions();
+        BOOST_REQUIRE(saved.size() == 2U);
+        BOOST_REQUIRE(repeated.size() == saved.size());
+        const auto nativeEvents = b2World_GetSensorEvents(world->getWorldId());
+        for (auto index = NomadIndex{0}; index < saved.size(); ++index) {
+            const auto& collision = saved[index];
+            BOOST_CHECK(collision.kind == PhysicsCollisionKind::SensorBegin);
+            BOOST_CHECK(B2_ID_EQUALS(collision.firstShape, nativeEvents.beginEvents[index].sensorShapeId));
+            BOOST_CHECK(B2_ID_EQUALS(collision.secondShape, nativeEvents.beginEvents[index].visitorShapeId));
+            BOOST_CHECK(B2_ID_EQUALS(collision.firstShape, repeated[index].firstShape));
+            BOOST_TEST(getPhysicsShapeToken(collision.secondShape) == visitorToken);
+        }
+
+        visitor.destroy();
+        world->step(1.0f / 60.0f);
+        const auto ended = world->getCollisions();
+        BOOST_REQUIRE(ended.size() == 2U);
+        for (const auto& collision : ended) {
+            BOOST_CHECK(collision.kind == PhysicsCollisionKind::SensorEnd);
+            BOOST_TEST(getPhysicsShapeToken(collision.secondShape) == visitorToken);
+            BOOST_TEST(!b2Shape_IsValid(collision.secondShape));
+            BOOST_CHECK(
+                B2_ID_EQUALS(collision.firstShape, firstSensor) ||
+                B2_ID_EQUALS(collision.firstShape, secondSensor)
+            );
+        }
+
+        world->destroy();
+        BOOST_CHECK_THROW((void)world->getCollisions(), NomadException);
+        BOOST_TEST(getPhysicsShapeToken(saved.front().secondShape) == visitorToken);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(getPhysicsShapeToken(saved.back().secondShape) == visitorToken);
+}
+
+BOOST_AUTO_TEST_CASE(contact_event_configuration_validates_shape_lifetime_and_body_ownership) {
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    const auto otherWorld = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    PhysicsBody first(world, BodyType::Dynamic);
+    PhysicsBody second(world, BodyType::Static);
+    PhysicsBody third(otherWorld, BodyType::Static);
+    const auto shape = first.addCircle({0.0f, 0.0f}, 1.0f, 1, -1, false);
+    const auto secondShape = second.addCircle({0.0f, 0.0f}, 1.0f, 1, -1, false);
+    const auto thirdShape = third.addCircle({0.0f, 0.0f}, 1.0f, 1, -1, false);
+    BOOST_TEST(!b2Shape_AreContactEventsEnabled(shape));
+    first.setContactEvents(getPhysicsShapeId(getPhysicsShapeToken(shape)), true);
+    BOOST_TEST(b2Shape_AreContactEventsEnabled(shape));
+    first.setContactEvents(shape, false);
+    BOOST_TEST(!b2Shape_AreContactEventsEnabled(shape));
+    BOOST_CHECK_THROW(first.setContactEvents(secondShape, true), NomadException);
+    BOOST_CHECK_THROW(first.setContactEvents(thirdShape, true), NomadException);
+    BOOST_CHECK_THROW(first.setContactEvents({}, true), NomadException);
+    BOOST_CHECK_THROW(first.setContactEvents(getPhysicsShapeId(std::numeric_limits<NomadInteger>::min()), true),
+        NomadException);
+    BOOST_CHECK_THROW(first.setContactEvents(getPhysicsShapeId(std::numeric_limits<NomadInteger>::max()), true),
+        NomadException);
+    second.destroy();
+    BOOST_CHECK_THROW(first.setContactEvents(secondShape, true), NomadException);
+    BOOST_TEST(!b2Shape_AreContactEventsEnabled(shape));
+    first.destroy();
+    BOOST_CHECK_THROW(first.setContactEvents(shape, true), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(collision_snapshot_groups_preserve_sensor_and_opt_in_contact_order) {
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    PhysicsBody fixed(world, BodyType::Static);
+    PhysicsBody moving(world, BodyType::Dynamic);
+    const auto fixedShape = fixed.addCircle({0.0f, 0.0f}, 1.0f, 4, 8, false);
+    const auto movingShape = moving.addCircle({0.0f, 0.0f}, 1.0f, 8, 4, false);
+    moving.setTransform(1.5f, 0.0f, 0.0f);
+    world->step(1.0f / 60.0f);
+    BOOST_TEST(world->getCollisions().empty());
+    moving.setTransform(20.0f, 0.0f, 0.0f);
+    world->step(1.0f / 60.0f);
+    moving.setContactEvents(movingShape, true);
+    moving.setTransform(1.5f, 0.0f, 0.0f);
+    PhysicsBody sensor(world, BodyType::Kinematic);
+    PhysicsBody visitor(world, BodyType::Dynamic);
+    (void)sensor.addCircle({0.0f, 0.0f}, 2.0f, 1, 2, true);
+    (void)visitor.addCircle({0.0f, 0.0f}, 1.0f, 2, 1, false);
+    sensor.setTransform(100.0f, 0.0f, 0.0f);
+    visitor.setTransform(100.0f, 0.0f, 0.0f);
+    world->step(1.0f / 60.0f);
+    const auto begun = world->getCollisions();
+    BOOST_REQUIRE(begun.size() == 2U);
+    BOOST_CHECK(begun[0].kind == PhysicsCollisionKind::SensorBegin);
+    BOOST_CHECK(begun[1].kind == PhysicsCollisionKind::ContactBegin);
+    moving.setTransform(20.0f, 0.0f, 0.0f);
+    visitor.setTransform(120.0f, 0.0f, 0.0f);
+    PhysicsBody replacementContact(world, BodyType::Dynamic);
+    const auto replacementShape = replacementContact.addCircle({0.0f, 0.0f}, 1.0f, 8, 4, false);
+    replacementContact.setContactEvents(replacementShape, true);
+    replacementContact.setTransform(1.5f, 0.0f, 0.0f);
+    PhysicsBody replacementVisitor(world, BodyType::Dynamic);
+    (void)replacementVisitor.addCircle({0.0f, 0.0f}, 1.0f, 2, 1, false);
+    replacementVisitor.setTransform(100.0f, 0.0f, 0.0f);
+    world->step(1.0f / 60.0f);
+    const auto mixed = world->getCollisions();
+    BOOST_REQUIRE(mixed.size() == 4U);
+    BOOST_CHECK(mixed[0].kind == PhysicsCollisionKind::SensorBegin);
+    BOOST_CHECK(mixed[1].kind == PhysicsCollisionKind::SensorEnd);
+    BOOST_CHECK(mixed[2].kind == PhysicsCollisionKind::ContactBegin);
+    BOOST_CHECK(mixed[3].kind == PhysicsCollisionKind::ContactEnd);
+    const auto contacts = b2World_GetContactEvents(world->getWorldId());
+    BOOST_CHECK(B2_ID_EQUALS(mixed[2].firstShape, contacts.beginEvents[0].shapeIdA));
+    BOOST_CHECK(B2_ID_EQUALS(mixed[2].secondShape, contacts.beginEvents[0].shapeIdB));
+    BOOST_CHECK(B2_ID_EQUALS(mixed[3].firstShape, contacts.endEvents[0].shapeIdA));
+    BOOST_CHECK(B2_ID_EQUALS(mixed[3].secondShape, contacts.endEvents[0].shapeIdB));
+    replacementContact.destroy();
+    world->step(1.0f / 60.0f);
+    const auto destroyed = world->getCollisions();
+    BOOST_REQUIRE(destroyed.size() == 1U);
+    BOOST_CHECK(destroyed.front().kind == PhysicsCollisionKind::ContactEnd);
+    BOOST_CHECK(
+        B2_ID_EQUALS(destroyed.front().firstShape, replacementShape) ||
+        B2_ID_EQUALS(destroyed.front().secondShape, replacementShape)
+    );
+    BOOST_TEST(!b2Shape_IsValid(replacementShape));
+    BOOST_TEST(b2Shape_IsValid(fixedShape));
 }
 
 BOOST_AUTO_TEST_CASE(scene_sensor_callbacks_resolve_entities_without_native_user_data) {

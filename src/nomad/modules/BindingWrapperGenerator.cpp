@@ -360,8 +360,15 @@ void writeObjectArgument(
 void writeArguments(
     std::ostream& source,
     const BindingModel& model,
-    const std::vector<BindingField>& parameters
+    const std::vector<BindingField>& parameters,
+    const NomadString& callable
 ) {
+    if (std::ranges::any_of(parameters, [&](const BindingField& parameter) {
+        return isPrimitive(parameter.type) || findEnum(model, parameter.type) != nullptr;
+    })) {
+        source << "    const auto* callable = " << callable << ";\n";
+    }
+
     for (const auto& parameter : parameters) {
         writeObjectArgument(source, model, parameter);
     }
@@ -509,8 +516,12 @@ void writeMethod(
     const auto callableId = hub ? adapter + ".getFunctionId(" + position + ")" :
         adapter + ".getMethodBinding(" + position + ").id";
     if (!function.parameters.empty()) {
-        source << "    const auto* callable = " << adapter << ".getRuntime().getCallable(" << callableId << ");\n";
-        writeArguments(source, model, function.parameters);
+        writeArguments(
+            source,
+            model,
+            function.parameters,
+            adapter + ".getRuntime().getCallable(" + callableId + ")"
+        );
     }
     const auto arguments = function.parameters.empty() ? "{}" : "arguments";
     const auto call = isStatic ? "interpreter.runFunction(" + callableId + ", " + arguments + ")" :
@@ -542,9 +553,12 @@ void writeConstructors(
         writeSignature(source, name + " ", name + "::create", parameters, " {\n");
         source << "    const auto& adapter = bind(bindings);\n";
         if (!constructor.empty()) {
-            source << "    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId("
-                << slot << "));\n";
-            writeArguments(source, model, constructor);
+            writeArguments(
+                source,
+                model,
+                constructor,
+                "adapter.getRuntime().getCallable(adapter.getConstructorId(" + std::to_string(slot) + "))"
+            );
         }
         source << "\n    return " << name << "(bindings, nomad::" << base
             << "::create(adapter, interpreter, " << slot << ", " << (constructor.empty() ? "{}" : "arguments")
@@ -697,9 +711,12 @@ void writeDelegateWrapper(
         parameters, " const;\n", 4);
     writeSignature(source, cpp + " ", name + "::invoke", parameters, " const {\n");
     if (!type.parameters.empty()) {
-        source << "    const auto* callable = getAdapter().getRuntime().getCallable("
-            "getAdapter().getMethodBinding(0).id);\n";
-        writeArguments(source, model, type.parameters);
+        writeArguments(
+            source,
+            model,
+            type.parameters,
+            "getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(0).id)"
+        );
     }
 
     const auto call = "nomad::CallbackTypeWrapper::invoke(interpreter, " +

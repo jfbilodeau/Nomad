@@ -198,155 +198,130 @@ void Scene::updatePhysics() {
             generateLayerPhysicsBodies(layer);
         }
 
-        const auto worldId = layer.physicsWorld->getWorldId();
-
         for (auto entity : layer.entities) {
             entity->beforeSimulationUpdate(layer.physicsWorld);
         }
 
         layer.physicsWorld->step(timeStep);
 
-        auto sensorEvents = b2World_GetSensorEvents(worldId);
-
-        for (auto i = 0; i < sensorEvents.beginCount; ++i) {
-            auto& [shapeIdSensor, shapeIdVisitor] = sensorEvents.beginEvents[i];
-
-            auto bodyIdSensor = b2Shape_GetBody(shapeIdSensor);
-            auto bodyIdVisitor = b2Shape_GetBody(shapeIdVisitor);
-
-            auto entitySensor = getEntityByPhysicsBodyId(bodyIdSensor);
-            auto entityVisitor = getEntityByPhysicsBodyId(bodyIdVisitor);
-            if (entitySensor == nullptr) {
-                continue;
-            }
-
-            NomadInteger visitorMask = entityVisitor ?
-                entityVisitor->getMask() :
-                static_cast<NomadInteger>(b2Shape_GetFilter(shapeIdVisitor).categoryBits);
-
-            // Store collision pair for later use when collision ends
-            layer.activeSensorCollisions.push_back({
-                shapeIdSensor,
-                shapeIdVisitor,
-                entitySensor,
-                entityVisitor,
-                visitorMask
-            });
-
-            entitySensor->triggerBeginCollision(entityVisitor, visitorMask);
-        }
-
-        for (auto i = 0; i < sensorEvents.endCount; ++i) {
-            auto [shapeIdSensor, shapeIdVisitor] = sensorEvents.endEvents[i];
-
-            Entity* entitySensor = nullptr;
-            Entity* entityVisitor = nullptr;
-            NomadInteger visitorMask = 0;
-
-            // Try to find the collision pair in our tracked collisions
-            auto it = std::ranges::find_if(
-                layer.activeSensorCollisions,
-                [&](const SensorCollisionPair& pair) {
-                    return shapeIdsEqual(pair.sensorShapeId, shapeIdSensor) &&
-                        shapeIdsEqual(pair.visitorShapeId, shapeIdVisitor);
+        const auto collisions = layer.physicsWorld->getCollisions();
+        for (const auto& collision : collisions) {
+            const auto firstShape = collision.firstShape;
+            const auto secondShape = collision.secondShape;
+            switch (collision.kind) {
+            case PhysicsCollisionKind::SensorBegin: {
+                if (!b2Shape_IsValid(firstShape) || !b2Shape_IsValid(secondShape)) {
+                    break;
                 }
-            );
 
-            if (it != layer.activeSensorCollisions.end()) {
-                // Found the collision pair - use stored entity data
-                entitySensor = it->sensorEntity;
-                entityVisitor = it->visitorEntity;
-                visitorMask = it->visitorMask;
+                auto* entitySensor = getEntityByPhysicsBodyId(b2Shape_GetBody(firstShape));
+                auto* entityVisitor = getEntityByPhysicsBodyId(b2Shape_GetBody(secondShape));
+                if (entitySensor == nullptr) {
+                    break;
+                }
 
-                // Remove from active collisions
-                // Note: Using erase() is O(n) but acceptable for typical game scenarios
-                // where active collision count is relatively small
-                layer.activeSensorCollisions.erase(it);
-            } else if (b2Shape_IsValid(shapeIdSensor) && b2Shape_IsValid(shapeIdVisitor)) {
-                // Fallback: If shapes are valid, but we don't have the pair tracked,
-                // retrieve the data from Box2D
-                auto bodyIdSensor = b2Shape_GetBody(shapeIdSensor);
-                auto bodyIdVisitor = b2Shape_GetBody(shapeIdVisitor);
-
-                entitySensor = getEntityByPhysicsBodyId(bodyIdSensor);
-                entityVisitor = getEntityByPhysicsBodyId(bodyIdVisitor);
-
-                visitorMask = entityVisitor ?
+                const auto visitorMask = entityVisitor != nullptr ?
                     entityVisitor->getMask() :
-                    static_cast<NomadInteger>(b2Shape_GetFilter(shapeIdVisitor).categoryBits);
-            } else {
-                // Shapes are invalid, and we don't have the pair tracked
-                // This shouldn't normally happen, but skip if it does
-                continue;
+                    static_cast<NomadInteger>(b2Shape_GetFilter(secondShape).categoryBits);
+                layer.activeSensorCollisions.push_back({
+                    firstShape, secondShape, entitySensor, entityVisitor, visitorMask
+                });
+                entitySensor->triggerBeginCollision(entityVisitor, visitorMask);
+                break;
             }
 
-            // Trigger the end collision event
-            if (entitySensor) {
-                entitySensor->triggerEndCollision(entityVisitor, visitorMask);
+            case PhysicsCollisionKind::SensorEnd: {
+                Entity* entitySensor = nullptr;
+                Entity* entityVisitor = nullptr;
+                auto visitorMask = NomadInteger{0};
+                const auto found = std::ranges::find_if(
+                    layer.activeSensorCollisions,
+                    [&](const SensorCollisionPair& pair) {
+                        return shapeIdsEqual(pair.sensorShapeId, firstShape) &&
+                            shapeIdsEqual(pair.visitorShapeId, secondShape);
+                    }
+                );
+                if (found != layer.activeSensorCollisions.end()) {
+                    entitySensor = found->sensorEntity;
+                    entityVisitor = found->visitorEntity;
+                    visitorMask = found->visitorMask;
+                    layer.activeSensorCollisions.erase(found);
+                } else if (b2Shape_IsValid(firstShape) && b2Shape_IsValid(secondShape)) {
+                    entitySensor = getEntityByPhysicsBodyId(b2Shape_GetBody(firstShape));
+                    entityVisitor = getEntityByPhysicsBodyId(b2Shape_GetBody(secondShape));
+                    visitorMask = entityVisitor != nullptr ?
+                        entityVisitor->getMask() :
+                        static_cast<NomadInteger>(b2Shape_GetFilter(secondShape).categoryBits);
+                }
+
+                if (entitySensor != nullptr) {
+                    entitySensor->triggerEndCollision(entityVisitor, visitorMask);
+                }
+
+                break;
             }
-        }
 
-        // Process collisions
-        auto contactEvents = b2World_GetContactEvents(worldId);
+            case PhysicsCollisionKind::ContactBegin: {
+                if (!b2Shape_IsValid(firstShape) || !b2Shape_IsValid(secondShape)) {
+                    break;
+                }
 
-        for (auto i = 0; i < contactEvents.beginCount; ++i) {
-            auto contactEvent = contactEvents.beginEvents[i];
-
-            auto shapeIdA = contactEvent.shapeIdA;
-            auto shapeIdB = contactEvent.shapeIdB;
-            auto bodyIdA = b2Shape_GetBody(shapeIdA);
-            auto bodyIdB = b2Shape_GetBody(shapeIdB);
-
-            auto entityA = getEntityByPhysicsBodyId(bodyIdA);
-            auto entityB = getEntityByPhysicsBodyId(bodyIdB);
-
-            const auto closureA = entityA ? entityA->getOnBeginCollision() : ClosureRef{};
-            const auto closureB = entityB ? entityB->getOnBeginCollision() : ClosureRef{};
-
-            if (closureA != nullptr && entityB) {
-                m_game->executeFunction(closureA.get(), this, entityA, {entityB});
-            }
-
-            if (closureB != nullptr && entityA) {
-                m_game->executeFunction(closureB.get(), this, entityB, {entityA});
-            }
-        }
-
-        for (auto i = 0; i < contactEvents.endCount; ++i) {
-            auto contactEvent = contactEvents.endEvents[i];
-
-            auto shapeIdA = contactEvent.shapeIdA;
-            auto shapeIdB = contactEvent.shapeIdB;
-            auto bodyIdA = b2Shape_GetBody(shapeIdA);
-            auto bodyIdB = b2Shape_GetBody(shapeIdB);
-
-            auto entityA = getEntityByPhysicsBodyId(bodyIdA);
-            auto entityB = getEntityByPhysicsBodyId(bodyIdB);
-
-            const auto closureA = entityA ? entityA->getOnEndCollision() : ClosureRef{};
-            const auto closureB = entityB ? entityB->getOnEndCollision() : ClosureRef{};
-
-            if (closureA != nullptr) {
-                if (entityB) {
+                const auto bodyIdA = b2Shape_GetBody(firstShape);
+                const auto bodyIdB = b2Shape_GetBody(secondShape);
+                auto* entityA = getEntityByPhysicsBodyId(bodyIdA);
+                auto* entityB = getEntityByPhysicsBodyId(bodyIdB);
+                const auto closureA = entityA != nullptr ? entityA->getOnBeginCollision() : ClosureRef{};
+                const auto closureB = entityB != nullptr ? entityB->getOnBeginCollision() : ClosureRef{};
+                if (closureA != nullptr && entityB != nullptr) {
                     m_game->executeFunction(closureA.get(), this, entityA, {entityB});
-                } else {
-                    m_game->executeFunction(closureA.get(), this, entityA);
                 }
+
+                entityA = getEntityByPhysicsBodyId(bodyIdA);
+                entityB = getEntityByPhysicsBodyId(bodyIdB);
+                if (closureB != nullptr && entityA != nullptr && entityB != nullptr) {
+                    m_game->executeFunction(closureB.get(), this, entityB, {entityA});
+                }
+
+                break;
             }
 
-            if (closureB != nullptr) {
-                if (entityA) {
-                    m_game->executeFunction(closureB.get(), this, entityB, {entityA});
-                } else {
-                    m_game->executeFunction(closureB.get(), this, entityB);
+            case PhysicsCollisionKind::ContactEnd: {
+                if (!b2Shape_IsValid(firstShape) || !b2Shape_IsValid(secondShape)) {
+                    break;
                 }
+
+                const auto bodyIdA = b2Shape_GetBody(firstShape);
+                const auto bodyIdB = b2Shape_GetBody(secondShape);
+                auto* entityA = getEntityByPhysicsBodyId(bodyIdA);
+                auto* entityB = getEntityByPhysicsBodyId(bodyIdB);
+                const auto closureA = entityA != nullptr ? entityA->getOnEndCollision() : ClosureRef{};
+                const auto closureB = entityB != nullptr ? entityB->getOnEndCollision() : ClosureRef{};
+                if (closureA != nullptr) {
+                    if (entityB != nullptr) {
+                        m_game->executeFunction(closureA.get(), this, entityA, {entityB});
+                    } else {
+                        m_game->executeFunction(closureA.get(), this, entityA);
+                    }
+                }
+
+                entityA = getEntityByPhysicsBodyId(bodyIdA);
+                entityB = getEntityByPhysicsBodyId(bodyIdB);
+                if (closureB != nullptr && entityB != nullptr) {
+                    if (entityA != nullptr) {
+                        m_game->executeFunction(closureB.get(), this, entityB, {entityA});
+                    } else {
+                        m_game->executeFunction(closureB.get(), this, entityB);
+                    }
+                }
+
+                break;
+            }
             }
         }
 
         for (auto entity : layer.entities) {
             entity->afterSimulationUpdate();
         }
-
     }
 }
 

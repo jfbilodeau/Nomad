@@ -6,7 +6,8 @@ class PhysicsBody
     foreign prop angle:float
     foreign fun setTransform x:float y:float angle:float
     foreign fun setVelocity x:float y:float
-    foreign fun addCircle center:Point radius:float category:int mask:int sensor:bool
-    foreign fun addRectangle rectangle:Rectangle category:int mask:int sensor:bool
+    foreign fun addCircle center:Point radius:float category:int mask:int sensor:bool return int
+    foreign fun addRectangle rectangle:Rectangle category:int mask:int sensor:bool return int
+    foreign fun setContactEvents shape:int enabled:bool
     foreign fun destroy
 end

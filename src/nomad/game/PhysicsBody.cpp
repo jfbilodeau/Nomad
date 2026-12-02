@@ -168,6 +168,20 @@ b2ShapeId PhysicsBody::addRectangle(
     return shapeId;
 }
 
+void PhysicsBody::setContactEvents(const b2ShapeId shapeId, const NomadBoolean enabled) {
+    const auto bodyId = getBodyId();
+    // Box2D subtracts one from the shape index during validation.
+    if (
+        shapeId.index1 <= 0 ||
+        !b2Shape_IsValid(shapeId) ||
+        !B2_ID_EQUALS(b2Shape_GetBody(shapeId), bodyId)
+    ) {
+        throw NomadException("PhysicsBody contact events require a live shape owned by this body");
+    }
+
+    b2Shape_EnableContactEvents(shapeId, enabled);
+}
+
 void PhysicsBody::destroy() noexcept {
     if (getValid()) {
         b2DestroyBody(m_bodyId);

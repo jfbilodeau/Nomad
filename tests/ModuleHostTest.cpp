@@ -18,11 +18,17 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/PhysicsBody.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/log/Logger.hpp>
 #include <nomad/log/MemorySink.hpp>
+
+#include <nomad/modules/ScriptBindings.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Documentation.hpp>
@@ -230,6 +236,167 @@ BOOST_AUTO_TEST_CASE(analysis_resolves_source_foreign_contracts_without_implemen
     std::ostringstream documentation;
     generateDocumentation(&runtime, documentation);
     BOOST_TEST(documentation.str().find("Constructor: `new fixture.NativeCounter") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(game_collision_values_survive_repeated_enumeration_and_callback_mutation) {
+    const TestDirectory directory("host-physics-collision-values");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const SourceBatch sources{{
+        {"main", {"editor:physics-collisions", R"nomad(
+class CollisionRecorder
+    begins = 0
+    repeats = 0
+    ends = 0
+    mutations = 0
+    saved = new PhysicsCollision PhysicsCollisionKind.SensorBegin 0 0
+end
+world = new PhysicsWorld 0.0 0.0
+sensor = new PhysicsBody world body.kinematic
+visitor = new PhysicsBody world body.dynamic
+firstSensor = sensor.addCircle (new Point) 2.0 1 2 true
+secondSensor = sensor.addCircle (new Point 1.0 0.0) 2.0 1 2 true
+visitorShape = visitor.addRectangle (new Rectangle -0.5 -0.5 1.0 1.0) 2 1 false
+recorder = new CollisionRecorder
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.secondShape == visitorShape
+    if collision.firstShape != firstSensor
+        assert collision.firstShape == secondSensor
+    end
+    recorder.begins = recorder.begins + 1
+    recorder.saved = collision
+end
+assert recorder.begins == 2
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    recorder.repeats = recorder.repeats + 1
+end
+assert recorder.repeats == 2
+visitor.destroy
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorEnd
+    assert collision.secondShape == visitorShape
+    recorder.ends = recorder.ends + 1
+    recorder.saved = collision
+end
+assert recorder.ends == 2
+saved = recorder.saved
+recorder.saved.firstShape = 0
+assert saved.firstShape != 0
+assert saved.kind == PhysicsCollisionKind.SensorEnd
+replacement = new PhysicsBody world body.dynamic
+replacementShape = replacement.addCircle (new Point) 1.0 2 1 false
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.secondShape == replacementShape
+    if recorder.mutations == 0
+        replacement.destroy
+        world.step 0.0
+        world.destroy
+    end
+    recorder.mutations = recorder.mutations + 1
+    recorder.saved = collision
+end
+assert recorder.mutations == 2
+assert sensor.valid == false
+assert saved.firstShape != 0
+assert saved.secondShape == visitorShape
+assert recorder.saved.secondShape == replacementShape
+return recorder.begins + recorder.repeats + recorder.ends + recorder.mutations
+)nomad"}}
+    }, {}};
+    const auto compiled = host->compileSources(sources);
+    BOOST_REQUIRE_MESSAGE(
+        compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : formatDiagnostic(compiled.diagnostics.front()))
+    );
+    auto& runtime = *host->getRuntime();
+    runtime.initializeScripts();
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    for (auto iteration = 0; iteration < 2; ++iteration) {
+        auto machine = runtime.createVirtualMachine();
+        const Interpreter interpreter(*machine);
+        BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("main"), {}).getValue().getIntegerValue() == 8);
+        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_retaining_the_caller_vm) {
+    const TestDirectory directory("host-physics-collision-failure");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    auto& runtime = *host->getRuntime();
+    auto failures = 0;
+    std::vector<NomadInteger> observed;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "failCollisionHandler",
+        [&](VirtualMachine*) {
+            ++failures;
+            throw NomadException("Expected collision handler failure");
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeCollisionShape",
+        [&](VirtualMachine* active) {
+            observed.push_back(active->getIntegerParameter(0));
+        },
+        {defParameter("shape", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const SourceBatch sources{{
+        {"main", {"editor:collision-handlers",
+            "fun throwingCollision collision:PhysicsCollision\nfailCollisionHandler\nend\n"
+            "fun recordingCollision collision:PhysicsCollision\nobserveCollisionShape collision.secondShape\nend\n"
+        }}
+    }, {}};
+    const auto compiled = host->compileSources(sources);
+    BOOST_REQUIRE_MESSAGE(
+        compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : formatDiagnostic(compiled.diagnostics.front()))
+    );
+    runtime.initializeScripts();
+    ScriptBindings bindings(runtime);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    PhysicsBody sensor(world, BodyType::Kinematic);
+    PhysicsBody visitor(world, BodyType::Dynamic);
+    (void)sensor.addCircle({0.0f, 0.0f}, 2.0f, 1, 2, true);
+    (void)sensor.addCircle({1.0f, 0.0f}, 2.0f, 1, 2, true);
+    const auto visitorShape = visitor.addCircle({0.0f, 0.0f}, 1.0f, 2, 1, false);
+    world->step(1.0f / 60.0f);
+    auto firstMachine = runtime.createVirtualMachine();
+    const Interpreter firstInterpreter(*firstMachine);
+    generated::game::PhysicsWorld firstWrapper(bindings, firstInterpreter, world.get());
+    const generated::game::PhysicsCollisionHandler failing(
+        bindings, firstMachine->createClosure(&runtime, runtime.getScriptFunctionId("throwingCollision"))
+    );
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    BOOST_CHECK_EXCEPTION(
+        firstWrapper.forEachCollision(failing),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()) == "Expected collision handler failure";
+        }
+    );
+    BOOST_TEST(failures == 1);
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    auto secondMachine = runtime.createVirtualMachine();
+    const Interpreter secondInterpreter(*secondMachine);
+    generated::game::PhysicsWorld secondWrapper(bindings, secondInterpreter, world.get());
+    const generated::game::PhysicsCollisionHandler recording(
+        bindings, secondMachine->createClosure(&runtime, runtime.getScriptFunctionId("recordingCollision"))
+    );
+    secondWrapper.forEachCollision(recording);
+    BOOST_TEST(observed == std::vector<NomadInteger>(2, getPhysicsShapeToken(visitorShape)));
+    world->destroy();
+    BOOST_CHECK_THROW(secondWrapper.forEachCollision(recording), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_edges) {

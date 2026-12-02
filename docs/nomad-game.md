@@ -128,6 +128,7 @@ world.destroy
 coordinates and radians; velocity is in world units per second.
 `addCircle center radius category mask sensor` and
 `addRectangle rectangle category mask sensor` attach shapes owned by the body.
+Both return an opaque integer shape token; callers may ignore it.
 Shape coordinates are body-local: a circle uses its center, while a rectangle
 uses its top-left corner and dimensions. Multiple solid or sensor shapes may be
 attached. Categories and masks use their integer bit patterns; sensor shapes
@@ -135,7 +136,7 @@ detect overlaps without producing a solid collision response.
 
 Transforms, velocities, and shape coordinates must be finite. Circle radii must
 be finite and nonnegative; rectangle dimensions must be finite and positive.
-Other Box2D material and event settings retain their defaults.
+Other Box2D material settings retain their defaults.
 
 A body retains its world. Releasing the last body reference or calling `destroy`
 immediately releases its native body, attached shapes, and retained world
@@ -144,7 +145,56 @@ bodies even when references survive; `valid` becomes false and other body
 operations raise runtime errors.
 
 Existing entity body configuration and collision callbacks continue to work.
-Standalone physics resources do not expose a collision-result API yet.
+
+## Physics collision notifications
+
+After stepping a world, call `forEachCollision` with a
+`PhysicsCollisionHandler` delegate:
+
+```nomad
+world = new PhysicsWorld 0.0 0.0
+sensor = new PhysicsBody world body.kinematic
+visitor = new PhysicsBody world body.dynamic
+sensorShape = sensor.addCircle (new Point) 2.0 1 2 true
+visitorShape = visitor.addCircle (new Point) 1.0 2 1 false
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.firstShape == sensorShape
+    assert collision.secondShape == visitorShape
+end
+world.destroy
+```
+
+`PhysicsCollision` is an ordinary Nomad struct with fields `kind`, `firstShape`,
+and `secondShape`. Its constructor accepts those three values. Kinds are
+`PhysicsCollisionKind.SensorBegin`, `SensorEnd`, `ContactBegin`, and `ContactEnd`.
+Sensor pairs place the sensor first and the visitor second; solid-contact pairs
+retain Box2D's A/B order. Multiple shape pairs produce separate notifications.
+
+Sensor notifications are enabled for the shapes created by these APIs.
+Solid-contact notifications remain disabled unless enabled for a shape with
+`physicsBody.setContactEvents shapeToken true`; use `false` to disable them.
+Configure this before stepping, since changing notification settings during
+an existing contact can lose its begin/end pair. The shape must still be live
+and belong to that body; invalid, destroyed, and foreign-body tokens raise errors.
+These settings do not change collision filtering or solid collision response.
+
+Enumeration copies the currently available notifications before invoking the
+handler. Group order is sensor begin, sensor end, contact begin, then contact end,
+preserving Box2D order within each group. Handlers may destroy resources or step
+again without invalidating the copied values being enumerated. Copy a value into
+your own fields or collections to retain it. Handler errors propagate and stop
+that enumeration. Repeated enumeration reads the available notifications again;
+it does not consume a queue. Stepping alone does not call any handler.
+
+Shape tokens identify shapes only within their originating world's lifetime.
+Treat them as opaque values, not persistent IDs or promises that a shape remains
+valid. Retained collision values remain readable after shapes or the world are
+destroyed and do not keep resources alive. End notifications may name destroyed
+shapes, so keep any application association needed to process them yourself.
+Calling enumeration on an already-destroyed world raises an error; world
+destruction does not synthesize a final notification batch.
 
 ## Window
 

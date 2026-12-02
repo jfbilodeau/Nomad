@@ -13,7 +13,14 @@
 
 #include <nomad/generated/game/Bindings.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
+
+#include <nomad/modules/ForeignBinding.hpp>
 #include <nomad/modules/ScriptBindings.hpp>
+
+#include <nomad/script/Closure.hpp>
+#include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
@@ -36,6 +43,33 @@ void bindPhysicsWorld(nomad::ScriptBindings& bindings) {
     });
     ForeignBindings::bindStep<World>(bindings, [](World& world, const nomad::NomadFloat timeStep) {
         world.step(timeStep);
+    });
+    const auto& owner = nomad::generated::game::PhysicsWorld::bind(bindings).getType();
+    const auto& handlerType = nomad::generated::game::PhysicsCollisionHandler::bind(bindings).getType();
+    auto& runtime = *owner.getRuntime();
+    const auto enumeration = runtime.resolveMethod(&owner, "forEachCollision", {&handlerType});
+    if (!enumeration.isResolved()) {
+        throw nomad::NomadException("Cannot resolve PhysicsWorld.forEachCollision");
+    }
+
+    (void)nomad::binding::requireForeignMethod(runtime, enumeration.id, owner);
+    runtime.bindNativeMethod(enumeration.id, [&bindings](nomad::VirtualMachine* active) {
+        const auto collisions = active->getThisAs<World>()->getCollisions();
+        const nomad::generated::game::PhysicsCollisionHandler handler(
+            bindings,
+            nomad::ClosureRef(active->getParameter(0).asObject<nomad::Closure>())
+        );
+        const nomad::Interpreter interpreter(*active);
+        for (const auto& collision : collisions) {
+            const auto value = nomad::generated::game::PhysicsCollision::create(
+                bindings,
+                interpreter,
+                static_cast<nomad::generated::game::PhysicsCollisionKind>(collision.kind),
+                nomad::getPhysicsShapeToken(collision.firstShape),
+                nomad::getPhysicsShapeToken(collision.secondShape)
+            );
+            handler.invoke(interpreter, value);
+        }
     });
     ForeignBindings::bindDestroy<World>(bindings, [](World& world) {
         world.destroy();
@@ -94,7 +128,9 @@ void bindPhysicsBody(nomad::ScriptBindings& bindings) {
             const nomad::NomadInteger mask,
             const nomad::NomadBoolean sensor
         ) {
-            (void)body.addCircle({center.getX(), center.getY()}, radius, category, mask, sensor);
+            return nomad::getPhysicsShapeToken(
+                body.addCircle({center.getX(), center.getY()}, radius, category, mask, sensor)
+            );
         }
     );
     ForeignBindings::bindAddRectangle<Body>(
@@ -106,12 +142,20 @@ void bindPhysicsBody(nomad::ScriptBindings& bindings) {
             const nomad::NomadInteger mask,
             const nomad::NomadBoolean sensor
         ) {
-            (void)body.addRectangle(
-                {rectangle.getX(), rectangle.getY(), rectangle.getWidth(), rectangle.getHeight()},
-                category,
-                mask,
-                sensor
+            return nomad::getPhysicsShapeToken(
+                body.addRectangle(
+                    {rectangle.getX(), rectangle.getY(), rectangle.getWidth(), rectangle.getHeight()},
+                    category,
+                    mask,
+                    sensor
+                )
             );
+        }
+    );
+    ForeignBindings::bindSetContactEvents<Body>(
+        bindings,
+        [](Body& body, const nomad::NomadInteger shape, const nomad::NomadBoolean enabled) {
+            body.setContactEvents(nomad::getPhysicsShapeId(shape), enabled);
         }
     );
     ForeignBindings::bindDestroy<Body>(bindings, [](Body& body) {

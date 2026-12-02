@@ -35,6 +35,48 @@ b2WorldId PhysicsWorld::getWorldId() const {
     return m_worldId;
 }
 
+std::vector<PhysicsCollision> PhysicsWorld::getCollisions() const {
+    const auto worldId = getWorldId();
+    const auto sensors = b2World_GetSensorEvents(worldId);
+    const auto contacts = b2World_GetContactEvents(worldId);
+    std::vector<PhysicsCollision> collisions;
+    collisions.reserve(
+        static_cast<NomadIndex>(sensors.beginCount) +
+        static_cast<NomadIndex>(sensors.endCount) +
+        static_cast<NomadIndex>(contacts.beginCount) +
+        static_cast<NomadIndex>(contacts.endCount)
+    );
+    for (auto index = 0; index < sensors.beginCount; ++index) {
+        const auto& event = sensors.beginEvents[index];
+        collisions.push_back({
+            PhysicsCollisionKind::SensorBegin, event.sensorShapeId, event.visitorShapeId
+        });
+    }
+
+    for (auto index = 0; index < sensors.endCount; ++index) {
+        const auto& event = sensors.endEvents[index];
+        collisions.push_back({
+            PhysicsCollisionKind::SensorEnd, event.sensorShapeId, event.visitorShapeId
+        });
+    }
+
+    for (auto index = 0; index < contacts.beginCount; ++index) {
+        const auto& event = contacts.beginEvents[index];
+        collisions.push_back({
+            PhysicsCollisionKind::ContactBegin, event.shapeIdA, event.shapeIdB
+        });
+    }
+
+    for (auto index = 0; index < contacts.endCount; ++index) {
+        const auto& event = contacts.endEvents[index];
+        collisions.push_back({
+            PhysicsCollisionKind::ContactEnd, event.shapeIdA, event.shapeIdB
+        });
+    }
+
+    return collisions;
+}
+
 void PhysicsWorld::step(const NomadFloat timeStep) {
     const auto worldId = getWorldId();
     if (!std::isfinite(timeStep) || timeStep < 0.0f) {

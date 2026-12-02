@@ -625,7 +625,6 @@ nomad::NomadString adapters_Owner::add(
 ::nomad::generated::wrapper_fixture::adapters_Child adapters_Owner::takeChild(
     const ::nomad::generated::wrapper_fixture::adapters_Child& otherArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(3).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         otherArgument.nomad::ObjectTypeWrapper::getValue()
     };
@@ -641,7 +640,6 @@ nomad::NomadString adapters_Owner::add(
 ::nomad::generated::wrapper_fixture::adapters_Configuration adapters_Owner::takeConfiguration(
     const ::nomad::generated::wrapper_fixture::adapters_Configuration& otherArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(4).id);
     nomad::RuntimeValue otherArgumentValue;
     otherArgumentValue.setObjectValue(otherArgument.nomad::ScriptBindingObject::getObject());
 
@@ -659,7 +657,6 @@ nomad::NomadString adapters_Owner::add(
 ::nomad::generated::wrapper_fixture::adapters_Data adapters_Owner::takeData(
     const ::nomad::generated::wrapper_fixture::adapters_Data& otherArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(5).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         otherArgument.nomad::StructTypeWrapper::getValue()
     };
@@ -826,7 +823,6 @@ nomad::NomadInteger adaptersHub::getReadOnly() const {
 ::nomad::generated::wrapper_fixture::adapters_Configuration adaptersHub::acceptConfiguration(
     const ::nomad::generated::wrapper_fixture::adapters_Configuration& valueArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(0));
     nomad::RuntimeValue valueArgumentValue;
     valueArgumentValue.setObjectValue(valueArgument.nomad::ScriptBindingObject::getObject());
 
@@ -844,7 +840,6 @@ nomad::NomadInteger adaptersHub::getReadOnly() const {
 ::nomad::generated::wrapper_fixture::adapters_Data adaptersHub::acceptData(
     const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
         valueArgument.nomad::StructTypeWrapper::getValue()
     };
@@ -860,7 +855,6 @@ nomad::NomadInteger adaptersHub::getReadOnly() const {
 ::nomad::generated::wrapper_fixture::adapters_Owner adaptersHub::acceptOwner(
     const ::nomad::generated::wrapper_fixture::adapters_Owner& valueArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
     const std::array<nomad::InterpreterValue, 1> arguments{
         valueArgument.nomad::ObjectTypeWrapper::getValue()
     };
