@@ -74,7 +74,9 @@ const nomad::BindingType& typeContract0() {
         nomad::BindingTypeKind::Struct,
         {
             {"child", "adapters.Child"},
+            {"count", "int"},
             {"data", "adapters.Data"},
+            {"hidden", "string"},
             {"operation", "adapters.Inspect"},
         },
         {
@@ -245,11 +247,21 @@ void adapters_Bundle::setChild(
     value.getType()->assignValue(value.getStorage().data(), m_values.data() + 4, scratch.data());
 }
 
+nomad::NomadInteger adapters_Bundle::getCount() const {
+    return m_values[1].getIntegerValue();
+}
+
+void adapters_Bundle::setCount(
+    nomad::NomadInteger valueArgument
+) {
+    m_values[1].setIntegerValue(valueArgument);
+}
+
 ::nomad::generated::wrapper_fixture::adapters_Data adapters_Bundle::getData(
     nomad::VirtualMachine& machine
 ) const {
     const auto& adapter = bind(*machine.getRuntime());
-    const nomad::InterpreterValue value(adapter.getVariableBinding(1).valueType,
+    const nomad::InterpreterValue value(adapter.getVariableBinding(2).valueType,
         getStorage().subspan(2, 2));
 
     return ::nomad::generated::wrapper_fixture::adapters_Data(
@@ -268,11 +280,28 @@ void adapters_Bundle::setData(
     value.getType()->assignValue(value.getStorage().data(), m_values.data() + 2, scratch.data());
 }
 
+nomad::NomadString adapters_Bundle::getHidden() const {
+    const auto* value = m_values[0].getStringObject();
+    if (value == nullptr) {
+        throw nomad::NomadException("Binding value: string field is unbound or moved-from");
+    }
+
+    return value->getString();
+}
+
+void adapters_Bundle::setHidden(
+    const nomad::NomadString& valueArgument
+) {
+    const nomad::RuntimeValue value(valueArgument);
+    m_values[0].freeObjectValue();
+    m_values[0] = value;
+}
+
 ::nomad::generated::wrapper_fixture::adapters_Inspect adapters_Bundle::getOperation(
     nomad::VirtualMachine& machine
 ) const {
     const auto& adapter = bind(*machine.getRuntime());
-    const nomad::InterpreterValue value(adapter.getVariableBinding(2).valueType,
+    const nomad::InterpreterValue value(adapter.getVariableBinding(4).valueType,
         getStorage().subspan(5, 1));
 
     return ::nomad::generated::wrapper_fixture::adapters_Inspect(
@@ -307,7 +336,7 @@ nomad::NomadInteger adapters_Bundle::getNext(
     return value.getValue().getIntegerValue();
 }
 
-nomad::NomadInteger adapters_Bundle::inspect(
+nomad::NomadInteger adapters_Bundle::invokeInspect(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger valueArgument
 ) {
@@ -328,7 +357,7 @@ nomad::NomadInteger adapters_Bundle::inspect(
     return result.getValue().getIntegerValue();
 }
 
-::nomad::generated::wrapper_fixture::adapters_Child adapters_Bundle::produceChild(
+::nomad::generated::wrapper_fixture::adapters_Child adapters_Bundle::invokeProduceChild(
     nomad::VirtualMachine& machine
 ) {
     const auto& adapter = bind(*machine.getRuntime());
@@ -424,7 +453,7 @@ void adapters_Child::setLabel(
     nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
 }
 
-nomad::NomadString adapters_Child::append(
+nomad::NomadString adapters_Child::invokeAppend(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& suffixArgument
 ) {
@@ -455,7 +484,7 @@ const nomad::BindingType& typeContract2() {
             {"value", "int"},
         },
         {
-            {"doubled", "int", true, false},
+            {"doubled", "int", true, true},
         },
         {
             {"add", {"int"}, "int"},
@@ -635,7 +664,23 @@ nomad::NomadInteger adapters_Data::getDoubled(
     return value.getValue().getIntegerValue();
 }
 
-nomad::NomadInteger adapters_Data::add(
+void adapters_Data::setDoubled(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    adapter.validateStructStorage(m_values);
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(0).valueType, nomad::RuntimeValue{valueArgument});
+    (void)interpreter.runStructMethod(
+        *adapter.getType().asStructType(),
+        m_values,
+        adapter.getPropertyBinding(0).setterId,
+        {&value, 1}
+    );
+}
+
+nomad::NomadInteger adapters_Data::invokeAdd(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger amountArgument
 ) {
@@ -766,26 +811,34 @@ const nomad::BindingType& typeContract4() {
         "adapters.Owner",
         nomad::BindingTypeKind::Class,
         {
+            {"_v", "adapters.Data"},
             {"active", "bool"},
             {"child", "adapters.Child"},
             {"configuration", "adapters.Configuration"},
             {"data", "adapters.Data"},
+            {"hidden", "int"},
             {"mode", "adapters.Mode"},
         },
         {
             {"childReference", "adapters.Child", true, false},
             {"position", "adapters.Data", true, true},
+            {"secret", "int", true, false},
             {"settings", "adapters.Configuration", true, true},
+            {"vel", "adapters.Data", true, true},
         },
         {
             {"add", {"int"}, "int"},
             {"add", {"string"}, "string"},
+            {"internal", {}, "int"},
             {"makeEmpty", {}, "adapters.Empty"},
+            {"setVel", {"adapters.Data"}, "void"},
+            {"setVel", {"int", "int"}, "void"},
             {"takeChild", {"adapters.Child"}, "adapters.Child"},
             {"takeConfiguration", {"adapters.Configuration"}, "adapters.Configuration"},
             {"takeData", {"adapters.Data"}, "adapters.Data"},
         },
         {
+            {},
             {"int"},
         },
         {
@@ -818,24 +871,54 @@ nomad::InterpreterValue adapters_Owner::toValue(nomad::VirtualMachine& machine) 
 }
 
 adapters_Owner adapters_Owner::create(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
+
+    return adapters_Owner(machine, value.getValue().getObjectValue());
+}
+
+adapters_Owner adapters_Owner::create(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger numberArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{numberArgument})
     };
-    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
+    const auto value = interpreter.construct(adapter.getConstructorId(1), arguments);
 
     return adapters_Owner(machine, value.getValue().getObjectValue());
+}
+
+::nomad::generated::wrapper_fixture::adapters_Data adapters_Owner::get_v(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 0);
+
+    return ::nomad::generated::wrapper_fixture::adapters_Data(
+        machine,
+        value
+    );
+}
+
+void adapters_Owner::set_v(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = valueArgument.toValue(machine);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
 }
 
 nomad::NomadBoolean adapters_Owner::getActive(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 0);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 1);
 
     return value.getValue().getBooleanValue();
 }
@@ -845,14 +928,14 @@ void adapters_Owner::setActive(
     nomad::NomadBoolean valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(0).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(1).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 1, value);
 }
 
 ::nomad::generated::wrapper_fixture::adapters_Child adapters_Owner::getChild(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 1);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 2);
 
     return ::nomad::generated::wrapper_fixture::adapters_Child(
         machine,
@@ -866,13 +949,13 @@ void adapters_Owner::setChild(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.toValue(machine);
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 1, value);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
 }
 
 ::nomad::generated::wrapper_fixture::adapters_Configuration adapters_Owner::getConfiguration(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 2);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 3);
 
     return ::nomad::generated::wrapper_fixture::adapters_Configuration(
         machine,
@@ -889,13 +972,13 @@ void adapters_Owner::setConfiguration(
     valueArgumentValue.setObjectValue(valueArgument.nomad::ScriptBindingObject::getObject());
 
     const auto value = nomad::InterpreterValue(&valueArgument.nomad::ScriptBindingObject::getBinding().getType(), valueArgumentValue);
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 3, value);
 }
 
 ::nomad::generated::wrapper_fixture::adapters_Data adapters_Owner::getData(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 3);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 4);
 
     return ::nomad::generated::wrapper_fixture::adapters_Data(
         machine,
@@ -909,13 +992,30 @@ void adapters_Owner::setData(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.toValue(machine);
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 3, value);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 4, value);
+}
+
+nomad::NomadInteger adapters_Owner::getHidden(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 5);
+
+    return value.getValue().getIntegerValue();
+}
+
+void adapters_Owner::setHidden(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(5).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 5, value);
 }
 
 ::nomad::generated::wrapper_fixture::adapters_Mode adapters_Owner::getMode(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 4);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 6);
 
     return ::nomad::generated::wrapper_fixture::adapters_ModeFromInteger(value.getValue().getIntegerValue());
 }
@@ -925,8 +1025,8 @@ void adapters_Owner::setMode(
     ::nomad::generated::wrapper_fixture::adapters_Mode valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(4).valueType, nomad::RuntimeValue{static_cast<nomad::NomadInteger>(valueArgument)});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 4, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(6).valueType, nomad::RuntimeValue{static_cast<nomad::NomadInteger>(valueArgument)});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 6, value);
 }
 
 nomad::NomadInteger adapters_Owner::getModeAsInteger(
@@ -986,7 +1086,7 @@ void adapters_Owner::setPosition(
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 1, value);
 }
 
-::nomad::generated::wrapper_fixture::adapters_Configuration adapters_Owner::getSettings(
+nomad::NomadInteger adapters_Owner::getSecret(
     nomad::VirtualMachine& machine
 ) const {
     const auto& adapter = bind(*machine.getRuntime());
@@ -995,6 +1095,20 @@ void adapters_Owner::setPosition(
         adapter,
         interpreter,
         2
+    );
+
+    return value.getValue().getIntegerValue();
+}
+
+::nomad::generated::wrapper_fixture::adapters_Configuration adapters_Owner::getSettings(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        3
     );
 
     return ::nomad::generated::wrapper_fixture::adapters_Configuration(
@@ -1013,10 +1127,37 @@ void adapters_Owner::setSettings(
     valueArgumentValue.setObjectValue(valueArgument.nomad::ScriptBindingObject::getObject());
 
     const auto value = nomad::InterpreterValue(&valueArgument.nomad::ScriptBindingObject::getBinding().getType(), valueArgumentValue);
-    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 2, value);
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 3, value);
 }
 
-nomad::NomadInteger adapters_Owner::add(
+::nomad::generated::wrapper_fixture::adapters_Data adapters_Owner::getVel(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        4
+    );
+
+    return ::nomad::generated::wrapper_fixture::adapters_Data(
+        machine,
+        value
+    );
+}
+
+void adapters_Owner::setVel(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = valueArgument.toValue(machine);
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 4, value);
+}
+
+nomad::NomadInteger adapters_Owner::invokeAdd(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger amountArgument
 ) {
@@ -1036,7 +1177,7 @@ nomad::NomadInteger adapters_Owner::add(
     return result.getValue().getIntegerValue();
 }
 
-nomad::NomadString adapters_Owner::add(
+nomad::NomadString adapters_Owner::invokeAdd(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& suffixArgument
 ) {
@@ -1056,13 +1197,28 @@ nomad::NomadString adapters_Owner::add(
     return result.getValue().getStringObject()->getString();
 }
 
-::nomad::generated::wrapper_fixture::adapters_Empty adapters_Owner::makeEmpty(
+nomad::NomadInteger adapters_Owner::invokeInternal(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        2,
+        {}
+    );
+
+    return result.getValue().getIntegerValue();
+}
+
+::nomad::generated::wrapper_fixture::adapters_Empty adapters_Owner::invokeMakeEmpty(
     nomad::VirtualMachine& machine
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
     const auto result = interpreter.runFunction(
-        adapter.getMethodBinding(2).id,
+        adapter.getMethodBinding(3).id,
         {}
     );
 
@@ -1072,7 +1228,44 @@ nomad::NomadString adapters_Owner::add(
     );
 }
 
-::nomad::generated::wrapper_fixture::adapters_Child adapters_Owner::takeChild(
+void adapters_Owner::invokeSetVel(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::wrapper_fixture::adapters_Data& otherArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        otherArgument.toValue(machine)
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        4,
+        arguments
+    );
+}
+
+void adapters_Owner::invokeSetVel(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger xArgument,
+    nomad::NomadInteger yArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        5,
+        arguments
+    );
+}
+
+::nomad::generated::wrapper_fixture::adapters_Child adapters_Owner::invokeTakeChild(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::wrapper_fixture::adapters_Child& otherArgument
 ) {
@@ -1084,7 +1277,7 @@ nomad::NomadString adapters_Owner::add(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        3,
+        6,
         arguments
     );
 
@@ -1094,7 +1287,7 @@ nomad::NomadString adapters_Owner::add(
     );
 }
 
-::nomad::generated::wrapper_fixture::adapters_Configuration adapters_Owner::takeConfiguration(
+::nomad::generated::wrapper_fixture::adapters_Configuration adapters_Owner::invokeTakeConfiguration(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::wrapper_fixture::adapters_Configuration& otherArgument
 ) {
@@ -1109,7 +1302,7 @@ nomad::NomadString adapters_Owner::add(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        4,
+        7,
         arguments
     );
 
@@ -1119,7 +1312,7 @@ nomad::NomadString adapters_Owner::add(
     );
 }
 
-::nomad::generated::wrapper_fixture::adapters_Data adapters_Owner::takeData(
+::nomad::generated::wrapper_fixture::adapters_Data adapters_Owner::invokeTakeData(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::wrapper_fixture::adapters_Data& otherArgument
 ) {
@@ -1131,7 +1324,7 @@ nomad::NomadString adapters_Owner::add(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        5,
+        8,
         arguments
     );
 
@@ -1157,7 +1350,7 @@ const nomad::BindingHub& hubContract0() {
         {
             {"data", "adapters.Data", true, true},
             {"doubled", "int", true, true},
-            {"readOnly", "int", true, false},
+            {"readOnly", "int", true, true},
         },
         {
             {"acceptConfiguration", {"adapters.Configuration"}, "adapters.Configuration"},
@@ -1294,7 +1487,18 @@ nomad::NomadInteger adaptersHub::getReadOnly(
     return value.getValue().getIntegerValue();
 }
 
-::nomad::generated::wrapper_fixture::adapters_Configuration adaptersHub::acceptConfiguration(
+void adaptersHub::setReadOnly(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        2,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(2).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+::nomad::generated::wrapper_fixture::adapters_Configuration adaptersHub::invokeAcceptConfiguration(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::wrapper_fixture::adapters_Configuration& valueArgument
 ) const {
@@ -1312,7 +1516,7 @@ nomad::NomadInteger adaptersHub::getReadOnly(
     );
 }
 
-::nomad::generated::wrapper_fixture::adapters_Data adaptersHub::acceptData(
+::nomad::generated::wrapper_fixture::adapters_Data adaptersHub::invokeAcceptData(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
 ) const {
@@ -1327,7 +1531,7 @@ nomad::NomadInteger adaptersHub::getReadOnly(
     );
 }
 
-::nomad::generated::wrapper_fixture::adapters_Owner adaptersHub::acceptOwner(
+::nomad::generated::wrapper_fixture::adapters_Owner adaptersHub::invokeAcceptOwner(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::wrapper_fixture::adapters_Owner& valueArgument
 ) const {
@@ -1342,7 +1546,7 @@ nomad::NomadInteger adaptersHub::getReadOnly(
     );
 }
 
-nomad::NomadInteger adaptersHub::add(
+nomad::NomadInteger adaptersHub::invokeAdd(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger amountArgument
 ) const {
@@ -1355,7 +1559,7 @@ nomad::NomadInteger adaptersHub::add(
     return result.getValue().getIntegerValue();
 }
 
-nomad::NomadString adaptersHub::append(
+nomad::NomadString adaptersHub::invokeAppend(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& suffixArgument
 ) const {
@@ -1368,7 +1572,7 @@ nomad::NomadString adaptersHub::append(
     return result.getValue().getStringObject()->getString();
 }
 
-::nomad::generated::wrapper_fixture::adapters_Mode adaptersHub::echoMode(
+::nomad::generated::wrapper_fixture::adapters_Mode adaptersHub::invokeEchoMode(
     nomad::VirtualMachine& machine,
     ::nomad::generated::wrapper_fixture::adapters_Mode valueArgument
 ) const {
@@ -1381,7 +1585,7 @@ nomad::NomadString adaptersHub::append(
     return ::nomad::generated::wrapper_fixture::adapters_ModeFromInteger(result.getValue().getIntegerValue());
 }
 
-::nomad::generated::wrapper_fixture::adapters_Bundle adaptersHub::makeBundle(
+::nomad::generated::wrapper_fixture::adapters_Bundle adaptersHub::invokeMakeBundle(
     nomad::VirtualMachine& machine
 ) const {
     const auto result = nomad::HubWrapper::callFunction(machine, 6, {});
@@ -1441,7 +1645,7 @@ void adapters_nestedHub::setLabel(
     );
 }
 
-nomad::NomadString adapters_nestedHub::echo(
+nomad::NomadString adapters_nestedHub::invokeEcho(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& textArgument
 ) const {

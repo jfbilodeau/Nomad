@@ -96,12 +96,22 @@ keywords receive a trailing underscore in C++ (`static` becomes `static_`);
 other member names are unchanged. Collisions after escaping and other unsupported
 names are errors.
 
-The generator supports public class and struct fields, properties, methods,
+The generator supports class and struct fields, properties, methods,
 and constructor overloads, plus hub variables, constants, properties, and
 functions. Fields and callable signatures can contain primitive, string, enum,
 class, named delegate, and complete struct values, including empty structs. Referenced dependency
-types receive wrappers; unrelated dependency declarations are omitted. Private
-members are not exposed, and private setters produce read-only C++ properties.
+types receive wrappers; unrelated dependency declarations are omitted. Generated
+type wrappers are trusted C++ interfaces: private members, setters, and constructor
+overloads are accessible without relaxing Nomad source visibility.
+
+Generated method and hub-function names start with `invoke`, followed directly
+by the capitalized source name: `setVel` becomes `invokeSetVel`, not
+`invoke_SetVel`. Overloads keep the same generated name. Stored-variable and
+property accessors retain their `get`/`set` names, so a `vel` property can coexist
+with a `setVel` method without a C++ naming conflict. Leading underscores are
+preserved after the prefix: a private `_v` field exposes `get_v` and `set_v`.
+Constructors, binding helpers, and delegate invocation retain `create`, `bind...`,
+and `invoke`, respectively.
 
 Generation analyzes scripts without running them or loading native modules.
 Anonymous callback signatures and generic value types are unsupported. Stored hub struct variables
@@ -306,8 +316,8 @@ and field storage. Hub callbacks take only their declared parameters.
 Helpers are named `bind<Method>`, `bindGet<Property>`, `bindSet<Property>`, and
 `bindConstructor`. Overloads are selected by the callback's exact C++ signature,
 without repeating Nomad parameter names or types at the binding site. Private
-class methods/constructors and private setters can be bound by the trusted host;
-the public wrapper still omits private methods, setters, and constructor factories.
+class methods/constructors and private setters can be bound by the trusted host
+and invoked through the generated type wrapper.
 Referenced dependency types do not gain implementation-binding helpers.
 
 Parameter/result mappings are the same as generated wrappers: `NomadBoolean`,
@@ -392,8 +402,8 @@ still reference ordinary `ScriptObject` instances or registered native objects.
 Copying a class handle retains the same object; it does not allocate another
 object or receiver. Hubs use `HubWrapper`. Qualified names use underscores;
 hub wrappers add a `Hub` suffix, so `api.nested` becomes `api_nestedHub`.
-Public class/struct constructors expose `create(machine, arguments...)`.
-Private constructors do not generate public `create` functions. Instance
+Class/struct constructors, including private constructors, expose
+`create(machine, arguments...)`. Instance
 methods, computed properties, wrapping existing values, and stored class-field
 access also take the caller's VM. The generated API has no `Interpreter`
 overloads or explicit `ScriptBindings` parameters. Calls still use the existing
@@ -464,7 +474,7 @@ using Point = nomad::generated::game::Point;
 using Rectangle = nomad::generated::game::Rectangle;
 auto point = Point::create(machine, 10.0f, 20.0f);
 point.setX(12.0f);
-point.move(machine, 3.0f, -2.0f);
+point.invokeMove(machine, 3.0f, -2.0f);
 
 auto rectangle = Rectangle::create(
     machine,
@@ -474,10 +484,10 @@ auto rectangle = Rectangle::create(
     50.0f
 );
 auto corner = rectangle.getTopLeft(machine);
-corner.move(machine, 10.0f, 5.0f); // Changes the Point, not the Rectangle.
+corner.invokeMove(machine, 10.0f, 5.0f); // Changes the Point, not the Rectangle.
 ```
 
-These wrappers expose named field getters/setters, `move`, and the rectangle's
+These wrappers expose named field getters/setters, `invokeMove`, and the rectangle's
 read-only properties. `getTopLeft()` and `getSize()` return independent owned
 Point snapshots. Nomad constructors and computed accessors run the supplied
 Nomad code rather than reproducing it in C++. Construction from
@@ -3408,7 +3418,7 @@ position/velocity for physics synchronization. Use coordinate properties and the
 native movement APIs when those side effects are required.
 
 The same generated handle exposes stored `paused`/`speed` fields and the Nomad
-`pause(machine)`/`unpause(machine)` methods. Native `Entity::setPause` and generated
+`invokePause(machine)`/`invokeUnpause(machine)` methods. Native `Entity::setPause` and generated
 `setPaused` update only the stored state; they do not force a physics velocity
 refresh. Native and generated pause/unpause methods also schedule the body's
 velocity change while preserving the stored velocity. Both move-to overloads

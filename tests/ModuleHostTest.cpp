@@ -468,7 +468,7 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
     );
     const auto objectsBefore = NomadObject::getLiveObjectCount();
     BOOST_CHECK_EXCEPTION(
-        firstWrapper.forEachCollision(*firstMachine, failing),
+        firstWrapper.invokeForEachCollision(*firstMachine, failing),
         NomadException,
         [](const NomadException& error) {
             return NomadStringView(error.what()) == "Expected collision handler failure";
@@ -481,10 +481,10 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
     const generated::game::PhysicsCollisionHandler recording(
         *secondMachine, secondMachine->createClosure(&runtime, runtime.getScriptFunctionId("recordingCollision"))
     );
-    secondWrapper.forEachCollision(*secondMachine, recording);
+    secondWrapper.invokeForEachCollision(*secondMachine, recording);
     BOOST_TEST(observed == std::vector<NomadInteger>(2, getPhysicsShapeToken(visitorShape)));
     world->destroy();
-    BOOST_CHECK_THROW(secondWrapper.forEachCollision(*secondMachine, recording), NomadException);
+    BOOST_CHECK_THROW(secondWrapper.invokeForEachCollision(*secondMachine, recording), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_edges) {

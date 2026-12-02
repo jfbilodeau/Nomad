@@ -73,6 +73,7 @@ hub adapters
     end
 
     class Owner
+        private _v = new adapters.Data
         private hidden = 10
         data = new adapters.Data
         child = new adapters.Child "initial"
@@ -83,6 +84,20 @@ hub adapters
         init number:int
             this.data.value = number
         end
+
+        private init
+        end
+
+        fun setVel x:int y:int
+            this._v.value = x + y
+        end
+
+        fun setVel other:adapters.Data
+            this._v = other
+        end
+
+        prop vel this._v
+        private set this._v = value
 
         prop childReference this.child
         prop position this.data

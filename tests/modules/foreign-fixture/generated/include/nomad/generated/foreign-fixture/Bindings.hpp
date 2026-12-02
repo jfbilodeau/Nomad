@@ -101,34 +101,46 @@ public:
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static foreignApi_Counter create(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger initialArgument
+    );
     [[nodiscard]] nomad::NomadInteger getDoubled(
         nomad::VirtualMachine& machine
     ) const;
     [[nodiscard]] nomad::NomadInteger getValue(
         nomad::VirtualMachine& machine
     ) const;
-    [[nodiscard]] nomad::NomadInteger advance(
+    void setValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger invokeAdvance(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
-    [[nodiscard]] nomad::NomadString append(
+    [[nodiscard]] nomad::NomadString invokeAppend(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& suffixArgument
     );
-    [[nodiscard]] nomad::NomadInteger apply(
+    [[nodiscard]] nomad::NomadInteger invokeApply(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument,
         nomad::NomadInteger valueArgument
     );
-    void clear(
+    void invokeClear(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
-    [[nodiscard]] static ::nomad::generated::foreign_fixture::foreignApi_Counter make(
+    [[nodiscard]] static ::nomad::generated::foreign_fixture::foreignApi_Counter invokeMake(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger initialArgument
     );
-    void replace(
+    void invokeReplace(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger amountArgument
+    );
+    void invokeReset(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
@@ -239,105 +251,109 @@ public:
     [[nodiscard]] nomad::NomadInteger getCurrent(
         nomad::VirtualMachine& machine
     ) const;
+    void setCurrent(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Data getSnapshot(
         nomad::VirtualMachine& machine
     ) const;
-    [[nodiscard]] nomad::NomadInteger echo(
+    [[nodiscard]] nomad::NomadInteger invokeEcho(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
     ) const;
-    [[nodiscard]] nomad::NomadString echo(
+    [[nodiscard]] nomad::NomadString invokeEcho(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action echoAction(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action invokeEchoAction(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Child echoChild(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Child invokeEchoChild(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Child& valueArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Configuration echoConfiguration(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Configuration invokeEchoConfiguration(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Configuration& valueArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Data echoData(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Data invokeEchoData(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument,
         nomad::NomadInteger tailArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform echoDataDelegate(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform invokeEchoDataDelegate(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_DataTransform& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure echoDelegate(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure invokeEchoDelegate(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform echoEmptyDelegate(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform invokeEchoEmptyDelegate(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder echoHigherOrder(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder invokeEchoHigherOrder(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Mode echoMode(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Mode invokeEchoMode(
         nomad::VirtualMachine& machine,
         ::nomad::generated::foreign_fixture::foreignApi_Mode valueArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform echoTextDelegate(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform invokeEchoTextDelegate(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_TextTransform& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure keep(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure invokeKeep(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action keepAction(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action invokeKeepAction(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform keepData(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform invokeKeepData(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_DataTransform& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform keepEmpty(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform invokeKeepEmpty(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder keepHigherOrder(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder invokeKeepHigherOrder(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform keepText(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform invokeKeepText(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_TextTransform& operationArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action makeAction(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action invokeMakeAction(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Child& counterArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform makeData(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform invokeMakeData(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger offsetArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform makeEmpty(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform invokeMakeEmpty(
         nomad::VirtualMachine& machine
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder makeHigherOrder(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_HigherOrder invokeMakeHigherOrder(
         nomad::VirtualMachine& machine
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure makeMeasure(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure invokeMakeMeasure(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger offsetArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform makeText(
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform invokeMakeText(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& prefixArgument
     ) const;
-    void replaceCurrent(
+    void invokeReplaceCurrent(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     ) const;

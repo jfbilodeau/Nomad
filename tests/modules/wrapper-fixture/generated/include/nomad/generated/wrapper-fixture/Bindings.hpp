@@ -91,12 +91,20 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Child& valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getCount() const;
+    void setCount(
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getData(
         nomad::VirtualMachine& machine
     ) const;
     void setData(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getHidden() const;
+    void setHidden(
+        const nomad::NomadString& valueArgument
     );
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Inspect getOperation(
         nomad::VirtualMachine& machine
@@ -108,11 +116,11 @@ public:
     [[nodiscard]] nomad::NomadInteger getNext(
         nomad::VirtualMachine& machine
     );
-    [[nodiscard]] nomad::NomadInteger inspect(
+    [[nodiscard]] nomad::NomadInteger invokeInspect(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child produceChild(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child invokeProduceChild(
         nomad::VirtualMachine& machine
     );
 
@@ -140,7 +148,7 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument
     );
-    [[nodiscard]] nomad::NomadString append(
+    [[nodiscard]] nomad::NomadString invokeAppend(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& suffixArgument
     );
@@ -186,7 +194,11 @@ public:
     [[nodiscard]] nomad::NomadInteger getDoubled(
         nomad::VirtualMachine& machine
     );
-    [[nodiscard]] nomad::NomadInteger add(
+    void setDoubled(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger invokeAdd(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
@@ -233,8 +245,18 @@ public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
     [[nodiscard]] static adapters_Owner create(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static adapters_Owner create(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger numberArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data get_v(
+        nomad::VirtualMachine& machine
+    ) const;
+    void set_v(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
     );
     [[nodiscard]] nomad::NomadBoolean getActive(
         nomad::VirtualMachine& machine
@@ -264,6 +286,13 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getHidden(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setHidden(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Mode getMode(
         nomad::VirtualMachine& machine
     ) const;
@@ -288,6 +317,9 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getSecret(
+        nomad::VirtualMachine& machine
+    ) const;
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration getSettings(
         nomad::VirtualMachine& machine
     ) const;
@@ -295,26 +327,45 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Configuration& valueArgument
     );
-    [[nodiscard]] nomad::NomadInteger add(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getVel(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVel(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger invokeAdd(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
-    [[nodiscard]] nomad::NomadString add(
+    [[nodiscard]] nomad::NomadString invokeAdd(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& suffixArgument
     );
-    [[nodiscard]] static ::nomad::generated::wrapper_fixture::adapters_Empty makeEmpty(
+    [[nodiscard]] nomad::NomadInteger invokeInternal(
         nomad::VirtualMachine& machine
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child takeChild(
+    [[nodiscard]] static ::nomad::generated::wrapper_fixture::adapters_Empty invokeMakeEmpty(
+        nomad::VirtualMachine& machine
+    );
+    void invokeSetVel(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::wrapper_fixture::adapters_Data& otherArgument
+    );
+    void invokeSetVel(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger xArgument,
+        nomad::NomadInteger yArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child invokeTakeChild(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Child& otherArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration takeConfiguration(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration invokeTakeConfiguration(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Configuration& otherArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data takeData(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data invokeTakeData(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Data& otherArgument
     );
@@ -359,31 +410,35 @@ public:
     [[nodiscard]] nomad::NomadInteger getReadOnly(
         nomad::VirtualMachine& machine
     ) const;
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration acceptConfiguration(
+    void setReadOnly(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration invokeAcceptConfiguration(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Configuration& valueArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data acceptData(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data invokeAcceptData(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Owner acceptOwner(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Owner invokeAcceptOwner(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Owner& valueArgument
     ) const;
-    [[nodiscard]] nomad::NomadInteger add(
+    [[nodiscard]] nomad::NomadInteger invokeAdd(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     ) const;
-    [[nodiscard]] nomad::NomadString append(
+    [[nodiscard]] nomad::NomadString invokeAppend(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& suffixArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Mode echoMode(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Mode invokeEchoMode(
         nomad::VirtualMachine& machine,
         ::nomad::generated::wrapper_fixture::adapters_Mode valueArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Bundle makeBundle(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Bundle invokeMakeBundle(
         nomad::VirtualMachine& machine
     ) const;
 };
@@ -398,7 +453,7 @@ public:
     void setLabel(
         const nomad::NomadString& valueArgument
     );
-    [[nodiscard]] nomad::NomadString echo(
+    [[nodiscard]] nomad::NomadString invokeEcho(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& textArgument
     ) const;

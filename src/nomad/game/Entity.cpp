@@ -501,13 +501,13 @@ PointF Entity::getSize() const {
 void Entity::pause() {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::game_Entity object(machine, m_entityObject.get());
-    object.pause(machine);
+    object.invokePause(machine);
 }
 
 void Entity::unpause() {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::game_Entity object(machine, m_entityObject.get());
-    object.unpause(machine);
+    object.invokeUnpause(machine);
 }
 
 void Entity::setPause(bool pause) {

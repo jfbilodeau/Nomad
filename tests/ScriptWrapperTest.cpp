@@ -147,8 +147,8 @@ concept HasDoubledSetter = requires(Wrapper& wrapper, VirtualMachine& machine) {
     wrapper.setDoubled(machine, NomadInteger{1});
 };
 
-static_assert(!HasReadOnlySetter<adaptersHub>);
-static_assert(!HasDoubledSetter<adapters_Data>);
+static_assert(HasReadOnlySetter<adaptersHub>);
+static_assert(HasDoubledSetter<adapters_Data>);
 static_assert(std::is_same_v<
     decltype(std::declval<const adaptersHub&>().getOwner(std::declval<VirtualMachine&>())), adapters_Owner
 >);
@@ -172,7 +172,7 @@ concept HasValueSetter = requires(Wrapper& wrapper, VirtualMachine& machine) {
     wrapper.setValue(machine, NomadInteger{1});
 };
 
-static_assert(!HasValueSetter<foreignApi_Counter>);
+static_assert(HasValueSetter<foreignApi_Counter>);
 
 template<typename Function>
 concept CanBindForeignDelegate = requires(Runtime& runtime, Function function) {
@@ -196,6 +196,50 @@ static_assert(!std::is_trivially_copyable_v<adapters_Data>);
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(script_bindings)
+
+BOOST_AUTO_TEST_CASE(generated_bindings_access_private_members_without_relaxing_source_privacy) {
+    Runtime runtime;
+    compileWrapperFixture(runtime);
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    auto owner = adapters_Owner::create(machine);
+    BOOST_TEST(owner.get_v(machine).getValue() == 0);
+    auto value = adapters_Data::create(machine, 3, "private");
+    owner.set_v(machine, value);
+    owner.invokeSetVel(machine, NomadInteger{5}, NomadInteger{7});
+    BOOST_TEST(owner.getVel(machine).getValue() == 12);
+    BOOST_TEST(owner.getVel(machine).getLabel() == "private");
+    owner.setVel(machine, value);
+    BOOST_TEST(owner.get_v(machine).getValue() == 3);
+    value.setValue(19);
+    owner.invokeSetVel(machine, value);
+    BOOST_TEST(owner.getVel(machine).getValue() == 19);
+    owner.setHidden(machine, 21);
+    BOOST_TEST(owner.getSecret(machine) == 21);
+    BOOST_TEST(owner.invokeInternal(machine) == 21);
+    value.setDoubled(machine, 16);
+    BOOST_TEST(value.getValue() == 8);
+    adaptersHub hub(machine);
+    hub.setReadOnly(machine, 11);
+    BOOST_TEST(hub.getCount() == 11);
+    const Interpreter interpreter(machine);
+    InterpreterContext context(interpreter);
+    const auto reference = owner.toValue(machine);
+    context.setVariable("target", reference.getType(), reference.getValue());
+    for (const auto* expression : {
+        "target._v", "target.secret", "target.internal",
+        "target.vel = target.vel", "new adapters.Owner",
+        "adapters.readOnly = 3"
+    }) {
+        BOOST_TEST_CONTEXT(expression) {
+            BOOST_TEST(!interpreter.execute(expression, context));
+            BOOST_TEST(context.hasError());
+        }
+    }
+
+    BOOST_TEST(interpreter.execute("target.setVel 1 2", context));
+    BOOST_TEST(owner.getVel(machine).getValue() == 3);
+}
 
 BOOST_AUTO_TEST_CASE(script_objects_own_native_resources_through_existing_foreign_constructors) {
     NomadStringObject::createEmpty()->releaseRef();
@@ -255,8 +299,8 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
         });
         runtime.initializeScripts();
         foreignApiHub hub(machine);
-        auto operation = hub.makeMeasure(machine, 17);
-        auto echoed = hub.echoDelegate(machine, operation);
+        auto operation = hub.invokeMakeMeasure(machine, 17);
+        auto echoed = hub.invokeEchoDelegate(machine, operation);
         BOOST_REQUIRE(retained.has_value());
         BOOST_TEST(echoed.getClosure().get() == operation.getClosure().get());
         BOOST_TEST(retained->getClosure().get() == operation.getClosure().get());
@@ -266,29 +310,29 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
         auto secondMachine = runtime.createVirtualMachine();
         BOOST_TEST(retained->invoke(*secondMachine, 25) == 42);
         BOOST_TEST(holder.getOperation(machine).invoke(machine, 26) == 43);
-        holder.setCallback(machine, hub.makeMeasure(machine, 5));
+        holder.setCallback(machine, hub.invokeMakeMeasure(machine, 5));
         BOOST_TEST(holder.getCallback(machine).invoke(machine, 4) == 9);
-        auto counter = foreignApi_Counter::make(machine, 0);
-        BOOST_TEST(counter.apply(machine, *retained, 3) == 20);
+        auto counter = foreignApi_Counter::invokeMake(machine, 0);
+        BOOST_TEST(counter.invokeApply(machine, *retained, 3) == 20);
         const auto text = NomadString("pre\0fix", 7);
-        auto transformText = hub.echoTextDelegate(machine, hub.makeText(machine, text));
+        auto transformText = hub.invokeEchoTextDelegate(machine, hub.invokeMakeText(machine, text));
         BOOST_TEST(transformText.invoke(machine, NomadString("a\0b", 3)) == NomadString("a\0b", 3));
         BOOST_TEST(transformText.invoke(machine, "") == text);
-        auto transformData = hub.echoDataDelegate(machine, hub.makeData(machine, 2));
+        auto transformData = hub.invokeEchoDataDelegate(machine, hub.invokeMakeData(machine, 2));
         auto data = foreignApi_Data::create(machine, 7, text);
         auto result = transformData.invoke(machine, data);
         BOOST_TEST(data.getNumber() == 7);
         BOOST_TEST(result.getNumber() == 9);
         BOOST_TEST(result.getLabel() == text);
-        auto transformEmpty = hub.echoEmptyDelegate(machine, hub.makeEmpty(machine));
+        auto transformEmpty = hub.invokeEchoEmptyDelegate(machine, hub.invokeMakeEmpty(machine));
         auto empty = foreignApi_Empty::create(machine);
         auto emptyResult = transformEmpty.invoke(machine, empty);
         BOOST_TEST(emptyResult.getStorage().empty());
         auto child = foreignApi_Child::create(machine, "before");
-        auto action = hub.echoAction(machine, hub.makeAction(machine, child));
+        auto action = hub.invokeEchoAction(machine, hub.invokeMakeAction(machine, child));
         action.invoke(machine);
         BOOST_TEST(child.getLabel(machine) == "invoked");
-        auto higherOrder = hub.echoHigherOrder(machine, hub.makeHigherOrder(machine));
+        auto higherOrder = hub.invokeEchoHigherOrder(machine, hub.invokeMakeHigherOrder(machine));
         const auto nested = higherOrder.invoke(machine, *retained);
         BOOST_TEST(nested.getClosure().get() == retained->getClosure().get());
         BOOST_TEST(nested.invoke(machine, 1) == 18);
@@ -312,7 +356,7 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
     runtime.initializeScripts();
     foreignApiHub hub(machine);
     const foreignApi_Measure unbound(machine);
-    const auto echoed = hub.echoDelegate(machine, unbound);
+    const auto echoed = hub.invokeEchoDelegate(machine, unbound);
     BOOST_TEST(echoed.getClosure().get() == nullptr);
     BOOST_CHECK_THROW(static_cast<void>(echoed.invoke(machine, 1)), NomadException);
     auto holder = foreignApi_DelegateHolder::create(machine);
@@ -320,12 +364,12 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
     RuntimeValue emptyValue;
     runtime.getConstantValue(runtime.getConstantId("foreignApi.Measure.empty"), emptyValue);
     const foreignApi_Measure empty(machine, ClosureRef(emptyValue.asObject<Closure>()));
-    BOOST_TEST(hub.echoDelegate(machine, empty).getClosure().get() == empty.getClosure().get());
+    BOOST_TEST(hub.invokeEchoDelegate(machine, empty).getClosure().get() == empty.getClosure().get());
     holder.setOperation(machine, empty);
     BOOST_TEST(holder.getOperation(machine).getClosure().get() == empty.getClosure().get());
     BOOST_CHECK_THROW(static_cast<void>(empty.invoke(machine, 1)), NomadException);
-    auto operation = hub.makeMeasure(machine, 5);
-    auto wrongSignature = hub.makeText(machine, "prefix");
+    auto operation = hub.invokeMakeMeasure(machine, 5);
+    auto wrongSignature = hub.invokeMakeText(machine, "prefix");
     BOOST_CHECK_THROW(
         (void)foreignApi_Measure(machine, wrongSignature.getClosure()), NomadException
     );
@@ -352,15 +396,15 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
         NomadException
     );
     foreignApiHub foreignHub(foreignMachine);
-    auto foreign = foreignHub.makeMeasure(foreignMachine, 7);
+    auto foreign = foreignHub.invokeMakeMeasure(foreignMachine, 7);
     BOOST_CHECK_THROW((void)foreignApi_Measure(machine, foreign.getClosure()), NomadException);
     BOOST_CHECK_THROW((void)foreignApi_Measure(machine, foreign.getValue()), NomadException);
     BOOST_CHECK_THROW(static_cast<void>(operation.invoke(foreignMachine, 1)), NomadException);
-    BOOST_CHECK_THROW(static_cast<void>(hub.echoDelegate(machine, foreign)), std::invalid_argument);
+    BOOST_CHECK_THROW(static_cast<void>(hub.invokeEchoDelegate(machine, foreign)), std::invalid_argument);
     foreignApiForeignBindings::bindEchoDelegate(runtime, [&foreign](const foreignApi_Measure&) {
         return foreign;
     });
-    BOOST_CHECK_THROW(static_cast<void>(hub.echoDelegate(machine, operation)), NomadException);
+    BOOST_CHECK_THROW(static_cast<void>(hub.invokeEchoDelegate(machine, operation)), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(generated_delegate_invocation_propagates_failures_without_losing_retained_state) {
@@ -425,15 +469,18 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
         BOOST_TEST(result.getIntegerValue() == 4);
         const auto& adapter = foreignApi_CounterForeignBindings::bind(runtime);
         BOOST_TEST(&adapter == &foreignApi_CounterForeignBindings::bind(runtime));
-        auto counter = foreignApi_Counter::make(machine, 5);
+        auto counter = foreignApi_Counter::create(machine, 5);
         BOOST_TEST(counter.getValue(machine) == 5);
+        counter.setValue(machine, 9);
+        BOOST_TEST(counter.getValue(machine) == 9);
+        counter.invokeReset(machine, 5);
         const auto embedded = NomadString("text\0tail", 9);
-        BOOST_TEST(counter.append(machine, embedded) == NomadString("prefix\0", 7) + embedded);
+        BOOST_TEST(counter.invokeAppend(machine, embedded) == NomadString("prefix\0", 7) + embedded);
         foreignApiHub hub(machine);
-        BOOST_TEST(hub.echo(machine, embedded) == embedded);
-        BOOST_CHECK(hub.echoMode(machine, foreignApi_ModeFromInteger(-9)) == foreignApi_ModeFromInteger(-9));
+        BOOST_TEST(hub.invokeEcho(machine, embedded) == embedded);
+        BOOST_CHECK(hub.invokeEchoMode(machine, foreignApi_ModeFromInteger(-9)) == foreignApi_ModeFromInteger(-9));
         auto data = foreignApi_Data::create(machine, 2, embedded);
-        auto copied = hub.echoData(machine, data, 42);
+        auto copied = hub.invokeEchoData(machine, data, 42);
         BOOST_TEST(data.getNumber() == 2);
         BOOST_TEST(copied.getNumber() == 42);
         BOOST_TEST(copied.getLabel() == embedded);
@@ -441,11 +488,11 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
         BOOST_TEST(snapshot.getNumber() == 13);
         BOOST_TEST(snapshot.getLabel() == NomadString("snapshot\0value", 14));
         auto child = foreignApi_Child::create(machine, embedded);
-        auto alias = hub.echoChild(machine, child);
+        auto alias = hub.invokeEchoChild(machine, child);
         alias.setLabel(machine, "shared");
         BOOST_TEST(child.getLabel(machine) == "shared");
         auto configuration = foreignApi_Configuration::create(machine);
-        auto sameConfiguration = hub.echoConfiguration(machine, configuration);
+        auto sameConfiguration = hub.invokeEchoConfiguration(machine, configuration);
         sameConfiguration.setValue(19);
         BOOST_TEST(configuration.getValue() == 19);
     }
@@ -470,8 +517,8 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_tar
         return value + ++calls;
     });
     foreignApiHub hub(machine);
-    BOOST_TEST(hub.echo(machine, NomadInteger{3}) == 4);
-    BOOST_TEST(hub.echo(machine, NomadInteger{3}) == 5);
+    BOOST_TEST(hub.invokeEcho(machine, NomadInteger{3}) == 4);
+    BOOST_TEST(hub.invokeEcho(machine, NomadInteger{3}) == 5);
 
     Runtime other;
     compileForeignFixture(other);
@@ -481,7 +528,7 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_tar
             return foreignApi_Data::create(otherMachine, 1, "wrong runtime");
         });
     auto data = foreignApi_Data::create(machine, 1, "local");
-    const auto copiedData = hub.echoData(machine, data, 2);
+    const auto copiedData = hub.invokeEchoData(machine, data, 2);
     BOOST_TEST(copiedData.getLabel() == "wrong runtime");
     BOOST_TEST(data.getLabel() == "local");
     foreignApiForeignBindings::bindEchoChild(runtime,
@@ -489,7 +536,7 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_tar
             return foreignApi_Child::create(otherMachine, "foreign object");
         });
     const auto localChild = foreignApi_Child::create(machine, "local");
-    BOOST_CHECK_THROW((void)hub.echoChild(machine, localChild), NomadException);
+    BOOST_CHECK_THROW((void)hub.invokeEchoChild(machine, localChild), NomadException);
 
     Runtime stale;
     auto compiler = stale.createCompiler();
@@ -521,11 +568,11 @@ BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_r
     BOOST_TEST(configuration.getValue() == 15);
     auto property = owner.getSettings(machine);
     owner.setSettings(machine, property);
-    auto returned = owner.takeConfiguration(machine, configuration);
+    auto returned = owner.invokeTakeConfiguration(machine, configuration);
     returned.setValue(18);
     BOOST_TEST(owner.getConfiguration(machine).getValue() == 18);
     adaptersHub hub(machine);
-    BOOST_TEST(hub.acceptConfiguration(machine, configuration).getValue() == 18);
+    BOOST_TEST(hub.invokeAcceptConfiguration(machine, configuration).getValue() == 18);
 
     Runtime other;
     compileWrapperFixture(other);
@@ -543,19 +590,19 @@ BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_an
         runtime.initializeScripts();
         VirtualMachine machine(&runtime);
         auto owner = adapters_Owner::create(machine, 7);
-        BOOST_TEST(owner.add(machine, NomadInteger{3}) == 10);
-        BOOST_TEST(owner.add(machine, NomadString{"!"}) == "initial!");
+        BOOST_TEST(owner.invokeAdd(machine, NomadInteger{3}) == 10);
+        BOOST_TEST(owner.invokeAdd(machine, NomadString{"!"}) == "initial!");
         BOOST_TEST(owner.getChildReference(machine).getLabel(machine) == "initial!");
         const NomadString embedded("child\0label", 11);
         auto child = adapters_Child::create(machine, embedded);
-        auto retainedChild = owner.takeChild(machine, child);
+        auto retainedChild = owner.invokeTakeChild(machine, child);
         retainedChild.setLabel(machine, "replacement");
         BOOST_TEST(child.getLabel(machine) == "replacement");
         BOOST_TEST(owner.getChild(machine).getLabel(machine) == "replacement");
         auto data = adapters_Data::create(machine, 12, "typed");
         BOOST_TEST(data.getValue() == 12);
         BOOST_TEST(data.getDoubled(machine) == 24);
-        auto copied = owner.takeData(machine, data);
+        auto copied = owner.invokeTakeData(machine, data);
         copied.setValue(90);
         BOOST_TEST(owner.getData(machine).getValue() == 12);
         BOOST_TEST(data.getValue() == 12);
@@ -564,7 +611,7 @@ BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_an
         owner.setPosition(machine, position);
         BOOST_TEST(owner.getData(machine).getValue() == 25);
         BOOST_TEST(owner.getData(machine).getLabel() == "typed");
-        auto empty = adapters_Owner::makeEmpty(machine);
+        auto empty = adapters_Owner::invokeMakeEmpty(machine);
         BOOST_TEST(empty.getStorage().empty());
         BOOST_TEST(empty.getAnswer(machine) == 42);
         owner.setMode(machine, NomadInteger{999});
@@ -588,15 +635,15 @@ BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields
         {
             auto initialMachine = runtime.createVirtualMachine();
             adaptersHub hub(*initialMachine);
-            retained.emplace(hub.makeBundle(*initialMachine));
-            child.emplace(retained->produceChild(*initialMachine));
+            retained.emplace(hub.invokeMakeBundle(*initialMachine));
+            child.emplace(retained->invokeProduceChild(*initialMachine));
         }
 
         auto machine = runtime.createVirtualMachine();
         BOOST_TEST(retained->getNext(*machine) == 8);
         BOOST_TEST(retained->getNext(*machine) == 9);
-        BOOST_TEST(retained->inspect(*machine, 35) == 42);
-        BOOST_TEST(child->append(*machine, "!") == "child!");
+        BOOST_TEST(retained->invokeInspect(*machine, 35) == 42);
+        BOOST_TEST(child->invokeAppend(*machine, "!") == "child!");
         auto copy = *retained;
         const auto references = child->getObject()->getReferenceCount();
         {
@@ -620,16 +667,16 @@ BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields
         BOOST_TEST(retained->getData(*machine).getLabel() == "nested");
         BOOST_TEST(copy.getData(*machine).getLabel() == NomadString("copied\0label", 12));
         BOOST_TEST(copy.getChild(*machine).getObject() == child->getObject());
-        BOOST_TEST(copy.inspect(*machine, 1) == 8);
+        BOOST_TEST(copy.invokeInspect(*machine, 1) == 8);
         Runtime other;
         compileWrapperFixture(other);
         other.initializeScripts();
         auto otherMachine = other.createVirtualMachine();
         BOOST_CHECK_THROW((void)copy.toValue(*otherMachine), NomadException);
-        BOOST_CHECK_THROW((void)retained->inspect(*otherMachine, 1), NomadException);
+        BOOST_CHECK_THROW((void)retained->invokeInspect(*otherMachine, 1), NomadException);
         BOOST_CHECK_THROW((void)retained->getNext(*otherMachine), NomadException);
         BOOST_TEST(retained->getNext(*machine) == 10);
-        BOOST_CHECK_THROW((void)child->append(*otherMachine, "!"), NomadException);
+        BOOST_CHECK_THROW((void)child->invokeAppend(*otherMachine, "!"), NomadException);
     }
 
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
@@ -687,7 +734,7 @@ BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_sn
     adaptersHub alias(machine);
     BOOST_TEST(&hub.getAdapter() == &alias.getAdapter());
     BOOST_TEST(hub.getINITIAL() == 4);
-    BOOST_TEST(hub.add(machine, 3) == 5);
+    BOOST_TEST(hub.invokeAdd(machine, 3) == 5);
     BOOST_TEST(alias.getCount() == 5);
     alias.setDoubled(machine, 20);
     BOOST_TEST(hub.getCount() == 10);
@@ -698,26 +745,26 @@ BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_sn
     BOOST_TEST(hub.getCount() == 10);
     hub.setData(machine, data);
     BOOST_TEST(alias.getCount() == 27);
-    auto copied = hub.acceptData(machine, data);
+    auto copied = hub.invokeAcceptData(machine, data);
     copied.setValue(99);
     BOOST_TEST(data.getValue() == 27);
     auto owner = hub.getOwner(machine);
-    auto reference = alias.acceptOwner(machine, owner);
+    auto reference = alias.invokeAcceptOwner(machine, owner);
     reference.setActive(machine, false);
     BOOST_TEST(!hub.getOwner(machine).getActive(machine));
     hub.setOwner(machine, reference);
-    BOOST_TEST(hub.append(machine, "!") == "initial!");
+    BOOST_TEST(hub.invokeAppend(machine, "!") == "initial!");
     hub.setText(NomadString("a\0b", 3));
     BOOST_TEST(alias.getText() == NomadString("a\0b", 3));
-    BOOST_CHECK(hub.echoMode(machine, adapters_ModeFromInteger(-1)) == adapters_ModeFromInteger(-1));
+    BOOST_CHECK(hub.invokeEchoMode(machine, adapters_ModeFromInteger(-1)) == adapters_ModeFromInteger(-1));
     adapters_nestedHub nested(machine);
-    BOOST_TEST(nested.echo(machine, "!") == "nested!");
+    BOOST_TEST(nested.invokeEcho(machine, "!") == "nested!");
     BOOST_TEST(hub.getCount() == 27);
 
     Runtime other;
     compileWrapperFixture(other);
     VirtualMachine otherMachine(&other);
-    BOOST_CHECK_THROW((void)hub.add(otherMachine, 1), NomadException);
+    BOOST_CHECK_THROW((void)hub.invokeAdd(otherMachine, 1), NomadException);
     const auto& adapter = adaptersHub::bind(runtime);
     auto mismatch = adapter.getContract();
     mismatch.variables[0].type = "string";

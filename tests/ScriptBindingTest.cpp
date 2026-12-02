@@ -482,11 +482,11 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
     VirtualMachine machine(&runtime);
     auto world = generated::game::PhysicsWorld::create(machine, 0.0f, 0.0f);
     auto body = generated::game::PhysicsBody::create(machine, world, generated::game::body::dynamic);
-    body.setVelocity(machine, 2.0f, 0.0f);
-    world.step(machine, 0.5f);
+    body.invokeSetVelocity(machine, 2.0f, 0.0f);
+    world.invokeStep(machine, 0.5f);
     BOOST_TEST(body.getX(machine) == 1.0f, boost::test_tools::tolerance(0.001f));
-    body.destroy(machine);
-    world.destroy(machine);
+    body.invokeDestroy(machine);
+    world.invokeDestroy(machine);
 }
 
 BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_slot_arrays) {
@@ -502,14 +502,14 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
     BOOST_TEST(origin.getX() == 0.0f);
     BOOST_TEST(origin.getY() == 0.0f);
     auto point = generated::game::Point::create(machine, 2.0f, -3.0f);
-    point.move(machine, 4.0f, 5.0f);
+    point.invokeMove(machine, 4.0f, 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
     BOOST_TEST(point.getY() == 2.0f);
     InterpreterStorage live(point.toValue(machine).getType(), point.getStorage());
     generated::game::Point first(machine, live.getStorage());
     generated::game::Point alias = first;
     first.setX(30.0f);
-    alias.move(machine, -2.0f, 3.0f);
+    alias.invokeMove(machine, -2.0f, 3.0f);
     BOOST_TEST(first.getX() == 30.0f);
     BOOST_TEST(first.getY() == 2.0f);
     BOOST_TEST(alias.getX() == 4.0f);
@@ -529,7 +529,7 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
     std::optional<generated::game::Point> retainedSize;
     {
         auto rectangle = generated::game::Rectangle::create(machine, -4.0f, 2.0f, 8.0f, 6.0f);
-        rectangle.move(machine, 3.0f, -5.0f);
+        rectangle.invokeMove(machine, 3.0f, -5.0f);
         BOOST_TEST(rectangle.getLeft(machine) == -1.0f);
         BOOST_TEST(rectangle.getTop(machine) == -3.0f);
         BOOST_TEST(rectangle.getRight(machine) == 7.0f);
@@ -577,12 +577,12 @@ BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate
         BOOST_TEST(rectangle.getX() == 2.0f);
         BOOST_TEST(rectangle.getRight(machine) == 18.0f);
         rectangle.setX(10.0f);
-        rectangle.move(machine, -1.0f, 4.0f);
+        rectangle.invokeMove(machine, -1.0f, 4.0f);
         BOOST_TEST(rectangle.getRight(machine) == 25.0f);
         auto size = rectangle.getSize(machine);
         BOOST_TEST(size.getX() == 5.0f);
         BOOST_TEST(size.getY() == 7.0f);
-        size.move(machine, 2.0f, -4.0f);
+        size.invokeMove(machine, 2.0f, -4.0f);
         BOOST_TEST(size.getX() == 7.0f);
         BOOST_TEST(rectangle.getWidth() == 5.0f);
     }

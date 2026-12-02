@@ -98,7 +98,7 @@ public:
     [[nodiscard]] nomad::NomadFloat getY(
         nomad::VirtualMachine& machine
     ) const;
-    [[nodiscard]] nomad::NomadInteger addCircle(
+    [[nodiscard]] nomad::NomadInteger invokeAddCircle(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Point& centerArgument,
         nomad::NomadFloat radiusArgument,
@@ -106,28 +106,28 @@ public:
         nomad::NomadInteger maskArgument,
         nomad::NomadBoolean sensorArgument
     );
-    [[nodiscard]] nomad::NomadInteger addRectangle(
+    [[nodiscard]] nomad::NomadInteger invokeAddRectangle(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Rectangle& rectangleArgument,
         nomad::NomadInteger categoryArgument,
         nomad::NomadInteger maskArgument,
         nomad::NomadBoolean sensorArgument
     );
-    void destroy(
+    void invokeDestroy(
         nomad::VirtualMachine& machine
     );
-    void setContactEvents(
+    void invokeSetContactEvents(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger shapeArgument,
         nomad::NomadBoolean enabledArgument
     );
-    void setTransform(
+    void invokeSetTransform(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadFloat angleArgument
     );
-    void setVelocity(
+    void invokeSetVelocity(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
@@ -195,14 +195,14 @@ public:
     [[nodiscard]] nomad::NomadBoolean getValid(
         nomad::VirtualMachine& machine
     ) const;
-    void destroy(
+    void invokeDestroy(
         nomad::VirtualMachine& machine
     );
-    void forEachCollision(
+    void invokeForEachCollision(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
     );
-    void step(
+    void invokeStep(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat timeStepArgument
     );
@@ -241,7 +241,7 @@ public:
     void setY(
         nomad::NomadFloat valueArgument
     );
-    void move(
+    void invokeMove(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat deltaXArgument,
         nomad::NomadFloat deltaYArgument
@@ -312,7 +312,7 @@ public:
     [[nodiscard]] ::nomad::generated::game::Point getTopLeft(
         nomad::VirtualMachine& machine
     );
-    void move(
+    void invokeMove(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat deltaXArgument,
         nomad::NomadFloat deltaYArgument
@@ -331,6 +331,11 @@ public:
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static game_Entity create(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
     [[nodiscard]] ::nomad::generated::game::Point getDestination(
         nomad::VirtualMachine& machine
     ) const;
@@ -349,6 +354,13 @@ public:
         nomad::VirtualMachine& machine
     ) const;
     void setPaused(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getPositionInvalidated(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setPositionInvalidated(
         nomad::VirtualMachine& machine,
         nomad::NomadBoolean valueArgument
     );
@@ -379,6 +391,13 @@ public:
     void setVelocity(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Point& valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getVelocityInvalidated(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVelocityInvalidated(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
     );
     [[nodiscard]] nomad::NomadBoolean getVisible(
         nomad::VirtualMachine& machine
@@ -422,10 +441,10 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
-    void pause(
+    void invokePause(
         nomad::VirtualMachine& machine
     );
-    void unpause(
+    void invokeUnpause(
         nomad::VirtualMachine& machine
     );
 };

@@ -1229,11 +1229,11 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("y").getValue().getFloatValue() == 9.0f);
     BOOST_TEST(receiver->getMemberValue("previousPosition.x").getValue().getFloatValue() == 7.0f);
     generated::game::game_Entity object(*virtualMachine, value.getValue().getObjectValue());
-    object.pause(*virtualMachine);
+    object.invokePause(*virtualMachine);
     object.setSpeed(*virtualMachine, -3.0f);
     BOOST_TEST(receiver->getMemberValue("paused").getValue().getBooleanValue());
     BOOST_TEST(receiver->getMemberValue("speed").getValue().getFloatValue() == -3.0f);
-    object.unpause(*virtualMachine);
+    object.invokeUnpause(*virtualMachine);
     BOOST_TEST(!receiver->getMemberValue("paused").getValue().getBooleanValue());
 }
 
@@ -1269,7 +1269,7 @@ BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_stora
     alias.setSpeed(caller, 0.0f);
     BOOST_TEST(first.isPaused());
     BOOST_TEST(first.getSpeed() == 0.0f);
-    alias.unpause(caller);
+    alias.invokeUnpause(caller);
     BOOST_TEST(!first.isPaused());
     const Interpreter interpreter(caller);
     InterpreterContext context(interpreter);
@@ -1310,7 +1310,7 @@ BOOST_AUTO_TEST_CASE(entity_source_pause_controls_preserve_physics_velocity_inva
     entity.afterSimulationUpdate();
     BOOST_TEST(entity.getX() == 2.0f, boost::test_tools::tolerance(0.001f));
     BOOST_TEST(entity.getY() == -1.0f, boost::test_tools::tolerance(0.001f));
-    alias.pause(caller);
+    alias.invokePause(caller);
     entity.beforeSimulationUpdate(world);
     world->step(0.5f);
     entity.afterSimulationUpdate();

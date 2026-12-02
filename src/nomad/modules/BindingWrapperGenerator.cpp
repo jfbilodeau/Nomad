@@ -122,9 +122,10 @@ void addCallable(
     CppMembers& members,
     const std::set<NomadString>& typeNames,
     const NomadString& owner,
-    const BindingCallable& function
+    const BindingCallable& function,
+    const bool invocation = true
 ) {
-    const auto name = identifier(function.name, '.');
+    const auto name = invocation ? "invoke" + accessorSuffix(function.name) : identifier(function.name, '.');
     const auto previous = members.overloads.find(name);
     const auto overloaded = previous != members.overloads.end();
     if ((!overloaded && !members.names.insert(name).second) || typeNames.contains(name)) {
@@ -518,7 +519,7 @@ void writeHubMethod(
     const BindingCallable& function,
     const NomadIndex slot
 ) {
-    const auto name = identifier(function.name, '.');
+    const auto name = "invoke" + accessorSuffix(function.name);
     const auto cpp = valueCppType(model, function.returnType);
     const auto returnsValue = function.returnType != VOID_TYPE_NAME;
     auto parameters = bindingParameters();
@@ -588,7 +589,7 @@ void writeExplicitMethod(
     const BindingCallable& function,
     const NomadIndex slot
 ) {
-    const auto name = identifier(function.name, '.');
+    const auto name = "invoke" + accessorSuffix(function.name);
     const auto cpp = valueCppType(model, function.returnType);
     const auto returnsValue = function.returnType != VOID_TYPE_NAME;
     auto parameters = bindingParameters();
@@ -1320,7 +1321,7 @@ void validateWrapperModel(
         }
 
         auto members = reservedMembers(name);
-        addCallable(model, members, typeNames, type.name, {"invoke", type.parameters, type.returnType});
+        addCallable(model, members, typeNames, type.name, {"invoke", type.parameters, type.returnType}, false);
     }
 
     for (const auto& type : model.types) {
@@ -1362,24 +1363,24 @@ void validateWrapperModel(
             for (const auto& property : type.foreignProperties) {
                 if (property.readable) {
                     addCallable(model, foreignMembers, typeNames, type.name,
-                        {"bindGet" + accessorSuffix(property.name), {}, property.type});
+                        {"bindGet" + accessorSuffix(property.name), {}, property.type}, false);
                 }
 
                 if (property.writable) {
                     addCallable(model, foreignMembers, typeNames, type.name,
-                        {"bindSet" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME});
+                        {"bindSet" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME}, false);
                 }
             }
 
             for (const auto& method : type.foreignMethods) {
                 auto binder = method;
                 binder.name = "bind" + accessorSuffix(method.name);
-                addCallable(model, foreignMembers, typeNames, type.name, binder);
+                addCallable(model, foreignMembers, typeNames, type.name, binder, false);
             }
 
             for (const auto& constructor : type.foreignConstructors) {
                 addCallable(model, foreignMembers, typeNames, type.name,
-                    {"bindConstructor", constructor, VOID_TYPE_NAME});
+                    {"bindConstructor", constructor, VOID_TYPE_NAME}, false);
             }
         }
     }
@@ -1413,19 +1414,19 @@ void validateWrapperModel(
             for (const auto& property : hub.foreignProperties) {
                 if (property.readable) {
                     addCallable(model, foreignMembers, typeNames, hub.name,
-                        {"bindGet" + accessorSuffix(property.name), {}, property.type});
+                        {"bindGet" + accessorSuffix(property.name), {}, property.type}, false);
                 }
 
                 if (property.writable) {
                     addCallable(model, foreignMembers, typeNames, hub.name,
-                        {"bindSet" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME});
+                        {"bindSet" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME}, false);
                 }
             }
 
             for (const auto& function : hub.foreignFunctions) {
                 auto binder = function;
                 binder.name = "bind" + accessorSuffix(function.name);
-                addCallable(model, foreignMembers, typeNames, hub.name, binder);
+                addCallable(model, foreignMembers, typeNames, hub.name, binder, false);
             }
         }
     }

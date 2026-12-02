@@ -152,7 +152,7 @@ const nomad::BindingType& typeContract1() {
         },
         {
             {"doubled", "int", true, false},
-            {"value", "int", true, false},
+            {"value", "int", true, true},
         },
         {
             {"advance", {"int"}, "int"},
@@ -161,8 +161,10 @@ const nomad::BindingType& typeContract1() {
             {"clear", {"int"}, "void"},
             {"make", {"int"}, "foreignApi.Counter"},
             {"replace", {"int"}, "void"},
+            {"reset", {"int"}, "void"},
         },
         {
+            {"int"},
         },
         {
         }
@@ -190,6 +192,21 @@ const nomad::TypeAdapter& foreignApi_Counter::bind(nomad::Runtime& runtime) {
 
 nomad::InterpreterValue foreignApi_Counter::toValue(nomad::VirtualMachine& machine) const {
     return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
+}
+
+foreignApi_Counter foreignApi_Counter::create(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger initialArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{initialArgument})
+    };
+    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
+
+    return foreignApi_Counter(machine, value.getValue().getObjectValue());
 }
 
 nomad::NomadInteger foreignApi_Counter::getDoubled(
@@ -220,7 +237,17 @@ nomad::NomadInteger foreignApi_Counter::getValue(
     return value.getValue().getIntegerValue();
 }
 
-nomad::NomadInteger foreignApi_Counter::advance(
+void foreignApi_Counter::setValue(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(1).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 1, value);
+}
+
+nomad::NomadInteger foreignApi_Counter::invokeAdvance(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger amountArgument
 ) {
@@ -240,7 +267,7 @@ nomad::NomadInteger foreignApi_Counter::advance(
     return result.getValue().getIntegerValue();
 }
 
-nomad::NomadString foreignApi_Counter::append(
+nomad::NomadString foreignApi_Counter::invokeAppend(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& suffixArgument
 ) {
@@ -260,7 +287,7 @@ nomad::NomadString foreignApi_Counter::append(
     return result.getValue().getStringObject()->getString();
 }
 
-nomad::NomadInteger foreignApi_Counter::apply(
+nomad::NomadInteger foreignApi_Counter::invokeApply(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument,
     nomad::NomadInteger valueArgument
@@ -282,7 +309,7 @@ nomad::NomadInteger foreignApi_Counter::apply(
     return result.getValue().getIntegerValue();
 }
 
-void foreignApi_Counter::clear(
+void foreignApi_Counter::invokeClear(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger amountArgument
 ) {
@@ -300,7 +327,7 @@ void foreignApi_Counter::clear(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Counter foreignApi_Counter::make(
+::nomad::generated::foreign_fixture::foreignApi_Counter foreignApi_Counter::invokeMake(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger initialArgument
 ) {
@@ -321,7 +348,7 @@ void foreignApi_Counter::clear(
     );
 }
 
-void foreignApi_Counter::replace(
+void foreignApi_Counter::invokeReplace(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger amountArgument
 ) {
@@ -335,6 +362,24 @@ void foreignApi_Counter::replace(
         adapter,
         interpreter,
         5,
+        arguments
+    );
+}
+
+void foreignApi_Counter::invokeReset(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger amountArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{amountArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        6,
         arguments
     );
 }
@@ -715,7 +760,7 @@ const nomad::BindingHub& hubContract0() {
         {
         },
         {
-            {"current", "int", true, false},
+            {"current", "int", true, true},
             {"snapshot", "foreignApi.Data", true, false},
         },
         {
@@ -773,6 +818,17 @@ nomad::NomadInteger foreignApiHub::getCurrent(
     return value.getValue().getIntegerValue();
 }
 
+void foreignApiHub::setCurrent(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        0,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(0).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
 ::nomad::generated::foreign_fixture::foreignApi_Data foreignApiHub::getSnapshot(
     nomad::VirtualMachine& machine
 ) const {
@@ -784,7 +840,7 @@ nomad::NomadInteger foreignApiHub::getCurrent(
     );
 }
 
-nomad::NomadInteger foreignApiHub::echo(
+nomad::NomadInteger foreignApiHub::invokeEcho(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger valueArgument
 ) const {
@@ -797,7 +853,7 @@ nomad::NomadInteger foreignApiHub::echo(
     return result.getValue().getIntegerValue();
 }
 
-nomad::NomadString foreignApiHub::echo(
+nomad::NomadString foreignApiHub::invokeEcho(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& valueArgument
 ) const {
@@ -810,7 +866,7 @@ nomad::NomadString foreignApiHub::echo(
     return result.getValue().getStringObject()->getString();
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Action foreignApiHub::echoAction(
+::nomad::generated::foreign_fixture::foreignApi_Action foreignApiHub::invokeEchoAction(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
 ) const {
@@ -825,7 +881,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Child foreignApiHub::echoChild(
+::nomad::generated::foreign_fixture::foreignApi_Child foreignApiHub::invokeEchoChild(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Child& valueArgument
 ) const {
@@ -840,7 +896,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Configuration foreignApiHub::echoConfiguration(
+::nomad::generated::foreign_fixture::foreignApi_Configuration foreignApiHub::invokeEchoConfiguration(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Configuration& valueArgument
 ) const {
@@ -858,7 +914,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Data foreignApiHub::echoData(
+::nomad::generated::foreign_fixture::foreignApi_Data foreignApiHub::invokeEchoData(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument,
     nomad::NomadInteger tailArgument
@@ -876,7 +932,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_DataTransform foreignApiHub::echoDataDelegate(
+::nomad::generated::foreign_fixture::foreignApi_DataTransform foreignApiHub::invokeEchoDataDelegate(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_DataTransform& operationArgument
 ) const {
@@ -891,7 +947,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Measure foreignApiHub::echoDelegate(
+::nomad::generated::foreign_fixture::foreignApi_Measure foreignApiHub::invokeEchoDelegate(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
 ) const {
@@ -906,7 +962,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_EmptyTransform foreignApiHub::echoEmptyDelegate(
+::nomad::generated::foreign_fixture::foreignApi_EmptyTransform foreignApiHub::invokeEchoEmptyDelegate(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform& operationArgument
 ) const {
@@ -921,7 +977,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_HigherOrder foreignApiHub::echoHigherOrder(
+::nomad::generated::foreign_fixture::foreignApi_HigherOrder foreignApiHub::invokeEchoHigherOrder(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
 ) const {
@@ -936,7 +992,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Mode foreignApiHub::echoMode(
+::nomad::generated::foreign_fixture::foreignApi_Mode foreignApiHub::invokeEchoMode(
     nomad::VirtualMachine& machine,
     ::nomad::generated::foreign_fixture::foreignApi_Mode valueArgument
 ) const {
@@ -949,7 +1005,7 @@ nomad::NomadString foreignApiHub::echo(
     return ::nomad::generated::foreign_fixture::foreignApi_ModeFromInteger(result.getValue().getIntegerValue());
 }
 
-::nomad::generated::foreign_fixture::foreignApi_TextTransform foreignApiHub::echoTextDelegate(
+::nomad::generated::foreign_fixture::foreignApi_TextTransform foreignApiHub::invokeEchoTextDelegate(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_TextTransform& operationArgument
 ) const {
@@ -964,7 +1020,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Measure foreignApiHub::keep(
+::nomad::generated::foreign_fixture::foreignApi_Measure foreignApiHub::invokeKeep(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
 ) const {
@@ -979,7 +1035,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Action foreignApiHub::keepAction(
+::nomad::generated::foreign_fixture::foreignApi_Action foreignApiHub::invokeKeepAction(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
 ) const {
@@ -994,7 +1050,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_DataTransform foreignApiHub::keepData(
+::nomad::generated::foreign_fixture::foreignApi_DataTransform foreignApiHub::invokeKeepData(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_DataTransform& operationArgument
 ) const {
@@ -1009,7 +1065,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_EmptyTransform foreignApiHub::keepEmpty(
+::nomad::generated::foreign_fixture::foreignApi_EmptyTransform foreignApiHub::invokeKeepEmpty(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform& operationArgument
 ) const {
@@ -1024,7 +1080,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_HigherOrder foreignApiHub::keepHigherOrder(
+::nomad::generated::foreign_fixture::foreignApi_HigherOrder foreignApiHub::invokeKeepHigherOrder(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
 ) const {
@@ -1039,7 +1095,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_TextTransform foreignApiHub::keepText(
+::nomad::generated::foreign_fixture::foreignApi_TextTransform foreignApiHub::invokeKeepText(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_TextTransform& operationArgument
 ) const {
@@ -1054,7 +1110,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Action foreignApiHub::makeAction(
+::nomad::generated::foreign_fixture::foreignApi_Action foreignApiHub::invokeMakeAction(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Child& counterArgument
 ) const {
@@ -1069,7 +1125,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_DataTransform foreignApiHub::makeData(
+::nomad::generated::foreign_fixture::foreignApi_DataTransform foreignApiHub::invokeMakeData(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger offsetArgument
 ) const {
@@ -1085,7 +1141,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_EmptyTransform foreignApiHub::makeEmpty(
+::nomad::generated::foreign_fixture::foreignApi_EmptyTransform foreignApiHub::invokeMakeEmpty(
     nomad::VirtualMachine& machine
 ) const {
     const auto result = nomad::HubWrapper::callFunction(machine, 20, {});
@@ -1096,7 +1152,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_HigherOrder foreignApiHub::makeHigherOrder(
+::nomad::generated::foreign_fixture::foreignApi_HigherOrder foreignApiHub::invokeMakeHigherOrder(
     nomad::VirtualMachine& machine
 ) const {
     const auto result = nomad::HubWrapper::callFunction(machine, 21, {});
@@ -1107,7 +1163,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Measure foreignApiHub::makeMeasure(
+::nomad::generated::foreign_fixture::foreignApi_Measure foreignApiHub::invokeMakeMeasure(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger offsetArgument
 ) const {
@@ -1123,7 +1179,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-::nomad::generated::foreign_fixture::foreignApi_TextTransform foreignApiHub::makeText(
+::nomad::generated::foreign_fixture::foreignApi_TextTransform foreignApiHub::invokeMakeText(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& prefixArgument
 ) const {
@@ -1139,7 +1195,7 @@ nomad::NomadString foreignApiHub::echo(
     );
 }
 
-void foreignApiHub::replaceCurrent(
+void foreignApiHub::invokeReplaceCurrent(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger amountArgument
 ) const {

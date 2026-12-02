@@ -88,10 +88,18 @@ NomadString typeIdentifier(const NomadString& name) {
 }
 
 NomadString accessorSuffix(const NomadString& name) {
-    auto result = identifier(name, '.');
+    if (name.empty()) {
+        generatorError("empty C++ member name");
+    }
+
+    auto result = name;
+    std::ranges::replace(result, '.', '_');
     if (result.front() >= 'a' && result.front() <= 'z') {
         result.front() = static_cast<char>(result.front() - 'a' + 'A');
     }
+
+    (void)identifier("get" + result, '.');
+
     return result;
 }
 
@@ -399,9 +407,7 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
     }
 
     for (const auto* field : type.getVariables()) {
-        if (compiler::canAccessMember(runtime, field->getId())) {
-            result.fields.push_back({field->getName(), field->getValueType()->getTypeName()});
-        }
+        result.fields.push_back({field->getName(), field->getValueType()->getTypeName()});
     }
     for (const auto* property : type.getProperties()) {
         if (
@@ -415,13 +421,10 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
             });
         }
 
-        if (compiler::canAccessMember(runtime, property->getId())) {
-            result.properties.push_back({
-                property->getName(), property->getValueType()->getTypeName(),
-                property->hasGetterCallable(),
-                property->hasSetterCallable() && compiler::canAccessMember(runtime, property->getId(), nullptr, true)
-            });
-        }
+        result.properties.push_back({
+            property->getName(), property->getValueType()->getTypeName(),
+            property->hasGetterCallable(), property->hasSetterCallable()
+        });
     }
     for (const auto* method : type.getMethods()) {
         if (
@@ -435,8 +438,7 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
 
         if (
             method->getName() != type.getInitializerName() &&
-            !runtime.isPropertyAccessor(method->getId()) &&
-            compiler::canAccessMember(runtime, method->getId())
+            !runtime.isPropertyAccessor(method->getId())
         ) {
             result.methods.push_back(describeCallable(*method, method->getName()));
         }
@@ -446,9 +448,7 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
             result.foreignConstructors.push_back(describeCallable(*constructor, {}).parameters);
         }
 
-        if (constructor->getVisibility() == MemberVisibility::Public) {
-            result.constructors.push_back(describeCallable(*constructor, {}).parameters);
-        }
+        result.constructors.push_back(describeCallable(*constructor, {}).parameters);
     }
     std::ranges::sort(result.fields, {}, &BindingField::name);
     std::ranges::sort(result.properties, {}, &BindingProperty::name);
@@ -642,7 +642,7 @@ void appendWrapperHubs(
                         description.properties.push_back({
                             name, property->getValueType()->getTypeName(),
                             property->hasGetterCallable(),
-                            property->hasSetterCallable() && compiler::canAccessMember(runtime, *propertyId, nullptr, true)
+                            property->hasSetterCallable()
                         });
                     }
                 }

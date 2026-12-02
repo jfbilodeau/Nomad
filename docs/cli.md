@@ -53,11 +53,16 @@ automatic binding-registration export. Ordinary C++ consumers use
 `NOMAD_BINDING_SOURCES`; do not combine several module-registration exports in
 one target.
 
-Supported declarations are enums, classes, structs, named delegates, and hubs. Public fields,
+Supported declarations are enums, classes, structs, named delegates, and hubs. Fields,
 properties, methods/functions, and constructor overloads expose typed C++
 interfaces. Signatures support primitive, string, enum, class-reference, named delegate, and
-complete struct values. Private members/setters are not exposed by public
-wrappers. Referenced dependency types are included without exporting unrelated
+complete struct values. Generated type wrappers are trusted host interfaces:
+private fields, properties, methods, constructors, and setters are accessible
+from C++; Nomad source visibility is unchanged. Generated method and hub-function
+calls use `invoke` followed by the capitalized member name, such as
+`invokeSetVelocity`, without an inserted underscore. Field/property accessors
+retain `get`/`set` names; constructors retain `create`. Referenced dependency types
+are included without exporting unrelated
 dependency APIs.
 
 Anonymous callback signatures, generic value types, and stored hub struct variables are unsupported;

@@ -2039,6 +2039,44 @@ velocity mutation, stop/move controls, and their shared move-to-active flag;
 keep arrival callbacks, frame-dependent scheduling, physics resources, and
 parent/Scene lifecycle changes separate.
 
+#### Trusted C++ member bindings and invocation names: complete
+
+Generated class/struct methods and hub functions use invoke immediately followed
+by the capitalized source name: setVelocity becomes invokeSetVelocity, with no
+inserted underscore. Stored-variable and property accessors retain get/set;
+constructors retain create and foreign registration retains bind names. Named
+delegate invocation remains invoke. Existing C++ consumers and retained bindings
+are migrated rather than keeping old-name aliases.
+
+C++ type wrappers are trusted host interfaces and now include private stored
+fields, computed properties, setters, methods, and constructors. Source access
+checks remain unchanged. The source name _v generates get_v/set_v; a vel property
+and setVel method have separate generated names even with matching argument
+types. This requires generator/model changes only, not new call dispatch,
+allocations, VM bookkeeping, opcodes, or compiler visibility rules.
+
+Regressions cover private member access, private default
+and parameterized construction, overloaded invoke methods, accessor/method
+separation, and rejection of the same private operations in Nomad source.
+Failure cleanup remains explicitly deferred; direct Entity constructor
+assignments are retained without a source workaround. The movement-control
+migration remains paused until this increment is reviewed.
+
+The generator bootstrap, ALL_BUILD, bindings, tooling, module-runtime integration,
+and packaged graphical smoke passed. The binding suite compiles and executes the
+private _v/vel/setVel example, including both setVel overloads, and rejects private
+member operations from Nomad source. Generated-output freshness and refreshed
+strict documentation passed. The remaining-unit group reports the two known
+LogModuleTest.cpp:271 assertions plus four constructor-failure cleanup assertions
+from the explicitly deferred engine bug; the checks were not weakened or skipped.
+No VM/compiler execution paths, Interpreter dependencies, opcodes, or allocation
+contracts were changed. The full language group and manual gameplay/editor
+validation were not run for this binding-only increment.
+
+Stop for review. The next scoped step remains source-owned velocity mutation,
+stop/move controls, and their shared move-to-active flag, now without a generated
+C++ accessor/method naming conflict.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

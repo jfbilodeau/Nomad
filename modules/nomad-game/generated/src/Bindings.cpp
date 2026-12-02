@@ -153,7 +153,7 @@ nomad::NomadFloat PhysicsBody::getY(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadInteger PhysicsBody::addCircle(
+nomad::NomadInteger PhysicsBody::invokeAddCircle(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::game::Point& centerArgument,
     nomad::NomadFloat radiusArgument,
@@ -181,7 +181,7 @@ nomad::NomadInteger PhysicsBody::addCircle(
     return result.getValue().getIntegerValue();
 }
 
-nomad::NomadInteger PhysicsBody::addRectangle(
+nomad::NomadInteger PhysicsBody::invokeAddRectangle(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::game::Rectangle& rectangleArgument,
     nomad::NomadInteger categoryArgument,
@@ -207,7 +207,7 @@ nomad::NomadInteger PhysicsBody::addRectangle(
     return result.getValue().getIntegerValue();
 }
 
-void PhysicsBody::destroy(
+void PhysicsBody::invokeDestroy(
     nomad::VirtualMachine& machine
 ) {
     const auto& adapter = bind(*machine.getRuntime());
@@ -220,7 +220,7 @@ void PhysicsBody::destroy(
     );
 }
 
-void PhysicsBody::setContactEvents(
+void PhysicsBody::invokeSetContactEvents(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger shapeArgument,
     nomad::NomadBoolean enabledArgument
@@ -240,7 +240,7 @@ void PhysicsBody::setContactEvents(
     );
 }
 
-void PhysicsBody::setTransform(
+void PhysicsBody::invokeSetTransform(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument,
@@ -262,7 +262,7 @@ void PhysicsBody::setTransform(
     );
 }
 
-void PhysicsBody::setVelocity(
+void PhysicsBody::invokeSetVelocity(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument
@@ -505,7 +505,7 @@ nomad::NomadBoolean PhysicsWorld::getValid(
     return value.getValue().getBooleanValue();
 }
 
-void PhysicsWorld::destroy(
+void PhysicsWorld::invokeDestroy(
     nomad::VirtualMachine& machine
 ) {
     const auto& adapter = bind(*machine.getRuntime());
@@ -518,7 +518,7 @@ void PhysicsWorld::destroy(
     );
 }
 
-void PhysicsWorld::forEachCollision(
+void PhysicsWorld::invokeForEachCollision(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
 ) {
@@ -535,7 +535,7 @@ void PhysicsWorld::forEachCollision(
     );
 }
 
-void PhysicsWorld::step(
+void PhysicsWorld::invokeStep(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat timeStepArgument
 ) {
@@ -685,7 +685,7 @@ void Point::setY(
     m_values[1].setFloatValue(valueArgument);
 }
 
-void Point::move(
+void Point::invokeMove(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat deltaXArgument,
     nomad::NomadFloat deltaYArgument
@@ -967,7 +967,7 @@ nomad::NomadFloat Rectangle::getTop(
     );
 }
 
-void Rectangle::move(
+void Rectangle::invokeMove(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat deltaXArgument,
     nomad::NomadFloat deltaYArgument
@@ -997,10 +997,12 @@ const nomad::BindingType& typeContract5() {
             {"destination", "Point"},
             {"opacity", "float"},
             {"paused", "bool"},
+            {"positionInvalidated", "bool"},
             {"previousPosition", "Point"},
             {"rectangle", "Rectangle"},
             {"speed", "float"},
             {"velocity", "Point"},
+            {"velocityInvalidated", "bool"},
             {"visible", "bool"},
             {"z", "float"},
         },
@@ -1015,6 +1017,7 @@ const nomad::BindingType& typeContract5() {
             {"unpause", {}, "void"},
         },
         {
+            {"float", "float"},
         },
         {
         }
@@ -1042,6 +1045,23 @@ const nomad::TypeAdapter& game_Entity::bind(nomad::Runtime& runtime) {
 
 nomad::InterpreterValue game_Entity::toValue(nomad::VirtualMachine& machine) const {
     return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
+}
+
+game_Entity game_Entity::create(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
+    };
+    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
+
+    return game_Entity(machine, value.getValue().getObjectValue());
 }
 
 ::nomad::generated::game::Point game_Entity::getDestination(
@@ -1098,10 +1118,27 @@ void game_Entity::setPaused(
     nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
 }
 
-::nomad::generated::game::Point game_Entity::getPreviousPosition(
+nomad::NomadBoolean game_Entity::getPositionInvalidated(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 3);
+
+    return value.getValue().getBooleanValue();
+}
+
+void game_Entity::setPositionInvalidated(
+    nomad::VirtualMachine& machine,
+    nomad::NomadBoolean valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(3).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 3, value);
+}
+
+::nomad::generated::game::Point game_Entity::getPreviousPosition(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 4);
 
     return ::nomad::generated::game::Point(
         machine,
@@ -1115,13 +1152,13 @@ void game_Entity::setPreviousPosition(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.toValue(machine);
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 3, value);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 4, value);
 }
 
 ::nomad::generated::game::Rectangle game_Entity::getRectangle(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 4);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 5);
 
     return ::nomad::generated::game::Rectangle(
         machine,
@@ -1135,13 +1172,13 @@ void game_Entity::setRectangle(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.toValue(machine);
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 4, value);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 5, value);
 }
 
 nomad::NomadFloat game_Entity::getSpeed(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 5);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 6);
 
     return value.getValue().getFloatValue();
 }
@@ -1151,14 +1188,14 @@ void game_Entity::setSpeed(
     nomad::NomadFloat valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(5).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 5, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(6).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 6, value);
 }
 
 ::nomad::generated::game::Point game_Entity::getVelocity(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 6);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 7);
 
     return ::nomad::generated::game::Point(
         machine,
@@ -1172,13 +1209,30 @@ void game_Entity::setVelocity(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.toValue(machine);
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 6, value);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 7, value);
+}
+
+nomad::NomadBoolean game_Entity::getVelocityInvalidated(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 8);
+
+    return value.getValue().getBooleanValue();
+}
+
+void game_Entity::setVelocityInvalidated(
+    nomad::VirtualMachine& machine,
+    nomad::NomadBoolean valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(8).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 8, value);
 }
 
 nomad::NomadBoolean game_Entity::getVisible(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 7);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 9);
 
     return value.getValue().getBooleanValue();
 }
@@ -1188,14 +1242,14 @@ void game_Entity::setVisible(
     nomad::NomadBoolean valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(7).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 7, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(9).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 9, value);
 }
 
 nomad::NomadFloat game_Entity::getZ(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 8);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 10);
 
     return value.getValue().getFloatValue();
 }
@@ -1205,8 +1259,8 @@ void game_Entity::setZ(
     nomad::NomadFloat valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(8).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 8, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(10).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 10, value);
 }
 
 nomad::NomadFloat game_Entity::getHeight(
@@ -1305,7 +1359,7 @@ void game_Entity::setY(
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 3, value);
 }
 
-void game_Entity::pause(
+void game_Entity::invokePause(
     nomad::VirtualMachine& machine
 ) {
     const auto& adapter = bind(*machine.getRuntime());
@@ -1318,7 +1372,7 @@ void game_Entity::pause(
     );
 }
 
-void game_Entity::unpause(
+void game_Entity::invokeUnpause(
     nomad::VirtualMachine& machine
 ) {
     const auto& adapter = bind(*machine.getRuntime());
