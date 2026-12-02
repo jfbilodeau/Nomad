@@ -8,7 +8,9 @@
 
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/StructType.hpp>
 
+#include <algorithm>
 #include <array>
 
 #include <utility>
@@ -90,11 +92,9 @@ const nomad::BindingType& typeContract0() {
 
 foreignApi_Child::foreignApi_Child(
     nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
     nomad::NomadObject* object
 ):
-    nomad::ObjectTypeWrapper(bind(bindings), interpreter, object),
-    m_bindings(&bindings)
+    nomad::ObjectTypeWrapper(bind(bindings), object)
 {}
 
 nomad::TypeReference foreignApi_Child::typeReference() {
@@ -105,42 +105,56 @@ const nomad::TypeAdapter& foreignApi_Child::bind(nomad::ScriptBindings& bindings
     return bindings.getTypeAdapter(typeContract0());
 }
 
+nomad::InterpreterValue foreignApi_Child::toValue(nomad::ScriptBindings& bindings) const {
+    return nomad::ObjectTypeWrapper::getValue(bind(bindings));
+}
+
 foreignApi_Child foreignApi_Child::create(
     nomad::ScriptBindings& bindings,
     const nomad::Interpreter& interpreter,
     const nomad::NomadString& labelArgument
 ) {
     const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, labelArgument)
     };
+    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
 
-    return foreignApi_Child(bindings, nomad::ObjectTypeWrapper::create(adapter, interpreter, 0, arguments));
+    return foreignApi_Child(bindings, value.getValue().getObjectValue());
 }
 
-nomad::NomadString foreignApi_Child::getLabel() const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(0);
+foreignApi_Child foreignApi_Child::create(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& labelArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return create(
+        bindings,
+        interpreter,
+        labelArgument
+    );
+}
+
+nomad::NomadString foreignApi_Child::getLabel(
+    nomad::ScriptBindings& bindings
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(bindings), 0);
 
     return value.getValue().getStringObject()->getString();
 }
 
 void foreignApi_Child::setLabel(
+    nomad::ScriptBindings& bindings,
     const nomad::NomadString& valueArgument
 ) {
-    nomad::ObjectTypeWrapper::setVariableValue(
-        0,
-        nomad::makeBindingStringValue(*getAdapter().getVariableBinding(0).valueType, valueArgument)
-    );
+    const auto& adapter = bind(bindings);
+    const auto value = nomad::makeBindingStringValue(*adapter.getVariableBinding(0).valueType, valueArgument);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
 }
-
-foreignApi_Child::foreignApi_Child(
-    nomad::ScriptBindings& bindings,
-    nomad::ObjectTypeWrapper wrapper
-):
-    nomad::ObjectTypeWrapper(std::move(wrapper)),
-    m_bindings(&bindings)
-{}
 
 namespace {
 
@@ -175,11 +189,9 @@ const nomad::BindingType& typeContract1() {
 
 foreignApi_Counter::foreignApi_Counter(
     nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
     nomad::NomadObject* object
 ):
-    nomad::ObjectTypeWrapper(bind(bindings), interpreter, object),
-    m_bindings(&bindings)
+    nomad::ObjectTypeWrapper(bind(bindings), object)
 {}
 
 nomad::TypeReference foreignApi_Counter::typeReference() {
@@ -190,64 +202,204 @@ const nomad::TypeAdapter& foreignApi_Counter::bind(nomad::ScriptBindings& bindin
     return bindings.getTypeAdapter(typeContract1());
 }
 
-nomad::NomadInteger foreignApi_Counter::getDoubled() const {
-    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(0);
+nomad::InterpreterValue foreignApi_Counter::toValue(nomad::ScriptBindings& bindings) const {
+    return nomad::ObjectTypeWrapper::getValue(bind(bindings));
+}
+
+nomad::NomadInteger foreignApi_Counter::getDoubled(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter
+) const {
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        0
+    );
 
     return value.getValue().getIntegerValue();
 }
 
-nomad::NomadInteger foreignApi_Counter::getValue() const {
-    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(1);
+nomad::NomadInteger foreignApi_Counter::getDoubled(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine
+) const {
+    const nomad::Interpreter interpreter(machine);
+
+    return getDoubled(
+        bindings,
+        interpreter
+    );
+}
+
+nomad::NomadInteger foreignApi_Counter::getValue(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter
+) const {
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        1
+    );
 
     return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger foreignApi_Counter::getValue(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine
+) const {
+    const nomad::Interpreter interpreter(machine);
+
+    return getValue(
+        bindings,
+        interpreter
+    );
 }
 
 nomad::NomadInteger foreignApi_Counter::advance(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
     nomad::NomadInteger amountArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(0).id);
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{amountArgument})
     };
-    const auto result = nomad::ObjectTypeWrapper::callMethod(0, arguments);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        0,
+        arguments
+    );
 
     return result.getValue().getIntegerValue();
 }
 
+nomad::NomadInteger foreignApi_Counter::advance(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger amountArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return advance(
+        bindings,
+        interpreter,
+        amountArgument
+    );
+}
+
 nomad::NomadString foreignApi_Counter::append(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
     const nomad::NomadString& suffixArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(1).id);
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(1).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, suffixArgument)
     };
-    const auto result = nomad::ObjectTypeWrapper::callMethod(1, arguments);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        1,
+        arguments
+    );
 
     return result.getValue().getStringObject()->getString();
 }
 
+nomad::NomadString foreignApi_Counter::append(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& suffixArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return append(
+        bindings,
+        interpreter,
+        suffixArgument
+    );
+}
+
 nomad::NomadInteger foreignApi_Counter::apply(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
     const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument,
     nomad::NomadInteger valueArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(2).id);
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         operationArgument.nomad::CallbackTypeWrapper::getValue(),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{valueArgument})
     };
-    const auto result = nomad::ObjectTypeWrapper::callMethod(2, arguments);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        2,
+        arguments
+    );
 
     return result.getValue().getIntegerValue();
 }
 
+nomad::NomadInteger foreignApi_Counter::apply(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument,
+    nomad::NomadInteger valueArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return apply(
+        bindings,
+        interpreter,
+        operationArgument,
+        valueArgument
+    );
+}
+
 void foreignApi_Counter::clear(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
     nomad::NomadInteger amountArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(3).id);
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(3).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{amountArgument})
     };
-    (void)nomad::ObjectTypeWrapper::callMethod(3, arguments);
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        3,
+        arguments
+    );
+}
+
+void foreignApi_Counter::clear(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger amountArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    clear(
+        bindings,
+        interpreter,
+        amountArgument
+    );
 }
 
 ::nomad::generated::foreign_fixture::foreignApi_Counter foreignApi_Counter::make(
@@ -256,36 +408,68 @@ void foreignApi_Counter::clear(
     nomad::NomadInteger initialArgument
 ) {
     const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{initialArgument})
     };
-    const auto result = interpreter.runFunction(adapter.getMethodBinding(4).id, arguments);
+    const auto result = interpreter.runFunction(
+        adapter.getMethodBinding(4).id,
+        arguments
+    );
 
     return ::nomad::generated::foreign_fixture::foreignApi_Counter(
         bindings,
-        interpreter,
         result.getValue().getObjectValue()
     );
 }
 
+::nomad::generated::foreign_fixture::foreignApi_Counter foreignApi_Counter::make(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger initialArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return make(
+        bindings,
+        interpreter,
+        initialArgument
+    );
+}
+
 void foreignApi_Counter::replace(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter,
     nomad::NomadInteger amountArgument
 ) {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(5).id);
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{amountArgument})
     };
-    (void)nomad::ObjectTypeWrapper::callMethod(5, arguments);
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        5,
+        arguments
+    );
 }
 
-foreignApi_Counter::foreignApi_Counter(
+void foreignApi_Counter::replace(
     nomad::ScriptBindings& bindings,
-    nomad::ObjectTypeWrapper wrapper
-):
-    nomad::ObjectTypeWrapper(std::move(wrapper)),
-    m_bindings(&bindings)
-{}
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger amountArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    replace(
+        bindings,
+        interpreter,
+        amountArgument
+    );
+}
 
 namespace {
 
@@ -305,6 +489,13 @@ const nomad::BindingType& typeContract2() {
             {"int", "string"},
         },
         {
+        },
+        nomad::BindingStructLayout{
+            2,
+            {
+                {"number", "int", 0, 1},
+                {"label", "string", 1, 1},
+            }
         }
     };
 
@@ -313,23 +504,63 @@ const nomad::BindingType& typeContract2() {
 
 } // namespace
 
-foreignApi_Data::foreignApi_Data(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
-    nomad::InterpreterStorage& storage
-):
-    nomad::StructTypeWrapper(bind(bindings), interpreter, storage),
-    m_bindings(&bindings)
+foreignApi_Data::foreignApi_Data(const foreignApi_Data& other) noexcept:
+    m_values(other.m_values)
+{
+    nomad::addRef(m_values[1].getObjectValue());
+}
+
+foreignApi_Data::foreignApi_Data(foreignApi_Data&& other) noexcept:
+    m_values(std::exchange(other.m_values, std::array<nomad::RuntimeValue, 2>{}))
 {}
+
+foreignApi_Data& foreignApi_Data::operator=(const foreignApi_Data& other) noexcept {
+    if (this != &other) {
+        foreignApi_Data copy(other);
+        m_values.swap(copy.m_values);
+    }
+
+    return *this;
+}
+
+foreignApi_Data& foreignApi_Data::operator=(foreignApi_Data&& other) noexcept {
+    if (this != &other) {
+        m_values[1].freeObjectValue();
+
+        m_values = std::exchange(other.m_values, std::array<nomad::RuntimeValue, 2>{});
+    }
+
+    return *this;
+}
+
+foreignApi_Data::~foreignApi_Data() {
+    m_values[1].freeObjectValue();
+}
 
 foreignApi_Data::foreignApi_Data(
     nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
     const nomad::InterpreterValue& value
-):
-    nomad::StructTypeWrapper(bind(bindings), interpreter, value),
-    m_bindings(&bindings)
-{}
+) {
+    const auto& adapter = bind(bindings);
+    if (value.getType() != &adapter.getType()) {
+        throw nomad::NomadException("Binding value: struct belongs to another type or runtime");
+    }
+
+    const auto storage = value.getStorage();
+    adapter.validateStructStorage(storage);
+    std::copy(storage.begin(), storage.end(), m_values.begin());
+    nomad::addRef(m_values[1].getObjectValue());
+}
+
+foreignApi_Data::foreignApi_Data(
+    nomad::ScriptBindings& bindings,
+    std::span<const nomad::RuntimeValue> storage
+) {
+    const auto& adapter = bind(bindings);
+    adapter.validateStructStorage(storage);
+    std::copy(storage.begin(), storage.end(), m_values.begin());
+    nomad::addRef(m_values[1].getObjectValue());
+}
 
 nomad::TypeReference foreignApi_Data::typeReference() {
     return {"foreignApi.Data"};
@@ -339,6 +570,25 @@ const nomad::TypeAdapter& foreignApi_Data::bind(nomad::ScriptBindings& bindings)
     return bindings.getTypeAdapter(typeContract2());
 }
 
+nomad::InterpreterValue foreignApi_Data::toValue(nomad::ScriptBindings& bindings) const {
+    const auto& adapter = bind(bindings);
+    adapter.validateStructStorage(m_values);
+
+    return nomad::InterpreterValue(&adapter.getType(), m_values);
+}
+
+std::span<const nomad::RuntimeValue> foreignApi_Data::getStorage() const noexcept {
+    return m_values;
+}
+
+nomad::RuntimeValue* foreignApi_Data::getReference() noexcept {
+    return m_values.data();
+}
+
+const nomad::RuntimeValue* foreignApi_Data::getReference() const noexcept {
+    return m_values.data();
+}
+
 foreignApi_Data foreignApi_Data::create(
     nomad::ScriptBindings& bindings,
     const nomad::Interpreter& interpreter,
@@ -346,52 +596,59 @@ foreignApi_Data foreignApi_Data::create(
     const nomad::NomadString& labelArgument
 ) {
     const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{numberArgument}),
         nomad::makeBindingStringValue(*callable->getParameters()[1].type, labelArgument)
     };
+    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
 
-    return foreignApi_Data(bindings, nomad::StructTypeWrapper::create(adapter, interpreter, 0, arguments));
+    return foreignApi_Data(bindings, value);
+}
+
+foreignApi_Data foreignApi_Data::create(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger numberArgument,
+    const nomad::NomadString& labelArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return create(
+        bindings,
+        interpreter,
+        numberArgument,
+        labelArgument
+    );
 }
 
 nomad::NomadString foreignApi_Data::getLabel() const {
-    const auto value = nomad::StructTypeWrapper::getVariableValue(0);
+    const auto* value = m_values[1].getStringObject();
+    if (value == nullptr) {
+        throw nomad::NomadException("Binding value: string field is unbound or moved-from");
+    }
 
-    return value.getValue().getStringObject()->getString();
+    return value->getString();
 }
 
 void foreignApi_Data::setLabel(
     const nomad::NomadString& valueArgument
 ) {
-    nomad::StructTypeWrapper::setVariableValue(
-        0,
-        nomad::makeBindingStringValue(*getAdapter().getVariableBinding(0).valueType, valueArgument)
-    );
+    const nomad::RuntimeValue value(valueArgument);
+    m_values[1].freeObjectValue();
+    m_values[1] = value;
 }
 
 nomad::NomadInteger foreignApi_Data::getNumber() const {
-    const auto value = nomad::StructTypeWrapper::getVariableValue(1);
-
-    return value.getValue().getIntegerValue();
+    return m_values[0].getIntegerValue();
 }
 
 void foreignApi_Data::setNumber(
     nomad::NomadInteger valueArgument
 ) {
-    nomad::StructTypeWrapper::setVariableValue(
-        1,
-        nomad::InterpreterValue(getAdapter().getVariableBinding(1).valueType, nomad::RuntimeValue{valueArgument})
-    );
+    m_values[0].setIntegerValue(valueArgument);
 }
-
-foreignApi_Data::foreignApi_Data(
-    nomad::ScriptBindings& bindings,
-    nomad::StructTypeWrapper wrapper
-):
-    nomad::StructTypeWrapper(std::move(wrapper)),
-    m_bindings(&bindings)
-{}
 
 namespace {
 
@@ -422,11 +679,9 @@ const nomad::BindingType& typeContract3() {
 
 foreignApi_DelegateHolder::foreignApi_DelegateHolder(
     nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
     nomad::NomadObject* object
 ):
-    nomad::ObjectTypeWrapper(bind(bindings), interpreter, object),
-    m_bindings(&bindings)
+    nomad::ObjectTypeWrapper(bind(bindings), object)
 {}
 
 nomad::TypeReference foreignApi_DelegateHolder::typeReference() {
@@ -437,13 +692,31 @@ const nomad::TypeAdapter& foreignApi_DelegateHolder::bind(nomad::ScriptBindings&
     return bindings.getTypeAdapter(typeContract3());
 }
 
+nomad::InterpreterValue foreignApi_DelegateHolder::toValue(nomad::ScriptBindings& bindings) const {
+    return nomad::ObjectTypeWrapper::getValue(bind(bindings));
+}
+
 foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
     nomad::ScriptBindings& bindings,
     const nomad::Interpreter& interpreter
 ) {
     const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
 
-    return foreignApi_DelegateHolder(bindings, nomad::ObjectTypeWrapper::create(adapter, interpreter, 0, {}));
+    return foreignApi_DelegateHolder(bindings, value.getValue().getObjectValue());
+}
+
+foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return create(
+        bindings,
+        interpreter
+    );
 }
 
 foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
@@ -452,56 +725,103 @@ foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
     const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
 ) {
     const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
     const std::array<nomad::InterpreterValue, 1> arguments{
         operationArgument.nomad::CallbackTypeWrapper::getValue()
     };
+    const auto value = interpreter.construct(adapter.getConstructorId(1), arguments);
 
-    return foreignApi_DelegateHolder(bindings, nomad::ObjectTypeWrapper::create(adapter, interpreter, 1, arguments));
+    return foreignApi_DelegateHolder(bindings, value.getValue().getObjectValue());
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Measure foreignApi_DelegateHolder::getOperation() const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(0);
+foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return create(
+        bindings,
+        interpreter,
+        operationArgument
+    );
+}
+
+::nomad::generated::foreign_fixture::foreignApi_Measure foreignApi_DelegateHolder::getOperation(
+    nomad::ScriptBindings& bindings
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(bindings), 0);
 
     return ::nomad::generated::foreign_fixture::foreignApi_Measure(
-        *m_bindings,
+        bindings,
         value
     );
 }
 
 void foreignApi_DelegateHolder::setOperation(
+    nomad::ScriptBindings& bindings,
     const ::nomad::generated::foreign_fixture::foreignApi_Measure& valueArgument
 ) {
-    nomad::ObjectTypeWrapper::setVariableValue(
-        0,
-        valueArgument.nomad::CallbackTypeWrapper::getValue()
-    );
+    const auto& adapter = bind(bindings);
+    const auto value = valueArgument.nomad::CallbackTypeWrapper::getValue();
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
 }
 
-::nomad::generated::foreign_fixture::foreignApi_Measure foreignApi_DelegateHolder::getCallback() const {
-    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(0);
+::nomad::generated::foreign_fixture::foreignApi_Measure foreignApi_DelegateHolder::getCallback(
+    nomad::ScriptBindings& bindings,
+    const nomad::Interpreter& interpreter
+) const {
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        0
+    );
 
     return ::nomad::generated::foreign_fixture::foreignApi_Measure(
-        *m_bindings,
+        bindings,
         value
     );
 }
 
-void foreignApi_DelegateHolder::setCallback(
-    const ::nomad::generated::foreign_fixture::foreignApi_Measure& valueArgument
-) {
-    nomad::ObjectTypeWrapper::setPropertyValue(
-        0,
-        valueArgument.nomad::CallbackTypeWrapper::getValue()
+::nomad::generated::foreign_fixture::foreignApi_Measure foreignApi_DelegateHolder::getCallback(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine
+) const {
+    const nomad::Interpreter interpreter(machine);
+
+    return getCallback(
+        bindings,
+        interpreter
     );
 }
 
-foreignApi_DelegateHolder::foreignApi_DelegateHolder(
+void foreignApi_DelegateHolder::setCallback(
     nomad::ScriptBindings& bindings,
-    nomad::ObjectTypeWrapper wrapper
-):
-    nomad::ObjectTypeWrapper(std::move(wrapper)),
-    m_bindings(&bindings)
-{}
+    const nomad::Interpreter& interpreter,
+    const ::nomad::generated::foreign_fixture::foreignApi_Measure& valueArgument
+) {
+    const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto value = valueArgument.nomad::CallbackTypeWrapper::getValue();
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 0, value);
+}
+
+void foreignApi_DelegateHolder::setCallback(
+    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::foreign_fixture::foreignApi_Measure& valueArgument
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    setCallback(
+        bindings,
+        interpreter,
+        valueArgument
+    );
+}
 
 namespace {
 
@@ -519,6 +839,11 @@ const nomad::BindingType& typeContract4() {
             {},
         },
         {
+        },
+        nomad::BindingStructLayout{
+            0,
+            {
+            }
         }
     };
 
@@ -529,21 +854,24 @@ const nomad::BindingType& typeContract4() {
 
 foreignApi_Empty::foreignApi_Empty(
     nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
-    nomad::InterpreterStorage& storage
-):
-    nomad::StructTypeWrapper(bind(bindings), interpreter, storage),
-    m_bindings(&bindings)
-{}
+    const nomad::InterpreterValue& value
+) {
+    const auto& adapter = bind(bindings);
+    if (value.getType() != &adapter.getType()) {
+        throw nomad::NomadException("Binding value: struct belongs to another type or runtime");
+    }
+
+    const auto storage = value.getStorage();
+    adapter.validateStructStorage(storage);
+}
 
 foreignApi_Empty::foreignApi_Empty(
     nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
-    const nomad::InterpreterValue& value
-):
-    nomad::StructTypeWrapper(bind(bindings), interpreter, value),
-    m_bindings(&bindings)
-{}
+    std::span<const nomad::RuntimeValue> storage
+) {
+    const auto& adapter = bind(bindings);
+    adapter.validateStructStorage(storage);
+}
 
 nomad::TypeReference foreignApi_Empty::typeReference() {
     return {"foreignApi.Empty"};
@@ -553,22 +881,47 @@ const nomad::TypeAdapter& foreignApi_Empty::bind(nomad::ScriptBindings& bindings
     return bindings.getTypeAdapter(typeContract4());
 }
 
+nomad::InterpreterValue foreignApi_Empty::toValue(nomad::ScriptBindings& bindings) const {
+    const auto& adapter = bind(bindings);
+    adapter.validateStructStorage(m_values);
+
+    return nomad::InterpreterValue(&adapter.getType(), m_values);
+}
+
+std::span<const nomad::RuntimeValue> foreignApi_Empty::getStorage() const noexcept {
+    return m_values;
+}
+
+nomad::RuntimeValue* foreignApi_Empty::getReference() noexcept {
+    return m_values.data();
+}
+
+const nomad::RuntimeValue* foreignApi_Empty::getReference() const noexcept {
+    return m_values.data();
+}
+
 foreignApi_Empty foreignApi_Empty::create(
     nomad::ScriptBindings& bindings,
     const nomad::Interpreter& interpreter
 ) {
     const auto& adapter = bind(bindings);
+    adapter.validateInterpreter(interpreter);
+    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
 
-    return foreignApi_Empty(bindings, nomad::StructTypeWrapper::create(adapter, interpreter, 0, {}));
+    return foreignApi_Empty(bindings, value);
 }
 
-foreignApi_Empty::foreignApi_Empty(
+foreignApi_Empty foreignApi_Empty::create(
     nomad::ScriptBindings& bindings,
-    nomad::StructTypeWrapper wrapper
-):
-    nomad::StructTypeWrapper(std::move(wrapper)),
-    m_bindings(&bindings)
-{}
+    nomad::VirtualMachine& machine
+) {
+    const nomad::Interpreter interpreter(machine);
+
+    return create(
+        bindings,
+        interpreter
+    );
+}
 
 namespace {
 
@@ -643,7 +996,6 @@ nomad::NomadInteger foreignApiHub::getCurrent() const {
 
     return ::nomad::generated::foreign_fixture::foreignApi_Data(
         *m_bindings,
-        getInterpreter(),
         value
     );
 }
@@ -690,13 +1042,12 @@ nomad::NomadString foreignApiHub::echo(
     const ::nomad::generated::foreign_fixture::foreignApi_Child& valueArgument
 ) const {
     const std::array<nomad::InterpreterValue, 1> arguments{
-        valueArgument.nomad::ObjectTypeWrapper::getValue()
+        valueArgument.toValue(*m_bindings)
     };
     const auto result = nomad::HubWrapper::callFunction(3, arguments);
 
     return ::nomad::generated::foreign_fixture::foreignApi_Child(
         *m_bindings,
-        getInterpreter(),
         result.getValue().getObjectValue()
     );
 }
@@ -724,14 +1075,13 @@ nomad::NomadString foreignApiHub::echo(
 ) const {
     const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(5));
     const std::array<nomad::InterpreterValue, 2> arguments{
-        valueArgument.nomad::StructTypeWrapper::getValue(),
+        valueArgument.toValue(*m_bindings),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{tailArgument})
     };
     const auto result = nomad::HubWrapper::callFunction(5, arguments);
 
     return ::nomad::generated::foreign_fixture::foreignApi_Data(
         *m_bindings,
-        getInterpreter(),
         result
     );
 }
@@ -906,7 +1256,7 @@ nomad::NomadString foreignApiHub::echo(
     const ::nomad::generated::foreign_fixture::foreignApi_Child& counterArgument
 ) const {
     const std::array<nomad::InterpreterValue, 1> arguments{
-        counterArgument.nomad::ObjectTypeWrapper::getValue()
+        counterArgument.toValue(*m_bindings)
     };
     const auto result = nomad::HubWrapper::callFunction(18, arguments);
 
@@ -1110,13 +1460,12 @@ const nomad::HubAdapter& foreignApi_DataTransform::bind(nomad::ScriptBindings& b
     const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument
 ) const {
     const std::array<nomad::InterpreterValue, 1> arguments{
-        valueArgument.nomad::StructTypeWrapper::getValue()
+        valueArgument.toValue(*m_bindings)
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(interpreter, arguments);
 
     return ::nomad::generated::foreign_fixture::foreignApi_Data(
         *m_bindings,
-        interpreter,
         result
     );
 }
@@ -1181,13 +1530,12 @@ const nomad::HubAdapter& foreignApi_EmptyTransform::bind(nomad::ScriptBindings& 
     const ::nomad::generated::foreign_fixture::foreignApi_Empty& valueArgument
 ) const {
     const std::array<nomad::InterpreterValue, 1> arguments{
-        valueArgument.nomad::StructTypeWrapper::getValue()
+        valueArgument.toValue(*m_bindings)
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(interpreter, arguments);
 
     return ::nomad::generated::foreign_fixture::foreignApi_Empty(
         *m_bindings,
-        interpreter,
         result
     );
 }

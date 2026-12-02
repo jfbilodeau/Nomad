@@ -297,15 +297,17 @@ their underlying integer without imposing a range restriction.
 
 Copyable non-generic lambdas, free-function pointers, and matching `std::function`
 callbacks are supported. Mutable capture state persists across calls. Null/empty
-callbacks, wrong callable categories, stale signatures, and results from another
-runtime raise `NomadException`. A binding may be replaced; a failed replacement
+callbacks, wrong callable categories, stale signatures, and incompatible
+reference-valued results raise `NomadException`. A binding may be replaced; a failed replacement
 does not install an empty callback.
 
 The runtime-local `ScriptBindings` used at binding time must remain valid through
 the last invocation. Captured references must outlive the callback's use. Do not
-retain references to callback argument wrappers after returning; copy a
-delegate wrapper or retain the underlying object explicitly as appropriate. Returned
-wrappers must have a valid interpreter/binding context until marshalling finishes.
+retain references to callback argument wrappers after returning; copy the value
+or typed object/delegate handle instead. Struct values and ordinary class handles
+retain neither an interpreter nor a VM. Reference-valued fields must still belong
+to the runtime receiving them. Scalar/string-only structs can be passed between
+runtimes with matching generated layouts.
 Callback exceptions follow the existing VM contract; these helpers add no global
 unwind policy or thread safety.
 
@@ -318,7 +320,10 @@ implementation-binding helpers.
 
 `TypeAdapter` resolves a `BindingType` contract against one runtime. Contracts
 describe the stored variables, properties, method signatures, and constructor
-overloads a wrapper uses; additional members are allowed. Each requested
+overloads a wrapper uses; additional class members are allowed. Generated struct
+contracts require the exact physical layout, including private fields and nested
+structs. Changed field types, ordering, counts, or widths require regenerating
+bindings. Each requested
 signature must match exactly, including its return type. Missing members or
 incompatible types raise `NomadException` when the adapter is bound.
 
@@ -336,29 +341,52 @@ property/accessor, and function IDs independently of object/struct adapters.
 and properties use ordinary typed interpreter calls. Multiple facades for the
 same hub observe the same variable state.
 
-`ObjectTypeWrapper` retains an existing `NomadObject` or constructs one through
-a selected constructor slot. It supports stored fields, script properties,
+`ObjectTypeWrapper` holds only an owning reference to an existing `NomadObject`.
+It does not retain an adapter, binding cache, VM, interpreter, or allocated
+receiver. Construction and each operation take the required adapter explicitly;
+properties and methods also take an interpreter. It supports stored fields, script properties,
 native callback properties, and methods through the existing interpreter APIs.
 A native object must match its registered C++/Nomad pairing; objects without
 script storage do not expose a runtime type tag for the wrapper to verify.
 
 `StructTypeWrapper` either borrows an `InterpreterStorage&` or owns a copy of an
 `InterpreterValue`. Stored fields use cached offsets; properties and methods
-invoke their actual Nomad callables. Both wrappers offer `getVariableValue`,
-`setVariableValue`, `getPropertyValue`, `setPropertyValue`, and `callMethod` with
+invoke their actual Nomad callables. This dynamic-storage facade remains available
+for handwritten host contracts; generated structs no longer derive from it.
+The low-level facades offer field, property, and method operations with
 contract slot indexes. These return or accept complete typed `InterpreterValue`
 values, including structs and empty values. Receiverless methods use ordinary
 function invocation. Host access remains trusted, including private setters
 explicitly requested by a handwritten contract.
 
-Generated ordinary classes use `ObjectTypeWrapper`, structs use
-`StructTypeWrapper`, and hubs use `HubWrapper`. Qualified names use underscores;
+Generated ordinary classes use pointer-sized `ObjectTypeWrapper` handles and
+still reference ordinary `ScriptObject` instances or registered native objects.
+Copying a class handle retains the same object; it does not allocate another
+object or receiver. Hubs use `HubWrapper`. Qualified names use underscores;
 hub wrappers add a `Hub` suffix, so `api.nested` becomes `api_nestedHub`.
-Public constructors expose overloaded `create(bindings, interpreter, arguments...)`;
-private constructors do not generate public `create` overloads.
-Instance methods are called on the wrapper. Receiverless class/struct methods
-are static C++ functions taking `bindings` and `interpreter` before their
-ordinary arguments.
+Public ordinary class/struct constructors expose both
+`create(bindings, interpreter, arguments...)` and
+`create(bindings, machine, arguments...)`. Private constructors do not generate
+public `create` overloads. Instance methods and computed properties take the same
+explicit `bindings` and interpreter/VM parameters; both overloads execute the
+same Nomad implementation. Receiverless methods are static C++ functions.
+Stored class-field access takes `bindings` but does not need a VM.
+
+Generated structs own an inline `std::array<RuntimeValue, N>` with no contextual
+pointers or per-value storage allocation. Stored scalar/string/enum access does
+not need bindings or a VM; other stored fields take `bindings` for type validation.
+Reference-free structs are standard-layout and trivially copyable. Structs with
+owned strings, objects, or delegates retain/release those slots during ordinary
+C++ copy, move, assignment, and destruction; nested struct values are copied
+while their object/delegate fields remain shared references. Constructors still
+run the actual Nomad initializers and constructor bodies. The public C++ default
+constructor on reference-free values only clears slots; use `create` for Nomad
+defaults. Reference-owning values must be constructed from Nomad or typed storage.
+
+Computed struct getters and instance methods are non-const C++ calls because
+Nomad code can mutate the receiver. Stored-field getters remain const. Executing
+Nomad code still uses ordinary call-frame and argument/result storage; inline
+values do not promise allocation-free invocation.
 
 ### Generated delegate wrappers
 
@@ -383,8 +411,9 @@ to the wrapper's runtime; unbound invocation fails explicitly. Callback
 exceptions propagate without changing the saved captures.
 
 Delegate wrappers do not retain an interpreter. The runtime and `ScriptBindings`
-cache must outlive the wrapper; the supplied interpreter must outlive any
-ordinary object/struct wrappers returned from an invocation. `getClosure()`
+cache must outlive the delegate wrapper. Object/struct results retain no
+execution context, so the supplied interpreter only needs to live through the
+call. `getClosure()`
 borrows the retained `ClosureRef`; copy it to retain a separate reference.
 `getValue()` returns an owned typed `InterpreterValue`.
 
@@ -409,7 +438,7 @@ using Point = nomad::generated::game::Point;
 using Rectangle = nomad::generated::game::Rectangle;
 auto point = Point::create(bindings, interpreter, 10.0f, 20.0f);
 point.setX(12.0f);
-point.move(3.0f, -2.0f);
+point.move(bindings, machine, 3.0f, -2.0f);
 
 auto rectangle = Rectangle::create(
     bindings,
@@ -419,36 +448,45 @@ auto rectangle = Rectangle::create(
     100.0f,
     50.0f
 );
-auto corner = rectangle.getTopLeft();
-corner.move(10.0f, 5.0f); // Changes the returned Point, not the Rectangle.
+auto corner = rectangle.getTopLeft(bindings, interpreter);
+corner.move(bindings, machine, 10.0f, 5.0f); // Changes the Point, not the Rectangle.
 ```
 
 These wrappers expose named field getters/setters, `move`, and the rectangle's
 read-only properties. `getTopLeft()` and `getSize()` return independent owned
-Point snapshots. Constructors and accessors run the supplied Nomad code rather
-than reproducing it in C++. Use `Point(bindings, interpreter, liveStorage)`
-or the corresponding rectangle constructor to borrow live typed storage.
-Construction from an `InterpreterValue` copies its value; wrapping does not run
-constructors. `getValue()` returns an owned snapshot, while `getStorage()` and
-object `getObject()` return borrowed views.
+Point snapshots. Nomad constructors and computed accessors run the supplied
+Nomad code rather than reproducing it in C++. Construction from
+`Point(bindings, interpreterValue)` or `Point(bindings, storageSpan)` copies the
+complete value and validates its layout; neither form borrows storage or runs a
+constructor. `toValue(bindings)` creates an owned typed `InterpreterValue` for
+marshalling without colliding with a field accessor named `getValue()`.
 
-Object and struct wrappers are noncopyable; moves transfer the handle and preserve struct-storage
-addresses. Accessing a moved-from handle raises `NomadException`. Copy values
-explicitly through `getValue()` when an independent struct is needed. Nomad
-reference-valued fields retain their usual shared-reference semantics.
-If a generated field accessor is also named `getValue()`, qualify the base
-snapshot operation, for example `value.nomad::StructTypeWrapper::getValue()`.
+Use ordinary C++ copying for independent struct values. Moving an inline value
+does not preserve its slot address; regenerate pointers/spans from the new
+owner. Reference-free moves can leave the source unchanged. Reference-owning
+moves clear the source's slots; string-field access on an unbound/moved-from
+value raises `NomadException`. `getStorage()` borrows read-only slots;
+`getReference()` exposes mutable or const contiguous slots for existing VM
+storage APIs. These views expire when their owning value is destroyed and must
+not be retained across moves. Raw mutation must honor each slot's type and
+reference ownership. Use existing interpreter storage/receiver APIs when
+borrowing a live Nomad struct rather than copying it.
 
 Generated class references are non-null wrappers, not optional values.
-An invalid, removed, or internally uninitialized class reference raises
-`NomadException` when wrapped. Class-valued fields, parameters, and results retain
+A null or incompatible class reference raises `NomadException` when wrapped;
+game objects and native resources keep their existing removal/validity checks
+when used. Class-valued fields, parameters, and results retain
 normal reference semantics; struct-valued results are owned snapshots and need
 explicit assignment to write back. Strings preserve their full length,
 including embedded nulls.
 
-The runtime, `ScriptBindings`, and interpreter must outlive their wrappers.
-Borrowed struct storage must also outlive its wrapper. Wrappers do not make VM
-access thread-safe or extend runtime lifetime. C++-only declaration analysis and
+Generated ordinary class handles and inline structs do not retain
+`ScriptBindings`, adapters, a VM, or an interpreter. Runtime-owned metadata must
+still outlive referenced ScriptObjects, closures, and native resources. A
+scalar/string-only value can outlive the runtime; its field access and cleanup
+need no metadata. Legacy generated configuration-class handles and hub/delegate
+facades keep their existing binding-cache lifetime contracts. Wrappers do not
+make VM access thread-safe or extend runtime lifetime. C++-only declaration analysis and
 game-object adoption remain separate work.
 
 ### C++ logging
@@ -3292,11 +3330,13 @@ The game module compiles these scripts automatically; standalone C++ Game hosts
 compile them before constructing entities.
 
 `Game::getScriptBindings()` and `getInterpreter()` return borrowed access to the
-Game's shared runtime-local bindings and interpreter. Wrappers using either
-must not outlive the Game or access its VM concurrently. Entity construction
+Game's shared runtime-local bindings and interpreter. Calls using either must
+not outlive the Game or access its VM concurrently. Entity construction
 invokes the actual Nomad `Point` and `Rectangle` constructors and reports missing members or
 signatures when its generated binding is connected, not during Game creation.
-Scalar coordinate and size access does not execute Nomad methods.
+Scalar coordinate and size access does not execute Nomad methods. Generated
+geometry bindings require the exact stored-field layout; regenerate them after
+adding, reordering, or changing geometry fields.
 
 `Entity::getPosition()`, `getSize()`, `getPreviousPosition()`, `getVelocity()`,
 and `getDestination()` return independent `PointF` snapshots, not live views or

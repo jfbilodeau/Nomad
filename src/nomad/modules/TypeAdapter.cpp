@@ -4,12 +4,19 @@
 
 #include <nomad/modules/AdapterResolution.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
 #include <nomad/interpreter/InterpreterValue.hpp>
 
+#include <nomad/script/BaseTypes.hpp>
+#include <nomad/script/ClassType.hpp>
 #include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
+#include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/ScriptObject.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <algorithm>
 #include <utility>
@@ -101,6 +108,47 @@ void requireEnums(Runtime& runtime, const std::vector<BindingEnum>& enums) {
     }
 }
 
+void requireCallbackValue(const FunctionType& type, const NomadObject* object) {
+    if (!type.isSignatureResolved()) {
+        adapterError("delegate requires a resolved signature");
+    }
+
+    if (object == nullptr) {
+        return;
+    }
+
+    const auto* closure = dynamic_cast<const Closure*>(object);
+    if (closure == nullptr) {
+        adapterError("delegate value does not contain a closure");
+    }
+
+    if (closure->isEmpty()) {
+        const auto* emptyType = closure->getEmptyType();
+        if (emptyType->getRuntime() != type.getRuntime() || !type.sameType(emptyType)) {
+            adapterError("empty delegate belongs to another type or runtime");
+        }
+
+        return;
+    }
+
+    const auto* function = closure->getFunction();
+    if (
+        type.getRuntime()->getScriptFunction(function->getId()) != function ||
+        !function->isCompiled() ||
+        !closure->acceptsArgumentCount(type.getParameterCount()) ||
+        function->getReturnType() == nullptr ||
+        !type.getReturnType()->sameType(function->getReturnType())
+    ) {
+        adapterError("delegate closure has an incompatible signature or runtime");
+    }
+
+    for (auto index = NomadIndex{0}; index < type.getParameterCount(); ++index) {
+        if (!type.getParameterType(index)->sameType(function->getParameterType(toNomadId(index)))) {
+            adapterError("delegate parameter type mismatch");
+        }
+    }
+}
+
 } // namespace adapter
 
 bool BindingEnum::operator==(const BindingEnum& other) const {
@@ -115,6 +163,32 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
     m_type(resolveAdapterType(runtime, m_contract))
 {
     adapter::requireEnums(runtime, m_contract.enums);
+    if (m_contract.layout.has_value()) {
+        if (!m_type->isStruct() || m_type->getSize() != m_contract.layout->size) {
+            adapterError("struct storage size mismatch for '" + m_contract.name + "'");
+        }
+
+        std::vector<BindingStorageField> fields;
+        const auto appendLayout = [&](auto&& append, const CompositeType& owner,
+            const NomadString& prefix, const NomadIndex offset) -> void {
+            for (const auto* field : owner.getVariables()) {
+                const auto* type = field->getValueType();
+                const auto name = prefix + field->getName();
+                const auto fieldOffset = offset + owner.getFieldOffset(field->getId());
+                fields.push_back({name, type->getTypeName(), fieldOffset, type->getSize()});
+                if (type->isStruct()) {
+                    append(append, *type->asCompositeType(), name + ".", fieldOffset);
+                } else if (type->getStorage() == TypeStorage::Object && !type->isString()) {
+                    m_storageReferences.emplace_back(fieldOffset, type);
+                }
+            }
+        };
+        appendLayout(appendLayout, *m_type, {}, 0);
+        if (fields != m_contract.layout->fields) {
+            adapterError("struct field layout mismatch for '" + m_contract.name + "'");
+        }
+    }
+
     for (const auto& expected : m_contract.fields) {
         const auto* field = m_type->getVariable(expected.name);
         const auto* valueType = adapter::resolveValueType(runtime, expected.type);
@@ -190,6 +264,33 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
 }
 
 TypeAdapter::~TypeAdapter() = default;
+
+void TypeAdapter::validateInterpreter(const Interpreter& interpreter) const {
+    if (interpreter.getVirtualMachine().getRuntime() != &m_runtime) {
+        adapterError("interpreter belongs to another runtime");
+    }
+}
+
+void TypeAdapter::validateStructStorage(const std::span<const RuntimeValue> storage) const {
+    if (!m_type->isStruct() || storage.size() != m_type->getSize()) {
+        adapterError("struct storage mismatch for '" + m_contract.name + "'");
+    }
+
+    for (const auto& [offset, type] : m_storageReferences) {
+        auto* object = storage[offset].getObjectValue();
+        if (object == nullptr) {
+            continue;
+        }
+
+        if (const auto* callback = type->asCallback()) {
+            adapter::requireCallbackValue(*callback, object);
+        } else if (const auto* script = object->asScriptObject()) {
+            if (script->getClassType() != type) {
+                adapterError("object field belongs to another type or runtime");
+            }
+        }
+    }
+}
 
 Runtime& TypeAdapter::getRuntime() const {
     return m_runtime;

@@ -15,5 +15,6 @@ namespace nomad::adapter {
 );
 void requireExactParameters(const Callable& callable, const std::vector<const Type*>& types);
 void requireEnums(Runtime& runtime, const std::vector<BindingEnum>& enums);
+void requireCallbackValue(const FunctionType& type, const NomadObject* object);
 
 } // namespace nomad::adapter

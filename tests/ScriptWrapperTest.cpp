@@ -100,14 +100,14 @@ void bindForeignFixture(ScriptBindings& bindings, const Interpreter& interpreter
         return value;
     });
     foreignApiForeignBindings::bindEchoData(bindings,
-        [&bindings, &interpreter](const foreignApi_Data& value, const NomadInteger tail) {
-            auto result = foreignApi_Data(bindings, interpreter, value.nomad::StructTypeWrapper::getValue());
+        [](const foreignApi_Data& value, const NomadInteger tail) {
+            auto result = value;
             result.setNumber(tail);
 
             return result;
         });
-    foreignApiForeignBindings::bindEchoChild(bindings, [&bindings, &interpreter](const foreignApi_Child& value) {
-        return foreignApi_Child(bindings, interpreter, value.nomad::ObjectTypeWrapper::getObject());
+    foreignApiForeignBindings::bindEchoChild(bindings, [](const foreignApi_Child& value) {
+        return value;
     });
     foreignApiForeignBindings::bindEchoConfiguration(bindings, [&bindings](const foreignApi_Configuration& value) {
         return foreignApi_Configuration(bindings, value.nomad::ScriptBindingObject::getObject());
@@ -186,6 +186,10 @@ static_assert(!CanBindForeignDelegate<decltype([](const ClosureRef& operation) {
 static_assert(!CanBindForeignDelegate<decltype([](const foreignApi_Equivalent& operation) {
     return operation;
 })>);
+static_assert(sizeof(adapters_Child) == sizeof(NomadObjectRef));
+static_assert(sizeof(adapters_Data) == 2 * sizeof(RuntimeValue));
+static_assert(std::is_standard_layout_v<adapters_Data>);
+static_assert(!std::is_trivially_copyable_v<adapters_Data>);
 
 } // namespace
 
@@ -263,11 +267,11 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
         auto secondMachine = runtime.createVirtualMachine();
         const Interpreter secondInterpreter(*secondMachine);
         BOOST_TEST(retained->invoke(secondInterpreter, 25) == 42);
-        BOOST_TEST(holder.getOperation().invoke(interpreter, 26) == 43);
-        holder.setCallback(hub.makeMeasure(5));
-        BOOST_TEST(holder.getCallback().invoke(interpreter, 4) == 9);
+        BOOST_TEST(holder.getOperation(bindings).invoke(interpreter, 26) == 43);
+        holder.setCallback(bindings, interpreter, hub.makeMeasure(5));
+        BOOST_TEST(holder.getCallback(bindings, interpreter).invoke(interpreter, 4) == 9);
         auto counter = foreignApi_Counter::make(bindings, interpreter, 0);
-        BOOST_TEST(counter.apply(*retained, 3) == 20);
+        BOOST_TEST(counter.apply(bindings, interpreter, *retained, 3) == 20);
         const auto text = NomadString("pre\0fix", 7);
         auto transformText = hub.echoTextDelegate(hub.makeText(text));
         BOOST_TEST(transformText.invoke(interpreter, NomadString("a\0b", 3)) == NomadString("a\0b", 3));
@@ -281,11 +285,11 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
         auto transformEmpty = hub.echoEmptyDelegate(hub.makeEmpty());
         auto empty = foreignApi_Empty::create(bindings, interpreter);
         auto emptyResult = transformEmpty.invoke(interpreter, empty);
-        BOOST_TEST(emptyResult.getValue().getStorage().size() == 0U);
+        BOOST_TEST(emptyResult.getStorage().empty());
         auto child = foreignApi_Child::create(bindings, interpreter, "before");
         auto action = hub.echoAction(hub.makeAction(child));
         action.invoke(interpreter);
-        BOOST_TEST(child.getLabel() == "invoked");
+        BOOST_TEST(child.getLabel(bindings) == "invoked");
         auto higherOrder = hub.echoHigherOrder(hub.makeHigherOrder());
         const auto nested = higherOrder.invoke(interpreter, *retained);
         BOOST_TEST(nested.getClosure().get() == retained->getClosure().get());
@@ -316,13 +320,13 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
     BOOST_TEST(echoed.getClosure().get() == nullptr);
     BOOST_CHECK_THROW(static_cast<void>(echoed.invoke(interpreter, 1)), NomadException);
     auto holder = foreignApi_DelegateHolder::create(bindings, interpreter);
-    BOOST_TEST(holder.getOperation().getClosure().get() == nullptr);
+    BOOST_TEST(holder.getOperation(bindings).getClosure().get() == nullptr);
     RuntimeValue emptyValue;
     runtime.getConstantValue(runtime.getConstantId("foreignApi.Measure.empty"), emptyValue);
     const foreignApi_Measure empty(bindings, ClosureRef(emptyValue.asObject<Closure>()));
     BOOST_TEST(hub.echoDelegate(empty).getClosure().get() == empty.getClosure().get());
-    holder.setOperation(empty);
-    BOOST_TEST(holder.getOperation().getClosure().get() == empty.getClosure().get());
+    holder.setOperation(bindings, empty);
+    BOOST_TEST(holder.getOperation(bindings).getClosure().get() == empty.getClosure().get());
     BOOST_CHECK_THROW(static_cast<void>(empty.invoke(interpreter, 1)), NomadException);
     auto operation = hub.makeMeasure(5);
     auto wrongSignature = hub.makeText("prefix");
@@ -431,9 +435,9 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
         const auto& adapter = foreignApi_CounterForeignBindings::bind(bindings);
         BOOST_TEST(&adapter == &foreignApi_CounterForeignBindings::bind(bindings));
         auto counter = foreignApi_Counter::make(bindings, interpreter, 5);
-        BOOST_TEST(counter.getValue() == 5);
+        BOOST_TEST(counter.getValue(bindings, interpreter) == 5);
         const auto embedded = NomadString("text\0tail", 9);
-        BOOST_TEST(counter.append(embedded) == NomadString("prefix\0", 7) + embedded);
+        BOOST_TEST(counter.append(bindings, machine, embedded) == NomadString("prefix\0", 7) + embedded);
         foreignApiHub hub(bindings, interpreter);
         BOOST_TEST(hub.echo(embedded) == embedded);
         BOOST_CHECK(hub.echoMode(foreignApi_ModeFromInteger(-9)) == foreignApi_ModeFromInteger(-9));
@@ -447,8 +451,8 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
         BOOST_TEST(snapshot.getLabel() == NomadString("snapshot\0value", 14));
         auto child = foreignApi_Child::create(bindings, interpreter, embedded);
         auto alias = hub.echoChild(child);
-        alias.setLabel("shared");
-        BOOST_TEST(child.getLabel() == "shared");
+        alias.setLabel(bindings, "shared");
+        BOOST_TEST(child.getLabel(bindings) == "shared");
         auto configuration = foreignApi_Configuration::create(bindings, machine);
         auto sameConfiguration = hub.echoConfiguration(configuration);
         sameConfiguration.setValue(19);
@@ -490,8 +494,15 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_tar
             return foreignApi_Data::create(otherBindings, otherInterpreter, 1, "wrong runtime");
         });
     auto data = foreignApi_Data::create(bindings, interpreter, 1, "local");
-    BOOST_CHECK_THROW((void)hub.echoData(data, 2), NomadException);
+    const auto copiedData = hub.echoData(data, 2);
+    BOOST_TEST(copiedData.getLabel() == "wrong runtime");
     BOOST_TEST(data.getLabel() == "local");
+    foreignApiForeignBindings::bindEchoChild(bindings,
+        [&otherBindings, &otherInterpreter](const foreignApi_Child&) {
+            return foreignApi_Child::create(otherBindings, otherInterpreter, "foreign object");
+        });
+    const auto localChild = foreignApi_Child::create(bindings, interpreter, "local");
+    BOOST_CHECK_THROW((void)hub.echoChild(localChild), NomadException);
 
     Runtime stale;
     auto compiler = stale.createCompiler();
@@ -520,15 +531,15 @@ BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_r
     auto configuration = adapters_Configuration::create(bindings, machine);
     configuration.setValue(12);
     auto owner = adapters_Owner::create(bindings, interpreter, 1);
-    owner.setConfiguration(configuration);
-    auto field = owner.getConfiguration();
+    owner.setConfiguration(bindings, configuration);
+    auto field = owner.getConfiguration(bindings);
     field.setValue(15);
     BOOST_TEST(configuration.getValue() == 15);
-    auto property = owner.getSettings();
-    owner.setSettings(property);
-    auto returned = owner.takeConfiguration(configuration);
+    auto property = owner.getSettings(bindings, interpreter);
+    owner.setSettings(bindings, interpreter, property);
+    auto returned = owner.takeConfiguration(bindings, machine, configuration);
     returned.setValue(18);
-    BOOST_TEST(owner.getConfiguration().getValue() == 18);
+    BOOST_TEST(owner.getConfiguration(bindings).getValue() == 18);
     adaptersHub hub(bindings, interpreter);
     BOOST_TEST(hub.acceptConfiguration(configuration).getValue() == 18);
 
@@ -537,7 +548,7 @@ BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_r
     ScriptBindings otherBindings(other);
     VirtualMachine otherMachine(&other);
     auto incompatible = adapters_Configuration::create(otherBindings, otherMachine);
-    BOOST_CHECK_THROW(owner.setConfiguration(incompatible), NomadException);
+    BOOST_CHECK_THROW(owner.setConfiguration(bindings, incompatible), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_and_struct_values) {
@@ -551,36 +562,142 @@ BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_an
         VirtualMachine machine(&runtime);
         const Interpreter interpreter(machine);
         auto owner = adapters_Owner::create(bindings, interpreter, 7);
-        BOOST_TEST(owner.add(NomadInteger{3}) == 10);
-        BOOST_TEST(owner.add(NomadString{"!"}) == "initial!");
-        BOOST_TEST(owner.getChildReference().getLabel() == "initial!");
+        BOOST_TEST(owner.add(bindings, interpreter, NomadInteger{3}) == 10);
+        BOOST_TEST(owner.add(bindings, machine, NomadString{"!"}) == "initial!");
+        BOOST_TEST(owner.getChildReference(bindings, interpreter).getLabel(bindings) == "initial!");
         const NomadString embedded("child\0label", 11);
         auto child = adapters_Child::create(bindings, interpreter, embedded);
-        auto retainedChild = owner.takeChild(child);
-        retainedChild.setLabel("replacement");
-        BOOST_TEST(child.getLabel() == "replacement");
-        BOOST_TEST(owner.getChild().getLabel() == "replacement");
+        auto retainedChild = owner.takeChild(bindings, machine, child);
+        retainedChild.setLabel(bindings, "replacement");
+        BOOST_TEST(child.getLabel(bindings) == "replacement");
+        BOOST_TEST(owner.getChild(bindings).getLabel(bindings) == "replacement");
         auto data = adapters_Data::create(bindings, interpreter, 12, "typed");
         BOOST_TEST(data.getValue() == 12);
-        BOOST_TEST(data.getDoubled() == 24);
-        auto copied = owner.takeData(data);
+        BOOST_TEST(data.getDoubled(bindings, machine) == 24);
+        auto copied = owner.takeData(bindings, interpreter, data);
         copied.setValue(90);
-        BOOST_TEST(owner.getData().getValue() == 12);
+        BOOST_TEST(owner.getData(bindings).getValue() == 12);
         BOOST_TEST(data.getValue() == 12);
-        auto position = owner.getPosition();
+        auto position = owner.getPosition(bindings, machine);
         position.setValue(25);
-        owner.setPosition(position);
-        BOOST_TEST(owner.getData().getValue() == 25);
-        BOOST_TEST(owner.getData().getLabel() == "typed");
+        owner.setPosition(bindings, interpreter, position);
+        BOOST_TEST(owner.getData(bindings).getValue() == 25);
+        BOOST_TEST(owner.getData(bindings).getLabel() == "typed");
         auto empty = adapters_Owner::makeEmpty(bindings, interpreter);
         BOOST_TEST(empty.getStorage().empty());
-        BOOST_TEST(empty.getAnswer() == 42);
-        owner.setMode(NomadInteger{999});
-        BOOST_TEST(owner.getModeAsInteger() == 999);
-        BOOST_CHECK(owner.getMode() == adapters_ModeFromInteger(999));
+        BOOST_TEST(empty.getAnswer(bindings, machine) == 42);
+        owner.setMode(bindings, NomadInteger{999});
+        BOOST_TEST(owner.getModeAsInteger(bindings) == 999);
+        BOOST_CHECK(owner.getMode(bindings) == adapters_ModeFromInteger(999));
     }
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields_without_execution_contexts) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    {
+        Runtime runtime;
+        compileWrapperFixture(runtime);
+        runtime.initializeScripts();
+        std::optional<adapters_Bundle> retained;
+        std::optional<adapters_Child> child;
+        {
+            ScriptBindings initialBindings(runtime);
+            auto initialMachine = runtime.createVirtualMachine();
+            const Interpreter initialInterpreter(*initialMachine);
+            adaptersHub hub(initialBindings, initialInterpreter);
+            retained.emplace(hub.makeBundle());
+            child.emplace(retained->produceChild(initialBindings, *initialMachine));
+        }
+
+        ScriptBindings bindings(runtime);
+        auto machine = runtime.createVirtualMachine();
+        const Interpreter interpreter(*machine);
+        BOOST_TEST(retained->getNext(bindings, *machine) == 8);
+        BOOST_TEST(retained->getNext(bindings, interpreter) == 9);
+        BOOST_TEST(retained->inspect(bindings, *machine, 35) == 42);
+        BOOST_TEST(child->append(bindings, interpreter, "!") == "child!");
+        auto copy = *retained;
+        const auto references = child->getObject()->getReferenceCount();
+        {
+            auto second = copy;
+            BOOST_TEST(child->getObject()->getReferenceCount() == references + 1);
+            auto moved = std::move(second);
+            BOOST_TEST(child->getObject()->getReferenceCount() == references + 1);
+            second = moved;
+            BOOST_TEST(child->getObject()->getReferenceCount() == references + 2);
+            second = std::move(moved);
+            BOOST_TEST(child->getObject()->getReferenceCount() == references + 1);
+        }
+
+        BOOST_TEST(child->getObject()->getReferenceCount() == references);
+        auto data = copy.getData(bindings);
+        data.setLabel(NomadString{"copied\0label", 12});
+        auto movedData = std::move(data);
+        BOOST_CHECK_THROW((void)data.getLabel(), NomadException);
+        data = movedData;
+        copy.setData(bindings, data);
+        BOOST_TEST(retained->getData(bindings).getLabel() == "nested");
+        BOOST_TEST(copy.getData(bindings).getLabel() == NomadString("copied\0label", 12));
+        BOOST_TEST(copy.getChild(bindings).getObject() == child->getObject());
+        BOOST_TEST(copy.inspect(bindings, interpreter, 1) == 8);
+        Runtime other;
+        compileWrapperFixture(other);
+        other.initializeScripts();
+        ScriptBindings otherBindings(other);
+        auto otherMachine = other.createVirtualMachine();
+        BOOST_CHECK_THROW((void)copy.toValue(otherBindings), NomadException);
+        BOOST_CHECK_THROW((void)retained->inspect(bindings, *otherMachine, 1), NomadException);
+        BOOST_CHECK_THROW((void)child->append(bindings, *otherMachine, "!"), NomadException);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(inline_scalar_and_string_values_do_not_retain_runtime_metadata) {
+    std::optional<foreignApi_Data> retained;
+    {
+        Runtime runtime;
+        compileForeignFixture(runtime);
+        ScriptBindings bindings(runtime);
+        VirtualMachine machine(&runtime);
+        retained.emplace(foreignApi_Data::create(bindings, machine, 19, "retained"));
+    }
+
+    auto copy = *retained;
+    copy.setLabel("independent");
+    BOOST_TEST(retained->getLabel() == "retained");
+    BOOST_TEST(copy.getNumber() == 19);
+    BOOST_TEST(copy.getLabel() == "independent");
+}
+
+BOOST_AUTO_TEST_CASE(inline_layout_contracts_reject_reordered_added_and_nested_private_fields) {
+    for (const auto* replacement : {
+        "label = \"\"\n        value = 0",
+        "value = 0\n        label = \"\"\n        private extra = 1"
+    }) {
+        Runtime runtime;
+        auto sources = loadSourceRoots(std::vector{
+            SourceRoot{pathFromUtf8(NOMAD_TEST_WRAPPER_MODULE_DIRECTORY) / "scripts", "wrapper-fixture"}
+        });
+        auto& source = sources.sources.front().source.text;
+        const auto position = source.find("value = 0");
+        BOOST_REQUIRE(position != NomadString::npos);
+        const auto end = source.find("label = \"\"", position);
+        BOOST_REQUIRE(end != NomadString::npos);
+        source.replace(position, end + NomadString{"label = \"\""}.size() - position, replacement);
+        auto compiler = runtime.createCompiler();
+        const auto compiled = compileSources(sources, *compiler);
+        BOOST_REQUIRE_MESSAGE(compiled.succeeded(),
+            (compiled.diagnostics.empty() ? "" : formatDiagnostic(compiled.diagnostics.front())));
+        ScriptBindings bindings(runtime);
+        BOOST_CHECK_THROW((void)adapters_Data::bind(bindings), NomadException);
+        BOOST_CHECK_THROW((void)adapters_Bundle::bind(bindings), NomadException);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_snapshots) {
@@ -612,8 +729,8 @@ BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_sn
     BOOST_TEST(data.getValue() == 27);
     auto owner = hub.getOwner();
     auto reference = alias.acceptOwner(owner);
-    reference.setActive(false);
-    BOOST_TEST(!hub.getOwner().getActive());
+    reference.setActive(bindings, false);
+    BOOST_TEST(!hub.getOwner().getActive(bindings));
     hub.setOwner(reference);
     BOOST_TEST(hub.append("!") == "initial!");
     hub.setText(NomadString("a\0b", 3));

@@ -2,10 +2,11 @@
 
 #include <nomad/modules/CallbackTypeWrapper.hpp>
 
+#include <nomad/modules/AdapterResolution.hpp>
+
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/Runtime.hpp>
-#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <utility>
@@ -46,38 +47,7 @@ CallbackTypeWrapper::CallbackTypeWrapper(const HubAdapter& adapter, ClosureRef c
         throw NomadException("Callback wrapper: a resolved delegate adapter is required");
     }
 
-    if (m_closure == nullptr) {
-        return;
-    }
-
-    if (m_closure->isEmpty()) {
-        const auto* emptyType = m_closure->getEmptyType();
-        if (
-            emptyType->getRuntime() != &adapter.getRuntime() ||
-            !type->sameType(emptyType)
-        ) {
-            throw NomadException("Callback wrapper: empty delegate has an incompatible type or runtime");
-        }
-
-        return;
-    }
-
-    const auto* function = m_closure->getFunction();
-    if (
-        adapter.getRuntime().getScriptFunction(function->getId()) != function ||
-        !function->isCompiled() ||
-        !m_closure->acceptsArgumentCount(type->getParameterCount()) ||
-        function->getReturnType() == nullptr ||
-        !type->getReturnType()->sameType(function->getReturnType())
-    ) {
-        throw NomadException("Callback wrapper: closure has an incompatible signature or runtime");
-    }
-
-    for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
-        if (!type->getParameterType(index)->sameType(function->getParameterType(toNomadId(index)))) {
-            throw NomadException("Callback wrapper: closure parameter type mismatch");
-        }
-    }
+    adapter::requireCallbackValue(*type, m_closure.get());
 }
 
 CallbackTypeWrapper::CallbackTypeWrapper(const HubAdapter& adapter, const InterpreterValue& value):

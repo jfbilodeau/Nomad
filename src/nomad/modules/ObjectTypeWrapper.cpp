@@ -3,57 +3,31 @@
 #include <nomad/modules/ObjectTypeWrapper.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
+#include <nomad/interpreter/InterpreterObjectReceiver.hpp>
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
-#include <utility>
-
 namespace nomad {
 
-namespace {
+ObjectTypeWrapper::ObjectTypeWrapper(const TypeAdapter& adapter, NomadObject* object):
+    m_object(object)
+{
+    validateType(adapter);
+}
 
-const ClassType& requireObjectType(const TypeAdapter& adapter, const Interpreter& interpreter) {
-    if (interpreter.getVirtualMachine().getRuntime() != &adapter.getRuntime()) {
-        throw NomadException("Type wrapper: interpreter belongs to another runtime");
-    }
-
+void ObjectTypeWrapper::validateType(const TypeAdapter& adapter) const {
     const auto* type = adapter.getType().asClassType();
     if (type == nullptr) {
         throw NomadException("Type wrapper: object receiver requires a class adapter");
     }
 
-    return *type;
-}
-
-} // namespace
-
-ObjectTypeWrapper::ObjectTypeWrapper(
-    const TypeAdapter& adapter,
-    const Interpreter& interpreter,
-    NomadObject* object
-):
-    m_adapter(&adapter),
-    m_interpreter(&interpreter),
-    m_object(object)
-{
-    const auto& type = requireObjectType(adapter, interpreter);
-    if (object == nullptr) {
-        throw NomadException("Type wrapper: object receiver cannot be null");
+    const auto* storage = getObject()->asScriptObject();
+    if (storage != nullptr && storage->getClassType() != type) {
+        throw NomadException("Type wrapper: object receiver does not match '" + type->getTypeName() + "'");
     }
-
-    const auto* storage = object->asScriptObject();
-    if (storage != nullptr && storage->getClassType() != &type) {
-        throw NomadException("Type wrapper: object receiver does not match '" + type.getTypeName() + "'");
-    }
-
-    m_receiver = interpreter.createObjectReceiver(type, object);
 }
-
-ObjectTypeWrapper::ObjectTypeWrapper(ObjectTypeWrapper&& other) noexcept = default;
-ObjectTypeWrapper& ObjectTypeWrapper::operator=(ObjectTypeWrapper&& other) noexcept = default;
-ObjectTypeWrapper::~ObjectTypeWrapper() = default;
 
 ObjectTypeWrapper ObjectTypeWrapper::create(
     const TypeAdapter& adapter,
@@ -61,105 +35,110 @@ ObjectTypeWrapper ObjectTypeWrapper::create(
     const NomadIndex constructorSlot,
     const std::span<const InterpreterValue> arguments
 ) {
-    (void)requireObjectType(adapter, interpreter);
-    const auto value = interpreter.construct(adapter.getConstructorId(constructorSlot), arguments);
-
-    return ObjectTypeWrapper(adapter, interpreter, value.getValue().getObjectValue());
-}
-
-const TypeAdapter& ObjectTypeWrapper::getAdapter() const {
-    if (m_receiver == nullptr) {
-        throw NomadException("Type wrapper: access to a moved-from object handle");
+    if (adapter.getType().asClassType() == nullptr) {
+        throw NomadException("Type wrapper: object receiver requires a class adapter");
     }
 
-    return *m_adapter;
-}
+    adapter.validateInterpreter(interpreter);
+    const auto value = interpreter.construct(adapter.getConstructorId(constructorSlot), arguments);
 
-const Interpreter& ObjectTypeWrapper::getInterpreter() const {
-    (void)getAdapter();
-
-    return *m_interpreter;
+    return ObjectTypeWrapper(adapter, value.getValue().getObjectValue());
 }
 
 NomadObject* ObjectTypeWrapper::getObject() const {
-    (void)getAdapter();
+    if (m_object == nullptr) {
+        throw NomadException("Type wrapper: object receiver cannot be null or moved-from");
+    }
 
-    return m_object;
+    return m_object.get();
 }
 
-InterpreterValue ObjectTypeWrapper::getValue() const {
-    (void)getAdapter();
+InterpreterValue ObjectTypeWrapper::getValue(const TypeAdapter& adapter) const {
+    validateType(adapter);
+    RuntimeValue value;
+    value.setObjectValue(getObject());
 
-    return m_receiver->getValue();
+    return InterpreterValue(&adapter.getType(), value);
 }
 
-InterpreterValue ObjectTypeWrapper::getVariableValue(const NomadIndex slot) const {
-    const auto& variable = getAdapter().getVariableBinding(slot);
+InterpreterValue ObjectTypeWrapper::getVariableValue(const TypeAdapter& adapter, const NomadIndex slot) const {
+    validateType(adapter);
+    const auto& variable = adapter.getVariableBinding(slot);
+    const auto* storage = getObject()->asScriptObject();
+    if (storage == nullptr) {
+        throw NomadException("Type wrapper: object receiver has no field storage");
+    }
 
-    return m_receiver->getMemberValue(MemberReference{variable.id});
+    return InterpreterValue(variable.valueType, storage->getFieldStorage(variable.fieldIndex));
 }
 
-void ObjectTypeWrapper::setVariableValue(const NomadIndex slot, const InterpreterValue& value) {
-    const auto& variable = getAdapter().getVariableBinding(slot);
+void ObjectTypeWrapper::setVariableValue(
+    const TypeAdapter& adapter,
+    const NomadIndex slot,
+    const InterpreterValue& value
+) {
+    validateType(adapter);
+    const auto& variable = adapter.getVariableBinding(slot);
     if (value.getType() != variable.valueType) {
         throw NomadException("Type wrapper: variable assignment type mismatch");
     }
 
-    m_receiver->setMemberValue(MemberReference{variable.id}, value);
+    auto* storage = getObject()->asScriptObject();
+    if (storage == nullptr) {
+        throw NomadException("Type wrapper: object receiver has no field storage");
+    }
+
+    storage->setFieldStorage(variable.fieldIndex, value.getStorage());
 }
 
-InterpreterValue ObjectTypeWrapper::getPropertyValue(const NomadIndex slot) const {
-    const auto& property = getAdapter().getPropertyBinding(slot);
+InterpreterValue ObjectTypeWrapper::getPropertyValue(
+    const TypeAdapter& adapter,
+    const Interpreter& interpreter,
+    const NomadIndex slot
+) const {
+    validateType(adapter);
+    adapter.validateInterpreter(interpreter);
+    const auto& property = adapter.getPropertyBinding(slot);
     if (!property.readable) {
         throw NomadException("Type wrapper: property is not readable through this adapter");
     }
 
-    if (property.getterId.isValid()) {
-        return getInterpreter().runObjectMethod(
-            *getAdapter().getType().asClassType(),
-            getObject(),
-            property.getterId,
-            {}
-        );
-    }
+    const InterpreterObjectReceiver receiver(interpreter, *adapter.getType().asClassType(), getObject());
 
-    return m_receiver->getMemberValue(MemberReference{property.id});
+    return receiver.getMemberValue(MemberReference{property.id});
 }
 
-void ObjectTypeWrapper::setPropertyValue(const NomadIndex slot, const InterpreterValue& value) {
-    const auto& property = getAdapter().getPropertyBinding(slot);
-    if (!property.writable) {
-        throw NomadException("Type wrapper: property is not writable through this adapter");
+void ObjectTypeWrapper::setPropertyValue(
+    const TypeAdapter& adapter,
+    const Interpreter& interpreter,
+    const NomadIndex slot,
+    const InterpreterValue& value
+) {
+    validateType(adapter);
+    adapter.validateInterpreter(interpreter);
+    const auto& property = adapter.getPropertyBinding(slot);
+    if (!property.writable || value.getType() != property.valueType) {
+        throw NomadException("Type wrapper: property is not writable or has a mismatched value type");
     }
 
-    if (value.getType() != property.valueType) {
-        throw NomadException("Type wrapper: property assignment type mismatch");
-    }
-
-    if (property.setterId.isValid()) {
-        (void)getInterpreter().runObjectMethod(
-            *getAdapter().getType().asClassType(),
-            getObject(),
-            property.setterId,
-            {&value, 1}
-        );
-
-        return;
-    }
-
-    m_receiver->setMemberValue(MemberReference{property.id}, value);
+    InterpreterObjectReceiver receiver(interpreter, *adapter.getType().asClassType(), getObject());
+    receiver.setMemberValue(MemberReference{property.id}, value);
 }
 
 InterpreterValue ObjectTypeWrapper::callMethod(
+    const TypeAdapter& adapter,
+    const Interpreter& interpreter,
     const NomadIndex slot,
     const std::span<const InterpreterValue> arguments
 ) const {
-    const auto& method = getAdapter().getMethodBinding(slot);
+    validateType(adapter);
+    adapter.validateInterpreter(interpreter);
+    const auto& method = adapter.getMethodBinding(slot);
     if (!method.requiresReceiver) {
-        return getInterpreter().runFunction(method.id, arguments);
+        return interpreter.runFunction(method.id, arguments);
     }
 
-    return m_receiver->callMethod(method.id, arguments);
+    return interpreter.runObjectMethod(*adapter.getType().asClassType(), getObject(), method.id, arguments);
 }
 
 } // namespace nomad

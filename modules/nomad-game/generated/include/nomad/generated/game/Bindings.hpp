@@ -8,8 +8,10 @@
 #include <nomad/modules/ObjectTypeWrapper.hpp>
 #include <nomad/modules/ScriptBindingObject.hpp>
 #include <nomad/modules/ScriptBindings.hpp>
-#include <nomad/modules/StructTypeWrapper.hpp>
 #include <nomad/modules/TypeReference.hpp>
+
+#include <array>
+#include <span>
 
 #include <functional>
 #include <utility>
@@ -71,22 +73,67 @@ class PhysicsBody final : public nomad::ObjectTypeWrapper {
 public:
     PhysicsBody(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
         nomad::NomadObject* object
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
     [[nodiscard]] static PhysicsBody create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
         const ::nomad::generated::game::PhysicsWorld& worldArgument,
         ::nomad::generated::game::body typeArgument
     );
-    [[nodiscard]] nomad::NomadFloat getAngle() const;
-    [[nodiscard]] nomad::NomadBoolean getValid() const;
-    [[nodiscard]] nomad::NomadFloat getX() const;
-    [[nodiscard]] nomad::NomadFloat getY() const;
+    [[nodiscard]] static PhysicsBody create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PhysicsWorld& worldArgument,
+        ::nomad::generated::game::body typeArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getAngle(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getAngle(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getValid(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getValid(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getX(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getX(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getY(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getY(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
     [[nodiscard]] nomad::NomadInteger addCircle(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::game::Point& centerArgument,
+        nomad::NomadFloat radiusArgument,
+        nomad::NomadInteger categoryArgument,
+        nomad::NomadInteger maskArgument,
+        nomad::NomadBoolean sensorArgument
+    );
+    [[nodiscard]] nomad::NomadInteger addCircle(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Point& centerArgument,
         nomad::NomadFloat radiusArgument,
         nomad::NomadInteger categoryArgument,
@@ -94,51 +141,96 @@ public:
         nomad::NomadBoolean sensorArgument
     );
     [[nodiscard]] nomad::NomadInteger addRectangle(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
         const ::nomad::generated::game::Rectangle& rectangleArgument,
         nomad::NomadInteger categoryArgument,
         nomad::NomadInteger maskArgument,
         nomad::NomadBoolean sensorArgument
     );
-    void destroy();
+    [[nodiscard]] nomad::NomadInteger addRectangle(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Rectangle& rectangleArgument,
+        nomad::NomadInteger categoryArgument,
+        nomad::NomadInteger maskArgument,
+        nomad::NomadBoolean sensorArgument
+    );
+    void destroy(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    void destroy(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
     void setContactEvents(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadInteger shapeArgument,
+        nomad::NomadBoolean enabledArgument
+    );
+    void setContactEvents(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadInteger shapeArgument,
         nomad::NomadBoolean enabledArgument
     );
     void setTransform(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat angleArgument
+    );
+    void setTransform(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadFloat angleArgument
     );
     void setVelocity(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
-
-private:
-    PhysicsBody(
+    void setVelocity(
         nomad::ScriptBindings& bindings,
-        nomad::ObjectTypeWrapper wrapper
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
     );
-    nomad::ScriptBindings* m_bindings;
 };
 
-class PhysicsCollision final : public nomad::StructTypeWrapper {
+class PhysicsCollision final {
 public:
+    PhysicsCollision() = default;
     PhysicsCollision(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        nomad::InterpreterStorage& storage
+        const nomad::InterpreterValue& value
     );
     PhysicsCollision(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        const nomad::InterpreterValue& value
+        std::span<const nomad::RuntimeValue> storage
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
     [[nodiscard]] static PhysicsCollision create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
+        ::nomad::generated::game::PhysicsCollisionKind kindArgument,
+        nomad::NomadInteger firstShapeArgument,
+        nomad::NomadInteger secondShapeArgument
+    );
+    [[nodiscard]] static PhysicsCollision create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         ::nomad::generated::game::PhysicsCollisionKind kindArgument,
         nomad::NomadInteger firstShapeArgument,
         nomad::NomadInteger secondShapeArgument
@@ -148,10 +240,10 @@ public:
         nomad::NomadInteger valueArgument
     );
     [[nodiscard]] ::nomad::generated::game::PhysicsCollisionKind getKind() const;
-    [[nodiscard]] nomad::NomadInteger getKindAsInteger() const;
     void setKind(
         ::nomad::generated::game::PhysicsCollisionKind valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getKindAsInteger() const;
     void setKind(
         nomad::NomadInteger valueArgument
     );
@@ -161,66 +253,102 @@ public:
     );
 
 private:
-    PhysicsCollision(
-        nomad::ScriptBindings& bindings,
-        nomad::StructTypeWrapper wrapper
-    );
-    nomad::ScriptBindings* m_bindings;
+    std::array<nomad::RuntimeValue, 3> m_values{};
 };
 
 class PhysicsWorld final : public nomad::ObjectTypeWrapper {
 public:
     PhysicsWorld(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
         nomad::NomadObject* object
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
     [[nodiscard]] static PhysicsWorld create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
         nomad::NomadFloat gravityXArgument,
         nomad::NomadFloat gravityYArgument
     );
-    [[nodiscard]] nomad::NomadBoolean getValid() const;
-    void destroy();
+    [[nodiscard]] static PhysicsWorld create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat gravityXArgument,
+        nomad::NomadFloat gravityYArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getValid(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getValid(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
+    void destroy(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    void destroy(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
     void forEachCollision(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
+    );
+    void forEachCollision(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
     );
     void step(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
         nomad::NomadFloat timeStepArgument
     );
-
-private:
-    PhysicsWorld(
+    void step(
         nomad::ScriptBindings& bindings,
-        nomad::ObjectTypeWrapper wrapper
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat timeStepArgument
     );
-    nomad::ScriptBindings* m_bindings;
 };
 
-class Point final : public nomad::StructTypeWrapper {
+class Point final {
 public:
+    Point() = default;
     Point(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        nomad::InterpreterStorage& storage
+        const nomad::InterpreterValue& value
     );
     Point(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        const nomad::InterpreterValue& value
+        std::span<const nomad::RuntimeValue> storage
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
     [[nodiscard]] static Point create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter
     );
     [[nodiscard]] static Point create(
         nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static Point create(
+        nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
+    [[nodiscard]] static Point create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
@@ -233,39 +361,58 @@ public:
         nomad::NomadFloat valueArgument
     );
     void move(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadFloat deltaXArgument,
+        nomad::NomadFloat deltaYArgument
+    );
+    void move(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadFloat deltaXArgument,
         nomad::NomadFloat deltaYArgument
     );
 
 private:
-    Point(
-        nomad::ScriptBindings& bindings,
-        nomad::StructTypeWrapper wrapper
-    );
-    nomad::ScriptBindings* m_bindings;
+    std::array<nomad::RuntimeValue, 2> m_values{};
 };
 
-class Rectangle final : public nomad::StructTypeWrapper {
+class Rectangle final {
 public:
+    Rectangle() = default;
     Rectangle(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        nomad::InterpreterStorage& storage
+        const nomad::InterpreterValue& value
     );
     Rectangle(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        const nomad::InterpreterValue& value
+        std::span<const nomad::RuntimeValue> storage
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
     [[nodiscard]] static Rectangle create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter
     );
     [[nodiscard]] static Rectangle create(
         nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static Rectangle create(
+        nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat widthArgument,
+        nomad::NomadFloat heightArgument
+    );
+    [[nodiscard]] static Rectangle create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadFloat widthArgument,
@@ -287,23 +434,69 @@ public:
     void setY(
         nomad::NomadFloat valueArgument
     );
-    [[nodiscard]] nomad::NomadFloat getBottom() const;
-    [[nodiscard]] nomad::NomadFloat getLeft() const;
-    [[nodiscard]] nomad::NomadFloat getRight() const;
-    [[nodiscard]] ::nomad::generated::game::Point getSize() const;
-    [[nodiscard]] nomad::NomadFloat getTop() const;
-    [[nodiscard]] ::nomad::generated::game::Point getTopLeft() const;
+    [[nodiscard]] nomad::NomadFloat getBottom(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] nomad::NomadFloat getBottom(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadFloat getLeft(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] nomad::NomadFloat getLeft(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadFloat getRight(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] nomad::NomadFloat getRight(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getSize(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getSize(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadFloat getTop(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] nomad::NomadFloat getTop(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getTopLeft(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getTopLeft(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
     void move(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadFloat deltaXArgument,
+        nomad::NomadFloat deltaYArgument
+    );
+    void move(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadFloat deltaXArgument,
         nomad::NomadFloat deltaYArgument
     );
 
 private:
-    Rectangle(
-        nomad::ScriptBindings& bindings,
-        nomad::StructTypeWrapper wrapper
-    );
-    nomad::ScriptBindings* m_bindings;
+    std::array<nomad::RuntimeValue, 4> m_values{};
 };
 
 class PhysicsCollisionHandler final : public nomad::CallbackTypeWrapper {
@@ -414,11 +607,9 @@ public:
         const auto id = adapter.getMethodBinding(0).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const nomad::Interpreter interpreter(*machine);
             const nomad::InterpreterValue centerArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
             auto centerArgument = ::nomad::generated::game::Point(
                 *bindings,
-                interpreter,
                 centerArgumentValue
             );
             const auto radiusArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
@@ -442,11 +633,9 @@ public:
         const auto id = adapter.getMethodBinding(1).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const nomad::Interpreter interpreter(*machine);
             const nomad::InterpreterValue rectangleArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
             auto rectangleArgument = ::nomad::generated::game::Rectangle(
                 *bindings,
-                interpreter,
                 rectangleArgumentValue
             );
             const auto categoryArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
@@ -540,11 +729,9 @@ public:
         const auto id = adapter.getConstructorId(0);
         const auto* callable = &nomad::binding::requireForeignConstructor(runtime, id, adapter.getType());
         runtime.bindNativeConstructor(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const nomad::Interpreter interpreter(*machine);
             const nomad::InterpreterValue worldArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
             auto worldArgument = ::nomad::generated::game::PhysicsWorld(
                 *bindings,
-                interpreter,
                 worldArgumentValue.getValue().getObjectValue()
             );
             const auto typeArgument = bodyFromInteger(machine->getIntegerParameter(callable->getParameterOffset(1)));

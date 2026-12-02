@@ -148,7 +148,7 @@ BOOST_AUTO_TEST_CASE(compiler_resolves_initializers_without_executing_them) {
     BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
 }
 
-BOOST_AUTO_TEST_CASE(struct_declarations_generate_typed_storage_wrappers) {
+BOOST_AUTO_TEST_CASE(struct_declarations_generate_inline_values_without_context_storage) {
     for (const auto* fields : {"", "number = 1\n", "number = 1\ntext = \"value\"\n"}) {
         const BindingTestFixture fixture;
         fixture.setScript(NomadString{"struct Value\n"} + fields +
@@ -157,8 +157,9 @@ BOOST_AUTO_TEST_CASE(struct_declarations_generate_typed_storage_wrappers) {
         BOOST_REQUIRE(model.types.size() == 1U);
         BOOST_CHECK(model.types.front().kind == BindingTypeKind::Struct);
         const auto outputs = renderModuleBindings(model);
-        BOOST_TEST(outputs[0].content.find("class Value final : public nomad::StructTypeWrapper") != NomadString::npos);
-        BOOST_TEST(outputs[0].content.find("nomad::InterpreterStorage& storage") != NomadString::npos);
+        BOOST_TEST(outputs[0].content.find("class Value final {") != NomadString::npos);
+        BOOST_TEST(outputs[0].content.find("std::span<const nomad::RuntimeValue> storage") != NomadString::npos);
+        BOOST_TEST(outputs[0].content.find("std::array<nomad::RuntimeValue, ") != NomadString::npos);
         BOOST_TEST(outputs[0].content.find("const nomad::InterpreterValue& value") != NomadString::npos);
         BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
     }
@@ -326,7 +327,7 @@ BOOST_AUTO_TEST_CASE(hub_and_type_generation_omits_private_members_and_duplicate
     BindingGenerationOptions options;
     options.moduleDirectory = pathFromUtf8(NOMAD_TEST_WRAPPER_MODULE_DIRECTORY);
     const auto model = analyzeModuleBindings(options);
-    BOOST_TEST(model.types.size() == 4U);
+    BOOST_TEST(model.types.size() == 5U);
     BOOST_TEST(model.hubs.size() == 2U);
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find("public nomad::HubWrapper") != NomadString::npos);
@@ -337,7 +338,7 @@ BOOST_AUTO_TEST_CASE(hub_and_type_generation_omits_private_members_and_duplicate
     BOOST_TEST(outputs[0].content.find("setReadOnly") == NomadString::npos);
     BOOST_TEST(outputs[0].content.find("getMode_Ready") == NomadString::npos);
     BOOST_TEST(outputs[0].content.find("std::optional") == NomadString::npos);
-    BOOST_TEST(outputs[1].content.find("nomad::StructTypeWrapper::getValue()") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find(".toValue(*m_bindings)") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(private_constructors_do_not_generate_public_create_overloads) {
@@ -366,6 +367,33 @@ BOOST_AUTO_TEST_CASE(private_constructors_do_not_generate_public_create_overload
     BOOST_TEST(overloadedOutputs[0].content.find("static Settings create(") != NomadString::npos);
     BOOST_TEST(overloadedOutputs[0].content.find("nomad::NomadFloat numberArgument") != NomadString::npos);
     BOOST_TEST(overloadedOutputs[0].content.find("nomad::NomadInteger numberArgument") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(inline_struct_generation_preserves_complete_nested_layout_and_owned_slots) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "struct Nested\nprivate text = \"private\"\nnumber = 1\nend\n"
+        "struct Value\nflag = true\nprivate nested = new Nested\n"
+        "amount = 0.0\nend\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    const auto value = std::ranges::find(model.types, "Value", &BindingWrapperType::name);
+    BOOST_REQUIRE(value != model.types.end());
+    BOOST_REQUIRE(value->layout.has_value());
+    const std::vector<BindingStorageField> layout{
+        {"flag", "bool", 0, 1},
+        {"nested", "Nested", 1, 2},
+        {"nested.text", "string", 1, 1},
+        {"nested.number", "int", 2, 1},
+        {"amount", "float", 3, 1}
+    };
+    BOOST_CHECK(value->layout->fields == layout);
+    BOOST_TEST(value->referenceSlots == std::vector<NomadIndex>{1});
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("std::array<nomad::RuntimeValue, 4> m_values{}") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("public nomad::StructTypeWrapper") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getNested") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getText") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(wrapper_method_accessor_and_hub_names_report_cpp_collisions) {

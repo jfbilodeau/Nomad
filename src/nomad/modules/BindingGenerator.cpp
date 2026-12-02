@@ -374,6 +374,27 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
         type.isStruct() ? BindingTypeKind::Struct : BindingTypeKind::Class,
         {}, {}, {}, {}
     };
+    if (type.isStruct()) {
+        result.layout = BindingStructLayout{type.getSize(), {}};
+        const auto appendLayout = [&](auto&& append, const CompositeType& owner,
+            const NomadString& prefix, const NomadIndex offset) -> void {
+            for (const auto* field : owner.getVariables()) {
+                const auto* valueType = field->getValueType();
+                const auto name = prefix + field->getName();
+                const auto fieldOffset = offset + owner.getFieldOffset(field->getId());
+                result.layout->fields.push_back({
+                    name, valueType->getTypeName(), fieldOffset, valueType->getSize()
+                });
+                if (valueType->isStruct()) {
+                    append(append, *valueType->asCompositeType(), name + ".", fieldOffset);
+                } else if (valueType->getStorage() == TypeStorage::Object) {
+                    result.referenceSlots.push_back(fieldOffset);
+                }
+            }
+        };
+        appendLayout(appendLayout, type, {}, 0);
+    }
+
     for (const auto* field : type.getVariables()) {
         if (compiler::canAccessMember(runtime, field->getId())) {
             result.fields.push_back({field->getName(), field->getValueType()->getTypeName()});
@@ -826,19 +847,18 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
             "#include <nomad/modules/HubWrapper.hpp>\n"
             "#include <nomad/modules/ObjectTypeWrapper.hpp>\n"
             "#include <nomad/modules/ScriptBindingObject.hpp>\n"
-            "#include <nomad/modules/ScriptBindings.hpp>\n"
-            "#include <nomad/modules/StructTypeWrapper.hpp>\n";
+            "#include <nomad/modules/ScriptBindings.hpp>\n";
     } else {
         header << "#include <nomad/modules/ScriptBindingObject.hpp>\n";
         if (!model.types.empty() || !model.hubs.empty() || !model.delegates.empty()) {
             header << "#include <nomad/modules/HubWrapper.hpp>\n"
                 "#include <nomad/modules/ObjectTypeWrapper.hpp>\n"
-                "#include <nomad/modules/ScriptBindings.hpp>\n"
-                "#include <nomad/modules/StructTypeWrapper.hpp>\n";
+                "#include <nomad/modules/ScriptBindings.hpp>\n";
         }
     }
     header <<
         "#include <nomad/modules/TypeReference.hpp>\n\n"
+        << (!model.types.empty() ? "#include <array>\n#include <span>\n\n" : "")
         << (foreignBindings ? "#include <functional>\n#include <utility>\n\n" : "")
         << "namespace nomad {\nclass Compiler;\nclass Type;\n}\n\nnamespace " << scope << " {\n\n";
     source << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
@@ -847,7 +867,9 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         source << "\n#include <nomad/interpreter/Interpreter.hpp>\n"
             "\n#include <nomad/script/NomadStringObject.hpp>\n"
             "#include <nomad/script/Runtime.hpp>\n"
-            "\n#include <array>\n";
+            "#include <nomad/script/StructType.hpp>\n"
+            "\n#include <algorithm>\n"
+            "#include <array>\n";
     }
     source << "\n#include <utility>\n\nnamespace " << scope << " {\n\n";
     for (const auto& type : model.types) {

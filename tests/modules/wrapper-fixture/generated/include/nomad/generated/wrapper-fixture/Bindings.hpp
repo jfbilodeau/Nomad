@@ -2,12 +2,15 @@
 
 #pragma once
 
+#include <nomad/modules/CallbackTypeWrapper.hpp>
 #include <nomad/modules/ScriptBindingObject.hpp>
 #include <nomad/modules/HubWrapper.hpp>
 #include <nomad/modules/ObjectTypeWrapper.hpp>
 #include <nomad/modules/ScriptBindings.hpp>
-#include <nomad/modules/StructTypeWrapper.hpp>
 #include <nomad/modules/TypeReference.hpp>
+
+#include <array>
+#include <span>
 
 namespace nomad {
 class Compiler;
@@ -16,10 +19,12 @@ class Type;
 
 namespace nomad::generated::wrapper_fixture {
 
+class adapters_Bundle;
 class adapters_Child;
 class adapters_Data;
 class adapters_Empty;
 class adapters_Owner;
+class adapters_Inspect;
 
 enum class adapters_Mode : nomad::NomadInteger {
     Ready = 1LL,
@@ -52,57 +57,165 @@ private:
     explicit adapters_Configuration(nomad::ScriptBindingObject binding);
 };
 
+class adapters_Bundle final {
+public:
+    adapters_Bundle(const adapters_Bundle& other) noexcept;
+    adapters_Bundle(adapters_Bundle&& other) noexcept;
+    adapters_Bundle& operator=(const adapters_Bundle& other) noexcept;
+    adapters_Bundle& operator=(adapters_Bundle&& other) noexcept;
+    ~adapters_Bundle();
+    adapters_Bundle(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    adapters_Bundle(
+        nomad::ScriptBindings& bindings,
+        std::span<const nomad::RuntimeValue> storage
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
+    [[nodiscard]] static adapters_Bundle create(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::wrapper_fixture::adapters_Inspect& operationArgument
+    );
+    [[nodiscard]] static adapters_Bundle create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::wrapper_fixture::adapters_Inspect& operationArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child getChild(
+        nomad::ScriptBindings& bindings
+    ) const;
+    void setChild(
+        nomad::ScriptBindings& bindings,
+        const ::nomad::generated::wrapper_fixture::adapters_Child& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getData(
+        nomad::ScriptBindings& bindings
+    ) const;
+    void setData(
+        nomad::ScriptBindings& bindings,
+        const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Inspect getOperation(
+        nomad::ScriptBindings& bindings
+    ) const;
+    void setOperation(
+        nomad::ScriptBindings& bindings,
+        const ::nomad::generated::wrapper_fixture::adapters_Inspect& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getNext(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] nomad::NomadInteger getNext(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadInteger inspect(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger inspect(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child produceChild(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child produceChild(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+
+private:
+    std::array<nomad::RuntimeValue, 6> m_values{};
+};
+
 class adapters_Child final : public nomad::ObjectTypeWrapper {
 public:
     adapters_Child(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
         nomad::NomadObject* object
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
     [[nodiscard]] static adapters_Child create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
         const nomad::NomadString& textArgument
     );
-    [[nodiscard]] nomad::NomadString getLabel() const;
+    [[nodiscard]] static adapters_Child create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& textArgument
+    );
+    [[nodiscard]] nomad::NomadString getLabel(
+        nomad::ScriptBindings& bindings
+    ) const;
     void setLabel(
+        nomad::ScriptBindings& bindings,
         const nomad::NomadString& valueArgument
     );
     [[nodiscard]] nomad::NomadString append(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
         const nomad::NomadString& suffixArgument
     );
-
-private:
-    adapters_Child(
+    [[nodiscard]] nomad::NomadString append(
         nomad::ScriptBindings& bindings,
-        nomad::ObjectTypeWrapper wrapper
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& suffixArgument
     );
-    nomad::ScriptBindings* m_bindings;
 };
 
-class adapters_Data final : public nomad::StructTypeWrapper {
+class adapters_Data final {
 public:
+    adapters_Data(const adapters_Data& other) noexcept;
+    adapters_Data(adapters_Data&& other) noexcept;
+    adapters_Data& operator=(const adapters_Data& other) noexcept;
+    adapters_Data& operator=(adapters_Data&& other) noexcept;
+    ~adapters_Data();
     adapters_Data(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        nomad::InterpreterStorage& storage
+        const nomad::InterpreterValue& value
     );
     adapters_Data(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        const nomad::InterpreterValue& value
+        std::span<const nomad::RuntimeValue> storage
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
     [[nodiscard]] static adapters_Data create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter
     );
     [[nodiscard]] static adapters_Data create(
         nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static adapters_Data create(
+        nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
+        nomad::NomadInteger numberArgument,
+        const nomad::NomadString& textArgument
+    );
+    [[nodiscard]] static adapters_Data create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadInteger numberArgument,
         const nomad::NomadString& textArgument
     );
@@ -114,120 +227,230 @@ public:
     void setValue(
         nomad::NomadInteger valueArgument
     );
-    [[nodiscard]] nomad::NomadInteger getDoubled() const;
+    [[nodiscard]] nomad::NomadInteger getDoubled(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] nomad::NomadInteger getDoubled(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
     [[nodiscard]] nomad::NomadInteger add(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadInteger amountArgument
+    );
+    [[nodiscard]] nomad::NomadInteger add(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
 
 private:
-    adapters_Data(
-        nomad::ScriptBindings& bindings,
-        nomad::StructTypeWrapper wrapper
-    );
-    nomad::ScriptBindings* m_bindings;
+    std::array<nomad::RuntimeValue, 2> m_values{};
 };
 
-class adapters_Empty final : public nomad::StructTypeWrapper {
+class adapters_Empty final {
 public:
+    adapters_Empty() = default;
     adapters_Empty(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        nomad::InterpreterStorage& storage
+        const nomad::InterpreterValue& value
     );
     adapters_Empty(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
-        const nomad::InterpreterValue& value
+        std::span<const nomad::RuntimeValue> storage
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
     [[nodiscard]] static adapters_Empty create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter
     );
-    [[nodiscard]] nomad::NomadInteger getAnswer() const;
+    [[nodiscard]] static adapters_Empty create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadInteger getAnswer(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    );
+    [[nodiscard]] nomad::NomadInteger getAnswer(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
 
 private:
-    adapters_Empty(
-        nomad::ScriptBindings& bindings,
-        nomad::StructTypeWrapper wrapper
-    );
-    nomad::ScriptBindings* m_bindings;
+    std::array<nomad::RuntimeValue, 0> m_values{};
 };
 
 class adapters_Owner final : public nomad::ObjectTypeWrapper {
 public:
     adapters_Owner(
         nomad::ScriptBindings& bindings,
-        const nomad::Interpreter& interpreter,
         nomad::NomadObject* object
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;
     [[nodiscard]] static adapters_Owner create(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter,
         nomad::NomadInteger numberArgument
     );
-    [[nodiscard]] nomad::NomadBoolean getActive() const;
+    [[nodiscard]] static adapters_Owner create(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger numberArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getActive(
+        nomad::ScriptBindings& bindings
+    ) const;
     void setActive(
+        nomad::ScriptBindings& bindings,
         nomad::NomadBoolean valueArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child getChild() const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child getChild(
+        nomad::ScriptBindings& bindings
+    ) const;
     void setChild(
+        nomad::ScriptBindings& bindings,
         const ::nomad::generated::wrapper_fixture::adapters_Child& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration getConfiguration() const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration getConfiguration(
+        nomad::ScriptBindings& bindings
+    ) const;
     void setConfiguration(
+        nomad::ScriptBindings& bindings,
         const ::nomad::generated::wrapper_fixture::adapters_Configuration& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getData() const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getData(
+        nomad::ScriptBindings& bindings
+    ) const;
     void setData(
+        nomad::ScriptBindings& bindings,
         const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Mode getMode() const;
-    [[nodiscard]] nomad::NomadInteger getModeAsInteger() const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Mode getMode(
+        nomad::ScriptBindings& bindings
+    ) const;
     void setMode(
+        nomad::ScriptBindings& bindings,
         ::nomad::generated::wrapper_fixture::adapters_Mode valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getModeAsInteger(
+        nomad::ScriptBindings& bindings
+    ) const;
     void setMode(
+        nomad::ScriptBindings& bindings,
         nomad::NomadInteger valueArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child getChildReference() const;
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getPosition() const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child getChildReference(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child getChildReference(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getPosition(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data getPosition(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
     void setPosition(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
         const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration getSettings() const;
+    void setPosition(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::wrapper_fixture::adapters_Data& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration getSettings(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter
+    ) const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration getSettings(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    ) const;
     void setSettings(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::wrapper_fixture::adapters_Configuration& valueArgument
+    );
+    void setSettings(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Configuration& valueArgument
     );
     [[nodiscard]] nomad::NomadInteger add(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        nomad::NomadInteger amountArgument
+    );
+    [[nodiscard]] nomad::NomadInteger add(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
     [[nodiscard]] nomad::NomadString add(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const nomad::NomadString& suffixArgument
+    );
+    [[nodiscard]] nomad::NomadString add(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         const nomad::NomadString& suffixArgument
     );
     [[nodiscard]] static ::nomad::generated::wrapper_fixture::adapters_Empty makeEmpty(
         nomad::ScriptBindings& bindings,
         const nomad::Interpreter& interpreter
     );
+    [[nodiscard]] static ::nomad::generated::wrapper_fixture::adapters_Empty makeEmpty(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine
+    );
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child takeChild(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::wrapper_fixture::adapters_Child& otherArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Child takeChild(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Child& otherArgument
     );
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration takeConfiguration(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
+        const ::nomad::generated::wrapper_fixture::adapters_Configuration& otherArgument
+    );
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Configuration takeConfiguration(
+        nomad::ScriptBindings& bindings,
+        nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Configuration& otherArgument
     );
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data takeData(
+        nomad::ScriptBindings& bindings,
+        const nomad::Interpreter& interpreter,
         const ::nomad::generated::wrapper_fixture::adapters_Data& otherArgument
     );
-
-private:
-    adapters_Owner(
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Data takeData(
         nomad::ScriptBindings& bindings,
-        nomad::ObjectTypeWrapper wrapper
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::wrapper_fixture::adapters_Data& otherArgument
     );
-    nomad::ScriptBindings* m_bindings;
 };
 
 class adaptersHub final : public nomad::HubWrapper {
@@ -277,6 +500,7 @@ public:
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Mode echoMode(
         ::nomad::generated::wrapper_fixture::adapters_Mode valueArgument
     ) const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Bundle makeBundle() const;
 
 private:
     nomad::ScriptBindings* m_bindings;
@@ -301,13 +525,39 @@ private:
     nomad::ScriptBindings* m_bindings;
 };
 
+class adapters_Inspect final : public nomad::CallbackTypeWrapper {
+public:
+    explicit adapters_Inspect(
+        nomad::ScriptBindings& bindings
+    );
+    adapters_Inspect(
+        nomad::ScriptBindings& bindings,
+        nomad::ClosureRef closure
+    );
+    adapters_Inspect(
+        nomad::ScriptBindings& bindings,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] nomad::NomadInteger invoke(
+        const nomad::Interpreter& interpreter,
+        nomad::NomadInteger valueArgument
+    ) const;
+
+private:
+    nomad::ScriptBindings* m_bindings;
+};
+
 struct DeferredTypes {
     const nomad::Type* adaptersMode;
     const nomad::Type* adaptersConfiguration;
+    const nomad::Type* adaptersBundle;
     const nomad::Type* adaptersChild;
     const nomad::Type* adaptersData;
     const nomad::Type* adaptersEmpty;
     const nomad::Type* adaptersOwner;
+    const nomad::Type* adaptersInspect;
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);

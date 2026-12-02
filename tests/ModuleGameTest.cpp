@@ -1077,7 +1077,7 @@ BOOST_AUTO_TEST_CASE(native_entity_requires_a_game_backed_scene) {
     );
 }
 
-BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_and_owns_extra_fields) {
+BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_and_failure_cleanup) {
     LanguageTestFixture geometry;
     auto& geometryRuntime = geometry.getRuntime();
     auto constructions = 0;
@@ -1109,14 +1109,13 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
     );
     geometry.addFunction(
         "geometry",
-        "class GeometryPayload\nend\n"
-        "struct Point\npayload = new GeometryPayload\ny = 0.0\nx = 0.0\n"
+        "struct Point\nx = 0.0\ny = 0.0\n"
         "init\nrecordPointConstruction\nthis.x = 7.0\nthis.y = -8.0\nend\n"
         "init x:float y:float\nrecordPointConstruction\nthis.x = x\nthis.y = y\nend\n"
         "fun move deltaX:float deltaY:float\n"
         "this.x = this.x + deltaX\nthis.y = this.y + deltaY\nend\nend\n"
         "struct Rectangle\n"
-        "height = 0.0\npayload = new GeometryPayload\nwidth = 0.0\ny = 0.0\nx = 0.0\n"
+        "x = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
         "init\nend\n"
         "init x:float y:float width:float height:float\n"
         "recordRectangleConstruction\nthis.x = x + 100.0\nthis.y = y - 100.0\n"
@@ -1200,7 +1199,7 @@ BOOST_AUTO_TEST_CASE(native_entity_reports_geometry_binding_failures_at_construc
     const std::vector<std::pair<NomadString, NomadString>> definitions{
         {"", "missing class or struct 'Rectangle'"},
         {"struct Rectangle\nx = 0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
-            "init x:float y:float width:float height:float\nend\nend", "Rectangle.x"},
+            "init x:float y:float width:float height:float\nend\nend", "struct field layout mismatch for 'Rectangle'"},
         {"struct Point\nend\nstruct Rectangle\nx = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
             "prop left this.x\nprop top this.y\nprop right this.x + this.width\n"
             "prop bottom this.y + this.height\nprop topLeft new Point\nprop size new Point\n"

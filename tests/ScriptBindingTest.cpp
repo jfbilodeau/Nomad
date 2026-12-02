@@ -10,6 +10,7 @@
 
 #include <nomad/modules/ObjectTypeWrapper.hpp>
 #include <nomad/modules/ScriptBindings.hpp>
+#include <nomad/modules/StructTypeWrapper.hpp>
 
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
@@ -50,6 +51,13 @@ static_assert(log_FileRotationModeToInteger(
 static_assert(log_DeliveryModeToInteger(log_DeliveryModeFromInteger(-1)) == -1);
 static_assert(noexcept(log_LevelToInteger(log_Level::Info)));
 static_assert(noexcept(log_LevelFromInteger(0)));
+static_assert(sizeof(generated::game::Point) == 2 * sizeof(RuntimeValue));
+static_assert(sizeof(generated::game::Rectangle) == 4 * sizeof(RuntimeValue));
+static_assert(std::is_standard_layout_v<generated::game::Point>);
+static_assert(std::is_standard_layout_v<generated::game::Rectangle>);
+static_assert(std::is_trivially_copyable_v<generated::game::Point>);
+static_assert(std::is_trivially_copyable_v<generated::game::Rectangle>);
+static_assert(sizeof(ObjectTypeWrapper) == sizeof(NomadObjectRef));
 
 BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_their_names) {
     const auto sinkReference = log_SinkConfiguration::typeReference();
@@ -462,7 +470,7 @@ BOOST_AUTO_TEST_CASE(helpers_keep_independent_caches_without_owning_the_runtime)
     BOOST_TEST(settings.getActive());
 }
 
-BOOST_AUTO_TEST_CASE(geometry_wrappers_share_adapters_and_distinguish_live_storage_from_snapshots) {
+BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_slot_arrays) {
     Runtime runtime;
     compileGameGeometry(runtime);
     runtime.initializeScripts();
@@ -477,75 +485,63 @@ BOOST_AUTO_TEST_CASE(geometry_wrappers_share_adapters_and_distinguish_live_stora
     BOOST_TEST(origin.getX() == 0.0f);
     BOOST_TEST(origin.getY() == 0.0f);
     auto point = generated::game::Point::create(bindings, interpreter, 2.0f, -3.0f);
-    point.move(4.0f, 5.0f);
+    point.move(bindings, machine, 4.0f, 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
     BOOST_TEST(point.getY() == 2.0f);
-    InterpreterStorage live(point.getValue().getType(), point.getStorage());
-    generated::game::Point first(bindings, interpreter, live);
-    generated::game::Point alias(bindings, interpreter, live);
+    InterpreterStorage live(point.toValue(bindings).getType(), point.getStorage());
+    generated::game::Point first(bindings, live.getStorage());
+    generated::game::Point alias = first;
     first.setX(30.0f);
-    alias.move(-2.0f, 3.0f);
-    BOOST_TEST(first.getX() == 28.0f);
-    BOOST_TEST(first.getY() == 5.0f);
+    alias.move(bindings, interpreter, -2.0f, 3.0f);
+    BOOST_TEST(first.getX() == 30.0f);
+    BOOST_TEST(first.getY() == 2.0f);
+    BOOST_TEST(alias.getX() == 4.0f);
+    BOOST_TEST(alias.getY() == 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
-    generated::game::Point snapshot(bindings, interpreter, first.getValue());
+    BOOST_TEST(live.getStorage()[0].getFloatValue() == 6.0f);
+    generated::game::Point snapshot(bindings, first.toValue(bindings));
     snapshot.setY(-10.0f);
     BOOST_TEST(alias.getY() == 5.0f);
     const auto* address = snapshot.getStorage().data();
     auto moved = std::move(snapshot);
-    BOOST_TEST(moved.getStorage().data() == address);
+    BOOST_TEST(moved.getStorage().data() != address);
     BOOST_TEST(moved.getY() == -10.0f);
-    BOOST_CHECK_THROW((void)snapshot.getX(), NomadException);
+    BOOST_TEST(snapshot.getY() == -10.0f);
+    BOOST_TEST(moved.getReference() == moved.getStorage().data());
 
     std::optional<generated::game::Point> retainedSize;
     {
         auto rectangle = generated::game::Rectangle::create(bindings, interpreter, -4.0f, 2.0f, 8.0f, 6.0f);
-        rectangle.move(3.0f, -5.0f);
-        BOOST_TEST(rectangle.getLeft() == -1.0f);
-        BOOST_TEST(rectangle.getTop() == -3.0f);
-        BOOST_TEST(rectangle.getRight() == 7.0f);
-        BOOST_TEST(rectangle.getBottom() == 3.0f);
-        auto corner = rectangle.getTopLeft();
+        rectangle.move(bindings, machine, 3.0f, -5.0f);
+        BOOST_TEST(rectangle.getLeft(bindings, interpreter) == -1.0f);
+        BOOST_TEST(rectangle.getTop(bindings, machine) == -3.0f);
+        BOOST_TEST(rectangle.getRight(bindings, interpreter) == 7.0f);
+        BOOST_TEST(rectangle.getBottom(bindings, machine) == 3.0f);
+        auto corner = rectangle.getTopLeft(bindings, interpreter);
         BOOST_TEST(corner.getX() == -1.0f);
         BOOST_TEST(corner.getY() == -3.0f);
         corner.setX(200.0f);
         BOOST_TEST(rectangle.getX() == -1.0f);
-        retainedSize.emplace(rectangle.getSize());
+        retainedSize.emplace(rectangle.getSize(bindings, machine));
         rectangle.setWidth(-8.0f);
         rectangle.setHeight(0.0f);
-        BOOST_TEST(rectangle.getRight() == -9.0f);
-        BOOST_TEST(rectangle.getBottom() == -3.0f);
+        BOOST_TEST(rectangle.getRight(bindings, interpreter) == -9.0f);
+        BOOST_TEST(rectangle.getBottom(bindings, machine) == -3.0f);
         BOOST_TEST(retainedSize->getX() == 8.0f);
         BOOST_TEST(retainedSize->getY() == 6.0f);
-        BOOST_CHECK_THROW(rectangle.setPropertyValue(2,
-            InterpreterValue(runtime.getFloatType(), RuntimeValue{NomadFloat{1.0f}})), NomadException);
     }
 
     BOOST_TEST(retainedSize->getX() == 8.0f);
     auto empty = generated::game::Rectangle::create(bindings, interpreter);
-    BOOST_TEST(empty.getRight() == 0.0f);
-    BOOST_TEST(empty.getBottom() == 0.0f);
+    BOOST_TEST(empty.getRight(bindings, machine) == 0.0f);
+    BOOST_TEST(empty.getBottom(bindings, interpreter) == 0.0f);
 }
 
-BOOST_AUTO_TEST_CASE(geometry_wrappers_execute_nomad_properties_and_release_extra_owned_fields) {
+BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate_cpp_behavior) {
     Runtime runtime;
     auto sources = loadGameGeometrySources();
     for (auto& script : sources.sources) {
-        if (script.scriptName == "$game.point") {
-            script.source.text.insert(0, "class AdapterPayload\nend\n");
-            const auto position = script.source.text.find("struct Point");
-            BOOST_REQUIRE(position != NomadString::npos);
-            const auto lineEnd = script.source.text.find('\n', position);
-            BOOST_REQUIRE(lineEnd != NomadString::npos);
-            script.source.text.insert(lineEnd + 1,
-                "    payload = new AdapterPayload\n");
-        } else if (script.scriptName == "$game.rectangle") {
-            const auto position = script.source.text.find("struct Rectangle");
-            BOOST_REQUIRE(position != NomadString::npos);
-            const auto lineEnd = script.source.text.find('\n', position);
-            BOOST_REQUIRE(lineEnd != NomadString::npos);
-            script.source.text.insert(lineEnd + 1,
-                "    payload = new AdapterPayload\n");
+        if (script.scriptName == "$game.rectangle") {
             const auto right = script.source.text.find("prop right this.x + this.width");
             BOOST_REQUIRE(right != NomadString::npos);
             script.source.text.replace(right, NomadString("prop right this.x + this.width").size(),
@@ -564,14 +560,14 @@ BOOST_AUTO_TEST_CASE(geometry_wrappers_execute_nomad_properties_and_release_extr
     {
         auto rectangle = generated::game::Rectangle::create(bindings, interpreter, 2.0f, 3.0f, 5.0f, 7.0f);
         BOOST_TEST(rectangle.getX() == 2.0f);
-        BOOST_TEST(rectangle.getRight() == 18.0f);
+        BOOST_TEST(rectangle.getRight(bindings, machine) == 18.0f);
         rectangle.setX(10.0f);
-        rectangle.move(-1.0f, 4.0f);
-        BOOST_TEST(rectangle.getRight() == 25.0f);
-        auto size = rectangle.getSize();
+        rectangle.move(bindings, interpreter, -1.0f, 4.0f);
+        BOOST_TEST(rectangle.getRight(bindings, interpreter) == 25.0f);
+        auto size = rectangle.getSize(bindings, machine);
         BOOST_TEST(size.getX() == 5.0f);
         BOOST_TEST(size.getY() == 7.0f);
-        size.move(2.0f, -4.0f);
+        size.move(bindings, machine, 2.0f, -4.0f);
         BOOST_TEST(size.getX() == 7.0f);
         BOOST_TEST(rectangle.getWidth() == 5.0f);
     }
@@ -622,8 +618,8 @@ BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexa
     BOOST_TEST(&generated::game::Point::bind(bindings) != &generated::game::Point::bind(otherBindings));
     BOOST_CHECK_THROW((void)generated::game::Point::create(bindings, otherInterpreter), NomadException);
     auto rectangle = generated::game::Rectangle::create(bindings, interpreter);
-    InterpreterStorage wrong(rectangle.getValue().getType(), rectangle.getStorage());
-    BOOST_CHECK_THROW(generated::game::Point(bindings, interpreter, wrong), NomadException);
+    InterpreterStorage wrong(rectangle.toValue(bindings).getType(), rectangle.getStorage());
+    BOOST_CHECK_THROW(generated::game::Point(bindings, wrong.getStorage()), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without_shadow_fields) {
@@ -647,19 +643,19 @@ BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without
     const auto& adapter = bindings.getTypeAdapter(contract);
     const InterpreterValue initial(runtime.getIntegerType(), RuntimeValue{NomadInteger{7}});
     auto counter = ObjectTypeWrapper::create(adapter, interpreter, 0, {&initial, 1});
-    ObjectTypeWrapper alias(adapter, interpreter, counter.getObject());
-    BOOST_TEST(alias.getPropertyValue(0).getValue().getIntegerValue() == 14);
+    ObjectTypeWrapper alias(adapter, counter.getObject());
+    BOOST_TEST(alias.getPropertyValue(adapter, interpreter, 0).getValue().getIntegerValue() == 14);
     const InterpreterValue doubled(runtime.getIntegerType(), RuntimeValue{NomadInteger{30}});
-    alias.setPropertyValue(0, doubled);
-    BOOST_TEST(counter.getVariableValue(0).getValue().getIntegerValue() == 15);
+    alias.setPropertyValue(adapter, interpreter, 0, doubled);
+    BOOST_TEST(counter.getVariableValue(adapter, 0).getValue().getIntegerValue() == 15);
     const InterpreterValue delta(runtime.getIntegerType(), RuntimeValue{NomadInteger{3}});
-    BOOST_TEST(counter.callMethod(0, {&delta, 1}).getValue().getIntegerValue() == 18);
-    BOOST_TEST(alias.callMethod(1).getValue().getIntegerValue() == 42);
+    BOOST_TEST(counter.callMethod(adapter, interpreter, 0, {&delta, 1}).getValue().getIntegerValue() == 18);
+    BOOST_TEST(alias.callMethod(adapter, interpreter, 1).getValue().getIntegerValue() == 42);
     const auto otherId = runtime.resolveConstructor(runtime.getTypeByName("Other"), {}).id;
     const auto other = interpreter.construct(otherId, {});
-    BOOST_CHECK_THROW(ObjectTypeWrapper(adapter, interpreter, other.getValue().getObjectValue()), NomadException);
+    BOOST_CHECK_THROW(ObjectTypeWrapper(adapter, other.getValue().getObjectValue()), NomadException);
     auto moved = std::move(counter);
-    BOOST_TEST(moved.getPropertyValue(0).getValue().getIntegerValue() == 36);
+    BOOST_TEST(moved.getPropertyValue(adapter, interpreter, 0).getValue().getIntegerValue() == 36);
     BOOST_CHECK_THROW((void)counter.getObject(), NomadException);
 
     class NativeCounter final : public NomadObject {
@@ -695,10 +691,11 @@ BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without
     auto object = std::unique_ptr<NativeCounter, decltype(&nomad::releaseRef)>(
         new NativeCounter, nomad::releaseRef
     );
-    ObjectTypeWrapper native(bindings.getTypeAdapter(nativeContract), interpreter, object.get());
-    native.setPropertyValue(0, initial);
-    BOOST_TEST(native.callMethod(0, {&delta, 1}).getValue().getIntegerValue() == 10);
-    BOOST_TEST(native.getPropertyValue(0).getValue().getIntegerValue() == 10);
+    const auto& nativeAdapter = bindings.getTypeAdapter(nativeContract);
+    ObjectTypeWrapper native(nativeAdapter, object.get());
+    native.setPropertyValue(nativeAdapter, interpreter, 0, initial);
+    BOOST_TEST(native.callMethod(nativeAdapter, interpreter, 0, {&delta, 1}).getValue().getIntegerValue() == 10);
+    BOOST_TEST(native.getPropertyValue(nativeAdapter, interpreter, 0).getValue().getIntegerValue() == 10);
     BOOST_TEST(object->number == 10);
 }
 

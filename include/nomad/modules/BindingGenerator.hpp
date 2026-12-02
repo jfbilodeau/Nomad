@@ -25,6 +25,8 @@ struct BindingWrapperType {
     std::vector<BindingProperty> foreignProperties{};
     std::vector<BindingCallable> foreignMethods{};
     std::vector<std::vector<BindingField>> foreignConstructors{};
+    std::optional<BindingStructLayout> layout{};
+    std::vector<NomadIndex> referenceSlots{};
 };
 
 struct BindingWrapperHub {

@@ -46,6 +46,32 @@ hub adapters
         value = 5
     end
 
+    delegate Inspect value:int return int
+
+    struct Bundle
+        private hidden = "retained"
+        private count = 7
+        data = new adapters.Data 3 "nested"
+        child = new adapters.Child "child"
+
+        init operation:adapters.Inspect
+            this.operation = operation
+        end
+
+        prop next
+            this.count = this.count + 1
+            return this.count
+        end
+
+        fun produceChild
+            return this.child
+        end
+
+        fun inspect value:int
+            return adapters.Inspect.invoke this.operation value
+        end
+    end
+
     class Owner
         private hidden = 10
         data = new adapters.Data
@@ -137,6 +163,12 @@ hub adapters
 
     fun echoMode value:adapters.Mode
         return value
+    end
+
+    fun makeBundle
+        return new adapters.Bundle fun value
+            return value + 7
+        end
     end
 end
 

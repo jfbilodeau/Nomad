@@ -373,13 +373,13 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
     world->step(1.0f / 60.0f);
     auto firstMachine = runtime.createVirtualMachine();
     const Interpreter firstInterpreter(*firstMachine);
-    generated::game::PhysicsWorld firstWrapper(bindings, firstInterpreter, world.get());
+    generated::game::PhysicsWorld firstWrapper(bindings, world.get());
     const generated::game::PhysicsCollisionHandler failing(
         bindings, firstMachine->createClosure(&runtime, runtime.getScriptFunctionId("throwingCollision"))
     );
     const auto objectsBefore = NomadObject::getLiveObjectCount();
     BOOST_CHECK_EXCEPTION(
-        firstWrapper.forEachCollision(failing),
+        firstWrapper.forEachCollision(bindings, firstInterpreter, failing),
         NomadException,
         [](const NomadException& error) {
             return NomadStringView(error.what()) == "Expected collision handler failure";
@@ -388,15 +388,14 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
     BOOST_TEST(failures == 1);
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
     auto secondMachine = runtime.createVirtualMachine();
-    const Interpreter secondInterpreter(*secondMachine);
-    generated::game::PhysicsWorld secondWrapper(bindings, secondInterpreter, world.get());
+    generated::game::PhysicsWorld secondWrapper(bindings, world.get());
     const generated::game::PhysicsCollisionHandler recording(
         bindings, secondMachine->createClosure(&runtime, runtime.getScriptFunctionId("recordingCollision"))
     );
-    secondWrapper.forEachCollision(recording);
+    secondWrapper.forEachCollision(bindings, *secondMachine, recording);
     BOOST_TEST(observed == std::vector<NomadInteger>(2, getPhysicsShapeToken(visitorShape)));
     world->destroy();
-    BOOST_CHECK_THROW(secondWrapper.forEachCollision(recording), NomadException);
+    BOOST_CHECK_THROW(secondWrapper.forEachCollision(bindings, *secondMachine, recording), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_edges) {

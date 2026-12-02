@@ -1669,6 +1669,73 @@ state group into module sources through the existing declaration/binding phases.
 Do not introduce a temporary EntityState class or a native backing-state bag;
 review the exact constructor cutover before changing ownership or removal.
 
+#### Inline struct bindings and context-free class handles: complete
+
+The user paused further Entity migration to address the size and lifetime cost
+of generated bindings. The selected representation is an inline
+std::array<RuntimeValue, N> for each struct, not an allocated generic wrapper or a
+boxed NomadObject. Reference-free generated structs are standard-layout and
+trivially copyable. Structs containing owned references have generated
+copy/move/assignment/destruction that retains and releases those slots, including
+references in nested structs and private fields. These operations need no
+interpreter, VM, runtime metadata pointer, or binding-cache pointer in the value.
+
+Generated contracts now describe the complete physical field layout, including
+private and nested fields, in declaration order. Binding rejects changed
+types, offsets, widths, ordering, or field counts instead of adapting an inline
+value to a different shape. Regenerate bindings after schema changes. This
+intentionally replaces the earlier dynamic geometry-wrapper tolerance for extra
+or reordered runtime fields. Existing layout-independent handwritten adapters
+and dynamic borrowed-storage APIs remain available for their own contracts.
+
+The user additionally required that class wrappers not retain a VM or
+interpreter. Modern generated class handles therefore retain only their existing
+NomadObject reference, without an adapter pointer or separately allocated
+receiver. Ordinary class allocation remains ScriptObject; foreign/native
+resources keep their existing native allocation. Class handles can be copied to
+retain the same object. Legacy configuration-class handles and hub/delegate
+facades keep their existing cache-lifetime contracts; no game allocation bridge
+or new resource layer was introduced.
+
+Generated constructors, methods, and computed properties take explicit
+ScriptBindings and VM/Interpreter parameters. VM overloads create only a
+short-lived Interpreter facade and forward to the same implementation.
+Returning an object or struct does not retain that facade. Computed struct
+getters are non-const C++ operations, as separately approved, so Nomad getters
+that mutate their receiver keep their effects without mutable storage or a
+copied receiver. Stored scalar/string/enum struct fields need no execution
+context; other field access supplies bindings for type validation.
+
+getReference exposes contiguous owned slots; getStorage borrows read-only slots.
+Importing typed values/spans copies rather than borrows them. toValue(bindings)
+provides typed marshalling without conflicting with source fields named value.
+Scalar/string-only values can cross matching runtimes or outlive a runtime;
+ScriptObject and closure fields retain their existing runtime-lifetime and
+identity requirements. Inline storage does not promise allocation-free Nomad
+invocation: existing call-frame and argument/result handling are reused.
+
+Footprint/type-trait checks verify Point is 16 bytes, Rectangle is 32 bytes, and
+modern class handles are one pointer on the current x64 build. Focused
+regressions cover independent inline copies, owned string/object/delegate
+copy/move/destruction, nested/private layouts, rejection of stale layouts,
+both invocation overloads, mutating computed getters, cross-runtime reference
+rejection, and results used after the original interpreter/cache/VM is gone.
+Entity geometry now uses these lightweight values; game construction, physics,
+callback ordering, parent relationships, and removal behavior are unchanged.
+
+ALL_BUILD, bindings, tooling, module-runtime integration, packaged graphical
+smoke, and value-cleanup validation passed. All game cases in the remaining-unit
+CTest passed; its only failures remain the two known LogModuleTest.cpp:271
+assertions. The language group was not rerun for this binding-only increment.
+Retained binding freshness and freshly staged strict documentation checks
+passed; regenerated Nomad grammar is unchanged. Whitespace checks passed.
+No manual gameplay/editor validation was performed.
+
+Stop for review. Next resume the first ordinary game.Entity declaration,
+constructor, and scalar-state migration, using the lighter bindings and the
+already-agreed non-owning placeholder-scene design. Do not combine that cutover
+with unrelated legacy-wrapper, delegate, or hub API rewrites.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
