@@ -335,6 +335,27 @@ methods when the body's velocity must also change.
 Changing it affects the next movement update. It accepts unrestricted values and
 does not start movement or change a stored velocity by itself.
 
+### Velocity and movement controls
+
+`game.Entity` provides ordinary source methods for velocity and free movement:
+
+| Method | Effect |
+| --- | --- |
+| `target.setVelocity x y` or `target.setVelocity point` | Changes stored velocity and schedules a physics refresh only when either coordinate changes. |
+| `target.setVelocityX x` / `target.setVelocityY y` | Sets one coordinate and always schedules a physics refresh. |
+| `target.move x y` or `target.move point` | Uses the same changed-velocity behavior and cancels an active move-to operation. |
+| `target.stopMoving` | Sets velocity to zero and cancels an active move-to operation. |
+
+Velocity setters do not cancel move-to; its next movement update can replace
+their velocity. Move and stop leave the destination, speed, and arrival callback
+unchanged, but a canceled operation does not trigger arrival. A later move-to
+request can start movement again.
+
+Direct `target.velocity` assignments and edits to its `x`/`y` fields remain raw
+data edits, without automatic physics refresh or move-to cancellation. Legacy
+`this.velocity.set` and `this.velocity.clear` use the tracked velocity setter;
+legacy axis assignments use the always-refresh axis setters.
+
 ## Features and guides
 
 | Feature | Guide |

@@ -2077,6 +2077,48 @@ Stop for review. The next scoped step remains source-owned velocity mutation,
 stop/move controls, and their shared move-to-active flag, now without a generated
 C++ accessor/method naming conflict.
 
+#### Source Entity velocity/movement controls increment: complete
+
+The source Entity owns changed-only setVelocity overloads for scalar coordinates
+and Point values, always-dirty setVelocityX/setVelocityY methods, move overloads,
+stopMoving, and the private movingToDestination flag. Native APIs forward through
+invoke bindings rather than duplicating their behavior. Native PointF adapters
+pass scalar coordinates, preserving geometry constructor counts. Cardinal/angle
+conversion remains native; frame movement, arrival dispatch, callback ownership,
+physics resources, and parent/removal semantics are unchanged.
+
+Velocity setters preserve an active move-to request. Move/stop cancel its active
+flag without clearing destination, speed, or retained callback. Pair assignments
+invalidate physics only when either coordinate changes; axis setters always
+invalidate, including same-value assignments. Raw stored-field assignment remains
+untracked. Comparisons keep the existing exact float semantics.
+
+Native physics and movement use generated private-field bindings for their
+source flags. The former handwritten synchronization-field contract is removed,
+not duplicated or extended with another native field. No compiler, VM, opcode,
+Interpreter-layer, general cleanup, or allocation-contract changes are added.
+
+Regressions cover tracked/raw/axis behavior against native
+physics, alternate caller VMs, legacy contexts and receiver independence,
+source and native movement cancellation, move-to rearming/arrival, ordinary
+constructor storage, and unchanged geometry construction counts. The consuming
+application-process check exercises velocity operations during queued creation.
+The known cleanup bug remains deferred with its existing checks unchanged.
+
+ALL_BUILD, bindings, tooling, compiler exports, module-runtime integration,
+packaged graphical smoke, generated binding freshness, unchanged regenerated
+grammar, refreshed strict documentation, and whitespace checks passed. All new
+movement tests and existing game/standalone tests pass except the four known
+constructor-failure cleanup assertions. The remaining-unit group also retains
+the two known LogModuleTest.cpp:271 assertions. No tests were weakened or skipped
+to conceal those deferred failures. The full language group and manual
+gameplay/editor validation were not run for this slice.
+
+Stop for review. Next review moving move-to setup and per-frame steering into
+Nomad, including the arrival-callback ownership/invocation boundary before moving
+callback state. Keep physics resources and parent/Scene lifecycle changes
+separate, and do not resume failure cleanup without explicit approval.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

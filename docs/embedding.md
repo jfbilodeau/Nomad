@@ -3415,7 +3415,20 @@ The generated `game_Entity` handle exposes the same stored `rectangle`,
 independent inline values; use their generated setters to write a changed value
 back. Direct backing-field writes do not update movement destinations or mark
 position/velocity for physics synchronization. Use coordinate properties and the
-native movement APIs when those side effects are required.
+tracked movement methods when those side effects are required.
+
+The source `setVelocity` and `move` overloads accept either two floats or a
+Point. Generated C++ calls use `invokeSetVelocity(machine, ...)`,
+`invokeSetVelocityX`, `invokeSetVelocityY`, `invokeMove`, and `invokeStopMoving`.
+The generated `setVelocity(machine, point)` remains the raw stored-field setter;
+it is not the tracked `invokeSetVelocity` method. Native Entity setters/move
+controls call the same source implementations without constructing replacement
+Points. Cardinal/angle conversion remains a native adapter.
+
+Tracked pair setters refresh physics only when coordinates differ; axis setters
+always refresh. Move and stop cancel active move-to motion, while velocity setters
+do not. The destination, speed, and retained arrival callback are not cleared by
+cancellation. Frame scheduling and arrival dispatch remain native for now.
 
 The same generated handle exposes stored `paused`/`speed` fields and the Nomad
 `invokePause(machine)`/`invokeUnpause(machine)` methods. Native `Entity::setPause` and generated

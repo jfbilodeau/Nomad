@@ -1235,6 +1235,17 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("speed").getValue().getFloatValue() == -3.0f);
     object.invokeUnpause(*virtualMachine);
     BOOST_TEST(!receiver->getMemberValue("paused").getValue().getBooleanValue());
+    object.invokeSetVelocity(*virtualMachine, 3.0f, -4.0f);
+    auto velocity = object.getVelocity(*virtualMachine);
+    velocity.setX(5.0f);
+    object.invokeSetVelocity(*virtualMachine, velocity);
+    BOOST_TEST(object.getVelocity(*virtualMachine).getX() == 5.0f);
+    object.setMovingToDestination(*virtualMachine, true);
+    object.invokeMove(*virtualMachine, velocity);
+    BOOST_TEST(!object.getMovingToDestination(*virtualMachine));
+    object.invokeStopMoving(*virtualMachine);
+    BOOST_TEST(object.getVelocity(*virtualMachine).getX() == 0.0f);
+    BOOST_TEST(object.getVelocity(*virtualMachine).getY() == 0.0f);
 }
 
 BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_storage) {
@@ -1376,6 +1387,162 @@ BOOST_AUTO_TEST_CASE(entity_move_to_consumes_source_speed_changes) {
     BOOST_TEST(entity.getX() == 7.0f);
     BOOST_TEST(entity.getY() == 0.0f);
     BOOST_TEST(entity.getDestination().getX() == 10.0f);
+}
+
+BOOST_AUTO_TEST_CASE(entity_velocity_methods_preserve_tracked_raw_and_axis_physics_effects) {
+    auto game = createGame();
+    compile(
+        "entityVelocity",
+        "fun setTrackedVelocity target:game.Entity\n"
+        "target.setVelocity 2.0 3.0\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity other(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    game->getCurrentContext()->reset(&scene, &other);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    entity.setRectangleBody(BodyType::Dynamic, 2.0f, 2.0f);
+    entity.beforeSimulationUpdate(world);
+    const PhysicsBodyRef body(entity.getPhysicsBody());
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    caller.executeFunction(runtime.getScriptFunctionId("setTrackedVelocity"), {receiver});
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 2.0f);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).y == 3.0f);
+    const Interpreter interpreter(caller);
+    InterpreterContext context(interpreter);
+    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    BOOST_REQUIRE(interpreter.execute("target.velocity.x = 5.0", context));
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 2.0f);
+    BOOST_REQUIRE(interpreter.execute("target.setVelocity 5.0 3.0", context));
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 2.0f);
+    auto rawVelocity = alias.getVelocity(caller);
+    rawVelocity.setX(6.0f);
+    alias.setVelocity(caller, rawVelocity);
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 2.0f);
+    alias.invokeSetVelocity(caller, 4.0f, -6.0f);
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 4.0f);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).y == -6.0f);
+    body->setVelocity(0.0f, 0.0f);
+    entity.setVelocity(PointF{4.0f, -6.0f});
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 0.0f);
+    alias.invokeSetVelocityX(caller, 4.0f);
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 4.0f);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).y == -6.0f);
+    body->setVelocity(0.0f, 0.0f);
+    alias.invokeSetVelocityY(caller, -6.0f);
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 4.0f);
+    BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).y == -6.0f);
+    BOOST_REQUIRE(interpreter.execute("this.velocity.set 9.0 8.0", context));
+    BOOST_TEST(other.getVelocity().getX() == 9.0f);
+    BOOST_TEST(other.getVelocity().getY() == 8.0f);
+    BOOST_TEST(entity.getVelocity().getX() == 4.0f);
+    BOOST_TEST(entity.getVelocity().getY() == -6.0f);
+    auto trackedVelocity = alias.getVelocity(caller);
+    trackedVelocity.setX(3.0f);
+    trackedVelocity.setY(4.0f);
+    alias.invokeSetVelocity(caller, trackedVelocity);
+    entity.beforeSimulationUpdate(world);
+    world->step(0.5f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 1.5f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getY() == 2.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getPhysicsBody() == body.get());
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &other);
+}
+
+BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_arrival_rearming) {
+    auto game = createGame();
+    auto arrivals = 0;
+    runtime.registerNativeFunction(
+        "recordMovementArrival",
+        [&arrivals](VirtualMachine*) {
+            ++arrivals;
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    );
+    const auto onArrival = compile("movementArrival", "recordMovementArrival");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    const Interpreter interpreter(caller);
+    InterpreterContext context(interpreter);
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    const auto framesPerSecond = static_cast<NomadFloat>(game->getFps());
+    entity.moveTo(20.0f, 0.0f, 2.0f * framesPerSecond, onArrival);
+    BOOST_REQUIRE(interpreter.execute("target.setVelocity 1.0 3.0", context));
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(alias.getMovingToDestination(caller));
+    BOOST_TEST(entity.getX() == 2.0f);
+    BOOST_TEST(entity.getY() == 0.0f);
+    const std::vector<std::pair<NomadString, PointF>> controls{
+        {"target.move 1.0 (-2.0)", {1.0f, -2.0f}},
+        {"target.move (new Point (-3.0) 4.0)", {-3.0f, 4.0f}},
+        {"target.stopMoving", {0.0f, 0.0f}}
+    };
+    for (const auto& [source, expected] : controls) {
+        BOOST_TEST_CONTEXT(source) {
+            entity.setLocation(0.0f, 0.0f);
+            entity.moveTo(20.0f, 30.0f, 100.0f * framesPerSecond, onArrival);
+            BOOST_REQUIRE(interpreter.execute(source, context));
+            entity.update(&scene);
+            entity.afterSimulationUpdate();
+            BOOST_TEST(!alias.getMovingToDestination(caller));
+            BOOST_TEST(entity.getX() == expected.getX());
+            BOOST_TEST(entity.getY() == expected.getY());
+            BOOST_TEST(entity.getDestination().getX() == 20.0f);
+            BOOST_TEST(entity.getDestination().getY() == 30.0f);
+            BOOST_TEST(entity.getSpeed() == 100.0f * framesPerSecond);
+            BOOST_TEST(arrivals == 0);
+        }
+    }
+
+    entity.moveTo(PointF{20.0f, 30.0f}, 100.0f * framesPerSecond, onArrival);
+    entity.move(PointF{2.0f, 3.0f});
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 2.0f);
+    BOOST_TEST(entity.getY() == 3.0f);
+    BOOST_TEST(arrivals == 0);
+    entity.moveTo(20.0f, 30.0f, 100.0f * framesPerSecond, onArrival);
+    entity.startMovingInDirection(0.0f, 5.0f);
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 7.0f);
+    BOOST_TEST(entity.getY() == 3.0f);
+    BOOST_TEST(arrivals == 0);
+    entity.moveTo(
+        20.0f,
+        30.0f,
+        100.0f * framesPerSecond,
+        virtualMachine->createClosure(&runtime, onArrival)
+    );
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 20.0f);
+    BOOST_TEST(entity.getY() == 30.0f);
+    BOOST_TEST(arrivals == 1);
+    BOOST_TEST(!alias.getMovingToDestination(caller));
+    entity.update(&scene);
+    BOOST_TEST(arrivals == 1);
 }
 
 BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_storage) {
@@ -1541,6 +1708,9 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
         BOOST_TEST(second.getVelocity().getY() == -8.0f);
         BOOST_TEST(second.getDestination().getX() == 7.0f);
         BOOST_TEST(second.getDestination().getY() == -8.0f);
+        first.move(PointF{1.0f, 2.0f});
+        first.move(3.0f, 4.0f);
+        first.stopMoving();
         BOOST_TEST(constructions == 2);
         BOOST_TEST(pointConstructions == 6);
     }

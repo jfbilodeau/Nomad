@@ -343,6 +343,13 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Point& valueArgument
     );
+    [[nodiscard]] nomad::NomadBoolean getMovingToDestination(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setMovingToDestination(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
     [[nodiscard]] nomad::NomadFloat getOpacity(
         nomad::VirtualMachine& machine
     ) const;
@@ -441,7 +448,36 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    void invokeMove(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& velocityArgument
+    );
+    void invokeMove(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
     void invokePause(
+        nomad::VirtualMachine& machine
+    );
+    void invokeSetVelocity(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& velocityArgument
+    );
+    void invokeSetVelocity(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
+    void invokeSetVelocityX(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument
+    );
+    void invokeSetVelocityY(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat yArgument
+    );
+    void invokeStopMoving(
         nomad::VirtualMachine& machine
     );
     void invokeUnpause(

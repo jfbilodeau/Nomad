@@ -6,6 +6,7 @@ open hub game
         visible = true
         z = 0.0
 
+        private movingToDestination = false
         private positionInvalidated = true
         private velocityInvalidated = true
 
@@ -14,6 +15,41 @@ open hub game
             this.previousPosition = new Point this.rectangle.x this.rectangle.y
             this.velocity = new Point
             this.destination = new Point
+        end
+
+        fun setVelocity x:float y:float
+            if this.velocity.x != x || this.velocity.y != y
+                this.velocity.x = x
+                this.velocity.y = y
+                this.velocityInvalidated = true
+            end
+        end
+
+        fun setVelocity velocity:Point
+            this.setVelocity velocity.x velocity.y
+        end
+
+        fun setVelocityX x:float
+            this.velocity.x = x
+            this.velocityInvalidated = true
+        end
+
+        fun setVelocityY y:float
+            this.velocity.y = y
+            this.velocityInvalidated = true
+        end
+
+        fun move x:float y:float
+            this.setVelocity x y
+            this.movingToDestination = false
+        end
+
+        fun move velocity:Point
+            this.move velocity.x velocity.y
+        end
+
+        fun stopMoving
+            this.move 0.0 0.0
         end
 
         fun pause

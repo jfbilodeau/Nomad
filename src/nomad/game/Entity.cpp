@@ -10,12 +10,8 @@
 
 #include <nomad/geometry/Intersection.hpp>
 
-#include <nomad/modules/ScriptBindings.hpp>
-#include <nomad/modules/TypeAdapter.hpp>
-
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
-#include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/game/resource/Animation.hpp>
@@ -36,29 +32,6 @@ Scene* bindEntityScene(Scene& scene) {
     }
 
     return &scene;
-}
-
-RuntimeValue& getEntitySynchronizationValue(
-    Runtime& runtime,
-    EntityObject& object,
-    const NomadIndex slot
-) {
-    static const BindingType contract{
-        "game.Entity",
-        BindingTypeKind::Class,
-        {{"positionInvalidated", "bool"}, {"velocityInvalidated", "bool"}},
-        {},
-        {},
-        {}
-    };
-    auto* storage = object.asScriptObject();
-    if (storage == nullptr) {
-        throw NomadException("Entity is no longer available");
-    }
-
-    const auto& binding = runtime.getScriptBindings().getTypeAdapter(contract).getVariableBinding(slot);
-
-    return storage->getFieldStorage(binding.fieldIndex).front();
 }
 
 } // namespace
@@ -101,7 +74,7 @@ void Entity::update(const Scene* scene) {
     executeSystemsAfterUpdate();
 
     // Update movement.
-    if (m_moveToDestination) {
+    if (getMovingToDestination()) {
         const auto position = getPosition();
         const auto destination = getDestination();
         const auto distance = position.distanceTo(destination);
@@ -117,7 +90,7 @@ void Entity::update(const Scene* scene) {
         } else {
             setLocation(destination);
             setVelocity(0, 0);
-            m_moveToDestination = false;
+            setMovingToDestination(false);
 
             if (m_onArriveAtDestinationClosure != nullptr) {
                 game->executeFunction(m_onArriveAtDestinationClosure.get(), m_scene, this);
@@ -382,36 +355,43 @@ void Entity::setGeometryPosition(const NomadFloat x, const NomadFloat y) {
     object.setRectangle(machine, rectangle);
 }
 
+bool Entity::getMovingToDestination() const {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getMovingToDestination(machine);
+}
+
+void Entity::setMovingToDestination(const bool moving) {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setMovingToDestination(machine, moving);
+}
+
 bool Entity::getPositionInvalidated() const {
-    return getEntitySynchronizationValue(
-        *m_scene->getGame()->getRuntime(),
-        *m_entityObject,
-        0
-    ).getBooleanValue();
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getPositionInvalidated(machine);
 }
 
 void Entity::setPositionInvalidated(const bool invalidated) {
-    getEntitySynchronizationValue(
-        *m_scene->getGame()->getRuntime(),
-        *m_entityObject,
-        0
-    ).setBooleanValue(invalidated);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setPositionInvalidated(machine, invalidated);
 }
 
 bool Entity::getVelocityInvalidated() const {
-    return getEntitySynchronizationValue(
-        *m_scene->getGame()->getRuntime(),
-        *m_entityObject,
-        1
-    ).getBooleanValue();
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getVelocityInvalidated(machine);
 }
 
 void Entity::setVelocityInvalidated(const bool invalidated) {
-    getEntitySynchronizationValue(
-        *m_scene->getGame()->getRuntime(),
-        *m_entityObject,
-        1
-    ).setBooleanValue(invalidated);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setVelocityInvalidated(machine, invalidated);
 }
 
 void Entity::setPreviousPosition(const PointF &position) {
@@ -562,26 +542,26 @@ NomadFloat Entity::getOpacity() const {
 }
 
 void Entity::stopMoving() {
-    setVelocity(0, 0);
-    m_moveToDestination = false;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeStopMoving(machine);
 }
 
 void Entity::move(const PointF& velocity) {
-    setVelocity(velocity);
-    m_moveToDestination = false;
+    move(velocity.getX(), velocity.getY());
 }
 
 void Entity::move(const NomadFloat x, const NomadFloat y) {
-    setVelocity(x, y);
-    m_moveToDestination = false;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeMove(machine, x, y);
 }
 
 void Entity::startMovingInDirection(const NomadFloat angle, const NomadFloat speed) {
-    setVelocity(
+    move(
         std::cos(angle) * speed,
         std::sin(angle) * speed
-        );
-    m_moveToDestination = false;
+    );
 }
 
 void Entity::moveTo(const PointF& destination, const NomadFloat speed, const CallableId onArriveAtDestination) {
@@ -592,7 +572,7 @@ void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat spe
     setDestination(x, y);
     setSpeed(speed);
     setVelocityInvalidated(true);
-    m_moveToDestination = true;
+    setMovingToDestination(true);
     m_onArriveAtDestination = onArriveAtDestination;
     m_onArriveAtDestinationClosure.reset();
 }
@@ -605,7 +585,7 @@ void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat spe
     setDestination(x, y);
     setSpeed(speed);
     setVelocityInvalidated(true);
-    m_moveToDestination = true;
+    setMovingToDestination(true);
     m_onArriveAtDestination = CallableId::INVALID;
     m_onArriveAtDestinationClosure = std::move(onArriveAtDestination);
 }
@@ -615,19 +595,13 @@ bool Entity::isMoving() const {
 }
 
 void Entity::setVelocity(NomadFloat x, NomadFloat y) {
-    setVelocity({x, y});
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeSetVelocity(machine, x, y);
 }
 
 void Entity::setVelocity(const PointF& velocity) {
-    auto& machine = m_scene->getGame()->getVirtualMachine();
-    generated::game::game_Entity object(machine, m_entityObject.get());
-    auto storedVelocity = object.getVelocity(machine);
-    if (PointF{storedVelocity.getX(), storedVelocity.getY()} != velocity) {
-        storedVelocity.setX(velocity.getX());
-        storedVelocity.setY(velocity.getY());
-        object.setVelocity(machine, storedVelocity);
-        setVelocityInvalidated(true);
-    }
+    setVelocity(velocity.getX(), velocity.getY());
 }
 
 void Entity::setVelocity(Cardinal direction, NomadFloat speed) {
@@ -658,19 +632,13 @@ void Entity::setVelocity(Cardinal direction, NomadFloat speed) {
 void Entity::setVelocityX(NomadFloat x) {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::game_Entity object(machine, m_entityObject.get());
-    auto velocity = object.getVelocity(machine);
-    velocity.setX(x);
-    object.setVelocity(machine, velocity);
-    setVelocityInvalidated(true);
+    object.invokeSetVelocityX(machine, x);
 }
 
 void Entity::setVelocityY(NomadFloat y) {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::game_Entity object(machine, m_entityObject.get());
-    auto velocity = object.getVelocity(machine);
-    velocity.setY(y);
-    object.setVelocity(machine, velocity);
-    setVelocityInvalidated(true);
+    object.invokeSetVelocityY(machine, y);
 }
 
 PointF Entity::getVelocity() const {

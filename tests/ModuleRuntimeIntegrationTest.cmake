@@ -213,6 +213,14 @@ fun initializeEntity
     assert this.paused
     assert this.speed == -2.5
     this.paused = false
+    this.velocity.set 3.0 (-4.0)
+    assert this.velocity.x == 3.0
+    assert this.velocity.y == -4.0
+    this.velocity.x = 5.0
+    assert this.velocity.x == 5.0
+    this.velocity.clear
+    assert this.velocity.x == 0.0
+    assert this.velocity.y == 0.0
     print "ENTITY_SOURCE_STATE_COMPLETE"
     system.exit
 end
