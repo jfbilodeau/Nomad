@@ -1077,10 +1077,12 @@ BOOST_AUTO_TEST_CASE(native_entity_requires_a_game_backed_scene) {
     );
 }
 
-BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_honors_nomad_construction_and_owns_extra_fields) {
+BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_and_owns_extra_fields) {
     LanguageTestFixture geometry;
     auto& geometryRuntime = geometry.getRuntime();
     auto constructions = 0;
+    auto pointConstructions = 0;
+    auto failPointConstruction = false;
     VirtualMachine* constructionMachine = nullptr;
     geometryRuntime.registerNativeFunction(
         "recordRectangleConstruction",
@@ -1092,11 +1094,27 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_honors_nomad_construction_a
         geometryRuntime.getVoidType(),
         ""
     );
+    geometryRuntime.registerNativeFunction(
+        "recordPointConstruction",
+        [&pointConstructions, &constructionMachine, &failPointConstruction](VirtualMachine* machine) {
+            ++pointConstructions;
+            constructionMachine = machine;
+            if (failPointConstruction) {
+                throw NomadException("Expected Point construction failure");
+            }
+        },
+        {},
+        geometryRuntime.getVoidType(),
+        ""
+    );
     geometry.addFunction(
         "geometry",
-        "struct Point\nx = 0.0\ny = 0.0\n"
-        "init x:float y:float\nthis.x = x\nthis.y = y\nend\nend\n"
         "class GeometryPayload\nend\n"
+        "struct Point\npayload = new GeometryPayload\ny = 0.0\nx = 0.0\n"
+        "init\nrecordPointConstruction\nthis.x = 7.0\nthis.y = -8.0\nend\n"
+        "init x:float y:float\nrecordPointConstruction\nthis.x = x\nthis.y = y\nend\n"
+        "fun move deltaX:float deltaY:float\n"
+        "this.x = this.x + deltaX\nthis.y = this.y + deltaY\nend\nend\n"
         "struct Rectangle\n"
         "height = 0.0\npayload = new GeometryPayload\nwidth = 0.0\ny = 0.0\nx = 0.0\n"
         "init\nend\n"
@@ -1121,11 +1139,33 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_honors_nomad_construction_a
         Entity second(scene, game->getEntityVariables(), 2, 4.0f, 5.0f, 0);
         BOOST_TEST(constructionMachine == &game->getInterpreter().getVirtualMachine());
         BOOST_TEST(constructions == 2);
+        BOOST_TEST(pointConstructions == 6);
         BOOST_TEST(first.getX() == 102.0f);
         BOOST_TEST(first.getY() == -97.0f);
         BOOST_TEST(!first.hasMoved());
+        BOOST_TEST(first.getPreviousPosition().getX() == 102.0f);
+        BOOST_TEST(first.getPreviousPosition().getY() == -97.0f);
+        BOOST_TEST(first.getVelocity().getX() == 7.0f);
+        BOOST_TEST(first.getVelocity().getY() == -8.0f);
+        BOOST_TEST(first.getDestination().getX() == 7.0f);
+        BOOST_TEST(first.getDestination().getY() == -8.0f);
         first.setLocation(-4.0f, 6.0f);
         first.setSize(-8.0f, 0.0f);
+        first.setPreviousPosition({1.0f, 2.0f});
+        first.setPreviousX(3.0f);
+        first.setPreviousY(4.0f);
+        first.setVelocity(Cardinal::North, 5.0f);
+        first.setVelocityX(6.0f);
+        first.setVelocityY(-9.0f);
+        first.setDestination(PointF{10.0f, 11.0f});
+        first.setDestinationX(12.0f);
+        first.set_destination_y(13.0f);
+        BOOST_TEST(first.getPreviousPosition().getX() == 3.0f);
+        BOOST_TEST(first.getPreviousPosition().getY() == 4.0f);
+        BOOST_TEST(first.getVelocity().getX() == 6.0f);
+        BOOST_TEST(first.getVelocity().getY() == -9.0f);
+        BOOST_TEST(first.getDestination().getX() == 12.0f);
+        BOOST_TEST(first.getDestination().getY() == 13.0f);
         BOOST_TEST(first.getPosition().getX() == -4.0f);
         BOOST_TEST(first.getPosition().getY() == 6.0f);
         BOOST_TEST(first.getSize().getX() == -8.0f);
@@ -1134,9 +1174,25 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_honors_nomad_construction_a
         BOOST_TEST(second.getY() == -95.0f);
         BOOST_TEST(second.getWidth() == 0.0f);
         BOOST_TEST(second.getHeight() == 0.0f);
+        BOOST_TEST(second.getPreviousPosition().getX() == 104.0f);
+        BOOST_TEST(second.getPreviousPosition().getY() == -95.0f);
+        BOOST_TEST(second.getVelocity().getX() == 7.0f);
+        BOOST_TEST(second.getVelocity().getY() == -8.0f);
+        BOOST_TEST(second.getDestination().getX() == 7.0f);
+        BOOST_TEST(second.getDestination().getY() == -8.0f);
         BOOST_TEST(constructions == 2);
+        BOOST_TEST(pointConstructions == 6);
     }
 
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    failPointConstruction = true;
+    BOOST_CHECK_EXCEPTION(
+        static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()} == "Expected Point construction failure";
+        }
+    );
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
 }
 
@@ -1223,6 +1279,53 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
     BOOST_TEST(unbodied.getY() == 6.0f);
     BOOST_TEST(unbodied.getDestination().getX() == 50.0f);
     BOOST_TEST(unbodied.getDestination().getY() == 60.0f);
+}
+
+BOOST_AUTO_TEST_CASE(native_entity_point_state_preserves_move_to_and_arrival_callbacks) {
+    auto game = createGame();
+    auto arrivals = 0;
+    Entity* arrivingEntity = nullptr;
+    runtime.registerNativeFunction(
+        "recordArrival",
+        [&arrivals, &arrivingEntity, &game](VirtualMachine*) {
+            ++arrivals;
+            arrivingEntity = game->getCurrentContext()->getThisEntity();
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    );
+    const auto onArrival = compile("onArrival", "recordArrival");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    entity.moveTo(
+        10.0f,
+        0.0f,
+        2.0f * static_cast<NomadFloat>(game->getFps()),
+        virtualMachine->createClosure(&runtime, onArrival)
+    );
+    for (auto frame = 0; frame < 5; ++frame) {
+        entity.setPreviousPosition(entity.getPosition());
+        entity.update(&scene);
+        entity.afterSimulationUpdate();
+        BOOST_TEST(entity.getX() == 2.0f * static_cast<NomadFloat>(frame + 1));
+        BOOST_TEST(entity.getY() == 0.0f);
+        BOOST_TEST(entity.getDeltaX() == 2.0f);
+        BOOST_TEST(entity.getDeltaY() == 0.0f);
+        BOOST_TEST(entity.getDistanceMoved() == 2.0f);
+        BOOST_TEST(entity.getDestination().getX() == 10.0f);
+        BOOST_TEST(entity.getDestination().getY() == 0.0f);
+        BOOST_TEST(arrivals == (frame == 4 ? 1 : 0));
+    }
+
+    BOOST_TEST(arrivingEntity == &entity);
+    BOOST_TEST(entity.getVelocity().getX() == 0.0f);
+    BOOST_TEST(entity.getVelocity().getY() == 0.0f);
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(arrivals == 1);
+    BOOST_TEST(entity.getX() == 10.0f);
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_preserve_setter_behavior) {

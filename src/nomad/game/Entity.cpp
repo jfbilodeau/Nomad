@@ -57,8 +57,27 @@ Entity::Entity(
             0.0f
         )
     ),
-    m_previousPosition(getPosition()),
+    m_previousPosition(
+        generated::game::Point::create(
+            m_scene->getGame()->getScriptBindings(),
+            m_scene->getGame()->getInterpreter(),
+            getX(),
+            getY()
+        )
+    ),
     m_layer(layer),
+    m_velocity(
+        generated::game::Point::create(
+            m_scene->getGame()->getScriptBindings(),
+            m_scene->getGame()->getInterpreter()
+        )
+    ),
+    m_destination(
+        generated::game::Point::create(
+            m_scene->getGame()->getScriptBindings(),
+            m_scene->getGame()->getInterpreter()
+        )
+    ),
     m_variables(variableMap)
 {
     m_name = "<entity" + toString(id) + ">";
@@ -87,18 +106,19 @@ void Entity::update(const Scene* scene) {
     // Update movement.
     if (m_moveToDestination) {
         const auto position = getPosition();
-        const auto distance = position.distanceTo(m_destination);
+        const auto destination = getDestination();
+        const auto distance = position.distanceTo(destination);
         const auto speed = m_speed / static_cast<NomadFloat>(m_scene->getGame()->getFps());
 
         if (distance > speed) {
-            const auto angle = position.angleTo(m_destination);
+            const auto angle = position.angleTo(destination);
 
             const auto velocity_x = std::cos(angle) * speed;
             const auto velocity_y = std::sin(angle) * speed;
 
             setVelocity(velocity_x, velocity_y);
         } else {
-            setLocation(m_destination);
+            setLocation(destination);
             setVelocity(0, 0);
             m_moveToDestination = false;
 
@@ -351,7 +371,8 @@ void Entity::setGeometryPosition(const NomadFloat x, const NomadFloat y) {
 }
 
 void Entity::setPreviousPosition(const PointF &position) {
-    m_previousPosition = position;
+    m_previousPosition.setX(position.getX());
+    m_previousPosition.setY(position.getY());
 }
 
 void Entity::setPreviousX(NomadFloat x) {
@@ -362,8 +383,8 @@ void Entity::setPreviousY(NomadFloat y) {
     m_previousPosition.setY(y);
 }
 
-const PointF & Entity::getPreviousPosition() const {
-    return m_previousPosition;
+PointF Entity::getPreviousPosition() const {
+    return {m_previousPosition.getX(), m_previousPosition.getY()};
 }
 
 NomadFloat Entity::getDeltaX() const {
@@ -375,11 +396,11 @@ NomadFloat Entity::getDeltaY() const {
 }
 
 NomadFloat Entity::getDistanceMoved() const {
-    return getPosition().distanceTo(m_previousPosition);
+    return getPosition().distanceTo(getPreviousPosition());
 }
 
 NomadBoolean Entity::hasMoved() const {
-    return getPosition() != m_previousPosition;
+    return getPosition() != getPreviousPosition();
 }
 
 void Entity::setSize(const NomadFloat width, const NomadFloat height) {
@@ -485,7 +506,7 @@ void Entity::moveTo(const PointF& destination, const NomadFloat speed, const Cal
 }
 
 void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, const CallableId onArriveAtDestination) {
-    m_destination.set(x, y);
+    setDestination(x, y);
     m_speed = speed;
     m_velocityInvalidated = true;
     m_moveToDestination = true;
@@ -498,7 +519,7 @@ void Entity::moveTo(const PointF& destination, const NomadFloat speed, ClosureRe
 }
 
 void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, ClosureRef onArriveAtDestination) {
-    m_destination.set(x, y);
+    setDestination(x, y);
     m_speed = speed;
     m_velocityInvalidated = true;
     m_moveToDestination = true;
@@ -507,7 +528,7 @@ void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat spe
 }
 
 bool Entity::isMoving() const {
-    return m_velocity.is_zero();
+    return getVelocity().is_zero();
 }
 
 void Entity::setVelocity(NomadFloat x, NomadFloat y) {
@@ -515,8 +536,9 @@ void Entity::setVelocity(NomadFloat x, NomadFloat y) {
 }
 
 void Entity::setVelocity(const PointF& velocity) {
-    if (m_velocity != velocity) {
-        m_velocity = velocity;
+    if (getVelocity() != velocity) {
+        m_velocity.setX(velocity.getX());
+        m_velocity.setY(velocity.getY());
         m_velocityInvalidated = true;
     }
 }
@@ -524,23 +546,23 @@ void Entity::setVelocity(const PointF& velocity) {
 void Entity::setVelocity(Cardinal direction, NomadFloat speed) {
     switch (direction) {
     case Cardinal::North:
-        m_velocity.set(0.0, -speed);
+        setVelocity(0.0f, -speed);
         break;
 
     case Cardinal::East:
-        m_velocity.set(speed, 0.0);
+        setVelocity(speed, 0.0f);
         break;
 
     case Cardinal::South:
-        m_velocity.set(0.0, speed);
+        setVelocity(0.0f, speed);
         break;
 
     case Cardinal::West:
-        m_velocity.set(-speed, 0.0);
+        setVelocity(-speed, 0.0f);
         break;
 
     case Cardinal::Unknown:
-        m_velocity.set(0, 0);
+        setVelocity(0.0f, 0.0f);
         break;
     }
     m_velocityInvalidated = true;
@@ -556,20 +578,21 @@ void Entity::setVelocityY(NomadFloat y) {
     m_velocityInvalidated = true;
 }
 
-const PointF& Entity::getVelocity() const {
-    return m_velocity;
+PointF Entity::getVelocity() const {
+    return {m_velocity.getX(), m_velocity.getY()};
 }
 
 void Entity::setDestination(NomadFloat x, NomadFloat y) {
-    m_destination.set(x, y);
+    m_destination.setX(x);
+    m_destination.setY(y);
 }
 
 void Entity::setDestination(const PointF& destination) {
-    m_destination.set(destination);
+    setDestination(destination.getX(), destination.getY());
 }
 
-const PointF& Entity::getDestination() const {
-    return m_destination;
+PointF Entity::getDestination() const {
+    return {m_destination.getX(), m_destination.getY()};
 }
 
 void Entity::setDestinationX(NomadFloat x) {

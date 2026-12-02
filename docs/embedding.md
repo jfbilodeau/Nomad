@@ -3294,15 +3294,16 @@ compile them before constructing entities.
 `Game::getScriptBindings()` and `getInterpreter()` return borrowed access to the
 Game's shared runtime-local bindings and interpreter. Wrappers using either
 must not outlive the Game or access its VM concurrently. Entity construction
-invokes the actual Nomad rectangle constructor and reports missing members or
+invokes the actual Nomad `Point` and `Rectangle` constructors and reports missing members or
 signatures when its generated binding is connected, not during Game creation.
 Scalar coordinate and size access does not execute Nomad methods.
 
-`Entity::getPosition()` and `getSize()` return independent `PointF` values, not
+`Entity::getPosition()`, `getSize()`, `getPreviousPosition()`, `getVelocity()`,
+and `getDestination()` return independent `PointF` snapshots, not live views or
 mutable aliases. Position retains its existing anchor/body-coordinate meaning;
 these values are not sprite or collision bounding boxes. Existing coordinate
 setter, movement-destination, and size behavior is unchanged. Rebuild native C++
-consumers for the changed constructor.
+consumers for these constructor and accessor changes.
 
 Scene or entity removal releases its stored fields, including owned strings and
 objects. Retained references cannot access those fields after removal. This does

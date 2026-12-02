@@ -1090,11 +1090,12 @@ Generic signature-erased delegate dispatch still uses the existing runtime
 machinery until an actual migration requirement is separately reviewed.
 
 Preserve immediate logical removal and native-resource invalidation even when
-script references survive. Parent/child references must not introduce strong
-cycles. Resource ownership and removal ordering must be agreed before changing
-those lifecycles. Preserve setter side effects, creation/init-script/post-create
-order, and selection semantics. The host continues to own Runtime, Compiler,
-and the application VM; this does not change Game's service responsibilities.
+script references survive. Parent/child references follow the reviewed downward
+lifecycle ownership and explicit teardown contract: removed entities reference
+the inactive placeholder scene, which does not own them. Preserve setter side
+effects, creation/init-script/post-create order, and selection semantics. The
+host continues to own Runtime, Compiler, and the application VM; this does not
+change Game's service responsibilities.
 
 Reviewable sequence:
 
@@ -1631,6 +1632,42 @@ initialization, setter effects, queued init/post-create ordering, stable
 context/selection behavior, and host Runtime/Compiler/VM ownership. Prefer
 ordinary Nomad APIs and lifecycle code; do not add a cycle collector, hidden
 lifecycle system, or game-specific VM behavior.
+
+#### Entity movement-point storage increment: complete
+
+Entity's previous position, velocity, and destination now use the existing
+generated Nomad Point wrapper, following its existing Rectangle storage model.
+The native PointF member copies are removed. Creation invokes the real Point
+constructor for previous position with the constructed rectangle's coordinates,
+and the real default Point constructor for velocity and destination. Updates
+mutate those existing values rather than recreate them or discard extra fields.
+
+Native previous-position, velocity, and destination getters now return PointF
+snapshots, matching the existing position/size accessors; no mirrored native
+cache is retained. The embedding guide documents the host accessor contract.
+Movement mathematics, arrival timing/context, setter side effects, physics dirty
+flags, and the existing scalar/PointF setLocation distinction are unchanged.
+No new Nomad API, generated binding, native resource, or VM rule was introduced.
+
+Focused coverage verifies six Point constructor calls for two entities, actual
+Nomad defaults, independent instances, reordered layouts with extra owned
+payloads, mutations without reconstruction, and cleanup when construction
+throws. A movement regression verifies five update steps and exactly one arrival
+callback on the correct entity. Existing physics/destination regressions pass.
+
+ALL_BUILD, module-runtime integration, and packaged graphical smoke passed.
+All game cases in the remaining-unit CTest passed; that group retains only the
+two known LogModuleTest.cpp:271 assertions. The language and binding groups were
+not rerun for this geometry-storage-only slice. Freshly staged strict
+documentation and whitespace checks passed. No manual gameplay validation was
+performed.
+
+Stop for review. Entity/Scene wrappers, parent relationships, queued removal, and
+the placeholder-scene implementation are not changed by this increment. Next
+move the game.Entity declaration, its ordinary constructor, and the first scalar
+state group into module sources through the existing declaration/binding phases.
+Do not introduce a temporary EntityState class or a native backing-state bag;
+review the exact constructor cutover before changing ownership or removal.
 
 ## Language: properties and private declarations
 

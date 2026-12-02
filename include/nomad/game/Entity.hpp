@@ -83,7 +83,7 @@ public:
     void setPreviousPosition(const PointF& position);
     void setPreviousX(NomadFloat x);
     void setPreviousY(NomadFloat y);
-    [[nodiscard]] const PointF& getPreviousPosition() const;
+    [[nodiscard]] PointF getPreviousPosition() const;
 
     [[nodiscard]] NomadFloat getDeltaX() const;
     [[nodiscard]] NomadFloat getDeltaY() const;
@@ -132,11 +132,11 @@ public:
     void setVelocity(Cardinal direction, NomadFloat speed);
     void setVelocityX(NomadFloat x);
     void setVelocityY(NomadFloat y);
-    [[nodiscard]] const PointF& getVelocity() const;
+    [[nodiscard]] PointF getVelocity() const;
 
     void setDestination(NomadFloat x, NomadFloat y);
     void setDestination(const PointF& destination);
-    [[nodiscard]] const PointF& getDestination() const;
+    [[nodiscard]] PointF getDestination() const;
 
     void setDestinationX(NomadFloat x);
     [[nodiscard]] NomadFloat get_destination_x() const;
@@ -335,7 +335,7 @@ private: // Data members
 
     // World position
     generated::game::Rectangle m_rectangle;
-    PointF m_previousPosition;
+    generated::game::Point m_previousPosition;
     NomadFloat m_z = 0.0;
     NomadInteger m_layer = 0;
 
@@ -345,9 +345,9 @@ private: // Data members
     NomadFloat m_opacity = 1.0;
 
     // Movement
-    PointF m_velocity = {};
+    generated::game::Point m_velocity;
     bool m_moveToDestination = false;
-    PointF m_destination = {};
+    generated::game::Point m_destination;
     NomadFloat m_speed = 0;
     CallableId m_onArriveAtDestination{};
     ClosureRef m_onArriveAtDestinationClosure;
