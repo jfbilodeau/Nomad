@@ -10,15 +10,10 @@ open hub game
         private velocityInvalidated = true
 
         private init x:float y:float
-            # Stage constructor results before field assignments for exception cleanup.
-            rectangle = new Rectangle x y 0.0 0.0
-            this.rectangle = rectangle
-            previousPosition = new Point this.rectangle.x this.rectangle.y
-            this.previousPosition = previousPosition
-            velocity = new Point
-            this.velocity = velocity
-            destination = new Point
-            this.destination = destination
+            this.rectangle = new Rectangle x y 0.0 0.0
+            this.previousPosition = new Point this.rectangle.x this.rectangle.y
+            this.velocity = new Point
+            this.destination = new Point
         end
 
         fun pause
