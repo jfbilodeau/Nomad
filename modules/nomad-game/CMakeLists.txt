@@ -26,6 +26,7 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/EventRegistration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Game.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Game.persistence.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/game/GameBindings.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GameConfiguration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GameEvent.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GameEventQueue.cpp
@@ -58,7 +59,6 @@ add_library(nomad-game SHARED
 
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/_EntityBodyFunctions.inl
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/AudioFunctions.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/game/functions/EntityProperties.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/GameFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/InputFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/OtherEntityFunctions.cpp

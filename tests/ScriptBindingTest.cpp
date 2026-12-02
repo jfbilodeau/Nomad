@@ -5,6 +5,9 @@
 
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/SourceLoader.hpp>
+
+#include <nomad/game/GameBindings.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -16,6 +19,8 @@
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
+
+#include <nomad/system/ProjectSession.hpp>
 
 #include <BindingTestFixture.hpp>
 #include <TestGameGeometry.hpp>
@@ -459,6 +464,29 @@ BOOST_AUTO_TEST_CASE(runtime_owns_one_cache_shared_by_host_scopes_and_virtual_ma
         wrapped.setActive(true);
     }
     BOOST_TEST(settings.getActive());
+}
+
+BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_binding_vm) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    const auto sources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    const auto compilation = compileSources(sources, *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    bindGameTypes(runtime);
+    BOOST_CHECK_NO_THROW(runtime.initializeScripts());
+    VirtualMachine machine(&runtime);
+    auto world = generated::game::PhysicsWorld::create(machine, 0.0f, 0.0f);
+    auto body = generated::game::PhysicsBody::create(machine, world, generated::game::body::dynamic);
+    body.setVelocity(machine, 2.0f, 0.0f);
+    world.step(machine, 0.5f);
+    BOOST_TEST(body.getX(machine) == 1.0f, boost::test_tools::tolerance(0.001f));
+    body.destroy(machine);
+    world.destroy(machine);
 }
 
 BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_slot_arrays) {

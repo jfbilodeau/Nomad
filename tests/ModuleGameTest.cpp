@@ -7,6 +7,7 @@
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
+#include <nomad/game/GameBindings.hpp>
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsCollision.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
@@ -63,7 +64,7 @@ struct ModuleGameFixture {
     std::unique_ptr<Game> createGame(const bool headless = true) {
         auto game = Game::createForRuntime(&runtime, options, headless);
         game->setVirtualMachine(*virtualMachine);
-        compileGameEntity(*game);
+        compileGameEntity(runtime);
 
         return game;
     }
@@ -1162,7 +1163,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity source did not compile"));
-    game->bindEntityProperties();
+    bindEntityProperties(sourceRuntime);
     sourceRuntime.initializeScripts();
     Scene scene(game.get(), 1);
     const auto objectsBefore = NomadObject::getLiveObjectCount();
@@ -1273,7 +1274,7 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
     BOOST_REQUIRE_MESSAGE(geometry.compile(), geometry.getDiagnostics());
     auto game = Game::createForRuntime(&geometryRuntime, options, true);
     game->setVirtualMachine(geometry.getVirtualMachine());
-    compileGameEntity(*game);
+    compileGameEntity(geometryRuntime);
     geometryRuntime.initializeScripts();
     Scene scene(game.get(), 1);
     const auto objectsBefore = NomadObject::getLiveObjectCount();
@@ -1363,7 +1364,7 @@ BOOST_AUTO_TEST_CASE(native_entity_reports_geometry_binding_failures_at_construc
             auto& geometryRuntime = geometry.getRuntime();
             auto game = Game::createForRuntime(&geometryRuntime, options, true);
             game->setVirtualMachine(geometry.getVirtualMachine());
-            compileGameEntity(*game);
+            compileGameEntity(geometryRuntime);
             geometryRuntime.initializeScripts();
             Scene scene(game.get(), 1);
             BOOST_CHECK_EXCEPTION(

@@ -6,7 +6,7 @@
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
-#include <nomad/game/Game.hpp>
+#include <nomad/game/GameBindings.hpp>
 
 #include <nomad/script/Runtime.hpp>
 
@@ -29,14 +29,14 @@ inline SourceBatch loadGameEntitySources() {
     return sources;
 }
 
-inline void compileGameEntity(Game& game) {
-    auto compiler = game.getRuntime()->createCompiler();
+inline void compileGameEntity(Runtime& runtime) {
+    auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, loadGameEntitySources());
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity declaration compilation failed"));
-    game.bindEntityProperties();
+    bindEntityProperties(runtime);
 }
 
 } // namespace nomad::test

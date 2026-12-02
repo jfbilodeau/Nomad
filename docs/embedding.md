@@ -3367,9 +3367,18 @@ without a Game are not supported. The Game's runtime must provide compiled
 `Point`, `Rectangle`, and `game.Entity` declarations matching the generated
 interfaces. The game module compiles these scripts and binds the Entity geometry
 accessors automatically. Standalone C++ Game hosts compile the declarations and
-call `Game::bindEntityProperties()` after compilation, before script initialization
-or entity construction. Creating a Game still neither compiles declarations nor
+call `bindEntityProperties(runtime)` from `<nomad/game/GameBindings.hpp>` after
+compilation, before script initialization or entity construction. Creating a Game
+still neither compiles declarations nor
 executes an entry script.
+
+For the complete source game-type API, call `bindGameTypes(runtime)` after
+compiling the game module declarations. It binds the Entity geometry accessors
+and PhysicsWorld/PhysicsBody resources without requiring a Game or execution VM.
+The module bootstrap calls this same entry point after compilation. The narrower
+`bindEntityProperties(runtime)` supports hosts loading only Entity and geometry
+declarations. Neither function creates types, initializes scripts, or owns
+application services.
 
 The private Entity constructor initializes ordinary field storage; native
 geometry access is available only through a scene-created Entity reference.

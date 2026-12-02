@@ -939,7 +939,7 @@ BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(machine);
     nomad::test::compileGameGeometry(runtime);
-    nomad::test::compileGameEntity(*game);
+    nomad::test::compileGameEntity(runtime);
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
 

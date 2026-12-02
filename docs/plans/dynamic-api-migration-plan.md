@@ -1902,6 +1902,45 @@ native physics synchronization. Review that precise state/side-effect boundary
 before changing constructor arguments or removal; do not combine it with the
 parent/Scene lifecycle cutover.
 
+#### Stateless game-type binding extraction: complete
+
+GameBindings.hpp/.cpp now own the stateless native implementations for Entity
+geometry and PhysicsWorld/PhysicsBody. bindGameTypes(Runtime&) is the shared
+module-level entry point; module bootstrap invokes it after successful
+compilation. The narrower free bindEntityProperties(Runtime&) preserves minimal
+standalone hosts that load only the Entity/geometry declarations.
+
+Game::bindEntityProperties is removed without a compatibility shim. The old
+functions/EntityProperties.cpp implementation and the physics-binding functions
+in GameModule.cpp are moved, not copied. Binding code takes Runtime directly and
+does not require or capture a Game instance, create another runtime/cache, or
+retain an execution VM. The collision enumeration binding still supplies its
+actual caller VM to typed delegate invocation.
+
+Standalone source-loader fixtures now take Runtime rather than Game. A new
+focused regression compiles the full source game-type declarations, binds their
+native implementations without a Game or binding-time VM, validates normal
+script initialization, and constructs/steps physics resources. Existing
+minimal-host geometry/native-boundary tests and module-host callback/context
+regressions retain their behavior.
+
+Legacy context-dependent registration that genuinely uses Game services remains
+unchanged for its later migration. This extraction changes no Entity/Scene
+state, allocation, parent/removal semantics, native resource ownership, module
+phases, script API, or generated binding contracts.
+
+ALL_BUILD, bindings, tooling, all game/standalone regressions, module-runtime
+integration, and packaged graphical smoke passed. The remaining-unit group has
+only the two known LogModuleTest.cpp:271 assertions. Refreshed strict
+documentation and whitespace checks passed. Generated binding contracts and the
+Nomad API are unchanged; no regeneration was needed. The language group and
+manual gameplay/editor validation were not run for this binding-only extraction.
+
+Stop for review. Next resume Entity's geometry/vector storage
+and constructor-input migration into its ordinary source object, preserving
+coordinate/destination side effects and physics synchronization before the
+separate parent/Scene lifecycle cutover.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

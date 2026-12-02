@@ -81,7 +81,7 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     game->setVirtualMachine(machine);
     auto* fonts = game->getResources()->getFonts();
     compileGameGeometry(*game->getRuntime());
-    compileGameEntity(*game);
+    compileGameEntity(runtime);
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0, 0, 1);
@@ -139,7 +139,7 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     const auto reference = readTextBounds(canvas);
 
     compileGameGeometry(*game->getRuntime());
-    compileGameEntity(*game);
+    compileGameEntity(runtime);
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(
@@ -260,7 +260,7 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
     constexpr NomadInteger textureWidth = 100;
 
     compileGameGeometry(*game->getRuntime());
-    compileGameEntity(*game);
+    compileGameEntity(runtime);
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(
