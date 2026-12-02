@@ -1736,6 +1736,53 @@ constructor, and scalar-state migration, using the lighter bindings and the
 already-agreed non-owning placeholder-scene design. Do not combine that cutover
 with unrelated legacy-wrapper, delegate, or hub API rewrites.
 
+#### Runtime-owned binding cache and VM-only generated calls: complete
+
+The user approved moving the binding cache to Runtime, removing public generated
+Interpreter overloads, and acquiring bindings automatically from the caller VM.
+Use VM parameters consistently for generated value operations even when only
+runtime metadata is required. Declaration binding/validation still takes
+Runtime so compilation and analysis need no VM.
+
+Previously Game owned a unique ScriptBindings cache, the logging module owned
+another shared cache captured by its native callbacks, and standalone hosts/tests
+constructed their own caches. Runtime now owns the canonical cache and exposes
+getScriptBindings. Game no longer owns, resets, or exposes a separate cache;
+logging callbacks no longer retain a shared cache. All VMs for the same Runtime
+reuse its adapters, while different Runtimes retain independent metadata.
+
+Generated constructors, imports, stored class/non-scalar struct fields,
+toValue, methods, computed properties, and delegate invocation take only the VM
+and ordinary arguments. The VM selects its Runtime's cache automatically.
+Generated bind/foreign-implementation helpers take Runtime directly. Stored
+scalar/string/enum struct fields and already-bound scalar configuration/hub
+fields remain context-free. Removed the public generated Interpreter overloads
+without aliases; internal typed Interpreter call machinery is reused.
+
+Ordinary class handles still retain only their object reference. Inline structs
+retain only their slots. Hub/delegate facades borrow Runtime-owned metadata and
+no longer retain a VM, interpreter, or separate ScriptBindings pointer.
+Cross-runtime reference checks run before instance method/property execution;
+the regression verifies that a failed mutating getter leaves the original
+receiver unchanged. Shared-cache tests cover multiple VMs and VM destruction,
+and declaration binding remains usable before any VM exists.
+
+Retained game/log/fixture outputs and consumers are migrated. Entity/Scene
+allocation, constructor/state ownership, removal, and placeholder-scene behavior
+are unchanged.
+
+ALL_BUILD, bindings, tooling, value-cleanup, compiler exports, LSP process, and
+packaged graphical smoke passed. The full language group has only the known
+CallableCatalogTest.cpp:319 diagnostic-text assertion; remaining units have
+only the two known LogModuleTest.cpp:271 assertions. Module-runtime integration
+initially timed out during packaging/extraction; its isolated rerun passed
+without changing code, fixtures, or timeouts. Retained binding freshness,
+unchanged regenerated grammar, refreshed strict documentation, and whitespace
+checks passed. No manual gameplay/editor validation was performed.
+
+Stop for review; the next game migration step remains the ordinary Entity
+declaration/constructor/scalar-state cutover.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

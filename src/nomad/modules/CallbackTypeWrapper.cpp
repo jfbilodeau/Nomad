@@ -72,11 +72,11 @@ InterpreterValue CallbackTypeWrapper::getValue() const {
 }
 
 InterpreterValue CallbackTypeWrapper::invoke(
-    const Interpreter& interpreter,
+    VirtualMachine& machine,
     const std::span<const InterpreterValue> arguments
 ) const {
-    if (interpreter.getVirtualMachine().getRuntime() != &m_adapter->getRuntime()) {
-        throw NomadException("Callback wrapper: interpreter belongs to another runtime");
+    if (machine.getRuntime() != &m_adapter->getRuntime()) {
+        throw NomadException("Callback wrapper: virtual machine belongs to another runtime");
     }
 
     if (m_closure == nullptr || m_closure->isEmpty()) {
@@ -88,7 +88,7 @@ InterpreterValue CallbackTypeWrapper::invoke(
     invocationArguments.push_back(getValue());
     invocationArguments.insert(invocationArguments.end(), arguments.begin(), arguments.end());
 
-    return interpreter.runFunction(m_adapter->getFunctionId(1), invocationArguments);
+    return Interpreter(machine).runFunction(m_adapter->getFunctionId(1), invocationArguments);
 }
 
 } // namespace nomad

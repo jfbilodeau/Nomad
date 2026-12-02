@@ -148,29 +148,27 @@ must compile those declarations explicitly.
 
 ```cpp
 #include <nomad/generated/log/Bindings.hpp>
-#include <nomad/modules/ScriptBindings.hpp>
+#include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 // runtime already contains the compiled module script declarations.
-nomad::ScriptBindings bindings(runtime);
 nomad::VirtualMachine machine(&runtime);
 using Settings = nomad::generated::log::log_FileSinkConfiguration;
-const auto& binding = Settings::bind(bindings); // Optional eager validation and cache initialization.
-auto settings = Settings::create(bindings, machine);
+const auto& binding = Settings::bind(runtime); // Optional eager validation.
+auto settings = Settings::create(machine);
 settings.setDirectory("logs");
-auto sameObject = Settings(bindings, settings.getObject());
+auto sameObject = Settings(machine, settings.getObject());
 ```
 
-- `create(bindings, machine)` runs the ordinary script constructor and class field
+- `create(machine)` runs the ordinary script constructor and class field
   initializers. Defaults are not copied into C++. Compiling/generating bindings,
   wrapping an existing receiver, and copying a wrapper do not run initializers.
-- The first `bind(bindings)`, construction, or wrapping validates the runtime-local class, exact stored-field
+- The first `bind(runtime)`, construction, or wrapping validates the runtime-local class, exact stored-field
   names and types, ordinary zero-argument constructor, and referenced enum
   names/numeric mappings. Accessor properties and unsupported shapes are rejected.
   The helper caches the resolved class, constructor ID, member-variable IDs, field
-  indexes. Equivalent contracts share one immutable binding in
-  that helper, never global mutable IDs. Subsequent wrappers reuse it. Separate
-  helpers have independent caches, even when associated with the same runtime.
+  indexes. Equivalent contracts share one binding in the Runtime-owned cache,
+  never global mutable IDs. All VMs belonging to that Runtime reuse it.
 - Configuration-class wrappers derive from `ScriptBindingObject`, inheriting receiver
   ownership, `getObject()`, `getRuntime()`, and `getBinding()`. Field accessors use
   numeric contract slots mapped to cached runtime field indexes, not string
@@ -181,19 +179,21 @@ auto sameObject = Settings(bindings, settings.getObject());
   Copies retain another reference; moves transfer it. Destruction releases it.
   `getObject()` is borrowed; use `addRef()` if retaining it beyond the wrapper.
   No `shared_ptr` is put in a `RuntimeValue`.
-- The runtime must outlive the helper, wrappers, and receivers. The helper must
-  outlive all returned binding references and wrappers that use them. Do not
+- The runtime owns the cache and must outlive returned binding references,
+  reference-valued wrappers, and receivers. Do not
   unload or replace registered types/bytecode while wrappers are live. Neither
-  helpers nor wrappers extend runtime lifetime or make access thread-safe.
+  bindings nor wrappers extend runtime lifetime or make access thread-safe.
 - Wrong runtime, VM, class receiver, missing declarations, field-type mismatch,
   and enum mapping mismatch throw `NomadException`.
   Moved-from handles cannot be accessed. Strings cross the interface by value
   with their full length, including embedded nulls.
 
 `<nomad/modules/ScriptBindingObject.hpp>` supplies the shared wrapper base.
-`ScriptBindings::getClassBinding(contract)` retains its own contract snapshot, so
+`Runtime::getScriptBindings()` returns the canonical runtime-owned cache; hosts
+do not need to construct or retain a separate `ScriptBindings`.
+Its `getClassBinding(contract)` retains a contract snapshot, so
 the input contract need not outlive the call. The returned `ScriptClassBinding`
-and all wrappers must remain within the helper's and runtime's lifetimes. Its primitive slot
+and reference-valued wrappers must remain within the runtime's lifetime. Its primitive slot
 accessors check bounds and access types; integer access can also read/write a
 contracted enum without validating its numeric value.
 
@@ -255,19 +255,19 @@ For `sample.Counter`, for example:
 using CounterBindings = nomad::generated::sample::sample_CounterForeignBindings;
 
 CounterBindings::bindConstructor<CounterObject>(
-    bindings,
+    runtime,
     [](nomad::NomadInteger initial) {
         return new CounterObject(initial);
     }
 );
 CounterBindings::bindGetValue<CounterObject>(
-    bindings,
+    runtime,
     [](const CounterObject& object) {
         return object.getValue();
     }
 );
 CounterBindings::bindAdvance<CounterObject>(
-    bindings,
+    runtime,
     [](CounterObject& object, nomad::NomadInteger amount) {
         return object.advance(amount);
     }
@@ -301,8 +301,9 @@ callbacks, wrong callable categories, stale signatures, and incompatible
 reference-valued results raise `NomadException`. A binding may be replaced; a failed replacement
 does not install an empty callback.
 
-The runtime-local `ScriptBindings` used at binding time must remain valid through
-the last invocation. Captured references must outlive the callback's use. Do not
+Declaration-binding helpers take `Runtime&` and work without a VM. Generated
+wrappers acquire the cache from the active VM's Runtime automatically. Captured
+references must outlive the callback's use. Do not
 retain references to callback argument wrappers after returning; copy the value
 or typed object/delegate handle instead. Struct values and ordinary class handles
 retain neither an interpreter nor a VM. Reference-valued fields must still belong
@@ -329,7 +330,9 @@ incompatible types raise `NomadException` when the adapter is bound.
 
 `ScriptBindings::getTypeAdapter(contract)` owns a contract snapshot and caches
 the resolved type, member IDs, field indexes/offsets, accessor IDs, and callable
-IDs. Equivalent contracts reuse the same adapter in that helper. Failed binding
+IDs. Obtain it through `Runtime::getScriptBindings()`; all VMs in one Runtime
+share the cache, which does not retain any VM. Equivalent contracts reuse the
+same adapter. Failed binding
 does not publish an adapter. Existing generated configuration-class bindings use
 the same metadata resolver and keep their stricter shape and enum contracts.
 Adapters do not freeze declarations or automatically rebind later overloads.
@@ -338,7 +341,8 @@ Adapters do not freeze declarations or automatically rebind later overloads.
 `ScriptBindings::getHubAdapter(contract)` caches hub, variable, constant,
 property/accessor, and function IDs independently of object/struct adapters.
 `HubWrapper` exposes live hub state without an object receiver. Its functions
-and properties use ordinary typed interpreter calls. Multiple facades for the
+and computed properties take the caller's VM explicitly and use the existing
+typed execution machinery. No interpreter or VM is retained. Multiple facades for the
 same hub observe the same variable state.
 
 `ObjectTypeWrapper` holds only an owning reference to an existing `NomadObject`.
@@ -364,17 +368,18 @@ still reference ordinary `ScriptObject` instances or registered native objects.
 Copying a class handle retains the same object; it does not allocate another
 object or receiver. Hubs use `HubWrapper`. Qualified names use underscores;
 hub wrappers add a `Hub` suffix, so `api.nested` becomes `api_nestedHub`.
-Public ordinary class/struct constructors expose both
-`create(bindings, interpreter, arguments...)` and
-`create(bindings, machine, arguments...)`. Private constructors do not generate
-public `create` overloads. Instance methods and computed properties take the same
-explicit `bindings` and interpreter/VM parameters; both overloads execute the
-same Nomad implementation. Receiverless methods are static C++ functions.
-Stored class-field access takes `bindings` but does not need a VM.
+Public class/struct constructors expose `create(machine, arguments...)`.
+Private constructors do not generate public `create` functions. Instance
+methods, computed properties, wrapping existing values, and stored class-field
+access also take the caller's VM. The generated API has no `Interpreter`
+overloads or explicit `ScriptBindings` parameters. Calls still use the existing
+typed interpreter machinery internally, without storing its temporary facade.
+Receiverless methods are static C++ functions. Declaration validation uses
+`bind(runtime)`, including in VM-less analysis.
 
 Generated structs own an inline `std::array<RuntimeValue, N>` with no contextual
 pointers or per-value storage allocation. Stored scalar/string/enum access does
-not need bindings or a VM; other stored fields take `bindings` for type validation.
+not need a VM; other stored fields take the VM for runtime-local type validation.
 Reference-free structs are standard-layout and trivially copyable. Structs with
 owned strings, objects, or delegates retain/release those slots during ordinary
 C++ copy, move, assignment, and destruction; nested struct values are copied
@@ -395,24 +400,24 @@ Each public named delegate produces a copyable C++ wrapper derived from
 produces `api_Measure`. It retains the existing `ClosureRef`; copying the wrapper
 preserves closure identity and does not recapture surrounding values.
 
-Construct a wrapper from `(bindings, closureRef)` or
-`(bindings, interpreterValue)`. The value must have a compatible delegate
+Construct a wrapper from `(machine, closureRef)` or
+`(machine, interpreterValue)`. The value must have a compatible delegate
 signature and belong to the same runtime; a nonempty closure must reference a
 compiled script function registered in that runtime. Incompatible values throw
-`NomadException`. `(bindings)` constructs an unbound value. Unbound delegates
+`NomadException`. `(machine)` constructs an unbound value. Unbound delegates
 can be stored, passed, and returned without becoming valid call targets.
 
-Call `operation.invoke(interpreter, arguments...)` for typed arguments and a
+Call `operation.invoke(machine, arguments...)` for typed arguments and a
 typed result. Nomad source uses `MyDelegate.invoke operation arguments...`;
-the C++ wrapper uses the same type-level callable with the supplied interpreter and
+the C++ wrapper uses the same type-level callable on the supplied VM and
 supports void results, strings with embedded nulls, enums, object references,
-complete/empty structs, and other named delegates. The interpreter must belong
+complete/empty structs, and other named delegates. The VM must belong
 to the wrapper's runtime; unbound invocation fails explicitly. Callback
 exceptions propagate without changing the saved captures.
 
-Delegate wrappers do not retain an interpreter. The runtime and `ScriptBindings`
-cache must outlive the delegate wrapper. Object/struct results retain no
-execution context, so the supplied interpreter only needs to live through the
+Delegate wrappers do not retain an interpreter or VM. Their runtime-owned
+metadata must outlive the delegate wrapper. Object/struct results retain no
+execution context, so the supplied VM only needs to live through the
 call. `getClosure()`
 borrows the retained `ClosureRef`; copy it to retain a separate reference.
 `getValue()` returns an owned typed `InterpreterValue`.
@@ -428,37 +433,33 @@ The game module supplies generated `nomad::generated::game::Point` and
 
 ```cpp
 #include <nomad/generated/game/Bindings.hpp>
-#include <nomad/interpreter/Interpreter.hpp>
-#include <nomad/modules/ScriptBindings.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 // Compile the game module scripts and initialize the runtime before construction.
-nomad::ScriptBindings bindings(runtime);
-const nomad::Interpreter interpreter(machine);
 using Point = nomad::generated::game::Point;
 using Rectangle = nomad::generated::game::Rectangle;
-auto point = Point::create(bindings, interpreter, 10.0f, 20.0f);
+auto point = Point::create(machine, 10.0f, 20.0f);
 point.setX(12.0f);
-point.move(bindings, machine, 3.0f, -2.0f);
+point.move(machine, 3.0f, -2.0f);
 
 auto rectangle = Rectangle::create(
-    bindings,
-    interpreter,
+    machine,
     0.0f,
     0.0f,
     100.0f,
     50.0f
 );
-auto corner = rectangle.getTopLeft(bindings, interpreter);
-corner.move(bindings, machine, 10.0f, 5.0f); // Changes the Point, not the Rectangle.
+auto corner = rectangle.getTopLeft(machine);
+corner.move(machine, 10.0f, 5.0f); // Changes the Point, not the Rectangle.
 ```
 
 These wrappers expose named field getters/setters, `move`, and the rectangle's
 read-only properties. `getTopLeft()` and `getSize()` return independent owned
 Point snapshots. Nomad constructors and computed accessors run the supplied
 Nomad code rather than reproducing it in C++. Construction from
-`Point(bindings, interpreterValue)` or `Point(bindings, storageSpan)` copies the
+`Point(machine, interpreterValue)` or `Point(machine, storageSpan)` copies the
 complete value and validates its layout; neither form borrows storage or runs a
-constructor. `toValue(bindings)` creates an owned typed `InterpreterValue` for
+constructor. `toValue(machine)` creates an owned typed `InterpreterValue` for
 marshalling without colliding with a field accessor named `getValue()`.
 
 Use ordinary C++ copying for independent struct values. Moving an inline value
@@ -485,7 +486,8 @@ Generated ordinary class handles and inline structs do not retain
 still outlive referenced ScriptObjects, closures, and native resources. A
 scalar/string-only value can outlive the runtime; its field access and cleanup
 need no metadata. Legacy generated configuration-class handles and hub/delegate
-facades keep their existing binding-cache lifetime contracts. Wrappers do not
+facades borrow cached metadata owned by the Runtime, not a separately owned
+cache. No generated wrapper retains an interpreter or VM. Wrappers do not
 make VM access thread-safe or extend runtime lifetime. C++-only declaration analysis and
 game-object adoption remain separate work.
 
@@ -3329,9 +3331,10 @@ without a Game are not supported. The Game's runtime must provide compiled
 The game module compiles these scripts automatically; standalone C++ Game hosts
 compile them before constructing entities.
 
-`Game::getScriptBindings()` and `getInterpreter()` return borrowed access to the
-Game's shared runtime-local bindings and interpreter. Calls using either must
-not outlive the Game or access its VM concurrently. Entity construction
+`Runtime::getScriptBindings()` provides the shared binding cache; Game no longer
+owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
+and `getInterpreter()` borrow the host-provided execution VM and its facade.
+Calls using either must not outlive the Game or access its VM concurrently. Entity construction
 invokes the actual Nomad `Point` and `Rectangle` constructors and reports missing members or
 signatures when its generated binding is connected, not during Game creation.
 Scalar coordinate and size access does not execute Nomad methods. Generated
@@ -4551,8 +4554,8 @@ using Settings = nomad::generated::log::log_SinkConfiguration;
 const auto* settingsType = compiler.deferType(Settings::typeReference());
 const auto id = runtime.registerNativeFunction(
     "isActive",
-    [&bindings](nomad::VirtualMachine* machine) {
-        const auto settings = Settings(bindings, machine->getParameter(0).getObjectValue());
+    [](nomad::VirtualMachine* machine) {
+        const auto settings = Settings(*machine, machine->getParameter(0).getObjectValue());
         machine->setBooleanResult(settings.getActive());
     },
     {nomad::defParameter("configuration", settingsType, "")},

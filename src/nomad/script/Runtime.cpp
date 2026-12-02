@@ -6,6 +6,8 @@
 
 #include <nomad/interpreter/InterpreterCallFrame.hpp>
 
+#include <nomad/modules/ScriptBindings.hpp>
+
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Closure.hpp>
@@ -32,7 +34,8 @@
 namespace nomad {
 
 Runtime::Runtime():
-    m_typeManager(*this)
+    m_typeManager(*this),
+    m_scriptBindings(std::make_unique<ScriptBindings>(*this))
 {
     // Types
     if (
@@ -223,6 +226,10 @@ Runtime::~Runtime() {
             type->freeValue(&m_constants[constantIndex]);
         }
     }
+}
+
+ScriptBindings& Runtime::getScriptBindings() {
+    return *m_scriptBindings;
 }
 
 void Runtime::setDebug(const bool debug) {

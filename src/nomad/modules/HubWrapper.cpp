@@ -8,21 +8,18 @@
 
 namespace nomad {
 
-HubWrapper::HubWrapper(const HubAdapter& adapter, const Interpreter& interpreter):
-    m_adapter(adapter),
-    m_interpreter(interpreter)
-{
-    if (interpreter.getVirtualMachine().getRuntime() != &adapter.getRuntime()) {
-        throw NomadException("Hub wrapper: interpreter belongs to another runtime");
-    }
-}
+HubWrapper::HubWrapper(const HubAdapter& adapter):
+    m_adapter(adapter)
+{}
 
 const HubAdapter& HubWrapper::getAdapter() const {
     return m_adapter;
 }
 
-const Interpreter& HubWrapper::getInterpreter() const {
-    return m_interpreter;
+void HubWrapper::validateMachine(const VirtualMachine& machine) const {
+    if (machine.getRuntime() != &m_adapter.getRuntime()) {
+        throw NomadException("Hub wrapper: virtual machine belongs to another runtime");
+    }
 }
 
 InterpreterValue HubWrapper::getVariableValue(const NomadIndex slot) const {
@@ -51,16 +48,22 @@ InterpreterValue HubWrapper::getConstantValue(const NomadIndex slot) const {
     return InterpreterValue(constant.valueType, value);
 }
 
-InterpreterValue HubWrapper::getPropertyValue(const NomadIndex slot) const {
+InterpreterValue HubWrapper::getPropertyValue(VirtualMachine& machine, const NomadIndex slot) const {
+    validateMachine(machine);
     const auto& property = m_adapter.getPropertyBinding(slot);
     if (!property.readable || property.getterId.isInvalid()) {
         throw NomadException("Hub wrapper: property is not readable through this adapter");
     }
 
-    return m_interpreter.runFunction(property.getterId, {});
+    return Interpreter(machine).runFunction(property.getterId, {});
 }
 
-void HubWrapper::setPropertyValue(const NomadIndex slot, const InterpreterValue& value) {
+void HubWrapper::setPropertyValue(
+    VirtualMachine& machine,
+    const NomadIndex slot,
+    const InterpreterValue& value
+) {
+    validateMachine(machine);
     const auto& property = m_adapter.getPropertyBinding(slot);
     if (!property.writable || property.setterId.isInvalid()) {
         throw NomadException("Hub wrapper: property is not writable through this adapter");
@@ -70,14 +73,17 @@ void HubWrapper::setPropertyValue(const NomadIndex slot, const InterpreterValue&
         throw NomadException("Hub wrapper: property assignment type mismatch");
     }
 
-    (void)m_interpreter.runFunction(property.setterId, {&value, 1});
+    (void)Interpreter(machine).runFunction(property.setterId, {&value, 1});
 }
 
 InterpreterValue HubWrapper::callFunction(
+    VirtualMachine& machine,
     const NomadIndex slot,
     const std::span<const InterpreterValue> arguments
 ) const {
-    return m_interpreter.runFunction(m_adapter.getFunctionId(slot), arguments);
+    validateMachine(machine);
+
+    return Interpreter(machine).runFunction(m_adapter.getFunctionId(slot), arguments);
 }
 
 } // namespace nomad

@@ -282,8 +282,7 @@ void registerLogConstants(ModuleContext* context, const HubId hubId) {
 void registerLogFunctions(
     ModuleContext* context,
     const HubId hubId,
-    const generated::log::DeferredTypes& types,
-    const std::shared_ptr<ScriptBindings>& bindings
+    const generated::log::DeferredTypes& types
 ) {
     auto* runtime = context->runtime;
     auto* logger = context->logger;
@@ -406,12 +405,12 @@ void registerLogFunctions(
     }
 
     const auto consoleId = runtime->registerHubNativeFunction(hubId, "createConsoleSink",
-        [logger, mode = context->mode, bindings](VirtualMachine* machine) {
+        [logger, mode = context->mode](VirtualMachine* machine) {
             if (mode != ModuleMode::Application) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).getObjectValue();
-            const generated::log::log_SinkConfiguration settings(*bindings, object);
+            const generated::log::log_SinkConfiguration settings(*machine, object);
 
             ConsoleSinkConfiguration configuration;
             configuration.active = settings.getActive();
@@ -430,12 +429,12 @@ void registerLogFunctions(
     }
 
     const auto fileId = runtime->registerHubNativeFunction(hubId, "createFileSink",
-        [logger, mode = context->mode, projectDirectory = context->projectDirectory, bindings](VirtualMachine* machine) {
+        [logger, mode = context->mode, projectDirectory = context->projectDirectory](VirtualMachine* machine) {
             if (mode != ModuleMode::Application) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).getObjectValue();
-            const generated::log::log_FileSinkConfiguration settings(*bindings, object);
+            const generated::log::log_FileSinkConfiguration settings(*machine, object);
 
             FileSinkConfiguration configuration;
             configuration.active = settings.getActive();
@@ -557,7 +556,6 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
         throw NomadException("Log module requires a compiler, runtime, and logger");
     }
     const auto types = generated::log::deferTypes(*context->compiler);
-    const auto bindings = std::make_shared<ScriptBindings>(*context->runtime);
     const auto hubId = context->runtime->registerHub("log", HubMode::Opened);
     if (hubId.isInvalid()) {
         throw NomadException("Failed to register log hub");
@@ -565,12 +563,11 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
     registerLoggerClass(context, hubId, types);
     registerSinkClass(context, hubId, types);
     registerLogConstants(context, hubId);
-    registerLogFunctions(context, hubId, types, bindings);
-    // Native factory callbacks own the cache; compiler hooks run while the runtime is alive.
-    callbacks->compilationCompleted = [bindings = bindings.get()](CompilerContext* compilerContext) {
+    registerLogFunctions(context, hubId, types);
+    callbacks->compilationCompleted = [runtime = context->runtime](CompilerContext* compilerContext) {
         if (!compilerContext->hasError()) {
-            (void)generated::log::log_SinkConfiguration::bind(*bindings);
-            (void)generated::log::log_FileSinkConfiguration::bind(*bindings);
+            (void)generated::log::log_SinkConfiguration::bind(*runtime);
+            (void)generated::log::log_FileSinkConfiguration::bind(*runtime);
         }
     };
     if (context->mode == ModuleMode::Application) {

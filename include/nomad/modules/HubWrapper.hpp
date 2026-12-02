@@ -10,29 +10,27 @@
 
 namespace nomad {
 
-class Interpreter;
+class VirtualMachine;
 
 class HubWrapper {
 public:
-    HubWrapper(const HubAdapter& adapter, const Interpreter& interpreter);
+    explicit HubWrapper(const HubAdapter& adapter);
 
     [[nodiscard]] const HubAdapter& getAdapter() const;
     [[nodiscard]] InterpreterValue getVariableValue(NomadIndex slot) const;
     void setVariableValue(NomadIndex slot, const InterpreterValue& value);
     [[nodiscard]] InterpreterValue getConstantValue(NomadIndex slot) const;
-    [[nodiscard]] InterpreterValue getPropertyValue(NomadIndex slot) const;
-    void setPropertyValue(NomadIndex slot, const InterpreterValue& value);
+    [[nodiscard]] InterpreterValue getPropertyValue(VirtualMachine& machine, NomadIndex slot) const;
+    void setPropertyValue(VirtualMachine& machine, NomadIndex slot, const InterpreterValue& value);
     [[nodiscard]] InterpreterValue callFunction(
+        VirtualMachine& machine,
         NomadIndex slot,
         std::span<const InterpreterValue> arguments = {}
     ) const;
 
-protected:
-    [[nodiscard]] const Interpreter& getInterpreter() const;
-
 private:
+    void validateMachine(const VirtualMachine& machine) const;
     const HubAdapter& m_adapter;
-    const Interpreter& m_interpreter;
 };
 
 } // namespace nomad

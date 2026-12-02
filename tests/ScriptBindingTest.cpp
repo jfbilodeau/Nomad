@@ -116,12 +116,11 @@ BOOST_AUTO_TEST_CASE(generated_deferred_types_are_compiler_local_reusable_and_co
 
 BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_stored_fields) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
     const auto before = NomadObject::getLiveObjectCount();
     {
-        auto configuration = log_FileSinkConfiguration::create(bindings, machine);
+        auto configuration = log_FileSinkConfiguration::create(machine);
         BOOST_TEST(configuration.getActive());
         BOOST_TEST(configuration.getDirectory() == "logs");
         BOOST_TEST(configuration.getName() == "application");
@@ -156,7 +155,7 @@ BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_st
         BOOST_TEST(object->getField(object->getClassType()->getFieldIndex(field->getId())).getIntegerValue() == 4);
         object->setField(object->getClassType()->getFieldIndex(field->getId()), RuntimeValue(NomadInteger{7}));
         BOOST_TEST(configuration.getMaxFiles() == 7);
-        auto sink = log_SinkConfiguration::create(bindings, machine);
+        auto sink = log_SinkConfiguration::create(machine);
         BOOST_TEST(sink.getActive());
         BOOST_CHECK(sink.getLevel() == log_Level::Info);
     }
@@ -165,12 +164,11 @@ BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_st
 
 BOOST_AUTO_TEST_CASE(handles_retain_receivers_copy_and_move_without_transferring_runtime_ownership) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
     const auto before = NomadObject::getLiveObjectCount();
     {
-        auto first = log_SinkConfiguration::create(bindings, machine);
+        auto first = log_SinkConfiguration::create(machine);
         BOOST_TEST(first.getObject()->getReferenceCount() == 1U);
         {
             auto copy = first;
@@ -180,7 +178,7 @@ BOOST_AUTO_TEST_CASE(handles_retain_receivers_copy_and_move_without_transferring
             auto moved = std::move(copy);
             BOOST_CHECK_THROW((void)copy.getActive(), NomadException);
             BOOST_TEST(moved.getObject()->getReferenceCount() == 2U);
-            auto wrapped = log_SinkConfiguration(bindings, first.getObject());
+            auto wrapped = log_SinkConfiguration(machine, first.getObject());
             BOOST_TEST(wrapped.getObject()->getReferenceCount() == 3U);
             wrapped = first;
             moved = std::move(wrapped);
@@ -195,8 +193,7 @@ BOOST_AUTO_TEST_CASE(handles_retain_receivers_copy_and_move_without_transferring
 BOOST_AUTO_TEST_CASE(runtime_local_ids_and_wrong_runtime_receiver_and_machine_are_checked) {
     Runtime first;
     Runtime second;
-    ScriptBindings firstBindings(first);
-    ScriptBindings secondBindings(second);
+    BOOST_TEST(&first.getScriptBindings() != &second.getScriptBindings());
     BOOST_REQUIRE(second.createEnum("Padding", {{"Value", 1}}).isValid());
     auto secondCompiler = second.createCompiler();
     BOOST_REQUIRE(compileSources({{{"padding", {"padding.nomad",
@@ -212,10 +209,10 @@ BOOST_AUTO_TEST_CASE(runtime_local_ids_and_wrong_runtime_receiver_and_machine_ar
         second.getTypeByName("log.SinkConfiguration")->getId());
     VirtualMachine firstMachine(&first);
     VirtualMachine secondMachine(&second);
-    auto firstObject = log_SinkConfiguration::create(firstBindings, firstMachine);
-    auto secondObject = log_SinkConfiguration::create(secondBindings, secondMachine);
-    BOOST_TEST(&firstObject.getBinding() == &log_SinkConfiguration::bind(firstBindings));
-    BOOST_TEST(&secondObject.getBinding() == &log_SinkConfiguration::bind(secondBindings));
+    auto firstObject = log_SinkConfiguration::create(firstMachine);
+    auto secondObject = log_SinkConfiguration::create(secondMachine);
+    BOOST_TEST(&firstObject.getBinding() == &log_SinkConfiguration::bind(first));
+    BOOST_TEST(&secondObject.getBinding() == &log_SinkConfiguration::bind(second));
     BOOST_TEST(&firstObject.getBinding() != &secondObject.getBinding());
     BOOST_CHECK(firstObject.getBinding().getMemberId(0) != secondObject.getBinding().getMemberId(0));
     BOOST_TEST(firstObject.getBinding().getFieldIndex(0, BindingValueKind::Boolean) !=
@@ -226,45 +223,42 @@ BOOST_AUTO_TEST_CASE(runtime_local_ids_and_wrong_runtime_receiver_and_machine_ar
     BOOST_TEST(firstObject.getActive());
     BOOST_TEST(!secondObject.getActive());
     BOOST_CHECK(secondObject.getLevel() == log_Level::Critical);
-    BOOST_CHECK_THROW(log_SinkConfiguration(secondBindings, firstObject.getObject()), NomadException);
-    BOOST_CHECK_THROW((void)log_SinkConfiguration::create(firstBindings, secondMachine), NomadException);
-    BOOST_CHECK_THROW(log_FileSinkConfiguration(firstBindings, firstObject.getObject()), NomadException);
-    BOOST_CHECK_THROW(log_SinkConfiguration(firstBindings, nullptr), NomadException);
+    BOOST_CHECK_THROW(log_SinkConfiguration(secondMachine, firstObject.getObject()), NomadException);
+    BOOST_TEST(&log_SinkConfiguration::create(secondMachine).getBinding() == &secondObject.getBinding());
+    BOOST_CHECK_THROW(log_FileSinkConfiguration(firstMachine, firstObject.getObject()), NomadException);
+    BOOST_CHECK_THROW(log_SinkConfiguration(firstMachine, nullptr), NomadException);
     auto* text = NomadStringObject::create("wrong receiver");
-    BOOST_CHECK_THROW(log_SinkConfiguration(firstBindings, text), NomadException);
+    BOOST_CHECK_THROW(log_SinkConfiguration(firstMachine, text), NomadException);
     text->releaseRef();
 }
 
 BOOST_AUTO_TEST_CASE(contract_rejects_missing_classes_wrong_field_types_and_enum_mappings) {
     Runtime empty;
-    ScriptBindings emptyBindings(empty);
+    BOOST_CHECK_THROW((void)log_SinkConfiguration::bind(empty), NomadException);
     VirtualMachine emptyMachine(&empty);
-    BOOST_CHECK_THROW((void)log_SinkConfiguration::create(emptyBindings, emptyMachine), NomadException);
+    BOOST_CHECK_THROW((void)log_SinkConfiguration::create(emptyMachine), NomadException);
     {
         Runtime runtime;
-        ScriptBindings bindings(runtime);
         auto source = getLogBindingSource();
         const auto position = source.find("active = true");
         BOOST_REQUIRE(position != NomadString::npos);
         source.replace(position, NomadString("active = true").size(), "active = 1");
         compileLogBindingSource(runtime, source);
         VirtualMachine machine(&runtime);
-        BOOST_CHECK_THROW((void)log_SinkConfiguration::create(bindings, machine), NomadException);
+        BOOST_CHECK_THROW((void)log_SinkConfiguration::create(machine), NomadException);
     }
     {
         Runtime runtime;
-        ScriptBindings bindings(runtime);
         auto source = getLogBindingSource();
         const auto position = source.find("        Debug\n        Info");
         BOOST_REQUIRE(position != NomadString::npos);
         source.replace(position, NomadString("        Debug\n        Info").size(), "        Info\n        Debug");
         compileLogBindingSource(runtime, source);
         VirtualMachine machine(&runtime);
-        BOOST_CHECK_THROW((void)log_SinkConfiguration::create(bindings, machine), NomadException);
+        BOOST_CHECK_THROW((void)log_SinkConfiguration::create(machine), NomadException);
     }
     {
         Runtime runtime;
-        ScriptBindings bindings(runtime);
         auto source = getLogBindingSource();
         const auto declaration = NomadString("    class SinkConfiguration\n");
         const auto position = source.find(declaration);
@@ -274,17 +268,16 @@ BOOST_AUTO_TEST_CASE(contract_rejects_missing_classes_wrong_field_types_and_enum
         const auto* type = runtime.getTypeByName("log.SinkConfiguration")->asClassType();
         BOOST_TEST(!isScriptBindingClass(*type));
         VirtualMachine machine(&runtime);
-        BOOST_CHECK_THROW((void)log_SinkConfiguration::create(bindings, machine), NomadException);
+        BOOST_CHECK_THROW((void)log_SinkConfiguration::create(machine), NomadException);
     }
 }
 
 BOOST_AUTO_TEST_CASE(enum_accessors_round_trip_named_and_unnamed_values_without_validation) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
-    auto configuration = log_SinkConfiguration::create(bindings, machine);
-    auto fileConfiguration = log_FileSinkConfiguration::create(bindings, machine);
+    auto configuration = log_SinkConfiguration::create(machine);
+    auto fileConfiguration = log_FileSinkConfiguration::create(machine);
     for (const auto value : {
         std::numeric_limits<NomadInteger>::min(), NomadInteger{-1}, NomadInteger{0},
         NomadInteger{2}, NomadInteger{999}, std::numeric_limits<NomadInteger>::max()
@@ -317,7 +310,6 @@ BOOST_AUTO_TEST_CASE(enum_accessors_round_trip_named_and_unnamed_values_without_
 
 BOOST_AUTO_TEST_CASE(normal_class_initializers_run_once_per_construction_not_during_compilation_or_wrapping) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
     auto calls = 0;
     BOOST_REQUIRE(runtime.registerNativeFunction("bindingDefault", [&calls](VirtualMachine* machine) {
         ++calls;
@@ -330,20 +322,20 @@ BOOST_AUTO_TEST_CASE(normal_class_initializers_run_once_per_construction_not_dur
     compileLogBindingSource(runtime, source);
     BOOST_TEST(calls == 0);
     VirtualMachine machine(&runtime);
-    auto first = log_SinkConfiguration::create(bindings, machine);
+    auto first = log_SinkConfiguration::create(machine);
     BOOST_TEST(calls == 1);
-    auto wrapped = log_SinkConfiguration(bindings, first.getObject());
+    auto wrapped = log_SinkConfiguration(machine, first.getObject());
     auto copied = wrapped;
     BOOST_TEST(copied.getActive());
     BOOST_TEST(calls == 1);
-    auto second = log_SinkConfiguration::create(bindings, machine);
+    auto second = log_SinkConfiguration::create(machine);
     BOOST_TEST(second.getActive());
     BOOST_TEST(calls == 2);
 }
 
 BOOST_AUTO_TEST_CASE(reusable_support_checks_access_types_and_float_storage) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
+    auto& bindings = runtime.getScriptBindings();
     auto compiler = runtime.createCompiler();
     const auto result = compileSources({{{"settings", {"settings.nomad",
         "class Settings\nratio = 1.5\nname = \"hello\"\nend\n"}}}, {}}, *compiler);
@@ -361,16 +353,15 @@ BOOST_AUTO_TEST_CASE(reusable_support_checks_access_types_and_float_storage) {
 
 BOOST_AUTO_TEST_CASE(resolved_bindings_are_shared_and_keep_stable_slots_without_freezing_classes) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
-    const auto& binding = log_SinkConfiguration::bind(bindings);
-    BOOST_TEST(&log_SinkConfiguration::bind(bindings) == &binding);
+    const auto& binding = log_SinkConfiguration::bind(runtime);
+    BOOST_TEST(&log_SinkConfiguration::bind(runtime) == &binding);
     const auto activeId = binding.getMemberId(0);
     const auto activeIndex = binding.getFieldIndex(0, BindingValueKind::Boolean);
-    auto first = log_SinkConfiguration::create(bindings, machine);
-    auto second = log_SinkConfiguration::create(bindings, machine);
-    auto wrapped = log_SinkConfiguration(bindings, first.getObject());
+    auto first = log_SinkConfiguration::create(machine);
+    auto second = log_SinkConfiguration::create(machine);
+    auto wrapped = log_SinkConfiguration(machine, first.getObject());
     BOOST_TEST(&first.getBinding() == &binding);
     BOOST_TEST(&second.getBinding() == &binding);
     BOOST_TEST(&wrapped.getBinding() == &binding);
@@ -385,7 +376,7 @@ BOOST_AUTO_TEST_CASE(resolved_bindings_are_shared_and_keep_stable_slots_without_
         BOOST_TEST(wrapped.getActive() == (index % 2 == 0));
         BOOST_CHECK(second.getLevel() == log_Level::Info);
     }
-    auto wrappedAfterExtension = log_SinkConfiguration(bindings, first.getObject());
+    auto wrappedAfterExtension = log_SinkConfiguration(machine, first.getObject());
     BOOST_TEST(&wrappedAfterExtension.getBinding() == &binding);
     BOOST_TEST(wrappedAfterExtension.getActive() == first.getActive());
 }
@@ -393,7 +384,7 @@ BOOST_AUTO_TEST_CASE(resolved_bindings_are_shared_and_keep_stable_slots_without_
 BOOST_AUTO_TEST_CASE(struct_fields_are_rejected_without_poisoning_scalar_binding_contracts) {
     for (const auto* fields : {"", "number = 1\n", "number = 1\ntext = \"value\"\n"}) {
         Runtime runtime;
-        ScriptBindings bindings(runtime);
+        auto& bindings = runtime.getScriptBindings();
         auto compiler = runtime.createCompiler();
         const auto source = NomadString{"struct Value\n"} + fields +
             "end\nclass Settings\nvalue = new Value\nend\nclass ScalarSettings\ncount = 3\nend\n";
@@ -419,7 +410,7 @@ BOOST_AUTO_TEST_CASE(struct_fields_are_rejected_without_poisoning_scalar_binding
 
 BOOST_AUTO_TEST_CASE(helper_owns_contract_snapshots_and_failed_bindings_do_not_poison_the_cache) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
+    auto& bindings = runtime.getScriptBindings();
     BOOST_TEST(&bindings.getRuntime() == &runtime);
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources({{{"settings", {"settings.nomad",
@@ -438,33 +429,33 @@ BOOST_AUTO_TEST_CASE(helper_owns_contract_snapshots_and_failed_bindings_do_not_p
     BOOST_TEST(settings.getInteger(0) == 7);
 }
 
-BOOST_AUTO_TEST_CASE(helpers_keep_independent_caches_without_owning_the_runtime) {
+BOOST_AUTO_TEST_CASE(runtime_owns_one_cache_shared_by_host_scopes_and_virtual_machines) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
+    auto& bindings = runtime.getScriptBindings();
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
-    const auto& binding = log_SinkConfiguration::bind(bindings);
-    auto settings = log_SinkConfiguration::create(bindings, machine);
+    const auto& binding = log_SinkConfiguration::bind(runtime);
+    auto settings = log_SinkConfiguration::create(machine);
     {
-        ScriptBindings otherBindings(runtime);
-        const auto& otherBinding = log_SinkConfiguration::bind(otherBindings);
-        BOOST_TEST(&otherBinding != &binding);
+        VirtualMachine otherMachine(&runtime);
+        const auto& otherBinding = log_SinkConfiguration::bind(*otherMachine.getRuntime());
+        BOOST_TEST(&otherBinding == &binding);
+        BOOST_TEST(&otherMachine.getRuntime()->getScriptBindings() == &bindings);
         BOOST_TEST(&otherBinding.getRuntime() == &runtime);
-        auto otherSettings = log_SinkConfiguration::create(otherBindings, machine);
+        auto otherSettings = log_SinkConfiguration::create(otherMachine);
         otherSettings.setActive(false);
         BOOST_TEST(settings.getActive());
         BOOST_TEST(!otherSettings.getActive());
-        auto fileSettings = log_FileSinkConfiguration::create(otherBindings, machine);
+        auto fileSettings = log_FileSinkConfiguration::create(otherMachine);
         BOOST_TEST(fileSettings.getDirectory() == "logs");
-        BOOST_TEST(&log_SinkConfiguration::bind(otherBindings) == &otherBinding);
+        BOOST_TEST(&log_SinkConfiguration::bind(runtime) == &otherBinding);
         BOOST_TEST(!otherSettings.getActive());
     }
-    BOOST_TEST(&log_SinkConfiguration::bind(bindings) == &binding);
+    BOOST_TEST(&log_SinkConfiguration::bind(runtime) == &binding);
     settings.setActive(false);
     BOOST_TEST(!settings.getActive());
     {
-        ScriptBindings replacementBindings(runtime);
-        auto wrapped = log_SinkConfiguration(replacementBindings, settings.getObject());
+        auto wrapped = log_SinkConfiguration(machine, settings.getObject());
         wrapped.setActive(true);
     }
     BOOST_TEST(settings.getActive());
@@ -474,32 +465,30 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
     Runtime runtime;
     compileGameGeometry(runtime);
     runtime.initializeScripts();
-    ScriptBindings bindings(runtime);
     VirtualMachine machine(&runtime);
-    const Interpreter interpreter(machine);
-    const auto& pointAdapter = generated::game::Point::bind(bindings);
-    const auto& rectangleAdapter = generated::game::Rectangle::bind(bindings);
-    BOOST_TEST(&generated::game::Point::bind(bindings) == &pointAdapter);
-    BOOST_TEST(&generated::game::Rectangle::bind(bindings) == &rectangleAdapter);
-    auto origin = generated::game::Point::create(bindings, interpreter);
+    const auto& pointAdapter = generated::game::Point::bind(runtime);
+    const auto& rectangleAdapter = generated::game::Rectangle::bind(runtime);
+    BOOST_TEST(&generated::game::Point::bind(runtime) == &pointAdapter);
+    BOOST_TEST(&generated::game::Rectangle::bind(runtime) == &rectangleAdapter);
+    auto origin = generated::game::Point::create(machine);
     BOOST_TEST(origin.getX() == 0.0f);
     BOOST_TEST(origin.getY() == 0.0f);
-    auto point = generated::game::Point::create(bindings, interpreter, 2.0f, -3.0f);
-    point.move(bindings, machine, 4.0f, 5.0f);
+    auto point = generated::game::Point::create(machine, 2.0f, -3.0f);
+    point.move(machine, 4.0f, 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
     BOOST_TEST(point.getY() == 2.0f);
-    InterpreterStorage live(point.toValue(bindings).getType(), point.getStorage());
-    generated::game::Point first(bindings, live.getStorage());
+    InterpreterStorage live(point.toValue(machine).getType(), point.getStorage());
+    generated::game::Point first(machine, live.getStorage());
     generated::game::Point alias = first;
     first.setX(30.0f);
-    alias.move(bindings, interpreter, -2.0f, 3.0f);
+    alias.move(machine, -2.0f, 3.0f);
     BOOST_TEST(first.getX() == 30.0f);
     BOOST_TEST(first.getY() == 2.0f);
     BOOST_TEST(alias.getX() == 4.0f);
     BOOST_TEST(alias.getY() == 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
     BOOST_TEST(live.getStorage()[0].getFloatValue() == 6.0f);
-    generated::game::Point snapshot(bindings, first.toValue(bindings));
+    generated::game::Point snapshot(machine, first.toValue(machine));
     snapshot.setY(-10.0f);
     BOOST_TEST(alias.getY() == 5.0f);
     const auto* address = snapshot.getStorage().data();
@@ -511,30 +500,30 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
 
     std::optional<generated::game::Point> retainedSize;
     {
-        auto rectangle = generated::game::Rectangle::create(bindings, interpreter, -4.0f, 2.0f, 8.0f, 6.0f);
-        rectangle.move(bindings, machine, 3.0f, -5.0f);
-        BOOST_TEST(rectangle.getLeft(bindings, interpreter) == -1.0f);
-        BOOST_TEST(rectangle.getTop(bindings, machine) == -3.0f);
-        BOOST_TEST(rectangle.getRight(bindings, interpreter) == 7.0f);
-        BOOST_TEST(rectangle.getBottom(bindings, machine) == 3.0f);
-        auto corner = rectangle.getTopLeft(bindings, interpreter);
+        auto rectangle = generated::game::Rectangle::create(machine, -4.0f, 2.0f, 8.0f, 6.0f);
+        rectangle.move(machine, 3.0f, -5.0f);
+        BOOST_TEST(rectangle.getLeft(machine) == -1.0f);
+        BOOST_TEST(rectangle.getTop(machine) == -3.0f);
+        BOOST_TEST(rectangle.getRight(machine) == 7.0f);
+        BOOST_TEST(rectangle.getBottom(machine) == 3.0f);
+        auto corner = rectangle.getTopLeft(machine);
         BOOST_TEST(corner.getX() == -1.0f);
         BOOST_TEST(corner.getY() == -3.0f);
         corner.setX(200.0f);
         BOOST_TEST(rectangle.getX() == -1.0f);
-        retainedSize.emplace(rectangle.getSize(bindings, machine));
+        retainedSize.emplace(rectangle.getSize(machine));
         rectangle.setWidth(-8.0f);
         rectangle.setHeight(0.0f);
-        BOOST_TEST(rectangle.getRight(bindings, interpreter) == -9.0f);
-        BOOST_TEST(rectangle.getBottom(bindings, machine) == -3.0f);
+        BOOST_TEST(rectangle.getRight(machine) == -9.0f);
+        BOOST_TEST(rectangle.getBottom(machine) == -3.0f);
         BOOST_TEST(retainedSize->getX() == 8.0f);
         BOOST_TEST(retainedSize->getY() == 6.0f);
     }
 
     BOOST_TEST(retainedSize->getX() == 8.0f);
-    auto empty = generated::game::Rectangle::create(bindings, interpreter);
-    BOOST_TEST(empty.getRight(bindings, machine) == 0.0f);
-    BOOST_TEST(empty.getBottom(bindings, interpreter) == 0.0f);
+    auto empty = generated::game::Rectangle::create(machine);
+    BOOST_TEST(empty.getRight(machine) == 0.0f);
+    BOOST_TEST(empty.getBottom(machine) == 0.0f);
 }
 
 BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate_cpp_behavior) {
@@ -553,21 +542,19 @@ BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate
     const auto result = compileSources(sources, *compiler);
     BOOST_REQUIRE(result.succeeded());
     runtime.initializeScripts();
-    ScriptBindings bindings(runtime);
     VirtualMachine machine(&runtime);
-    const Interpreter interpreter(machine);
     const auto objectsBefore = NomadObject::getLiveObjectCount();
     {
-        auto rectangle = generated::game::Rectangle::create(bindings, interpreter, 2.0f, 3.0f, 5.0f, 7.0f);
+        auto rectangle = generated::game::Rectangle::create(machine, 2.0f, 3.0f, 5.0f, 7.0f);
         BOOST_TEST(rectangle.getX() == 2.0f);
-        BOOST_TEST(rectangle.getRight(bindings, machine) == 18.0f);
+        BOOST_TEST(rectangle.getRight(machine) == 18.0f);
         rectangle.setX(10.0f);
-        rectangle.move(bindings, interpreter, -1.0f, 4.0f);
-        BOOST_TEST(rectangle.getRight(bindings, interpreter) == 25.0f);
-        auto size = rectangle.getSize(bindings, machine);
+        rectangle.move(machine, -1.0f, 4.0f);
+        BOOST_TEST(rectangle.getRight(machine) == 25.0f);
+        auto size = rectangle.getSize(machine);
         BOOST_TEST(size.getX() == 5.0f);
         BOOST_TEST(size.getY() == 7.0f);
-        size.move(bindings, machine, 2.0f, -4.0f);
+        size.move(machine, 2.0f, -4.0f);
         BOOST_TEST(size.getX() == 7.0f);
         BOOST_TEST(rectangle.getWidth() == 5.0f);
     }
@@ -577,9 +564,9 @@ BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate
 
 BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexact_contracts) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
+    auto& bindings = runtime.getScriptBindings();
     compileLogBindingSource(runtime);
-    const auto& legacy = log_SinkConfiguration::bind(bindings);
+    const auto& legacy = log_SinkConfiguration::bind(runtime);
     BOOST_TEST(&bindings.getTypeAdapter(legacy.getTypeContract()) == static_cast<const TypeAdapter*>(&legacy));
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources({{{"adapted", {"adapted.nomad",
@@ -610,16 +597,14 @@ BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexa
     Runtime otherRuntime;
     compileGameGeometry(otherRuntime);
     compileGameGeometry(runtime);
-    ScriptBindings otherBindings(otherRuntime);
     VirtualMachine machine(&runtime);
     VirtualMachine otherMachine(&otherRuntime);
-    const Interpreter interpreter(machine);
-    const Interpreter otherInterpreter(otherMachine);
-    BOOST_TEST(&generated::game::Point::bind(bindings) != &generated::game::Point::bind(otherBindings));
-    BOOST_CHECK_THROW((void)generated::game::Point::create(bindings, otherInterpreter), NomadException);
-    auto rectangle = generated::game::Rectangle::create(bindings, interpreter);
-    InterpreterStorage wrong(rectangle.toValue(bindings).getType(), rectangle.getStorage());
-    BOOST_CHECK_THROW(generated::game::Point(bindings, wrong.getStorage()), NomadException);
+    BOOST_TEST(&generated::game::Point::bind(runtime) != &generated::game::Point::bind(otherRuntime));
+    auto point = generated::game::Point::create(machine);
+    BOOST_CHECK_THROW((void)generated::game::Point(otherMachine, point.toValue(machine)), NomadException);
+    auto rectangle = generated::game::Rectangle::create(machine);
+    InterpreterStorage wrong(rectangle.toValue(machine).getType(), rectangle.getStorage());
+    BOOST_CHECK_THROW(generated::game::Point(machine, wrong.getStorage()), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without_shadow_fields) {
@@ -632,7 +617,7 @@ BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without
         "fun add value:string\nreturn value\nend\nfun answer\nreturn 42\nend\nend\n"
         "class Other\nend"}}}, {}}, *compiler).succeeded());
     runtime.initializeScripts();
-    ScriptBindings bindings(runtime);
+    auto& bindings = runtime.getScriptBindings();
     VirtualMachine machine(&runtime);
     const Interpreter interpreter(machine);
     const BindingType contract{
@@ -707,7 +692,7 @@ BOOST_AUTO_TEST_CASE(struct_wrappers_preserve_accessor_setters_and_empty_value_s
         "prop label this.name\nset this.name = value\nend\n"
         "struct Empty\nprop answer 42\nend"}}}, {}}, *compiler).succeeded());
     runtime.initializeScripts();
-    ScriptBindings bindings(runtime);
+    auto& bindings = runtime.getScriptBindings();
     VirtualMachine machine(&runtime);
     const Interpreter interpreter(machine);
     const BindingType stateContract{

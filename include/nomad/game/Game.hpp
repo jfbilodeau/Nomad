@@ -40,7 +40,6 @@ class ResourceManager;
 class Scene;
 class ScriptFunction;
 class Interpreter;
-class ScriptBindings;
 class VirtualMachine;
 class WindowObject;
 
@@ -77,7 +76,6 @@ public:
     ~Game();
 
     [[nodiscard]] Runtime* getRuntime() const;
-    [[nodiscard]] ScriptBindings& getScriptBindings() const;
     [[nodiscard]] const Interpreter& getInterpreter() const;
     [[nodiscard]] VirtualMachine& getVirtualMachine() const;
     void setVirtualMachine(VirtualMachine& machine);
@@ -383,7 +381,6 @@ private:
 
     Runtime* m_runtime = nullptr;
     VirtualMachine* m_virtualMachine = nullptr;
-    std::unique_ptr<ScriptBindings> m_scriptBindings;
     std::unique_ptr<Interpreter> m_interpreter;
     GameExecutionContext m_currentContext;
 

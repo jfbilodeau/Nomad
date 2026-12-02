@@ -49,8 +49,7 @@ Entity::Entity(
     m_entityObject(EntityObjectRef::adopt(new EntityObject(*this))),
     m_rectangle(
         generated::game::Rectangle::create(
-            m_scene->getGame()->getScriptBindings(),
-            m_scene->getGame()->getInterpreter(),
+            m_scene->getGame()->getVirtualMachine(),
             x,
             y,
             0.0f,
@@ -59,8 +58,7 @@ Entity::Entity(
     ),
     m_previousPosition(
         generated::game::Point::create(
-            m_scene->getGame()->getScriptBindings(),
-            m_scene->getGame()->getInterpreter(),
+            m_scene->getGame()->getVirtualMachine(),
             getX(),
             getY()
         )
@@ -68,14 +66,12 @@ Entity::Entity(
     m_layer(layer),
     m_velocity(
         generated::game::Point::create(
-            m_scene->getGame()->getScriptBindings(),
-            m_scene->getGame()->getInterpreter()
+            m_scene->getGame()->getVirtualMachine()
         )
     ),
     m_destination(
         generated::game::Point::create(
-            m_scene->getGame()->getScriptBindings(),
-            m_scene->getGame()->getInterpreter()
+            m_scene->getGame()->getVirtualMachine()
         )
     ),
     m_variables(variableMap)

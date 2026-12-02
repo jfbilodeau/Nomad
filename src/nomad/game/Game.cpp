@@ -252,20 +252,11 @@ void Game::releaseScriptState() {
     m_onWindowResize.reset();
     m_onWindowRestore.reset();
     m_interpreter.reset();
-    m_scriptBindings.reset();
     m_virtualMachine = nullptr;
 }
 
 Runtime* Game::getRuntime() const {
     return m_runtime;
-}
-
-ScriptBindings& Game::getScriptBindings() const {
-    if (m_scriptBindings == nullptr) {
-        throw GameException("Game script bindings have been released");
-    }
-
-    return *m_scriptBindings;
 }
 
 const Interpreter& Game::getInterpreter() const {
@@ -293,10 +284,6 @@ void Game::setVirtualMachine(VirtualMachine& machine) {
         }
 
         return;
-    }
-
-    if (m_scriptBindings == nullptr) {
-        m_scriptBindings = std::make_unique<ScriptBindings>(*m_runtime);
     }
 
     m_interpreter = std::make_unique<Interpreter>(machine);
@@ -1295,8 +1282,6 @@ void Game::initResourcePath() {
 
 void Game::initRuntime() {
     log::info("Initializing function runtime");
-
-    m_scriptBindings = std::make_unique<ScriptBindings>(*m_runtime);
 
     for (const auto* hubName : {
         "game",

@@ -9,6 +9,7 @@
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/StructType.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <algorithm>
 #include <array>
@@ -61,64 +62,46 @@ const nomad::BindingType& typeContract0() {
 } // namespace
 
 PhysicsBody::PhysicsBody(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     nomad::NomadObject* object
 ):
-    nomad::ObjectTypeWrapper(bind(bindings), object)
+    nomad::ObjectTypeWrapper(bind(*machine.getRuntime()), object)
 {}
 
 nomad::TypeReference PhysicsBody::typeReference() {
     return {"PhysicsBody"};
 }
 
-const nomad::TypeAdapter& PhysicsBody::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract0());
+const nomad::TypeAdapter& PhysicsBody::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(typeContract0());
 }
 
-nomad::InterpreterValue PhysicsBody::toValue(nomad::ScriptBindings& bindings) const {
-    return nomad::ObjectTypeWrapper::getValue(bind(bindings));
-}
-
-PhysicsBody PhysicsBody::create(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
-    const ::nomad::generated::game::PhysicsWorld& worldArgument,
-    ::nomad::generated::game::body typeArgument
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
-    const std::array<nomad::InterpreterValue, 2> arguments{
-        worldArgument.toValue(bindings),
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{static_cast<nomad::NomadInteger>(typeArgument)})
-    };
-    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
-
-    return PhysicsBody(bindings, value.getValue().getObjectValue());
+nomad::InterpreterValue PhysicsBody::toValue(nomad::VirtualMachine& machine) const {
+    return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
 }
 
 PhysicsBody PhysicsBody::create(
-    nomad::ScriptBindings& bindings,
     nomad::VirtualMachine& machine,
     const ::nomad::generated::game::PhysicsWorld& worldArgument,
     ::nomad::generated::game::body typeArgument
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        worldArgument.toValue(machine),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{static_cast<nomad::NomadInteger>(typeArgument)})
+    };
+    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
 
-    return create(
-        bindings,
-        interpreter,
-        worldArgument,
-        typeArgument
-    );
+    return PhysicsBody(machine, value.getValue().getObjectValue());
 }
 
 nomad::NomadFloat PhysicsBody::getAngle(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
+    nomad::VirtualMachine& machine
 ) const {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
         adapter,
         interpreter,
@@ -128,24 +111,11 @@ nomad::NomadFloat PhysicsBody::getAngle(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat PhysicsBody::getAngle(
-    nomad::ScriptBindings& bindings,
+nomad::NomadBoolean PhysicsBody::getValid(
     nomad::VirtualMachine& machine
 ) const {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getAngle(
-        bindings,
-        interpreter
-    );
-}
-
-nomad::NomadBoolean PhysicsBody::getValid(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) const {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
         adapter,
         interpreter,
@@ -155,24 +125,11 @@ nomad::NomadBoolean PhysicsBody::getValid(
     return value.getValue().getBooleanValue();
 }
 
-nomad::NomadBoolean PhysicsBody::getValid(
-    nomad::ScriptBindings& bindings,
+nomad::NomadFloat PhysicsBody::getX(
     nomad::VirtualMachine& machine
 ) const {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getValid(
-        bindings,
-        interpreter
-    );
-}
-
-nomad::NomadFloat PhysicsBody::getX(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) const {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
         adapter,
         interpreter,
@@ -182,24 +139,11 @@ nomad::NomadFloat PhysicsBody::getX(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat PhysicsBody::getX(
-    nomad::ScriptBindings& bindings,
+nomad::NomadFloat PhysicsBody::getY(
     nomad::VirtualMachine& machine
 ) const {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getX(
-        bindings,
-        interpreter
-    );
-}
-
-nomad::NomadFloat PhysicsBody::getY(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) const {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
         adapter,
         interpreter,
@@ -209,32 +153,19 @@ nomad::NomadFloat PhysicsBody::getY(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat PhysicsBody::getY(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine
-) const {
-    const nomad::Interpreter interpreter(machine);
-
-    return getY(
-        bindings,
-        interpreter
-    );
-}
-
 nomad::NomadInteger PhysicsBody::addCircle(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     const ::nomad::generated::game::Point& centerArgument,
     nomad::NomadFloat radiusArgument,
     nomad::NomadInteger categoryArgument,
     nomad::NomadInteger maskArgument,
     nomad::NomadBoolean sensorArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
     const std::array<nomad::InterpreterValue, 5> arguments{
-        centerArgument.toValue(bindings),
+        centerArgument.toValue(machine),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{radiusArgument}),
         nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{categoryArgument}),
         nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{maskArgument}),
@@ -250,41 +181,18 @@ nomad::NomadInteger PhysicsBody::addCircle(
     return result.getValue().getIntegerValue();
 }
 
-nomad::NomadInteger PhysicsBody::addCircle(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    const ::nomad::generated::game::Point& centerArgument,
-    nomad::NomadFloat radiusArgument,
-    nomad::NomadInteger categoryArgument,
-    nomad::NomadInteger maskArgument,
-    nomad::NomadBoolean sensorArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    return addCircle(
-        bindings,
-        interpreter,
-        centerArgument,
-        radiusArgument,
-        categoryArgument,
-        maskArgument,
-        sensorArgument
-    );
-}
-
 nomad::NomadInteger PhysicsBody::addRectangle(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     const ::nomad::generated::game::Rectangle& rectangleArgument,
     nomad::NomadInteger categoryArgument,
     nomad::NomadInteger maskArgument,
     nomad::NomadBoolean sensorArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(1).id);
     const std::array<nomad::InterpreterValue, 4> arguments{
-        rectangleArgument.toValue(bindings),
+        rectangleArgument.toValue(machine),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{categoryArgument}),
         nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{maskArgument}),
         nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{sensorArgument})
@@ -299,32 +207,11 @@ nomad::NomadInteger PhysicsBody::addRectangle(
     return result.getValue().getIntegerValue();
 }
 
-nomad::NomadInteger PhysicsBody::addRectangle(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    const ::nomad::generated::game::Rectangle& rectangleArgument,
-    nomad::NomadInteger categoryArgument,
-    nomad::NomadInteger maskArgument,
-    nomad::NomadBoolean sensorArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    return addRectangle(
-        bindings,
-        interpreter,
-        rectangleArgument,
-        categoryArgument,
-        maskArgument,
-        sensorArgument
-    );
-}
-
 void PhysicsBody::destroy(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
+    nomad::VirtualMachine& machine
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
@@ -333,26 +220,13 @@ void PhysicsBody::destroy(
     );
 }
 
-void PhysicsBody::destroy(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    destroy(
-        bindings,
-        interpreter
-    );
-}
-
 void PhysicsBody::setContactEvents(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadInteger shapeArgument,
     nomad::NomadBoolean enabledArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(3).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{shapeArgument}),
@@ -366,31 +240,14 @@ void PhysicsBody::setContactEvents(
     );
 }
 
-void PhysicsBody::setContactEvents(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadInteger shapeArgument,
-    nomad::NomadBoolean enabledArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    setContactEvents(
-        bindings,
-        interpreter,
-        shapeArgument,
-        enabledArgument
-    );
-}
-
 void PhysicsBody::setTransform(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument,
     nomad::NomadFloat angleArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
     const std::array<nomad::InterpreterValue, 3> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
@@ -405,32 +262,13 @@ void PhysicsBody::setTransform(
     );
 }
 
-void PhysicsBody::setTransform(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat xArgument,
-    nomad::NomadFloat yArgument,
-    nomad::NomadFloat angleArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    setTransform(
-        bindings,
-        interpreter,
-        xArgument,
-        yArgument,
-        angleArgument
-    );
-}
-
 void PhysicsBody::setVelocity(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
@@ -441,22 +279,6 @@ void PhysicsBody::setVelocity(
         interpreter,
         5,
         arguments
-    );
-}
-
-void PhysicsBody::setVelocity(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat xArgument,
-    nomad::NomadFloat yArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    setVelocity(
-        bindings,
-        interpreter,
-        xArgument,
-        yArgument
     );
 }
 
@@ -497,10 +319,10 @@ const nomad::BindingType& typeContract1() {
 } // namespace
 
 PhysicsCollision::PhysicsCollision(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     const nomad::InterpreterValue& value
 ) {
-    const auto& adapter = bind(bindings);
+    const auto& adapter = bind(*machine.getRuntime());
     if (value.getType() != &adapter.getType()) {
         throw nomad::NomadException("Binding value: struct belongs to another type or runtime");
     }
@@ -511,10 +333,10 @@ PhysicsCollision::PhysicsCollision(
 }
 
 PhysicsCollision::PhysicsCollision(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     std::span<const nomad::RuntimeValue> storage
 ) {
-    const auto& adapter = bind(bindings);
+    const auto& adapter = bind(*machine.getRuntime());
     adapter.validateStructStorage(storage);
     std::copy(storage.begin(), storage.end(), m_values.begin());
 }
@@ -523,12 +345,12 @@ nomad::TypeReference PhysicsCollision::typeReference() {
     return {"PhysicsCollision"};
 }
 
-const nomad::TypeAdapter& PhysicsCollision::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract1());
+const nomad::TypeAdapter& PhysicsCollision::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(typeContract1());
 }
 
-nomad::InterpreterValue PhysicsCollision::toValue(nomad::ScriptBindings& bindings) const {
-    const auto& adapter = bind(bindings);
+nomad::InterpreterValue PhysicsCollision::toValue(nomad::VirtualMachine& machine) const {
+    const auto& adapter = bind(*machine.getRuntime());
     adapter.validateStructStorage(m_values);
 
     return nomad::InterpreterValue(&adapter.getType(), m_values);
@@ -547,14 +369,13 @@ const nomad::RuntimeValue* PhysicsCollision::getReference() const noexcept {
 }
 
 PhysicsCollision PhysicsCollision::create(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     ::nomad::generated::game::PhysicsCollisionKind kindArgument,
     nomad::NomadInteger firstShapeArgument,
     nomad::NomadInteger secondShapeArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
     const std::array<nomad::InterpreterValue, 3> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{static_cast<nomad::NomadInteger>(kindArgument)}),
@@ -563,25 +384,7 @@ PhysicsCollision PhysicsCollision::create(
     };
     const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
 
-    return PhysicsCollision(bindings, value);
-}
-
-PhysicsCollision PhysicsCollision::create(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    ::nomad::generated::game::PhysicsCollisionKind kindArgument,
-    nomad::NomadInteger firstShapeArgument,
-    nomad::NomadInteger secondShapeArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    return create(
-        bindings,
-        interpreter,
-        kindArgument,
-        firstShapeArgument,
-        secondShapeArgument
-    );
+    return PhysicsCollision(machine, value);
 }
 
 nomad::NomadInteger PhysicsCollision::getFirstShape() const {
@@ -653,32 +456,31 @@ const nomad::BindingType& typeContract2() {
 } // namespace
 
 PhysicsWorld::PhysicsWorld(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     nomad::NomadObject* object
 ):
-    nomad::ObjectTypeWrapper(bind(bindings), object)
+    nomad::ObjectTypeWrapper(bind(*machine.getRuntime()), object)
 {}
 
 nomad::TypeReference PhysicsWorld::typeReference() {
     return {"PhysicsWorld"};
 }
 
-const nomad::TypeAdapter& PhysicsWorld::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract2());
+const nomad::TypeAdapter& PhysicsWorld::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(typeContract2());
 }
 
-nomad::InterpreterValue PhysicsWorld::toValue(nomad::ScriptBindings& bindings) const {
-    return nomad::ObjectTypeWrapper::getValue(bind(bindings));
+nomad::InterpreterValue PhysicsWorld::toValue(nomad::VirtualMachine& machine) const {
+    return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
 }
 
 PhysicsWorld PhysicsWorld::create(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat gravityXArgument,
     nomad::NomadFloat gravityYArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{gravityXArgument}),
@@ -686,31 +488,14 @@ PhysicsWorld PhysicsWorld::create(
     };
     const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
 
-    return PhysicsWorld(bindings, value.getValue().getObjectValue());
-}
-
-PhysicsWorld PhysicsWorld::create(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat gravityXArgument,
-    nomad::NomadFloat gravityYArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    return create(
-        bindings,
-        interpreter,
-        gravityXArgument,
-        gravityYArgument
-    );
+    return PhysicsWorld(machine, value.getValue().getObjectValue());
 }
 
 nomad::NomadBoolean PhysicsWorld::getValid(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
+    nomad::VirtualMachine& machine
 ) const {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
         adapter,
         interpreter,
@@ -720,24 +505,11 @@ nomad::NomadBoolean PhysicsWorld::getValid(
     return value.getValue().getBooleanValue();
 }
 
-nomad::NomadBoolean PhysicsWorld::getValid(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine
-) const {
-    const nomad::Interpreter interpreter(machine);
-
-    return getValid(
-        bindings,
-        interpreter
-    );
-}
-
 void PhysicsWorld::destroy(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
+    nomad::VirtualMachine& machine
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
@@ -746,25 +518,12 @@ void PhysicsWorld::destroy(
     );
 }
 
-void PhysicsWorld::destroy(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    destroy(
-        bindings,
-        interpreter
-    );
-}
-
 void PhysicsWorld::forEachCollision(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const std::array<nomad::InterpreterValue, 1> arguments{
         handlerArgument.nomad::CallbackTypeWrapper::getValue()
     };
@@ -776,27 +535,12 @@ void PhysicsWorld::forEachCollision(
     );
 }
 
-void PhysicsWorld::forEachCollision(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    forEachCollision(
-        bindings,
-        interpreter,
-        handlerArgument
-    );
-}
-
 void PhysicsWorld::step(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat timeStepArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{timeStepArgument})
@@ -806,20 +550,6 @@ void PhysicsWorld::step(
         interpreter,
         2,
         arguments
-    );
-}
-
-void PhysicsWorld::step(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat timeStepArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    step(
-        bindings,
-        interpreter,
-        timeStepArgument
     );
 }
 
@@ -859,10 +589,10 @@ const nomad::BindingType& typeContract3() {
 } // namespace
 
 Point::Point(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     const nomad::InterpreterValue& value
 ) {
-    const auto& adapter = bind(bindings);
+    const auto& adapter = bind(*machine.getRuntime());
     if (value.getType() != &adapter.getType()) {
         throw nomad::NomadException("Binding value: struct belongs to another type or runtime");
     }
@@ -873,10 +603,10 @@ Point::Point(
 }
 
 Point::Point(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     std::span<const nomad::RuntimeValue> storage
 ) {
-    const auto& adapter = bind(bindings);
+    const auto& adapter = bind(*machine.getRuntime());
     adapter.validateStructStorage(storage);
     std::copy(storage.begin(), storage.end(), m_values.begin());
 }
@@ -885,12 +615,12 @@ nomad::TypeReference Point::typeReference() {
     return {"Point"};
 }
 
-const nomad::TypeAdapter& Point::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract3());
+const nomad::TypeAdapter& Point::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(typeContract3());
 }
 
-nomad::InterpreterValue Point::toValue(nomad::ScriptBindings& bindings) const {
-    const auto& adapter = bind(bindings);
+nomad::InterpreterValue Point::toValue(nomad::VirtualMachine& machine) const {
+    const auto& adapter = bind(*machine.getRuntime());
     adapter.validateStructStorage(m_values);
 
     return nomad::InterpreterValue(&adapter.getType(), m_values);
@@ -909,36 +639,22 @@ const nomad::RuntimeValue* Point::getReference() const noexcept {
 }
 
 Point Point::create(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
-    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
-
-    return Point(bindings, value);
-}
-
-Point Point::create(
-    nomad::ScriptBindings& bindings,
     nomad::VirtualMachine& machine
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
+    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
 
-    return create(
-        bindings,
-        interpreter
-    );
+    return Point(machine, value);
 }
 
 Point Point::create(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(1));
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
@@ -946,23 +662,7 @@ Point Point::create(
     };
     const auto value = interpreter.construct(adapter.getConstructorId(1), arguments);
 
-    return Point(bindings, value);
-}
-
-Point Point::create(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat xArgument,
-    nomad::NomadFloat yArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    return create(
-        bindings,
-        interpreter,
-        xArgument,
-        yArgument
-    );
+    return Point(machine, value);
 }
 
 nomad::NomadFloat Point::getX() const {
@@ -986,13 +686,12 @@ void Point::setY(
 }
 
 void Point::move(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat deltaXArgument,
     nomad::NomadFloat deltaYArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{deltaXArgument}),
@@ -1003,22 +702,6 @@ void Point::move(
         m_values,
         adapter.getMethodBinding(0).id,
         arguments
-    );
-}
-
-void Point::move(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat deltaXArgument,
-    nomad::NomadFloat deltaYArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    move(
-        bindings,
-        interpreter,
-        deltaXArgument,
-        deltaYArgument
     );
 }
 
@@ -1068,10 +751,10 @@ const nomad::BindingType& typeContract4() {
 } // namespace
 
 Rectangle::Rectangle(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     const nomad::InterpreterValue& value
 ) {
-    const auto& adapter = bind(bindings);
+    const auto& adapter = bind(*machine.getRuntime());
     if (value.getType() != &adapter.getType()) {
         throw nomad::NomadException("Binding value: struct belongs to another type or runtime");
     }
@@ -1082,10 +765,10 @@ Rectangle::Rectangle(
 }
 
 Rectangle::Rectangle(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     std::span<const nomad::RuntimeValue> storage
 ) {
-    const auto& adapter = bind(bindings);
+    const auto& adapter = bind(*machine.getRuntime());
     adapter.validateStructStorage(storage);
     std::copy(storage.begin(), storage.end(), m_values.begin());
 }
@@ -1094,12 +777,12 @@ nomad::TypeReference Rectangle::typeReference() {
     return {"Rectangle"};
 }
 
-const nomad::TypeAdapter& Rectangle::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(typeContract4());
+const nomad::TypeAdapter& Rectangle::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(typeContract4());
 }
 
-nomad::InterpreterValue Rectangle::toValue(nomad::ScriptBindings& bindings) const {
-    const auto& adapter = bind(bindings);
+nomad::InterpreterValue Rectangle::toValue(nomad::VirtualMachine& machine) const {
+    const auto& adapter = bind(*machine.getRuntime());
     adapter.validateStructStorage(m_values);
 
     return nomad::InterpreterValue(&adapter.getType(), m_values);
@@ -1118,38 +801,24 @@ const nomad::RuntimeValue* Rectangle::getReference() const noexcept {
 }
 
 Rectangle Rectangle::create(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
-    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
-
-    return Rectangle(bindings, value);
-}
-
-Rectangle Rectangle::create(
-    nomad::ScriptBindings& bindings,
     nomad::VirtualMachine& machine
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
+    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
 
-    return create(
-        bindings,
-        interpreter
-    );
+    return Rectangle(machine, value);
 }
 
 Rectangle Rectangle::create(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument,
     nomad::NomadFloat widthArgument,
     nomad::NomadFloat heightArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(1));
     const std::array<nomad::InterpreterValue, 4> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
@@ -1159,27 +828,7 @@ Rectangle Rectangle::create(
     };
     const auto value = interpreter.construct(adapter.getConstructorId(1), arguments);
 
-    return Rectangle(bindings, value);
-}
-
-Rectangle Rectangle::create(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat xArgument,
-    nomad::NomadFloat yArgument,
-    nomad::NomadFloat widthArgument,
-    nomad::NomadFloat heightArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    return create(
-        bindings,
-        interpreter,
-        xArgument,
-        yArgument,
-        widthArgument,
-        heightArgument
-    );
+    return Rectangle(machine, value);
 }
 
 nomad::NomadFloat Rectangle::getHeight() const {
@@ -1223,11 +872,10 @@ void Rectangle::setY(
 }
 
 nomad::NomadFloat Rectangle::getBottom(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
+    nomad::VirtualMachine& machine
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto value = interpreter.runStructMethod(
         *adapter.getType().asStructType(),
         m_values,
@@ -1238,24 +886,11 @@ nomad::NomadFloat Rectangle::getBottom(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat Rectangle::getBottom(
-    nomad::ScriptBindings& bindings,
+nomad::NomadFloat Rectangle::getLeft(
     nomad::VirtualMachine& machine
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getBottom(
-        bindings,
-        interpreter
-    );
-}
-
-nomad::NomadFloat Rectangle::getLeft(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = interpreter.runStructMethod(
         *adapter.getType().asStructType(),
         m_values,
@@ -1266,24 +901,11 @@ nomad::NomadFloat Rectangle::getLeft(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat Rectangle::getLeft(
-    nomad::ScriptBindings& bindings,
+nomad::NomadFloat Rectangle::getRight(
     nomad::VirtualMachine& machine
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getLeft(
-        bindings,
-        interpreter
-    );
-}
-
-nomad::NomadFloat Rectangle::getRight(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = interpreter.runStructMethod(
         *adapter.getType().asStructType(),
         m_values,
@@ -1294,24 +916,11 @@ nomad::NomadFloat Rectangle::getRight(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat Rectangle::getRight(
-    nomad::ScriptBindings& bindings,
+::nomad::generated::game::Point Rectangle::getSize(
     nomad::VirtualMachine& machine
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getRight(
-        bindings,
-        interpreter
-    );
-}
-
-::nomad::generated::game::Point Rectangle::getSize(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = interpreter.runStructMethod(
         *adapter.getType().asStructType(),
         m_values,
@@ -1320,29 +929,16 @@ nomad::NomadFloat Rectangle::getRight(
     );
 
     return ::nomad::generated::game::Point(
-        bindings,
+        machine,
         value
     );
 }
 
-::nomad::generated::game::Point Rectangle::getSize(
-    nomad::ScriptBindings& bindings,
+nomad::NomadFloat Rectangle::getTop(
     nomad::VirtualMachine& machine
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getSize(
-        bindings,
-        interpreter
-    );
-}
-
-nomad::NomadFloat Rectangle::getTop(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = interpreter.runStructMethod(
         *adapter.getType().asStructType(),
         m_values,
@@ -1353,24 +949,11 @@ nomad::NomadFloat Rectangle::getTop(
     return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat Rectangle::getTop(
-    nomad::ScriptBindings& bindings,
+::nomad::generated::game::Point Rectangle::getTopLeft(
     nomad::VirtualMachine& machine
 ) {
+    const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-
-    return getTop(
-        bindings,
-        interpreter
-    );
-}
-
-::nomad::generated::game::Point Rectangle::getTopLeft(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter
-) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
     const auto value = interpreter.runStructMethod(
         *adapter.getType().asStructType(),
         m_values,
@@ -1379,31 +962,18 @@ nomad::NomadFloat Rectangle::getTop(
     );
 
     return ::nomad::generated::game::Point(
-        bindings,
+        machine,
         value
     );
 }
 
-::nomad::generated::game::Point Rectangle::getTopLeft(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    return getTopLeft(
-        bindings,
-        interpreter
-    );
-}
-
 void Rectangle::move(
-    nomad::ScriptBindings& bindings,
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     nomad::NomadFloat deltaXArgument,
     nomad::NomadFloat deltaYArgument
 ) {
-    const auto& adapter = bind(bindings);
-    adapter.validateInterpreter(interpreter);
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{deltaXArgument}),
@@ -1414,22 +984,6 @@ void Rectangle::move(
         m_values,
         adapter.getMethodBinding(0).id,
         arguments
-    );
-}
-
-void Rectangle::move(
-    nomad::ScriptBindings& bindings,
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat deltaXArgument,
-    nomad::NomadFloat deltaYArgument
-) {
-    const nomad::Interpreter interpreter(machine);
-
-    move(
-        bindings,
-        interpreter,
-        deltaXArgument,
-        deltaYArgument
     );
 }
 
@@ -1459,43 +1013,41 @@ const nomad::BindingHub& delegateContract0() {
 } // namespace
 
 PhysicsCollisionHandler::PhysicsCollisionHandler(
-    nomad::ScriptBindings& bindings
+    nomad::VirtualMachine& machine
 ):
-    PhysicsCollisionHandler(bindings, nomad::ClosureRef{})
+    PhysicsCollisionHandler(machine, nomad::ClosureRef{})
 {}
 
 PhysicsCollisionHandler::PhysicsCollisionHandler(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     nomad::ClosureRef closure
 ):
-    nomad::CallbackTypeWrapper(bind(bindings), std::move(closure)),
-    m_bindings(&bindings)
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
 {}
 
 PhysicsCollisionHandler::PhysicsCollisionHandler(
-    nomad::ScriptBindings& bindings,
+    nomad::VirtualMachine& machine,
     const nomad::InterpreterValue& value
 ):
-    nomad::CallbackTypeWrapper(bind(bindings), value),
-    m_bindings(&bindings)
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
 {}
 
 nomad::TypeReference PhysicsCollisionHandler::typeReference() {
     return {"PhysicsCollisionHandler"};
 }
 
-const nomad::HubAdapter& PhysicsCollisionHandler::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getHubAdapter(delegateContract0());
+const nomad::HubAdapter& PhysicsCollisionHandler::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(delegateContract0());
 }
 
 void PhysicsCollisionHandler::invoke(
-    const nomad::Interpreter& interpreter,
+    nomad::VirtualMachine& machine,
     const ::nomad::generated::game::PhysicsCollision& collisionArgument
 ) const {
     const std::array<nomad::InterpreterValue, 1> arguments{
-        collisionArgument.toValue(*m_bindings)
+        collisionArgument.toValue(machine)
     };
-    (void)nomad::CallbackTypeWrapper::invoke(interpreter, arguments);
+    (void)nomad::CallbackTypeWrapper::invoke(machine, arguments);
 }
 
 namespace {
@@ -1533,8 +1085,8 @@ const nomad::BindingType& foreignTypeContract0() {
 
 } // namespace
 
-const nomad::TypeAdapter& PhysicsBodyForeignBindings::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(foreignTypeContract0());
+const nomad::TypeAdapter& PhysicsBodyForeignBindings::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract0());
 }
 
 namespace {
@@ -1565,8 +1117,8 @@ const nomad::BindingType& foreignTypeContract2() {
 
 } // namespace
 
-const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(foreignTypeContract2());
+const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract2());
 }
 
 DeferredTypes deferTypes(nomad::Compiler& compiler) {

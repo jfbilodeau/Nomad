@@ -12,7 +12,7 @@
 
 namespace nomad {
 
-class Interpreter;
+class VirtualMachine;
 
 // Retains the closure, not the Runtime or adapter.
 class CallbackTypeWrapper {
@@ -29,7 +29,7 @@ public:
     [[nodiscard]] const ClosureRef& getClosure() const;
     [[nodiscard]] InterpreterValue getValue() const;
     [[nodiscard]] InterpreterValue invoke(
-        const Interpreter& interpreter,
+        VirtualMachine& machine,
         std::span<const InterpreterValue> arguments
     ) const;
 

@@ -45,6 +45,7 @@ class Hub;
 class VirtualMachine;
 class NomadStringObject;
 class Parser;
+class ScriptBindings;
 class FunctionBuilder;
 class Tokenizer;
 class Type;
@@ -115,6 +116,8 @@ public:
     Runtime();
     Runtime(const Runtime&) = delete;
     ~Runtime();
+
+    [[nodiscard]] ScriptBindings& getScriptBindings();
 
     // Generate opcodes that are easier to debug
     // ie: replace op_load_constant with op_load_value
@@ -918,6 +921,7 @@ private:
     std::vector<Instruction> m_instructions;
     std::vector<OpCodeDefinition> m_opCodes;
     TypeManager m_typeManager;
+    std::unique_ptr<ScriptBindings> m_scriptBindings;
     // These views borrow their descriptors from m_typeManager.
     const Type* m_voidType = nullptr;
     const Type* m_booleanType = nullptr;

@@ -10,7 +10,7 @@
 
 namespace nomad {
 
-// The runtime must outlive this cache, which must outlive its bindings and wrappers.
+// Runtime owns the canonical cache; adapters and their borrowers expire with it.
 class ScriptBindings final {
 public:
     explicit ScriptBindings(Runtime& runtime);

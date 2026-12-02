@@ -161,10 +161,7 @@ CppParameters valueParameters(const BindingModel& model, const std::vector<Bindi
 }
 
 CppParameters bindingParameters() {
-    return {
-        {"nomad::ScriptBindings&", "bindings"},
-        {"const nomad::Interpreter&", "interpreter"}
-    };
+    return {{"nomad::VirtualMachine&", "machine"}};
 }
 
 void writeSignature(
@@ -345,7 +342,7 @@ NomadString makeArgument(
     const BindingModel& model,
     const BindingField& parameter,
     const NomadString& valueType,
-    const NomadString& bindings = "*m_bindings"
+    const NomadString& machine = "machine"
 ) {
     const auto name = parameterName(parameter);
     if (parameter.type == STRING_TYPE_NAME) {
@@ -366,7 +363,7 @@ NomadString makeArgument(
         return name + ".nomad::CallbackTypeWrapper::getValue()";
     }
 
-    return name + ".toValue(" + bindings + ")";
+    return name + ".toValue(" + machine + ")";
 }
 
 void writeObjectArgument(
@@ -389,7 +386,7 @@ void writeArguments(
     const std::vector<BindingField>& parameters,
     const NomadString& callable,
     const NomadIndex parameterOffset = 0,
-    const NomadString& bindings = "*m_bindings"
+    const NomadString& machine = "machine"
 ) {
     if (std::ranges::any_of(parameters, [&](const BindingField& parameter) {
         return isPrimitive(parameter.type) || findEnum(model, parameter.type) != nullptr;
@@ -404,7 +401,7 @@ void writeArguments(
     source << "    const std::array<nomad::InterpreterValue, " << parameters.size() << "> arguments{\n";
     for (auto index = std::size_t{0}; index < parameters.size(); ++index) {
         source << "        " << makeArgument(model, parameters[index],
-            "callable->getParameters()[" + std::to_string(index + parameterOffset) + "].type", bindings);
+            "callable->getParameters()[" + std::to_string(index + parameterOffset) + "].type", machine);
         source << (index + 1 < parameters.size() ? ",\n" : "\n");
     }
     source << "    };\n";
@@ -414,7 +411,7 @@ NomadString convertedResult(
     const BindingModel& model,
     const NomadString& type,
     const NomadString& value,
-    const NomadString& bindings,
+    const NomadString& machine,
     const NomadIndex indentation = 4
 ) {
     if (type == BOOLEAN_TYPE_NAME) {
@@ -437,26 +434,25 @@ NomadString convertedResult(
     const auto indent = NomadString(indentation, ' ');
     const auto argumentIndent = indent + "    ";
     if (isConfiguration(model, type)) {
-        return cpp + "(\n" + argumentIndent + bindings + ",\n" + argumentIndent +
+        return cpp + "(\n" + argumentIndent + machine + ",\n" + argumentIndent +
             value + ".getValue().getObjectValue()\n" + indent + ")";
     }
     if (findDelegate(model, type) != nullptr) {
-        return cpp + "(\n" + argumentIndent + bindings + ",\n" +
+        return cpp + "(\n" + argumentIndent + machine + ",\n" +
             argumentIndent + value + "\n" + indent + ")";
     }
 
     const auto structValue = findWrapperType(model, type)->kind == BindingTypeKind::Struct;
 
-    return cpp + "(\n" + argumentIndent + bindings + ",\n" + argumentIndent +
+    return cpp + "(\n" + argumentIndent + machine + ",\n" + argumentIndent +
         value + (structValue ? "" : ".getValue().getObjectValue()") + "\n" + indent + ")";
 }
 
-void writeAccessor(
+void writeHubAccessor(
     std::ostream& header,
     std::ostream& source,
     const BindingModel& model,
     const NomadString& owner,
-    const NomadString& base,
     const NomadString& member,
     const NomadString& type,
     const NomadString& category,
@@ -469,119 +465,88 @@ void writeAccessor(
     const auto setter = "set" + suffix;
     const auto cpp = valueCppType(model, type);
     const auto position = std::to_string(slot);
-    const auto fastFloat = base == "StructTypeWrapper" && category == "Variable" && type == FLOAT_TYPE_NAME;
+    const auto needsMachine = category == "Property" ||
+        (!isPrimitive(type) && findEnum(model, type) == nullptr);
+    const auto parameters = needsMachine ? bindingParameters() : CppParameters{};
+    const auto context = NomadString(category == "Property" ? "machine, " : "");
     if (readable) {
-        writeSignature(header, "[[nodiscard]] " + cpp + " ", getter, {}, " const;\n", 4);
-        writeSignature(source, cpp + " ", owner + "::" + getter, {}, " const {\n");
-        if (fastFloat) {
-            source << "    return nomad::StructTypeWrapper::getFloat(" << position << ");\n";
-        } else {
-            source << "    const auto value = nomad::" << base << "::get" << category << "Value(" << position << ");\n"
-                "\n    return " << convertedResult(model, type, "value", "*m_bindings") << ";\n";
-        }
+        writeSignature(header, "[[nodiscard]] " + cpp + " ", getter, parameters, " const;\n", 4);
+        writeSignature(source, cpp + " ", owner + "::" + getter, parameters, " const {\n");
+        source << "    const auto value = nomad::HubWrapper::get" << category << "Value(" << context << position << ");\n"
+            "\n    return " << convertedResult(model, type, "value", "machine") << ";\n";
         source << "}\n\n";
         if (findEnum(model, type) != nullptr) {
-            writeSignature(header, "[[nodiscard]] nomad::NomadInteger ", getter + "AsInteger", {}, " const;\n", 4);
-            writeSignature(source, "nomad::NomadInteger ", owner + "::" + getter + "AsInteger", {}, " const {\n");
-            source << "    return nomad::" << base << "::get" << category << "Value(" << position
+            writeSignature(header, "[[nodiscard]] nomad::NomadInteger ", getter + "AsInteger", parameters, " const;\n", 4);
+            writeSignature(source, "nomad::NomadInteger ", owner + "::" + getter + "AsInteger", parameters, " const {\n");
+            source << "    return nomad::HubWrapper::get" << category << "Value(" << context << position
                 << ").getValue().getIntegerValue();\n}\n\n";
         }
     }
     if (writable) {
         const BindingField parameter{"value", type};
-        const CppParameters parameters{{parameterCppType(model, type), "valueArgument"}};
-        writeSignature(header, "void ", setter, parameters, ";\n", 4);
-        writeSignature(source, "void ", owner + "::" + setter, parameters, " {\n");
-        if (fastFloat) {
-            source << "    nomad::StructTypeWrapper::setFloat(" << position << ", valueArgument);\n";
-        } else {
-            const auto valueType = "getAdapter().get" + category + "Binding(" + position + ").valueType";
-            writeObjectArgument(source, model, parameter);
-            source << "    nomad::" << base << "::set" << category << "Value(\n        " << position << ",\n        "
-                << makeArgument(model, parameter, valueType) << "\n    );\n";
+        auto setterParameters = parameters;
+        setterParameters.emplace_back(parameterCppType(model, type), "valueArgument");
+        writeSignature(header, "void ", setter, setterParameters, ";\n", 4);
+        writeSignature(source, "void ", owner + "::" + setter, setterParameters, " {\n");
+        const auto valueType = "getAdapter().get" + category + "Binding(" + position + ").valueType";
+        writeObjectArgument(source, model, parameter);
+        source << "    nomad::HubWrapper::set" << category << "Value(\n";
+        if (category == "Property") {
+            source << "        machine,\n";
         }
+
+        source << "        " << position << ",\n        "
+            << makeArgument(model, parameter, valueType) << "\n    );\n";
         source << "}\n\n";
         if (findEnum(model, type) != nullptr) {
-            const CppParameters integerParameters{{"nomad::NomadInteger", "valueArgument"}};
+            auto integerParameters = parameters;
+            integerParameters.emplace_back("nomad::NomadInteger", "valueArgument");
             writeSignature(header, "void ", setter, integerParameters, ";\n", 4);
             writeSignature(source, "void ", owner + "::" + setter, integerParameters, " {\n");
-            source << "    " << setter << "(::" << scopeName(model) << "::" << typeIdentifier(type)
+            source << "    " << setter << "(" << (needsMachine ? "machine, " : "")
+                << "::" << scopeName(model) << "::" << typeIdentifier(type)
                 << "FromInteger(valueArgument));\n}\n\n";
         }
     }
 }
 
-void writeMethod(
+void writeHubMethod(
     std::ostream& header,
     std::ostream& source,
     const BindingModel& model,
     const NomadString& owner,
-    const NomadString& base,
     const BindingCallable& function,
-    const NomadIndex slot,
-    const bool hub
+    const NomadIndex slot
 ) {
     const auto name = identifier(function.name, '.');
     const auto cpp = valueCppType(model, function.returnType);
-    const auto isStatic = !hub && function.receiverless;
     const auto returnsValue = function.returnType != VOID_TYPE_NAME;
-    auto parameters = isStatic ? bindingParameters() : CppParameters{};
+    auto parameters = bindingParameters();
     const auto values = valueParameters(model, function.parameters);
     parameters.insert(parameters.end(), values.begin(), values.end());
-    const auto qualifier = NomadString(hub ? " const" : "");
-    writeSignature(header, (returnsValue ? "[[nodiscard]] " : "") + NomadString(isStatic ? "static " : "") +
+    const auto qualifier = NomadString(" const");
+    writeSignature(header, (returnsValue ? "[[nodiscard]] " : "") +
         cpp + " ", name, parameters, qualifier + ";\n", 4);
     writeSignature(source, cpp + " ", owner + "::" + name, parameters, qualifier + " {\n");
     const auto position = std::to_string(slot);
-    const auto adapter = NomadString(isStatic ? "adapter" : "getAdapter()");
-    if (isStatic) {
-        source << "    const auto& adapter = bind(bindings);\n";
-    }
-    const auto callableId = hub ? adapter + ".getFunctionId(" + position + ")" :
-        adapter + ".getMethodBinding(" + position + ").id";
+    const auto callableId = "getAdapter().getFunctionId(" + position + ")";
     if (!function.parameters.empty()) {
         writeArguments(
             source,
             model,
             function.parameters,
-            adapter + ".getRuntime().getCallable(" + callableId + ")"
+            "getAdapter().getRuntime().getCallable(" + callableId + ")"
         );
     }
     const auto arguments = function.parameters.empty() ? "{}" : "arguments";
-    const auto call = isStatic ? "interpreter.runFunction(" + callableId + ", " + arguments + ")" :
-        "nomad::" + base + "::" + (hub ? "callFunction" : "callMethod") + "(" + position + ", " + arguments + ")";
+    const auto call = "nomad::HubWrapper::callFunction(machine, " + position + ", " + arguments + ")";
     if (returnsValue) {
         source << "    const auto result = " << call << ";\n\n    return " <<
-            convertedResult(model, function.returnType, "result", isStatic ? "bindings" : "*m_bindings") << ";\n";
+            convertedResult(model, function.returnType, "result", "machine") << ";\n";
     } else {
         source << "    (void)" << call << ";\n";
     }
     source << "}\n\n";
-}
-
-void writeVmOverload(
-    std::ostream& header,
-    std::ostream& source,
-    const NomadString& owner,
-    const NomadString& name,
-    const NomadString& result,
-    const CppParameters& parameters,
-    const bool isStatic,
-    const NomadString& qualifier = {}
-) {
-    auto machineParameters = parameters;
-    machineParameters[1] = {"nomad::VirtualMachine&", "machine"};
-    writeSignature(header, NomadString(result == "void" ? "" : "[[nodiscard]] ") +
-        (isStatic ? "static " : "") + result + " ", name, machineParameters, qualifier + ";\n", 4);
-    writeSignature(source, result + " ", owner + "::" + name, machineParameters, qualifier + " {\n");
-    source << "    const nomad::Interpreter interpreter(machine);\n\n    "
-        << (result == "void" ? "" : "return ") << name << "(\n";
-    for (auto index = NomadIndex{0}; index < parameters.size(); ++index) {
-        source << "        " << parameters[index].second
-            << (index + 1 < parameters.size() ? ",\n" : "\n");
-    }
-
-    source << "    );\n}\n\n";
 }
 
 void writeExplicitConstructors(
@@ -598,20 +563,19 @@ void writeExplicitConstructors(
         parameters.insert(parameters.end(), values.begin(), values.end());
         writeSignature(header, "[[nodiscard]] static " + name + " ", "create", parameters, ";\n", 4);
         writeSignature(source, name + " ", name + "::create", parameters, " {\n");
-        source << "    const auto& adapter = bind(bindings);\n"
-            "    adapter.validateInterpreter(interpreter);\n";
+        source << "    const auto& adapter = bind(*machine.getRuntime());\n"
+            "    const nomad::Interpreter interpreter(machine);\n";
         if (!constructor.empty()) {
             writeArguments(source, model, constructor,
                 "adapter.getRuntime().getCallable(adapter.getConstructorId(" + std::to_string(slot) + "))",
-                0, "bindings");
+                0, "machine");
         }
 
         source << "    const auto value = interpreter.construct(adapter.getConstructorId(" << slot << "), "
             << (constructor.empty() ? "{}" : "arguments") << ");\n\n"
-            "    return " << name << "(bindings, value"
+            "    return " << name << "(machine, value"
             << (type.kind == BindingTypeKind::Struct ? "" : ".getValue().getObjectValue()")
             << ");\n}\n\n";
-        writeVmOverload(header, source, name, "create", name, parameters, true);
     }
 }
 
@@ -633,12 +597,16 @@ void writeExplicitMethod(
     writeSignature(header, NomadString(returnsValue ? "[[nodiscard]] " : "") +
         (function.receiverless ? "static " : "") + cpp + " ", name, parameters, ";\n", 4);
     writeSignature(source, cpp + " ", owner + "::" + name, parameters, " {\n");
-    source << "    const auto& adapter = bind(bindings);\n"
-        "    adapter.validateInterpreter(interpreter);\n";
+    source << "    const auto& adapter = bind(*machine.getRuntime());\n";
+    if (type.kind == BindingTypeKind::Struct && !function.receiverless && !type.referenceSlots.empty()) {
+        source << "    adapter.validateStructStorage(m_values);\n";
+    }
+
+    source << "    const nomad::Interpreter interpreter(machine);\n";
     const auto id = "adapter.getMethodBinding(" + std::to_string(slot) + ").id";
     if (!function.parameters.empty()) {
         writeArguments(source, model, function.parameters,
-            "adapter.getRuntime().getCallable(" + id + ")", 0, "bindings");
+            "adapter.getRuntime().getCallable(" + id + ")", 0, "machine");
     }
 
     const auto arguments = function.parameters.empty() ? "{}" : "arguments";
@@ -655,11 +623,10 @@ void writeExplicitMethod(
 
     if (returnsValue) {
         source << "\n    return "
-            << convertedResult(model, function.returnType, "result", "bindings") << ";\n";
+            << convertedResult(model, function.returnType, "result", "machine") << ";\n";
     }
 
     source << "}\n\n";
-    writeVmOverload(header, source, owner, name, cpp, parameters, function.receiverless);
 }
 
 void writeExplicitProperty(
@@ -680,8 +647,12 @@ void writeExplicitProperty(
         const auto parameters = bindingParameters();
         writeSignature(header, "[[nodiscard]] " + cpp + " ", "get" + suffix, parameters, qualifier + ";\n", 4);
         writeSignature(source, cpp + " ", owner + "::get" + suffix, parameters, qualifier + " {\n");
-        source << "    const auto& adapter = bind(bindings);\n"
-            "    adapter.validateInterpreter(interpreter);\n";
+        source << "    const auto& adapter = bind(*machine.getRuntime());\n";
+        if (structValue && !type.referenceSlots.empty()) {
+            source << "    adapter.validateStructStorage(m_values);\n";
+        }
+
+        source << "    const nomad::Interpreter interpreter(machine);\n";
         if (structValue) {
             writeCall(source, "const auto value = ", "interpreter.runStructMethod",
                 {"*adapter.getType().asStructType()", "m_values",
@@ -691,17 +662,14 @@ void writeExplicitProperty(
                 {"adapter", "interpreter", position});
         }
 
-        source << "\n    return " << convertedResult(model, property.type, "value", "bindings") << ";\n}\n\n";
-        writeVmOverload(header, source, owner, "get" + suffix, cpp, parameters, false, qualifier);
+        source << "\n    return " << convertedResult(model, property.type, "value", "machine") << ";\n}\n\n";
         if (findEnum(model, property.type) != nullptr) {
             writeSignature(header, "[[nodiscard]] nomad::NomadInteger ", "get" + suffix + "AsInteger",
                 parameters, qualifier + ";\n", 4);
             writeSignature(source, "nomad::NomadInteger ", owner + "::get" + suffix + "AsInteger",
                 parameters, qualifier + " {\n");
             source << "    return " << typeIdentifier(property.type) << "ToInteger(get" << suffix
-                << "(bindings, interpreter));\n}\n\n";
-            writeVmOverload(header, source, owner, "get" + suffix + "AsInteger",
-                "nomad::NomadInteger", parameters, false, qualifier);
+                << "(machine));\n}\n\n";
         }
     }
 
@@ -710,12 +678,16 @@ void writeExplicitProperty(
         parameters.emplace_back(parameterCppType(model, property.type), "valueArgument");
         writeSignature(header, "void ", "set" + suffix, parameters, ";\n", 4);
         writeSignature(source, "void ", owner + "::set" + suffix, parameters, " {\n");
-        source << "    const auto& adapter = bind(bindings);\n"
-            "    adapter.validateInterpreter(interpreter);\n";
+        source << "    const auto& adapter = bind(*machine.getRuntime());\n";
+        if (structValue && !type.referenceSlots.empty()) {
+            source << "    adapter.validateStructStorage(m_values);\n";
+        }
+
+        source << "    const nomad::Interpreter interpreter(machine);\n";
         const BindingField field{"value", property.type};
         writeObjectArgument(source, model, field);
         source << "    const auto value = " << makeArgument(model, field,
-            "adapter.getPropertyBinding(" + position + ").valueType", "bindings") << ";\n";
+            "adapter.getPropertyBinding(" + position + ").valueType", "machine") << ";\n";
         if (structValue) {
             writeCall(source, "(void)", "interpreter.runStructMethod",
                 {"*adapter.getType().asStructType()", "m_values",
@@ -725,7 +697,6 @@ void writeExplicitProperty(
         }
 
         source << "}\n\n";
-        writeVmOverload(header, source, owner, "set" + suffix, "void", parameters, false);
     }
 }
 
@@ -748,8 +719,7 @@ void writeStructField(
     const auto enumeration = findEnum(model, field.type) != nullptr;
     const auto scalar = isPrimitive(field.type) || enumeration;
     const auto storage = "m_values[" + std::to_string(layout->offset) + "]";
-    const CppParameters bindings{{"nomad::ScriptBindings&", "bindings"}};
-    const auto getterParameters = scalar ? CppParameters{} : bindings;
+    const auto getterParameters = scalar ? CppParameters{} : bindingParameters();
     writeSignature(header, "[[nodiscard]] " + cpp + " ", "get" + suffix, getterParameters, " const;\n", 4);
     writeSignature(source, cpp + " ", owner + "::get" + suffix, getterParameters, " const {\n");
     if (field.type == STRING_TYPE_NAME) {
@@ -762,10 +732,10 @@ void writeStructField(
         const auto value = storage + ".get" + category + "Value()";
         source << "    return " << (enumeration ? typeIdentifier(field.type) + "FromInteger(" + value + ")" : value) << ";\n";
     } else {
-        source << "    const auto& adapter = bind(bindings);\n"
+        source << "    const auto& adapter = bind(*machine.getRuntime());\n"
             "    const nomad::InterpreterValue value(adapter.getVariableBinding(" << slot << ").valueType,\n"
             "        getStorage().subspan(" << layout->offset << ", " << layout->size << "));\n\n"
-            "    return " << convertedResult(model, field.type, "value", "bindings") << ";\n";
+            "    return " << convertedResult(model, field.type, "value", "machine") << ";\n";
     }
 
     source << "}\n\n";
@@ -782,11 +752,11 @@ void writeStructField(
         source << "    " << storage << ".set" << category << "Value("
             << (enumeration ? typeIdentifier(field.type) + "ToInteger(valueArgument)" : "valueArgument") << ");\n";
     } else {
-        source << "    const auto& adapter = bind(bindings);\n";
+        source << "    const auto& adapter = bind(*machine.getRuntime());\n";
         const BindingField parameter{"value", field.type};
         writeObjectArgument(source, model, parameter);
         source << "    const auto value = " << makeArgument(model, parameter,
-            "adapter.getVariableBinding(" + std::to_string(slot) + ").valueType", "bindings") << ";\n"
+            "adapter.getVariableBinding(" + std::to_string(slot) + ").valueType", "machine") << ";\n"
             "    std::array<nomad::RuntimeValue, " << layout->size << "> scratch{};\n"
             "    value.getType()->assignValue(value.getStorage().data(), m_values.data() + "
             << layout->offset << ", scratch.data());\n";
@@ -859,10 +829,11 @@ void writeStructValue(
         {"const nomad::InterpreterValue&", "value"},
         {"std::span<const nomad::RuntimeValue>", "storage"}
     }) {
-        const CppParameters parameters{{"nomad::ScriptBindings&", "bindings"}, value};
+        auto parameters = bindingParameters();
+        parameters.push_back(value);
         writeSignature(header, "", name, parameters, ";\n", 4);
         writeSignature(source, "", name + "::" + name, parameters, " {\n");
-        source << "    const auto& adapter = bind(bindings);\n";
+        source << "    const auto& adapter = bind(*machine.getRuntime());\n";
         if (value.second == "value") {
             source << "    if (value.getType() != &adapter.getType()) {\n"
                 "        throw nomad::NomadException(\"Binding value: struct belongs to another type or runtime\");\n"
@@ -882,16 +853,16 @@ void writeStructValue(
     }
 
     header << "    [[nodiscard]] static nomad::TypeReference typeReference();\n"
-        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);\n"
-        "    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;\n"
+        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);\n"
+        "    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;\n"
         "    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;\n"
         "    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;\n"
         "    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;\n";
     source << "nomad::TypeReference " << name << "::typeReference() {\n    return {\"" << type.name << "\"};\n}\n\n"
-        "const nomad::TypeAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-        "    return bindings.getTypeAdapter(" << contractName << "());\n}\n\n"
-        "nomad::InterpreterValue " << name << "::toValue(nomad::ScriptBindings& bindings) const {\n"
-        "    const auto& adapter = bind(bindings);\n"
+        "const nomad::TypeAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
+        "    return runtime.getScriptBindings().getTypeAdapter(" << contractName << "());\n}\n\n"
+        "nomad::InterpreterValue " << name << "::toValue(nomad::VirtualMachine& machine) const {\n"
+        "    const auto& adapter = bind(*machine.getRuntime());\n"
         "    adapter.validateStructStorage(m_values);\n\n"
         "    return nomad::InterpreterValue(&adapter.getType(), m_values);\n}\n\n"
         "std::span<const nomad::RuntimeValue> " << name << "::getStorage() const noexcept {\n"
@@ -925,32 +896,32 @@ void writeObjectField(
     const auto suffix = accessorSuffix(field.name);
     const auto cpp = valueCppType(model, field.type);
     const auto position = std::to_string(slot);
-    const CppParameters parameters{{"nomad::ScriptBindings&", "bindings"}};
+    const auto parameters = bindingParameters();
     writeSignature(header, "[[nodiscard]] " + cpp + " ", "get" + suffix, parameters, " const;\n", 4);
     writeSignature(source, cpp + " ", owner + "::get" + suffix, parameters, " const {\n");
-    source << "    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(bindings), " << position << ");\n\n"
-        "    return " << convertedResult(model, field.type, "value", "bindings") << ";\n}\n\n";
+    source << "    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), " << position << ");\n\n"
+        "    return " << convertedResult(model, field.type, "value", "machine") << ";\n}\n\n";
     auto setter = parameters;
     setter.emplace_back(parameterCppType(model, field.type), "valueArgument");
     writeSignature(header, "void ", "set" + suffix, setter, ";\n", 4);
     writeSignature(source, "void ", owner + "::set" + suffix, setter, " {\n");
-    source << "    const auto& adapter = bind(bindings);\n";
+    source << "    const auto& adapter = bind(*machine.getRuntime());\n";
     const BindingField parameter{"value", field.type};
     writeObjectArgument(source, model, parameter);
     source << "    const auto value = " << makeArgument(model, parameter,
-        "adapter.getVariableBinding(" + position + ").valueType", "bindings") << ";\n"
+        "adapter.getVariableBinding(" + position + ").valueType", "machine") << ";\n"
         "    nomad::ObjectTypeWrapper::setVariableValue(adapter, " << position << ", value);\n}\n\n";
     if (findEnum(model, field.type) != nullptr) {
         writeSignature(header, "[[nodiscard]] nomad::NomadInteger ", "get" + suffix + "AsInteger",
             parameters, " const;\n", 4);
         writeSignature(source, "nomad::NomadInteger ", owner + "::get" + suffix + "AsInteger",
             parameters, " const {\n");
-        source << "    return " << typeIdentifier(field.type) << "ToInteger(get" << suffix << "(bindings));\n}\n\n";
+        source << "    return " << typeIdentifier(field.type) << "ToInteger(get" << suffix << "(machine));\n}\n\n";
         auto integer = parameters;
         integer.emplace_back("nomad::NomadInteger", "valueArgument");
         writeSignature(header, "void ", "set" + suffix, integer, ";\n", 4);
         writeSignature(source, "void ", owner + "::set" + suffix, integer, " {\n");
-        source << "    set" << suffix << "(bindings, " << typeIdentifier(field.type) << "FromInteger(valueArgument));\n}\n\n";
+        source << "    set" << suffix << "(machine, " << typeIdentifier(field.type) << "FromInteger(valueArgument));\n}\n\n";
     }
 }
 
@@ -971,18 +942,19 @@ void writeTypeWrapper(
     const auto contractName = "typeContract" + std::to_string(index);
     writeTypeContract(model, type, contractName, source);
     header << "class " << name << " final : public nomad::ObjectTypeWrapper {\npublic:\n";
-    const CppParameters parameters{{"nomad::ScriptBindings&", "bindings"}, {"nomad::NomadObject*", "object"}};
+    auto parameters = bindingParameters();
+    parameters.emplace_back("nomad::NomadObject*", "object");
     writeSignature(header, "", name, parameters, ";\n", 4);
     writeSignature(source, "", name + "::" + name, parameters, ":\n");
-    source << "    nomad::ObjectTypeWrapper(bind(bindings), object)\n{}\n\n";
+    source << "    nomad::ObjectTypeWrapper(bind(*machine.getRuntime()), object)\n{}\n\n";
     header << "    [[nodiscard]] static nomad::TypeReference typeReference();\n"
-        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);\n"
-        "    [[nodiscard]] nomad::InterpreterValue toValue(nomad::ScriptBindings& bindings) const;\n";
+        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);\n"
+        "    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;\n";
     source << "nomad::TypeReference " << name << "::typeReference() {\n    return {\"" << type.name << "\"};\n}\n\n"
-        "const nomad::TypeAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-        "    return bindings.getTypeAdapter(" << contractName << "());\n}\n\n"
-        "nomad::InterpreterValue " << name << "::toValue(nomad::ScriptBindings& bindings) const {\n"
-        "    return nomad::ObjectTypeWrapper::getValue(bind(bindings));\n}\n\n";
+        "const nomad::TypeAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
+        "    return runtime.getScriptBindings().getTypeAdapter(" << contractName << "());\n}\n\n"
+        "nomad::InterpreterValue " << name << "::toValue(nomad::VirtualMachine& machine) const {\n"
+        "    return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));\n}\n\n";
     writeExplicitConstructors(header, source, model, type, name);
     for (auto slot = NomadIndex{0}; slot < type.fields.size(); ++slot) {
         const auto& field = type.fields[slot];
@@ -1010,30 +982,30 @@ void writeHubWrapper(
     writeHubContract(model, hub, contractName, source);
     header << "class " << name << " final : public nomad::HubWrapper {\npublic:\n";
     writeSignature(header, "", name, bindingParameters(), ";\n", 4);
-    header << "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);\n";
+    header << "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);\n";
     writeSignature(source, "", name + "::" + name, bindingParameters(), ":\n");
-    source << "    nomad::HubWrapper(bind(bindings), interpreter),\n    m_bindings(&bindings)\n{}\n\n"
-        "const nomad::HubAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-        "    return bindings.getHubAdapter(" << contractName << "());\n}\n\n";
+    source << "    nomad::HubWrapper(bind(*machine.getRuntime()))\n{}\n\n"
+        "const nomad::HubAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
+        "    return runtime.getScriptBindings().getHubAdapter(" << contractName << "());\n}\n\n";
     for (auto slot = NomadIndex{0}; slot < hub.variables.size(); ++slot) {
         const auto& variable = hub.variables[slot];
-        writeAccessor(header, source, model, name, "HubWrapper", variable.name, variable.type,
+        writeHubAccessor(header, source, model, name, variable.name, variable.type,
             "Variable", slot, true, true);
     }
     for (auto slot = NomadIndex{0}; slot < hub.constants.size(); ++slot) {
         const auto& constant = hub.constants[slot];
-        writeAccessor(header, source, model, name, "HubWrapper", constant.name, constant.type,
+        writeHubAccessor(header, source, model, name, constant.name, constant.type,
             "Constant", slot, true, false);
     }
     for (auto slot = NomadIndex{0}; slot < hub.properties.size(); ++slot) {
         const auto& property = hub.properties[slot];
-        writeAccessor(header, source, model, name, "HubWrapper", property.name, property.type,
+        writeHubAccessor(header, source, model, name, property.name, property.type,
             "Property", slot, property.readable, property.writable);
     }
     for (auto slot = NomadIndex{0}; slot < hub.functions.size(); ++slot) {
-        writeMethod(header, source, model, name, "HubWrapper", hub.functions[slot], slot, true);
+        writeHubMethod(header, source, model, name, hub.functions[slot], slot);
     }
-    header << "\nprivate:\n    nomad::ScriptBindings* m_bindings;\n};\n\n";
+    header << "};\n\n";
 }
 
 void writeDelegateWrapper(
@@ -1054,10 +1026,10 @@ void writeDelegateWrapper(
     };
     writeHubContract(model, contract, contractName, source);
     header << "class " << name << " final : public nomad::CallbackTypeWrapper {\npublic:\n";
-    const CppParameters emptyParameters{{"nomad::ScriptBindings&", "bindings"}};
+    const auto emptyParameters = bindingParameters();
     writeSignature(header, "explicit ", name, emptyParameters, ";\n", 4);
     writeSignature(source, "", name + "::" + name, emptyParameters, ":\n");
-    source << "    " << name << "(bindings, nomad::ClosureRef{})\n{}\n\n";
+    source << "    " << name << "(machine, nomad::ClosureRef{})\n{}\n\n";
     for (const auto& value : CppParameters{
         {"nomad::ClosureRef", "closure"},
         {"const nomad::InterpreterValue&", "value"}
@@ -1066,18 +1038,17 @@ void writeDelegateWrapper(
         parameters.push_back(value);
         writeSignature(header, "", name, parameters, ";\n", 4);
         writeSignature(source, "", name + "::" + name, parameters, ":\n");
-        source << "    nomad::CallbackTypeWrapper(bind(bindings), "
-            << (value.second == "closure" ? "std::move(closure)" : "value") << "),\n"
-            "    m_bindings(&bindings)\n{}\n\n";
+        source << "    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), "
+            << (value.second == "closure" ? "std::move(closure)" : "value") << ")\n{}\n\n";
     }
 
     header << "    [[nodiscard]] static nomad::TypeReference typeReference();\n"
-        "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);\n";
+        "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);\n";
     source << "nomad::TypeReference " << name << "::typeReference() {\n"
         "    return {\"" << type.name << "\"};\n}\n\n"
-        "const nomad::HubAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-        "    return bindings.getHubAdapter(" << contractName << "());\n}\n\n";
-    CppParameters parameters{{"const nomad::Interpreter&", "interpreter"}};
+        "const nomad::HubAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
+        "    return runtime.getScriptBindings().getHubAdapter(" << contractName << "());\n}\n\n";
+    auto parameters = bindingParameters();
     const auto arguments = valueParameters(model, type.parameters);
     parameters.insert(parameters.end(), arguments.begin(), arguments.end());
     const auto returnsValue = type.returnType != VOID_TYPE_NAME;
@@ -1095,17 +1066,17 @@ void writeDelegateWrapper(
         );
     }
 
-    const auto call = "nomad::CallbackTypeWrapper::invoke(interpreter, " +
+    const auto call = "nomad::CallbackTypeWrapper::invoke(machine, " +
         NomadString(type.parameters.empty() ? "{}" : "arguments") + ")";
     if (returnsValue) {
         source << "    const auto result = " << call << ";\n\n    return " <<
-            convertedResult(model, type.returnType, "result", "*m_bindings") << ";\n";
+            convertedResult(model, type.returnType, "result", "machine") << ";\n";
     } else {
         source << "    (void)" << call << ";\n";
     }
 
     source << "}\n\n";
-    header << "\nprivate:\n    nomad::ScriptBindings* m_bindings;\n};\n\n";
+    header << "};\n\n";
 }
 
 bool hasForeignBindings(const BindingWrapperType& type) {
@@ -1146,7 +1117,7 @@ void writeForeignArguments(
 
             header << ");\n"
                 << "            auto " << name << " = "
-                << convertedResult(model, parameter.type, value, "*bindings", 12) << ";\n";
+                << convertedResult(model, parameter.type, value, "*machine", 12) << ";\n";
         }
     }
 }
@@ -1168,7 +1139,7 @@ void writeForeignResult(std::ostream& header, const BindingModel& model, const N
         } else if (findDelegate(model, type) != nullptr) {
             header << "            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();\n";
         } else {
-            header << "            const auto value = returnValue.toValue(*bindings);\n";
+            header << "            const auto value = returnValue.toValue(*machine);\n";
         }
 
         header << "            nomad::binding::requireForeignResult(value, *callable->getReturnType());\n";
@@ -1208,17 +1179,16 @@ void writeForeignBinder(
 
     header << ">\n";
     writeSignature(header, "static void ", name, {
-        {"nomad::ScriptBindings&", "bindings"}, {"Function", "function"}
+        {"nomad::Runtime&", "runtime"}, {"Function", "function"}
     }, " {\n", 4);
     header << "        nomad::binding::requireForeignCallback(function);\n"
-        "        const auto& adapter = bind(bindings);\n"
-        "        auto& runtime = adapter.getRuntime();\n"
+        "        const auto& adapter = bind(runtime);\n"
         "        const auto id = " << target << ";\n"
         "        const auto* callable = &nomad::binding::requireForeign"
         << (constructor ? "Constructor" : hub ? "Function" : "Method")
         << "(runtime, id" << (hub ? "" : ", adapter.getType()") << ");\n"
         "        runtime.bindNative" << (constructor ? "Constructor" : hub ? "Function" : "Method")
-        << "(id, [bindings = &bindings, callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {\n";
+        << "(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {\n";
     writeForeignArguments(header, model, function.parameters);
     header << (constructor ? "            auto* object = " :
         function.returnType == VOID_TYPE_NAME ? "            " : "            auto returnValue = ")
@@ -1284,9 +1254,9 @@ void writeForeignTypeBindings(
     };
     writeTypeContract(model, contract, contractName, source);
     header << "class " << name << " final {\npublic:\n"
-        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);\n\n";
-    source << "const nomad::TypeAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-        "    return bindings.getTypeAdapter(" << contractName << "());\n}\n\n";
+        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);\n\n";
+    source << "const nomad::TypeAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
+        "    return runtime.getScriptBindings().getTypeAdapter(" << contractName << "());\n}\n\n";
     writeForeignProperties(header, model, type.foreignProperties, false);
     for (auto slot = NomadIndex{0}; slot < type.foreignMethods.size(); ++slot) {
         const auto& method = type.foreignMethods[slot];
@@ -1319,9 +1289,9 @@ void writeForeignHubBindings(
     const BindingWrapperHub contract{hub.name, {}, {}, hub.foreignProperties, hub.foreignFunctions};
     writeHubContract(model, contract, contractName, source);
     header << "class " << name << " final {\npublic:\n"
-        "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);\n\n";
-    source << "const nomad::HubAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-        "    return bindings.getHubAdapter(" << contractName << "());\n}\n\n";
+        "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);\n\n";
+    source << "const nomad::HubAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
+        "    return runtime.getScriptBindings().getHubAdapter(" << contractName << "());\n}\n\n";
     writeForeignProperties(header, model, hub.foreignProperties, true);
     for (auto slot = NomadIndex{0}; slot < hub.foreignFunctions.size(); ++slot) {
         const auto& function = hub.foreignFunctions[slot];

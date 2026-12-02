@@ -33,14 +33,14 @@ BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) 
     BOOST_TEST(first[0].content.find("nomad::NomadFloat getRatio") != NomadString::npos);
     BOOST_TEST(first[0].content.find("public nomad::ScriptBindingObject") != NomadString::npos);
     BOOST_TEST(first[0].content.find("#include <nomad/modules/ScriptBindingObject.hpp>") != NomadString::npos);
-    BOOST_TEST(first[0].content.find("bind(nomad::ScriptBindings& bindings)") != NomadString::npos);
+    BOOST_TEST(first[0].content.find("bind(nomad::Runtime& runtime)") != NomadString::npos);
     BOOST_TEST(first[0].content.find("static nomad::TypeReference typeReference()") != NomadString::npos);
     BOOST_TEST(first[0].content.find("struct DeferredTypes {\n    const nomad::Type* settings;\n}") != NomadString::npos);
     BOOST_TEST(first[0].content.find("deferTypes(nomad::Compiler& compiler)") != NomadString::npos);
     BOOST_TEST(first[1].content.find("compiler.deferType(Settings::typeReference())") != NomadString::npos);
     BOOST_TEST(first[1].content.find("Settings::typeReference().name") != NomadString::npos);
-    BOOST_TEST(first[0].content.find("nomad::Runtime&") == NomadString::npos);
-    BOOST_TEST(first[1].content.find("bindings.getClassBinding(") != NomadString::npos);
+    BOOST_TEST(first[0].content.find("nomad::ScriptBindings&") == NomadString::npos);
+    BOOST_TEST(first[1].content.find("runtime.getScriptBindings().getClassBinding(") != NomadString::npos);
     BOOST_TEST(first[0].content.find("ScriptBindingObject m_binding") == NomadString::npos);
     BOOST_TEST(first[1].content.find("::getObject()") == NomadString::npos);
     BOOST_TEST(first[1].content.find("nomad::ScriptBindingObject::getBoolean(0)") != NomadString::npos);
@@ -338,7 +338,10 @@ BOOST_AUTO_TEST_CASE(hub_and_type_generation_omits_private_members_and_duplicate
     BOOST_TEST(outputs[0].content.find("setReadOnly") == NomadString::npos);
     BOOST_TEST(outputs[0].content.find("getMode_Ready") == NomadString::npos);
     BOOST_TEST(outputs[0].content.find("std::optional") == NomadString::npos);
-    BOOST_TEST(outputs[1].content.find(".toValue(*m_bindings)") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find(".toValue(machine)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("m_bindings") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("const nomad::Interpreter&") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("nomad::ScriptBindings&") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(private_constructors_do_not_generate_public_create_overloads) {
@@ -508,9 +511,10 @@ BOOST_AUTO_TEST_CASE(named_and_recursive_delegate_only_modules_generate_typed_wr
     BOOST_TEST(model.types.empty());
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find("class Measure final : public nomad::CallbackTypeWrapper") != NomadString::npos);
-    BOOST_TEST(outputs[0].content.find("const nomad::Interpreter& interpreter") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("nomad::VirtualMachine& machine") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("const nomad::Interpreter&") == NomadString::npos);
     BOOST_TEST(outputs[0].content.find("class Recursive final") != NomadString::npos);
-    BOOST_TEST(outputs[1].content.find("nomad::CallbackTypeWrapper::invoke(interpreter, arguments)") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("nomad::CallbackTypeWrapper::invoke(machine, arguments)") != NomadString::npos);
     BOOST_TEST(outputs[1].content.find("compiler.deferType(Measure::typeReference())") != NomadString::npos);
     const auto written = generateModuleBindings(fixture.getOptions());
     BOOST_TEST(!written.fresh);

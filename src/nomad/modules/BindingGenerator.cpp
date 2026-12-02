@@ -860,7 +860,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         "#include <nomad/modules/TypeReference.hpp>\n\n"
         << (!model.types.empty() ? "#include <array>\n#include <span>\n\n" : "")
         << (foreignBindings ? "#include <functional>\n#include <utility>\n\n" : "")
-        << "namespace nomad {\nclass Compiler;\nclass Type;\n}\n\nnamespace " << scope << " {\n\n";
+        << "namespace nomad {\nclass Compiler;\nclass Runtime;\nclass Type;\nclass VirtualMachine;\n}\n\nnamespace " << scope << " {\n\n";
     source << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
         "#include <nomad/compiler/Compiler.hpp>\n";
     if (!model.types.empty() || !model.hubs.empty() || !model.delegates.empty()) {
@@ -868,8 +868,12 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
             "\n#include <nomad/script/NomadStringObject.hpp>\n"
             "#include <nomad/script/Runtime.hpp>\n"
             "#include <nomad/script/StructType.hpp>\n"
+            "#include <nomad/script/VirtualMachine.hpp>\n"
             "\n#include <algorithm>\n"
             "#include <array>\n";
+    } else if (!model.classes.empty()) {
+        source << "\n#include <nomad/script/Runtime.hpp>\n"
+            "#include <nomad/script/VirtualMachine.hpp>\n";
     }
     source << "\n#include <utility>\n\nnamespace " << scope << " {\n\n";
     for (const auto& type : model.types) {
@@ -913,20 +917,20 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         }
         source << "        }\n    };\n    return contract;\n}\n\n} // namespace\n\n";
         header << "class " << name << " final : public nomad::ScriptBindingObject {\npublic:\n"
-            "    " << name << "(nomad::ScriptBindings& bindings, nomad::NomadObject* object);\n"
+            "    " << name << "(nomad::VirtualMachine& machine, nomad::NomadObject* object);\n"
             "    [[nodiscard]] static nomad::TypeReference typeReference();\n"
-            "    [[nodiscard]] static const nomad::ScriptClassBinding& bind(nomad::ScriptBindings& bindings);\n"
-            "    [[nodiscard]] static " << name << " create(nomad::ScriptBindings& bindings, nomad::VirtualMachine& machine);\n";
-        source << name << "::" << name << "(nomad::ScriptBindings& bindings, nomad::NomadObject* object) :\n"
-            "    nomad::ScriptBindingObject(bind(bindings), object) {\n}\n\n"
+            "    [[nodiscard]] static const nomad::ScriptClassBinding& bind(nomad::Runtime& runtime);\n"
+            "    [[nodiscard]] static " << name << " create(nomad::VirtualMachine& machine);\n";
+        source << name << "::" << name << "(nomad::VirtualMachine& machine, nomad::NomadObject* object) :\n"
+            "    nomad::ScriptBindingObject(bind(*machine.getRuntime()), object) {\n}\n\n"
             << name << "::" << name << "(nomad::ScriptBindingObject binding) :\n"
             "    nomad::ScriptBindingObject(std::move(binding)) {\n}\n\n"
             "nomad::TypeReference " << name << "::typeReference() {\n"
             "    return {\"" << classType.name << "\"};\n}\n\n"
-            "const nomad::ScriptClassBinding& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-            "    return bindings.getClassBinding(" << contractName << "());\n}\n\n"
-            << name << " " << name << "::create(nomad::ScriptBindings& bindings, nomad::VirtualMachine& machine) {\n"
-            "    return " << name << "(nomad::ScriptBindingObject::construct(bind(bindings), machine));\n}\n\n";
+            "const nomad::ScriptClassBinding& " << name << "::bind(nomad::Runtime& runtime) {\n"
+            "    return runtime.getScriptBindings().getClassBinding(" << contractName << "());\n}\n\n"
+            << name << " " << name << "::create(nomad::VirtualMachine& machine) {\n"
+            "    return " << name << "(nomad::ScriptBindingObject::construct(bind(*machine.getRuntime()), machine));\n}\n\n";
         for (auto slot = NomadIndex{0}; slot < classType.fields.size(); ++slot) {
             const auto& field = classType.fields[slot];
             const auto fieldCppType = cppType(field.type);

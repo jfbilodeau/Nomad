@@ -246,12 +246,11 @@ BOOST_AUTO_TEST_CASE(generated_references_register_stable_ids_and_execute_the_sc
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     const auto types = deferTypes(*compiler);
-    ScriptBindings bindings(runtime);
     auto calls = 0;
     const auto id = runtime.registerNativeFunction("updateConfiguration",
-        [&bindings, &calls](VirtualMachine* machine) {
+        [&calls](VirtualMachine* machine) {
             ++calls;
-            auto settings = log_SinkConfiguration(bindings, machine->getParameter(1).getObjectValue());
+            auto settings = log_SinkConfiguration(*machine, machine->getParameter(1).getObjectValue());
             settings.setLevel(static_cast<log_Level>(machine->getIntegerParameter(0)));
             settings.setActive(machine->getBooleanParameter(2));
             auto* object = settings.getObject();
@@ -366,7 +365,6 @@ BOOST_AUTO_TEST_CASE(hub_enum_signatures_resolve_in_analysis_without_running_cal
 
 BOOST_AUTO_TEST_CASE(script_field_initializers_can_call_deferred_natives_registered_in_parse_callbacks) {
     Runtime runtime;
-    ScriptBindings bindings(runtime);
     auto calls = 0;
     CallableId id;
     runtime.registerCompilerSetup([&](Compiler* compiler) {
@@ -395,7 +393,7 @@ BOOST_AUTO_TEST_CASE(script_field_initializers_can_call_deferred_natives_registe
     BOOST_TEST(calls == 0);
     BOOST_TEST(runtime.getNativeFunction(id)->isSignatureResolved());
     VirtualMachine machine(&runtime);
-    auto settings = log_SinkConfiguration::create(bindings, machine);
+    auto settings = log_SinkConfiguration::create(machine);
     BOOST_TEST(settings.getActive());
     BOOST_TEST(calls == 1);
 }

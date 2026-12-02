@@ -29,60 +29,57 @@
 
 namespace {
 
-void bindPhysicsWorld(nomad::ScriptBindings& bindings) {
+void bindPhysicsWorld(nomad::Runtime& runtime) {
     using World = nomad::PhysicsWorld;
     using ForeignBindings = nomad::generated::game::PhysicsWorldForeignBindings;
     ForeignBindings::bindConstructor<World>(
-        bindings,
+        runtime,
         [](const nomad::NomadFloat gravityX, const nomad::NomadFloat gravityY) {
             return new World(gravityX, gravityY);
         }
     );
-    ForeignBindings::bindGetValid<World>(bindings, [](const World& world) {
+    ForeignBindings::bindGetValid<World>(runtime, [](const World& world) {
         return world.getValid();
     });
-    ForeignBindings::bindStep<World>(bindings, [](World& world, const nomad::NomadFloat timeStep) {
+    ForeignBindings::bindStep<World>(runtime, [](World& world, const nomad::NomadFloat timeStep) {
         world.step(timeStep);
     });
-    const auto& owner = nomad::generated::game::PhysicsWorld::bind(bindings).getType();
-    const auto* handlerType = nomad::generated::game::PhysicsCollisionHandler::bind(bindings)
+    const auto& owner = nomad::generated::game::PhysicsWorld::bind(runtime).getType();
+    const auto* handlerType = nomad::generated::game::PhysicsCollisionHandler::bind(runtime)
         .getConstantBinding(0).valueType;
-    auto& runtime = *owner.getRuntime();
     const auto enumeration = runtime.resolveMethod(&owner, "forEachCollision", {handlerType});
     if (!enumeration.isResolved()) {
         throw nomad::NomadException("Cannot resolve PhysicsWorld.forEachCollision");
     }
 
     (void)nomad::binding::requireForeignMethod(runtime, enumeration.id, owner);
-    runtime.bindNativeMethod(enumeration.id, [&bindings](nomad::VirtualMachine* active) {
+    runtime.bindNativeMethod(enumeration.id, [](nomad::VirtualMachine* active) {
         const auto collisions = active->getThisAs<World>()->getCollisions();
         const nomad::generated::game::PhysicsCollisionHandler handler(
-            bindings,
+            *active,
             nomad::ClosureRef(active->getParameter(0).asObject<nomad::Closure>())
         );
-        const nomad::Interpreter interpreter(*active);
         for (const auto& collision : collisions) {
             const auto value = nomad::generated::game::PhysicsCollision::create(
-                bindings,
-                interpreter,
+                *active,
                 static_cast<nomad::generated::game::PhysicsCollisionKind>(collision.kind),
                 nomad::getPhysicsShapeToken(collision.firstShape),
                 nomad::getPhysicsShapeToken(collision.secondShape)
             );
-            handler.invoke(interpreter, value);
+            handler.invoke(*active, value);
         }
     });
-    ForeignBindings::bindDestroy<World>(bindings, [](World& world) {
+    ForeignBindings::bindDestroy<World>(runtime, [](World& world) {
         world.destroy();
     });
 }
 
-void bindPhysicsBody(nomad::ScriptBindings& bindings) {
+void bindPhysicsBody(nomad::Runtime& runtime) {
     using Body = nomad::PhysicsBody;
     using World = nomad::PhysicsWorld;
     using ForeignBindings = nomad::generated::game::PhysicsBodyForeignBindings;
     ForeignBindings::bindConstructor<Body>(
-        bindings,
+        runtime,
         [](const nomad::generated::game::PhysicsWorld& world, const nomad::generated::game::body type) {
             return new Body(
                 nomad::PhysicsWorldRef(static_cast<World*>(world.getObject())),
@@ -90,20 +87,20 @@ void bindPhysicsBody(nomad::ScriptBindings& bindings) {
             );
         }
     );
-    ForeignBindings::bindGetValid<Body>(bindings, [](const Body& body) {
+    ForeignBindings::bindGetValid<Body>(runtime, [](const Body& body) {
         return body.getValid();
     });
-    ForeignBindings::bindGetX<Body>(bindings, [](const Body& body) {
+    ForeignBindings::bindGetX<Body>(runtime, [](const Body& body) {
         return body.getX();
     });
-    ForeignBindings::bindGetY<Body>(bindings, [](const Body& body) {
+    ForeignBindings::bindGetY<Body>(runtime, [](const Body& body) {
         return body.getY();
     });
-    ForeignBindings::bindGetAngle<Body>(bindings, [](const Body& body) {
+    ForeignBindings::bindGetAngle<Body>(runtime, [](const Body& body) {
         return body.getAngle();
     });
     ForeignBindings::bindSetTransform<Body>(
-        bindings,
+        runtime,
         [](
             Body& body,
             const nomad::NomadFloat x,
@@ -114,13 +111,13 @@ void bindPhysicsBody(nomad::ScriptBindings& bindings) {
         }
     );
     ForeignBindings::bindSetVelocity<Body>(
-        bindings,
+        runtime,
         [](Body& body, const nomad::NomadFloat x, const nomad::NomadFloat y) {
             body.setVelocity(x, y);
         }
     );
     ForeignBindings::bindAddCircle<Body>(
-        bindings,
+        runtime,
         [](
             Body& body,
             const nomad::generated::game::Point& center,
@@ -135,7 +132,7 @@ void bindPhysicsBody(nomad::ScriptBindings& bindings) {
         }
     );
     ForeignBindings::bindAddRectangle<Body>(
-        bindings,
+        runtime,
         [](
             Body& body,
             const nomad::generated::game::Rectangle& rectangle,
@@ -154,12 +151,12 @@ void bindPhysicsBody(nomad::ScriptBindings& bindings) {
         }
     );
     ForeignBindings::bindSetContactEvents<Body>(
-        bindings,
+        runtime,
         [](Body& body, const nomad::NomadInteger shape, const nomad::NomadBoolean enabled) {
             body.setContactEvents(nomad::getPhysicsShapeId(shape), enabled);
         }
     );
-    ForeignBindings::bindDestroy<Body>(bindings, [](Body& body) {
+    ForeignBindings::bindDestroy<Body>(runtime, [](Body& body) {
         body.destroy();
     });
 }
@@ -248,8 +245,8 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
             return;
         }
 
-        bindPhysicsWorld(game->getScriptBindings());
-        bindPhysicsBody(game->getScriptBindings());
+        bindPhysicsWorld(*game->getRuntime());
+        bindPhysicsBody(*game->getRuntime());
         if (context->mode == nomad::ModuleMode::Application) {
             if (context->virtualMachine == nullptr) {
                 throw nomad::GameException("Game module requires the host's application virtual machine");
