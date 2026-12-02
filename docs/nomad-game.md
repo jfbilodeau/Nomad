@@ -281,6 +281,20 @@ Host-provided `game.Entity` references expose writable `float` properties `x`,
 through their typed `this` receiver. Reads and writes target that entity even
 when another entity is current.
 
+Entity references also expose writable stored fields:
+
+| Field | Type | Initial value |
+| --- | --- | --- |
+| `opacity` | `float` | `1.0` |
+| `visible` | `bool` | `true` |
+| `z` | `float` | `0.0` |
+
+These are the same values used by rendering, native C++ accessors, and the legacy
+`this.*`/`other.*` APIs, not independent copies. Aliases share them; separate
+entities do not. Opacity and draw-order assignments retain their existing
+unrestricted values. Public entity construction remains scene-factory-only:
+`new game.Entity` is not public.
+
 Assigning `x` or `y` also sets the corresponding movement-destination coordinate,
 matching the legacy coordinate setters. Width and height remain unrestricted,
 including zero and negative values. Access through a retained reference after

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <TestDirectory.hpp>
+#include <TestGameEntity.hpp>
 #include <TestGameGeometry.hpp>
 
 #include <nomad/game/Entity.hpp>
@@ -32,6 +33,7 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(hostMachine);
     compileGameGeometry(*game->getRuntime());
+    compileGameEntity(*game);
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(
@@ -65,6 +67,7 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(hostMachine);
     compileGameGeometry(*game->getRuntime());
+    compileGameEntity(*game);
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(

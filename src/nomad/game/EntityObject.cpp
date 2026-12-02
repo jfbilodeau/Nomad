@@ -6,8 +6,9 @@
 #include <nomad/game/Game.hpp>
 #include <nomad/game/Scene.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
+
 #include <nomad/script/ClassType.hpp>
-#include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptObject.hpp>
 
@@ -27,14 +28,18 @@ EntityObject::EntityObject(Entity& entity) : m_entity(&entity) {
         throw NomadException("Entity field storage requires the registered game.Entity class");
     }
 
-    m_storage = ScriptObjectRef::adopt(new ScriptObject(classType));
-    auto fieldIndex = NomadIndex{0};
-    for (const auto* property : classType->getVariables()) {
-        const auto field = m_storage->getFieldStorage(fieldIndex++);
-        if (!field.empty()) {
-            property->getValueType()->initValue(field.data());
-        }
+    const auto constructor = game->getRuntime()->resolveConstructor(classType, {});
+    if (!constructor.isResolved()) {
+        throw NomadException(game->getRuntime()->describeResolveFailure("game.Entity", constructor));
     }
+
+    const auto value = Interpreter(game->getVirtualMachine()).construct(constructor.id, {});
+    auto* storage = value.getValue().getObjectValue()->asScriptObject();
+    if (storage == nullptr || storage->getClassType() != classType) {
+        throw NomadException("Entity constructor requires ordinary game.Entity field storage");
+    }
+
+    m_storage = ScriptObjectRef(storage);
 }
 
 EntityObject::~EntityObject() = default;

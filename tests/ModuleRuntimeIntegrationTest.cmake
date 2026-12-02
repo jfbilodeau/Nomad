@@ -183,6 +183,28 @@ nomadRunTestCommand("Reject using a physics body after its world is destroyed"
 if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsBody has been destroyed")
     message(FATAL_ERROR "Expected a destroyed-body diagnostic: ${PHYSICS_OUTPUT}${PHYSICS_ERROR}")
 endif()
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+fun initializeEntity
+    assert this.visible
+    assert this.opacity == 1.0
+    assert this.z == 0.0
+    this.visible = false
+    this.opacity = 0.25
+    this.z = 3.5
+    assert this.visible == false
+    assert this.opacity == 0.25
+    assert this.z == 3.5
+    print "ENTITY_SOURCE_STATE_COMPLETE"
+    system.exit
+end
+fun initializeScene
+    current = game.scene
+    current.createEntity initializeEntity 1.0 2.0 0
+end
+game.createScene initializeScene
+]=])
+nomadRunTestCommand("Construct source Entity state before queued initialization"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STATE_COMPLETE")
 file(WRITE "${PROJECT}/res/scripts/main.nomad"
     "assert os.argv.count == 0\nprint \"OS_EMPTY_ARGUMENTS_COMPLETE\"\nsystem.exit\n")
 nomadRunTestCommand("Run OS application without separator"

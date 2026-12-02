@@ -5,66 +5,49 @@
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EntityObject.hpp>
 
-#include <nomad/script/Runtime.hpp>
-#include <nomad/script/VirtualMachine.hpp>
+#include <nomad/generated/game/Bindings.hpp>
 
 namespace nomad {
 
-void Game::initEntityProperties() {
-    const auto typeId = m_runtime->getTypeId("game.Entity");
-    const auto heightId = m_runtime->registerNativeClassProperty(typeId, {
-        .valueType = m_runtime->getFloatType(),
-        .name = "height",
-        .getter = [](VirtualMachine* machine, RuntimeValue& value) {
-            value.setFloatValue(machine->getThisAs<EntityObject>()->getEntity().getHeight());
-        },
-        .setter = [](VirtualMachine* machine, const RuntimeValue& value) {
-            machine->getThisAs<EntityObject>()->getEntity().setHeight(value.getFloatValue());
-        },
-        .documentation = NomadDoc("The height of the entity.")
-    });
-    const auto widthId = m_runtime->registerNativeClassProperty(typeId, {
-        .valueType = m_runtime->getFloatType(),
-        .name = "width",
-        .getter = [](VirtualMachine* machine, RuntimeValue& value) {
-            value.setFloatValue(machine->getThisAs<EntityObject>()->getEntity().getWidth());
-        },
-        .setter = [](VirtualMachine* machine, const RuntimeValue& value) {
-            machine->getThisAs<EntityObject>()->getEntity().setWidth(value.getFloatValue());
-        },
-        .documentation = NomadDoc("The width of the entity.")
-    });
-    const auto xId = m_runtime->registerNativeClassProperty(typeId, {
-        .valueType = m_runtime->getFloatType(),
-        .name = "x",
-        .getter = [](VirtualMachine* machine, RuntimeValue& value) {
-            value.setFloatValue(machine->getThisAs<EntityObject>()->getEntity().getX());
-        },
-        .setter = [](VirtualMachine* machine, const RuntimeValue& value) {
-            machine->getThisAs<EntityObject>()->getEntity().setX(value.getFloatValue());
-        },
-        .documentation = NomadDoc("The entity's x position. Assignment also sets its x movement destination.")
-    });
-    const auto yId = m_runtime->registerNativeClassProperty(typeId, {
-        .valueType = m_runtime->getFloatType(),
-        .name = "y",
-        .getter = [](VirtualMachine* machine, RuntimeValue& value) {
-            value.setFloatValue(machine->getThisAs<EntityObject>()->getEntity().getY());
-        },
-        .setter = [](VirtualMachine* machine, const RuntimeValue& value) {
-            machine->getThisAs<EntityObject>()->getEntity().setY(value.getFloatValue());
-        },
-        .documentation = NomadDoc("The entity's y position. Assignment also sets its y movement destination.")
-    });
+namespace {
 
-    if (
-        heightId.isInvalid() ||
-        widthId.isInvalid() ||
-        xId.isInvalid() ||
-        yId.isInvalid()
-    ) {
-        raiseError("Failed to register entity geometry properties");
+Entity& getEntity(const NomadObject& object) {
+    const auto* reference = dynamic_cast<const EntityObject*>(&object);
+    if (reference == nullptr) {
+        throw NomadException("Entity geometry requires a scene-created entity reference");
     }
+
+    return reference->getEntity();
+}
+
+} // namespace
+
+void Game::bindEntityProperties() {
+    using Bindings = generated::game::game_EntityForeignBindings;
+    Bindings::bindGetHeight<NomadObject>(*m_runtime, [](const NomadObject& object) {
+        return getEntity(object).getHeight();
+    });
+    Bindings::bindSetHeight<NomadObject>(*m_runtime, [](NomadObject& object, const NomadFloat value) {
+        getEntity(object).setHeight(value);
+    });
+    Bindings::bindGetWidth<NomadObject>(*m_runtime, [](const NomadObject& object) {
+        return getEntity(object).getWidth();
+    });
+    Bindings::bindSetWidth<NomadObject>(*m_runtime, [](NomadObject& object, const NomadFloat value) {
+        getEntity(object).setWidth(value);
+    });
+    Bindings::bindGetX<NomadObject>(*m_runtime, [](const NomadObject& object) {
+        return getEntity(object).getX();
+    });
+    Bindings::bindSetX<NomadObject>(*m_runtime, [](NomadObject& object, const NomadFloat value) {
+        getEntity(object).setX(value);
+    });
+    Bindings::bindGetY<NomadObject>(*m_runtime, [](const NomadObject& object) {
+        return getEntity(object).getY();
+    });
+    Bindings::bindSetY<NomadObject>(*m_runtime, [](NomadObject& object, const NomadFloat value) {
+        getEntity(object).setY(value);
+    });
 }
 
 } // namespace nomad

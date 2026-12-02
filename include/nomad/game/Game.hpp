@@ -79,6 +79,7 @@ public:
     [[nodiscard]] const Interpreter& getInterpreter() const;
     [[nodiscard]] VirtualMachine& getVirtualMachine() const;
     void setVirtualMachine(VirtualMachine& machine);
+    void bindEntityProperties();
     void registerBodyFunctions();
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
@@ -236,7 +237,6 @@ private:
 
     void initFunctions();
     void initAudioFunctions();
-    void initEntityProperties();
     void initGameFunctions();
     void initInputFunctions();
     void initOtherEntityBodyFunctions();

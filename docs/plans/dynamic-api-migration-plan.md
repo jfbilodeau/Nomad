@@ -1838,6 +1838,70 @@ ordinary Entity declaration, constructor, and scalar-state cutover; Entity/Scene
 allocation, queued creation/removal, and the placeholder-scene design are
 unchanged in this increment.
 
+#### Source Entity declaration and presentation-state increment: complete
+
+The game module now declares game.Entity in entity.nomad instead of creating the
+type in C++. The source class has an ordinary private constructor, keeping
+construction factory-only while the existing native geometry bridge remains.
+Its opacity, visible, and z fields own their defaults and presentation state;
+the parallel native scalar members are removed. Native accessors, rendering,
+typed Nomad receivers, aliases, and legacy this/other contexts read/write that
+same field storage.
+
+EntityObject now constructs its existing ordinary ScriptObject storage through
+the real Nomad constructor instead of manually applying only type defaults.
+This executes source class defaults before queued initializer/post-create
+callbacks. Host object-script extension fields keep their existing type-default
+initialization and explicit file-body invocation. No second EntityState class,
+native backing-state bag, allocator, VM hook, or mirrored field store was added.
+The existing forwarding wrapper remains until the rest of Entity is migrated.
+
+Existing height/width/x/y declarations move into the same source class as foreign
+properties. The module binds their implementations after compilation using the
+generated foreign helpers, preserving destination and physics invalidation
+effects. Standalone Game hosts explicitly compile the owner-qualified Entity
+source and call bindEntityProperties before initialization/construction; a small
+test source-loader accompanies the existing geometry loader. Game creation still
+does not compile scripts or run entry code.
+
+New regressions verify shared state across typed aliases, native accessors and
+legacy other broadcasting, including receiver independence from the current
+entity. A modified-source test verifies actual class defaults and constructor
+execution on the caller VM, per-instance values, owned extra fields, and cleanup
+when construction throws. A real application-process check creates a queued
+scene/entity, observes the defaults in its initializer, changes them and exits
+successfully. Existing geometry, physics, alias/removal and callback-order
+regressions retain their behavior.
+
+Pause/velocity dirty flags, name/identity, geometry/vector storage, native
+resources, callback registrations, parent references, and removal are not moved
+in this increment. The approved inactive non-owning placeholder scene remains
+future work.
+
+Native geometry bindings validate that their receiver is a scene-created
+EntityObject rather than casting ordinary constructor storage to that native
+type. A focused regression covers class-internal construction followed by
+geometry getter/setter calls: plain source fields remain usable, while those
+native operations fail explicitly. This check stays at the native binding
+boundary; no new compiler restriction or VM check is added.
+
+ALL_BUILD, bindings, tooling, source-constructor/shared-state/native-boundary
+game regressions, module-runtime integration with real queued Entity creation,
+packaged graphical smoke, compiler exports, LSP process, and value-cleanup
+validation passed. The remaining-unit group retains only the two known
+LogModuleTest.cpp:271 assertions. Retained binding freshness, grammar
+regeneration, refreshed strict documentation, and whitespace checks passed.
+The language group and manual gameplay/editor validation were not run for this
+source-state/native-bridge slice.
+
+Stop for review.
+
+Next move Entity's geometry/vector fields and their constructor inputs into its
+source-owned storage, preserving coordinate setters, movement destinations, and
+native physics synchronization. Review that precise state/side-effect boundary
+before changing constructor arguments or removal; do not combine it with the
+parent/Scene lifecycle cutover.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

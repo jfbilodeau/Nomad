@@ -198,7 +198,7 @@ void Entity::update(const Scene* scene) {
 }
 
 void Entity::render(Canvas* canvas) {
-    if (m_visible == false) {
+    if (!isVisible()) {
         return;
     }
 
@@ -209,7 +209,7 @@ void Entity::render(Canvas* canvas) {
         const auto sprite_x = entity_x - getSpriteX();
         const auto sprite_y = entity_y - getSpriteY();
 
-        canvas->renderSprite(m_sprite, sprite_x, sprite_y, m_opacity);
+        canvas->renderSprite(m_sprite, sprite_x, sprite_y, getOpacity());
     }
 
     if (m_textTexture == nullptr && !m_textValue.empty()) {
@@ -341,11 +341,16 @@ NomadFloat Entity::getY() const {
 }
 
 void Entity::setZ(NomadFloat z) {
-    m_z = z;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setZ(machine, z);
 }
 
 NomadFloat Entity::getZ() const {
-    return m_z;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getZ(machine);
 }
 
 void Entity::setLocation(NomadFloat x, NomadFloat y) {
@@ -447,31 +452,41 @@ bool Entity::isPaused() const {
 }
 
 void Entity::hide() {
-    m_visible = false;
+    setVisible(false);
 }
 
 void Entity::show() {
-    m_visible = true;
+    setVisible(true);
 }
 
 void Entity::setVisible(bool visible) {
-    m_visible = visible;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setVisible(machine, visible);
 }
 
 bool Entity::isVisible() const {
-    return m_visible;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getVisible(machine);
 }
 
 bool Entity::isHidden() const {
-    return !m_visible;
+    return !isVisible();
 }
 
 void Entity::setOpacity(const NomadFloat opacity) {
-    m_opacity = opacity;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setOpacity(machine, opacity);
 }
 
 NomadFloat Entity::getOpacity() const {
-    return m_opacity;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getOpacity(machine);
 }
 
 void Entity::stopMoving() {

@@ -336,13 +336,10 @@ private: // Data members
     // World position
     generated::game::Rectangle m_rectangle;
     generated::game::Point m_previousPosition;
-    NomadFloat m_z = 0.0;
     NomadInteger m_layer = 0;
 
     // State
     NomadBoolean m_paused = false;
-    NomadBoolean m_visible = true;
-    NomadFloat m_opacity = 1.0;
 
     // Movement
     generated::game::Point m_velocity;

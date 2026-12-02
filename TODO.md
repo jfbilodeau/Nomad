@@ -17,6 +17,20 @@ Things the author wants to do.
 [ ] Add private hub/class members
 [ ] Finish converting `NomadId` to strong types (Game module).
 [ ] Script fault handling
+[ ] Support "external" implementation:
+```nomad
+# File A
+hub example
+    # Closed hub but class A declared outside hub
+    class A end  # The `end` keyword indicates the class is defined outside the hub.
+end
+---
+# File B
+class example.A
+    # Class A can be defined in `example` hub even though it's closed.
+    # ...
+end
+```
 [ ] File IO module.
 [ ] Replace ref counting with garbage collector.
 [ ] Game debug console--root should be Game/Inventory/Windows/etc.

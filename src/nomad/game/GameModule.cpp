@@ -245,6 +245,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
             return;
         }
 
+        game->bindEntityProperties();
         bindPhysicsWorld(*game->getRuntime());
         bindPhysicsBody(*game->getRuntime());
         if (context->mode == nomad::ModuleMode::Application) {

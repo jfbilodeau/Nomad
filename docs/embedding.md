@@ -3349,7 +3349,9 @@ fields.
 
 The game module's scene and entity references support stored fields declared by
 host-configured object scripts targeting `game.Scene` or `game.Entity`. Each
-instance starts its fields at their type defaults. References to the same instance
+object-script extension field starts at its type default. Entity's source-declared
+fields use the normal class field initializers and private constructor before
+the queued initializer/post-create callbacks. References to the same instance
 share those fields; different instances have independent values. Compile field
 declarations before creating instances: adding fields later does not resize them.
 
@@ -3362,15 +3364,24 @@ the entity has been removed. Entities cannot be constructed with `new game.Entit
 Native C++ entity construction takes a `Scene&` belonging to an initialized
 `Game`. The Game and scene must outlive the entity; sceneless entities and scenes
 without a Game are not supported. The Game's runtime must provide compiled
-`Point` and `Rectangle` declarations matching the generated geometry interface.
-The game module compiles these scripts automatically; standalone C++ Game hosts
-compile them before constructing entities.
+`Point`, `Rectangle`, and `game.Entity` declarations matching the generated
+interfaces. The game module compiles these scripts and binds the Entity geometry
+accessors automatically. Standalone C++ Game hosts compile the declarations and
+call `Game::bindEntityProperties()` after compilation, before script initialization
+or entity construction. Creating a Game still neither compiles declarations nor
+executes an entry script.
+
+The private Entity constructor initializes ordinary field storage; native
+geometry access is available only through a scene-created Entity reference.
+Calling those geometry accessors on plain constructor storage, including during
+construction, raises `NomadException`. Class-internal construction does not
+silently create scene membership or native resources.
 
 `Runtime::getScriptBindings()` provides the shared binding cache; Game no longer
 owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
 and `getInterpreter()` borrow the host-provided execution VM and its facade.
 Calls using either must not outlive the Game or access its VM concurrently. Entity construction
-invokes the actual Nomad `Point` and `Rectangle` constructors and reports missing members or
+invokes the actual Nomad Entity, `Point`, and `Rectangle` constructors and reports missing members or
 signatures when its generated binding is connected, not during Game creation.
 Scalar coordinate and size access does not execute Nomad methods. Generated
 geometry bindings require the exact stored-field layout; regenerate them after
@@ -3392,7 +3403,9 @@ Object-script file bodies must still be invoked explicitly by the host; the game
 project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
 Native `x`, `y`, `width`, and `height` properties are members of `game.Entity`;
-other engine members and callbacks have not yet been migrated.
+their foreign declarations now belong to the game module sources. Stored
+`opacity`, `visible`, and `z` fields are shared with the native accessors and
+legacy contexts. Other engine state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their
 engine members and factory binding have been migrated.
 

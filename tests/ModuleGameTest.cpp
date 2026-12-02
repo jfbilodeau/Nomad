@@ -29,6 +29,7 @@
 
 #include <LanguageTestFixture.hpp>
 #include <TestDirectory.hpp>
+#include <TestGameEntity.hpp>
 #include <TestGameGeometry.hpp>
 
 #include <boost/scope_exit.hpp>
@@ -62,6 +63,7 @@ struct ModuleGameFixture {
     std::unique_ptr<Game> createGame(const bool headless = true) {
         auto game = Game::createForRuntime(&runtime, options, headless);
         game->setVirtualMachine(*virtualMachine);
+        compileGameEntity(*game);
 
         return game;
     }
@@ -1077,6 +1079,148 @@ BOOST_AUTO_TEST_CASE(native_entity_requires_a_game_backed_scene) {
     );
 }
 
+BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_context_storage) {
+    auto game = createGame();
+    compile(
+        "presentation",
+        "fun setPresentation entity:game.Entity\n"
+        "entity.visible = false\nentity.opacity = -0.25\nentity.z = 7.5\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    BOOST_TEST(first.isVisible());
+    BOOST_TEST(first.getOpacity() == 1.0f);
+    BOOST_TEST(first.getZ() == 0.0f);
+    game->getCurrentContext()->reset(&scene, &second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first.getEntityObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("setPresentation"), {receiver});
+    BOOST_TEST(first.isHidden());
+    BOOST_TEST(first.getOpacity() == -0.25f);
+    BOOST_TEST(first.getZ() == 7.5f);
+    BOOST_TEST(second.isVisible());
+    BOOST_TEST(second.getOpacity() == 1.0f);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+    const generated::game::game_Entity alias(*virtualMachine, first.getEntityObject());
+    first.show();
+    first.setOpacity(0.5f);
+    first.setZ(-2.0f);
+    BOOST_TEST(alias.getVisible(*virtualMachine));
+    BOOST_TEST(alias.getOpacity(*virtualMachine) == 0.5f);
+    BOOST_TEST(alias.getZ(*virtualMachine) == -2.0f);
+    game->getCurrentContext()->addOtherEntity(&first);
+    game->getCurrentContext()->addOtherEntity(&second);
+    const Interpreter interpreter(*virtualMachine);
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("other.opacity = 0.75", context));
+    BOOST_TEST(first.getOpacity() == 0.75f);
+    BOOST_TEST(second.getOpacity() == 0.75f);
+}
+
+BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
+    Runtime sourceRuntime;
+    VirtualMachine machine(&sourceRuntime);
+    auto game = Game::createForRuntime(&sourceRuntime, options, true);
+    game->setVirtualMachine(machine);
+    compileGameGeometry(sourceRuntime);
+    auto constructions = 0;
+    auto failConstruction = false;
+    sourceRuntime.registerNativeFunction(
+        "recordEntityConstruction",
+        [&constructions, &failConstruction, &machine](VirtualMachine* active) {
+            ++constructions;
+            BOOST_TEST(active == &machine);
+            BOOST_TEST(active->getFloatParameter(0) == 0.4f);
+            if (failConstruction) {
+                throw NomadException("Expected Entity constructor failure");
+            }
+        },
+        {defParameter("opacity", sourceRuntime.getFloatType(), "")},
+        sourceRuntime.getVoidType(),
+        ""
+    );
+    auto sources = loadGameEntitySources();
+    BOOST_REQUIRE(sources.sources.size() == 1U);
+    auto& source = sources.sources.front().source.text;
+    const auto opacity = source.find("opacity = 1.0");
+    BOOST_REQUIRE(opacity != NomadString::npos);
+    source.replace(opacity, NomadStringView{"opacity = 1.0"}.size(), "opacity = 0.4");
+    const auto constructor = source.find("private init");
+    BOOST_REQUIRE(constructor != NomadString::npos);
+    const auto headerEnd = source.find('\n', constructor);
+    BOOST_REQUIRE(headerEnd != NomadString::npos);
+    source.insert(headerEnd + 1, "            recordEntityConstruction this.opacity\n");
+    const auto fields = source.find("        opacity");
+    BOOST_REQUIRE(fields != NomadString::npos);
+    source.insert(fields, "        private payload = new EntityPayload\n");
+    source.insert(0, "class EntityPayload\nend\n");
+    auto compiler = sourceRuntime.createCompiler();
+    CompilerContext context(compiler.get());
+    compiler->registerSources(&context, sources);
+    const auto compiled = compiler->compileFunctions(&context);
+    const auto error = context.getFirstError();
+    BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity source did not compile"));
+    game->bindEntityProperties();
+    sourceRuntime.initializeScripts();
+    Scene scene(game.get(), 1);
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    {
+        Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+        Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+        BOOST_TEST(constructions == 2);
+        BOOST_TEST(first.getOpacity() == 0.4f);
+        BOOST_TEST(second.getOpacity() == 0.4f);
+        first.setOpacity(0.8f);
+        BOOST_TEST(second.getOpacity() == 0.4f);
+        BOOST_TEST(constructions == 2);
+    }
+
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    failConstruction = true;
+    BOOST_CHECK_EXCEPTION(
+        static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
+        NomadException,
+        [](const NomadException& exception) {
+            return NomadStringView{exception.what()} == "Expected Entity constructor failure";
+        }
+    );
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(plain_entity_storage_rejects_native_geometry_without_a_scene_receiver) {
+    auto game = createGame();
+    compileObjectScript(
+        "game.Entity",
+        "entities.internalConstruction",
+        "fun createState\nreturn new game.Entity\nend"
+    );
+    runtime.initializeScripts();
+    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto constructor = runtime.resolveMethod(type, "createState", {});
+    BOOST_REQUIRE(constructor.isResolved());
+    const Interpreter interpreter(*virtualMachine);
+    const auto value = interpreter.runFunction(constructor.id, {});
+    BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
+    const auto receiver = interpreter.createObjectReceiver(*type, value.getValue().getObjectValue());
+    BOOST_TEST(receiver->getMemberValue("opacity").getValue().getFloatValue() == 1.0f);
+    const auto* property = type->getProperty("x");
+    BOOST_REQUIRE(property != nullptr);
+    BOOST_CHECK_EXCEPTION(
+        static_cast<void>(interpreter.runObjectMethod(value, property->getGetterCallableId(), {})),
+        NomadException,
+        [](const NomadException& exception) {
+            return NomadStringView{exception.what()} == "Entity geometry requires a scene-created entity reference";
+        }
+    );
+    const InterpreterValue replacement(runtime.getFloatType(), RuntimeValue{NomadFloat{2.0f}});
+    BOOST_CHECK_THROW(
+        (void)interpreter.runObjectMethod(value, property->getSetterCallableId(), {&replacement, 1}),
+        NomadException
+    );
+}
+
 BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_and_failure_cleanup) {
     LanguageTestFixture geometry;
     auto& geometryRuntime = geometry.getRuntime();
@@ -1129,6 +1273,7 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
     BOOST_REQUIRE_MESSAGE(geometry.compile(), geometry.getDiagnostics());
     auto game = Game::createForRuntime(&geometryRuntime, options, true);
     game->setVirtualMachine(geometry.getVirtualMachine());
+    compileGameEntity(*game);
     geometryRuntime.initializeScripts();
     Scene scene(game.get(), 1);
     const auto objectsBefore = NomadObject::getLiveObjectCount();
@@ -1218,6 +1363,7 @@ BOOST_AUTO_TEST_CASE(native_entity_reports_geometry_binding_failures_at_construc
             auto& geometryRuntime = geometry.getRuntime();
             auto game = Game::createForRuntime(&geometryRuntime, options, true);
             game->setVirtualMachine(geometry.getVirtualMachine());
+            compileGameEntity(*game);
             geometryRuntime.initializeScripts();
             Scene scene(game.get(), 1);
             BOOST_CHECK_EXCEPTION(
@@ -1339,7 +1485,8 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_pr
     );
     runtime.initializeScripts();
     const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
-    BOOST_TEST(type->getVariableCount() == 0u);
+    BOOST_TEST(type->getVariable("x") == nullptr);
+    BOOST_TEST(type->getProperty("x") != nullptr);
     Scene scene(game.get(), 1);
     scene.addEntity(std::make_unique<Entity>(
         scene,
@@ -2021,7 +2168,7 @@ BOOST_AUTO_TEST_CASE(window_properties_remain_available_in_debug_inspection) {
 BOOST_AUTO_TEST_CASE(windowed_creation_does_not_compile_or_execute_entry)
 {
     const auto functionCount = runtime.getScriptFunctionCount();
-    auto game = createGame(false);
+    auto game = Game::createForRuntime(&runtime, options, false);
 
     BOOST_TEST(game->getRuntime() == &runtime);
     BOOST_TEST(game->getResources() != nullptr);
@@ -2034,7 +2181,7 @@ BOOST_AUTO_TEST_CASE(headless_creation_does_not_compile_or_execute_entry)
 {
     const auto functionCount = runtime.getScriptFunctionCount();
     options.debug = true;
-    auto game = createGame();
+    auto game = Game::createForRuntime(&runtime, options, true);
 
     BOOST_TEST(game->getRuntime() == &runtime);
     BOOST_TEST(runtime.isDebug());
