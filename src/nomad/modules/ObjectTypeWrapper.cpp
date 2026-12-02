@@ -9,6 +9,8 @@
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <vector>
+
 namespace nomad {
 
 ObjectTypeWrapper::ObjectTypeWrapper(const TypeAdapter& adapter, NomadObject* object):
@@ -88,7 +90,8 @@ void ObjectTypeWrapper::setVariableValue(
         throw NomadException("Type wrapper: object receiver has no field storage");
     }
 
-    storage->setFieldStorage(variable.fieldIndex, value.getStorage());
+    std::vector<RuntimeValue> scratch(variable.valueType->getAssignmentScratchSize());
+    storage->setFieldStorage(variable.fieldIndex, value.getStorage(), scratch);
 }
 
 InterpreterValue ObjectTypeWrapper::getPropertyValue(

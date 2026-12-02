@@ -4,19 +4,47 @@ open hub game
         visible = true
         z = 0.0
 
-        private init
+        private positionInvalidated = true
+        private velocityInvalidated = true
+
+        private init x:float y:float
+            # Stage constructor results before field assignments for exception cleanup.
+            rectangle = new Rectangle x y 0.0 0.0
+            this.rectangle = rectangle
+            previousPosition = new Point this.rectangle.x this.rectangle.y
+            this.previousPosition = previousPosition
+            velocity = new Point
+            this.velocity = velocity
+            destination = new Point
+            this.destination = destination
         end
 
-        foreign prop height:float
+        prop height
+            return this.rectangle.height
         set
+            this.rectangle.height = value
+        end
 
-        foreign prop width:float
+        prop width
+            return this.rectangle.width
         set
+            this.rectangle.width = value
+        end
 
-        foreign prop x:float
+        prop x
+            return this.rectangle.x
         set
+            this.rectangle.x = value
+            this.destination.x = value
+            this.positionInvalidated = true
+        end
 
-        foreign prop y:float
+        prop y
+            return this.rectangle.y
         set
+            this.rectangle.y = value
+            this.destination.y = value
+            this.positionInvalidated = true
+        end
     end
 end

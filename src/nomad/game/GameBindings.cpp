@@ -2,8 +2,6 @@
 
 #include <nomad/game/GameBindings.hpp>
 
-#include <nomad/game/Entity.hpp>
-#include <nomad/game/EntityObject.hpp>
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
@@ -18,15 +16,6 @@
 namespace nomad {
 
 namespace {
-
-Entity& getEntity(const NomadObject& object) {
-    const auto* reference = dynamic_cast<const EntityObject*>(&object);
-    if (reference == nullptr) {
-        throw NomadException("Entity geometry requires a scene-created entity reference");
-    }
-
-    return reference->getEntity();
-}
 
 void bindPhysicsWorld(Runtime& runtime) {
     using World = PhysicsWorld;
@@ -162,36 +151,7 @@ void bindPhysicsBody(Runtime& runtime) {
 
 } // namespace
 
-void bindEntityProperties(Runtime& runtime) {
-    using Bindings = generated::game::game_EntityForeignBindings;
-    Bindings::bindGetHeight<NomadObject>(runtime, [](const NomadObject& object) {
-        return getEntity(object).getHeight();
-    });
-    Bindings::bindSetHeight<NomadObject>(runtime, [](NomadObject& object, const NomadFloat value) {
-        getEntity(object).setHeight(value);
-    });
-    Bindings::bindGetWidth<NomadObject>(runtime, [](const NomadObject& object) {
-        return getEntity(object).getWidth();
-    });
-    Bindings::bindSetWidth<NomadObject>(runtime, [](NomadObject& object, const NomadFloat value) {
-        getEntity(object).setWidth(value);
-    });
-    Bindings::bindGetX<NomadObject>(runtime, [](const NomadObject& object) {
-        return getEntity(object).getX();
-    });
-    Bindings::bindSetX<NomadObject>(runtime, [](NomadObject& object, const NomadFloat value) {
-        getEntity(object).setX(value);
-    });
-    Bindings::bindGetY<NomadObject>(runtime, [](const NomadObject& object) {
-        return getEntity(object).getY();
-    });
-    Bindings::bindSetY<NomadObject>(runtime, [](NomadObject& object, const NomadFloat value) {
-        getEntity(object).setY(value);
-    });
-}
-
 void bindGameTypes(Runtime& runtime) {
-    bindEntityProperties(runtime);
     bindPhysicsWorld(runtime);
     bindPhysicsBody(runtime);
 }

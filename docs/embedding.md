@@ -3365,34 +3365,31 @@ Native C++ entity construction takes a `Scene&` belonging to an initialized
 `Game`. The Game and scene must outlive the entity; sceneless entities and scenes
 without a Game are not supported. The Game's runtime must provide compiled
 `Point`, `Rectangle`, and `game.Entity` declarations matching the generated
-interfaces. The game module compiles these scripts and binds the Entity geometry
-accessors automatically. Standalone C++ Game hosts compile the declarations and
-call `bindEntityProperties(runtime)` from `<nomad/game/GameBindings.hpp>` after
-compilation, before script initialization or entity construction. Creating a Game
-still neither compiles declarations nor
-executes an entry script.
+interfaces. The game module compiles these scripts automatically. Standalone C++
+Game hosts compile them before script initialization or entity construction;
+Entity geometry needs no native implementation binding. Creating a Game still
+neither compiles declarations nor executes an entry script.
 
 For the complete source game-type API, call `bindGameTypes(runtime)` after
-compiling the game module declarations. It binds the Entity geometry accessors
-and PhysicsWorld/PhysicsBody resources without requiring a Game or execution VM.
-The module bootstrap calls this same entry point after compilation. The narrower
-`bindEntityProperties(runtime)` supports hosts loading only Entity and geometry
-declarations. Neither function creates types, initializes scripts, or owns
-application services.
+compiling the game module declarations. It binds PhysicsWorld/PhysicsBody
+resources without requiring a Game or execution VM. The module bootstrap calls
+this same entry point after compilation. This function does not create types,
+initialize scripts, or own application services.
 
-The private Entity constructor initializes ordinary field storage; native
-geometry access is available only through a scene-created Entity reference.
-Calling those geometry accessors on plain constructor storage, including during
-construction, raises `NomadException`. Class-internal construction does not
-silently create scene membership or native resources.
+The private Entity constructor takes `x:float y:float` and initializes ordinary
+field storage, including its Rectangle and three Point values. Geometry properties
+also work on plain class-internal constructor storage. Class-internal construction
+does not create scene membership or native resources.
 
 `Runtime::getScriptBindings()` provides the shared binding cache; Game no longer
 owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
 and `getInterpreter()` borrow the host-provided execution VM and its facade.
-Calls using either must not outlive the Game or access its VM concurrently. Entity construction
-invokes the actual Nomad Entity, `Point`, and `Rectangle` constructors and reports missing members or
-signatures when its generated binding is connected, not during Game creation.
-Scalar coordinate and size access does not execute Nomad methods. Generated
+Calls using either must not outlive the Game or access its VM concurrently. Entity
+construction invokes the actual Nomad Entity, `Point`, and `Rectangle`
+constructors: one Rectangle and three Points per entity. Missing geometry types
+or constructor overloads produce compilation diagnostics for the Entity source.
+C++ coordinate and size access executes the ordinary Nomad property accessors on
+the host's VM. Generated
 geometry bindings require the exact stored-field layout; regenerate them after
 adding, reordering, or changing geometry fields.
 
@@ -3402,6 +3399,13 @@ mutable aliases. Position retains its existing anchor/body-coordinate meaning;
 these values are not sprite or collision bounding boxes. Existing coordinate
 setter, movement-destination, and size behavior is unchanged. Rebuild native C++
 consumers for these constructor and accessor changes.
+
+The generated `game_Entity` handle exposes the same stored `rectangle`,
+`previousPosition`, `velocity`, and `destination` values. Struct getters return
+independent inline values; use their generated setters to write a changed value
+back. Direct backing-field writes do not update movement destinations or mark
+position/velocity for physics synchronization. Use coordinate properties and the
+native movement APIs when those side effects are required.
 
 Scene or entity removal releases its stored fields, including owned strings and
 objects. Retained references cannot access those fields after removal. This does

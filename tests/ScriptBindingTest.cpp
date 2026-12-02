@@ -712,6 +712,36 @@ BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without
     BOOST_TEST(object->number == 10);
 }
 
+BOOST_AUTO_TEST_CASE(object_wrappers_assign_multislot_fields_with_owned_values) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(compileSources({{{"fields", {"fields.nomad",
+        "struct Payload\nname = \"initial\"\nnumber = 3\nend\n"
+        "class Container\nprivate payload = new Payload\nend\n"
+        "fun replacement\npayload = new Payload\n"
+        "payload.name = \"changed\"\npayload.number = 42\nreturn payload\nend"}}}, {}},
+        *compiler).succeeded());
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    const BindingType contract{
+        "Container", BindingTypeKind::Class, {{"payload", "Payload"}}, {}, {}, {{}}
+    };
+    const auto& adapter = runtime.getScriptBindings().getTypeAdapter(contract);
+    auto container = ObjectTypeWrapper::create(adapter, interpreter, 0);
+    const auto original = container.getVariableValue(adapter, 0);
+    const auto replacement = interpreter.runFunction(runtime.getScriptFunctionId("replacement"), {});
+    container.setVariableValue(adapter, 0, replacement);
+    const auto changed = container.getVariableValue(adapter, 0);
+    BOOST_TEST(changed.getStorage()[0].getStringValue() == "changed");
+    BOOST_TEST(changed.getStorage()[1].getIntegerValue() == 42);
+    BOOST_TEST(original.getStorage()[0].getStringValue() == "initial");
+    BOOST_TEST(original.getStorage()[1].getIntegerValue() == 3);
+    container.setVariableValue(adapter, 0, original);
+    BOOST_TEST(container.getVariableValue(adapter, 0).getStorage()[0].getStringValue() == "initial");
+    BOOST_TEST(changed.getStorage()[0].getStringValue() == "changed");
+}
+
 BOOST_AUTO_TEST_CASE(struct_wrappers_preserve_accessor_setters_and_empty_value_storage) {
     Runtime runtime;
     auto compiler = runtime.createCompiler();

@@ -276,7 +276,7 @@ such as `current`, because the `scene.*` prefix still denotes the legacy context
 
 ## Entity geometry
 
-Host-provided `game.Entity` references expose writable `float` properties `x`,
+`game.Entity` references expose source-defined writable `float` properties `x`,
 `y`, `width`, and `height`. Host-bound object scripts can use the same properties
 through their typed `this` receiver. Reads and writes target that entity even
 when another entity is current.
@@ -288,22 +288,34 @@ Entity references also expose writable stored fields:
 | `opacity` | `float` | `1.0` |
 | `visible` | `bool` | `true` |
 | `z` | `float` | `0.0` |
+| `rectangle` | `Rectangle` | The supplied position and zero width/height |
+| `previousPosition` | `Point` | The initial rectangle position |
+| `velocity` | `Point` | `(0.0, 0.0)` |
+| `destination` | `Point` | `(0.0, 0.0)` |
 
 These are the same values used by rendering, native C++ accessors, and the legacy
 `this.*`/`other.*` APIs, not independent copies. Aliases share them; separate
 entities do not. Opacity and draw-order assignments retain their existing
 unrestricted values. Public entity construction remains scene-factory-only:
-`new game.Entity` is not public.
+the `game.Entity` constructor is private.
 
 Assigning `x` or `y` also sets the corresponding movement-destination coordinate,
-matching the legacy coordinate setters. Width and height remain unrestricted,
-including zero and negative values. Access through a retained reference after
-its entity or scene is removed raises a runtime error.
+matching the legacy coordinate setters, and schedules the position for physics
+synchronization. Width and height remain unrestricted, including zero and
+negative values.
+
+The four geometry/vector fields are ordinary struct values. Direct field edits
+change the shared data but do not perform property-setter effects or automatically
+schedule physics synchronization. For example, `target.rectangle.x = 10.0` does
+not update `target.destination.x` or teleport an existing physics body; use
+`target.x = 10.0` for those effects. A copied struct is an independent snapshot;
+assign it back to the entity to update the stored value. Access through a
+retained reference after its entity or scene is removed raises a runtime error.
 
 Legacy `this.*` and `other.*` APIs retain their existing context and selection
 behavior. Project directory configuration and factory invocation for object
 scripts are not connected yet. This increment does not add native `position`,
-`size`, or bounding-box properties, or automatic geometry writeback.
+`size`, or bounding-box properties.
 
 ## Features and guides
 

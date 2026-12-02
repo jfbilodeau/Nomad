@@ -12,9 +12,11 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptObject.hpp>
 
+#include <array>
+
 namespace nomad {
 
-EntityObject::EntityObject(Entity& entity) : m_entity(&entity) {
+EntityObject::EntityObject(Entity& entity, const NomadFloat x, const NomadFloat y) : m_entity(&entity) {
     auto* scene = entity.getScene();
     auto* game = scene != nullptr ? scene->getGame() : nullptr;
     if (game == nullptr) {
@@ -28,12 +30,17 @@ EntityObject::EntityObject(Entity& entity) : m_entity(&entity) {
         throw NomadException("Entity field storage requires the registered game.Entity class");
     }
 
-    const auto constructor = game->getRuntime()->resolveConstructor(classType, {});
+    const auto* coordinateType = game->getRuntime()->getFloatType();
+    const auto constructor = game->getRuntime()->resolveConstructor(classType, {coordinateType, coordinateType});
     if (!constructor.isResolved()) {
         throw NomadException(game->getRuntime()->describeResolveFailure("game.Entity", constructor));
     }
 
-    const auto value = Interpreter(game->getVirtualMachine()).construct(constructor.id, {});
+    const std::array arguments{
+        InterpreterValue(coordinateType, RuntimeValue{x}),
+        InterpreterValue(coordinateType, RuntimeValue{y})
+    };
+    const auto value = Interpreter(game->getVirtualMachine()).construct(constructor.id, arguments);
     auto* storage = value.getValue().getObjectValue()->asScriptObject();
     if (storage == nullptr || storage->getClassType() != classType) {
         throw NomadException("Entity constructor requires ordinary game.Entity field storage");

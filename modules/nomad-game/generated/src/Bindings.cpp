@@ -994,7 +994,11 @@ const nomad::BindingType& typeContract5() {
         "game.Entity",
         nomad::BindingTypeKind::Class,
         {
+            {"destination", "Point"},
             {"opacity", "float"},
+            {"previousPosition", "Point"},
+            {"rectangle", "Rectangle"},
+            {"velocity", "Point"},
             {"visible", "bool"},
             {"z", "float"},
         },
@@ -1036,10 +1040,30 @@ nomad::InterpreterValue game_Entity::toValue(nomad::VirtualMachine& machine) con
     return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
 }
 
-nomad::NomadFloat game_Entity::getOpacity(
+::nomad::generated::game::Point game_Entity::getDestination(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 0);
+
+    return ::nomad::generated::game::Point(
+        machine,
+        value
+    );
+}
+
+void game_Entity::setDestination(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::Point& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = valueArgument.toValue(machine);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
+}
+
+nomad::NomadFloat game_Entity::getOpacity(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 1);
 
     return value.getValue().getFloatValue();
 }
@@ -1049,14 +1073,74 @@ void game_Entity::setOpacity(
     nomad::NomadFloat valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(0).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(1).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 1, value);
+}
+
+::nomad::generated::game::Point game_Entity::getPreviousPosition(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 2);
+
+    return ::nomad::generated::game::Point(
+        machine,
+        value
+    );
+}
+
+void game_Entity::setPreviousPosition(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::Point& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = valueArgument.toValue(machine);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
+}
+
+::nomad::generated::game::Rectangle game_Entity::getRectangle(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 3);
+
+    return ::nomad::generated::game::Rectangle(
+        machine,
+        value
+    );
+}
+
+void game_Entity::setRectangle(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::Rectangle& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = valueArgument.toValue(machine);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 3, value);
+}
+
+::nomad::generated::game::Point game_Entity::getVelocity(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 4);
+
+    return ::nomad::generated::game::Point(
+        machine,
+        value
+    );
+}
+
+void game_Entity::setVelocity(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::Point& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = valueArgument.toValue(machine);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 4, value);
 }
 
 nomad::NomadBoolean game_Entity::getVisible(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 1);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 5);
 
     return value.getValue().getBooleanValue();
 }
@@ -1066,14 +1150,14 @@ void game_Entity::setVisible(
     nomad::NomadBoolean valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(1).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 1, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(5).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 5, value);
 }
 
 nomad::NomadFloat game_Entity::getZ(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 2);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 6);
 
     return value.getValue().getFloatValue();
 }
@@ -1083,8 +1167,8 @@ void game_Entity::setZ(
     nomad::NomadFloat valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(2).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(6).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 6, value);
 }
 
 nomad::NomadFloat game_Entity::getHeight(
@@ -1315,37 +1399,6 @@ const nomad::BindingType& foreignTypeContract2() {
 
 const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract2());
-}
-
-namespace {
-
-const nomad::BindingType& foreignTypeContract5() {
-    static const nomad::BindingType contract{
-        "game.Entity",
-        nomad::BindingTypeKind::Class,
-        {
-        },
-        {
-            {"height", "float", true, true},
-            {"width", "float", true, true},
-            {"x", "float", true, true},
-            {"y", "float", true, true},
-        },
-        {
-        },
-        {
-        },
-        {
-        }
-    };
-
-    return contract;
-}
-
-} // namespace
-
-const nomad::TypeAdapter& game_EntityForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract5());
 }
 
 DeferredTypes deferTypes(nomad::Compiler& compiler) {

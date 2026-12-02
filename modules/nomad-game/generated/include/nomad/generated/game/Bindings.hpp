@@ -331,12 +331,40 @@ public:
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] ::nomad::generated::game::Point getDestination(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setDestination(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& valueArgument
+    );
     [[nodiscard]] nomad::NomadFloat getOpacity(
         nomad::VirtualMachine& machine
     ) const;
     void setOpacity(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getPreviousPosition(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setPreviousPosition(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Rectangle getRectangle(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setRectangle(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Rectangle& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getVelocity(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVelocity(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& valueArgument
     );
     [[nodiscard]] nomad::NomadBoolean getVisible(
         nomad::VirtualMachine& machine
@@ -705,140 +733,6 @@ public:
             }
 
             machine->getResult().setObjectValue(object);
-        });
-    }
-
-};
-
-class game_EntityForeignBindings final {
-public:
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
-    static void bindGetHeight(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(0).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
-            machine->setFloatResult(returnValue);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
-    static void bindSetHeight(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(0).setterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
-            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
-    static void bindGetWidth(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(1).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
-            machine->setFloatResult(returnValue);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
-    static void bindSetWidth(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(1).setterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
-            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
-    static void bindGetX(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(2).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
-            machine->setFloatResult(returnValue);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
-    static void bindSetX(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(2).setterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
-            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
-    static void bindGetY(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(3).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
-            machine->setFloatResult(returnValue);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
-    static void bindSetY(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(3).setterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
-            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
         });
     }
 

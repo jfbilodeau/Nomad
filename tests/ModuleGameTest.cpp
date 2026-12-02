@@ -7,7 +7,6 @@
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
-#include <nomad/game/GameBindings.hpp>
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsCollision.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
@@ -1163,7 +1162,6 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity source did not compile"));
-    bindEntityProperties(sourceRuntime);
     sourceRuntime.initializeScripts();
     Scene scene(game.get(), 1);
     const auto objectsBefore = NomadObject::getLiveObjectCount();
@@ -1190,12 +1188,12 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
 }
 
-BOOST_AUTO_TEST_CASE(plain_entity_storage_rejects_native_geometry_without_a_scene_receiver) {
+BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_receiver) {
     auto game = createGame();
     compileObjectScript(
         "game.Entity",
         "entities.internalConstruction",
-        "fun createState\nreturn new game.Entity\nend"
+        "fun createState\nreturn new game.Entity 7.0 9.0\nend"
     );
     runtime.initializeScripts();
     const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
@@ -1208,32 +1206,88 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_rejects_native_geometry_without_a_scen
     BOOST_TEST(receiver->getMemberValue("opacity").getValue().getFloatValue() == 1.0f);
     const auto* property = type->getProperty("x");
     BOOST_REQUIRE(property != nullptr);
-    BOOST_CHECK_EXCEPTION(
-        static_cast<void>(interpreter.runObjectMethod(value, property->getGetterCallableId(), {})),
-        NomadException,
-        [](const NomadException& exception) {
-            return NomadStringView{exception.what()} == "Entity geometry requires a scene-created entity reference";
-        }
-    );
+    BOOST_TEST(interpreter.runObjectMethod(value, property->getGetterCallableId(), {})
+        .getValue().getFloatValue() == 7.0f);
     const InterpreterValue replacement(runtime.getFloatType(), RuntimeValue{NomadFloat{2.0f}});
-    BOOST_CHECK_THROW(
-        (void)interpreter.runObjectMethod(value, property->getSetterCallableId(), {&replacement, 1}),
-        NomadException
+    (void)interpreter.runObjectMethod(value, property->getSetterCallableId(), {&replacement, 1});
+    BOOST_TEST(receiver->getMemberValue("rectangle.x").getValue().getFloatValue() == 2.0f);
+    BOOST_TEST(receiver->getMemberValue("destination.x").getValue().getFloatValue() == 2.0f);
+    BOOST_TEST(receiver->getMemberValue("y").getValue().getFloatValue() == 9.0f);
+    BOOST_TEST(receiver->getMemberValue("previousPosition.x").getValue().getFloatValue() == 7.0f);
+}
+
+BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_storage) {
+    auto game = createGame();
+    compile(
+        "geometryState",
+        "fun editGeometry entity:game.Entity\n"
+        "entity.rectangle.x = 20.0\nentity.rectangle.y = 30.0\n"
+        "entity.rectangle.width = 4.0\nentity.rectangle.height = -5.0\n"
+        "entity.previousPosition.x = 1.0\nentity.previousPosition.y = 2.0\n"
+        "entity.velocity.x = 3.0\nentity.velocity.y = -4.0\n"
+        "entity.destination.x = 50.0\nentity.destination.y = 60.0\nend"
     );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 7.0f, 9.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 11.0f, 13.0f, 0);
+    game->getCurrentContext()->reset(&scene, &second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first.getEntityObject());
+    VirtualMachine caller(&runtime);
+    caller.executeFunction(runtime.getScriptFunctionId("editGeometry"), {receiver});
+    BOOST_TEST(first.getX() == 20.0f);
+    BOOST_TEST(first.getY() == 30.0f);
+    BOOST_TEST(first.getWidth() == 4.0f);
+    BOOST_TEST(first.getHeight() == -5.0f);
+    BOOST_TEST(first.getPreviousPosition().getX() == 1.0f);
+    BOOST_TEST(first.getPreviousPosition().getY() == 2.0f);
+    BOOST_TEST(first.getVelocity().getX() == 3.0f);
+    BOOST_TEST(first.getVelocity().getY() == -4.0f);
+    BOOST_TEST(first.getDestination().getX() == 50.0f);
+    BOOST_TEST(first.getDestination().getY() == 60.0f);
+    generated::game::game_Entity alias(caller, first.getEntityObject());
+    auto velocity = alias.getVelocity(caller);
+    velocity.setX(9.0f);
+    BOOST_TEST(first.getVelocity().getX() == 3.0f);
+    alias.setVelocity(caller, velocity);
+    BOOST_TEST(first.getVelocity().getX() == 9.0f);
+    first.afterSimulationUpdate();
+    BOOST_TEST(first.getX() == 29.0f);
+    BOOST_TEST(first.getY() == 26.0f);
+    BOOST_TEST(first.getDeltaX() == 28.0f);
+    BOOST_TEST(first.getDeltaY() == 24.0f);
+    BOOST_TEST(first.getDestination().getX() == 50.0f);
+    BOOST_TEST(first.getDestination().getY() == 60.0f);
+    first.setPreviousX(8.0f);
+    first.setDestination(70.0f, 80.0f);
+    BOOST_TEST(alias.getPreviousPosition(caller).getX() == 8.0f);
+    BOOST_TEST(alias.getPreviousPosition(caller).getY() == 2.0f);
+    BOOST_TEST(alias.getDestination(caller).getX() == 70.0f);
+    BOOST_TEST(alias.getDestination(caller).getY() == 80.0f);
+    BOOST_TEST(second.getX() == 11.0f);
+    BOOST_TEST(second.getY() == 13.0f);
+    BOOST_TEST(second.getVelocity().getX() == 0.0f);
+    BOOST_TEST(second.getDestination().getX() == 0.0f);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_and_failure_cleanup) {
     LanguageTestFixture geometry;
     auto& geometryRuntime = geometry.getRuntime();
     auto constructions = 0;
+    auto failRectangleConstruction = false;
     auto pointConstructions = 0;
-    auto failPointConstruction = false;
+    auto failingPointConstruction = 0;
     VirtualMachine* constructionMachine = nullptr;
     geometryRuntime.registerNativeFunction(
         "recordRectangleConstruction",
-        [&constructions, &constructionMachine](VirtualMachine* machine) {
+        [&constructions, &constructionMachine, &failRectangleConstruction](VirtualMachine* machine) {
             ++constructions;
             constructionMachine = machine;
+            if (failRectangleConstruction) {
+                throw NomadException("Expected Rectangle construction failure");
+            }
         },
         {},
         geometryRuntime.getVoidType(),
@@ -1241,10 +1295,10 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
     );
     geometryRuntime.registerNativeFunction(
         "recordPointConstruction",
-        [&pointConstructions, &constructionMachine, &failPointConstruction](VirtualMachine* machine) {
+        [&pointConstructions, &constructionMachine, &failingPointConstruction](VirtualMachine* machine) {
             ++pointConstructions;
             constructionMachine = machine;
-            if (failPointConstruction) {
+            if (pointConstructions == failingPointConstruction) {
                 throw NomadException("Expected Point construction failure");
             }
         },
@@ -1330,57 +1384,57 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
     }
 
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
-    failPointConstruction = true;
+    for (auto point = 1; point <= 3; ++point) {
+        failingPointConstruction = pointConstructions + point;
+        BOOST_CHECK_EXCEPTION(
+            static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadString{error.what()} == "Expected Point construction failure";
+            }
+        );
+        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    }
+
+    failRectangleConstruction = true;
     BOOST_CHECK_EXCEPTION(
         static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
         NomadException,
         [](const NomadException& error) {
-            return NomadString{error.what()} == "Expected Point construction failure";
+            return NomadString{error.what()} == "Expected Rectangle construction failure";
         }
     );
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
 }
 
-BOOST_AUTO_TEST_CASE(native_entity_reports_geometry_binding_failures_at_construction) {
+BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_declarations) {
     const std::vector<std::pair<NomadString, NomadString>> definitions{
-        {"", "missing class or struct 'Rectangle'"},
+        {"", "Rectangle"},
         {"struct Rectangle\nx = 0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
-            "init x:float y:float width:float height:float\nend\nend", "struct field layout mismatch for 'Rectangle'"},
-        {"struct Point\nend\nstruct Rectangle\nx = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
-            "prop left this.x\nprop top this.y\nprop right this.x + this.width\n"
-            "prop bottom this.y + this.height\nprop topLeft new Point\nprop size new Point\n"
-            "fun move deltaX:float deltaY:float\n"
-            "this.x = this.x + deltaX\nthis.y = this.y + deltaY\nend\nend",
-            "No overload of 'Rectangle' accepts 4 argument(s)"}
+            "init x:float y:float width:float height:float\nend\nend", "float"},
+        {"struct Rectangle\nx = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\nend",
+            "Expected end of line"}
     };
     for (const auto& [source, expected] : definitions) {
         BOOST_TEST_CONTEXT(expected) {
-            LanguageTestFixture geometry;
+            Runtime declarationRuntime;
+            auto compiler = declarationRuntime.createCompiler();
+            CompilerContext context(compiler.get());
+            auto pointSources = loadGameGeometrySources();
+            std::erase_if(pointSources.sources, [](const ScriptSource& declaration) {
+                return declaration.scriptName != "$game.point";
+            });
+            compiler->registerSources(&context, pointSources);
             if (!source.empty()) {
-                geometry.addFunction("geometry", source);
-                BOOST_REQUIRE_MESSAGE(geometry.compile(), geometry.getDiagnostics());
+                compiler->registerSources(&context, {{{"geometry", {"geometry.nomad", source}}}, {}});
             }
 
-            auto& geometryRuntime = geometry.getRuntime();
-            auto game = Game::createForRuntime(&geometryRuntime, options, true);
-            game->setVirtualMachine(geometry.getVirtualMachine());
-            compileGameEntity(geometryRuntime);
-            geometryRuntime.initializeScripts();
-            Scene scene(game.get(), 1);
-            BOOST_CHECK_EXCEPTION(
-                static_cast<void>(Entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0)),
-                NomadException,
-                [&expected](const NomadException& error) {
-                    return NomadString(error.what()).find(expected) != NomadString::npos;
-                }
-            );
-
-            if (source.empty()) {
-                compileGameGeometry(geometryRuntime);
-                geometryRuntime.initializeScripts();
-                Entity entity(scene, game->getEntityVariables(), 2, 7.0f, 9.0f, 0);
-                BOOST_TEST(entity.getX() == 7.0f);
-                BOOST_TEST(entity.getY() == 9.0f);
+            compiler->registerSources(&context, loadGameEntitySources());
+            BOOST_TEST(!compiler->compileFunctions(&context));
+            const auto error = context.getFirstError();
+            BOOST_REQUIRE(error.has_value());
+            BOOST_TEST_CONTEXT(error->message) {
+                BOOST_TEST(error->message.find(expected) != NomadString::npos);
             }
         }
     }
@@ -1395,18 +1449,28 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
     entity.setRectangleBody(BodyType::Dynamic, 2.0f, 2.0f);
     entity.setDestination(20.0f, 30.0f);
     entity.beforeSimulationUpdate(world);
+    const PhysicsBodyRef originalBody(entity.getPhysicsBody());
     entity.setLocation(PointF{100.0f, 200.0f});
     entity.afterSimulationUpdate();
     BOOST_TEST(entity.getX() == 3.0f);
     BOOST_TEST(entity.getY() == 4.0f);
     BOOST_TEST(entity.getDestination().getX() == 20.0f);
     BOOST_TEST(entity.getDestination().getY() == 30.0f);
-    entity.setX(10.0f);
-    entity.setY(-2.0f);
-    entity.setSize(-7.0f, 0.0f);
+    VirtualMachine caller(&runtime);
+    const Interpreter interpreter(caller);
+    InterpreterContext context(interpreter);
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    BOOST_REQUIRE(interpreter.execute(
+        "target.x = 10.0\ntarget.y = -2.0\ntarget.width = -7.0\ntarget.height = 0.0",
+        context
+    ));
     entity.setPreviousPosition(entity.getPosition());
     entity.setVelocity(3.0f, 4.0f);
     entity.beforeSimulationUpdate(world);
+    BOOST_TEST(entity.getPhysicsBody() == originalBody.get());
+    BOOST_TEST(originalBody->getValid());
     world->step(1.0f);
     entity.afterSimulationUpdate();
     BOOST_TEST(entity.getX() == 13.0f, boost::test_tools::tolerance(0.001f));
@@ -1416,6 +1480,12 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
     BOOST_TEST(entity.getDistanceMoved() == 5.0f, boost::test_tools::tolerance(0.001f));
     BOOST_TEST(entity.getDestination().getX() == 10.0f);
     BOOST_TEST(entity.getDestination().getY() == -2.0f);
+    BOOST_REQUIRE(interpreter.execute("target.rectangle.x = 200.0", context));
+    BOOST_TEST(entity.getX() == 200.0f);
+    entity.beforeSimulationUpdate(world);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 13.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(entity.getDestination().getX() == 10.0f);
 
     Entity unbodied(scene, game->getEntityVariables(), 2, 1.0f, 2.0f, 0);
     unbodied.setDestination(50.0f, 60.0f);
@@ -1630,7 +1700,7 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     BOOST_TEST(second->getX() == 11.0f);
     BOOST_TEST(runtime.getDynamicVariableId("this.x").isValid());
     BOOST_TEST(runtime.getDynamicVariableId("other.x").isValid());
-    BOOST_TEST(!interpreter.execute("new game.Entity", context));
+    BOOST_TEST(!interpreter.execute("new game.Entity 0.0 0.0", context));
     BOOST_TEST(context.hasError());
 }
 
@@ -1721,16 +1791,16 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     for (const auto* name : {"x", "y", "width", "height"}) {
         BOOST_TEST_CONTEXT(name) {
             BOOST_CHECK_EXCEPTION(
-                (void)firstReceiver->getMemberValue(name), NomadException, reportsRemovedEntity
+                (void)firstReceiver->getMemberValue(name), NomadException, reportsMissingStorage
             );
             BOOST_CHECK_EXCEPTION(
-                firstReceiver->setMemberValue(name, coordinate), NomadException, reportsRemovedEntity
+                firstReceiver->setMemberValue(name, coordinate), NomadException, reportsMissingStorage
             );
             BOOST_CHECK_EXCEPTION(
-                (void)secondReceiver->getMemberValue(name), NomadException, reportsRemovedEntity
+                (void)secondReceiver->getMemberValue(name), NomadException, reportsMissingStorage
             );
             BOOST_CHECK_EXCEPTION(
-                secondReceiver->setMemberValue(name, coordinate), NomadException, reportsRemovedEntity
+                secondReceiver->setMemberValue(name, coordinate), NomadException, reportsMissingStorage
             );
         }
     }

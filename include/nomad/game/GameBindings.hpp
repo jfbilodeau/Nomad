@@ -6,7 +6,6 @@ namespace nomad {
 
 class Runtime;
 
-void bindEntityProperties(Runtime& runtime);
 void bindGameTypes(Runtime& runtime);
 
 } // namespace nomad

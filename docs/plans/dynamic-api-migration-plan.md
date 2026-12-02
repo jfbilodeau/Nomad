@@ -1941,6 +1941,68 @@ and constructor-input migration into its ordinary source object, preserving
 coordinate/destination side effects and physics synchronization before the
 separate parent/Scene lifecycle cutover.
 
+#### Source Entity geometry/vector storage increment: complete
+
+The approved boundary uses existing constructor-inferred public rectangle,
+previousPosition, velocity, and destination fields. No typed-uninitialized field
+syntax or compiler rule is added. Direct backing-field edits are ordinary mutable
+state and do not automatically perform coordinate-property or physics-dirty
+effects.
+
+The private source constructor accepts x/y and runs exactly one Rectangle and
+three Point constructors, preserving their actual defaults and side effects.
+Each constructor result is staged in a local before its field assignment,
+preserving construction/publication order without retaining a field-assignment
+target across a throwing constructor. Regression checks cover failure in the
+Rectangle constructor and each of the three Point constructions. No general VM
+exception unwinding is added.
+
+Height/width/x/y are ordinary Nomad properties. The x/y setters update the matching
+destination coordinate and the same private position-dirty field read by native
+physics. Position/velocity dirty flags also live in the source object; trusted
+TypeAdapter metadata and checked ScriptObject field spans let native physics use
+them without public script flags, mirrored C++ members, or a new generator API.
+
+The native rectangle/vector members are removed. Native accessors and generated
+handles use source storage, preserving snapshot semantics, unrestricted sizes,
+the distinct scalar/PointF setLocation behavior, destination-preserving physics
+readback, velocity invalidation, and arrival callbacks. The obsolete
+bindEntityProperties API and Entity foreign-property implementations are removed;
+minimal Entity/geometry hosts now need only source compilation and initialization.
+GameBindings remains responsible for native physics-resource implementations.
+
+The shared ObjectTypeWrapper stored-field setter now supplies the typed
+assignment scratch required by multi-slot values, following the existing
+InterpreterObjectReceiver path. This fixes the existing omission exposed by
+writing the new struct fields; an owned-string/multi-slot field regression
+exercises the shared setter directly. Removed Entity geometry now reports the
+ordinary missing-field-storage error instead of the former native geometry
+receiver error; detachment and storage-release timing are unchanged.
+
+Regressions cover ordinary geometry on plain class-internal storage, direct
+source/native/generated access to all four shared fields, independent snapshots
+and instances, source property writes from another VM reaching native physics,
+untracked direct backing-field writes, real constructor counts/defaults and
+failure cleanup, and geometry dependency diagnostics at source compilation.
+The queued-creation application-process check also exercises geometry defaults
+and property changes while the initializer is executing.
+
+ALL_BUILD, bindings, tooling, all game/standalone regressions, module-runtime
+integration, packaged graphical smoke, compiler exports, and value-cleanup
+validation passed. The remaining-unit group retains only the two known
+LogModuleTest.cpp:271 assertions. Generated binding freshness, unchanged
+regenerated grammar, refreshed strict documentation, and whitespace checks
+passed. The full language group and manual gameplay/editor validation were not
+run for this slice.
+
+Layer/pause/name/identity, rendering resources, callback registrations, parent
+references, EntityObject detachment, removal, and the placeholder-scene design
+remain outside this increment. Stop for review. Next review the pause/speed state
+and its simple control operations for source ownership, keeping native
+physics/resources and callback-lifetime changes separate. Continue retiring the
+native Entity/EntityObject bridge only as their remaining responsibilities move;
+the parent/Scene lifecycle cutover remains a separately approved step.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

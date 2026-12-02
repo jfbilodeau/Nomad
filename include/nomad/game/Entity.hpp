@@ -322,6 +322,10 @@ public:
 
 private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
+    [[nodiscard]] bool getPositionInvalidated() const;
+    void setPositionInvalidated(bool invalidated);
+    [[nodiscard]] bool getVelocityInvalidated() const;
+    void setVelocityInvalidated(bool invalidated);
     void invalidateTextTexture();
     void generateTextTexture(Canvas* canvas);
     void generateBody(const PhysicsWorldRef& world);
@@ -334,17 +338,13 @@ private: // Data members
     NomadString m_functionName;
 
     // World position
-    generated::game::Rectangle m_rectangle;
-    generated::game::Point m_previousPosition;
     NomadInteger m_layer = 0;
 
     // State
     NomadBoolean m_paused = false;
 
     // Movement
-    generated::game::Point m_velocity;
     bool m_moveToDestination = false;
-    generated::game::Point m_destination;
     NomadFloat m_speed = 0;
     CallableId m_onArriveAtDestination{};
     ClosureRef m_onArriveAtDestinationClosure;
@@ -360,8 +360,6 @@ private: // Data members
     NomadInteger m_collisionMask = 0;
     NomadInteger m_sensorMask = 0;
     NomadBoolean m_bodyInvalidated = true;
-    NomadBoolean m_positionInvalidated = true;
-    NomadBoolean m_velocityInvalidated = true;
 
     PhysicsBodyRef m_physicsBody;
 
