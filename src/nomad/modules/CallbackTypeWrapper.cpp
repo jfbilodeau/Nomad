@@ -9,18 +9,19 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <utility>
+#include <vector>
 
 namespace nomad {
 
 namespace {
 
-ClosureRef retainCallback(const TypeAdapter& adapter, const InterpreterValue& value) {
+ClosureRef retainCallback(const HubAdapter& adapter, const InterpreterValue& value) {
     const auto* type = value.getType();
     if (
         type == nullptr ||
         type->getRuntime() != &adapter.getRuntime() ||
         type->asCallback() == nullptr ||
-        !adapter.getType().sameType(type)
+        !adapter.getConstantBinding(0).valueType->sameType(type)
     ) {
         throw NomadException("Callback wrapper: value has an incompatible type or runtime");
     }
@@ -36,16 +37,28 @@ ClosureRef retainCallback(const TypeAdapter& adapter, const InterpreterValue& va
 
 } // namespace
 
-CallbackTypeWrapper::CallbackTypeWrapper(const TypeAdapter& adapter, ClosureRef closure):
+CallbackTypeWrapper::CallbackTypeWrapper(const HubAdapter& adapter, ClosureRef closure):
     m_adapter(&adapter),
     m_closure(std::move(closure))
 {
-    const auto* type = adapter.getType().asCallback();
+    const auto* type = adapter.getConstantBinding(0).valueType->asCallback();
     if (type == nullptr || !type->isSignatureResolved()) {
         throw NomadException("Callback wrapper: a resolved delegate adapter is required");
     }
 
     if (m_closure == nullptr) {
+        return;
+    }
+
+    if (m_closure->isEmpty()) {
+        const auto* emptyType = m_closure->getEmptyType();
+        if (
+            emptyType->getRuntime() != &adapter.getRuntime() ||
+            !type->sameType(emptyType)
+        ) {
+            throw NomadException("Callback wrapper: empty delegate has an incompatible type or runtime");
+        }
+
         return;
     }
 
@@ -67,13 +80,13 @@ CallbackTypeWrapper::CallbackTypeWrapper(const TypeAdapter& adapter, ClosureRef 
     }
 }
 
-CallbackTypeWrapper::CallbackTypeWrapper(const TypeAdapter& adapter, const InterpreterValue& value):
+CallbackTypeWrapper::CallbackTypeWrapper(const HubAdapter& adapter, const InterpreterValue& value):
     CallbackTypeWrapper(adapter, retainCallback(adapter, value))
 {}
 
 CallbackTypeWrapper::~CallbackTypeWrapper() = default;
 
-const TypeAdapter& CallbackTypeWrapper::getAdapter() const {
+const HubAdapter& CallbackTypeWrapper::getAdapter() const {
     return *m_adapter;
 }
 
@@ -85,7 +98,7 @@ InterpreterValue CallbackTypeWrapper::getValue() const {
     RuntimeValue value;
     value.setObjectValue(m_closure.get());
 
-    return InterpreterValue(&m_adapter->getType(), value);
+    return InterpreterValue(m_adapter->getConstantBinding(0).valueType, value);
 }
 
 InterpreterValue CallbackTypeWrapper::invoke(
@@ -96,16 +109,16 @@ InterpreterValue CallbackTypeWrapper::invoke(
         throw NomadException("Callback wrapper: interpreter belongs to another runtime");
     }
 
-    if (m_closure == nullptr) {
+    if (m_closure == nullptr || m_closure->isEmpty()) {
         throw NomadException("Callback wrapper: cannot invoke an unbound delegate");
     }
 
-    return interpreter.runObjectMethod(
-        *m_adapter->getType().asClassType(),
-        m_closure.get(),
-        m_adapter->getMethodBinding(0).id,
-        arguments
-    );
+    std::vector<InterpreterValue> invocationArguments;
+    invocationArguments.reserve(arguments.size() + 1);
+    invocationArguments.push_back(getValue());
+    invocationArguments.insert(invocationArguments.end(), arguments.begin(), arguments.end());
+
+    return interpreter.runFunction(m_adapter->getFunctionId(1), invocationArguments);
 }
 
 } // namespace nomad

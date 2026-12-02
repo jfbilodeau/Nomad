@@ -3516,10 +3516,37 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
 
         setCallableVisibility(id, MemberVisibility::Private);
         constructors = type->getConstructors();
-    }
+        const auto& name = type->getTypeName();
+        if (getDelegateId(name).isInvalid()) {
+            return constructors.front();
+        }
 
-    if (type->getMethod("invoke") == nullptr) {
-        std::vector<Parameter> parameters;
+        const auto hubId = HubId{toNomadId(m_hubs.size())};
+        m_hubs.push_back(std::make_unique<Hub>(name, HubMode::Closed));
+        rebuildHubMembers();
+
+        const auto empty = ClosureRef::adopt(new Closure(*type));
+        RuntimeValue emptyValue;
+        emptyValue.setObjectValue(empty.get());
+        if (registerHubConstant(hubId, "empty", emptyValue, type).isInvalid()) {
+            throw NomadException("Failed to register empty delegate");
+        }
+
+        if (registerHubNativeFunction(
+            hubId,
+            "isEmpty",
+            [](VirtualMachine* machine) {
+                const auto* closure = machine->getParameter(0).asObject<Closure>();
+                machine->setBooleanResult(closure == nullptr || closure->isEmpty());
+            },
+            {defParameter("callback", type, "")},
+            getBooleanType(),
+            "Tests whether a delegate is empty without invoking it."
+        ).isInvalid()) {
+            throw NomadException("Failed to register delegate emptiness test");
+        }
+
+        std::vector<Parameter> parameters{defParameter("callback", type, "")};
         for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
             const auto* parameterType = type->getParameterType(index);
             parameters.push_back(defParameter("argument" + toString(index + 1), parameterType, ""));
@@ -3527,17 +3554,21 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
 
         const auto* returnType = type->getReturnType();
         auto invocation = [returnType](VirtualMachine* machine) {
-            const auto* closure = machine->getThisAs<Closure>();
+            const auto* closure = machine->getParameter(0).asObject<Closure>();
+            if (closure == nullptr || closure->isEmpty()) {
+                machine->fault("Cannot invoke an empty delegate");
+            }
+
             const auto* function = closure->getFunction();
             const auto explicitCount = function->getParameterCount() - closure->getCaptureCount();
             const auto argumentSlots = closure->getCaptureCount() == 0
                 ? function->getParameterStorageSize()
                 : function->getParameterOffset(toNomadId(explicitCount));
             auto* destination = returnType->isStruct() && returnType->getSize() != 0
-                ? machine->getParameter(argumentSlots).getStorageAddress() : nullptr;
+                ? machine->getParameter(argumentSlots + 1).getStorageAddress() : nullptr;
             RuntimeValue result;
             {
-                InterpreterCallFrame frame(*machine, *closure);
+                InterpreterCallFrame frame(*machine, *closure, 1);
                 machine->executeClosure(*closure);
                 if (returnType->isStruct()) {
                     returnType->copyValue(frame.getResult(), destination);
@@ -3550,19 +3581,15 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
                 machine->setResult(result);
             }
         };
-        const auto id = registerMethod(
-            m_typeManager.getMutableClassType(type),
-            std::make_unique<NativeMethod>(
-                getNextCallableId(),
-                "invoke",
-                type,
-                std::move(invocation),
-                std::move(parameters),
-                returnType,
-                "Invokes this delegate with its captured values."
-            )
+        const auto invokeId = registerHubNativeFunction(
+            hubId,
+            "invoke",
+            std::move(invocation),
+            parameters,
+            returnType,
+            "Invokes a delegate with its captured values. Empty delegates raise an error."
         );
-        if (id.isInvalid()) {
+        if (invokeId.isInvalid()) {
             throw NomadException("Failed to register callback invocation");
         }
     }

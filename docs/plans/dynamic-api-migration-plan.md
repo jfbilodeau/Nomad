@@ -1487,6 +1487,151 @@ native-resource and binding increment.
 Stop for review. Next agree ordinary Nomad Entity/Scene parent-reference
 ownership and removal behavior, then select the first constructor/state migration.
 
+#### Ordinary game-object ownership review
+
+Status: the delegate API increment below is implemented. MyDelegate.empty,
+MyDelegate.isEmpty callback, and MyDelegate.invoke callback <params> are ordinary
+delegate-namespace members; source instance invocation is removed without an
+alias. Downward lifecycle ownership, ordinary detached data, warning/no-op parent
+actions, and a Game-owned inactive placeholder scene that does not own detached
+entities remain the selected game-object design, not an implemented migration.
+No null literal, weak-reference feature, or callback struct conversion was added.
+
+Current contracts that must not be conflated:
+
+- Game owns Scenes and Scene owns Entities through native owning collections.
+  Their parent pointers and execution/selection contexts are borrowed.
+- Nomad class fields, collection elements, and closure captures retain ordinary
+  strong references. A stored Entity.scene together with Scene.entities would
+  therefore create a cycle; a stored callback capturing its receiver can create
+  another cycle independently of the parent relationship.
+- Removal requests remain queued. When processed, native removal unregisters
+  callbacks/input/collision membership, destroys bodies, and detaches the wrapper.
+  Scene removal removes children before destroying its physics worlds.
+- Wrapper detachment currently releases its entire script-field store, including
+  user-added fields and self references. Retained wrapper aliases reject further
+  field access. An ordinary ScriptObject does not have that detach behavior:
+  fields remain owned until reassigned or the object's reference count reaches zero.
+
+Earlier parent proposals used ID-based lookup or retained the original parent
+indefinitely after removal. The selected model instead uses an ordinary strong
+parent reference while attached and replaces it with Game's inactive placeholder
+when removed. Engine lifecycle ownership remains downward; explicit teardown
+breaks the active scene/entity cycle. Do not introduce a second registry, new
+reference kind, weak-pointer control block, or game-specific VM ownership rule.
+Native resources keep their already-approved ownership contracts.
+
+Approved removal contract for ordinary objects: separate membership from data
+lifetime. When removal is processed, mark the object inactive, remove engine-owned
+registrations and membership, and destroy its native resources immediately.
+Known engine-owned callback registrations must release their captures; retain a
+currently executing callback only until that invocation finishes. Retain the
+entity through teardown, replace its parent with the placeholder, then release
+the old scene's owning membership. Scene removal deactivates/detaches its children
+and then destroys its worlds. Removal and shutdown must perform that teardown
+before dropping scene roots, rather than rely on reference-counted destructors
+to start it. Queue cancellation and shutdown release retained initializer/
+post-create captures through existing paths. Neither external object aliases
+nor saved collision values keep a removed body/world active.
+
+Ordinary retained data remains inspectable and keeps its normal assignment
+semantics after removal. Parent-dependent operations warn and do nothing.
+This intentionally replaces the old wrapper's total field-storage invalidation.
+Do not hide game-specific tombstones in the VM or add a second state-holder
+object solely to recreate wrapper detachment. Existing direct PhysicsBody/
+PhysicsWorld validity and destruction contracts are unchanged.
+
+Approved clearing semantics: release the reference held by the assigned field or
+variable, not explicitly destroy the referenced object. Other aliases remain
+valid. Releasing the last reference can still invoke ordinary destructor cleanup;
+clearing does not call the resource's explicit destroy operation on every alias.
+Logical removal and its explicit native-resource destruction remain separate.
+
+Approved delegate clearing API: expose MyDelegate.empty as a typed empty value.
+Preallocate one singleton for each delegate type within its Runtime, rather than
+allocate on access or assignment. Reassigning a field or variable to that value
+releases only its previous reference; do not mutate a shared callback to clear it.
+No callback struct conversion or general null literal is selected.
+
+Expose MyDelegate.isEmpty callback as an ordinary type-level predicate. It tests
+semantic emptiness, including existing default-unbound values and empty values
+from structurally compatible delegate types. Do not implement it only as pointer
+equality with the receiving delegate type's own singleton. A noncapturing or
+empty-bodied real callback is still a bound callback.
+
+Expose MyDelegate.invoke callback <params> as an ordinary type-level callable,
+with the delegate value as its first explicit argument. Preserve the declared
+parameter and return types, capture sharing, typed result cleanup, and actual
+caller VM. Migrate Nomad callers, tests, and documentation, then remove the source
+instance invoke member; the user explicitly selected replacement, not both
+spellings. Preserve the existing generated C++ delegate wrapper contract with an
+explicit caller Interpreter.
+
+Use ordinary shared declaration/member resolution for all three members; do not
+add name-based compiler hooks or specialized VM instructions. Preserve the
+existing error on unbound invocation, rather than silently produce default
+results. A universal callback.null and an instance clear method are not selected.
+
+This callback API does not introduce clearing for other class-reference fields.
+Existing native teardown can still release storage and registrations. Resolve
+remaining ownership needs before moving those fields wholly into Nomad; do not
+add a general empty-reference feature speculatively. This review does not promise
+collection of arbitrary user-created reference cycles.
+
+Selected placeholder-scene contract:
+
+- Game owns one inactive placeholder scene. Removed entities retain it as their
+  parent, but the engine does not add them to its owning entity collections or
+  registrations. Merely changing the parent does not enroll an entity there.
+- Keep the placeholder outside active-scene registration, updates, drawing,
+  input, and physics processing, with no live worlds or callbacks. Current native
+  Scene construction creates five worlds, so merely excluding a live scene from
+  updates is insufficient.
+- Parent-dependent game actions through the inactive placeholder warn and do
+  nothing. Ordinary scene data remains shared: user-added fields on the
+  placeholder are visible to all detached entities referring to it. Existing
+  aliases to a previous real scene are not redirected.
+- Deliberately stored user references can still form cycles. Do not add language
+  restrictions, silently weaken captures, or clear arbitrary retained user data
+  to prevent them. Automatic null propagation is not approved.
+
+#### Type-level delegate API increment: complete
+
+Each named delegate now publishes a closed namespace with empty, isEmpty, and
+invoke through the existing hub/member machinery. Empty values are preallocated,
+capture-free closures retained by runtime constants, one per named delegate type.
+Existing default-unbound fields remain supported; isEmpty recognizes both forms,
+including empty values passed through compatible delegate signatures.
+
+Callbacks have no source instance members. Type-level invocation takes the
+callback as its first explicit argument and reuses the existing closure call
+frame, typed cleanup, and caller VM. Empty invocation raises an explicit error
+for void, scalar, reference, struct, and empty-struct results. Clearing a callback
+preserves aliases and releases captures when the last bound reference is gone.
+No compiler name hook, new opcode, callback ABI conversion, or allocation registry
+was added.
+
+Generated C++ delegates bind the namespace contract while preserving their
+invoke(interpreter, arguments...) interface and explicit caller Interpreter.
+Retained game and foreign-fixture bindings were regenerated; wrapper-fixture and
+log outputs remain current. The physics collision consumer's type lookup was
+updated for the delegate namespace adapter; Entity/Scene behavior is unchanged.
+
+Validation: ALL_BUILD, bindings, tooling, value-cleanup, compiler exports, LSP
+process, module-runtime integration, and packaged graphical smoke passed. All new
+and migrated callback/closure tests passed. The full language CTest has only the
+known CallableCatalogTest.cpp:319 event/delegate diagnostic-text assertion; the
+remaining-unit CTest has only the two known LogModuleTest.cpp:271 assertions.
+Retained-output freshness, regenerated editor grammar, and refreshed strict
+MkDocs validation passed. No manual gameplay/editor validation was performed.
+
+Stop for review. Next select the first ordinary Entity/Scene constructor/state
+migration using the agreed non-owning placeholder scene. Preserve real Nomad
+initialization, setter effects, queued init/post-create ordering, stable
+context/selection behavior, and host Runtime/Compiler/VM ownership. Prefer
+ordinary Nomad APIs and lifecycle code; do not add a cycle collector, hidden
+lifecycle system, or game-specific VM behavior.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

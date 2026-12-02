@@ -333,7 +333,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     void invoke(
         const nomad::Interpreter& interpreter
     ) const;
@@ -356,7 +356,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Data invoke(
         const nomad::Interpreter& interpreter,
         const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument
@@ -380,7 +380,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Empty invoke(
         const nomad::Interpreter& interpreter,
         const ::nomad::generated::foreign_fixture::foreignApi_Empty& valueArgument
@@ -404,7 +404,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     [[nodiscard]] nomad::NomadInteger invoke(
         const nomad::Interpreter& interpreter,
         nomad::NomadInteger renamedArgument
@@ -428,7 +428,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure invoke(
         const nomad::Interpreter& interpreter,
         const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
@@ -452,7 +452,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     [[nodiscard]] nomad::NomadInteger invoke(
         const nomad::Interpreter& interpreter,
         nomad::NomadInteger valueArgument
@@ -476,7 +476,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Recursive invoke(
         const nomad::Interpreter& interpreter,
         const ::nomad::generated::foreign_fixture::foreignApi_Recursive& nextArgument
@@ -500,7 +500,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     [[nodiscard]] nomad::NomadString invoke(
         const nomad::Interpreter& interpreter,
         const nomad::NomadString& valueArgument

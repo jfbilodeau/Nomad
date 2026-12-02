@@ -540,6 +540,10 @@ void appendWrapperHubs(
     std::vector<const Hub*> hubs;
     runtime.getHubs(hubs);
     for (const auto* hub : hubs) {
+        if (runtime.getDelegateId(hub->getName()).isValid()) {
+            continue;
+        }
+
         const auto previous = previousHubs.find(hub->getName());
         const auto* snapshot = previous != previousHubs.end() ? &previous->second : nullptr;
         BindingWrapperHub description{hub->getName(), {}, {}, {}, {}};

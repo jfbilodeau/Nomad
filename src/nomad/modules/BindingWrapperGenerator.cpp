@@ -361,7 +361,8 @@ void writeArguments(
     std::ostream& source,
     const BindingModel& model,
     const std::vector<BindingField>& parameters,
-    const NomadString& callable
+    const NomadString& callable,
+    const NomadIndex parameterOffset = 0
 ) {
     if (std::ranges::any_of(parameters, [&](const BindingField& parameter) {
         return isPrimitive(parameter.type) || findEnum(model, parameter.type) != nullptr;
@@ -376,7 +377,7 @@ void writeArguments(
     source << "    const std::array<nomad::InterpreterValue, " << parameters.size() << "> arguments{\n";
     for (auto index = std::size_t{0}; index < parameters.size(); ++index) {
         source << "        " << makeArgument(model, parameters[index],
-            "callable->getParameters()[" + std::to_string(index) + "].type");
+            "callable->getParameters()[" + std::to_string(index + parameterOffset) + "].type");
         source << (index + 1 < parameters.size() ? ",\n" : "\n");
     }
     source << "    };\n";
@@ -673,11 +674,14 @@ void writeDelegateWrapper(
 ) {
     const auto name = typeIdentifier(type.name);
     const auto contractName = "delegateContract" + std::to_string(index);
-    const BindingWrapperType contract{
-        type.name, BindingTypeKind::Class, {}, {},
-        {{"invoke", type.parameters, type.returnType}}, {}
+    auto invocationParameters = type.parameters;
+    invocationParameters.insert(invocationParameters.begin(), {"callback", type.name});
+    const BindingWrapperHub contract{
+        type.name, {}, {{"empty", type.name}}, {},
+        {{"isEmpty", {{"callback", type.name}}, BOOLEAN_TYPE_NAME},
+         {"invoke", std::move(invocationParameters), type.returnType}}
     };
-    writeTypeContract(model, contract, contractName, source);
+    writeHubContract(model, contract, contractName, source);
     header << "class " << name << " final : public nomad::CallbackTypeWrapper {\npublic:\n";
     const CppParameters emptyParameters{{"nomad::ScriptBindings&", "bindings"}};
     writeSignature(header, "explicit ", name, emptyParameters, ";\n", 4);
@@ -697,11 +701,11 @@ void writeDelegateWrapper(
     }
 
     header << "    [[nodiscard]] static nomad::TypeReference typeReference();\n"
-        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);\n";
+        "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);\n";
     source << "nomad::TypeReference " << name << "::typeReference() {\n"
         "    return {\"" << type.name << "\"};\n}\n\n"
-        "const nomad::TypeAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
-        "    return bindings.getTypeAdapter(" << contractName << "());\n}\n\n";
+        "const nomad::HubAdapter& " << name << "::bind(nomad::ScriptBindings& bindings) {\n"
+        "    return bindings.getHubAdapter(" << contractName << "());\n}\n\n";
     CppParameters parameters{{"const nomad::Interpreter&", "interpreter"}};
     const auto arguments = valueParameters(model, type.parameters);
     parameters.insert(parameters.end(), arguments.begin(), arguments.end());
@@ -715,7 +719,8 @@ void writeDelegateWrapper(
             source,
             model,
             type.parameters,
-            "getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(0).id)"
+            "getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1))",
+            1
         );
     }
 

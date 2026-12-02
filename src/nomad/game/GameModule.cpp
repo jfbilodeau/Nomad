@@ -45,9 +45,10 @@ void bindPhysicsWorld(nomad::ScriptBindings& bindings) {
         world.step(timeStep);
     });
     const auto& owner = nomad::generated::game::PhysicsWorld::bind(bindings).getType();
-    const auto& handlerType = nomad::generated::game::PhysicsCollisionHandler::bind(bindings).getType();
+    const auto* handlerType = nomad::generated::game::PhysicsCollisionHandler::bind(bindings)
+        .getConstantBinding(0).valueType;
     auto& runtime = *owner.getRuntime();
-    const auto enumeration = runtime.resolveMethod(&owner, "forEachCollision", {&handlerType});
+    const auto enumeration = runtime.resolveMethod(&owner, "forEachCollision", {handlerType});
     if (!enumeration.isResolved()) {
         throw nomad::NomadException("Cannot resolve PhysicsWorld.forEachCollision");
     }

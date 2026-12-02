@@ -229,7 +229,11 @@ InterpreterCallFrame::InterpreterCallFrame(
     m_machine.setIntermediate(RuntimeValue{});
 }
 
-InterpreterCallFrame::InterpreterCallFrame(VirtualMachine& machine, const Closure& closure):
+InterpreterCallFrame::InterpreterCallFrame(
+    VirtualMachine& machine,
+    const Closure& closure,
+    const NomadIndex parameterOffset
+):
     InterpreterCallFrame(
         machine,
         *closure.getFunction(),
@@ -246,7 +250,10 @@ InterpreterCallFrame::InterpreterCallFrame(VirtualMachine& machine, const Closur
         const auto* type = function->getParameterType(toNomadId(index - 1));
         copyArgument(
             *type,
-            machine.getParameterStorage(function->getParameterOffset(toNomadId(index - 1)), type->getSize())
+            machine.getParameterStorage(
+                parameterOffset + function->getParameterOffset(toNomadId(index - 1)),
+                type->getSize()
+            )
         );
     }
 }

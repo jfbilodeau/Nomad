@@ -991,18 +991,19 @@ void foreignApiHub::replaceCurrent(
 
 namespace {
 
-const nomad::BindingType& delegateContract0() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract0() {
+    static const nomad::BindingHub contract{
         "foreignApi.Action",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.Action"},
         },
         {
         },
         {
-            {"invoke", {}, "void"},
-        },
-        {
+            {"isEmpty", {"foreignApi.Action"}, "bool"},
+            {"invoke", {"foreignApi.Action"}, "void"},
         },
         {
         }
@@ -1039,8 +1040,8 @@ nomad::TypeReference foreignApi_Action::typeReference() {
     return {"foreignApi.Action"};
 }
 
-const nomad::TypeAdapter& foreignApi_Action::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract0());
+const nomad::HubAdapter& foreignApi_Action::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract0());
 }
 
 void foreignApi_Action::invoke(
@@ -1051,18 +1052,19 @@ void foreignApi_Action::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract1() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract1() {
+    static const nomad::BindingHub contract{
         "foreignApi.DataTransform",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.DataTransform"},
         },
         {
         },
         {
-            {"invoke", {"foreignApi.Data"}, "foreignApi.Data"},
-        },
-        {
+            {"isEmpty", {"foreignApi.DataTransform"}, "bool"},
+            {"invoke", {"foreignApi.DataTransform", "foreignApi.Data"}, "foreignApi.Data"},
         },
         {
         }
@@ -1099,8 +1101,8 @@ nomad::TypeReference foreignApi_DataTransform::typeReference() {
     return {"foreignApi.DataTransform"};
 }
 
-const nomad::TypeAdapter& foreignApi_DataTransform::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract1());
+const nomad::HubAdapter& foreignApi_DataTransform::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract1());
 }
 
 ::nomad::generated::foreign_fixture::foreignApi_Data foreignApi_DataTransform::invoke(
@@ -1121,18 +1123,19 @@ const nomad::TypeAdapter& foreignApi_DataTransform::bind(nomad::ScriptBindings& 
 
 namespace {
 
-const nomad::BindingType& delegateContract2() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract2() {
+    static const nomad::BindingHub contract{
         "foreignApi.EmptyTransform",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.EmptyTransform"},
         },
         {
         },
         {
-            {"invoke", {"foreignApi.Empty"}, "foreignApi.Empty"},
-        },
-        {
+            {"isEmpty", {"foreignApi.EmptyTransform"}, "bool"},
+            {"invoke", {"foreignApi.EmptyTransform", "foreignApi.Empty"}, "foreignApi.Empty"},
         },
         {
         }
@@ -1169,8 +1172,8 @@ nomad::TypeReference foreignApi_EmptyTransform::typeReference() {
     return {"foreignApi.EmptyTransform"};
 }
 
-const nomad::TypeAdapter& foreignApi_EmptyTransform::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract2());
+const nomad::HubAdapter& foreignApi_EmptyTransform::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract2());
 }
 
 ::nomad::generated::foreign_fixture::foreignApi_Empty foreignApi_EmptyTransform::invoke(
@@ -1191,18 +1194,19 @@ const nomad::TypeAdapter& foreignApi_EmptyTransform::bind(nomad::ScriptBindings&
 
 namespace {
 
-const nomad::BindingType& delegateContract3() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract3() {
+    static const nomad::BindingHub contract{
         "foreignApi.Equivalent",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.Equivalent"},
         },
         {
         },
         {
-            {"invoke", {"int"}, "int"},
-        },
-        {
+            {"isEmpty", {"foreignApi.Equivalent"}, "bool"},
+            {"invoke", {"foreignApi.Equivalent", "int"}, "int"},
         },
         {
         }
@@ -1239,17 +1243,17 @@ nomad::TypeReference foreignApi_Equivalent::typeReference() {
     return {"foreignApi.Equivalent"};
 }
 
-const nomad::TypeAdapter& foreignApi_Equivalent::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract3());
+const nomad::HubAdapter& foreignApi_Equivalent::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract3());
 }
 
 nomad::NomadInteger foreignApi_Equivalent::invoke(
     const nomad::Interpreter& interpreter,
     nomad::NomadInteger renamedArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(0).id);
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
-        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{renamedArgument})
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{renamedArgument})
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(interpreter, arguments);
 
@@ -1258,18 +1262,19 @@ nomad::NomadInteger foreignApi_Equivalent::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract4() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract4() {
+    static const nomad::BindingHub contract{
         "foreignApi.HigherOrder",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.HigherOrder"},
         },
         {
         },
         {
-            {"invoke", {"foreignApi.Measure"}, "foreignApi.Measure"},
-        },
-        {
+            {"isEmpty", {"foreignApi.HigherOrder"}, "bool"},
+            {"invoke", {"foreignApi.HigherOrder", "foreignApi.Measure"}, "foreignApi.Measure"},
         },
         {
         }
@@ -1306,8 +1311,8 @@ nomad::TypeReference foreignApi_HigherOrder::typeReference() {
     return {"foreignApi.HigherOrder"};
 }
 
-const nomad::TypeAdapter& foreignApi_HigherOrder::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract4());
+const nomad::HubAdapter& foreignApi_HigherOrder::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract4());
 }
 
 ::nomad::generated::foreign_fixture::foreignApi_Measure foreignApi_HigherOrder::invoke(
@@ -1327,18 +1332,19 @@ const nomad::TypeAdapter& foreignApi_HigherOrder::bind(nomad::ScriptBindings& bi
 
 namespace {
 
-const nomad::BindingType& delegateContract5() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract5() {
+    static const nomad::BindingHub contract{
         "foreignApi.Measure",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.Measure"},
         },
         {
         },
         {
-            {"invoke", {"int"}, "int"},
-        },
-        {
+            {"isEmpty", {"foreignApi.Measure"}, "bool"},
+            {"invoke", {"foreignApi.Measure", "int"}, "int"},
         },
         {
         }
@@ -1375,17 +1381,17 @@ nomad::TypeReference foreignApi_Measure::typeReference() {
     return {"foreignApi.Measure"};
 }
 
-const nomad::TypeAdapter& foreignApi_Measure::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract5());
+const nomad::HubAdapter& foreignApi_Measure::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract5());
 }
 
 nomad::NomadInteger foreignApi_Measure::invoke(
     const nomad::Interpreter& interpreter,
     nomad::NomadInteger valueArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(0).id);
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
-        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{valueArgument})
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(interpreter, arguments);
 
@@ -1394,18 +1400,19 @@ nomad::NomadInteger foreignApi_Measure::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract6() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract6() {
+    static const nomad::BindingHub contract{
         "foreignApi.Recursive",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.Recursive"},
         },
         {
         },
         {
-            {"invoke", {"foreignApi.Recursive"}, "foreignApi.Recursive"},
-        },
-        {
+            {"isEmpty", {"foreignApi.Recursive"}, "bool"},
+            {"invoke", {"foreignApi.Recursive", "foreignApi.Recursive"}, "foreignApi.Recursive"},
         },
         {
         }
@@ -1442,8 +1449,8 @@ nomad::TypeReference foreignApi_Recursive::typeReference() {
     return {"foreignApi.Recursive"};
 }
 
-const nomad::TypeAdapter& foreignApi_Recursive::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract6());
+const nomad::HubAdapter& foreignApi_Recursive::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract6());
 }
 
 ::nomad::generated::foreign_fixture::foreignApi_Recursive foreignApi_Recursive::invoke(
@@ -1463,18 +1470,19 @@ const nomad::TypeAdapter& foreignApi_Recursive::bind(nomad::ScriptBindings& bind
 
 namespace {
 
-const nomad::BindingType& delegateContract7() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract7() {
+    static const nomad::BindingHub contract{
         "foreignApi.TextTransform",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "foreignApi.TextTransform"},
         },
         {
         },
         {
-            {"invoke", {"string"}, "string"},
-        },
-        {
+            {"isEmpty", {"foreignApi.TextTransform"}, "bool"},
+            {"invoke", {"foreignApi.TextTransform", "string"}, "string"},
         },
         {
         }
@@ -1511,17 +1519,17 @@ nomad::TypeReference foreignApi_TextTransform::typeReference() {
     return {"foreignApi.TextTransform"};
 }
 
-const nomad::TypeAdapter& foreignApi_TextTransform::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract7());
+const nomad::HubAdapter& foreignApi_TextTransform::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract7());
 }
 
 nomad::NomadString foreignApi_TextTransform::invoke(
     const nomad::Interpreter& interpreter,
     const nomad::NomadString& valueArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getMethodBinding(0).id);
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
-        nomad::makeBindingStringValue(*callable->getParameters()[0].type, valueArgument)
+        nomad::makeBindingStringValue(*callable->getParameters()[1].type, valueArgument)
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(interpreter, arguments);
 

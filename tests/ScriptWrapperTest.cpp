@@ -317,6 +317,13 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
     BOOST_CHECK_THROW(static_cast<void>(echoed.invoke(interpreter, 1)), NomadException);
     auto holder = foreignApi_DelegateHolder::create(bindings, interpreter);
     BOOST_TEST(holder.getOperation().getClosure().get() == nullptr);
+    RuntimeValue emptyValue;
+    runtime.getConstantValue(runtime.getConstantId("foreignApi.Measure.empty"), emptyValue);
+    const foreignApi_Measure empty(bindings, ClosureRef(emptyValue.asObject<Closure>()));
+    BOOST_TEST(hub.echoDelegate(empty).getClosure().get() == empty.getClosure().get());
+    holder.setOperation(empty);
+    BOOST_TEST(holder.getOperation().getClosure().get() == empty.getClosure().get());
+    BOOST_CHECK_THROW(static_cast<void>(empty.invoke(interpreter, 1)), NomadException);
     auto operation = hub.makeMeasure(5);
     auto wrongSignature = hub.makeText("prefix");
     BOOST_CHECK_THROW(
@@ -338,6 +345,14 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
     auto foreignCurrent = NomadInteger{0};
     bindForeignFixture(foreignBindings, foreignInterpreter, foreignCurrent);
     foreignRuntime.initializeScripts();
+    RuntimeValue foreignEmptyValue;
+    foreignRuntime.getConstantValue(
+        foreignRuntime.getConstantId("foreignApi.Measure.empty"), foreignEmptyValue
+    );
+    BOOST_CHECK_THROW(
+        (void)foreignApi_Measure(bindings, ClosureRef(foreignEmptyValue.asObject<Closure>())),
+        NomadException
+    );
     foreignApiHub foreignHub(foreignBindings, foreignInterpreter);
     auto foreign = foreignHub.makeMeasure(7);
     BOOST_CHECK_THROW((void)foreignApi_Measure(bindings, foreign.getClosure()), NomadException);

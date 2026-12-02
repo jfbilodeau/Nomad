@@ -246,7 +246,15 @@ NomadString FunctionType::getTypeName() const {
 
 void FunctionType::toString(const RuntimeValue* value, NomadString& string) const {
     const auto* closure = value->asObject<Closure>();
-    string = m_name + "(" + (closure != nullptr ? closure->getFunction()->getName() : "unbound") + ")";
+    string =
+        m_name +
+        "(" +
+        (
+            closure != nullptr && !closure->isEmpty() ?
+                closure->getFunction()->getName() :
+                "unbound"
+        ) +
+        ")";
 }
 
 NomadIndex FunctionType::getParameterCount() const {

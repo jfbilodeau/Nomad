@@ -752,18 +752,19 @@ Rectangle::Rectangle(
 
 namespace {
 
-const nomad::BindingType& delegateContract0() {
-    static const nomad::BindingType contract{
+const nomad::BindingHub& delegateContract0() {
+    static const nomad::BindingHub contract{
         "PhysicsCollisionHandler",
-        nomad::BindingTypeKind::Class,
         {
+        },
+        {
+            {"empty", "PhysicsCollisionHandler"},
         },
         {
         },
         {
-            {"invoke", {"PhysicsCollision"}, "void"},
-        },
-        {
+            {"isEmpty", {"PhysicsCollisionHandler"}, "bool"},
+            {"invoke", {"PhysicsCollisionHandler", "PhysicsCollision"}, "void"},
         },
         {
         }
@@ -800,8 +801,8 @@ nomad::TypeReference PhysicsCollisionHandler::typeReference() {
     return {"PhysicsCollisionHandler"};
 }
 
-const nomad::TypeAdapter& PhysicsCollisionHandler::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getTypeAdapter(delegateContract0());
+const nomad::HubAdapter& PhysicsCollisionHandler::bind(nomad::ScriptBindings& bindings) {
+    return bindings.getHubAdapter(delegateContract0());
 }
 
 void PhysicsCollisionHandler::invoke(

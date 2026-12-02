@@ -375,7 +375,8 @@ compiled script function registered in that runtime. Incompatible values throw
 can be stored, passed, and returned without becoming valid call targets.
 
 Call `operation.invoke(interpreter, arguments...)` for typed arguments and a
-typed result. Invocation uses the delegate's ordinary `invoke` method and
+typed result. Nomad source uses `MyDelegate.invoke operation arguments...`;
+the C++ wrapper uses the same type-level callable with the supplied interpreter and
 supports void results, strings with embedded nulls, enums, object references,
 complete/empty structs, and other named delegates. The interpreter must belong
 to the wrapper's runtime; unbound invocation fails explicitly. Callback

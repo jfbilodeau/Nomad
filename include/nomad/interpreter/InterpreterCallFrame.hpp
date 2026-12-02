@@ -35,7 +35,11 @@ public:
         std::span<const RuntimeValue> arguments
     );
     // Copies native-call arguments/captures and borrows the scalar result until releaseResult transfers it.
-    InterpreterCallFrame(VirtualMachine& machine, const Closure& closure);
+    InterpreterCallFrame(
+        VirtualMachine& machine,
+        const Closure& closure,
+        NomadIndex parameterOffset
+    );
     InterpreterCallFrame(
         VirtualMachine& machine,
         const ScriptFunction& function

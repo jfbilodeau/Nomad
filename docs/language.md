@@ -1586,9 +1586,10 @@ signatures are compatible.
 
 ### Delegate values and invocation
 
-A bare delegate-valued identifier is a value: assign it, return it, store it in
-a member, or forward it to a compatible callback parameter. Invoke the value
-through its ordinary typed `invoke` method:
+A delegate value is opaque: assign it, return it, store it in a member, or forward
+it to a compatible callback parameter. Each delegate declaration provides a
+namespace with `empty`, `isEmpty`, and `invoke`. Invoke a value by passing it as
+the first argument to the delegate's typed `invoke` function:
 
 ```nomad
 delegate Measure value:int return int
@@ -1605,7 +1606,7 @@ end
 
 operation = make 17
 copy = operation
-assert (copy.invoke 25) == 42
+assert (Measure.invoke copy 25) == 42
 ```
 
 Copies retain the same closure rather than recapturing its surroundings.
@@ -1615,9 +1616,17 @@ result types or void.
 Struct arguments and captured structs retain their usual value-copy semantics;
 contained class references remain shared.
 
-The default value of a delegate-valued field is unbound. Invoking an unbound
-value raises a runtime error. A bare name never implicitly invokes a delegate,
-including delegates without parameters; write `operation.invoke`.
+Use `Measure.empty` to clear a variable or field. Each delegate type has one
+preallocated empty value per runtime; assignment releases the previous reference
+without changing other aliases or explicitly destroying captured objects.
+`Measure.isEmpty operation` tests for an empty value, including a default-unbound
+field or an empty value from a compatible delegate type. A real callback with no
+statements is not an empty value.
+
+Invoking an empty or default-unbound value raises a runtime error, including for
+delegates returning a value. A bare name never implicitly invokes a callback.
+For a delegate without parameters, write `Action.invoke operation`. Delegate
+values have no instance members; the former `operation.invoke` form is removed.
 
 Generated C++ bindings preserve named delegate values through copyable typed
 wrappers. See [generated delegate wrappers](embedding.md#generated-delegate-wrappers).

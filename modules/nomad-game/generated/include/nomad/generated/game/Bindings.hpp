@@ -320,7 +320,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::ScriptBindings& bindings);
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::ScriptBindings& bindings);
     void invoke(
         const nomad::Interpreter& interpreter,
         const ::nomad::generated::game::PhysicsCollision& collisionArgument

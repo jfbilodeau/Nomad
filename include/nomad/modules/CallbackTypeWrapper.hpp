@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include <nomad/modules/TypeAdapter.hpp>
+#include <nomad/modules/HubAdapter.hpp>
 
 #include <nomad/interpreter/InterpreterValue.hpp>
 
@@ -17,15 +17,15 @@ class Interpreter;
 // Retains the closure, not the Runtime or adapter.
 class CallbackTypeWrapper {
 public:
-    CallbackTypeWrapper(const TypeAdapter& adapter, ClosureRef closure);
-    CallbackTypeWrapper(const TypeAdapter& adapter, const InterpreterValue& value);
+    CallbackTypeWrapper(const HubAdapter& adapter, ClosureRef closure);
+    CallbackTypeWrapper(const HubAdapter& adapter, const InterpreterValue& value);
     CallbackTypeWrapper(const CallbackTypeWrapper&) = default;
     CallbackTypeWrapper(CallbackTypeWrapper&&) noexcept = default;
     CallbackTypeWrapper& operator=(const CallbackTypeWrapper&) = default;
     CallbackTypeWrapper& operator=(CallbackTypeWrapper&&) noexcept = default;
     virtual ~CallbackTypeWrapper();
 
-    [[nodiscard]] const TypeAdapter& getAdapter() const;
+    [[nodiscard]] const HubAdapter& getAdapter() const;
     [[nodiscard]] const ClosureRef& getClosure() const;
     [[nodiscard]] InterpreterValue getValue() const;
     [[nodiscard]] InterpreterValue invoke(
@@ -34,7 +34,7 @@ public:
     ) const;
 
 private:
-    const TypeAdapter* m_adapter;
+    const HubAdapter* m_adapter;
     ClosureRef m_closure;
 };
 
