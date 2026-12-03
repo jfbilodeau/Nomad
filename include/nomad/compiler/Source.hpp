@@ -16,6 +16,8 @@ struct SourceText {
     NomadString text;
     // Identifies the backing file, if any. The supplied text remains authoritative.
     std::optional<std::filesystem::path> filePath = std::nullopt;
+
+    [[nodiscard]] NomadString getIdentity() const;
 };
 
 struct ScriptSource {

@@ -184,7 +184,8 @@ public:
         NativeFunctionFn function,
         const std::vector<Parameter>& parameters,
         const Type* returnType,
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     );
     template<detail::TypedNativeFunction Function>
     [[nodiscard]] CallableId registerHubNativeFunction(
@@ -192,7 +193,8 @@ public:
         const NomadString& name,
         Function function,
         const std::vector<TypedParameterDefinition>& parameters,
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     ) {
         const auto qualifiedName = qualifyHubMemberName(hubId, name);
         if (!qualifiedName) {
@@ -228,7 +230,8 @@ public:
             Binding::bind(std::move(function), typename Binding::Indices{}),
             Binding::makeParameters(*this, parameters, typename Binding::Indices{}),
             detail::getTypedNativeType<typename Binding::ReturnType>(*this),
-            doc
+            doc,
+            location
         );
     }
     [[nodiscard]] CallableId registerHubScriptFunction(
@@ -336,38 +339,49 @@ public:
     [[nodiscard]] std::optional<MemberSignature> getMemberSignature(const NomadString& name) const;
 
     // Member registration
-    void registerNativeClassIterable(TypeId ownerId, NativeInterableDefinition definition);
+    void registerNativeClassIterable(
+        TypeId ownerId,
+        NativeInterableDefinition definition,
+        const Location& location = Location()
+    );
     [[nodiscard]] IndexerId registerNativeClassIndexer(TypeId ownerId, NativeIndexerDefinition definition);
     [[nodiscard]] CallableId registerNativeClassMethod(
         TypeId ownerId,
-        NativeMethodDefinition definition
+        NativeMethodDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerNativeStructMethod(
         TypeId ownerId,
-        NativeMethodDefinition definition
+        NativeMethodDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId declareNativeMethod(
         TypeId ownerId,
-        NativeMethodDefinition definition
+        NativeMethodDefinition definition,
+        const Location& location = Location()
     );
     void bindNativeMethod(CallableId id, NativeFunctionFn function);
     [[nodiscard]] CallableId declareNativeConstructor(
         TypeId ownerId,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
     );
     void bindNativeConstructor(CallableId id, NativeFunctionFn function);
     [[nodiscard]] CallableId registerNativeClassConstructor(
         TypeId ownerId,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerNativeClassConstructor(
         TypeId ownerId,
         TypeId createdTypeId,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerNativeStructConstructor(
         TypeId ownerId,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerScriptClassMethod(
         TypeId ownerId,
@@ -501,13 +515,15 @@ public:
         NativeFunctionFn nativeFunction_fn, 
         const std::vector<Parameter>& parameters, 
         const Type* returnType, 
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId declareNativeFunction(
         const NomadString& name,
         const std::vector<Parameter>& parameters,
         const Type* returnType,
-        const NomadString& documentation = {}
+        const NomadString& documentation = {},
+        const Location& location = Location()
     );
     void bindNativeFunction(CallableId id, NativeFunctionFn function);
     void validateNativeBindings() const;
@@ -516,7 +532,8 @@ public:
         const NomadString& name,
         Function function,
         const std::vector<TypedParameterDefinition>& parameters,
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     ) {
         using Binding = detail::TypedNativeFunctionTraits<Function>;
         if (parameters.size() != Binding::parameterCount) {
@@ -540,7 +557,8 @@ public:
             Binding::bind(std::move(function), typename Binding::Indices{}),
             Binding::makeParameters(*this, parameters, typename Binding::Indices{}),
             detail::getTypedNativeType<typename Binding::ReturnType>(*this),
-            doc
+            doc,
+            location
         );
     }
     [[nodiscard]] CallableId getNativeFunctionId(const NomadString& name) const;
@@ -586,6 +604,12 @@ public:
     // Every function, method and constructor shares this ID space. Native member IDs are separate.
     [[nodiscard]] const Callable* getCallable(CallableId functionId) const;
     void setCallableVisibility(CallableId id, MemberVisibility visibility);
+    void setCallableDeclarationSource(
+        CallableId id,
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    );
     // Null unless `functionId` identifies a free function, native or script.
     [[nodiscard]] const Function* getFunction(CallableId functionId) const;
     // All category getters take callable-table IDs, not native member IDs.
@@ -840,11 +864,13 @@ private:
         CompositeType* owner,
         const Type* createdType,
         NativeConstructorDefinition definition,
+        const Location& location,
         bool declarationOnly = false
     );
     [[nodiscard]] CallableId registerNativeMethod(
         CompositeType* owner,
         NativeMethodDefinition definition,
+        const Location& location,
         bool declarationOnly = false
     );
     [[nodiscard]] CallableId registerScriptConstructor(
@@ -866,7 +892,8 @@ private:
         const std::vector<Parameter>& parameters,
         const Type* returnType,
         const NomadString& doc,
-        bool declarationOnly = false
+        bool declarationOnly = false,
+        const Location& location = Location()
     );
     CallableId addCallableToTable(std::unique_ptr<Function> function);
     void appendNativeMember(const NomadString& name, MemberReference member);

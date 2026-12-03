@@ -2502,6 +2502,7 @@ void Compiler::registerObjectScript(CompilerContext* context, const NomadId scri
     }
 
     file.functionId = id;
+    m_runtime->getScriptCallable(id)->setDeclarationSource(script.source.sourceName, script.source.getIdentity());
     m_functions.push_back({scriptId, {}, m_runtime->getScriptCallable(id), CompilationCallableTarget::Function});
 }
 
@@ -2533,6 +2534,11 @@ CallableId Compiler::createFunction(
 
     auto function = m_runtime->getScriptCallable(functionId);
     function->setHub(context->getHub());
+    function->setDeclarationSource(
+        source.sourceName,
+        source.getIdentity(),
+        m_runtime->getDeclarationName(functionName)
+    );
 
     m_functions.emplace_back(FunctionCompilation {
         scriptId,
@@ -2564,6 +2570,8 @@ void Compiler::registerMemberCompilation(
         reportInternalError("Invalid script member compilation");
     }
     const auto scriptId = getScriptId(sourceFunctionId);
+    const auto& source = getScript(scriptId).source;
+    member->setDeclarationSource(source.sourceName, source.getIdentity());
     m_functions.push_back({scriptId, {}, member, kind});
 }
 

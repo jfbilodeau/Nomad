@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/log/Logger.hpp>
+
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
@@ -23,7 +25,8 @@ public:
         std::vector<Parameter> parameters,
         const Type* returnType,
         NomadString doc,
-        bool deferSignatureValidation = false
+        bool deferSignatureValidation = false,
+        const Location& location = Location()
     );
 
     [[nodiscard]] const NativeFunction* asNativeFunction() const override { return this; }
@@ -52,7 +55,8 @@ public:
         NativeFunctionFn fn,
         std::vector<Parameter> parameters,
         const Type* returnType,
-        NomadString doc
+        NomadString doc,
+        const Location& location = Location()
     );
 
     [[nodiscard]] const NativeMethod* asNativeMethod() const override { return this; }
@@ -73,7 +77,8 @@ public:
         const Type* createdType,
         NativeFunctionFn fn,
         std::vector<Parameter> parameters,
-        NomadString doc
+        NomadString doc,
+        const Location& location = Location()
     );
 
     [[nodiscard]] const NativeConstructor* asNativeConstructor() const override { return this; }

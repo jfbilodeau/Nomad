@@ -120,9 +120,228 @@ CallableId registerNativeFunction(
     );
 }
 
+std::vector<CallableId> registerNamedNativeCallables(Runtime& runtime) {
+    std::vector<CallableId> ids;
+    ids.push_back(runtime.registerNativeFunction(
+        "nativeNames.echo",
+        [](VirtualMachine* machine) {
+            machine->setIntegerResult(machine->getIntegerParameter(0));
+        },
+        {defParameter("value", runtime.getIntegerType(), "")},
+        runtime.getIntegerType(),
+        ""
+    ));
+    ids.push_back(runtime.registerNativeFunction(
+        "nativeNames.echo",
+        [](const NomadFloat value) { return value; },
+        {{"value", ""}},
+        ""
+    ));
+    const auto hub = runtime.registerHub("nativeNames", HubMode::Closed);
+    BOOST_REQUIRE(hub.isValid());
+    ids.push_back(runtime.registerHubNativeFunction(
+        hub,
+        "answer",
+        [] { return NomadInteger{42}; },
+        {},
+        ""
+    ));
+    const auto type = runtime.registerClass("nativeNames.Counter", ClassMode::Closed);
+    BOOST_REQUIRE(type.isValid());
+    ids.push_back(runtime.registerNativeClassMethod(type, {
+        .name = "advance",
+        .parameters = {{runtime.getIntegerType()->getId(), "amount", ""}},
+        .returnTypeId = runtime.getIntegerType()->getId(),
+        .function = [](VirtualMachine* machine) {
+            machine->setIntegerResult(machine->getIntegerParameter(0));
+        },
+        .documentation = ""
+    }));
+    ids.push_back(runtime.registerNativeClassConstructor(type, {
+        .parameters = {},
+        .function = [](VirtualMachine*) {},
+        .documentation = ""
+    }));
+
+    return ids;
+}
+
+template<typename Value>
+CallableId registerTemplatedNamedCallable(Runtime& runtime) {
+    return runtime.registerNativeFunction(
+        "nativeTemplates.echo",
+        [](const Value value) { return value; },
+        {{"value", ""}},
+        ""
+    );
+}
+
+CallableId registerNamedCallableFromLambda(Runtime& runtime) {
+    const auto registerFunction = [&runtime] {
+        return runtime.registerNativeFunction(
+            "nativeLambda.answer",
+            [] { return NomadInteger{42}; },
+            {},
+            ""
+        );
+    };
+
+    return registerFunction();
+}
+
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(callable_catalog)
+
+BOOST_AUTO_TEST_CASE(callable_names_distinguish_lookup_scope_from_source_and_native_origins) {
+    Runtime runtime;
+    const auto ids = registerNamedNativeCallables(runtime);
+    const std::vector<NomadString> shortNames{"echo", "echo", "answer", "advance", "init"};
+    const std::vector<NomadString> qualifiedNames{
+        "nativeNames.echo", "nativeNames.echo", "nativeNames.answer",
+        "nativeNames.Counter.advance", "nativeNames.Counter.init"
+    };
+    BOOST_REQUIRE(ids.size() == qualifiedNames.size());
+    for (auto index = NomadIndex{0}; index < ids.size(); ++index) {
+        const auto* callable = runtime.getCallable(ids[index]);
+        BOOST_REQUIRE(callable != nullptr);
+        BOOST_TEST(callable->getShortName() == shortNames[index]);
+        BOOST_TEST(callable->getQualifiedName() == qualifiedNames[index]);
+        BOOST_TEST(callable->getFullName() ==
+            "cpp:CallableCatalogTest$registerNamedNativeCallables$" + qualifiedNames[index]);
+        BOOST_TEST(callable->getSourceIdentity().ends_with("CallableCatalogTest.cpp"));
+    }
+
+    BOOST_TEST(ids[0] != ids[1]);
+    BOOST_TEST(runtime.getCallable(ids[0])->getFullName() == runtime.getCallable(ids[1])->getFullName());
+    BOOST_TEST(runtime.resolveFunction("nativeNames.echo", {runtime.getIntegerType()}).id == ids[0]);
+    BOOST_TEST(runtime.resolveFunction("nativeNames.echo", {runtime.getFloatType()}).id == ids[1]);
+    const auto integer = registerTemplatedNamedCallable<NomadInteger>(runtime);
+    const auto floating = registerTemplatedNamedCallable<NomadFloat>(runtime);
+    BOOST_REQUIRE(integer.isValid() && floating.isValid());
+    BOOST_TEST(runtime.getCallable(integer)->getFullName() ==
+        "cpp:CallableCatalogTest$registerTemplatedNamedCallable$nativeTemplates.echo");
+    BOOST_TEST(runtime.getCallable(floating)->getFullName() == runtime.getCallable(integer)->getFullName());
+    const auto fromLambda = registerNamedCallableFromLambda(runtime);
+    BOOST_REQUIRE(fromLambda.isValid());
+    BOOST_TEST(runtime.getCallable(fromLambda)->getFullName() ==
+        "cpp:CallableCatalogTest$registerNamedCallableFromLambda$nativeLambda.answer");
+}
+
+BOOST_AUTO_TEST_CASE(source_callable_names_include_foreign_members_and_generated_accessors) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    const SourceText source{
+        "editor:math",
+        "hub math\n"
+        "foreign fun clamp value:float minimum:float maximum:float return float\n"
+        "foreign fun clamp value:int minimum:int maximum:int return int\n"
+        "foreign prop current:int\nset\n"
+        "fun twice value:int\nreturn value * 2\nend\n"
+        "class Counter\nvalue = 0\ninit value:int\nthis.value = value\nend\n"
+        "fun advance amount:int\nthis.value = this.value + amount\nreturn this.value\nend\n"
+        "prop doubled this.value * 2\nend\n"
+        "class Resource\nforeign init\nforeign fun release\nend\n"
+        "delegate Operation value:int return int\n"
+        "fun keep operation:math.Operation\nreturn operation\nend\n"
+        "fun make offset:int\nreturn math.keep fun value\nreturn value + offset\nend\nend\n"
+        "end\n",
+        NomadPath{"catalog"} / "math.nomad"
+    };
+    compiler->registerSources(&context, {{{"catalog.math", source}}, {}});
+    BOOST_REQUIRE_MESSAGE(
+        compiler->compileFunctions(&context),
+        (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : "")
+    );
+    const auto* integerType = runtime.getIntegerType();
+    const auto clamp = runtime.resolveFunction("math.clamp", {integerType, integerType, integerType});
+    BOOST_REQUIRE(clamp.isResolved());
+    const auto* foreign = runtime.getCallable(clamp.id);
+    BOOST_TEST(foreign->getShortName() == "clamp");
+    BOOST_TEST(foreign->getQualifiedName() == "math.clamp");
+    BOOST_TEST(foreign->getFullName() == "math$math.clamp");
+    BOOST_TEST(foreign->getSourceIdentity() == source.getIdentity());
+    runtime.bindNativeFunction(clamp.id, [](VirtualMachine* machine) { machine->setIntegerResult(1); });
+    runtime.bindNativeFunction(clamp.id, [](VirtualMachine* machine) { machine->setIntegerResult(2); });
+    BOOST_TEST(foreign->getFullName() == "math$math.clamp");
+    BOOST_TEST(foreign->getSourceIdentity() == source.getIdentity());
+    const auto* counter = runtime.getTypeByName("math.Counter")->asClassType();
+    const auto method = runtime.resolveMethod(counter, "advance", {integerType});
+    const auto constructor = runtime.resolveConstructor(counter, {integerType});
+    BOOST_REQUIRE(method.isResolved() && constructor.isResolved());
+    BOOST_TEST(runtime.getCallable(method.id)->getShortName() == "advance");
+    BOOST_TEST(runtime.getCallable(method.id)->getQualifiedName() == "math.Counter.advance");
+    BOOST_TEST(runtime.getCallable(method.id)->getFullName() == "math$math.Counter.advance");
+    BOOST_TEST(runtime.getCallable(constructor.id)->getShortName() == "init");
+    BOOST_TEST(runtime.getCallable(constructor.id)->getQualifiedName() == "math.Counter.init");
+    BOOST_TEST(runtime.getCallable(constructor.id)->getFullName() == "math$math.Counter.init");
+    const auto* resource = runtime.getTypeByName("math.Resource");
+    const auto foreignConstructor = runtime.resolveConstructor(resource, {});
+    BOOST_REQUIRE(foreignConstructor.isResolved());
+    BOOST_TEST(runtime.getCallable(foreignConstructor.id)->getFullName() == "math$math.Resource.init");
+    const auto release = runtime.resolveMethod(resource, "release", {});
+    BOOST_REQUIRE(release.isResolved());
+    BOOST_TEST(runtime.getCallable(release.id)->getFullName() == "math$math.Resource.release");
+    const auto* property = counter->getProperty("doubled");
+    BOOST_REQUIRE(property != nullptr);
+    BOOST_TEST(runtime.getCallable(property->getGetterCallableId())->getQualifiedName() == "math.Counter.$doubled$get");
+    const auto* current = runtime.getHubProperty("math.current");
+    BOOST_REQUIRE(current != nullptr);
+    BOOST_TEST(runtime.getCallable(current->getGetterCallableId())->getFullName() == "math$math.$current$get");
+    BOOST_TEST(runtime.getCallable(current->getSetterCallableId())->getFullName() == "math$math.$current$set");
+    std::vector<const ScriptCallableBase*> callables;
+    runtime.getScriptCallables(callables);
+    auto hasGeneratedCallback = false;
+    for (const auto* callable : callables) {
+        BOOST_TEST(callable->getSourceIdentity() == source.getIdentity());
+        BOOST_TEST(callable->getFullName() == "math$" + callable->getQualifiedName());
+        hasGeneratedCallback = hasGeneratedCallback || callable->isNested();
+    }
+
+    BOOST_TEST(hasGeneratedCallback);
+}
+
+BOOST_AUTO_TEST_CASE(same_basename_private_functions_keep_distinct_source_identity_and_visibility) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    const SourceText first{
+        "editor:first",
+        "private fun localValue\nreturn 11\nend\nreturn localValue\n",
+        NomadPath{"first"} / "math.nomad"
+    };
+    const SourceText second{
+        "editor:second",
+        "private fun localValue\nreturn 22\nend\nreturn localValue\n",
+        NomadPath{"second"} / "math.nomad"
+    };
+    compiler->registerSources(&context, {{{"first", first}, {"second", second}}, {}});
+    BOOST_REQUIRE_MESSAGE(
+        compiler->compileFunctions(&context),
+        (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : "")
+    );
+    const auto* firstFunction = runtime.getCallable(runtime.getFunctionId(
+        runtime.resolveDeclarationName("localValue", first.sourceName)
+    ));
+    const auto* secondFunction = runtime.getCallable(runtime.getFunctionId(
+        runtime.resolveDeclarationName("localValue", second.sourceName)
+    ));
+    BOOST_REQUIRE(firstFunction != nullptr && secondFunction != nullptr);
+    BOOST_TEST(firstFunction->getShortName() == "localValue");
+    BOOST_TEST(firstFunction->getQualifiedName() == "localValue");
+    BOOST_TEST(firstFunction->getFullName() == "math$localValue");
+    BOOST_TEST(secondFunction->getFullName() == firstFunction->getFullName());
+    BOOST_TEST(firstFunction->getSourceIdentity() == first.getIdentity());
+    BOOST_TEST(secondFunction->getSourceIdentity() == second.getIdentity());
+    BOOST_TEST(firstFunction->getId() != secondFunction->getId());
+    BOOST_TEST(!runtime.canAccessDeclaration(firstFunction->getName(), second.sourceName));
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("first"), {}).getValue().getIntegerValue() == 11);
+    BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("second"), {}).getValue().getIntegerValue() == 22);
+}
 
 BOOST_AUTO_TEST_CASE(runtime_registers_member_ids_without_publishing_rejected_members) {
     Runtime runtime;

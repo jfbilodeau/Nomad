@@ -317,8 +317,18 @@ bool registerNativeMember(
         auto* property = runtime->getTypeManager().getMutableProperty(propertyId);
         property->setVisibility(member.getVisibility());
         property->setSetterVisibility(member.getSetterVisibility());
+        const auto qualifiedName = owner != nullptr ?
+            runtime->getDeclarationName(owner->getTypeName()) + "." + name : runtime->getDeclarationName(name);
+        const auto separator = qualifiedName.rfind('.');
+        const auto accessorPrefix = qualifiedName.substr(0, separator + 1) + "$" + qualifiedName.substr(separator + 1);
+        runtime->setCallableDeclarationSource(
+            id, source->getSourceName(), context->getSourceIdentity(), accessorPrefix + "$get"
+        );
         if (setterId.isValid()) {
             runtime->setCallableVisibility(setterId, member.getSetterVisibility());
+            runtime->setCallableDeclarationSource(
+                setterId, source->getSourceName(), context->getSourceIdentity(), accessorPrefix + "$set"
+            );
         }
     }
 
@@ -326,6 +336,15 @@ bool registerNativeMember(
         context->addError("Cannot declare foreign callable '" + name + "'", source);
 
         return false;
+    }
+
+    if (member.getKind() != CompositeMemberKind::Property) {
+        runtime->setCallableDeclarationSource(
+            id,
+            source->getSourceName(),
+            context->getSourceIdentity(),
+            owner == nullptr ? runtime->getDeclarationName(name) : NomadString{}
+        );
     }
 
     runtime->setCallableVisibility(id, member.getVisibility());

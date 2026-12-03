@@ -84,9 +84,7 @@ CompilerSourceScope::CompilerSourceScope(CompilerContext& context, const SourceT
     m_previousName(context.getSourceName()),
     m_previousIdentity(context.getSourceIdentity())
 {
-    auto identity = source.filePath ?
-        pathToGenericUtf8(std::filesystem::absolute(*source.filePath).lexically_normal()) : source.sourceName;
-    m_context.setSource(source.sourceName, std::move(identity));
+    m_context.setSource(source.sourceName, source.getIdentity());
 }
 
 CompilerSourceScope::~CompilerSourceScope() {

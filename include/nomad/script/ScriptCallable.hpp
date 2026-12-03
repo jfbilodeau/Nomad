@@ -16,6 +16,18 @@ class ScriptCallable : public Base, public ScriptCallableBase {
 public:
     [[nodiscard]] CallableId getId() const override { return Base::getId(); }
     [[nodiscard]] const NomadString& getName() const override { return Base::getName(); }
+    [[nodiscard]] const NomadString& getShortName() const override { return Base::getShortName(); }
+    [[nodiscard]] const NomadString& getQualifiedName() const override { return Base::getQualifiedName(); }
+    [[nodiscard]] const NomadString& getFullName() const override { return Base::getFullName(); }
+    [[nodiscard]] const NomadString& getSourceIdentity() const override { return Base::getSourceIdentity(); }
+    void setDeclarationSource(
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    ) override {
+        Base::setDeclarationSource(sourceName, sourceIdentity, qualifiedName);
+    }
+
     [[nodiscard]] const std::vector<Parameter>& getParameters() const override { return Base::getParameters(); }
     [[nodiscard]] NomadIndex getParameterCount() const override { return Base::getParameterCount(); }
     [[nodiscard]] NomadIndex getParameterOffset(const NomadId parameterId) const override {
@@ -46,6 +58,7 @@ protected:
         Base(id, CallableSource::Script, std::forward<Arguments>(arguments)...),
         ScriptCallableBase(std::move(path), std::move(source))
     {
+        Base::setDeclarationSource(ScriptCallableBase::getPath(), ScriptCallableBase::getPath());
     }
 
     [[nodiscard]] std::vector<Parameter>& getEditableParameters() override {

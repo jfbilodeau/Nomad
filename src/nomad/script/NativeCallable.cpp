@@ -18,7 +18,8 @@ NativeFunction::NativeFunction(
     std::vector<Parameter> parameters,
     const Type* returnType,
     NomadString doc,
-    const bool deferSignatureValidation
+    const bool deferSignatureValidation,
+    const Location& location
 ):
     Function(
         id, 
@@ -37,6 +38,7 @@ NativeFunction::NativeFunction(
         }
     ))
 {
+    setNativeSource(location);
 }
 
 const NativeFunctionFn& NativeFunction::getFn() const {
@@ -153,7 +155,8 @@ NativeMethod::NativeMethod(
     NativeFunctionFn fn,
     std::vector<Parameter> parameters,
     const Type* returnType,
-    NomadString doc
+    NomadString doc,
+    const Location& location
 ):
     Method(
         id, 
@@ -166,6 +169,7 @@ NativeMethod::NativeMethod(
     ),
     m_fn(std::move(fn))
 {
+    setNativeSource(location);
 }
 
 NativeConstructor::NativeConstructor(
@@ -175,7 +179,8 @@ NativeConstructor::NativeConstructor(
     const Type* createdType,
     NativeFunctionFn fn,
     std::vector<Parameter> parameters,
-    NomadString doc
+    NomadString doc,
+    const Location& location
 ):
     Constructor(
         id, 
@@ -188,6 +193,7 @@ NativeConstructor::NativeConstructor(
     m_fn(std::move(fn)),
     m_createdType(createdType)
 {
+    setNativeSource(location);
 }
 
 const Type* NativeConstructor::getConstructedType() const {

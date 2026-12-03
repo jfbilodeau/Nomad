@@ -36,6 +36,15 @@ public:
 
     [[nodiscard]] virtual CallableId getId() const = 0;
     [[nodiscard]] virtual const NomadString& getName() const = 0;
+    [[nodiscard]] virtual const NomadString& getShortName() const = 0;
+    [[nodiscard]] virtual const NomadString& getQualifiedName() const = 0;
+    [[nodiscard]] virtual const NomadString& getFullName() const = 0;
+    [[nodiscard]] virtual const NomadString& getSourceIdentity() const = 0;
+    virtual void setDeclarationSource(
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    ) = 0;
     [[nodiscard]] virtual const std::vector<Parameter>& getParameters() const = 0;
     [[nodiscard]] virtual NomadIndex getParameterCount() const = 0;
     [[nodiscard]] virtual NomadIndex getParameterOffset(NomadId parameterId) const = 0;

@@ -2737,6 +2737,42 @@ Each category offers conversions to its implementation: `asNativeFunction()` /
 with its specialized type, or `nullptr` when the implementation does not match.
 Script methods and script constructors are available on compiled classes.
 
+All callable categories expose consistent naming metadata:
+
+| Getter | Example |
+| --- | --- |
+| `getShortName()` | `clamp` |
+| `getQualifiedName()` | `math.clamp` |
+| `getFullName()` | `math$math.clamp` |
+
+Methods include their declaring type, such as `game.Entity.move`. Constructors
+use `init`, such as `game.Entity.init`. Compiler-generated accessors and
+initializers retain their reserved `$` names within the declaring scope.
+
+Source-declared foreign callables use their Nomad declaration's filename, not
+the C++ implementation location. Binding or replacing a foreign implementation
+does not change these names. C++-only callables use
+`cpp:<filename>$<registration-function>$<QualifiedName>`, for example
+`cpp:SystemFunctions$registerConversions$toFloat`. Native registration captures
+its caller's existing `Location`; free-function, method, constructor, and iterable
+registration APIs accept an optional explicit `Location`. Template arguments
+and generated lambda names are not part of the registration-function component.
+Anonymous programmatic sources use `<anonymous>`; C++ global initializers use
+`<global>` for the registration-function component.
+
+The filename component omits the extension. When a source snapshot has a backing
+file, that file supplies its filename and normalized identity rather than the
+snapshot's diagnostic label. `getSourceIdentity()` retains that complete identity.
+Basenames and full names need not be unique: overloads share names, and unrelated
+files can have the same basename. Use the callable ID and signature to identify
+an overload; file-private visibility still follows the complete source identity.
+
+These queries also exist on `ScriptCallableBase`. Names are prepared during
+registration/compilation; they add no name lookup or allocation to VM dispatch.
+The existing `getName()` remains the catalog lookup key, which is qualified for
+free functions and owner-local for methods; use the explicit naming queries
+above when inspecting or displaying callable metadata.
+
 `Callable::getParameterOffset(parameterId)` returns the physical stack-slot
 offset of a logical parameter, measured from the first parameter.
 `getParameterStorageSize()` returns the total parameter slot count, or zero for

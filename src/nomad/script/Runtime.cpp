@@ -381,7 +381,8 @@ CallableId Runtime::registerHubNativeFunction(
     NativeFunctionFn function,
     const std::vector<Parameter>& parameters,
     const Type* returnType,
-    NomadDocArg
+    NomadDocArg,
+    const Location& location
 ) {
     const auto qualifiedName = qualifyHubMemberName(hubId, name);
     if (!qualifiedName) {
@@ -400,7 +401,9 @@ CallableId Runtime::registerHubNativeFunction(
         std::move(function),
         parameters,
         returnType,
-        doc
+        doc,
+        false,
+        location
     );
     if (id.isValid()) {
         addHubMember(m_hubs[toNomadIndex(hubId.id)]->m_members, name, HubFunctions{{id}});
@@ -794,7 +797,8 @@ CallableId Runtime::registerNativeFunction(
     NativeFunctionFn fn,
     const std::vector<Parameter>& parameters,
     const Type* returnType,
-    const NomadString& doc
+    const NomadString& doc,
+    const Location& location
 ) {
 
     return registerNativeFunctionEntry(
@@ -802,7 +806,9 @@ CallableId Runtime::registerNativeFunction(
         std::move(fn),
         parameters,
         returnType,
-        doc
+        doc,
+        false,
+        location
     );
 }
 
@@ -812,7 +818,8 @@ CallableId Runtime::registerNativeFunctionEntry(
     const std::vector<Parameter>& parameters,
     const Type* returnType,
     const NomadString& doc,
-    const bool declarationOnly
+    const bool declarationOnly,
+    const Location& location
 ) {
     if (!canRegisterHubMember(name, true)) {
         log::error("Cannot register function '" + name + "': name is reserved by a hub");
@@ -921,7 +928,8 @@ CallableId Runtime::registerNativeFunctionEntry(
         parameters,
         returnType,
         doc,
-        pending
+        pending,
+        location
     );
     function->setDeclaringHub(getHub(getHubId(getContainingHub(name))));
 
@@ -932,9 +940,12 @@ CallableId Runtime::declareNativeFunction(
     const NomadString& name,
     const std::vector<Parameter>& parameters,
     const Type* returnType,
-    const NomadString& documentation
+    const NomadString& documentation,
+    const Location& location
 ) {
-    const auto id = registerNativeFunctionEntry(name, {}, parameters, returnType, documentation, true);
+    const auto id = registerNativeFunctionEntry(
+        name, {}, parameters, returnType, documentation, true, location
+    );
     if (id.isValid() && name.find('$') == NomadString::npos) {
         registerHubMember(name, HubFunctions{{id}});
     }
@@ -957,6 +968,19 @@ void Runtime::setCallableVisibility(const CallableId id, const MemberVisibility 
     }
 
     m_callables[toNomadIndex(id.id)]->setVisibility(visibility);
+}
+
+void Runtime::setCallableDeclarationSource(
+    const CallableId id,
+    const NomadString& sourceName,
+    const NomadString& sourceIdentity,
+    const NomadString& qualifiedName
+) {
+    if (getCallable(id) == nullptr) {
+        throw NomadException("Cannot set callable declaration source: invalid callable ID");
+    }
+
+    m_callables[toNomadIndex(id.id)]->setDeclarationSource(sourceName, sourceIdentity, qualifiedName);
 }
 
 void Runtime::bindNativeMethod(const CallableId id, NativeFunctionFn function) {
@@ -1560,27 +1584,37 @@ CallableId Runtime::registerScriptConstructor(
 
 CallableId Runtime::registerNativeClassMethod(
     const TypeId ownerId,
-    NativeMethodDefinition definition
+    NativeMethodDefinition definition,
+    const Location& location
 ) {
     const auto type = getType(ownerId);
     const auto* classType = type.has_value() ? (*type)->asClassType() : nullptr;
 
-    return registerNativeMethod(m_typeManager.getMutableClassType(classType), std::move(definition));
+    return registerNativeMethod(
+        m_typeManager.getMutableClassType(classType),
+        std::move(definition),
+        location
+    );
 }
 
 CallableId Runtime::registerNativeStructMethod(
     const TypeId ownerId,
-    NativeMethodDefinition definition
+    NativeMethodDefinition definition,
+    const Location& location
 ) {
     auto* owner = m_typeManager.getMutableCompositeType(ownerId);
 
-    return registerNativeMethod(owner != nullptr && owner->isStruct() ? owner : nullptr,
-        std::move(definition));
+    return registerNativeMethod(
+        owner != nullptr && owner->isStruct() ? owner : nullptr,
+        std::move(definition),
+        location
+    );
 }
 
 CallableId Runtime::registerNativeMethod(
     CompositeType* owner,
     NativeMethodDefinition definition,
+    const Location& location,
     const bool declarationOnly
 ) {
     if (owner == nullptr) {
@@ -1653,7 +1687,8 @@ CallableId Runtime::registerNativeMethod(
         std::move(definition.function),
         std::move(parameters),
         *returnType,
-        std::move(definition.documentation)
+        std::move(definition.documentation),
+        location
     ));
 
     if (id.isInvalid()) {
@@ -1667,11 +1702,24 @@ CallableId Runtime::registerNativeMethod(
     return id;
 }
 
-CallableId Runtime::declareNativeMethod(const TypeId ownerId, NativeMethodDefinition definition) {
-    return registerNativeMethod(m_typeManager.getMutableCompositeType(ownerId), std::move(definition), true);
+CallableId Runtime::declareNativeMethod(
+    const TypeId ownerId,
+    NativeMethodDefinition definition,
+    const Location& location
+) {
+    return registerNativeMethod(
+        m_typeManager.getMutableCompositeType(ownerId),
+        std::move(definition),
+        location,
+        true
+    );
 }
 
-CallableId Runtime::declareNativeConstructor(const TypeId ownerId, NativeConstructorDefinition definition) {
+CallableId Runtime::declareNativeConstructor(
+    const TypeId ownerId,
+    NativeConstructorDefinition definition,
+    const Location& location
+) {
     auto* owner = m_typeManager.getMutableCompositeType(ownerId);
     if (owner == nullptr) {
         log::error("Cannot declare native constructor: owner must identify a class or struct");
@@ -1679,20 +1727,22 @@ CallableId Runtime::declareNativeConstructor(const TypeId ownerId, NativeConstru
         return CallableId::INVALID;
     }
 
-    return registerNativeConstructor(owner, owner, std::move(definition), true);
+    return registerNativeConstructor(owner, owner, std::move(definition), location, true);
 }
 
 CallableId Runtime::registerNativeClassConstructor(
     const TypeId ownerId,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const Location& location
 ) {
-    return registerNativeClassConstructor(ownerId, ownerId, std::move(definition));
+    return registerNativeClassConstructor(ownerId, ownerId, std::move(definition), location);
 }
 
 CallableId Runtime::registerNativeClassConstructor(
     const TypeId ownerId,
     const TypeId createdTypeId,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const Location& location
 ) {
     const auto type = getType(ownerId);
     const auto* classType = type.has_value() ? (*type)->asClassType() : nullptr;
@@ -1710,12 +1760,18 @@ CallableId Runtime::registerNativeClassConstructor(
         return CallableId::INVALID;
     }
 
-    return registerNativeConstructor(m_typeManager.getMutableClassType(classType), createdType, std::move(definition));
+    return registerNativeConstructor(
+        m_typeManager.getMutableClassType(classType),
+        createdType,
+        std::move(definition),
+        location
+    );
 }
 
 CallableId Runtime::registerNativeStructConstructor(
     const TypeId ownerId,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const Location& location
 ) {
     const auto type = getType(ownerId);
     auto* owner = type.has_value() && (*type)->isStruct() ? m_typeManager.getMutableCompositeType(ownerId) : nullptr;
@@ -1725,13 +1781,14 @@ CallableId Runtime::registerNativeStructConstructor(
         return CallableId::INVALID;
     }
 
-    return registerNativeConstructor(owner, owner, std::move(definition));
+    return registerNativeConstructor(owner, owner, std::move(definition), location);
 }
 
 CallableId Runtime::registerNativeConstructor(
     CompositeType* owner,
     const Type* createdType,
     NativeConstructorDefinition definition,
+    const Location& location,
     const bool declarationOnly
 ) {
     std::vector<Parameter> parameters;
@@ -1811,11 +1868,16 @@ CallableId Runtime::registerNativeConstructor(
         createdType,
         std::move(definition.function),
         std::move(parameters),
-        std::move(definition.documentation)
+        std::move(definition.documentation),
+        location
     ));
 }
 
-void Runtime::registerNativeClassIterable(const TypeId ownerId, NativeInterableDefinition definition) {
+void Runtime::registerNativeClassIterable(
+    const TypeId ownerId,
+    NativeInterableDefinition definition,
+    const Location& location
+) {
     const auto type = getType(ownerId);
     auto* owner = type.has_value() ? m_typeManager.getMutableClassType((*type)->asClassType()) : nullptr;
 
@@ -1852,7 +1914,7 @@ void Runtime::registerNativeClassIterable(const TypeId ownerId, NativeInterableD
         throw NomadException("Cannot register iterable: factory must return the matching iterator type");
     }
 
-    const auto factoryId = registerNativeClassMethod(ownerId, std::move(definition.factory));
+    const auto factoryId = registerNativeClassMethod(ownerId, std::move(definition.factory), location);
 
     if (factoryId.isInvalid()) {
         throw NomadException("Cannot register iterable: failed to register factory method");
@@ -4180,6 +4242,7 @@ CallableId Runtime::registerScriptFunctionEntry(
 
     auto function = std::make_unique<ScriptFunction>(getNextCallableId(), name, path, source);
     function->setDeclaringHub(declaringHub);
+    function->setDeclarationSource(path, path, getDeclarationName(name));
     const auto id = addCallableToTable(std::move(function));
 
     if (id.isValid() && publish) {

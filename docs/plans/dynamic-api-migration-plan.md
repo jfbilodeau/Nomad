@@ -2232,6 +2232,39 @@ source delegate, including capture lifetime, cancellation/replacement behavior,
 and preservation of the scene/entity callback context. Do not combine that
 decision with parent/Scene lifecycle changes or resume failure cleanup.
 
+#### Consistent callable names: implemented; awaiting review
+
+The shared Callable metadata tracks ShortName, QualifiedName, and FullName for
+functions, methods, constructors, and generated callables. Source declarations
+use filename$QualifiedName, with constructors named Type.init. Foreign
+implementations keep their Nomad declaration origin when bound or replaced.
+C++-only registration uses cpp:filename$registrationFunction$QualifiedName;
+typed and owner-member registration forward the original `Location`, captured
+at the public registration boundary.
+Registration-function names omit compiler template/lambda decorations.
+
+SourceIdentity retains the complete backing-file identity independently of the
+readable basename, preserving file-private resolution. Overloads can share all
+three names while IDs/signatures remain distinct. Existing catalog keys and VM
+call dispatch are unchanged; name construction occurs only at registration or
+compilation. The SourceText identity calculation is shared with compiler scopes.
+
+The unfinished overload draft was preserved in the session patch
+paused-overload-and-naming-wip.patch before isolating this naming increment.
+That patch includes the overlapping early naming edits and must be reviewed,
+not blindly reapplied. Shared-catalog/overload design and source math
+implementations remain separate pending work, not part of this increment.
+
+Validation: the full build, binding and tooling unit CTests, compiler exports,
+module-runtime integration, and strict MkDocs check pass. All three new naming
+regressions pass, covering source and C++ origins, typed/raw and member
+registration, foreign rebinding, methods/constructors/generated names,
+template/lambda callers, and same-basename private source files with independent
+visibility. The language CTest retains its pre-existing parameter-layout
+diagnostic assertion failure (expected event-dispatch, actual delegate-dispatch).
+No manual gameplay validation was performed. Stopped for review before the
+shared-catalog/overload increment.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

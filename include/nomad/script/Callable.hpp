@@ -26,6 +26,7 @@ class ScriptMethod;
 class Runtime;
 class Type;
 class Hub;
+struct Location;
 
 struct Parameter {
     NomadString name;
@@ -82,7 +83,17 @@ public:
     virtual ~Callable();
 
     [[nodiscard]] CallableId getId() const;
+    // Existing catalog key: qualified for functions, owner-local for methods.
     [[nodiscard]] const NomadString& getName() const;
+    [[nodiscard]] const NomadString& getShortName() const;
+    [[nodiscard]] const NomadString& getQualifiedName() const;
+    [[nodiscard]] const NomadString& getFullName() const;
+    [[nodiscard]] const NomadString& getSourceIdentity() const;
+    void setDeclarationSource(
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    );
     [[nodiscard]] CallableType getType() const;
     [[nodiscard]] CallableSource getSource() const;
     [[nodiscard]] const std::vector<Parameter>& getParameters() const;
@@ -121,11 +132,18 @@ protected:
     );
 
     void setReturnType(const Type* returnType);
+    void setNativeSource(const Location& location);
     [[nodiscard]] std::vector<Parameter>& getEditableParameters();
 
 private:
+    void setQualifiedName(NomadString qualifiedName);
+
     const CallableId m_id;
     NomadString m_name;
+    NomadString m_shortName;
+    NomadString m_qualifiedName;
+    NomadString m_fullName;
+    NomadString m_sourceIdentity;
     CallableType m_type;
     CallableSource m_source;
     std::vector<Parameter> m_parameters;
