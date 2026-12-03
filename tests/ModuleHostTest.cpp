@@ -596,16 +596,24 @@ BOOST_AUTO_TEST_CASE(system_module_uses_script_declared_hubs_and_preserves_nativ
     const SourceBatch sources{{
         {"main", {"main.nomad",
             "class Rounded\nvalue = math.floor 2.75\nend\n"
-            "open hub math\n"
+            "hub rounding\n"
             "fun roundedTotal value:float\n"
             "return (math.floor value) + (math.ceiling value)\nend\nend\n"
             "open hub system\n"
-            "fun roundedNegative\nreturn math.roundedTotal -2.75\nend\nend\n"
+            "fun roundedNegative\nreturn rounding.roundedTotal -2.75\nend\nend\n"
             "value = new Rounded\nassert value.value == 2.0\n"
             "assert (math.floor 2.75) == 2.0\n"
             "assert (math.ceiling 2.75) == 3.0\n"
             "assert (math.floor -2.75) == -3.0\n"
             "assert (math.ceiling -2.75) == -2.0\n"
+            "assert (math.hypotenuse 3.0 4.0) == 5.0\n"
+            "assert (math.squareRoot 9.0) == 3.0\n"
+            "assert (math.absolute (-7)) == 7\n"
+            "assert (math.minimum 2 5) == 2\n"
+            "assert (math.maximum 2.0 5.0) == 5.0\n"
+            "assert (math.clamp 7.0 1.0 3.0) == 3.0\n"
+            "assert (math.absolute ((math.atan2 1.0 0.0) - math.PI / 2.0)) < 0.000001\n"
+            "assert (math.absolute ((math.toRadians 180.0) - math.PI)) < 0.000001\n"
             "system.exit\nreturn system.roundedNegative"
         }}
     }, {}};
@@ -656,13 +664,51 @@ BOOST_AUTO_TEST_CASE(system_module_uses_script_declared_hubs_and_preserves_nativ
     }
 }
 
+BOOST_AUTO_TEST_CASE(system_module_rejects_extensions_to_the_closed_math_hub) {
+    const TestDirectory directory("host-system-closed-math");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
+    for (const auto* declaration : {"open hub math", "hub math"}) {
+        BOOST_TEST_CONTEXT(declaration) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const SourceBatch sources{{
+                {"main", {"extension.nomad", NomadString{declaration} + "\nfun extra\nreturn 1.0\nend\nend\n"}}
+            }, {}};
+            const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
+            BOOST_TEST(!compilation.succeeded());
+            BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+                return diagnostic.message.find("Cannot declare hub 'math'") != NomadString::npos;
+            }));
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(system_module_requires_source_declarations_for_math_implementations) {
+    const TestDirectory directory("host-system-missing-math-declarations");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const auto declarations = getSdkDirectory() / "modules" / "system" / "scripts" / "math.nomad";
+    const std::vector<ScriptSource> overrides{{
+        "ignored",
+        {"editor:math",
+            "hub math\nconst PI = 3.141592653589793\nend\n",
+            declarations}
+    }};
+    const auto compilation = host->compileSources(host->loadSources({}, overrides), CompilationTarget::Analysis);
+    BOOST_TEST(!compilation.succeeded());
+    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("math.absolute") != NomadString::npos;
+    }));
+}
+
 BOOST_AUTO_TEST_CASE(system_module_rejects_missing_script_hub_declarations) {
     const TestDirectory directory("host-system-missing-hubs");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
     auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
     const auto declarations = getSdkDirectory() / "modules" / "system" / "scripts" / "declarations.nomad";
+    const auto math = getSdkDirectory() / "modules" / "system" / "scripts" / "math.nomad";
     const std::vector<ScriptSource> overrides{
-        {"ignored", {"editor:system", "", declarations}}
+        {"ignoredSystem", {"editor:system", "", declarations}},
+        {"ignoredMath", {"editor:math", "", math}}
     };
     const auto sources = host->loadSources({}, overrides);
     const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);

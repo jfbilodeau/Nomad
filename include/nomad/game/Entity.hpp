@@ -323,7 +323,6 @@ public:
 private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
     [[nodiscard]] bool getMovingToDestination() const;
-    void setMovingToDestination(bool moving);
     [[nodiscard]] bool getPositionInvalidated() const;
     void setPositionInvalidated(bool invalidated);
     [[nodiscard]] bool getVelocityInvalidated() const;

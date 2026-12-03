@@ -14,6 +14,8 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/SystemFunctions.hpp>
+
 #include <nomad/game/resource/Sprite.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -29,6 +31,7 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
+    registerSystemFunctions(&runtime);
     VirtualMachine hostMachine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(hostMachine);
@@ -63,6 +66,7 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
+    registerSystemFunctions(&runtime);
     VirtualMachine hostMachine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(hostMachine);

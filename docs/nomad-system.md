@@ -12,8 +12,10 @@ This module does not open a game
 window. It is also loaded automatically when a project selects `game`.
 See [Runtime modules](modules.md) for module setup and startup behavior.
 
-The `math` and `system` hubs are open. Scripts may add members using matching
-`open hub math` or `open hub system` blocks.
+The `math` hub is closed: its functions are declared by the system module and
+cannot be extended or redeclared by application scripts. The `system` hub remains
+open; scripts may add members using `open hub system` blocks. Put custom math
+functions in a separate hub.
 
 ## Plain output and logging
 
@@ -31,15 +33,54 @@ For structured logging, select the independent [log](nomad-log.md) module.
 | --- | --- |
 | `math.ceiling value` | Round a `float` upward, returning a `float`. |
 | `math.floor value` | Round a `float` downward, returning a `float`. |
+| `math.round value` | Round to the nearest integral `float`; halfway values round away from zero. |
+| `math.truncate value` | Round toward zero, returning a `float`. |
+| `math.absolute value` | Return the nonnegative magnitude. |
+| `math.minimum first second` | Return the smaller value. |
+| `math.maximum first second` | Return the larger value. |
+| `math.clamp value minimum maximum` | Limit a value to inclusive bounds. |
+| `math.squareRoot value` | Return the nonnegative square root. |
+| `math.power base exponent` | Raise the base to the supplied power. |
+| `math.hypotenuse x y` | Return the length of a vector without unnecessary intermediate overflow or underflow. |
+| `math.sine angle` | Return the sine of an angle in radians. |
+| `math.cosine angle` | Return the cosine of an angle in radians. |
+| `math.tangent angle` | Return the tangent of an angle in radians. |
+| `math.arcSine value` | Return the inverse sine in radians. |
+| `math.arcCosine value` | Return the inverse cosine in radians. |
+| `math.arcTangent value` | Return the inverse tangent in radians. |
+| `math.atan2 y x` | Return the quadrant-aware angle in radians; the vertical coordinate comes first. |
+| `math.logarithm value` | Return the natural (base-e) logarithm. |
+| `math.logarithm10 value` | Return the base-10 logarithm. |
+| `math.exponential value` | Return e raised to the supplied power. |
+| `math.toRadians degrees` | Convert degrees to radians. |
+| `math.toDegrees radians` | Convert radians to degrees. |
 | `toFloat value` | Convert an `int` or `string` to a `float`. |
 | `toInt value` | Convert a `float` or `string` to an `int`. |
+
+Math functions take and return `float` values, except that `absolute`, `minimum`,
+`maximum`, and `clamp` also accept `int` arguments and return an `int`. All
+arguments in an overload must have the same numeric type; use `toFloat` explicitly
+when mixing integers with floating-point calculations.
+
+Floating-point domain and range results follow standard numeric behavior:
+for example, `squareRoot -1.0` returns NaN, `logarithm 0.0` returns negative
+infinity, and overflow can return infinity. `minimum` and `maximum` ignore a
+single NaN operand and return NaN when both operands are NaN. `clamp` returns NaN
+if its value or either bound is NaN.
+
+Reversed clamp bounds raise a runtime error rather than being reordered.
+`absolute` also raises an error for the minimum `int`, whose positive magnitude
+cannot be represented by an `int`.
 
 String conversions return zero when the string does not start with a number.
 
 ```nomad
 amount = toInt "42"
 rounded = math.ceiling 2.3
+distance = math.hypotenuse 3.0 4.0
+heading = math.toDegrees (math.atan2 1.0 0.0)
 print $"Amount: {amount}, rounded: {rounded}"
+print $"Distance: {distance}, heading: {heading} degrees"
 ```
 
 ## Shutdown

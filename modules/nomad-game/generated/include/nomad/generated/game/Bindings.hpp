@@ -448,6 +448,16 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadBoolean invokeAdvanceMovement(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat framesPerSecondArgument
+    );
+    void invokeBeginMoveTo(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat speedArgument
+    );
     void invokeMove(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Point& velocityArgument

@@ -3380,6 +3380,12 @@ Game hosts compile them before script initialization or entity construction;
 Entity geometry needs no native implementation binding. Creating a Game still
 neither compiles declarations nor executes an entry script.
 
+Entity steering also requires the system math APIs. ModuleHost loads the game's
+system dependency automatically. Standalone hosts must provide those functions
+before compiling Entity, for example through `registerSystemFunctions(&runtime)`,
+or by compiling the system module declarations and binding their implementations
+with `registerSystemHubFunctions(&runtime)`.
+
 For the complete source game-type API, call `bindGameTypes(runtime)` after
 compiling the game module declarations. It binds PhysicsWorld/PhysicsBody
 resources without requiring a Game or execution VM. The module bootstrap calls
@@ -3429,6 +3435,19 @@ Tracked pair setters refresh physics only when coordinates differ; axis setters
 always refresh. Move and stop cancel active move-to motion, while velocity setters
 do not. The destination, speed, and retained arrival callback are not cleared by
 cancellation. Frame scheduling and arrival dispatch remain native for now.
+
+Move-to setup and steering execute Nomad methods through the host VM.
+`Entity::update` keeps the inactive-request gate and runs steering after the
+existing update systems/callbacks. Arrival callbacks retain their existing
+native ownership, context, and invocation order, including callbacks stored as
+callable IDs or captured closures.
+
+The generated `invokeBeginMoveTo(machine, x, y, speed)` and
+`invokeAdvanceMovement(machine, framesPerSecond)` expose private source methods
+to trusted hosts. The latter returns true only for the update that reaches the
+destination; neither method changes or invokes a native Entity's retained arrival
+callback. Use the native `Entity::moveTo`/`update` APIs for scene-created entities
+when callback setup and dispatch are required.
 
 The same generated handle exposes stored `paused`/`speed` fields and the Nomad
 `invokePause(machine)`/`invokeUnpause(machine)` methods. Native `Entity::setPause` and generated

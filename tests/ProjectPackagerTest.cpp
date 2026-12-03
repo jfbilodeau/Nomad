@@ -492,7 +492,8 @@ BOOST_AUTO_TEST_CASE(module_scripts_keep_their_ownership_after_packaging_and_rel
         auto host = ModuleHost::create(release.document, output, modules, {}, ModuleMode::Analysis);
         const auto batch = host->loadSources(resolveScriptPaths(release.document, output));
         BOOST_REQUIRE(batch.diagnostics.empty());
-        BOOST_TEST(batch.sources.size() == 4U);
+        BOOST_TEST(batch.sources.size() == 5U);
+        BOOST_TEST(std::ranges::count(batch.sources, NomadString{"$system.math"}, &ScriptSource::scriptName) == 1);
         BOOST_TEST(std::ranges::count(batch.sources, NomadString(moduleFunction), &ScriptSource::scriptName) == 1);
         const auto compilation = host->compileSources(batch, CompilationTarget::Analysis);
         NomadString diagnostics;

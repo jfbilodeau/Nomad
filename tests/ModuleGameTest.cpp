@@ -26,6 +26,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ProjectSession.hpp>
+#include <nomad/system/SystemFunctions.hpp>
 
 #include <LanguageTestFixture.hpp>
 #include <TestDirectory.hpp>
@@ -76,6 +77,7 @@ struct ModuleGameFixture {
         options.resourcePath = directory.getPath().string();
         options.audio.directories = std::vector<NomadPath>{};
         options.sprites.directories = std::vector<NomadPath>{};
+        registerSystemFunctions(&runtime);
         runtime.registerNativeFunction(
             "markEntryExecuted",
             [this](VirtualMachine*) {
@@ -1121,6 +1123,7 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
 
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     Runtime sourceRuntime;
+    registerSystemFunctions(&sourceRuntime);
     VirtualMachine machine(&sourceRuntime);
     auto game = Game::createForRuntime(&sourceRuntime, options, true);
     game->setVirtualMachine(machine);
@@ -1246,6 +1249,19 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     object.invokeStopMoving(*virtualMachine);
     BOOST_TEST(object.getVelocity(*virtualMachine).getX() == 0.0f);
     BOOST_TEST(object.getVelocity(*virtualMachine).getY() == 0.0f);
+    VirtualMachine caller(&runtime);
+    object.setPositionInvalidated(caller, false);
+    object.setVelocityInvalidated(caller, false);
+    object.invokeBeginMoveTo(caller, 5.0f, 13.0f, 150.0f);
+    BOOST_TEST(object.getVelocityInvalidated(caller));
+    BOOST_TEST(!object.getPositionInvalidated(caller));
+    BOOST_TEST(object.invokeAdvanceMovement(caller, 30.0f));
+    BOOST_TEST(object.getX(caller) == 5.0f);
+    BOOST_TEST(object.getY(caller) == 13.0f);
+    BOOST_TEST(object.getDestination(caller).getX() == 5.0f);
+    BOOST_TEST(object.getDestination(caller).getY() == 13.0f);
+    BOOST_TEST(!object.getPositionInvalidated(caller));
+    BOOST_TEST(!object.invokeAdvanceMovement(caller, 30.0f));
 }
 
 BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_storage) {
@@ -1387,6 +1403,147 @@ BOOST_AUTO_TEST_CASE(entity_move_to_consumes_source_speed_changes) {
     BOOST_TEST(entity.getX() == 7.0f);
     BOOST_TEST(entity.getY() == 0.0f);
     BOOST_TEST(entity.getDestination().getX() == 10.0f);
+}
+
+BOOST_AUTO_TEST_CASE(entity_source_steering_preserves_diagonal_arrival_and_unrestricted_speeds) {
+    auto game = createGame();
+    game->setFps(60);
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 4.0f, 5.0f, 0);
+    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    alias.setPositionInvalidated(*virtualMachine, false);
+    entity.moveTo(PointF{10.0f, 13.0f}, 300.0f);
+    entity.update(&scene);
+    BOOST_TEST(entity.getX() == 4.0f);
+    BOOST_TEST(entity.getY() == 5.0f);
+    BOOST_TEST(entity.getVelocity().getX() == 3.0f, boost::test_tools::tolerance(0.000001f));
+    BOOST_TEST(entity.getVelocity().getY() == 4.0f, boost::test_tools::tolerance(0.000001f));
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 7.0f, boost::test_tools::tolerance(0.000001f));
+    BOOST_TEST(entity.getY() == 9.0f, boost::test_tools::tolerance(0.000001f));
+    entity.update(&scene);
+    BOOST_TEST(entity.getX() == 10.0f);
+    BOOST_TEST(entity.getY() == 13.0f);
+    BOOST_TEST(entity.getVelocity().getX() == 0.0f);
+    BOOST_TEST(entity.getVelocity().getY() == 0.0f);
+    BOOST_TEST(!alias.getMovingToDestination(*virtualMachine));
+    BOOST_TEST(!alias.getPositionInvalidated(*virtualMachine));
+    BOOST_TEST(entity.getDestination().getX() == 10.0f);
+    BOOST_TEST(entity.getDestination().getY() == 13.0f);
+    entity.moveTo(20.0f, 13.0f, 0.0f);
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 10.0f);
+    BOOST_TEST(entity.getY() == 13.0f);
+    BOOST_TEST(alias.getMovingToDestination(*virtualMachine));
+    entity.moveTo(20.0f, 13.0f, -60.0f);
+    entity.update(&scene);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 9.0f);
+    BOOST_TEST(entity.getY() == 13.0f);
+    BOOST_TEST(alias.getMovingToDestination(*virtualMachine));
+    entity.moveTo(9.0f, 13.0f, 0.0f);
+    entity.update(&scene);
+    BOOST_TEST(!alias.getMovingToDestination(*virtualMachine));
+    BOOST_TEST(entity.getVelocity().getX() == 0.0f);
+    BOOST_TEST(entity.getVelocity().getY() == 0.0f);
+}
+
+BOOST_AUTO_TEST_CASE(entity_source_arrival_preserves_physics_position_writeback) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    entity.setRectangleBody(BodyType::Dynamic, 2.0f, 2.0f);
+    entity.beforeSimulationUpdate(world);
+    const PhysicsBodyRef body(entity.getPhysicsBody());
+    entity.moveTo(3.0f, 4.0f, 5.0f * static_cast<NomadFloat>(game->getFps()));
+    entity.update(&scene);
+    BOOST_TEST(entity.getX() == 3.0f);
+    BOOST_TEST(entity.getY() == 4.0f);
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(body->getX() == 0.0f);
+    BOOST_TEST(body->getY() == 0.0f);
+    entity.afterSimulationUpdate();
+    BOOST_TEST(entity.getX() == 0.0f);
+    BOOST_TEST(entity.getY() == 0.0f);
+    BOOST_TEST(entity.getDestination().getX() == 3.0f);
+    BOOST_TEST(entity.getDestination().getY() == 4.0f);
+    BOOST_TEST(entity.getPhysicsBody() == body.get());
+}
+
+BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_native_callback_order_captures_and_ownership) {
+    auto game = createGame();
+    std::vector<NomadInteger> stages;
+    runtime.registerNativeFunction(
+        "recordSteeringStage",
+        [&stages, &game](VirtualMachine* active) {
+            const auto stage = active->getIntegerParameter(0);
+            stages.push_back(stage);
+            BOOST_TEST(active == &game->getVirtualMachine());
+            if (stage >= 17) {
+                const auto* entity = game->getCurrentContext()->getThisEntity();
+                BOOST_REQUIRE(entity != nullptr);
+                BOOST_TEST(entity->getX() == entity->getDestination().getX());
+                BOOST_TEST(entity->getY() == entity->getDestination().getY());
+                BOOST_TEST(entity->getVelocity().getX() == 0.0f);
+                BOOST_TEST(entity->getVelocity().getY() == 0.0f);
+                const generated::game::game_Entity alias(*active, entity->getEntityObject());
+                BOOST_TEST(!alias.getMovingToDestination(*active));
+            }
+        },
+        {defParameter("stage", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    );
+    compile(
+        "steeringCallbacks",
+        "fun beforeSteering\nrecordSteeringStage 1\nend\n"
+        "fun updateSteering\nrecordSteeringStage 2\nend\n"
+        "fun afterSteering\nrecordSteeringStage 3\nend\n"
+        "delegate SteeringArrival\n"
+        "fun retainSteeringArrival operation:SteeringArrival\nreturn operation\nend\n"
+        "fun makeSteeringArrival stage:int\n"
+        "return retainSteeringArrival fun\nrecordSteeringStage stage\nend\nend\n"
+        "fun callableSteeringArrival\nrecordSteeringStage 18\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    entity.addSystemBeforeUpdate(
+        "before",
+        virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("beforeSteering"))
+    );
+    entity.setOnUpdate(virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("updateSteering")));
+    entity.addSystemAfterUpdate(
+        "after",
+        virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("afterSteering"))
+    );
+    const Interpreter interpreter(*virtualMachine);
+    const InterpreterValue stage(runtime.getIntegerType(), RuntimeValue{NomadInteger{17}});
+    const auto value = interpreter.runFunction(runtime.getScriptFunctionId("makeSteeringArrival"), {&stage, 1});
+    const ClosureRef callback(value.getValue().asObject<Closure>());
+    const auto references = callback->getReferenceCount();
+    entity.moveTo(PointF{3.0f, 4.0f}, 5.0f * static_cast<NomadFloat>(game->getFps()), callback);
+    BOOST_TEST(callback->getReferenceCount() == references + 1);
+    entity.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 3, 17}), boost::test_tools::per_element());
+    BOOST_TEST(callback->getReferenceCount() == references + 1);
+    stages.clear();
+    entity.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 3}), boost::test_tools::per_element());
+    entity.moveTo(
+        6.0f,
+        8.0f,
+        5.0f * static_cast<NomadFloat>(game->getFps()),
+        runtime.getScriptFunctionId("callableSteeringArrival")
+    );
+    BOOST_TEST(callback->getReferenceCount() == references);
+    stages.clear();
+    entity.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 3, 18}), boost::test_tools::per_element());
 }
 
 BOOST_AUTO_TEST_CASE(entity_velocity_methods_preserve_tracked_raw_and_axis_physics_effects) {
@@ -1711,6 +1868,10 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
         first.move(PointF{1.0f, 2.0f});
         first.move(3.0f, 4.0f);
         first.stopMoving();
+        first.moveTo(1000.0f, 1000.0f, 1.0f);
+        first.update(&scene);
+        first.moveTo(first.getPosition(), 0.0f);
+        first.update(&scene);
         BOOST_TEST(constructions == 2);
         BOOST_TEST(pointConstructions == 6);
     }
@@ -1750,6 +1911,7 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
     for (const auto& [source, expected] : definitions) {
         BOOST_TEST_CONTEXT(expected) {
             Runtime declarationRuntime;
+            registerSystemFunctions(&declarationRuntime);
             auto compiler = declarationRuntime.createCompiler();
             CompilerContext context(compiler.get());
             auto pointSources = loadGameGeometrySources();

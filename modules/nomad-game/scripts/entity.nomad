@@ -17,6 +17,37 @@ open hub game
             this.destination = new Point
         end
 
+        private fun beginMoveTo x:float y:float speed:float
+            this.destination.x = x
+            this.destination.y = y
+            this.speed = speed
+            this.velocityInvalidated = true
+            this.movingToDestination = true
+        end
+
+        private fun advanceMovement framesPerSecond:float
+            if !this.movingToDestination
+                return false
+            end
+
+            deltaX = this.destination.x - this.rectangle.x
+            deltaY = this.destination.y - this.rectangle.y
+            distance = math.hypotenuse deltaX deltaY
+            frameSpeed = this.speed / framesPerSecond
+
+            if distance > frameSpeed
+                angle = math.atan2 deltaY deltaX
+                this.setVelocity ((math.cosine angle) * frameSpeed) ((math.sine angle) * frameSpeed)
+                return false
+            end
+
+            this.rectangle.x = this.destination.x
+            this.rectangle.y = this.destination.y
+            this.setVelocity 0.0 0.0
+            this.movingToDestination = false
+            return true
+        end
+
         fun setVelocity x:float y:float
             if this.velocity.x != x || this.velocity.y != y
                 this.velocity.x = x

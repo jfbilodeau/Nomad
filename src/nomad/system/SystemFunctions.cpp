@@ -8,12 +8,322 @@
 #include <nomad/system/Float.hpp>
 #include <nomad/system/Integer.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
+#include <numbers>
+#include <utility>
+#include <vector>
 
 namespace nomad {
 
 namespace {
+
+NomadInteger absoluteInteger(const NomadInteger value) {
+    if (value == std::numeric_limits<NomadInteger>::min()) {
+        throw NomadException("math.absolute cannot represent the magnitude of the minimum int");
+    }
+
+    return integerAbsolute(value);
+}
+
+NomadInteger clampInteger(
+    const NomadInteger value,
+    const NomadInteger minimum,
+    const NomadInteger maximum
+) {
+    if (minimum > maximum) {
+        throw NomadException("math.clamp requires minimum <= maximum");
+    }
+
+    return std::clamp(value, minimum, maximum);
+}
+
+NomadFloat clampFloat(
+    const NomadFloat value,
+    const NomadFloat minimum,
+    const NomadFloat maximum
+) {
+    if (minimum > maximum) {
+        throw NomadException("math.clamp requires minimum <= maximum");
+    }
+
+    if (std::isnan(minimum) || std::isnan(maximum)) {
+        return std::numeric_limits<NomadFloat>::quiet_NaN();
+    }
+
+    if (value < minimum) {
+        return minimum;
+    }
+
+    if (value > maximum) {
+        return maximum;
+    }
+
+    return value;
+}
+
+template<typename RegisterFunction>
+void registerMathFunctions(RegisterFunction&& registerFunction) {
+    registerFunction(
+        "absolute",
+        floatAbsolute,
+        {
+            {"value", "The value whose magnitude is returned."}
+        },
+        NomadDoc("Returns the nonnegative magnitude of a float.")
+    );
+    registerFunction(
+        "absolute",
+        absoluteInteger,
+        {
+            {"value", "The value whose magnitude is returned."}
+        },
+        NomadDoc("Returns an int magnitude; the minimum int raises an error.")
+    );
+    registerFunction(
+        "arcCosine",
+        [](const NomadFloat value) {
+            return std::acos(value);
+        },
+        {
+            {"value", "The cosine, between -1.0 and 1.0."}
+        },
+        NomadDoc("Returns the inverse cosine in radians.")
+    );
+    registerFunction(
+        "arcSine",
+        [](const NomadFloat value) {
+            return std::asin(value);
+        },
+        {
+            {"value", "The sine, between -1.0 and 1.0."}
+        },
+        NomadDoc("Returns the inverse sine in radians.")
+    );
+    registerFunction(
+        "arcTangent",
+        [](const NomadFloat value) {
+            return std::atan(value);
+        },
+        {
+            {"value", "The tangent."}
+        },
+        NomadDoc("Returns the inverse tangent in radians.")
+    );
+    registerFunction(
+        "atan2",
+        [](const NomadFloat y, const NomadFloat x) {
+            return std::atan2(y, x);
+        },
+        {
+            {"y", "The vertical coordinate."},
+            {"x", "The horizontal coordinate."}
+        },
+        NomadDoc("Returns the quadrant-aware angle in radians, with y before x.")
+    );
+    registerFunction(
+        "ceiling",
+        floatCeiling,
+        {
+            {"value", "The float to ceiling."}
+        },
+        NomadDoc("Ceiling a float value.")
+    );
+    registerFunction(
+        "clamp",
+        clampFloat,
+        {
+            {"value", "The value to limit."},
+            {"minimum", "The lower bound."},
+            {"maximum", "The upper bound."}
+        },
+        NomadDoc("Limits a float to inclusive bounds; reversed bounds raise an error.")
+    );
+    registerFunction(
+        "clamp",
+        clampInteger,
+        {
+            {"value", "The value to limit."},
+            {"minimum", "The lower bound."},
+            {"maximum", "The upper bound."}
+        },
+        NomadDoc("Limits an int to inclusive bounds; reversed bounds raise an error.")
+    );
+    registerFunction(
+        "cosine",
+        floatCosine,
+        {
+            {"angle", "The angle in radians."}
+        },
+        NomadDoc("Returns the cosine of an angle.")
+    );
+    registerFunction(
+        "exponential",
+        [](const NomadFloat value) {
+            return std::exp(value);
+        },
+        {
+            {"value", "The exponent."}
+        },
+        NomadDoc("Returns e raised to the supplied power.")
+    );
+    registerFunction(
+        "floor",
+        floatFloor,
+        {
+            {"value", "The float to floor."}
+        },
+        NomadDoc("Floor a float value.")
+    );
+    registerFunction(
+        "hypotenuse",
+        [](const NomadFloat x, const NomadFloat y) {
+            return std::hypot(x, y);
+        },
+        {
+            {"x", "The first perpendicular length."},
+            {"y", "The second perpendicular length."}
+        },
+        NomadDoc("Returns the vector length without unnecessary intermediate overflow or underflow.")
+    );
+    registerFunction(
+        "logarithm",
+        [](const NomadFloat value) {
+            return std::log(value);
+        },
+        {
+            {"value", "The value whose natural logarithm is returned."}
+        },
+        NomadDoc("Returns the base-e logarithm.")
+    );
+    registerFunction(
+        "logarithm10",
+        [](const NomadFloat value) {
+            return std::log10(value);
+        },
+        {
+            {"value", "The value whose logarithm is returned."}
+        },
+        NomadDoc("Returns the base-10 logarithm.")
+    );
+    registerFunction(
+        "maximum",
+        [](const NomadFloat first, const NomadFloat second) {
+            return std::fmax(first, second);
+        },
+        {
+            {"first", "The first value."},
+            {"second", "The second value."}
+        },
+        NomadDoc("Returns the larger float, ignoring one NaN operand.")
+    );
+    registerFunction(
+        "maximum",
+        [](const NomadInteger first, const NomadInteger second) {
+            return std::max(first, second);
+        },
+        {
+            {"first", "The first value."},
+            {"second", "The second value."}
+        },
+        NomadDoc("Returns the larger int.")
+    );
+    registerFunction(
+        "minimum",
+        [](const NomadFloat first, const NomadFloat second) {
+            return std::fmin(first, second);
+        },
+        {
+            {"first", "The first value."},
+            {"second", "The second value."}
+        },
+        NomadDoc("Returns the smaller float, ignoring one NaN operand.")
+    );
+    registerFunction(
+        "minimum",
+        [](const NomadInteger first, const NomadInteger second) {
+            return std::min(first, second);
+        },
+        {
+            {"first", "The first value."},
+            {"second", "The second value."}
+        },
+        NomadDoc("Returns the smaller int.")
+    );
+    registerFunction(
+        "power",
+        floatPower,
+        {
+            {"base", "The base."},
+            {"exponent", "The exponent."}
+        },
+        NomadDoc("Raises the base to the supplied power.")
+    );
+    registerFunction(
+        "round",
+        floatRound,
+        {
+            {"value", "The value to round."}
+        },
+        NomadDoc("Rounds to the nearest integral float, with halfway values rounded away from zero.")
+    );
+    registerFunction(
+        "sine",
+        floatSin,
+        {
+            {"angle", "The angle in radians."}
+        },
+        NomadDoc("Returns the sine of an angle.")
+    );
+    registerFunction(
+        "squareRoot",
+        floatSquareRoot,
+        {
+            {"value", "The value whose square root is returned."}
+        },
+        NomadDoc("Returns the nonnegative square root.")
+    );
+    registerFunction(
+        "tangent",
+        floatTangent,
+        {
+            {"angle", "The angle in radians."}
+        },
+        NomadDoc("Returns the tangent of an angle.")
+    );
+    registerFunction(
+        "toDegrees",
+        [](const NomadFloat radians) {
+            return radians * (180.0f / std::numbers::pi_v<NomadFloat>);
+        },
+        {
+            {"radians", "The angle in radians."}
+        },
+        NomadDoc("Converts radians to degrees.")
+    );
+    registerFunction(
+        "toRadians",
+        [](const NomadFloat degrees) {
+            return degrees * (std::numbers::pi_v<NomadFloat> / 180.0f);
+        },
+        {
+            {"degrees", "The angle in degrees."}
+        },
+        NomadDoc("Converts degrees to radians.")
+    );
+    registerFunction(
+        "truncate",
+        [](const NomadFloat value) {
+            return std::trunc(value);
+        },
+        {
+            {"value", "The value to truncate."}
+        },
+        NomadDoc("Rounds toward zero, returning an integral float.")
+    );
+}
 
 void registerBreakpoint(Runtime* runtime) {
     const auto id = runtime->registerNativeFunction(
@@ -126,22 +436,22 @@ void registerConversions(Runtime* runtime) {
 void registerSystemFunctions(Runtime* runtime) {
     registerBreakpoint(runtime);
 
-    const auto ceilingId = runtime->registerNativeFunction(
-        "math.ceiling",
-        floatCeiling,
-        {{"value", NomadParamDoc("The float to ceiling")}},
-        NomadDoc("Ceiling a float value.")
-    );
-    const auto floorId = runtime->registerNativeFunction(
-        "math.floor",
-        floatFloor,
-        {{"value", NomadParamDoc("The float to floor")}},
-        NomadDoc("Floor a float value.")
-    );
-
-    if (ceilingId.isInvalid() || floorId.isInvalid()) {
-        throw NomadException("Failed to register math functions");
-    }
+    registerMathFunctions([runtime](
+        const NomadString& name,
+        auto function,
+        const std::vector<TypedParameterDefinition>& parameters,
+        NomadDocArg
+    ) {
+        const auto id = runtime->registerNativeFunction(
+            "math." + name,
+            std::move(function),
+            parameters,
+            doc
+        );
+        if (id.isInvalid()) {
+            throw NomadException("Failed to register math." + name);
+        }
+    });
 
     registerConversions(runtime);
 }
@@ -152,24 +462,39 @@ void registerSystemHubFunctions(Runtime* runtime) {
         throw NomadException("System module requires a script-declared math hub");
     }
 
-    const auto ceilingId = runtime->registerHubNativeFunction(
-        hubId,
-        "ceiling",
-        floatCeiling,
-        {{"value", NomadParamDoc("The float to ceiling")}},
-        NomadDoc("Ceiling a float value.")
-    );
-    const auto floorId = runtime->registerHubNativeFunction(
-        hubId,
-        "floor",
-        floatFloor,
-        {{"value", NomadParamDoc("The float to floor")}},
-        NomadDoc("Floor a float value.")
-    );
+    registerMathFunctions([runtime](
+        const NomadString& name,
+        auto function,
+        const std::vector<TypedParameterDefinition>& parameters,
+        const NomadString&
+    ) {
+        using Binding = detail::TypedNativeFunctionTraits<decltype(function)>;
+        const auto signature = Binding::makeParameters(*runtime, parameters, typename Binding::Indices{});
+        std::vector<const Type*> argumentTypes;
+        argumentTypes.reserve(signature.size());
+        for (const auto& parameter : signature) {
+            argumentTypes.push_back(parameter.type);
+        }
 
-    if (ceilingId.isInvalid() || floorId.isInvalid()) {
-        throw NomadException("Failed to register math hub functions");
-    }
+        const auto qualifiedName = "math." + name;
+        const auto resolution = runtime->resolveFunction(qualifiedName, argumentTypes);
+        if (!resolution.isResolved()) {
+            throw NomadException(runtime->describeResolveFailure(qualifiedName, resolution));
+        }
+
+        const auto* declaration = runtime->getNativeFunction(resolution.id);
+        if (
+            declaration == nullptr ||
+            declaration->getReturnType() != detail::getTypedNativeType<typename Binding::ReturnType>(*runtime)
+        ) {
+            throw NomadException("System module requires a matching foreign declaration for " + qualifiedName);
+        }
+
+        runtime->bindNativeFunction(
+            resolution.id,
+            Binding::bind(std::move(function), typename Binding::Indices{})
+        );
+    });
 }
 
 void registerSystemPrimitives(Runtime* runtime) {

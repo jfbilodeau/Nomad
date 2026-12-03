@@ -351,6 +351,14 @@ their velocity. Move and stop leave the destination, speed, and arrival callback
 unchanged, but a canceled operation does not trigger arrival. A later move-to
 request can start movement again.
 
+Move-to steering runs after the entity's before-update systems, update callback,
+and after-update systems. Each update uses the current speed divided by the
+game's frames per second. A destination within that step is assigned directly,
+velocity is cleared, and the request is marked complete before its arrival
+callback runs. The callback runs once in the arriving entity's game context.
+Normal physics position writeback still applies; reaching a destination does
+not teleport an existing physics body.
+
 Direct `target.velocity` assignments and edits to its `x`/`y` fields remain raw
 data edits, without automatic physics refresh or move-to cancellation. Legacy
 `this.velocity.set` and `this.velocity.clear` use the tracked velocity setter;

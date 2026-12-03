@@ -196,6 +196,30 @@ BOOST_AUTO_TEST_CASE(dependency_struct_fields_generate_only_referenced_wrappers)
     }
 }
 
+BOOST_AUTO_TEST_CASE(source_math_signatures_support_binding_generation_without_loading_native_modules) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['system']\n");
+    fixture.setScript(
+        "class Measurements\n"
+        "length = math.hypotenuse 3.0 4.0\n"
+        "angle = math.atan2 1.0 0.0\n"
+        "roundedDown = math.floor 2.75\n"
+        "roundedUp = math.ceiling 2.75\n"
+        "power = math.power 2.0 3.0\nend\n"
+    );
+    auto options = fixture.getOptions();
+    options.sdkDirectory = getSdkDirectory();
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.classes.size() == 1U);
+    BOOST_TEST(model.classes.front().name == "Measurements");
+    BOOST_REQUIRE(model.classes.front().fields.size() == 5U);
+    BOOST_TEST(std::ranges::all_of(model.classes.front().fields, [](const BindingField& field) {
+        return field.type == "float";
+    }));
+    BOOST_TEST(!generateModuleBindings(options).fresh);
+}
+
 BOOST_AUTO_TEST_CASE(cpp_keywords_flattened_names_and_accessor_collisions_are_rejected) {
     const BindingTestFixture fixture;
     for (const auto& script : {

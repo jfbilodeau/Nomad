@@ -1,5 +1,7 @@
 // Copyright (c) 2025-2026 Jean-François Bilodeau (@jfbilodeau).
 
+#include <LanguageTestFixture.hpp>
+
 #include <boost/test/unit_test.hpp>
 
 #include "nomad/system/String.hpp"
@@ -9,13 +11,158 @@
 #include <boost/scope_exit.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <new>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 using namespace nomad;
+
+BOOST_AUTO_TEST_SUITE(system_math)
+
+BOOST_AUTO_TEST_CASE(common_functions_are_callable_with_float_and_integer_overloads) {
+    nomad::test::LanguageTestFixture fixture;
+    fixture.addFunction("commonMath", R"nomad(
+assert (math.absolute (-7)) == 7
+assert (math.absolute (-7.5)) == 7.5
+assert (math.minimum 8 3) == 3
+assert (math.minimum 8.0 3.0) == 3.0
+assert (math.maximum 8 3) == 8
+assert (math.maximum 8.0 3.0) == 8.0
+assert (math.clamp 9 2 5) == 5
+assert (math.clamp (-9) 2 5) == 2
+assert (math.clamp 3 2 5) == 3
+assert (math.clamp 9.0 2.0 5.0) == 5.0
+assert (math.clamp (-9.0) 2.0 5.0) == 2.0
+assert (math.clamp 3.0 2.0 5.0) == 3.0
+assert (math.squareRoot 9.0) == 3.0
+assert (math.power 2.0 3.0) == 8.0
+assert (math.round 2.5) == 3.0
+assert (math.round (-2.5)) == -3.0
+assert (math.truncate 2.9) == 2.0
+assert (math.truncate (-2.9)) == -2.0
+assert (math.floor (-2.1)) == -3.0
+assert (math.ceiling (-2.1)) == -2.0
+assert (math.absolute ((math.sine (pi / 2.0)) - 1.0)) < 0.000001
+assert (math.cosine 0.0) == 1.0
+assert (math.absolute ((math.tangent (pi / 4.0)) - 1.0)) < 0.000001
+assert (math.absolute ((math.arcSine 1.0) - pi / 2.0)) < 0.000001
+assert (math.arcCosine 1.0) == 0.0
+assert (math.absolute ((math.arcTangent 1.0) - pi / 4.0)) < 0.000001
+assert (math.absolute ((math.atan2 1.0 (-1.0)) - 3.0 * pi / 4.0)) < 0.000001
+assert (math.absolute ((math.atan2 (-1.0) (-1.0)) + 3.0 * pi / 4.0)) < 0.000001
+assert (math.logarithm 1.0) == 0.0
+assert (math.logarithm10 100.0) == 2.0
+assert (math.exponential 0.0) == 1.0
+assert (math.absolute ((math.logarithm (math.exponential 2.0)) - 2.0)) < 0.000001
+assert (math.absolute ((math.toRadians 180.0) - pi)) < 0.000001
+assert (math.absolute ((math.toDegrees pi) - 180.0)) < 0.0001
+return math.hypotenuse 3.0 4.0
+)nomad");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("commonMath");
+    BOOST_TEST(!outcome.fault.has_value());
+    BOOST_TEST(outcome.returnTypeName == "float");
+    BOOST_TEST(outcome.floatValue == 5.0f);
+}
+
+BOOST_AUTO_TEST_CASE(float_domains_and_vector_length_follow_numeric_contracts) {
+    nomad::test::LanguageTestFixture fixture;
+    fixture.addFunction("mathDomains", R"nomad(
+fun negativeRoot
+    return math.squareRoot (-1.0)
+end
+fun invalidArc
+    return math.arcSine 2.0
+end
+fun zeroLogarithm
+    return math.logarithm 0.0
+end
+fun overflowingExponential
+    return math.exponential 1000.0
+end
+fun length value:float
+    return math.hypotenuse value value
+end
+fun smaller value:float
+    return math.minimum value 2.0
+end
+fun larger value:float
+    return math.maximum value 2.0
+end
+fun clamped value:float
+    return math.clamp value 0.0 1.0
+end
+fun nanBound value:float
+    return math.clamp 0.5 value 1.0
+end
+fun truncated value:float
+    return math.truncate value
+end
+)nomad");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    BOOST_TEST(std::isnan(fixture.execute("negativeRoot").floatValue));
+    BOOST_TEST(std::isnan(fixture.execute("invalidArc").floatValue));
+    const auto logarithm = fixture.execute("zeroLogarithm").floatValue;
+    BOOST_TEST(std::isinf(logarithm));
+    BOOST_TEST(std::signbit(logarithm));
+    const auto exponential = fixture.execute("overflowingExponential").floatValue;
+    BOOST_TEST(std::isinf(exponential));
+    BOOST_TEST(!std::signbit(exponential));
+    for (const auto value : {1.0e30f, 1.0e-30f}) {
+        const auto length = fixture.execute("length", {RuntimeValue{value}}).floatValue;
+        BOOST_TEST(std::isfinite(length));
+        BOOST_TEST(length / value == 1.41421356f, boost::test_tools::tolerance(0.000001f));
+    }
+
+    const auto nan = std::numeric_limits<NomadFloat>::quiet_NaN();
+    BOOST_TEST(fixture.execute("smaller", {RuntimeValue{nan}}).floatValue == 2.0f);
+    BOOST_TEST(fixture.execute("larger", {RuntimeValue{nan}}).floatValue == 2.0f);
+    BOOST_TEST(std::isnan(fixture.execute("clamped", {RuntimeValue{nan}}).floatValue));
+    BOOST_TEST(std::isnan(fixture.execute("nanBound", {RuntimeValue{nan}}).floatValue));
+    const auto truncated = fixture.execute("truncated", {RuntimeValue{NomadFloat{-0.25f}}}).floatValue;
+    BOOST_TEST(truncated == 0.0f);
+    BOOST_TEST(std::signbit(truncated));
+}
+
+BOOST_AUTO_TEST_CASE(unrepresentable_integer_magnitudes_and_reversed_bounds_report_errors) {
+    nomad::test::LanguageTestFixture fixture;
+    fixture.addFunction("mathErrors", R"nomad(
+fun integerMagnitude value:int
+    return math.absolute value
+end
+fun integerBounds
+    return math.clamp 0 2 1
+end
+fun floatBounds
+    return math.clamp 0.0 2.0 1.0
+end
+)nomad");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    BOOST_CHECK_EXCEPTION(
+        (void)fixture.execute("integerMagnitude", {RuntimeValue{std::numeric_limits<NomadInteger>::min()}}),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView{error.what()}.find("math.absolute") != NomadStringView::npos;
+        }
+    );
+    for (const auto* function : {"integerBounds", "floatBounds"}) {
+        BOOST_CHECK_EXCEPTION(
+            (void)fixture.execute(function),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView{error.what()} == "math.clamp requires minimum <= maximum";
+            }
+        );
+    }
+
+    BOOST_TEST(fixture.execute("integerMagnitude", {RuntimeValue{NomadInteger{-7}}}).integerValue == 7);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_AUTO_TEST_CASE(scope_exit_restores_state_on_return_and_exception) {
     auto state = 7;

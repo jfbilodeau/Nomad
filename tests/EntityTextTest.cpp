@@ -21,6 +21,8 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/SystemFunctions.hpp>
+
 #include <SDL3/SDL.h>
 
 #include <boost/test/unit_test.hpp>
@@ -76,6 +78,7 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
+    registerSystemFunctions(&runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(machine);
@@ -122,6 +125,7 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
+    registerSystemFunctions(&runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(machine);
@@ -249,6 +253,7 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
+    registerSystemFunctions(&runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(machine);

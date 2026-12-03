@@ -1014,6 +1014,8 @@ const nomad::BindingType& typeContract5() {
             {"y", "float", true, true},
         },
         {
+            {"advanceMovement", {"float"}, "bool"},
+            {"beginMoveTo", {"float", "float", "float"}, "void"},
             {"move", {"Point"}, "void"},
             {"move", {"float", "float"}, "void"},
             {"pause", {}, "void"},
@@ -1384,6 +1386,48 @@ void game_Entity::setY(
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 3, value);
 }
 
+nomad::NomadBoolean game_Entity::invokeAdvanceMovement(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat framesPerSecondArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{framesPerSecondArgument})
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        0,
+        arguments
+    );
+
+    return result.getValue().getBooleanValue();
+}
+
+void game_Entity::invokeBeginMoveTo(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadFloat speedArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(1).id);
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{speedArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        1,
+        arguments
+    );
+}
+
 void game_Entity::invokeMove(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::game::Point& velocityArgument
@@ -1396,7 +1440,7 @@ void game_Entity::invokeMove(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        0,
+        2,
         arguments
     );
 }
@@ -1408,7 +1452,7 @@ void game_Entity::invokeMove(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(1).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(3).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
@@ -1416,7 +1460,7 @@ void game_Entity::invokeMove(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        1,
+        3,
         arguments
     );
 }
@@ -1429,7 +1473,7 @@ void game_Entity::invokePause(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        2,
+        4,
         {}
     );
 }
@@ -1446,7 +1490,7 @@ void game_Entity::invokeSetVelocity(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        3,
+        5,
         arguments
     );
 }
@@ -1458,7 +1502,7 @@ void game_Entity::invokeSetVelocity(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
@@ -1466,7 +1510,7 @@ void game_Entity::invokeSetVelocity(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        4,
+        6,
         arguments
     );
 }
@@ -1477,14 +1521,14 @@ void game_Entity::invokeSetVelocityX(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(7).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument})
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        5,
+        7,
         arguments
     );
 }
@@ -1495,14 +1539,14 @@ void game_Entity::invokeSetVelocityY(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(8).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{yArgument})
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        6,
+        8,
         arguments
     );
 }
@@ -1515,7 +1559,7 @@ void game_Entity::invokeStopMoving(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        7,
+        9,
         {}
     );
 }
@@ -1528,7 +1572,7 @@ void game_Entity::invokeUnpause(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        8,
+        10,
         {}
     );
 }

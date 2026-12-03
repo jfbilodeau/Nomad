@@ -103,6 +103,11 @@ fun retainedPhysicsBody
     ownWorld = new PhysicsWorld 0.0 0.0
     return new PhysicsBody ownWorld body.kinematic
 end
+assert (math.hypotenuse 3.0 4.0) == 5.0
+assert (math.absolute (-7)) == 7
+assert (math.clamp 8 1 4) == 4
+assert (math.absolute ((math.atan2 1.0 0.0) - math.PI / 2.0)) < 0.000001
+assert (math.logarithm10 100.0) == 2.0
 assert (isDynamic body.dynamic)
 assert (isDynamic body.static) == false
 assert (isDynamic body.kinematic) == false
@@ -232,6 +237,26 @@ game.createScene initializeScene
 ]=])
 nomadRunTestCommand("Construct source Entity state before queued initialization"
     COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STATE_COMPLETE")
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+fun steeringArrival
+    assert this.x == 4.0
+    assert this.y == 6.0
+    assert this.velocity.x == 0.0
+    assert this.velocity.y == 0.0
+    print "ENTITY_SOURCE_STEERING_COMPLETE"
+    system.exit
+end
+fun initializeMovingEntity
+    this.moveToThen 4.0 6.0 150.0 steeringArrival
+end
+fun initializeMovingScene
+    current = game.scene
+    current.createEntity initializeMovingEntity 1.0 2.0 0
+end
+game.createScene initializeMovingScene
+]=])
+nomadRunTestCommand("Steer through source Entity code and invoke the native arrival callback"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STEERING_COMPLETE")
 file(WRITE "${PROJECT}/res/scripts/main.nomad"
     "assert os.argv.count == 0\nprint \"OS_EMPTY_ARGUMENTS_COMPLETE\"\nsystem.exit\n")
 nomadRunTestCommand("Run OS application without separator"

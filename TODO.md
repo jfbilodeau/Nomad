@@ -1,22 +1,12 @@
 # TODO
 Things the author wants to do.
 
-## Problems
+## Issues
 [ ] Sprites that are consolidated in spritesheets are still exported during `nomadw package`
 [ ] `$init` shows up in LSP
 
-## Open
+# This iteration
 [ ] Auto static methods (Auto `this` detection`)
-[ ] Object serialization
-[ ] `object` dynamic type
-[ ] Code: distinguish between property and variable
-[ ] Line continuation. Use operator? (`myMethod.nextMethod` -> `myMethod\n.nextMethod`)
-[ ] Use `Task<T>` for callbacks?
-[ ] Support for Nomad unit testing
-[ ] Improve animations declaration (avoid duplicate files...)
-[ ] Add private hub/class members
-[ ] Finish converting `NomadId` to strong types (Game module).
-[ ] Script fault handling
 [ ] Support "external" implementation:
 ```nomad
 # File A
@@ -25,17 +15,29 @@ hub example
     class A end  # The `end` keyword indicates the class is defined outside the hub.
 end
 ---
-# File B
+# File B or same file
 class example.A
     # Class A can be defined in `example` hub even though it's closed.
     # ...
 end
 ```
+[ ] Support for Nomad unit testing
+[ ] "Nomad Doc" strings for script functions, enums, events, etc...
+
+## Open
+[ ] Compiler inline functions
+[ ] Object serialization
+[ ] `object` dynamic type
+[ ] Code: distinguish between property and variable
+[ ] Line continuation. Use operator? (`myMethod.nextMethod` -> `myMethod\n.nextMethod`)
+[ ] Use `Task<T>` for callbacks?
+[ ] Improve animations declaration (avoid duplicate files...)
+[ ] Finish converting `NomadId` to strong types (Game module).
+[ ] Script fault handling
 [ ] File IO module.
 [ ] Replace ref counting with garbage collector.
 [ ] Game debug console--root should be Game/Inventory/Windows/etc.
 [ ] Need to add `game.mouse.x/y`, `scene.mouse.x/y` and `this.mouse.x/y`
-[ ] "Nomad Doc" strings for script functions, enums, events, etc...
 [ ] Sample game/apps
 [ ] Native GUI?
 [ ] Select text (`t.*`) language--"en", "fr", etc.
@@ -49,7 +51,6 @@ end
 [ ] Auto publish Nomad plugin to VS Code extensions
 [ ] Compile to binary
 [ ] LLVM
-[ ] Compiler inline functions
 [ ] Gen game docs for modding
 [ ] Implicit constructor name:
 ```nomad
@@ -59,6 +60,7 @@ a = new 20  # Type for `a` is known. Reused.
 ```
  
 ## Completed
+[X] Add private hub/class members
 [X] `struct` (Embedded types, pass by copy)
 [X] Refactor module names. `<module_name>` -> `<module_name>.nomad.dll`. Drop the `nomad-*` prefix. Replace with `nomad.*`?
 [X] Nomad scripts in modules

@@ -2119,6 +2119,119 @@ Nomad, including the arrival-callback ownership/invocation boundary before movin
 callback state. Keep physics resources and parent/Scene lifecycle changes
 separate, and do not resume failure cleanup without explicit approval.
 
+#### Common math hub expansion: complete
+
+The user selected a math-only prerequisite before move-to steering. The source
+math hub now declares hypotenuse and atan2 plus sine/cosine/tangent and inverses,
+absolute/squareRoot/power, round/truncate, minimum/maximum/clamp, natural/base-10
+logarithms/exponential, and radians/degrees conversion. Absolute, minimum,
+maximum, and clamp have int overloads; other additions are float-only. Existing
+ceiling/floor behavior and conversion APIs remain unchanged.
+
+Ordinary native numeric callbacks implement the source foreign declarations.
+The same function definitions register direct standalone-host functions through
+the existing registerSystemFunctions API. Existing typed native binding paths
+supply compile-known parameter/result types; no VM/Interpreter changes, new
+opcodes, per-call metadata lookup, or execution allocation layer is added.
+Module binding resolves and validates declarations before execution and reports
+missing/mismatched signatures instead of silently creating replacement APIs.
+
+Angles use radians. Floating-point functions follow standard NaN/infinity
+semantics; minimum/maximum ignore one NaN, while clamp propagates NaN.
+Integer absolute overflow and reversed clamp bounds raise explicit function
+errors. These dynamic numeric-domain checks belong to the math functions, not
+repeated compiler correctness checks in the VM.
+
+Regressions cover the callable groups and int overloads,
+atan2 quadrants, robust vector lengths, rounding/conversions, NaN/domain behavior,
+explicit errors, module execution/analysis, missing declarations, source-only
+binding generation, and consuming application execution. Entity steering,
+callback ownership, and failure cleanup remain unchanged.
+
+ALL_BUILD, all new math regressions, bindings/source-only generation, tooling,
+module-runtime integration, compiler exports, packaged graphical smoke, refreshed
+strict documentation, and whitespace checks passed. The retained editor grammar
+was regenerated for the new math names. Remaining units retain only the two known
+logging assertions and four deferred constructor-cleanup assertions. The language
+group retains only the known CallableCatalogTest.cpp:319 diagnostic-text
+assertion. No unrelated failures were changed or suppressed, and no manual
+gameplay/editor validation was performed.
+
+Stop for review. Next return to source move-to setup and steering using the new
+math APIs, reviewing the arrival-callback boundary before moving callback state.
+The recommended bounded path reports arrival to the existing native callback
+dispatch first; no callback-lifetime, parent/Scene, or failure-cleanup change is
+approved by this math increment.
+
+#### Closed source math hub: complete
+
+The math hub is a closed Nomad declaration in its own math.nomad source file;
+declarations.nomad retains the open system hub. Every math function, including
+ceiling and floor, has a source foreign signature. C++ binds those existing
+signatures and supplies no additional math declarations during module parsing.
+The unified math callback list also preserves the existing standalone
+registerSystemFunctions entry point and numeric behavior. System remains open.
+
+Application scripts can no longer extend or redeclare math. Existing tests now
+place custom rounded helpers in their own hub while continuing to extend system;
+focused regressions reject both open and closed math redeclarations. Source-only
+binding analysis now covers ceiling/floor without loading native modules.
+No compiler, VM, ownership, or execution-allocation behavior changes are added.
+
+ALL_BUILD, closed-hub extension regressions, math/standalone tests, bindings,
+source-only ceiling/floor analysis, tooling, module-runtime integration, compiler
+exports, packaged graphical smoke, refreshed grammar, strict documentation, and
+whitespace checks passed. Remaining units retain only the two known logging and
+four deferred constructor-cleanup assertions. The full language group and
+manual gameplay/editor validation were not rerun for this follow-up.
+
+This change preserves the preceding uncommitted common-math increment. Move-to
+steering and failure cleanup remain outside this increment. Stop for review.
+
+#### Source move-to setup and steering: complete
+
+Entity's private beginMoveTo method owns destination/speed setup and the existing
+velocity-dirty/active effects. The private advanceMovement(framesPerSecond)
+method performs steering with the ordinary math.hypotenuse/atan2/cosine/sine APIs
+and returns true on arrival. It does not construct replacement geometry values.
+Native Entity forwards both callback-taking setup overloads and preserves its
+inactive fast gate before invoking steering.
+
+Arrival assigns rectangle coordinates directly, clears velocity through the
+existing tracked setter, and clears the active request before returning true.
+It preserves the destination and position-dirty semantics, including normal
+physics writeback rather than teleporting a body. Zero/negative speeds remain
+unrestricted. The existing native callbacks run after steering in the same Game
+context and update-system order; their storage, captures, release timing, and
+callable-ID versus closure dispatch remain native and unchanged.
+
+The new source dependency on math is explicit in standalone test hosts through
+the existing system registration API. ModuleHost already loads system for game.
+No new VM/compiler/opcode behavior, Interpreter dependencies, callback bridge,
+allocation mechanism, failure cleanup, or parent/Scene lifecycle is added.
+All earlier uncommitted math work and concurrent user source changes are retained.
+
+Regressions cover ordinary source storage/alternate VMs,
+diagonal stepping and exact arrival, zero/negative speeds, callback order/captures
+and replacement ownership, physical-body writeback, and actual queued gameplay
+through source steering and a native arrival callback. Existing cancellation,
+rearming, and constructor-count checks remain in place. Stop for review before
+selecting the source arrival-callback migration.
+
+ALL_BUILD, all new steering/callback regressions, bindings/freshness, tooling,
+module-runtime integration with actual queued steering and arrival, compiler
+exports, packaged graphical smoke, refreshed grammar, strict documentation, and
+whitespace checks passed. Constructor counts stay at one Rectangle and three
+Points through both steering and arrival. Remaining units retain only the two
+known logging and four deferred constructor-cleanup assertions; no checks were
+weakened or skipped. The full language group and manual gameplay/editor validation
+were not rerun for this source/host-bridge increment.
+
+Next discuss replacing the native callable-ID/closure arrival storage with a
+source delegate, including capture lifetime, cancellation/replacement behavior,
+and preservation of the scene/entity callback context. Do not combine that
+decision with parent/Scene lifecycle changes or resume failure cleanup.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
