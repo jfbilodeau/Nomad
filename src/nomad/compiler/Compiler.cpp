@@ -1935,7 +1935,7 @@ bool Compiler::resolveFunction(CompilerContext* context, const FunctionCompilati
     }
 
     if (source.kind == CompilationCallableTarget::HubInitializer) {
-        CompilerContext initializerContext(this, context->getMode(), nullptr, true);
+        CompilerContext initializerContext(this, context->getOptions(), context->getMode(), nullptr, true);
         initializerContext.setHub(source.function->getHub());
         const auto resolved = source.ast->resolve(&initializerContext, source.function);
         context->addDiagnostics(initializerContext.getDiagnostics());
@@ -1984,7 +1984,7 @@ void Compiler::inferTypes(CompilerContext* context) {
             reportError("Type inference did not converge");
         }
 
-        CompilerContext inferenceContext(this, context->getMode());
+        CompilerContext inferenceContext(this, context->getOptions(), context->getMode());
 
         for (const auto& source: m_functions) {
             try {
@@ -3039,7 +3039,13 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
         const auto pending = std::move(m_pendingFormatStrings[index]);
         auto* function = m_runtime->getScriptCallable(pending.functionId);
         reportExceptions(function->getPath(), [&] {
-            CompilerContext placeholderContext(this, context->getMode(), nullptr, pending.hubInitializer);
+            CompilerContext placeholderContext(
+                this,
+                context->getOptions(),
+                context->getMode(),
+                nullptr,
+                pending.hubInitializer
+            );
             placeholderContext.setHub(pending.hub);
             (void)pending.literal->parsePlaceholders(&placeholderContext, function, pending.sourceContent);
             context->addDiagnostics(placeholderContext.getDiagnostics());

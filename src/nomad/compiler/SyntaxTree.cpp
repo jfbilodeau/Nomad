@@ -276,7 +276,13 @@ void HubInitializerStatement::setInitialValue(std::unique_ptr<InterpreterValue> 
 }
 
 void HubInitializerStatement::onResolve(CompilerContext* context, ScriptCallableBase* /*function*/) {
-    CompilerContext initializerContext(context->getCompiler(), context->getMode(), nullptr, true);
+    CompilerContext initializerContext(
+        context->getCompiler(),
+        context->getOptions(),
+        context->getMode(),
+        nullptr,
+        true
+    );
     initializerContext.setHub(m_hub);
     try {
         AssignmentStatement::onResolve(&initializerContext, m_sourceFunction);

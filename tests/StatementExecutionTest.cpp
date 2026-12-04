@@ -48,7 +48,7 @@ bool preParseTestStatement(CompilerContext*, ScriptCallableBase*, Tokenizer*, co
 
 template<typename Node>
 void resolveForInterpreter(Compiler* compiler, Node& node) {
-    CompilerContext compilerContext(compiler, CompilerMode::Interpreter);
+    CompilerContext compilerContext(compiler, {}, CompilerMode::Interpreter);
     BOOST_REQUIRE(node.resolve(&compilerContext, nullptr));
 }
 
@@ -58,7 +58,7 @@ BOOST_AUTO_TEST_CASE(statement_execution_assigns_interpreter_local_variables)
 {
     Runtime runtime;
     auto compiler = runtime.createCompiler();
-    CompilerContext compilerContextForStatements(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext compilerContextForStatements(compiler.get(), {}, CompilerMode::Interpreter);
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -131,7 +131,7 @@ BOOST_AUTO_TEST_CASE(statement_evaluation_defaults_to_unsupported)
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
-    CompilerContext supportedTokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext supportedTokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer supportedTokenizer(&supportedTokenizerContext, "test.nomad", "supported");
     auto supported = parser::parseStatement(&supportedTokenizerContext, nullptr, &supportedTokenizer);
     BOOST_REQUIRE(supported != nullptr);
@@ -151,7 +151,7 @@ BOOST_AUTO_TEST_CASE(statement_availability_is_enforced_from_registration)
             Runtime runtime;
             auto compiler = runtime.createCompiler();
             compiler->registerParseStatementFn("custom", availability, parseExecutableTestStatement);
-            CompilerContext context(compiler.get(), mode);
+            CompilerContext context(compiler.get(), {}, mode);
             Tokenizer tokens(&context, "availability.nomad", "custom");
             const auto statement = parser::parseStatement(&context, nullptr, &tokens);
             const auto allowed = availability == StatementAvailability::Both ||
@@ -283,7 +283,7 @@ BOOST_AUTO_TEST_CASE(statement_execution_calls_compiled_functions_with_interpret
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "incrementScore 17");
     auto statement = parser::parseLine(&tokenizerContext, nullptr, &tokenizer);
     BOOST_REQUIRE(statement != nullptr);
@@ -337,7 +337,7 @@ BOOST_AUTO_TEST_CASE(expression_execution_calls_registered_nativeFunctions_witho
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "identity \"console\"");
     auto expression = parser::parseExpression(&tokenizerContext, nullptr, &tokenizer);
     resolveForInterpreter(compiler.get(), *expression);
@@ -368,7 +368,7 @@ BOOST_AUTO_TEST_CASE(statement_execution_calls_registered_void_nativeFunctions)
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "remember 42");
     auto statement = parser::parseLine(&tokenizerContext, nullptr, &tokenizer);
     BOOST_REQUIRE(statement != nullptr);
@@ -397,7 +397,7 @@ BOOST_AUTO_TEST_CASE(native_function_expression_faults_propagate_but_execute_rep
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "fail");
     auto expression = parser::parseExpression(&tokenizerContext, nullptr, &tokenizer);
     resolveForInterpreter(compiler.get(), *expression);

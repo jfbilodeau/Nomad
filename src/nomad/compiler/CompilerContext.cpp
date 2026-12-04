@@ -65,9 +65,15 @@ LoopStatement* CompilerContext::getEnclosingLoop(const ScriptCallableBase* funct
     return nullptr;
 }
 
-CompilerContext::CompilerContext(Compiler* compiler, const CompilerMode mode,
-    const InterpreterContext* interpreterContext, const bool hubInitializer):
+CompilerContext::CompilerContext(
+    Compiler* compiler,
+    const CompilerOptions& options,
+    const CompilerMode mode,
+    const InterpreterContext* interpreterContext,
+    const bool hubInitializer
+):
     m_compiler(compiler),
+    m_options(options),
     m_mode(mode),
     m_interpreterContext(interpreterContext),
     m_hubInitializer(hubInitializer)
@@ -118,6 +124,10 @@ bool CompilerContext::consumePrivateDeclaration() {
 
 Compiler* CompilerContext::getCompiler() const {
     return m_compiler;
+}
+
+const CompilerOptions& CompilerContext::getOptions() const {
+    return m_options;
 }
 
 bool CompilerContext::isHubInitializer() const {

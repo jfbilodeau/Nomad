@@ -3371,6 +3371,21 @@ compilation refuses to proceed if it already contains errors. Use a fresh runtim
 for independent analysis snapshots, or provide a runtime containing the host APIs
 needed by the scripts. Compilation does not execute scripts.
 
+Pass `CompilerOptions` as the second `CompilerContext` constructor argument to
+configure a compilation:
+
+```cpp
+nomad::CompilerOptions options;
+options.setAssertionsEnabled(false);
+nomad::CompilerContext context(compiler.get(), options);
+```
+
+The context owns a copy of the options, available through `getOptions()`.
+Assertions are enabled by default. When disabled, assertion conditions are still
+parsed and type-checked, but are not executed and produce no assertion
+instructions or failure messages. The setting applies to application and module
+sources compiled with that context.
+
 `registerSourceRoots(roots)` configures additional `SourceRoot` entries before
 the first `registerSources` call. Each entry supplies a path, optional owner
 name, and a `required` flag. The compiler discovers these roots with the first

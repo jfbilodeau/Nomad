@@ -251,7 +251,7 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
                 continue;
             }
             auto* compiler = context->getCompiler();
-            CompilerContext initializerContext(compiler, context->getMode(), nullptr, true);
+            CompilerContext initializerContext(compiler, context->getOptions(), context->getMode(), nullptr, true);
             initializerContext.setHub(qualifiedName);
             auto expression = parser::parseExpression(&initializerContext, function, tokens);
             const auto validLine = parser::expectEndOfLine(&initializerContext, function, tokens);
@@ -772,10 +772,17 @@ std::unique_ptr<Statement> parseFunStatement(CompilerContext* context, ScriptCal
 
 class AssertStatement : public Statement {
 public:
-    AssertStatement(NomadIndex row, NomadIndex col, NomadString line, std::unique_ptr<Expression> expression) :
+    AssertStatement(
+        NomadIndex row,
+        NomadIndex col,
+        NomadString line,
+        std::unique_ptr<Expression> expression,
+        bool enabled
+    ) :
         Statement(row, col),
         m_line(std::move(line)),
-        m_expression(std::move(expression))
+        m_expression(std::move(expression)),
+        m_enabled(enabled)
     {}
 
     [[nodiscard]] bool usesReceiver() const override {
@@ -794,6 +801,10 @@ protected:
     }
 
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override {
+        if (!m_enabled) {
+            return;
+        }
+
         auto assert_message =
             "Assertion failed: " +
             function->getQualifiedName() +
@@ -815,6 +826,7 @@ protected:
 private:
     NomadString m_line;
     std::unique_ptr<Expression> m_expression;
+    bool m_enabled;
 };
 
 std::unique_ptr<Statement> parseAssertStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
@@ -830,7 +842,8 @@ std::unique_ptr<Statement> parseAssertStatement(CompilerContext* context, Script
         tokens->getLineIndex(),
         tokens->getColumnIndex(),
         std::move(line),
-        std::move(expression)
+        std::move(expression),
+        context->getOptions().getAssertionsEnabled()
     );
 }
 

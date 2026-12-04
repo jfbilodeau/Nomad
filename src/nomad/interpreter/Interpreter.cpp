@@ -561,7 +561,7 @@ std::optional<InterpreterValue> Interpreter::evaluateFormatExpression(
 ) const {
     auto* function = evaluation.getCallable();
     auto compiler = evaluation.getRuntime()->createCompiler();
-    CompilerContext context(compiler.get(), CompilerMode::Interpreter, &evaluation);
+    CompilerContext context(compiler.get(), {}, CompilerMode::Interpreter, &evaluation);
     if (sourceLine == 0 || sourceLine == NOMAD_INVALID_INDEX) {
         sourceLine = 1;
     }
@@ -685,7 +685,7 @@ NomadBoolean Interpreter::execute(const SourceText& source, InterpreterContext& 
         auto* callable = evaluation.getCallable();
         auto* runtime = evaluation.getRuntime();
         auto compiler = runtime->createCompiler();
-        CompilerContext compilerContext(compiler.get(), CompilerMode::Interpreter, &evaluation);
+        CompilerContext compilerContext(compiler.get(), {}, CompilerMode::Interpreter, &evaluation);
         compilerContext.setSource(callable->getPath(), callable->getPath());
         Tokenizer tokenizer(&compilerContext, source.sourceName, source.text);
         if (compilerContext.hasError()) {

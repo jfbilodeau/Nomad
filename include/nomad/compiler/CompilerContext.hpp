@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <nomad/compiler/CompilerDiagnostic.hpp>
+#include <nomad/compiler/CompilerOptions.hpp>
 
 #include <optional>
 #include <span>
@@ -31,13 +32,19 @@ enum class CompilerMode {
 // each diagnostic records the source name it was reported against.
 class CompilerContext {
 public:
-    explicit CompilerContext(Compiler* compiler, CompilerMode mode = CompilerMode::Script,
-        const InterpreterContext* interpreterContext = nullptr, bool hubInitializer = false);
+    explicit CompilerContext(
+        Compiler* compiler,
+        const CompilerOptions& options = {},
+        CompilerMode mode = CompilerMode::Script,
+        const InterpreterContext* interpreterContext = nullptr,
+        bool hubInitializer = false
+    );
     CompilerContext(const CompilerContext&) = delete;
     CompilerContext& operator=(const CompilerContext&) = delete;
     ~CompilerContext();
 
     [[nodiscard]] Compiler* getCompiler() const;
+    [[nodiscard]] const CompilerOptions& getOptions() const;
     [[nodiscard]] Runtime* getRuntime() const;
     [[nodiscard]] CompilerMode getMode() const;
     [[nodiscard]] const InterpreterContext* getInterpreterContext() const;
@@ -102,6 +109,7 @@ private:
     );
 
     Compiler* m_compiler;
+    CompilerOptions m_options;
     CompilerMode m_mode;
     const InterpreterContext* m_interpreterContext;
     bool m_hubInitializer;

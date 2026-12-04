@@ -49,7 +49,7 @@ BOOST_AUTO_TEST_CASE(expression_values_do_not_use_the_published_context_result)
         order.push_back(4);
         throw NomadException("Expected AST failure");
     }, {}, runtime.getIntegerType(), "").isValid());
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
     FunctionCallExpression call(nullptr, 1, 1, "ast.sum");
     call.addArgument(createExpressionArgument(1, 1, runtime.getIntegerType(),
         std::make_unique<FunctionCallExpression>(nullptr, 1, 1, "ast.left")));
@@ -108,7 +108,7 @@ BOOST_AUTO_TEST_CASE(expression_struct_results_own_their_values_after_ast_and_vm
             const Interpreter interpreter(*machine);
             InterpreterContext context(interpreter);
             context.setResult(runtime.getIntegerType(), RuntimeValue{NomadInteger{99}});
-            CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+            CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
             FunctionCallExpression expression(nullptr, 1, 1, "ast.makeValue");
             BOOST_REQUIRE(expression.resolve(&resolution, nullptr));
             retained = expression.evaluate(context);

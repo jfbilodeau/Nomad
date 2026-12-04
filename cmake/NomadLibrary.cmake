@@ -11,6 +11,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Compiler.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CompilerContext.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CompilerDiagnostic.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/CompilerOptions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CompositeDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CompositeMemberDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/DeferredType.cpp

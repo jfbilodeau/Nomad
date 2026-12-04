@@ -2427,6 +2427,36 @@ remaining group retains only its two logging and four deferred constructor-clean
 assertions. Strict MkDocs and whitespace checks pass. These baseline assertions
 were not changed. No manual gameplay validation was performed. Stopped for review.
 
+#### Compiler options and conditional assertions: validated; awaiting review
+
+CompilerOptions holds compilation settings and is passed as the second
+CompilerContext constructor argument. Contexts own their options snapshot;
+nested initializer, inference, and format-expression contexts preserve it.
+Assertions remain enabled by default. Disabling them retains parsing and
+type-checking but omits their condition evaluation, check, and failure message.
+Application and module sources, including math, use the same setting.
+
+The following step will connect this option to TOML and command-line overrides:
+CLI overrides TOML, then development runs default to enabled and packaged games
+default to disabled. An explicit setting applies to both run and package.
+Packaging must preserve sources unchanged and record the effective option in
+the packaged configuration, since scripts are compiled at application startup.
+No configuration, CLI, packaging, or VM behavior changes in this increment.
+
+A validation probe found a separate existing parser/tokenizer-context mismatch
+for inline callbacks declared directly in hub variable initializers. That issue
+is not changed here; regression coverage uses ordinary callbacks and hub
+functions, with module assertions exercised from a hub initializer.
+
+Validation: ALL_BUILD, tooling, regenerated strict MkDocs, and whitespace checks
+pass. Regressions cover context-owned option snapshots, omitted condition calls
+and failure messages, nested callables, module assertions, and invalid assertion
+syntax/types with either option value. The 808-case language group retains only
+its known diagnostic assertion; the 791-case remaining group retains only its
+two logging and four deferred constructor-cleanup assertions. No baseline
+assertions were changed. No manual gameplay validation was performed. Stopped
+for review before configuration and CLI integration.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

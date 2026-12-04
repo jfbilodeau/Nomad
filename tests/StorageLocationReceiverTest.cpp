@@ -99,7 +99,7 @@ BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_co
         context.setResult(runtime.getIntegerType(), RuntimeValue{NomadInteger{99}});
         ScriptFunction function(CallableId{}, "evaluation", "", "");
         BOOST_REQUIRE(function.registerVariable("root", root).isValid());
-        CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+        CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
         NativeMemberExpression expression(nullptr, 1, 1, "root.leaf", "leaf",
             std::make_unique<IdentifierExpression>(nullptr, 1, 1, "root"), ArgumentList{}, false);
         BOOST_REQUIRE(expression.resolve(&resolution, &function));
@@ -151,7 +151,7 @@ BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_a
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     std::optional<InterpreterValue> snapshot;
     {
@@ -220,7 +220,7 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
         const auto objectsWithOwner = NomadObject::getLiveObjectCount();
         ScriptFunction function(CallableId{}, "evaluation", "", "");
         BOOST_REQUIRE(function.registerVariable("holder", owner).isValid());
-        CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+        CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
         NativeMemberExpression expression(nullptr, 1, 1, "holder.leaf", "leaf",
             std::make_unique<IdentifierExpression>(nullptr, 1, 1, "holder"), ArgumentList{}, false);
         BOOST_REQUIRE(expression.resolve(&resolution, &function));
@@ -261,7 +261,7 @@ BOOST_AUTO_TEST_CASE(zero_sized_nested_receivers_borrow_no_slots_and_keep_their_
     const auto variableId = function.registerVariable("root", root);
     BOOST_REQUIRE(variableId.isValid());
     BOOST_TEST(context.getMutableVariableStorageById(variableId).data() == nullptr);
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
     NativeMemberExpression expression(nullptr, 1, 1, "root.empty", "empty",
         std::make_unique<IdentifierExpression>(nullptr, 1, 1, "root"), ArgumentList{}, false);
     BOOST_REQUIRE(expression.resolve(&resolution, &function));
@@ -297,7 +297,7 @@ BOOST_AUTO_TEST_CASE(native_property_failures_release_temporary_object_receivers
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
     NativeMemberExpression expression(nullptr, 1, 1, "temporary.fail", "fail",
         std::make_unique<FunctionCallExpression>(nullptr, 1, 1, "makeEvaluationFailure"),
         ArgumentList{}, false);

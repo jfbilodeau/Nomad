@@ -223,7 +223,7 @@ json::value createSignatureHelp(
     const std::function<const Type*(const NomadString&)>& findValueType
 ) {
     auto compiler = runtime.createCompiler();
-    CompilerContext context(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext context(compiler.get(), {}, CompilerMode::Interpreter);
     context.setSource(sourceName, sourceName);
     const auto* enclosingCallable = runtime.getScriptCallableAtLine(sourceName, line);
     const auto* declaringType = compiler->getDeclaringType(enclosingCallable);
