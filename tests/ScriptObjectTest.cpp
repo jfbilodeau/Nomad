@@ -9,6 +9,7 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/InstructionDump.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
@@ -79,10 +80,8 @@ private:
 
 auto constructScriptObject(VirtualMachine& machine, const ClassType* type) {
     BOOST_REQUIRE(type->getConstructors().size() == 1u);
-    const auto release = [](ScriptObject* object) { object->releaseRef(); };
-    return std::unique_ptr<ScriptObject, decltype(release)>(
-        static_cast<ScriptObject*>(machine.createScriptObject(type->getConstructors()[0]->getId())),
-        release
+    return ScriptObjectRef::adopt(
+        static_cast<ScriptObject*>(machine.createScriptObject(type->getConstructors()[0]->getId()))
     );
 }
 
@@ -113,7 +112,7 @@ BOOST_AUTO_TEST_SUITE(language_script_object)
 BOOST_AUTO_TEST_CASE(fields_use_owner_local_slots_and_zeroed_raw_storage) {
     Runtime runtime;
     const auto* unrelated = createTestType(runtime, "Unrelated");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(unrelated->getId(), "other", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(unrelated->getId(), "other", runtime.getIntegerType()).isValid());
     const auto* type = createTestType(runtime, "Fields");
     const auto nativeId = runtime.registerNativeClassProperty(type->getId(), {
         .valueType = runtime.getIntegerType(),
@@ -121,18 +120,18 @@ BOOST_AUTO_TEST_CASE(fields_use_owner_local_slots_and_zeroed_raw_storage) {
         .getter = [](VirtualMachine*, RuntimeValue& result) { result.setIntegerValue(42); }
     });
     BOOST_REQUIRE(nativeId.isValid());
-    const auto integerId = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "integer", runtime.getIntegerType());
-    const auto floatId = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "number", runtime.getFloatType());
-    const auto booleanId = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "flag", runtime.getBooleanType());
-    const auto stringId = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "text", runtime.getStringType());
-    const auto referenceId = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "reference", type);
+    const auto integerId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "integer", runtime.getIntegerType());
+    const auto floatId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "number", runtime.getFloatType());
+    const auto booleanId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "flag", runtime.getBooleanType());
+    const auto stringId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "text", runtime.getStringType());
+    const auto referenceId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "reference", type);
     for (const auto id : {integerId, floatId, booleanId, stringId, referenceId}) {
         BOOST_REQUIRE(id.isValid());
     }
     ScriptObject object(type);
     BOOST_TEST(object.getClassType() == type);
     BOOST_TEST(object.getFieldCount() == 5u);
-    BOOST_TEST(type->getFieldIndex(nativeId) == NOMAD_INVALID_INDEX);
+    BOOST_TEST(type->getVariable("native") == nullptr);
     BOOST_TEST(type->getFieldIndex(integerId) == 0u);
     BOOST_TEST(type->getFieldIndex(referenceId) == 4u);
     BOOST_TEST(object.getField(type->getFieldIndex(integerId)).getIntegerValue() == 0);
@@ -153,17 +152,17 @@ BOOST_AUTO_TEST_CASE(inline_struct_fields_use_physical_storage_and_copy_owned_va
     const auto* payload = manager.getTypeByName("Payload")->asStructType();
     const auto* wrapper = manager.getTypeByName("Wrapper")->asStructType();
     const auto* owner = manager.getTypeByName("AggregateOwner")->asClassType();
-    BOOST_REQUIRE(manager.registerScriptStructProperty(payloadId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(payloadId, "text", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(payloadId, "reference", owner).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(wrapperId, "payload", payload).isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(wrapperId, "marker", empty).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(payloadId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(payloadId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(payloadId, "reference", owner).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(wrapperId, "payload", payload).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(wrapperId, "marker", empty).isValid());
     manager.finalizeCompositeFieldLayout(wrapperId);
-    const auto before = manager.registerScriptClassProperty(ownerId, "before", runtime.getIntegerType());
-    const auto marker = manager.registerScriptClassProperty(ownerId, "marker", empty);
-    const auto first = manager.registerScriptClassProperty(ownerId, "first", wrapper);
-    const auto second = manager.registerScriptClassProperty(ownerId, "second", wrapper);
-    const auto after = manager.registerScriptClassProperty(ownerId, "after", runtime.getIntegerType());
+    const auto before = manager.registerScriptClassVariable(ownerId, "before", runtime.getIntegerType());
+    const auto marker = manager.registerScriptClassVariable(ownerId, "marker", empty);
+    const auto first = manager.registerScriptClassVariable(ownerId, "first", wrapper);
+    const auto second = manager.registerScriptClassVariable(ownerId, "second", wrapper);
+    const auto after = manager.registerScriptClassVariable(ownerId, "after", runtime.getIntegerType());
     for (const auto id : {before, marker, first, second, after}) {
         BOOST_REQUIRE(id.isValid());
     }
@@ -212,7 +211,7 @@ BOOST_AUTO_TEST_CASE(inline_struct_fields_use_physical_storage_and_copy_owned_va
         BOOST_TEST(object.getField(afterIndex).getIntegerValue() == 42);
         BOOST_TEST(object.getField(owner->getFieldIndex(before)).getIntegerValue() == 0);
         const auto* storage = object.getFieldStorage(firstIndex).data();
-        BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "late", runtime.getFloatType()).isValid());
+        BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "late", runtime.getFloatType()).isValid());
         BOOST_TEST(object.getFieldStorage(firstIndex).data() == storage);
         BOOST_TEST(object.getFieldCount() == 5U);
         BOOST_CHECK_THROW((void)object.getFieldStorage(5), NomadException);
@@ -229,11 +228,11 @@ BOOST_AUTO_TEST_CASE(zero_and_single_slot_structs_do_not_use_scalar_field_access
     const auto scalarId = manager.registerStruct("One");
     const auto* empty = manager.getTypeByName("Zero")->asStructType();
     const auto* scalar = manager.getTypeByName("One")->asStructType();
-    BOOST_REQUIRE(manager.registerScriptStructProperty(scalarId, "value", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(scalarId, "value", runtime.getIntegerType()).isValid());
     const auto ownerId = manager.registerClass("ZeroOwner", ClassMode::Closed);
     const auto* owner = manager.getTypeByName("ZeroOwner")->asClassType();
-    BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "first", empty).isValid());
-    BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "second", empty).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "first", empty).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "second", empty).isValid());
     BOOST_CHECK_THROW(ScriptObject{owner}, NomadException);
     manager.finalizeCompositeFieldLayout(ownerId);
     ScriptObject object(owner);
@@ -247,7 +246,7 @@ BOOST_AUTO_TEST_CASE(zero_and_single_slot_structs_do_not_use_scalar_field_access
     BOOST_CHECK_THROW(object.setFieldStorage(0, std::array<RuntimeValue, 1>{}), NomadException);
     const auto scalarOwnerId = manager.registerClass("OneOwner", ClassMode::Closed);
     const auto* scalarOwner = manager.getTypeByName("OneOwner")->asClassType();
-    BOOST_REQUIRE(manager.registerScriptClassProperty(scalarOwnerId, "value", scalar).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(scalarOwnerId, "value", scalar).isValid());
     manager.finalizeCompositeFieldLayout(scalarOwnerId);
     ScriptObject single(scalarOwner);
     BOOST_CHECK_THROW(single.setField(0, RuntimeValue(NomadInteger{7})), NomadException);
@@ -264,12 +263,12 @@ BOOST_AUTO_TEST_CASE(aggregate_field_assignment_supports_overlapping_source_stor
     const auto tripleId = manager.registerStruct("Triple");
     const auto* triple = manager.getTypeByName("Triple")->asStructType();
     for (const auto* name : {"first", "second", "third"}) {
-        BOOST_REQUIRE(manager.registerScriptStructProperty(tripleId, name, runtime.getIntegerType()).isValid());
+        BOOST_REQUIRE(manager.registerScriptStructVariable(tripleId, name, runtime.getIntegerType()).isValid());
     }
     const auto ownerId = manager.registerClass("Overlapping", ClassMode::Closed);
     const auto* owner = manager.getTypeByName("Overlapping")->asClassType();
-    BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "first", triple).isValid());
-    BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "second", triple).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "first", triple).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "second", triple).isValid());
     manager.finalizeCompositeFieldLayout(ownerId);
     ScriptObject object(owner);
     const std::array<RuntimeValue, 3> first{
@@ -300,7 +299,7 @@ BOOST_AUTO_TEST_CASE(allocation_and_stores_do_not_run_type_initializers) {
     );
     BOOST_REQUIRE(valueId.isValid());
     const auto* type = createTestType(runtime, "Owner");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "value", runtime.getType(valueId).value()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "value", runtime.getType(valueId).value()).isValid());
     {
         ScriptObject uninitialized(type);
         BOOST_TEST(initialized == 0u);
@@ -327,7 +326,7 @@ BOOST_AUTO_TEST_CASE(allocation_and_stores_do_not_run_type_initializers) {
 BOOST_AUTO_TEST_CASE(instances_have_independent_values_and_aliases_share_the_same_instance) {
     Runtime runtime;
     const auto* type = createTestType(runtime, "Point");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "value", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "value", runtime.getIntegerType()).isValid());
     RuntimeValue owner;
     owner.setObjectValue(new ScriptObject(type));
     auto* first = owner.asObject<ScriptObject>();
@@ -346,8 +345,8 @@ BOOST_AUTO_TEST_CASE(instances_have_independent_values_and_aliases_share_the_sam
 BOOST_AUTO_TEST_CASE(field_replacement_retains_references_and_handles_self_assignment) {
     Runtime runtime;
     const auto* type = createTestType(runtime, "Owner");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "first", type).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "second", type).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "first", type).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "second", type).isValid());
     auto destroyed = NomadIndex{0};
     {
         ScriptObject object(type);
@@ -381,7 +380,7 @@ BOOST_AUTO_TEST_CASE(partial_out_of_order_stores_release_values_without_initiali
     BOOST_REQUIRE(countedId.isValid());
     const auto* type = createTestType(runtime, "Partial");
     for (auto index = NomadIndex{0}; index < 3; ++index) {
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "field" + std::to_string(index),
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "field" + std::to_string(index),
             runtime.getType(countedId).value()).isValid());
     }
     {
@@ -404,10 +403,10 @@ BOOST_AUTO_TEST_CASE(layout_does_not_resize_and_invalid_access_is_rejected) {
     Runtime runtime;
     BOOST_CHECK_THROW(ScriptObject(nullptr), NomadException);
     const auto* type = createTestType(runtime, "Layout");
-    const auto firstId = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "first", runtime.getIntegerType());
+    const auto firstId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "first", runtime.getIntegerType());
     BOOST_REQUIRE(firstId.isValid());
     ScriptObject object(type);
-    const auto laterId = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "later", runtime.getFloatType());
+    const auto laterId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "later", runtime.getFloatType());
     BOOST_REQUIRE(laterId.isValid());
     BOOST_TEST(object.getFieldCount() == 1u);
     BOOST_TEST(object.getField(0).getIntegerValue() == 0);
@@ -425,8 +424,8 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
         Runtime runtime;
         auto virtualMachine = runtime.createVirtualMachine();
         const auto* type = createTestType(runtime, "Stored");
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "text", runtime.getStringType()).isValid());
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "next", type).isValid());
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "text", runtime.getStringType()).isValid());
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "next", type).isValid());
         BOOST_REQUIRE(runtime.registerNativeClassProperty(type->getId(), {
             .valueType = runtime.getIntegerType(),
             .name = "nativeLength",
@@ -442,8 +441,8 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
         BOOST_REQUIRE(runtime.registerNativeClassConstructor(type->getId(), {
             .parameters = {},
             .function = [type](VirtualMachine* machine) {
-                auto object = std::make_unique<ScriptObject>(type);
-                machine->getResult().setObjectValue(object.release());
+                auto object = ScriptObjectRef::adopt(new ScriptObject(type));
+                machine->getResult().setObjectValue(object.detach());
             },
             .documentation = ""
         }).isValid());
@@ -477,7 +476,7 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
                 BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 5);
                 BOOST_TEST(!context.getInterpreter().execute("second.nativeLength = 2", context));
                 BOOST_TEST(!context.getInterpreter().execute("second.missing = 2", context));
-                BOOST_TEST(type->getProperty("missing") == nullptr);
+                BOOST_TEST(type->getVariable("missing") == nullptr);
                 BOOST_TEST(!context.getInterpreter().execute("second.text = 2", context));
                 BOOST_TEST(!context.getInterpreter().execute("second.next.text", context));
                 BOOST_REQUIRE(context.getFirstError().has_value());
@@ -508,30 +507,30 @@ BOOST_AUTO_TEST_CASE(property_dispatch_rejects_missing_storage_wrong_owners_and_
     Runtime runtime;
     const auto* type = createTestType(runtime, "Owner");
     const auto* other = createTestType(runtime, "Other");
-    const auto id = runtime.getTypeManager().registerScriptClassProperty(type->getId(), "value", runtime.getStringType());
+    const auto id = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "value", runtime.getStringType());
     BOOST_REQUIRE(id.isValid());
     auto machine = runtime.createVirtualMachine();
     ScriptObject object(type);
     ScriptObject wrong(other);
     RuntimeValue receiver;
     RuntimeValue result;
-    BOOST_CHECK_THROW(machine->getProperty(id, receiver, result), NomadException);
-    BOOST_CHECK_THROW(machine->setProperty(id, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->getVariable(id, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->setVariable(id, receiver, result), NomadException);
     receiver.setObjectValue(&wrong);
-    BOOST_CHECK_THROW(machine->getProperty(id, receiver, result), NomadException);
-    BOOST_CHECK_THROW(machine->setProperty(id, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->getVariable(id, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->setVariable(id, receiver, result), NomadException);
     auto destroyed = NomadIndex{0};
     CountingObject native(destroyed);
     receiver.setObjectValue(&native);
-    BOOST_CHECK_THROW(machine->getProperty(id, receiver, result), NomadException);
-    BOOST_CHECK_THROW(machine->setProperty(id, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->getVariable(id, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->setVariable(id, receiver, result), NomadException);
     receiver.setObjectValue(&object);
-    machine->getProperty(id, receiver, result);
+    machine->getVariable(id, receiver, result);
     BOOST_TEST(result.getObjectValue() == nullptr);
-    machine->setProperty(id, receiver, result);
-    BOOST_CHECK_THROW(machine->getProperty(PropertyId::INVALID, receiver, result), NomadException);
-    BOOST_CHECK_THROW(machine->setProperty(PropertyId::INVALID, receiver, result), NomadException);
-    machine->getProperty(id, receiver, result);
+    machine->setVariable(id, receiver, result);
+    BOOST_CHECK_THROW(machine->getVariable(MemberVariableId::INVALID, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->setVariable(MemberVariableId::INVALID, receiver, result), NomadException);
+    machine->getVariable(id, receiver, result);
     BOOST_TEST(result.getObjectValue() == nullptr);
     runtime.getStringType()->freeValue(&result);
 }
@@ -558,19 +557,19 @@ BOOST_AUTO_TEST_CASE(generated_initializer_runs_explicit_expressions_in_source_o
     auto& runtime = fixture.getRuntime();
     const auto* type = runtime.getTypeByName("Point")->asClassType();
     for (const auto* name : {"first", "second", "third", "description"}) {
-        BOOST_TEST(type->getProperty(name)->hasExplicitInitializer());
+        BOOST_TEST(type->getVariable(name)->hasExplicitInitializer());
     }
-    BOOST_TEST(!type->getProperty("conditional")->hasExplicitInitializer());
+    BOOST_TEST(!type->getVariable("conditional")->hasExplicitInitializer());
     const auto before = NomadObject::getLiveObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const auto object = constructScriptObject(*machine, type);
-        BOOST_TEST(object->getField(type->getFieldIndex(type->getProperty("first")->getId())).getIntegerValue() == 1);
-        BOOST_TEST(object->getField(type->getFieldIndex(type->getProperty("second")->getId())).getIntegerValue() == 42);
-        BOOST_TEST(object->getField(type->getFieldIndex(type->getProperty("third")->getId())).getIntegerValue() == 2);
-        BOOST_TEST(object->getField(type->getFieldIndex(type->getProperty("conditional")->getId())).getIntegerValue() == 0);
+        BOOST_TEST(object->getField(type->getFieldIndex(type->getVariable("first")->getId())).getIntegerValue() == 1);
+        BOOST_TEST(object->getField(type->getFieldIndex(type->getVariable("second")->getId())).getIntegerValue() == 42);
+        BOOST_TEST(object->getField(type->getFieldIndex(type->getVariable("third")->getId())).getIntegerValue() == 2);
+        BOOST_TEST(object->getField(type->getFieldIndex(type->getVariable("conditional")->getId())).getIntegerValue() == 0);
         BOOST_TEST(NomadString(object->getField(
-            type->getFieldIndex(type->getProperty("description")->getId())).getStringValue()) == "point");
+            type->getFieldIndex(type->getVariable("description")->getId())).getStringValue()) == "point");
         BOOST_TEST(calls == 2);
         BOOST_TEST(object->getReferenceCount() == 1u);
     }
@@ -621,18 +620,18 @@ BOOST_AUTO_TEST_CASE(initializer_source_order_is_independent_of_property_registr
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* type = runtime.getTypeByName("Fields")->asClassType();
-    BOOST_REQUIRE(type->getProperties().size() == 3u);
-    BOOST_TEST(type->getProperties()[0]->getName() == "second");
-    BOOST_TEST(type->getProperty("first")->hasExplicitInitializer());
-    BOOST_TEST(type->getProperty("second")->hasExplicitInitializer());
-    BOOST_TEST(!type->getProperty("late")->hasExplicitInitializer());
+    BOOST_REQUIRE(type->getVariables().size() == 3u);
+    BOOST_TEST(type->getVariables()[0]->getName() == "second");
+    BOOST_TEST(type->getVariable("first")->hasExplicitInitializer());
+    BOOST_TEST(type->getVariable("second")->hasExplicitInitializer());
+    BOOST_TEST(!type->getVariable("late")->hasExplicitInitializer());
     RuntimeValue result;
     virtualMachine->executeFunction(runtime.getScriptFunctionId("main"), {}, result);
     const auto* object = result.asObject<ScriptObject>();
     BOOST_TEST(calls == 2);
-    BOOST_TEST(object->getField(type->getFieldIndex(type->getProperty("first")->getId())).getIntegerValue() == 7);
-    BOOST_TEST(object->getField(type->getFieldIndex(type->getProperty("second")->getId())).getIntegerValue() == 2);
-    const auto& late = object->getField(type->getFieldIndex(type->getProperty("late")->getId()));
+    BOOST_TEST(object->getField(type->getFieldIndex(type->getVariable("first")->getId())).getIntegerValue() == 7);
+    BOOST_TEST(object->getField(type->getFieldIndex(type->getVariable("second")->getId())).getIntegerValue() == 2);
+    const auto& late = object->getField(type->getFieldIndex(type->getVariable("late")->getId()));
     BOOST_REQUIRE(late.getObjectValue() != nullptr);
     BOOST_TEST(NomadString(late.getStringValue()).empty());
     result.freeObjectValue();
@@ -746,7 +745,7 @@ BOOST_AUTO_TEST_CASE(script_receiver_frames_restore_across_script_and_native_cal
     fixture.addFunction("failingHelper", "failFree\nreturn");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* type = createTestType(runtime, "Receiver");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "visits", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "visits", runtime.getIntegerType()).isValid());
     const auto initializerId = runtime.registerScriptClassMethod(type->getId(), "Receiver$init", {}, "", "");
     BOOST_REQUIRE(initializerId.isValid());
     auto* initializer = runtime.getScriptCallable(initializerId);
@@ -780,7 +779,7 @@ BOOST_AUTO_TEST_CASE(script_receiver_frames_restore_across_script_and_native_cal
         RuntimeValue receiver;
         receiver.setObjectValue(object);
         RuntimeValue result;
-        machine->getProperty(object->getClassType()->getProperty("native")->getId(), receiver, result);
+        machine->getNativeProperty(object->getClassType()->getProperty("native")->getId(), receiver, result);
         BOOST_TEST(result.getIntegerValue() == 42);
         BOOST_TEST(machine->getThis() == object);
         object->setField(0, RuntimeValue{object->getField(0).getIntegerValue() + 1});
@@ -791,8 +790,7 @@ BOOST_AUTO_TEST_CASE(script_receiver_frames_restore_across_script_and_native_cal
     compiler->addOpCode(OpCodes::op_code_load_default_r);
     compiler->addId(runtime.getIntegerType()->getId().id);
     compiler->addOpCode(OpCodes::op_copy_this_to_i);
-    compiler->addOpCode(OpCodes::op_native_property_set);
-    compiler->addId(type->getProperty("visits")->getId().id);
+    compiler->addStoreVariable(type->getVariable("visits")->getId());
     compiler->addOpCode(OpCodes::op_object_free_i);
     compiler->addOpCode(probe);
     compiler->addOpCode(OpCodes::op_push_this);
@@ -873,15 +871,15 @@ BOOST_AUTO_TEST_CASE(compiled_field_access_uses_full_width_physical_offsets_and_
     for (auto index = 0; prefix->getSize() <= toNomadIndex(NOMAD_ID_MAX); ++index) {
         const auto name = "FieldPadding" + std::to_string(index);
         const auto id = runtime.registerStruct(name);
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(id, "left", prefix).isValid());
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(id, "right", prefix).isValid());
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(id, "left", prefix).isValid());
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(id, "right", prefix).isValid());
         runtime.getTypeManager().finalizeCompositeFieldLayout(id);
         prefix = runtime.getTypeByName(name);
     }
     const auto ownerId = runtime.registerClass("PhysicalFields", ClassMode::Closed);
-    const auto prefixId = runtime.getTypeManager().registerScriptClassProperty(ownerId, "padding", prefix);
-    const auto numberId = runtime.getTypeManager().registerScriptClassProperty(ownerId, "number", runtime.getIntegerType());
-    const auto textId = runtime.getTypeManager().registerScriptClassProperty(ownerId, "text", runtime.getStringType());
+    const auto prefixId = runtime.getTypeManager().registerScriptClassVariable(ownerId, "padding", prefix);
+    const auto numberId = runtime.getTypeManager().registerScriptClassVariable(ownerId, "number", runtime.getIntegerType());
+    const auto textId = runtime.getTypeManager().registerScriptClassVariable(ownerId, "text", runtime.getStringType());
     auto accessorCalls = 0;
     const auto accessorId = runtime.registerNativeClassProperty(ownerId, {
         .valueType = runtime.getIntegerType(),
@@ -905,17 +903,17 @@ BOOST_AUTO_TEST_CASE(compiled_field_access_uses_full_width_physical_offsets_and_
     auto compiler = runtime.createCompiler();
     function->setFunctionStart(runtime.getInstructions().size());
     const auto numberLoad = runtime.getInstructions().size();
-    compiler->addLoadProperty(numberId);
+    compiler->addLoadVariable(numberId);
     const auto numberStore = runtime.getInstructions().size();
-    compiler->addStoreProperty(numberId);
+    compiler->addStoreVariable(numberId);
     const auto textLoad = runtime.getInstructions().size();
-    compiler->addLoadProperty(textId);
+    compiler->addLoadVariable(textId);
     const auto textStore = runtime.getInstructions().size();
-    compiler->addStoreProperty(textId);
+    compiler->addStoreVariable(textId);
     const auto nativeLoad = runtime.getInstructions().size();
     compiler->addLoadProperty(accessorId);
     const auto beforeAggregateLoad = runtime.getInstructions().size();
-    BOOST_CHECK_THROW(compiler->addLoadProperty(prefixId), NomadBug);
+    BOOST_CHECK_THROW(compiler->addLoadVariable(prefixId), NomadBug);
     BOOST_TEST(runtime.getInstructions().size() == beforeAggregateLoad);
     function->setFunctionEnd(runtime.getInstructions().size());
     const auto& instructions = runtime.getInstructions();
@@ -968,14 +966,14 @@ BOOST_AUTO_TEST_CASE(compiled_field_access_uses_full_width_physical_offsets_and_
 BOOST_AUTO_TEST_CASE(specialized_fields_preserve_errors_for_instances_created_before_field_extension) {
     Runtime runtime;
     const auto* owner = createTestType(runtime, "ExtendedFields");
-    const auto beforeId = runtime.getTypeManager().registerScriptClassProperty(owner->getId(), "before", runtime.getIntegerType());
+    const auto beforeId = runtime.getTypeManager().registerScriptClassVariable(owner->getId(), "before", runtime.getIntegerType());
     BOOST_REQUIRE(beforeId.isValid());
     ScriptObject object(owner);
-    const auto afterId = runtime.getTypeManager().registerScriptClassProperty(owner->getId(), "after", runtime.getIntegerType());
+    const auto afterId = runtime.getTypeManager().registerScriptClassVariable(owner->getId(), "after", runtime.getIntegerType());
     BOOST_REQUIRE(afterId.isValid());
     auto compiler = runtime.createCompiler();
     const auto address = runtime.getInstructions().size();
-    compiler->addLoadProperty(afterId);
+    compiler->addLoadVariable(afterId);
     VirtualMachine machine(&runtime);
     RuntimeValue receiver;
     receiver.setObjectValue(&object);

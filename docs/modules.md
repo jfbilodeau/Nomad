@@ -107,6 +107,12 @@ Scripts are initialized after compilation and resource preparation, before the
 runnable module starts. Initialization failure or a shutdown request prevents
 application startup.
 
+All modules in a running or analyzed application share one Runtime. Embedding
+hosts allow one active application/analysis module session per process; end that
+session before starting another. Generated binding contracts are validated
+automatically after successful compilation when their module exports the
+generated registration hook. This validation does not execute script code.
+
 Exactly one configured module must provide a run callback to run an application.
 Each runnable module owns its entry convention. The game module executes
 `game.entry` (default `main`), which must take no arguments and return `void`,

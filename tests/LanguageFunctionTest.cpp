@@ -98,6 +98,39 @@ BOOST_AUTO_TEST_CASE(function_parameters_of_each_type)
     BOOST_TEST(outcome.text == "item:3");
 }
 
+BOOST_AUTO_TEST_CASE(parameters_shadow_global_declarations_without_changing_qualified_lookup)
+{
+    const auto outcome = runSource(
+        "const DEFAULT = 99\n"
+        "fun first\nreturn 100\nend\n"
+        "hub second\nconst OFFSET = 10\nend\n"
+        "fun total first:int second:int DEFAULT:int\n"
+        "return first + second + DEFAULT + second.OFFSET\nend\n"
+        "return total 3 4 5\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 22);
+}
+
+BOOST_AUTO_TEST_CASE(callback_parameters_and_captures_keep_lexical_precedence_over_globals)
+{
+    const auto outcome = runSource(
+        "hub second\nconst OFFSET = 10\nend\n"
+        "fun first\nreturn 100\nend\n"
+        "delegate Unary value:int return int\n"
+        "fun keep operation:Unary\nreturn operation\nend\n"
+        "fun captured first:int second:int\n"
+        "return keep fun value\nreturn first + second + value\nend\nend\n"
+        "fun named\nreturn keep fun second\nreturn second + 1\nend\nend\n"
+        "return (Unary.invoke (captured 3 4) 5) + (Unary.invoke (named) 6)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 19);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
 BOOST_AUTO_TEST_CASE(function_arguments_accept_expressions)
 {
     const auto outcome = runSource(
@@ -343,7 +376,7 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected)
         {"fun missingType a\nend", ""},
         {"fun missingType a:\nend", ""},
         {"fun same\nend\nfun same\nend", ""},
-        {"fun toInt\nend", "already used"},
+        {"fun toInt value:float\nreturn value\nend", "same parameter types"},
         {"fun if\nend", ""},
         {"const NAME = 1\nfun NAME\nend", "already used"},
         {"params a:int\nparams b:int", "already has parameters"},
@@ -362,6 +395,14 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected)
     }
 }
 
+BOOST_AUTO_TEST_CASE(a_parameterless_void_function_can_overload_value_returning_native_functions)
+{
+    const auto outcome = runSource("fun toInt\nend\ntoInt\nreturn toInt 42.0\n");
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+}
+
 BOOST_AUTO_TEST_CASE(function_name_cannot_shadow_function)
 {
     LanguageTestFixture fixture;
@@ -369,7 +410,7 @@ BOOST_AUTO_TEST_CASE(function_name_cannot_shadow_function)
     fixture.addFunction("main", "fun helper\nend");
 
     BOOST_TEST(!fixture.compile());
-    BOOST_TEST(fixture.hasError("already used"), fixture.getDiagnostics());
+    BOOST_TEST(fixture.hasError("same parameter types"), fixture.getDiagnostics());
 }
 
 BOOST_AUTO_TEST_CASE(function_return_type_must_be_consistent)

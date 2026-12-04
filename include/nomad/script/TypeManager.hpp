@@ -4,13 +4,14 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/FunctionResolution.hpp>
 #include <nomad/script/Member.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Type.hpp>
+#include <nomad/script/Variable.hpp>
 
 #include <concepts>
 #include <memory>
@@ -67,16 +68,23 @@ public:
         std::vector<EnumValueDefinition> values,
         NomadString documentation = {}
     );
-    // Catalog-only declaration and EventType creation; duplicate names return INVALID without logging.
-    [[nodiscard]] EventId createEvent(
+    // Catalog-only declaration/signature creation; duplicate names return INVALID without logging.
+    [[nodiscard]] DelegateId createDelegate(
         const NomadString& name,
-        const std::vector<EventParameter>& parameters
+        const std::vector<DelegateParameter>& parameters,
+        const Type* returnType = nullptr
     );
-    [[nodiscard]] EventId getEventId(const NomadString& name) const;
+    [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
+    bool resolveDelegateSignature(
+        DelegateId id,
+        const std::vector<DelegateParameter>& parameters,
+        const Type* returnType
+    );
+    [[nodiscard]] DelegateId getDelegateId(const NomadString& name) const;
     // Borrows stable read-only metadata until catalog destruction; invalid or missing IDs return nullptr.
-    [[nodiscard]] const EventDefinition* getEventDefinition(EventId id) const;
-    [[nodiscard]] EventId getFirstEventId() const;
-    [[nodiscard]] EventId getNextEventId(EventId currentId) const;
+    [[nodiscard]] const DelegateDefinition* getDelegateDefinition(DelegateId id) const;
+    [[nodiscard]] DelegateId getFirstDelegateId() const;
+    [[nodiscard]] DelegateId getNextDelegateId(DelegateId currentId) const;
     [[nodiscard]] const Type* getCallbackType(
         const std::vector<const Type*>& parameterTypes,
         const Type* returnType
@@ -130,6 +138,7 @@ public:
     [[nodiscard]] TypeId getTypeId(const NomadString& name) const;
     [[nodiscard]] std::optional<const Type*> getType(TypeId id) const;
     [[nodiscard]] const Type* getTypeByName(const NomadString& name) const;
+    [[nodiscard]] std::vector<const Type*> getTypeArguments(const Type* type) const;
     void getTypes(std::vector<const Type*>& types) const;
     [[nodiscard]] NomadIndex getTypeCount() const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
@@ -139,23 +148,32 @@ public:
     void finalizeCompositeFieldLayout(TypeId id);
     [[nodiscard]] const ClassType* getIteratorType(const Type* valueType);
     [[nodiscard]] std::optional<IterableInfo> getIterableInfo(const Type* sourceType) const;
-    [[nodiscard]] PropertyId registerScriptClassProperty(
+    [[nodiscard]] MemberVariableId registerScriptClassVariable(
         TypeId ownerId,
         const NomadString& name,
         const Type* valueType
     );
-    [[nodiscard]] PropertyId registerScriptStructProperty(
+    [[nodiscard]] MemberVariableId registerScriptStructVariable(
         TypeId ownerId,
         const NomadString& name,
         const Type* valueType
+    );
+    [[nodiscard]] MemberVariableId registerVariable(
+        CompositeType* owner,
+        std::unique_ptr<Variable> variable
     );
     [[nodiscard]] PropertyId registerProperty(
         CompositeType* owner,
         std::unique_ptr<Property> property
     );
+    [[nodiscard]] MemberVariableId getNextMemberVariableId() const;
     [[nodiscard]] PropertyId getNextPropertyId() const;
+    [[nodiscard]] PropertyId registerHubProperty(std::unique_ptr<Property> property);
+    [[nodiscard]] const Variable* getVariable(MemberVariableId id) const;
+    [[nodiscard]] Variable* getMutableVariable(MemberVariableId id);
     [[nodiscard]] const Property* getProperty(PropertyId id) const;
     [[nodiscard]] Property* getMutableProperty(PropertyId id);
+    [[nodiscard]] std::vector<const Variable*> getVariables() const;
     [[nodiscard]] std::vector<const Property*> getProperties() const;
 
     // Reserves an unused catalog slot; invalid when the type ID space is exhausted.
@@ -185,25 +203,32 @@ private:
 
     [[nodiscard]] bool canRegisterClass(const NomadString& name, ClassMode mode) const;
     [[nodiscard]] bool hasConstructor(const NomadString& name) const;
+    [[nodiscard]] DelegateId createDelegateEntry(
+        const NomadString& name,
+        const std::vector<DelegateParameter>& parameters,
+        const Type* returnType
+    );
     [[nodiscard]] TypeId registerClassDescriptor(
         TypeId id,
         const NomadString& name,
         ClassMode mode,
         std::unique_ptr<ClassType> type
     );
-    [[nodiscard]] PropertyId registerScriptProperty(
+    [[nodiscard]] MemberVariableId registerScriptVariable(
         CompositeType* owner,
         const NomadString& name,
         const Type* valueType
     );
     Runtime& m_runtime;
     std::vector<std::unique_ptr<Type>> m_types;
-    std::vector<std::unique_ptr<EventDefinition>> m_events;
+    std::vector<std::unique_ptr<DelegateDefinition>> m_delegates;
+    std::vector<Variable*> m_variables;
     std::vector<Property*> m_properties;
+    std::vector<std::unique_ptr<Property>> m_hubProperties;
     std::vector<ParameterizedTypeRegistration> m_parameterizedTypes;
     std::vector<TypeSpecialization> m_typeSpecializations;
     std::vector<ParameterizedConstructorRegistration> m_parameterizedConstructors;
-    std::vector<NomadString> m_constructorSpecializations;
+    std::vector<TypeSpecialization> m_constructorSpecializations;
 };
 
 } // namespace nomad

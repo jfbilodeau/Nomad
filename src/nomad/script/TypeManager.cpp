@@ -6,8 +6,8 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/StructType.hpp>
 
 #include <algorithm>
@@ -35,7 +35,7 @@ TypeId TypeManager::registerType(std::unique_ptr<Type> type) {
 
     if (
         type->asCallback() == nullptr &&
-        type->asEvent() == nullptr &&
+        type->asDelegate() == nullptr &&
         getTypeId(type->getTypeName()).isValid()
     ) {
         return TypeId::INVALID;
@@ -132,6 +132,37 @@ const Type* TypeManager::getTypeByName(const NomadString& name) const {
     return type.has_value() ? *type : nullptr;
 }
 
+std::vector<const Type*> TypeManager::getTypeArguments(const Type* type) const {
+    if (type == nullptr) {
+        return {};
+    }
+
+    if (const auto* callback = type->asCallback()) {
+        std::vector<const Type*> arguments;
+        for (auto index = NomadIndex{0}; index < callback->getParameterCount(); ++index) {
+            arguments.push_back(callback->getParameterType(index));
+        }
+
+        arguments.push_back(callback->getReturnType());
+
+        return arguments;
+    }
+
+    for (const auto& specialization : m_typeSpecializations) {
+        if (specialization.type == type) {
+            return specialization.arguments;
+        }
+    }
+
+    for (const auto& specialization : m_constructorSpecializations) {
+        if (specialization.type == type) {
+            return specialization.arguments;
+        }
+    }
+
+    return {};
+}
+
 void TypeManager::getTypes(std::vector<const Type*>& types) const {
     types.reserve(types.size() + m_types.size());
     for (const auto& type : m_types) {
@@ -162,11 +193,11 @@ ParameterShape TypeManager::getParameterShape(const Type* type) const {
         return ParameterShape::SourceLine;
     }
 
-    if (type == getTypeByName(EVENT_DISPATCH_TYPE_NAME)) {
+    if (type == getTypeByName(DELEGATE_DISPATCH_TYPE_NAME)) {
         return ParameterShape::EventDispatch;
     }
 
-    if (type == getTypeByName(EVENT_CALLBACK_TYPE_NAME)) {
+    if (type == getTypeByName(DELEGATE_CALLBACK_TYPE_NAME)) {
         return ParameterShape::EventCallback;
     }
 
@@ -211,7 +242,7 @@ void TypeManager::finalizeCompositeFieldLayout(const TypeId id) {
     owner->finalizeFieldLayout();
 }
 
-PropertyId TypeManager::registerScriptClassProperty(
+MemberVariableId TypeManager::registerScriptClassVariable(
     const TypeId ownerId,
     const NomadString& name,
     const Type* valueType
@@ -219,10 +250,10 @@ PropertyId TypeManager::registerScriptClassProperty(
     auto* owner = getMutableCompositeType(ownerId);
     const auto isClassOwner = owner != nullptr && owner->isClass();
     auto* classOwner = isClassOwner ? owner : nullptr;
-    return registerScriptProperty(classOwner, name, valueType);
+    return registerScriptVariable(classOwner, name, valueType);
 }
 
-PropertyId TypeManager::registerScriptStructProperty(
+MemberVariableId TypeManager::registerScriptStructVariable(
     const TypeId ownerId,
     const NomadString& name,
     const Type* valueType
@@ -230,10 +261,10 @@ PropertyId TypeManager::registerScriptStructProperty(
     auto* owner = getMutableCompositeType(ownerId);
     const auto isStructOwner = owner != nullptr && owner->isStruct();
     auto* structOwner = isStructOwner ? owner : nullptr;
-    return registerScriptProperty(structOwner, name, valueType);
+    return registerScriptVariable(structOwner, name, valueType);
 }
 
-PropertyId TypeManager::registerScriptProperty(
+MemberVariableId TypeManager::registerScriptVariable(
     CompositeType* owner,
     const NomadString& name,
     const Type* valueType
@@ -242,22 +273,21 @@ PropertyId TypeManager::registerScriptProperty(
         !valueType->isVoid() && !valueType->isInternal();
     if (owner == nullptr || !hasValidValueType) {
         log::error("Cannot register property '" + name + "': invalid owner or value type");
-        return PropertyId::INVALID;
+        return MemberVariableId::INVALID;
     }
-    if (const auto* existing = owner->getProperty(name)) {
-        const auto isMatchingStoredProperty = existing->asNativeProperty() == nullptr &&
-            existing->getValueType() == valueType;
+    if (const auto* existing = owner->getVariable(name)) {
+        const auto isMatchingStoredProperty = existing->getValueType() == valueType;
         if (isMatchingStoredProperty) {
             return existing->getId();
         }
         log::error("Cannot register property '" + name + "': conflicting definition");
-        return PropertyId::INVALID;
+        return MemberVariableId::INVALID;
     }
 
-    return registerProperty(
+    return registerVariable(
         owner,
-        std::make_unique<Property>(
-            getNextPropertyId(),
+        std::make_unique<Variable>(
+            getNextMemberVariableId(),
             owner,
             name,
             valueType
@@ -265,17 +295,49 @@ PropertyId TypeManager::registerScriptProperty(
     );
 }
 
+MemberVariableId TypeManager::registerVariable(
+    CompositeType* owner,
+    std::unique_ptr<Variable> variable
+) {
+    const auto id = getNextMemberVariableId();
+    if (
+        !ownsType(owner) || 
+        variable == nullptr || 
+        id.isInvalid() || 
+        variable->getId() != id
+    ) {
+        log::error("Cannot register property: invalid owner, identity, or property capacity");
+
+        return MemberVariableId::INVALID;
+    }
+
+    if (m_variables.size() == m_variables.capacity()) {
+        m_variables.reserve(std::max(std::size_t{1}, m_variables.size() * 2));
+    }
+
+    auto* registered = variable.get();
+    if (owner->registerVariable(*this, std::move(variable)).isInvalid()) {
+        return MemberVariableId::INVALID;
+    }
+
+    m_variables.push_back(registered);
+
+    return id;
+}
+
+MemberVariableId TypeManager::getNextMemberVariableId() const {
+    if (m_variables.size() >= toNomadIndex(NOMAD_ID_MAX)) {
+        return MemberVariableId::INVALID;
+    }
+    return MemberVariableId{toNomadId(m_variables.size())};
+}
+
 PropertyId TypeManager::registerProperty(
     CompositeType* owner,
     std::unique_ptr<Property> property
 ) {
     const auto id = getNextPropertyId();
-    if (
-        !ownsType(owner) || 
-        property == nullptr || 
-        id.isInvalid() || 
-        property->getId() != id
-    ) {
+    if (!ownsType(owner) || property == nullptr || id.isInvalid() || property->getId() != id) {
         log::error("Cannot register property: invalid owner, identity, or property capacity");
 
         return PropertyId::INVALID;
@@ -287,6 +349,7 @@ PropertyId TypeManager::registerProperty(
 
     auto* registered = property.get();
     if (owner->registerProperty(*this, std::move(property)).isInvalid()) {
+
         return PropertyId::INVALID;
     }
 
@@ -297,16 +360,51 @@ PropertyId TypeManager::registerProperty(
 
 PropertyId TypeManager::getNextPropertyId() const {
     if (m_properties.size() >= toNomadIndex(NOMAD_ID_MAX)) {
+
         return PropertyId::INVALID;
     }
+
     return PropertyId{toNomadId(m_properties.size())};
 }
 
+PropertyId TypeManager::registerHubProperty(std::unique_ptr<Property> property) {
+    const auto id = getNextPropertyId();
+    if (property == nullptr || property->getDeclaringHub() == nullptr ||
+        id.isInvalid() || property->getId() != id) {
+        log::error("Cannot register hub property: invalid owner, identity, or property capacity");
+
+        return PropertyId::INVALID;
+    }
+
+    m_properties.reserve(m_properties.size() + 1);
+    m_hubProperties.reserve(m_hubProperties.size() + 1);
+    auto* registered = property.get();
+    m_hubProperties.push_back(std::move(property));
+    m_properties.push_back(registered);
+
+    return id;
+}
+
+std::vector<const Variable*> TypeManager::getVariables() const {
+
+    return {m_variables.begin(), m_variables.end()};
+}
+
+const Variable* TypeManager::getVariable(const MemberVariableId id) const {
+    return isIdInRange(id.id, m_variables.size()) ? m_variables[toNomadIndex(id.id)] : nullptr;
+}
+
+Variable* TypeManager::getMutableVariable(const MemberVariableId id) {
+    return isIdInRange(id.id, m_variables.size()) ? m_variables[toNomadIndex(id.id)] : nullptr;
+}
+
 const Property* TypeManager::getProperty(const PropertyId id) const {
+
     return isIdInRange(id.id, m_properties.size()) ? m_properties[toNomadIndex(id.id)] : nullptr;
 }
 
 Property* TypeManager::getMutableProperty(const PropertyId id) {
+
     return isIdInRange(id.id, m_properties.size()) ? m_properties[toNomadIndex(id.id)] : nullptr;
 }
 
@@ -348,7 +446,7 @@ bool TypeManager::hasConstructor(const NomadString& name) const {
         }
         const auto constructors = owner->getConstructors();
         const auto matchesName = std::ranges::any_of(constructors, [&](const auto* constructor) {
-            return constructor->getName() == name;
+            return constructor->getClassType()->getTypeName() == name;
         });
         if (matchesName) {
             return true;
@@ -417,7 +515,7 @@ NomadString TypeManager::getParameterizedConstructorName(
         specializedName += arguments[index]->getTypeName();
     }
     specializedName += ">";
-    const auto isCached = std::ranges::find(m_constructorSpecializations, specializedName) !=
+    const auto isCached = std::ranges::find(m_constructorSpecializations, specializedName, &TypeSpecialization::name) !=
         m_constructorSpecializations.end();
     if (isCached) {
         return specializedName;
@@ -430,7 +528,7 @@ NomadString TypeManager::getParameterizedConstructorName(
         log::error("No constructors registered for '" + specializedName + "'");
         return {};
     }
-    m_constructorSpecializations.push_back(specializedName);
+    m_constructorSpecializations.push_back({specializedName, arguments, getTypeByName(specializedName)});
     return specializedName;
 }
 
@@ -619,7 +717,7 @@ const Type* TypeManager::getParameterizedType(
     const auto hasAvailableName = matchesIdentity &&
         (
             type->asCallback() != nullptr ||
-            type->asEvent() != nullptr ||
+            type->asDelegate() != nullptr ||
             getTypeByName(type->getTypeName()) == nullptr
         );
     if (!hasAvailableName) {
@@ -759,71 +857,155 @@ TypeId TypeManager::createEnum(
     ));
 }
 
-EventId TypeManager::createEvent(
+DelegateId TypeManager::createDelegate(
     const NomadString& name,
-    const std::vector<EventParameter>& parameters
+    const std::vector<DelegateParameter>& parameters,
+    const Type* returnType
 ) {
-    if (getEventId(name).isValid()) {
-
-        return EventId::INVALID;
+    if (returnType == nullptr) {
+        returnType = getTypeByName(VOID_TYPE_NAME);
     }
 
-    const auto id = EventId{toNomadId(m_events.size())};
-    m_events.push_back(std::make_unique<EventDefinition>(id, name, parameters));
+    if (!ownsType(returnType)) {
+        return DelegateId::INVALID;
+    }
+
+    for (const auto& parameter : parameters) {
+        const auto type = getType(parameter.typeId);
+        if (!type || (*type)->isVoid()) {
+            return DelegateId::INVALID;
+        }
+    }
+
+    return createDelegateEntry(name, parameters, returnType);
+}
+
+DelegateId TypeManager::declareDelegate(const NomadString& name) {
+    return createDelegateEntry(name, {}, nullptr);
+}
+
+DelegateId TypeManager::createDelegateEntry(
+    const NomadString& name,
+    const std::vector<DelegateParameter>& parameters,
+    const Type* returnType
+) {
+    if (getDelegateId(name).isValid() || getTypeId(name).isValid()) {
+        return DelegateId::INVALID;
+    }
+
+    const auto eventTypeId = reserveTypeId();
+    const auto signatureId = reserveTypeId();
+    if (eventTypeId.isInvalid() || signatureId.isInvalid()) {
+        return DelegateId::INVALID;
+    }
+
+    std::vector<const Type*> parameterTypes;
+    for (const auto& parameter : parameters) {
+        parameterTypes.push_back(getType(parameter.typeId).value());
+    }
+
+    auto signature = std::make_unique<FunctionType>(&m_runtime, signatureId, parameterTypes, returnType, name);
+    const auto* callbackType = signature.get();
+    const auto id = DelegateId{toNomadId(m_delegates.size())};
+    auto declaration = std::make_unique<DelegateDefinition>(id, name, parameters);
+    declaration->callbackType = callbackType;
+    m_delegates.push_back(std::move(declaration));
+
+    if (registerType(std::move(signature)).isInvalid()) {
+        m_delegates.pop_back();
+
+        return DelegateId::INVALID;
+    }
+
     if (
         registerType(
-            std::make_unique<EventType>(
+            std::make_unique<DelegateType>(
                 &m_runtime,
-                reserveTypeId(),
-                m_events.back().get()
+                eventTypeId,
+                m_delegates.back().get()
             )
         ).isInvalid()
     ) {
-        m_events.pop_back();
+        m_delegates.pop_back();
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
     return id;
 }
 
-EventId TypeManager::getEventId(const NomadString& name) const {
-    for (const auto& event : m_events) {
+bool TypeManager::resolveDelegateSignature(
+    const DelegateId id,
+    const std::vector<DelegateParameter>& parameters,
+    const Type* returnType
+) {
+    const auto* declaration = getDelegateDefinition(id);
+
+    if (
+        declaration == nullptr ||
+        declaration->callbackType == nullptr ||
+        declaration->callbackType->isSignatureResolved() ||
+        !ownsType(returnType)
+    ) {
+        return false;
+    }
+
+    std::vector<const Type*> types;
+    
+    for (const auto& parameter : parameters) {
+        const auto type = getType(parameter.typeId);
+        if (!type || (*type)->isVoid()) {
+            return false;
+        }
+
+        types.push_back(*type);
+    }
+
+    auto definitions = parameters;
+    auto* callback = static_cast<FunctionType*>(m_types[toNomadIndex(declaration->callbackType->getId().id)].get());
+    callback->resolveSignature(std::move(types), returnType);
+    m_delegates[toNomadIndex(id.id)]->parameters = std::move(definitions);
+
+    return true;
+}
+
+DelegateId TypeManager::getDelegateId(const NomadString& name) const {
+    for (const auto& event : m_delegates) {
         if (event->name == name) {
 
             return event->id;
         }
     }
 
-    return EventId::INVALID;
+    return DelegateId::INVALID;
 }
 
-const EventDefinition* TypeManager::getEventDefinition(const EventId id) const {
-    if (isIdOutOfRange(id.id, m_events.size())) {
+const DelegateDefinition* TypeManager::getDelegateDefinition(const DelegateId id) const {
+    if (isIdOutOfRange(id.id, m_delegates.size())) {
 
         return nullptr;
     }
 
-    return m_events[toNomadIndex(id.id)].get();
+    return m_delegates[toNomadIndex(id.id)].get();
 }
 
-EventId TypeManager::getFirstEventId() const {
-    if (m_events.empty()) {
+DelegateId TypeManager::getFirstDelegateId() const {
+    if (m_delegates.empty()) {
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    return EventId{0};
+    return DelegateId{0};
 }
 
-EventId TypeManager::getNextEventId(const EventId currentId) const {
+DelegateId TypeManager::getNextDelegateId(const DelegateId currentId) const {
     const auto currentIndex = toNomadIndex(currentId.id);
-    if (currentIndex + 1 >= m_events.size()) {
+    if (currentIndex + 1 >= m_delegates.size()) {
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    return EventId{currentId.id + 1};
+    return DelegateId{currentId.id + 1};
 }
 
 const Type* TypeManager::getCallbackType(
@@ -832,14 +1014,15 @@ const Type* TypeManager::getCallbackType(
 ) {
     for (const auto& type : m_types) {
         const auto* callback = type != nullptr ? type->asCallback() : nullptr;
-        const auto hasMatchingReturnType = callback != nullptr && callback->getReturnType() == returnType;
+        const auto hasMatchingReturnType = callback != nullptr && callback->isSignatureResolved() &&
+            callback->getReturnType()->sameType(returnType);
         const auto hasMatchingArity = hasMatchingReturnType && callback->getParameterCount() == parameterTypes.size();
         if (!hasMatchingArity) {
             continue;
         }
         auto matches = true;
         for (auto index = NomadIndex{0}; index < parameterTypes.size(); ++index) {
-            if (callback->getParameterType(index) != parameterTypes[index]) {
+            if (!callback->getParameterType(index)->sameType(parameterTypes[index])) {
                 matches = false;
                 break;
             }

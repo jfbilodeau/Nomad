@@ -68,23 +68,29 @@ NomadIndex ArrayObject::getCount() const {
     return m_values.size();
 }
 
-std::unique_ptr<ArrayObject> ArrayObject::createCopy() const {
+ArrayObjectRef ArrayObject::createCopy() const {
     const auto size = [this](const NomadIndex dimension) {
         return static_cast<NomadInteger>(getDimensionSize(dimension));
     };
-    std::unique_ptr<ArrayObject> snapshot;
+    ArrayObjectRef snapshot;
     switch (getDimensionCount()) {
     case 1:
-        snapshot = m_values.empty() ? std::make_unique<Array1dObject>(m_elementType) :
-            std::make_unique<Array1dObject>(m_elementType, size(0));
+        snapshot = ArrayObjectRef::adopt(
+            m_values.empty() ? new Array1dObject(m_elementType) :
+                new Array1dObject(m_elementType, size(0))
+        );
         break;
     case 2:
-        snapshot = m_values.empty() ? std::make_unique<Array2dObject>(m_elementType) :
-            std::make_unique<Array2dObject>(m_elementType, size(0), size(1));
+        snapshot = ArrayObjectRef::adopt(
+            m_values.empty() ? new Array2dObject(m_elementType) :
+                new Array2dObject(m_elementType, size(0), size(1))
+        );
         break;
     case 3:
-        snapshot = m_values.empty() ? std::make_unique<Array3dObject>(m_elementType) :
-            std::make_unique<Array3dObject>(m_elementType, size(0), size(1), size(2));
+        snapshot = ArrayObjectRef::adopt(
+            m_values.empty() ? new Array3dObject(m_elementType) :
+                new Array3dObject(m_elementType, size(0), size(1), size(2))
+        );
         break;
     default:
         throw NomadException("Invalid array rank");

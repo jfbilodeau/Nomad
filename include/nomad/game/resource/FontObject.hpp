@@ -6,6 +6,7 @@
 #include <nomad/game/Color.hpp>
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 #include <SDL3_ttf/SDL_ttf.h>
 
@@ -51,5 +52,7 @@ private:
     TTF_Font* m_font = nullptr;
     NomadFloat m_pointSize = 0;
 };
+
+using FontObjectRef = Reference<FontObject>;
 
 } // namespace nomad

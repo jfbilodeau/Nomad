@@ -18,7 +18,8 @@ NativeFunction::NativeFunction(
     std::vector<Parameter> parameters,
     const Type* returnType,
     NomadString doc,
-    const bool deferSignatureValidation
+    const bool deferSignatureValidation,
+    const Location& location
 ):
     Function(
         id, 
@@ -37,17 +38,35 @@ NativeFunction::NativeFunction(
         }
     ))
 {
+    setNativeSource(location);
 }
 
 const NativeFunctionFn& NativeFunction::getFn() const {
     if (!m_signatureResolved) {
-        throw NomadException("Native function '" + getName() + "' has an unresolved signature");
+        throw NomadException("Native function '" + getQualifiedName() + "' has an unresolved signature");
     }
+
+    if (!m_fn) {
+        throw NomadException("Native function '" + getQualifiedName() + "' has no bound implementation");
+    }
+
     return m_fn;
 }
 
 bool NativeFunction::isSignatureResolved() const {
     return m_signatureResolved;
+}
+
+bool NativeFunction::hasImplementation() const noexcept {
+    return static_cast<bool>(m_fn);
+}
+
+void NativeFunction::setFn(NativeFunctionFn fn) {
+    if (!fn) {
+        throw NomadException("Cannot bind native function '" + getQualifiedName() + "': implementation is empty");
+    }
+
+    m_fn = std::move(fn);
 }
 
 NomadString NativeFunction::getReturnTypeName() const {
@@ -71,7 +90,7 @@ bool NativeFunction::isRegisteredType(const Type* type) const {
 
 void NativeFunction::resolveParameterType(const NomadIndex index, const Type* type) {
     if (m_signatureResolved || index >= getParameterCount()) {
-        throw NomadException("Cannot resolve native function '" + getName() + "': invalid parameter target or state");
+        throw NomadException("Cannot resolve native function '" + getQualifiedName() + "': invalid parameter target or state");
     }
 
     auto& parameter = getEditableParameters()[index];
@@ -84,7 +103,7 @@ void NativeFunction::resolveParameterType(const NomadIndex index, const Type* ty
     ) {
         throw NomadException(
             "Cannot resolve native function '" +
-            getName() +
+            getQualifiedName() +
             "' parameter '" +
             parameter.name +
             "': invalid type or target '" +
@@ -109,7 +128,7 @@ void NativeFunction::resolveReturnType(const Type* type) {
     ) {
         throw NomadException(
             "Cannot resolve native function '" +
-            getName() +
+            getQualifiedName() +
             "' return type: invalid type or target '" +
             getReturnTypeName() +
             "'"
@@ -124,7 +143,7 @@ void NativeFunction::completeSignatureResolution() {
         std::ranges::any_of(getParameters(), [this](const auto& parameter) {
             return !isRegisteredType(parameter.type) || parameter.type->isVoid();
         })) {
-        throw NomadException("Cannot complete native function '" + getName() + "': unresolved or invalid signature");
+        throw NomadException("Cannot complete native function '" + getQualifiedName() + "': unresolved or invalid signature");
     }
     m_signatureResolved = true;
 }
@@ -136,7 +155,8 @@ NativeMethod::NativeMethod(
     NativeFunctionFn fn,
     std::vector<Parameter> parameters,
     const Type* returnType,
-    NomadString doc
+    NomadString doc,
+    const Location& location
 ):
     Method(
         id, 
@@ -149,6 +169,7 @@ NativeMethod::NativeMethod(
     ),
     m_fn(std::move(fn))
 {
+    setNativeSource(location);
 }
 
 NativeConstructor::NativeConstructor(
@@ -158,7 +179,8 @@ NativeConstructor::NativeConstructor(
     const Type* createdType,
     NativeFunctionFn fn,
     std::vector<Parameter> parameters,
-    NomadString doc
+    NomadString doc,
+    const Location& location
 ):
     Constructor(
         id, 
@@ -171,10 +193,51 @@ NativeConstructor::NativeConstructor(
     m_fn(std::move(fn)),
     m_createdType(createdType)
 {
+    setNativeSource(location);
 }
 
 const Type* NativeConstructor::getConstructedType() const {
     return m_createdType;
+}
+
+bool NativeMethod::hasImplementation() const noexcept {
+    return static_cast<bool>(m_fn);
+}
+
+const NativeFunctionFn& NativeMethod::getFn() const {
+    if (!m_fn) {
+        throw NomadException("Native method '" + getShortName() + "' has no bound implementation");
+    }
+
+    return m_fn;
+}
+
+void NativeMethod::setFn(NativeFunctionFn fn) {
+    if (!fn) {
+        throw NomadException("Cannot bind native method '" + getShortName() + "': implementation is empty");
+    }
+
+    m_fn = std::move(fn);
+}
+
+bool NativeConstructor::hasImplementation() const noexcept {
+    return static_cast<bool>(m_fn);
+}
+
+const NativeFunctionFn& NativeConstructor::getFn() const {
+    if (!m_fn) {
+        throw NomadException("Native constructor '" + getClassType()->getTypeName() + "' has no bound implementation");
+    }
+
+    return m_fn;
+}
+
+void NativeConstructor::setFn(NativeFunctionFn fn) {
+    if (!fn) {
+        throw NomadException("Cannot bind native constructor '" + getClassType()->getTypeName() + "': implementation is empty");
+    }
+
+    m_fn = std::move(fn);
 }
 
 } // namespace nomad

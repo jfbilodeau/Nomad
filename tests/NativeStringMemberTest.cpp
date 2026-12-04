@@ -29,6 +29,10 @@ BOOST_AUTO_TEST_CASE(textmate_init_is_scoped_to_constructor_headers_not_global_k
     const auto& constructor = repository.at("constructors").as_object().at("patterns").as_array()[0].as_object();
     const auto header = std::regex(constructor.at("begin").as_string().c_str());
     BOOST_TEST(std::regex_search(std::string("    init value:float"), header));
+    std::cmatch captures;
+    BOOST_REQUIRE(std::regex_search("    private init value:float", captures, header));
+    BOOST_TEST(captures[1].str() == "private");
+    BOOST_TEST(captures[2].str() == "init");
     BOOST_TEST(!std::regex_search(std::string("fun init"), header));
     BOOST_TEST(!std::regex_search(std::string("system.init"), header));
     const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
@@ -44,6 +48,45 @@ BOOST_AUTO_TEST_CASE(textmate_init_is_scoped_to_constructor_headers_not_global_k
     for (const auto& pattern : constructor.at("patterns").as_array()) {
         BOOST_TEST(pattern.as_object().at("include").as_string() != "#constructors");
     }
+}
+
+BOOST_AUTO_TEST_CASE(textmate_foreign_declarations_end_at_the_header_instead_of_consuming_class_end) {
+    Runtime runtime;
+    std::ostringstream output;
+    generateTextMateGrammar(&runtime, output);
+    const auto grammar = boost::json::parse(output.str()).as_object();
+    const auto& repository = grammar.at("repository").as_object();
+    const auto& declaration = repository.at("foreignDeclarations").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex header{declaration.at("begin").as_string().c_str()};
+    BOOST_TEST(std::regex_search(std::string("foreign fun measure amount:int return float"), header));
+    BOOST_TEST(std::regex_search(std::string("    private foreign init number:int"), header));
+    BOOST_TEST(!std::regex_search(std::string("native fun measure amount:int return float"), header));
+    BOOST_TEST(declaration.at("end").as_string() == "$");
+    const auto& property = repository.at("foreignProperties").as_object().at("patterns").as_array()[0].as_object();
+    BOOST_TEST(std::regex_search(std::string("    foreign prop value:int"),
+        std::regex(property.at("begin").as_string().c_str())));
+    const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex keyword{keywords.at("match").as_string().c_str()};
+    BOOST_TEST(std::regex_search(std::string("foreign"), keyword));
+    BOOST_TEST(!std::regex_search(std::string("native"), keyword));
+}
+
+BOOST_AUTO_TEST_CASE(textmate_delegate_headers_capture_type_names_without_opening_a_block) {
+    Runtime runtime;
+    std::ostringstream output;
+    generateTextMateGrammar(&runtime, output);
+    const auto grammar = boost::json::parse(output.str()).as_object();
+    const auto& repository = grammar.at("repository").as_object();
+    const auto& declaration = repository.at("delegates").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex header{declaration.at("begin").as_string().c_str()};
+    BOOST_TEST(std::regex_search(std::string("delegate Measure x:float y:float return float"), header));
+    BOOST_TEST(std::regex_search(std::string("    delegate EntityInit"), header));
+    BOOST_TEST(!std::regex_search(std::string("event Changed value:int"), header));
+    BOOST_TEST(declaration.at("end").as_string() == "$");
+    const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex keyword{keywords.at("match").as_string().c_str()};
+    BOOST_TEST(std::regex_search(std::string("delegate"), keyword));
+    BOOST_TEST(!std::regex_search(std::string("event"), keyword));
 }
 
 BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_folding)
@@ -62,6 +105,9 @@ BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_fold
     BOOST_TEST(declaration.at("beginCaptures").as_object().at("2").as_object().at("name").as_string() ==
         "entity.name.type.nomad");
     BOOST_TEST(declaration.at("end").as_string() == "^\\s*end\\b");
+    BOOST_REQUIRE(std::regex_match("    private struct Hidden", captures, header));
+    BOOST_TEST(captures[1].str() == "struct");
+    BOOST_TEST(captures[2].str() == "Hidden");
     for (const auto* invalid : {"open struct Point", "fun struct", "point.struct", "struct Point extra"}) {
         BOOST_TEST(!std::regex_match(invalid, header));
     }
@@ -75,6 +121,99 @@ BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_fold
         if (include == "#keywords") BOOST_TEST(seenStruct);
     }
     BOOST_TEST(seenStruct);
+}
+
+BOOST_AUTO_TEST_CASE(textmate_property_blocks_highlight_names_and_keep_set_contextual) {
+    Runtime runtime;
+    std::ostringstream output;
+    generateTextMateGrammar(&runtime, output);
+    const auto grammar = boost::json::parse(output.str()).as_object();
+    const auto& repository = grammar.at("repository").as_object();
+    const auto& property = repository.at("properties").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex header{property.at("begin").as_string().c_str()};
+    std::cmatch captures;
+    BOOST_REQUIRE(std::regex_search("    prop width # computed", captures, header));
+    BOOST_TEST(captures[2].str() == "prop");
+    BOOST_TEST(captures[3].str() == "width");
+    BOOST_TEST(property.at("beginCaptures").as_object().at("3").as_object().at("name").as_string() ==
+        "variable.other.property.nomad");
+    BOOST_REQUIRE(std::regex_search("    private prop hidden # computed", captures, header));
+    BOOST_TEST(captures[1].str() == "private");
+    BOOST_TEST(captures[2].str() == "prop");
+    BOOST_TEST(captures[3].str() == "hidden");
+    BOOST_TEST(property.at("end").as_string() == "^\\s*end\\b");
+    for (const auto* invalid : {"owner.prop width", "prop width 1.0", "prop width.extra", "private prop width 1.0"}) {
+        BOOST_TEST(!std::regex_search(invalid, header));
+    }
+
+    const auto& propertyPatterns = property.at("patterns").as_array();
+    const auto& setter = propertyPatterns[0].as_object();
+    const std::regex setterPattern{setter.at("match").as_string().c_str()};
+    BOOST_REQUIRE(std::regex_search("    set # assignment", captures, setterPattern));
+    BOOST_TEST(captures.str().find('#') == NomadString::npos);
+    BOOST_TEST(setter.at("name").as_string() == "keyword.control.nomad");
+    BOOST_REQUIRE(std::regex_search("    private set # owner-only assignment", captures, setterPattern));
+    BOOST_TEST(captures.str().find('#') == NomadString::npos);
+    for (const auto* invalid : {"set = 2", "value.set", "setter", "private set value = 2", "\"set\""}) {
+        BOOST_TEST(!std::regex_search(invalid, setterPattern));
+    }
+
+    const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex keywordPattern{keywords.at("match").as_string().c_str()};
+    BOOST_TEST(std::regex_match("prop", keywordPattern));
+    BOOST_TEST(std::regex_match("private", keywordPattern));
+    BOOST_TEST(!std::regex_match("set", keywordPattern));
+    BOOST_TEST(std::regex_search("prop width", std::regex(grammar.at("foldingStartMarker").as_string().c_str())));
+    BOOST_TEST(std::ranges::any_of(propertyPatterns, [](const auto& pattern) {
+        const auto& entry = pattern.as_object();
+
+        return entry.contains("include") && entry.at("include").as_string() == "#blocks";
+    }));
+
+    for (const auto* name : {"classes", "structs", "hubs"}) {
+        const auto& memberPatterns = repository.at(name).as_object().at("patterns").as_array()[0]
+            .as_object().at("patterns").as_array();
+        BOOST_TEST(std::ranges::any_of(memberPatterns, [](const auto& pattern) {
+            return pattern.as_object().at("include").as_string() == "#properties";
+        }));
+        BOOST_TEST(std::ranges::any_of(memberPatterns, [](const auto& pattern) {
+            return pattern.as_object().at("include").as_string() == "#propertyShortcuts";
+        }));
+    }
+
+    for (const auto* name : {"blocks", "constructors"}) {
+        const auto& patterns = repository.at(name).as_object().at("patterns").as_array()[0]
+            .as_object().at("patterns").as_array();
+        for (const auto& pattern : patterns) {
+            BOOST_TEST(pattern.as_object().at("include").as_string() != "#properties");
+        }
+    }
+
+    for (const auto& pattern : grammar.at("patterns").as_array()) {
+        BOOST_TEST(pattern.as_object().at("include").as_string() != "#properties");
+    }
+}
+
+BOOST_AUTO_TEST_CASE(textmate_property_shortcuts_keep_setters_scoped_and_support_hub_bodies) {
+    Runtime runtime;
+    std::ostringstream output;
+    generateTextMateGrammar(&runtime, output);
+    const auto grammar = boost::json::parse(output.str()).as_object();
+    const auto& repository = grammar.at("repository").as_object();
+    const auto& shortcut = repository.at("propertyShortcuts").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex header{shortcut.at("begin").as_string().c_str()};
+    BOOST_TEST(std::regex_search("prop width this.stored + 1", header));
+    BOOST_TEST(std::regex_search("private prop width data.stored * 2", header));
+    BOOST_TEST(!std::regex_search("prop width # block", header));
+    const std::regex end{shortcut.at("end").as_string().c_str()};
+    BOOST_TEST(!std::regex_search(" # comment", end));
+    BOOST_TEST(!std::regex_search(" private set this.stored = value", end));
+    BOOST_TEST(std::regex_search(" next = 1", end));
+    BOOST_TEST(std::regex_search(" set = 1", end));
+    const auto& hub = repository.at("hubs").as_object().at("patterns").as_array()[0].as_object();
+    const std::regex hubHeader{hub.at("begin").as_string().c_str()};
+    BOOST_TEST(std::regex_search("open hub settings", hubHeader));
+    BOOST_TEST(std::regex_search("hub settings.graphics", hubHeader));
 }
 
 namespace {

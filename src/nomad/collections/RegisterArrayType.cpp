@@ -62,7 +62,7 @@ void registerArrayFamily(
                     .returnTypeId = readOnlyType->getId(),
                     .function = [](VirtualMachine* machine) {
                         auto snapshot = machine->getThisAs<ArrayObject>()->createCopy();
-                        machine->getResult().setObjectValue(snapshot.release());
+                        machine->getResult().setObjectValue(snapshot.detach());
                     },
                     .documentation = NomadDoc("Creates an independent read-only snapshot with the same dimensions. Object elements share references.")
                 }).isInvalid()) {

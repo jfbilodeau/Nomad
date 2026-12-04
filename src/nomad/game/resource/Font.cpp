@@ -5,8 +5,9 @@
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 
+#include <nomad/script/Reference.hpp>
+
 #include <algorithm>
-#include <memory>
 
 namespace nomad {
 
@@ -26,10 +27,10 @@ void FontManager::unregisterFont(FontObject* font) {
 
 FontObject* FontManager::registerFont(const NomadString& fontName, const NomadFloat pointSize) {
     const auto fileName = m_resources->makeResourcePath(fontName);
-    auto font = std::make_unique<FontObject>(fontName, fileName, pointSize);
+    auto font = FontObjectRef::adopt(new FontObject(fontName, fileName, pointSize));
     m_fonts.push_back(font.get());
     font->m_manager = this;
-    return font.release();
+    return font.detach();
 }
 
 } // namespace nomad

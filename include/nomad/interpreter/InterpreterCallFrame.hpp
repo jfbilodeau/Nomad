@@ -28,10 +28,17 @@ public:
         RuntimeValue* receiverStorage = nullptr,
         const Closure* closure = nullptr
     );
+    // Raw closure-call frames borrow the scalar result until a completed result is released.
     InterpreterCallFrame(
         VirtualMachine& machine,
         const Closure& closure,
         std::span<const RuntimeValue> arguments
+    );
+    // Copies native-call arguments/captures and borrows the scalar result until releaseResult transfers it.
+    InterpreterCallFrame(
+        VirtualMachine& machine,
+        const Closure& closure,
+        NomadIndex parameterOffset
     );
     InterpreterCallFrame(
         VirtualMachine& machine,
@@ -55,7 +62,8 @@ private:
         const Callable& callable,
         const Type* resultType,
         RuntimeValue* receiverStorage,
-        NomadIndex argumentSlotCount
+        NomadIndex argumentSlotCount,
+        bool ownsScalarResult = true
     );
 
     struct ArgumentStorage {
@@ -70,6 +78,7 @@ private:
 
     VirtualMachine& m_machine;
     const Type* m_resultType;
+    const bool m_ownsScalarResult;
     RuntimeValue m_savedResult;
     RuntimeValue m_savedIntermediate;
     std::unique_ptr<RuntimeValue[]> m_resultStorage;

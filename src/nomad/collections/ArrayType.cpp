@@ -31,16 +31,14 @@ ArrayType::ArrayType(
     }
 }
 
-ArrayType::~ArrayType() {
-    releaseRef(m_emptyArray);
-}
+ArrayType::~ArrayType() = default;
 
 void ArrayType::initValue(RuntimeValue* value) const {
     if (m_emptyArray == nullptr) {
-        m_emptyArray = createEmptyArray();
+        m_emptyArray = ArrayObjectRef::adopt(createEmptyArray());
     }
-    addRef(m_emptyArray);
-    value->setObjectValue(m_emptyArray);
+    addRef(m_emptyArray.get());
+    value->setObjectValue(m_emptyArray.get());
 }
 
 const Type* ArrayType::getElementType() const {

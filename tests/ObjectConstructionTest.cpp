@@ -9,6 +9,8 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <nomad/modules/TypeAdapter.hpp>
+
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
@@ -18,10 +20,13 @@
 #include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <initializer_list>
+#include <stdexcept>
 #include <utility>
 
 using namespace nomad;
+using namespace nomad::test;
 
 namespace {
 
@@ -171,7 +176,7 @@ BOOST_AUTO_TEST_CASE(native_and_script_calls_share_argument_and_construction_byt
     }).isValid());
     compileConstruction(runtime,
         "class ScriptOwner\ninit text:string\nthis.text = text\nend\n"
-        "fun echo text:string\nreturn text\nend\nend\n"
+        "fun echo text:string\nassert this.text == \"value\"\nreturn text\nend\nend\n"
         "fun scriptEcho text:string\nreturn text\nend\n"
         "fun callScript\nreturn scriptEcho \"value\"\nend\n"
         "fun callNative\nreturn nativeEcho \"value\"\nend\n"
@@ -210,7 +215,7 @@ BOOST_AUTO_TEST_CASE(script_construction_bytecode_uses_linked_calls_and_ordinary
         "return new model.Point 42"
     );
     const auto* type = runtime.getTypeByName("model.Point")->asClassType();
-    BOOST_TEST(type->getInitializerName() == "model.Point$init");
+    BOOST_TEST(type->getInitializerName() == "$init");
     const auto* constructor = type->getConstructors()[0]->asScriptCallable();
     BOOST_REQUIRE(constructor != nullptr);
     BOOST_TEST(constructor->getReturnType() == runtime.getVoidType());
@@ -225,7 +230,7 @@ BOOST_AUTO_TEST_CASE(script_construction_bytecode_uses_linked_calls_and_ordinary
         runtime.getInstructionFn(runtime.getInstructionId(OpCodes::op_call_script_method)));
     const auto* initializer = type->getMethods()[0]->asScriptCallable();
     BOOST_REQUIRE(initializer != nullptr);
-    BOOST_TEST(initializer->getName() == type->getInitializerName());
+    BOOST_TEST(initializer->getShortName() == type->getInitializerName());
     BOOST_TEST(initializer->getClassType() == type);
     BOOST_TEST(instructions[start + 2].value.getIdValue() == initializer->getId().id);
     BOOST_TEST(constructor->getVariableCount() == 0u);
@@ -400,14 +405,14 @@ BOOST_AUTO_TEST_CASE(script_construction_orders_defaults_initializers_and_overlo
 BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_constructor) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "saveCallback", [&](VirtualMachine* machine) {
             BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
-            const auto callbackId = machine->getCallableIdParameter(0);
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
             machine->run(runtime.getScriptFunction(runtime.getScriptFunctionId("helper")), {});
-            closure = machine->createClosure(&runtime, callbackId);
+            closure = callback;
         }, {defParameter("callback", callbackType, "")}, runtime.getVoidType(), ""
     ).isValid());
     const auto id = compileConstruction(runtime,
@@ -417,7 +422,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_co
     const auto before = NomadObject::getLiveObjectCount();
     RuntimeValue result;
     virtualMachine->executeFunction(id, {}, result);
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
     BOOST_TEST(closure->getCaptureCount() == 1u);
     BOOST_TEST(closure->getCaptureValue(0).getObjectValue()->getReferenceCount() == 1u);
     virtualMachine->executeFunction(closure.get(), {}, result);
@@ -429,7 +434,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_co
 BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound_native_receiver) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     const auto* sinkType = registerClass(runtime, "Sink");
     BOOST_REQUIRE(runtime.registerNativeClassConstructor(sinkType->getId(), {
@@ -443,11 +448,11 @@ BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound
         .function = [&](VirtualMachine* machine) {
             auto* nativeReceiver = machine->getThisAs<ConstructedObject>();
             BOOST_REQUIRE(nativeReceiver != nullptr);
-            const auto callbackId = machine->getCallableIdParameter(0);
-            BOOST_TEST(machine->peekStack(0).getIdValue() == callbackId.id);
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
+            BOOST_TEST(machine->peekStack(0).getObjectValue() == callback.get());
             machine->run(runtime.getScriptFunction(runtime.getScriptFunctionId("helper")), {});
             BOOST_TEST(machine->getThis() == nativeReceiver);
-            closure = machine->createClosure(&runtime, callbackId);
+            closure = callback;
         }
     }).isValid());
     const auto id = compileConstruction(runtime,
@@ -458,7 +463,7 @@ BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound
     const auto before = NomadObject::getLiveObjectCount();
     RuntimeValue result;
     virtualMachine->executeFunction(id, {}, result);
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
     BOOST_TEST(closure->getCaptureValue(0).asObject<ScriptObject>()->getClassType()->getTypeName() == "Owner");
     BOOST_TEST(closure->getCaptureValue(0).getObjectValue()->getReferenceCount() == 1u);
     virtualMachine->executeFunction(closure.get(), {}, result);
@@ -501,22 +506,21 @@ BOOST_AUTO_TEST_CASE(host_arguments_remain_borrowed_while_script_parameter_slots
 BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_reentry) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
     const auto relayId = runtime.registerNativeFunction(
         "relay", [&](VirtualMachine* machine) {
-            const auto callbackId = machine->getCallableIdParameter(0);
+            const auto callback = ClosureRef(machine->getParameter(0).asObject<Closure>());
             BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
             machine->run(runtime.getScriptFunction(runtime.getScriptFunctionId("helper")), {});
             BOOST_TEST(machine->getEnclosingParameter(0).getIntegerValue() == 24);
-            closure = machine->createClosure(&runtime, callbackId);
+            closure = callback;
         }, {defParameter("callback", callbackType, "")}, runtime.getVoidType(), ""
     );
     BOOST_REQUIRE(relayId.isValid());
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "save", [&](VirtualMachine* machine) {
-            RuntimeValue callback;
-            callback.setIdValue(machine->getCallableIdParameter(0).id);
+            const auto callback = machine->getParameter(0);
             const InterpreterValue argument(callbackType, callback);
             static_cast<void>(Interpreter{*machine}.runFunction(relayId, {&argument, 1}));
             BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
@@ -532,7 +536,7 @@ BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_re
     for (auto attempt = 0; attempt < 2; ++attempt) {
         RuntimeValue result;
         virtualMachine->executeFunction(id, {}, result);
-        BOOST_REQUIRE(closure != nullptr);
+        BOOST_REQUIRE(closure.get() != nullptr);
         BOOST_TEST(closure->getCaptureCount() == 3u);
         virtualMachine->executeFunction(closure.get(), {}, result);
         BOOST_TEST(result.getIntegerValue() == 41);
@@ -791,7 +795,7 @@ BOOST_AUTO_TEST_CASE(add_constructor_resolves_ids_and_owns_metadata_and_callback
     const auto* constructor = runtime.getNativeConstructor(id);
     BOOST_REQUIRE(constructor != nullptr);
     BOOST_TEST(constructor->getId() == id);
-    BOOST_TEST(constructor->getName() == "DefinitionObject");
+    BOOST_TEST(constructor->getQualifiedName() == "DefinitionObject.init");
     BOOST_TEST(constructor->getClassType() == type);
     BOOST_TEST(constructor->getReturnType() == type);
     BOOST_TEST(constructor->getDoc() == "Creates a definition object.");
@@ -1823,7 +1827,7 @@ BOOST_AUTO_TEST_CASE(host_script_construction_preserves_native_method_context_an
             BOOST_TEST(object->getReferenceCount() == 1u);
             for (const auto* name : {"text", "after"}) {
                 const auto* type = object->getClassType();
-                const auto slot = type->getFieldIndex(type->getProperty(name)->getId());
+                const auto slot = type->getFieldIndex(type->getVariable(name)->getId());
                 BOOST_TEST(object->getField(slot).getStringObject()->getString() == "BORROWED");
             }
             BOOST_TEST(machine->getThis() == receiver);

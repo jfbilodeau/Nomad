@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <nomad/modules/HubAdapter.hpp>
 #include <nomad/modules/ScriptClassBinding.hpp>
 
 #include <memory>
@@ -9,7 +10,7 @@
 
 namespace nomad {
 
-// The runtime must outlive this cache, which must outlive its bindings and wrappers.
+// Runtime owns the canonical cache; adapters and their borrowers expire with it.
 class ScriptBindings final {
 public:
     explicit ScriptBindings(Runtime& runtime);
@@ -18,10 +19,13 @@ public:
 
     [[nodiscard]] Runtime& getRuntime() const;
     [[nodiscard]] const ScriptClassBinding& getClassBinding(const BindingClass& contract);
+    [[nodiscard]] const TypeAdapter& getTypeAdapter(const BindingType& contract);
+    [[nodiscard]] const HubAdapter& getHubAdapter(const BindingHub& contract);
 
 private:
     Runtime* m_runtime;
-    std::vector<std::unique_ptr<ScriptClassBinding>> m_classBindings;
+    std::vector<std::unique_ptr<TypeAdapter>> m_typeAdapters;
+    std::vector<std::unique_ptr<HubAdapter>> m_hubAdapters;
 };
 
 } // namespace nomad

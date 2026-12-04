@@ -7,7 +7,7 @@
 #include <nomad/interpreter/InterpreterContext.hpp>
 
 #include <nomad/script/Closure.hpp>
-#include <nomad/script/Event.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/ExecutionStateGuard.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
@@ -395,6 +395,70 @@ BOOST_AUTO_TEST_CASE(host_execution_releases_results_on_discard_and_copy_failure
         }
     }
 
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(discarded_closure_struct_results_use_owned_storage_without_copying) {
+    nomad::test::LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    auto copyCount = NomadIndex{0};
+    auto failCopyAt = NomadIndex{1};
+    auto executions = NomadIndex{0};
+    const auto objectId = runtime.registerClass<nomad::test::FailingArgumentCopyType>(
+        "DiscardedObject", ClassMode::Closed, copyCount, failCopyAt
+    );
+    BOOST_REQUIRE(objectId.isValid());
+    const auto payloadId = runtime.registerStruct("DiscardedPayload");
+    BOOST_REQUIRE(payloadId.isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(
+        payloadId, "object", runtime.getType(objectId).value()
+    ).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(
+        payloadId, "text", runtime.getStringType()
+    ).isValid());
+    runtime.getTypeManager().finalizeCompositeFieldLayout(payloadId);
+    const auto* payload = runtime.getType(payloadId).value();
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "makeDiscardedPayload",
+        [payload, &executions](VirtualMachine* active) {
+            auto* destination = active->getParameter(0).getStorageAddress();
+            payload->freeValue(destination);
+            destination[0].setObjectValue(new NomadObject);
+            destination[1].setStringValue("discarded text");
+            ++executions;
+        },
+        {},
+        payload,
+        ""
+    ).isValid());
+    fixture.addFunction("returnDiscardedPayload", "return makeDiscardedPayload");
+    fixture.addFunction("returnDiscardedEmpty", "struct DiscardedEmpty\nend\nreturn new DiscardedEmpty");
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    runtime.initializeScripts();
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    for (const auto* name : {"returnDiscardedPayload", "returnDiscardedEmpty"}) {
+        const Closure closure(runtime.getScriptFunction(runtime.getScriptFunctionId(name)));
+        VirtualMachine machine(&runtime);
+        machine.setIntegerResult(17);
+        machine.setIntegerIntermediate(23);
+        for (auto attempt = 0; attempt < 3; ++attempt) {
+            machine.executeFunction(&closure, {});
+            BOOST_TEST(copyCount == 0U);
+            BOOST_TEST(machine.getIntegerResult() == 17);
+            BOOST_TEST(machine.getIntermediate().getIntegerValue() == 23);
+            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1);
+            BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        }
+
+        RuntimeValue unsupported;
+        BOOST_CHECK_THROW(machine.executeFunction(&closure, {}, unsupported), std::invalid_argument);
+        BOOST_CHECK_THROW(machine.run(closure, {}), std::invalid_argument);
+    }
+
+    BOOST_TEST(executions == 3U);
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
 }
 
@@ -1207,7 +1271,7 @@ BOOST_AUTO_TEST_CASE(logical_local_views_preserve_complete_values_ownership_and_
     BOOST_REQUIRE(runtime.registerNativeFunction("inspectNestedLogicalLocal", [&](VirtualMachine* active) {
         const auto* callable = active->getCurrentCallable();
         BOOST_REQUIRE(callable != nullptr);
-        BOOST_TEST(callable->getName() == "nestedLogicalLocal");
+        BOOST_TEST(callable->getQualifiedName() == "nestedLogicalLocal");
         const auto id = callable->getVariableId("prefix");
         const auto storage = active->getFunctionVariableStorage(id);
         BOOST_REQUIRE_EQUAL(storage.size(), 1U);
@@ -1220,7 +1284,7 @@ BOOST_AUTO_TEST_CASE(logical_local_views_preserve_complete_values_ownership_and_
     BOOST_REQUIRE(runtime.registerNativeFunction("inspectEmptyLogicalLocal", [&](VirtualMachine* active) {
         const auto* callable = active->getCurrentCallable();
         BOOST_REQUIRE(callable != nullptr);
-        BOOST_TEST(callable->getName() == "emptyLogicalLocal");
+        BOOST_TEST(callable->getQualifiedName() == "emptyLogicalLocal");
         BOOST_TEST(callable->getVariableStorageSize() == 0U);
         const auto id = callable->getVariableId("empty");
         BOOST_TEST(active->getFunctionVariableStorage(id).empty());
@@ -1473,8 +1537,8 @@ BOOST_AUTO_TEST_CASE(bytecode_calls_forward_hidden_pointers_and_release_only_own
     auto virtualMachine = runtime.createVirtualMachine();
     const auto typeId = runtime.registerStruct("CallStorage");
     const auto* type = runtime.getTypeByName("CallStorage")->asStructType();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(typeId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(typeId, "label", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "label", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(typeId);
     const auto callerId = runtime.registerScriptFunction("storageCaller", "storage.nomad", "");
     const auto calleeId = runtime.registerScriptFunction("storageCallee", "storage.nomad", "");
@@ -1706,11 +1770,11 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
         BOOST_REQUIRE(hubId.isValid());
         auto& manager = runtime.getTypeManager();
         const auto typeId = TypeId{toNomadId(manager.getTypeCount())};
-        const std::vector<EventParameter> parameters{
+        const std::vector<DelegateParameter> parameters{
             {NomadString(64, 'p'), runtime.getIntegerType()->getId(), "int"}
         };
         auto failed = false;
-        auto registered = EventId::INVALID;
+        auto registered = DelegateId::INVALID;
         catalogAllocationRequests = 0;
         callAllocationRejected = false;
         const auto originalChain = previousAllocationHook;
@@ -1726,7 +1790,7 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
 
             rejectedCatalogAllocation = failureAt;
             try {
-                registered = runtime.registerEvent(eventName, parameters);
+                registered = runtime.registerDelegate(eventName, parameters);
             } catch (const std::bad_alloc&) {
                 failed = true;
             }
@@ -1735,17 +1799,22 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
         if (failureAt == 0) {
             allocationCount = catalogAllocationRequests;
             BOOST_REQUIRE(allocationCount != 0);
-            BOOST_REQUIRE(registered == EventId{0});
+            BOOST_REQUIRE(registered == DelegateId{0});
         }
 
         BOOST_REQUIRE(failed == (failureAt != 0));
         BOOST_REQUIRE(callAllocationRejected == (failureAt != 0));
-        const auto id = manager.getEventId(eventName);
-        const auto* declaration = manager.getEventDefinition(id);
-        BOOST_TEST(runtime.getEventDefinition(id) == declaration);
+        const auto id = manager.getDelegateId(eventName);
+        const auto* declaration = manager.getDelegateDefinition(id);
+        BOOST_TEST(runtime.getDelegateDefinition(id) == declaration);
+        if (manager.getTypeByName(eventName) != nullptr) {
+            BOOST_REQUIRE(declaration != nullptr);
+            BOOST_TEST(manager.getTypeByName(eventName) == declaration->callbackType);
+        }
+
         const auto complete = manager.getType(typeId).has_value();
         if (declaration != nullptr) {
-            BOOST_TEST(id == EventId{0});
+            BOOST_TEST(id == DelegateId{0});
             BOOST_TEST(declaration->name == eventName);
             BOOST_REQUIRE(declaration->parameters.size() == 1U);
             BOOST_TEST(declaration->parameters.front().name == parameters.front().name);
@@ -1760,12 +1829,12 @@ BOOST_AUTO_TEST_CASE(event_creation_failures_preserve_catalog_data_without_publi
         if (complete) {
             BOOST_REQUIRE(declaration != nullptr);
             BOOST_REQUIRE(member != nullptr);
-            BOOST_TEST(std::get<EventId>(*member) == id);
+            BOOST_TEST(std::get<DelegateId>(*member) == id);
         } else {
             BOOST_TEST(member == nullptr);
         }
 
-        BOOST_TEST(manager.getEventDefinition(id) == declaration);
+        BOOST_TEST(manager.getDelegateDefinition(id) == declaration);
     }
 
     BOOST_TEST(incompleteDeclarations != 0U);

@@ -3,7 +3,10 @@
 #include <nomad/compiler/CompilerContext.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/Source.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
+
+#include <nomad/system/Path.hpp>
 
 namespace nomad {
 
@@ -12,24 +15,31 @@ ParserBlockScope::ParserBlockScope(
     const ScriptCallableBase* function,
     LoopStatement* loop,
     bool functionRoot,
-    bool endsAtEnd
+    bool endsAtEnd,
+    bool endsAtSet
 ):
-    m_context(context)
+    m_context(context),
+    m_previousHubInitializer(context.isHubInitializer())
 {
-    m_context.enterBlock(function, loop, functionRoot, endsAtEnd);
+    m_context.enterBlock(function, loop, functionRoot, endsAtEnd, endsAtSet);
+    if (functionRoot) {
+        m_context.setHubInitializer(false);
+    }
 }
 
 ParserBlockScope::~ParserBlockScope() {
     m_context.leaveBlock();
+    m_context.setHubInitializer(m_previousHubInitializer);
 }
 
 void CompilerContext::enterBlock(
     const ScriptCallableBase* function,
     LoopStatement* loop,
     bool functionRoot,
-    bool endsAtEnd
+    bool endsAtEnd,
+    bool endsAtSet
 ) {
-    m_blocks.push_back({function, loop, functionRoot, endsAtEnd});
+    m_blocks.push_back({function, loop, functionRoot, endsAtEnd, endsAtSet});
 }
 
 void CompilerContext::leaveBlock() {
@@ -44,6 +54,10 @@ bool CompilerContext::currentBodyEndsAtEnd() const {
     return !m_blocks.empty() && m_blocks.back().endsAtEnd;
 }
 
+bool CompilerContext::currentBodyEndsAtSet() const {
+    return !m_blocks.empty() && m_blocks.back().endsAtSet;
+}
+
 LoopStatement* CompilerContext::getEnclosingLoop(const ScriptCallableBase* function) const {
     for (auto block = m_blocks.rbegin(); block != m_blocks.rend(); ++block) {
         if (block->function != function || block->functionRoot) {
@@ -56,9 +70,15 @@ LoopStatement* CompilerContext::getEnclosingLoop(const ScriptCallableBase* funct
     return nullptr;
 }
 
-CompilerContext::CompilerContext(Compiler* compiler, const CompilerMode mode,
-    const InterpreterContext* interpreterContext, const bool hubInitializer):
+CompilerContext::CompilerContext(
+    Compiler* compiler,
+    const CompilerOptions& options,
+    const CompilerMode mode,
+    const InterpreterContext* interpreterContext,
+    const bool hubInitializer
+):
     m_compiler(compiler),
+    m_options(options),
     m_mode(mode),
     m_interpreterContext(interpreterContext),
     m_hubInitializer(hubInitializer)
@@ -70,12 +90,57 @@ CompilerContext::CompilerContext(Compiler* compiler, const CompilerMode mode,
 
 CompilerContext::~CompilerContext() = default;
 
+CompilerSourceScope::CompilerSourceScope(CompilerContext& context, const SourceText& source):
+    m_context(context),
+    m_previousName(context.getSourceName()),
+    m_previousIdentity(context.getSourceIdentity())
+{
+    m_context.setSource(source.sourceName, source.getIdentity());
+}
+
+CompilerSourceScope::~CompilerSourceScope() {
+    m_context.setSource(std::move(m_previousName), std::move(m_previousIdentity));
+}
+
+const NomadString& CompilerContext::getSourceName() const {
+    return m_sourceName;
+}
+
+const NomadString& CompilerContext::getSourceIdentity() const {
+    return m_sourceIdentity;
+}
+
+void CompilerContext::setSource(NomadString sourceName, NomadString sourceIdentity) {
+    m_sourceName = std::move(sourceName);
+    m_sourceIdentity = std::move(sourceIdentity);
+}
+
+bool CompilerContext::isPrivateDeclaration() const {
+    return m_privateDeclaration;
+}
+
+void CompilerContext::setPrivateDeclaration(const bool privateDeclaration) {
+    m_privateDeclaration = privateDeclaration;
+}
+
+bool CompilerContext::consumePrivateDeclaration() {
+    return std::exchange(m_privateDeclaration, false);
+}
+
 Compiler* CompilerContext::getCompiler() const {
     return m_compiler;
 }
 
+const CompilerOptions& CompilerContext::getOptions() const {
+    return m_options;
+}
+
 bool CompilerContext::isHubInitializer() const {
     return m_hubInitializer;
+}
+
+void CompilerContext::setHubInitializer(const bool hubInitializer) {
+    m_hubInitializer = hubInitializer;
 }
 
 Runtime* CompilerContext::getRuntime() const {

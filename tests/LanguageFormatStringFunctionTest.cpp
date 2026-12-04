@@ -617,11 +617,11 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> callback;
+    ClosureRef callback;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepFormatCallback",
         [&](VirtualMachine* active) {
-            callback = active->createClosure(&runtime, active->getCallableIdParameter(0));
+            callback = ClosureRef(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), "")},
         runtime.getVoidType(),
@@ -641,7 +641,7 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
     for (auto iteration = 0; iteration < 3; ++iteration) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_REQUIRE(callback != nullptr);
+        BOOST_REQUIRE(callback.get() != nullptr);
         for (auto invocation = 0; invocation < 2; ++invocation) {
             RuntimeValue result;
             virtualMachine->executeFunction(callback.get(), {}, result);
@@ -1322,6 +1322,7 @@ BOOST_AUTO_TEST_CASE(format_string_direct_lookup_does_not_create_expression_func
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     std::vector<ScriptFunction*> functions;
     fixture.getRuntime().getScriptFunctions(functions);
+    std::erase_if(functions, [](const auto* function) { return function->getPath() != "main.nomad"; });
     BOOST_TEST(functions.size() == 1);
     const auto outcome = fixture.execute("main");
     BOOST_TEST(outcome.text == "7:10");

@@ -32,11 +32,115 @@ static_assert(std::is_same_v<std::variant_alternative_t<0, HubMember>, VariableI
 static_assert(std::is_same_v<std::variant_alternative_t<1, HubMember>, HubFunctions>);
 static_assert(std::is_same_v<std::variant_alternative_t<2, HubMember>, ConstantId>);
 static_assert(std::is_same_v<std::variant_alternative_t<3, HubMember>, const Type*>);
-static_assert(std::is_same_v<std::variant_alternative_t<4, HubMember>, EventId>);
+static_assert(std::is_same_v<std::variant_alternative_t<4, HubMember>, DelegateId>);
 static_assert(std::is_same_v<std::variant_alternative_t<5, HubMember>, DynamicVariableId>);
 static_assert(std::is_same_v<std::variant_alternative_t<6, HubMember>, HubTypeFamily>);
 
 BOOST_AUTO_TEST_SUITE(language_hubs)
+
+BOOST_AUTO_TEST_CASE(hub_properties_use_receiverless_owned_accessors_without_variable_storage) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "hub measure\nprivate stored = 1\nreads = 0\nwrites = 0\n"
+        "prop width\nmeasure.reads = measure.reads + 1\nreturn measure.stored + 1\n"
+        "set\nmeasure.writes = measure.writes + 1\nmeasure.stored = value - 1\nend\n"
+        "prop doubled measure.width * 2\nend\n"
+        "measure.width = 8\nassert measure.width == 8\nassert measure.doubled == 16\n"
+        "return measure.reads + measure.writes\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 3);
+    auto& runtime = fixture.getRuntime();
+    const auto* hub = runtime.getHub(runtime.getHubId("measure"));
+    const auto* property = runtime.getHubProperty("measure.width");
+    BOOST_REQUIRE(property != nullptr);
+    BOOST_TEST(std::holds_alternative<PropertyId>(*hub->getMember("width")));
+    BOOST_TEST(runtime.getContextVariableId("measure.width").isInvalid());
+    BOOST_TEST(runtime.getScriptFunctionId("measure.width").isInvalid());
+    BOOST_TEST(!property->hasGetterMethod());
+    BOOST_TEST(property->hasGetterCallable());
+    const auto* getter = runtime.getFunction(property->getGetterCallableId());
+    BOOST_TEST(getter->getQualifiedName() == "measure.$width$get");
+    BOOST_TEST(getter->getClassType() == nullptr);
+    BOOST_TEST(getter->getReceiverType() == nullptr);
+    BOOST_TEST(getter->getDeclaringHub() == hub);
+    BOOST_TEST(runtime.getFunction(property->getSetterCallableId())->getQualifiedName() == "measure.$width$set");
+}
+
+BOOST_AUTO_TEST_CASE(hub_properties_return_struct_snapshots_and_set_whole_values_in_compiler_and_interpreter) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "struct Point\nx = 1\ntext = \"owned\"\nfun move\nthis.x = 9\nend\nend\n"
+        "class State\npoint = new Point\nend\n"
+        "hub data\nprivate state = new State\nwrites = 0\n"
+        "prop position data.state.point\n"
+        "set data.state.point = value\n"
+        "prop view data.state.point\nend\n"
+        "data.position.x = 7\ndata.view.move\ncopy = data.position\ncopy.x = 8\n"
+        "assert data.position.x == 1\ndata.position = copy\ncopy.text = \"other\"\n"
+        "assert data.position.text == \"owned\"\nreturn data.position.x\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 8);
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("data.position.x = 20", context));
+    BOOST_REQUIRE(interpreter.execute("data.position.x", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 8);
+    BOOST_REQUIRE(interpreter.execute("replacement = data.position", context));
+    BOOST_REQUIRE(interpreter.execute("replacement.x = 12", context));
+    BOOST_REQUIRE(interpreter.execute("data.position = replacement", context));
+    BOOST_REQUIRE(interpreter.execute("data.position.x", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 12);
+}
+
+BOOST_AUTO_TEST_CASE(hub_property_privacy_and_private_setters_are_file_scoped) {
+    for (const auto* body : {"return data.hidden\n", "data.width = 9\nreturn 0\n"}) {
+        LanguageTestFixture fixture;
+        fixture.addSources({{
+            {"definitions", {"definitions.nomad",
+                "hub data\nprivate stored = 1\n"
+                "private prop hidden data.stored\n"
+                "prop width data.stored + 1\nprivate set data.stored = value - 1\n"
+                "fun change amount:int\ndata.width = amount\nend\nend\n"}},
+            {"consumer", {"consumer.nomad", body}}
+        }, {}});
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(!fixture.getDiagnostics().empty());
+    }
+
+    const auto outcome = runSource(
+        "hub data\nprivate stored = 1\n"
+        "private prop hidden data.stored\nset data.stored = value\n"
+        "prop width data.hidden + 1\nprivate set data.hidden = value - 1\n"
+        "fun change amount:int\ndata.width = amount\nend\nend\n"
+        "data.change 8\nreturn data.width\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 8);
+}
+
+BOOST_AUTO_TEST_CASE(hub_property_contracts_reject_conflicts_read_only_writes_and_private_type_exposure) {
+    for (const auto* source : {
+        "hub data\nwidth = 1\nprop width 2\nend\n",
+        "hub data\nprop width 1\nprop width 2\nend\n",
+        "hub data\nprop width 1\nfun width\nreturn 2\nend\nend\n",
+        "hub data\nprop width 1\nend\ndata.width = 2\n",
+        "hub data\nprop width\nreturn\nend\nend\n",
+        "hub data\nstored = 1\nprop width data.stored\nset data.stored = value\nend\ndata.width = \"wrong\"\n",
+        "private class Secret\nend\nhub data\nprop secret new Secret\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            const auto diagnostics = compileErrors(source);
+            BOOST_TEST(!diagnostics.empty());
+        }
+    }
+}
 
 BOOST_AUTO_TEST_CASE(invalid_hub_owners_share_one_qualification_diagnostic) {
     Runtime runtime;
@@ -109,7 +213,7 @@ BOOST_AUTO_TEST_CASE(namespace_conflict_checks_do_not_log_and_registration_repor
     BOOST_TEST(runtime.registerConstant(
         "conflicts.taken", RuntimeValue{NomadInteger{7}}, runtime.getIntegerType()
     ).isInvalid());
-    BOOST_TEST(runtime.registerEvent("conflicts.taken", {}).isInvalid());
+    BOOST_TEST(runtime.registerDelegate("conflicts.taken", {}).isInvalid());
     BOOST_TEST(runtime.registerDynamicVariable(
         "conflicts.taken", {}, {}, runtime.getIntegerType(), ""
     ).isInvalid());
@@ -119,7 +223,7 @@ BOOST_AUTO_TEST_CASE(namespace_conflict_checks_do_not_log_and_registration_repor
         "Cannot register function 'conflicts.taken': name is reserved by a hub",
         "Function registration failed for 'conflicts.taken' due to hub name conflict.",
         "Cannot register constant 'conflicts.taken': name is reserved by a hub",
-        "Cannot register event 'conflicts.taken': name is reserved by a hub",
+        "Cannot register delegate 'conflicts.taken': name is reserved by a hub",
         "Cannot register dynamic variable 'conflicts.taken': name is reserved by a hub declaration",
         "Cannot register hub variable 'conflicts.taken': missing hub or conflicting declaration"
     };
@@ -247,7 +351,7 @@ BOOST_AUTO_TEST_CASE(hub_script_functions_share_the_runtime_callable_catalog)
         BOOST_REQUIRE(id.isValid());
         auto* script = runtime.getScriptFunction(id);
         BOOST_REQUIRE(script != nullptr);
-        BOOST_TEST(script->getName() == "example.child.answer");
+        BOOST_TEST(script->getQualifiedName() == "example.child.answer");
         BOOST_TEST(script->getPath() == "answer.nomad");
         BOOST_TEST(script->getSourceCode() == "return 42");
         BOOST_TEST(script->getFunctionStart() == NOMAD_INVALID_INDEX);
@@ -327,8 +431,8 @@ BOOST_AUTO_TEST_CASE(host_hub_registration_does_not_validate_member_identifier_s
         );
         BOOST_REQUIRE(scriptId.isValid() && nativeId.isValid() && variableId.isValid());
         BOOST_REQUIRE(classId.isValid() && enumId.isValid() && constantId.isValid());
-        BOOST_TEST(runtime.getScriptFunction(scriptId)->getName() == "scripts." + NomadString(name));
-        BOOST_TEST(runtime.getNativeFunction(nativeId)->getName() == "natives." + NomadString(name));
+        BOOST_TEST(runtime.getScriptFunction(scriptId)->getQualifiedName() == "scripts." + NomadString(name));
+        BOOST_TEST(runtime.getNativeFunction(nativeId)->getQualifiedName() == "natives." + NomadString(name));
         BOOST_TEST(runtime.getTypeByName("classes." + NomadString(name)) != nullptr);
         BOOST_TEST(runtime.getTypeByName("enums." + NomadString(name)) != nullptr);
         BOOST_TEST(runtime.getConstantId("constants." + NomadString(name)) == constantId);
@@ -425,7 +529,7 @@ BOOST_AUTO_TEST_CASE(hub_classes_use_local_names_and_preserve_class_modes)
         const auto* member = runtime.getHub(hubId)->getMember("Point");
         BOOST_REQUIRE(member != nullptr);
         BOOST_TEST(std::get<const Type*>(*member) == type);
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(classId, "value", runtime.getIntegerType()).isValid());
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(classId, "value", runtime.getIntegerType()).isValid());
         BOOST_REQUIRE(runtime.registerNativeClassConstructor(classId, {
             .parameters = {},
             .function = [type](VirtualMachine* machine) {
@@ -694,7 +798,7 @@ BOOST_AUTO_TEST_CASE(hub_native_functions_use_local_names_and_shared_overload_re
         BOOST_REQUIRE_EQUAL(functions->ids.size(), 2U);
         BOOST_TEST(functions->ids[0] == first);
         BOOST_TEST(functions->ids[1] == second);
-        BOOST_TEST(runtime.getNativeFunction(first)->getName() == "example.child.answer");
+        BOOST_TEST(runtime.getNativeFunction(first)->getQualifiedName() == "example.child.answer");
         BOOST_TEST(runtime.getNativeFunction(first)->getDoc() == "Returns forty.");
         BOOST_TEST(runtime.getNativeFunctionId("example.child.answer") == first);
         BOOST_TEST(runtime.getNativeFunctionId("answer").isInvalid());
@@ -1220,15 +1324,15 @@ BOOST_AUTO_TEST_CASE(hub_objects_index_members_without_duplicating_callable_owne
     BOOST_REQUIRE(functions->ids.size() == 2U);
     BOOST_TEST((functions->ids[0] == functionId));
     BOOST_TEST((functions->ids[1] == overloadId));
-    BOOST_TEST(runtime.getFunction(functions->ids[0])->getName() == "example.answer");
+    BOOST_TEST(runtime.getFunction(functions->ids[0])->getQualifiedName() == "example.answer");
     BOOST_REQUIRE(runtime.createEnum("example.State", {{"Ready", 1}}).isValid());
     BOOST_REQUIRE(hub->getMember("State") != nullptr);
     BOOST_TEST(std::get<const Type*>(*hub->getMember("State")) == runtime.getTypeByName("example.State"));
     BOOST_REQUIRE(hub->getMember("State.Ready") != nullptr);
     BOOST_TEST(std::holds_alternative<ConstantId>(*hub->getMember("State.Ready")));
-    BOOST_REQUIRE(runtime.registerEvent("example.changed", {}).isValid());
+    BOOST_REQUIRE(runtime.registerDelegate("example.changed", {}).isValid());
     BOOST_REQUIRE(hub->getMember("changed") != nullptr);
-    BOOST_TEST(std::holds_alternative<EventId>(*hub->getMember("changed")));
+    BOOST_TEST(std::holds_alternative<DelegateId>(*hub->getMember("changed")));
     BOOST_REQUIRE(runtime.registerHub("example.child", HubMode::Opened).isValid());
     const auto childId = runtime.getHubId("example.child");
     BOOST_REQUIRE(runtime.getHub(childId) != nullptr);
@@ -1296,7 +1400,7 @@ BOOST_AUTO_TEST_CASE(rebuilding_hubs_preserves_native_member_values_and_overload
     const auto typeId = runtime.createEnum("example.child.State", {{"Ready", 1}});
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value();
-    const auto eventId = runtime.registerEvent("example.child.changed", {});
+    const auto eventId = runtime.registerDelegate("example.child.changed", {});
     const auto dynamicVariableId = runtime.registerDynamicVariable(
         "example.child.current", nullptr,
         [](VirtualMachine*, RuntimeValue& value) { value.setIntegerValue(42); },
@@ -1336,7 +1440,7 @@ BOOST_AUTO_TEST_CASE(rebuilding_hubs_preserves_native_member_values_and_overload
         };
         BOOST_TEST(std::get<ConstantId>(*requireMember("answer")) == constantId);
         BOOST_TEST(std::get<const Type*>(*requireMember("State")) == type);
-        BOOST_TEST(std::get<EventId>(*requireMember("changed")) == eventId);
+        BOOST_TEST(std::get<DelegateId>(*requireMember("changed")) == eventId);
         BOOST_TEST(std::get<DynamicVariableId>(*requireMember("current")) == dynamicVariableId);
         BOOST_TEST(std::get<HubTypeFamily>(*requireMember("Box")).argumentCount == 1U);
     };
@@ -1457,7 +1561,11 @@ BOOST_AUTO_TEST_CASE(static_values_are_installed_without_executable_assignments)
     const auto start = initializer->getFunctionStart();
     BOOST_TEST(runtime.getInstructions()[start].fn ==
         runtime.getInstructionFn(runtime.getInstructionId(OpCodes::op_return)));
-    BOOST_TEST(runtime.getScriptFunctionCount() == 2U);
+    std::vector<const ScriptFunction*> functions;
+    std::as_const(runtime).getScriptFunctions(functions);
+    BOOST_TEST(std::ranges::count_if(functions, [](const auto* function) {
+        return function->getPath() == "main.nomad";
+    }) == 2U);
     RuntimeValue value;
     runtime.getContextVariableValue(runtime.getContextVariableId("example.y"), value);
     BOOST_TEST(value.getIntegerValue() == 12);
@@ -1544,6 +1652,112 @@ BOOST_AUTO_TEST_CASE(hub_variable_reads_are_qualified_and_locals_still_shadow_th
     BOOST_TEST(!compileErrors("a = 1\nhub example\nb = a\nend").empty());
     BOOST_TEST(!compileErrors("a = 1\nhub example\nb = $\"{a}\"\nend").empty());
     BOOST_TEST(!compileErrors("a = 1\nhub example\nb = $\"{a + 1}\"\nend").empty());
+}
+
+BOOST_AUTO_TEST_CASE(initializer_callbacks_keep_function_scope_and_retained_nested_captures)
+{
+    LanguageTestFixture fixture;
+    fixture.addFunction("signatures",
+        "delegate Measure value:int return string\n"
+        "delegate Factory offset:int return Measure\n"
+    );
+    const auto keepDeclarations = NomadString{R"nomad(
+private fun keep operation:Measure
+    return operation
+end
+private fun keepFactory operation:Factory
+    return operation
+end
+)nomad"};
+    fixture.addFunction("firstSource", keepDeclarations + R"nomad(
+hub first
+    private const label = "first"
+    const base = 10
+    factory = keepFactory fun offset
+        first.calls = first.calls + 1
+        increment = offset + first.base
+        return keep fun value
+            return $"{first.label}:{increment + value}"
+        end
+    end
+    calls = 0
+end
+)nomad");
+    fixture.addFunction("secondSource", keepDeclarations + R"nomad(
+hub second
+    private const label = "second"
+    const base = 20
+    factory = keepFactory fun offset
+        second.calls = second.calls + 1
+        increment = offset + second.base
+        return keep fun value
+            return $"{second.label}:{increment + value}"
+        end
+    end
+    calls = 0
+end
+)nomad");
+    fixture.addFunction("main", R"nomad(
+assert first.calls == 0
+assert second.calls == 0
+firstOperation = Factory.invoke first.factory 2
+secondOperation = Factory.invoke second.factory 3
+assert first.calls == 1
+assert second.calls == 1
+return $"{Measure.invoke firstOperation 1}/{Measure.invoke secondOperation 2}"
+)nomad");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.text == "first:13/second:25");
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(initializer_callbacks_reject_entry_frame_captures_with_source_diagnostics)
+{
+    struct CaptureCase {
+        NomadString prefix;
+        NomadString identifier;
+        NomadIndex line;
+    };
+    const CaptureCase cases[]{
+        {"entryValue = 7\n", "entryValue", 8},
+        {"params entryParameter:int\n", "entryParameter", 8},
+        {"", "missingBodyValue", 7}
+    };
+    for (const auto& test : cases) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("initializers",
+            "delegate Read return int\n"
+            "fun keep operation:Read\nreturn operation\nend\n" +
+            test.prefix +
+            "hub state\noperation = keep fun\nreturn " + test.identifier + "\nend\nend\n"
+        );
+        BOOST_TEST(!fixture.compile());
+        const auto* error = fixture.findError("Unknown identifier: " + test.identifier);
+        BOOST_REQUIRE_MESSAGE(error != nullptr, fixture.getDiagnostics());
+        BOOST_TEST(error->sourceName == "initializers.nomad");
+        BOOST_TEST(error->line == test.line);
+    }
+
+    LanguageTestFixture fixture;
+    fixture.addFunction("types",
+        "delegate Read return int\n"
+        "fun keep operation:Read\nreturn operation\nend\n"
+        "class Owner\nvalue = 7\nend\n"
+    );
+    const auto object = ScriptSource{
+        .scriptName = "object",
+        .source = {"object.nomad",
+            "hub state\noperation = keep fun\nreturn this.value\nend\nend\n"},
+        .receiverTypeName = "Owner"
+    };
+    fixture.addSources({{object}, {}});
+    BOOST_TEST(!fixture.compile());
+    const auto* error = fixture.findError("this");
+    BOOST_REQUIRE_MESSAGE(error != nullptr, fixture.getDiagnostics());
+    BOOST_TEST(error->sourceName == "object.nomad");
+    BOOST_TEST(error->line == 3U);
 }
 
 BOOST_AUTO_TEST_CASE(initializer_format_strings_keep_their_declaring_hub)

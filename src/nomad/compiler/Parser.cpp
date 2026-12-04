@@ -7,6 +7,10 @@
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/FormatStringCompiler.hpp>
+#include <nomad/compiler/HubPropertyAssignmentStatement.hpp>
+#include <nomad/compiler/InlineCallbackArgument.hpp>
+#include <nomad/compiler/NamedCallableArgument.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
 #include <nomad/compiler/SyntaxTree.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
@@ -81,11 +85,17 @@ const Type* parseTypeName(
         context->addError("Type arguments required for parameterized type '" + name + "'", tokens);
         return nullptr;
     }
-    const auto* type = runtime->getTypeByName(name);
+    const auto sourceName = context->getSourceName().empty() ? tokens->getSourceName() : context->getSourceName();
+    const auto registeredName = runtime->resolveDeclarationName(name, sourceName);
+    const auto* type = runtime->getTypeByName(registeredName);
     if (type == nullptr) {
         context->addError("Unknown type '" + name + "' for parameter", tokens);
     } else if (type->isInternal()) {
         context->addError("Internal type '" + name + "' cannot be used for parameter", tokens);
+        return nullptr;
+    } else if (const auto* inaccessible = runtime->getInaccessibleType(type, sourceName)) {
+        context->addError("Cannot access private type '" + runtime->getDeclarationName(inaccessible->getTypeName()) + "'", tokens);
+
         return nullptr;
     }
     return type;
@@ -100,9 +110,10 @@ const Type* parseType(CompilerContext* context, Tokenizer* tokens) {
 bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,
-    std::vector<Parameter>& parameters
+    std::vector<Parameter>& parameters,
+    const NomadString& endToken
 ) {
-    while (!tokens->endOfLine()) {
+    while (!tokens->endOfLine() && (endToken.empty() || !tokens->is(endToken))) {
         NomadString name;
         if (!tokens->nextIdentifier(name) || !tokens->expect(":")) {
             return false;
@@ -113,10 +124,6 @@ bool parseParameters(
         }
         if (std::ranges::any_of(parameters, [&name](const auto& parameter) { return parameter.name == name; })) {
             context->addError("Parameter '" + name + "' is already defined", tokens);
-            return false;
-        }
-        if (context->getRuntime()->isHub(name)) {
-            context->addError("Parameter name '" + name + "' is reserved by a hub", tokens);
             return false;
         }
         const auto* type = parseType(context, tokens);
@@ -153,6 +160,22 @@ struct MemberNameParts {
     NomadString member;
 };
 
+struct ArgumentSyntax {
+    Parameter parameter;
+    bool contextualCallback = false;
+    bool valueAlternative = false;
+    bool callbackMayEndCall = false;
+};
+
+bool parseArgumentSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<ArgumentSyntax>& syntax,
+    ArgumentList* arguments,
+    bool allowOmittedArguments
+);
+
 std::optional<MemberNameParts> splitMemberName(const NomadString& name) {
     const auto separator = name.rfind('.');
     if (separator == NomadString::npos || separator == 0 || separator + 1 >= name.size()) {
@@ -176,17 +199,16 @@ bool parseNativeMemberArguments(
     ArgumentList& arguments
 ) {
     auto* runtime = context->getRuntime();
-    const Method* shape = nullptr;
+    std::vector<const Callable*> candidates;
     for (auto index = NomadIndex{0}; index < runtime->getCallableCount(); ++index) {
         const auto* method = runtime->getMethod(CallableId{toNomadId(index)});
-        if (method != nullptr && method->getName() == memberName &&
-            (receiverType == nullptr || method->getClassType() == receiverType) &&
-            (shape == nullptr || method->getParameterCount() > shape->getParameterCount())) {
-            shape = method;
+        if (method != nullptr && method->getShortName() == memberName &&
+            (receiverType == nullptr || method->getClassType() == receiverType)) {
+            candidates.push_back(method);
         }
     }
-    if (shape != nullptr) {
-        return parseCallableArguments(context, function, tokens, *shape, &arguments, true);
+    if (!candidates.empty()) {
+        return parseCallableArguments(context, function, tokens, candidates, &arguments, true);
     }
     const auto signature = context->getRuntime()->getMemberSignature(memberName);
     if (!signature) {
@@ -240,37 +262,58 @@ std::unique_ptr<Expression> createNativeMemberExpression(
 std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* context, ScriptCallableBase* function,
                                                               const Expression* parent, const NomadString& name,
                                                               const NomadIndex line, const NomadIndex column) {
-    if (context->getCompiler()->getReceiverType(function) != nullptr && name == "this") {
+    const auto* declaringType = context->getCompiler()->getDeclaringType(function);
+    if (declaringType != nullptr && name == "this") {
+
         return std::make_unique<IdentifierExpression>(parent, line, column, name);
     }
-    const auto functionId = context->getRuntime()->getFunctionId(name);
-    if (functionId.isValid()) {
-        const auto* targetFunction = context->getRuntime()->getFunction(functionId);
-        if (targetFunction->getParameterCount() != 0) {
-            context->addError("Function receiver '" + name + "' requires arguments");
-            return nullptr;
+
+    if (context->getCompiler()->getIdentifierType(name, function) == IdentifierType::Parameter) {
+        return std::make_unique<IdentifierExpression>(parent, line, column, name);
+    }
+
+    if (declaringType == nullptr || !name.starts_with("this.")) {
+        const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+        const auto functionId = context->getRuntime()->getFunctionId(registeredName);
+        if (functionId.isValid()) {
+            if (!context->getRuntime()->resolveFunction(registeredName, {}).isResolved()) {
+                context->addError("Function receiver '" + name + "' requires arguments");
+
+                return nullptr;
+            }
+
+            return std::make_unique<FunctionCallExpression>(parent, line, column, name);
         }
 
-        return std::make_unique<FunctionCallExpression>(parent, line, column, name);
-    }
+        if (context->getRuntime()->getConstantId(registeredName).isValid()) {
 
-    if (context->getRuntime()->getConstantId(name).isValid()) {
-        return std::make_unique<ConstantValueExpression>(parent, line, column, name);
-    }
+            return std::make_unique<ConstantValueExpression>(parent, line, column, name);
+        }
 
-    for (auto* scope = function; scope != nullptr;
-        scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
-        if (context->getCompiler()->getIdentifierType(name, scope) != IdentifierType::Unknown) {
+        for (auto* scope = function; scope != nullptr;
+            scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
+            if (context->getCompiler()->getIdentifierType(name, scope) != IdentifierType::Unknown) {
+
+                return std::make_unique<IdentifierExpression>(parent, line, column, name);
+            }
+        }
+
+        if (context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown) {
+
             return std::make_unique<IdentifierExpression>(parent, line, column, name);
         }
     }
-    if (context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown) {
-        return std::make_unique<IdentifierExpression>(parent, line, column, name);
-    }
+
     const auto parts = splitMemberName(name);
     if (!parts) {
         return std::make_unique<IdentifierExpression>(
             parent, line, column, name
+        );
+    }
+
+    if (const auto* type = context->getCompiler()->getTypeQualifier(parts->receiver, function)) {
+        return std::make_unique<NativeMemberExpression>(
+            parent, line, column, name, parts->member, type, ArgumentList{}, false
         );
     }
 
@@ -284,15 +327,19 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
 }
 
 bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* function, const Tokenizer* tokens) {
-    if (tokens->getTokenCount() == 0) {
+    if (tokens->endOfLine()) {
         return false;
     }
 
-    if (context->getCompiler()->isStatement(tokens->getTokenAt(0))) {
+    const auto& first = tokens->currentToken();
+    if (
+        context->getCompiler()->isStatement(first.textValue) &&
+        (first.textValue != "foreign" || isNativeDeclaration(tokens))
+    ) {
         return false;
     }
-    if (tokens->getTokenTypeAt(0) == TokenType::Identifier) {
-        const auto kind = context->getCompiler()->getIdentifierType(tokens->getTokenAt(0), function);
+    if (first.type == TokenType::Identifier) {
+        const auto kind = context->getCompiler()->getIdentifierType(first.textValue, function);
         if (kind == IdentifierType::NativeFunction || kind == IdentifierType::ScriptFunction) {
             return false;
         }
@@ -304,8 +351,8 @@ bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* f
         }
     }
 
-    if (tokens->getTokenTypeAt(0) == TokenType::Identifier) {
-        const auto name = tokens->getTokenAt(0);
+    if (first.type == TokenType::Identifier) {
+        const auto name = first.textValue;
         if (context->getCompiler()->getIdentifierType(name, function) != IdentifierType::Unknown) {
             return false;
         }
@@ -342,6 +389,8 @@ std::unique_ptr<Expression> parseStatementExpression(
 
     if (auto* member = expression->asNativeExpression()) {
         member->setAllowVoid(true);
+    } else if (auto* call = dynamic_cast<FunctionCallExpression*>(expression.get())) {
+        call->setAllowVoid(true);
     }
 
     return expression;
@@ -356,13 +405,21 @@ bool hasAssignmentOperator(const Tokenizer* tokens) {
     return false;
 }
 
+bool isPropertySetterHeader(const Tokenizer* tokens) {
+    return (tokens->is("set") && (tokens->getTokenCount() == 1 || tokens->getTokenAt(1) != "=")) || (
+        tokens->is("private") &&
+        tokens->getTokenCount() > 1 &&
+        tokens->getTokenAt(1) == "set"
+    );
+}
+
 bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase* function, const NomadString& name) {
     if (!splitMemberName(name)) {
         return false;
     }
 
     // A lexical receiver shadows runtime "this." contexts, including in closures.
-    if (compiler->getReceiverType(function) != nullptr && name.starts_with("this.")) {
+    if (compiler->getDeclaringType(function) != nullptr && name.starts_with("this.")) {
         return true;
     }
 
@@ -430,11 +487,18 @@ std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBas
         return nullptr;
     }
 
-    if (hasAssignmentOperator(tokenizer) && !context->getCompiler()->isStatement(tokenizer->getTokenAt(0))) {
+    if (
+        hasAssignmentOperator(tokenizer) &&
+        (
+            !context->getCompiler()->isStatement(tokenizer->currentToken().textValue) ||
+            (tokenizer->is("foreign") && !isNativeDeclaration(tokenizer))
+        )
+    ) {
         return parseAssignmentStatement(context, function, tokenizer);
     }
 
-    if (isPotentialMemberExpression(context, function, tokenizer)) {
+    if (isPotentialMemberExpression(context, function, tokenizer) ||
+        context->getCompiler()->getIdentifierType(tokenizer->currentToken().textValue, function) == IdentifierType::HubProperty) {
         const auto statementLine = tokenizer->getLineIndex();
         auto expression = parseStatementExpression(context, function, tokenizer, statementLine);
         if (expression == nullptr) {
@@ -457,6 +521,14 @@ bool parseBlock(
     StatementList* statements
 ) {
     const auto errorCount = context->getErrorCount();
+    const auto isBlockEnd = [&] {
+        auto endReached = std::ranges::find(endTokens, tokens->currentToken().textValue) != endTokens.end();
+        return endReached ||
+            (
+                std::ranges::find(endTokens, "set") != endTokens.end() &&
+                isPropertySetterHeader(tokens)
+            );
+    };
 
     while (true) {
         if (tokens->isEndOfFile()) {
@@ -465,9 +537,7 @@ bool parseBlock(
             return false;
         }
 
-        const auto& token = tokens->currentToken();
-
-        if (std::ranges::find(endTokens, token.textValue) != endTokens.end()) {
+        if (isBlockEnd()) {
             return context->getErrorCount() == errorCount;
         }
 
@@ -478,8 +548,7 @@ bool parseBlock(
             statements->addStatement(std::move(statement));
         }
 
-        if (!tokens->endOfLine() && tokens->getLineIndex() != statementLine &&
-            std::ranges::find(endTokens, tokens->currentToken().textValue) != endTokens.end()) {
+        if (!tokens->endOfLine() && tokens->getLineIndex() != statementLine && isBlockEnd()) {
             return context->getErrorCount() == errorCount;
         }
         tokens->nextLine();
@@ -495,7 +564,10 @@ std::unique_ptr<Statement> parseStatement(
     ParseStatementFn statementFn;
     StatementAvailability availability;
 
-    if (context->getCompiler()->getParseStatementFn(statementName, statementFn, availability)) {
+    if (
+        (statementName != "foreign" || isNativeDeclaration(tokens)) &&
+        context->getCompiler()->getParseStatementFn(statementName, statementFn, availability)
+    ) {
         const auto interpreter = context->getMode() == CompilerMode::Interpreter;
         if ((interpreter && availability == StatementAvailability::Compiler) ||
             (!interpreter && availability == StatementAvailability::Interpreter)) {
@@ -523,9 +595,14 @@ std::unique_ptr<Statement> parseStatement(
     }
 
     const auto qualifiedName = statementName;
-    const auto functionId = context->getRuntime()->getFunctionId(qualifiedName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(qualifiedName, function)
+    );
 
-    if (functionId.isValid()) {
+    if (
+        functionId.isValid() &&
+        context->getCompiler()->getIdentifierType(qualifiedName, function) != IdentifierType::Parameter
+    ) {
         const auto callLine = tokens->getLineIndex();
         auto statement = parseFunctionCall(context, function, tokens, qualifiedName);
 
@@ -576,8 +653,15 @@ CallableId parseCallbackParameter(
 
         const auto callbackFunction = context->getRuntime()->getScriptCallable(functionId);
 
-        // Wire the nested function's parent reference.
-        callbackFunction->setParentId(function->getId());
+        // Hub initialization has no active entry-script frame.
+        const auto parentId = context->isHubInitializer() && function->getParentId().isInvalid()
+            ? compiler->ensureScriptInitializer(context, compiler->getScriptId(function->getId()))
+            : function->getId();
+        if (parentId.isInvalid()) {
+            return CallableId::INVALID;
+        }
+
+        callbackFunction->setParentId(parentId);
 
         const auto declarationLine = tokens->getLineIndex();
         auto parametersParsed = parseCallbackFunParameters(context, callbackFunction, tokens, callbackType);
@@ -602,38 +686,73 @@ CallableId parseCallbackParameter(
         return functionId;
     }
 
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
     NomadString funName;
 
     if (!tokens->nextIdentifier(funName)) {
         return CallableId::INVALID;
     }
 
-    const auto funId = context->getRuntime()->getScriptFunctionId(funName);
+    return resolveCallbackFunction(context, function, funName, callbackType, line, column);
+}
 
-    if (funId.isInvalid()) {
-        context->addError("Unknown callback function name '" + funName + "'", tokens);
+namespace {
 
-        return CallableId::INVALID;
-    }
-
-    if (context->getRuntime()->getScriptCallable(funId)->getParameterCount() != callbackType->getParameterCount()) {
-        context->addError("Callback function '" + funName + "' has incorrect number of parameters", tokens);
-
-        return CallableId::INVALID;
-    }
-
-    for (auto i = NomadIndex{0}; i < callbackType->getParameterCount(); ++i) {
-        const auto parameterId = toNomadId(i);
-        const auto expectedType = callbackType->getParameterType(parameterId);
-        const auto actualType = context->getRuntime()->getScriptCallable(funId)->getParameterType(parameterId);
-        if (expectedType != actualType) {
-            context->addError("Callback function '" + funName + "' parameter type mismatch at index " + toString(i), tokens);
-
-            return CallableId::INVALID;
+bool isCallbackValue(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    auto isValue = !tokens->is(TokenType::Identifier);
+    if (!tokens->is("fun") && !tokens->is("then")) {
+        const auto& name = tokens->currentToken().textValue;
+        const auto namedFunction = context->getRuntime()->functionExists(
+            context->getCompiler()->resolveDeclarationName(name, function)
+        );
+        isValue = isValue || (name.find('.') != NomadString::npos && !namedFunction) ||
+            isNativeMemberCandidate(context->getCompiler(), function, name);
+        for (auto* scope = function; scope != nullptr;
+            scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
+            IdentifierDefinition definition;
+            context->getCompiler()->getIdentifierDefinition(name, scope, definition);
+            if (
+                definition.identifierType == IdentifierType::FunctionVariable ||
+                definition.identifierType == IdentifierType::Parameter ||
+                definition.identifierType == IdentifierType::HubProperty ||
+                definition.identifierType == IdentifierType::Constant ||
+                definition.identifierType == IdentifierType::DynamicVariable ||
+                definition.identifierType == IdentifierType::ContextVariable
+            ) {
+                isValue = true;
+                break;
+            }
         }
     }
 
-    return funId;
+    return isValue;
+}
+
+} // namespace
+
+std::unique_ptr<Argument> parseCallbackArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const FunctionType* callbackType
+) {
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
+    if (!tokens->is("fun") && !tokens->is("then") && isCallbackValue(context, function, tokens)) {
+        return parseExpressionArgument(context, callbackType, function, tokens);
+    }
+
+    const auto functionId = parseCallbackParameter(context, function, tokens, callbackType);
+    if (functionId.isInvalid()) {
+        return nullptr;
+    }
+
+    return createCallbackArgument(line, column, callbackType, functionId);
 }
 
 std::unique_ptr<Statement> parseFunctionCall(
@@ -648,7 +767,9 @@ std::unique_ptr<Statement> parseFunctionCall(
         functionName
     );
 
-    const auto functionId = context->getRuntime()->getFunctionId(functionName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(functionName, function)
+    );
 
     if (functionId.isInvalid()) {
         context->addError("Unknown function name: '" + functionName + "'", tokens);
@@ -805,6 +926,7 @@ std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* contex
         if (expression == nullptr) {
             return nullptr;
         }
+
         return std::make_unique<DynamicFormatExpression>(parent, line, token.column, std::move(expression));
     }
 
@@ -926,24 +1048,23 @@ std::unique_ptr<Expression> parseNewExpression(
         if (!tokens->nextIdentifier(sourceName)) {
             return nullptr;
         }
+
+        constructorName = context->getCompiler()->resolveDeclarationName(constructorName, function);
     }
-    const Constructor* shape = nullptr;
+    std::vector<const Callable*> candidates;
     const auto* classType = runtime->getTypeByName(constructorName);
     if (const auto* composite = classType != nullptr ? classType->asCompositeType() : nullptr) {
         for (const auto* constructor : composite->getConstructors()) {
-            if (shape == nullptr || constructor->getParameterCount() > shape->getParameterCount()) {
-                shape = constructor;
-            }
+            candidates.push_back(constructor);
         }
     }
-    if (shape == nullptr) {
+    if (candidates.empty()) {
         context->addError("No registered constructor named '" + constructorName + "'", tokens);
         return nullptr;
     }
 
-    // The overload with the most parameters shapes the argument list; shorter overloads omit trailing arguments.
     ArgumentList arguments;
-    if (!parseCallableArguments(context, function, tokens, *shape, &arguments, true)) {
+    if (!parseCallableArguments(context, function, tokens, candidates, &arguments, true)) {
         return nullptr;
     }
     return std::make_unique<ConstructorExpression>(
@@ -1038,9 +1159,19 @@ bool expectEndOfLine(
     Tokenizer* tokens,
     NomadIndex statementLine
 ) {
-    if (statementLine != NOMAD_INVALID_INDEX && tokens->getLineIndex() != statementLine &&
-        tokens->is("end") && tokens->getTokenCount() == 1 &&
-        context->isFunctionRoot(function) && context->currentBodyEndsAtEnd()) {
+    if (
+        statementLine != NOMAD_INVALID_INDEX &&
+        tokens->getLineIndex() != statementLine &&
+        context->isFunctionRoot(function) &&
+        (
+            (
+                tokens->getTokenCount() == 1 && tokens->is("end") && 
+                context->currentBodyEndsAtEnd()
+            ) || (
+                isPropertySetterHeader(tokens) && 
+                context->currentBodyEndsAtSet()
+            )
+        )) {
         return true;
     }
     if (!tokens->endOfLine()) {
@@ -1053,57 +1184,44 @@ bool expectEndOfLine(
 }
 
 IdentifierType getIdentifierType(const Compiler* compiler, const NomadString& name, const ScriptCallableBase* function) {
-    if (compiler->getReceiverType(function) != nullptr && (name == "this" || name.starts_with("this."))) {
-        return compiler->getIdentifierType(name, function);
-    }
-    if (compiler->getRuntime()->getKeywordId(name).isValid()) {
-        return IdentifierType::Keyword;
-    }
-
-    if (compiler->isStatement(name)) {
-        return IdentifierType::Statement;
-    }
-
-    if (compiler->getRuntime()->getNativeFunction(name) != nullptr) {
-        return IdentifierType::NativeFunction;
-    }
-
-    if (compiler->getRuntime()->getConstantId(name).isValid()) {
-        return IdentifierType::Constant;
-    }
-
-    if (compiler->getRuntime()->getScriptFunctionId(name).isValid()) {
-        return IdentifierType::ScriptFunction;
-    }
-
-    if (compiler->getRuntime()->getDynamicVariableId(name).isValid()) {
-        return IdentifierType::DynamicVariable;
-    }
-
-    if (compiler->getRuntime()->getVariableContextIdByPrefix(name).isValid()) {
-        return IdentifierType::ContextVariable;
-    }
-
-    if (function && function->getVariableId(name).isValid()) {
-        return IdentifierType::FunctionVariable;
-    }
-
-    return IdentifierType::Unknown;
+    return compiler->getIdentifierType(name, function);
 }
 
 std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
+    const auto tokenIndex = tokens->getTokenIndex();
+    if (context->getCompiler()->getDeclaringType(function) != nullptr &&
+        context->getCompiler()->getReceiverType(function) == nullptr &&
+        tokens->is(TokenType::Identifier) &&
+        (tokens->is("this") || tokens->currentToken().textValue.starts_with("this."))) {
+        context->addError("Auto-static methods have no 'this' receiver", tokens);
+
+        return nullptr;
+    }
+
     if (context->getCompiler()->getReceiverType(function) != nullptr && tokens->is(TokenType::Identifier)) {
         const auto& target = tokens->currentToken().textValue;
+        const auto* receiverType = context->getCompiler()->getReceiverType(function);
+        const auto* property = target.starts_with("this.") ?
+            receiverType->asCompositeType()->getProperty(target.substr(5)) : nullptr;
         if (target == "this") {
             context->addError("Cannot reassign the class receiver 'this'", tokens);
             return nullptr;
         }
-        if (context->getMode() != CompilerMode::Interpreter &&
+        if (
+            context->getMode() != CompilerMode::Interpreter &&
             context->getCompiler()->getReceiverType(function)->isClass() &&
-            target.starts_with("this.") && target.find('.', 5) == NomadString::npos &&
-            tokens->getTokenCount() >= 3 && tokens->getTokenAt(1) == "=") {
+            target.starts_with("this.") &&
+            target.find('.', 5) == NomadString::npos &&
+            property == nullptr &&
+            !context->getRuntime()->getNativeMemberId(
+                context->getCompiler()->getReceiverType(function),
+                target.substr(5)
+            ).has_value() &&
+            tokens->getTokenCount() >= tokenIndex + 3 &&
+            tokens->getTokenAt(tokenIndex + 1) == "="
+        ) {
             auto name = tokens->next().textValue;
             tokens->next();
             auto expression = parseExpression(context, function, tokens);
@@ -1114,8 +1232,8 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
         }
     }
 
-    const auto isDirectIdentifier = tokens->getTokenCount() >= 3 &&
-                                    tokens->getTokenTypeAt(0) == TokenType::Identifier && tokens->getTokenAt(1) == "=";
+    const auto isDirectIdentifier = tokens->getTokenCount() >= tokenIndex + 3 &&
+        tokens->currentToken().type == TokenType::Identifier && tokens->getTokenAt(tokenIndex + 1) == "=";
 
     if (!isDirectIdentifier) {
         auto target = parseExpression(context, function, tokens);
@@ -1161,12 +1279,55 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
             receiver.resize(separator);
         }
     }
-    if (!runtime->getContainingHub(variableName).empty() &&
-        !runtime->isHubVariable(variableName) &&
-        runtime->getConstantId(variableName).isInvalid() &&
-        !runtime->functionExists(variableName) &&
-        runtime->getDynamicVariableId(variableName).isInvalid() &&
-        runtime->getTypeByName(variableName) == nullptr &&
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(variableName, function);
+    if (const auto* property = runtime->getHubProperty(registeredName)) {
+        if (!property->hasSetterCallable()) {
+            context->addError("Hub property '" + variableName + "' is read-only", tokens);
+
+            return nullptr;
+        }
+
+        tokens->next();
+        if (!tokens->expect("=")) {
+            return nullptr;
+        }
+
+        auto value = parseExpression(context, function, tokens);
+        if (value == nullptr || !expectEndOfLine(context, function, tokens, line)) {
+            return nullptr;
+        }
+
+        return std::make_unique<HubPropertyAssignmentStatement>(
+            line, column, *property, *runtime, std::move(value)
+        );
+    }
+
+    const auto memberParts = splitMemberName(variableName);
+    if (memberParts) {
+        if (const auto* type = context->getCompiler()->getTypeQualifier(memberParts->receiver, function)) {
+            tokens->next();
+            if (!tokens->expect("=")) {
+                return nullptr;
+            }
+
+            auto target = std::make_unique<NativeMemberExpression>(
+                nullptr, line, column, variableName, memberParts->member, type, ArgumentList{}
+            );
+            auto expression = parseExpression(context, function, tokens);
+            if (expression == nullptr || !expectEndOfLine(context, function, tokens, line)) {
+                return nullptr;
+            }
+
+            return std::make_unique<MemberAssignmentStatement>(line, column, std::move(target), std::move(expression));
+        }
+    }
+
+    if (!runtime->getContainingHub(registeredName).empty() &&
+        !runtime->isHubVariable(registeredName) &&
+        runtime->getConstantId(registeredName).isInvalid() &&
+        !runtime->functionExists(registeredName) &&
+        runtime->getDynamicVariableId(registeredName).isInvalid() &&
+        runtime->getTypeByName(registeredName) == nullptr &&
         !hasValueReceiver) {
         context->addError("Hub members must be declared inside a hub block: '" + variableName + "'", tokens);
         return nullptr;
@@ -1175,7 +1336,6 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     IdentifierDefinition identifierDefinition;
     context->getCompiler()->getIdentifierDefinition(variableName, function, identifierDefinition);
 
-    const auto memberParts = splitMemberName(variableName);
     if (memberParts && isNativeMemberCandidate(context->getCompiler(), function, variableName) && hasValueReceiver) {
         tokens->next();
         if (!tokens->expect("=")) {
@@ -1293,29 +1453,55 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
     // auto& identifier = token.textValue;
 
     if (token.type == TokenType::Identifier) {
-        if (context->getCompiler()->getReceiverType(function) != nullptr && token.textValue == "this") {
+        if (
+            (context->getCompiler()->getDeclaringType(function) != nullptr && token.textValue == "this") ||
+            context->getCompiler()->getIdentifierType(token.textValue, function) == IdentifierType::Parameter
+        ) {
             return std::make_unique<IdentifierExpression>(
                 parent, tokens->getLineIndex(), token.column, token.textValue
             );
         }
-        const auto functionId = context->getRuntime()->getFunctionId(token.textValue);
+        const auto memberCandidate = isNativeMemberCandidate(context->getCompiler(), function, token.textValue);
+        const auto registeredName = context->getCompiler()->resolveDeclarationName(token.textValue, function);
+        const auto functionId = context->getRuntime()->getFunctionId(registeredName);
 
-        if (functionId.isValid()) {
+        if (functionId.isValid() && !memberCandidate) {
             return parseFunctionCallExpression(context, function, tokens, parent, token.textValue);
         }
 
         // Constant?
-        const auto constantId = context->getRuntime()->getConstantId(token.textValue);
+        const auto constantId = context->getRuntime()->getConstantId(registeredName);
 
-        if (constantId.isValid()) {
-            return std::make_unique<ConstantValueExpression>(parent, tokens->getLineIndex(), tokens->getColumnIndex(),
-                                                             token.textValue);
+        if (constantId.isValid() && !memberCandidate) {
+            return std::make_unique<ConstantValueExpression>(
+                parent, 
+                tokens->getLineIndex(), 
+                tokens->getColumnIndex(),
+                token.textValue
+            );
         }
 
-        if (isNativeMemberCandidate(context->getCompiler(), function, token.textValue)) {
+        if (memberCandidate) {
             const auto memberParts = splitMemberName(token.textValue);
 
             if (memberParts) {
+                if (const auto* type = context->getCompiler()->getTypeQualifier(memberParts->receiver, function)) {
+                    ArgumentList arguments;
+
+                    if (!parseNativeMemberArguments(context, function, tokens, memberParts->member, type, arguments)) {
+                        return nullptr;
+                    }
+
+                    return std::make_unique<NativeMemberExpression>(
+                        parent, 
+                        tokens->getLineIndex(), 
+                        token.column, 
+                        token.textValue, 
+                        memberParts->member,
+                        type, std::move(arguments)
+                    );
+                }
+
                 auto receiver = createQualifiedReceiverExpression(context, function, parent, memberParts->receiver,
                                                                   tokens->getLineIndex(), tokens->getColumnIndex());
                 if (!receiver) {
@@ -1372,7 +1558,9 @@ std::unique_ptr<Expression> parseFunctionCallExpression(
         functionName
     );
 
-    const auto functionId = context->getRuntime()->getFunctionId(functionName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(functionName, function)
+    );
     const auto* targetFunction = context->getRuntime()->getFunction(functionId);
 
     if (targetFunction == nullptr) {
@@ -1395,7 +1583,7 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         return false;
     }
 
-    const auto eventId = context->getRuntime()->getEventId(eventName);
+    const auto eventId = context->getRuntime()->getDelegateId(eventName);
 
     if (eventId.isInvalid()) {
         context->addError("Unknown event name '" + eventName + "'", tokens);
@@ -1403,16 +1591,16 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         return false;
     }
 
-    const auto* event = context->getRuntime()->getEventDefinition(eventId);
+    const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
 
     if (!event) {
         context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
     }
 
-    auto eventArgument = createEventDispatchArgument(
+    auto eventArgument = createDelegateDispatchArgument(
         tokens->getLineIndex(),
         tokens->getColumnIndex(),
-        context->getRuntime()->getEventDispatchType(),
+        context->getRuntime()->getDelegateDispatchType(),
         *event
     );
 
@@ -1452,24 +1640,21 @@ bool parseCallableArguments(
     ArgumentList* arguments,
     const bool allowOmittedArguments
 ) {
-    const Callable* shape = &callable;
-    auto allowOmitted = allowOmittedArguments;
+    std::vector<const Callable*> candidates;
     auto* runtime = context->getRuntime();
     if (runtime->getFunction(callable.getId()) == &callable) {
         std::vector<CallableId> overloads;
-        runtime->getFunctionIds(callable.getName(), overloads);
+        runtime->getFunctionIds(runtime->getFunctionLookupKey(callable.getId()), overloads);
         for (const auto id : overloads) {
             const auto* candidate = runtime->getFunction(id);
-            if (candidate->getParameterCount() != callable.getParameterCount()) {
-                allowOmitted = true;
-            }
-            if (candidate->getParameterCount() > shape->getParameterCount()) {
-                shape = candidate;
-            }
+            candidates.push_back(candidate);
         }
+    } else {
+        candidates.push_back(&callable);
     }
+
     return parseCallableArguments(
-        context, function, tokens, shape->getParameters(), arguments, allowOmitted
+        context, function, tokens, candidates, arguments, allowOmittedArguments
     );
 }
 
@@ -1481,11 +1666,96 @@ bool parseCallableArguments(
     ArgumentList* arguments,
     const bool allowOmittedArguments
 ) {
+    std::vector<ArgumentSyntax> syntax;
+    for (const auto& parameter : parameters) {
+        syntax.push_back({parameter});
+    }
+
+    return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmittedArguments);
+}
+
+bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<const Callable*>& candidates,
+    ArgumentList* arguments,
+    const bool allowOmittedArguments
+) {
+    if (candidates.size() == 1) {
+        return parseCallableArguments(
+            context, function, tokens, candidates.front()->getParameters(), arguments, allowOmittedArguments
+        );
+    }
+
+    auto parameterCount = NomadIndex{0};
+    auto allowOmitted = allowOmittedArguments;
+    for (const auto* candidate : candidates) {
+        parameterCount = std::max(parameterCount, candidate->getParameterCount());
+        allowOmitted = allowOmitted || candidate->getParameterCount() != candidates.front()->getParameterCount();
+    }
+
+    std::vector<ArgumentSyntax> syntax;
+    auto* runtime = context->getRuntime();
+    for (auto index = NomadIndex{0}; index < parameterCount; ++index) {
+        const Parameter* first = nullptr;
+        auto value = false;
+        auto callback = false;
+        auto callbackMayEndCall = false;
+        auto sameType = true;
+        for (const auto* candidate : candidates) {
+            if (index >= candidate->getParameterCount()) {
+                continue;
+            }
+
+            const auto& parameter = candidate->getParameters()[index];
+            if (first == nullptr) {
+                first = &parameter;
+            } else {
+                sameType = sameType && first->type == parameter.type;
+            }
+
+            const auto shape = runtime->getParameterShape(parameter.type);
+            value = value || shape == ParameterShape::Value;
+            callback = callback || (shape == ParameterShape::Callback && parameter.type->asCallback() != nullptr);
+            callbackMayEndCall = callbackMayEndCall ||
+                (shape == ParameterShape::Callback && index + 1 == candidate->getParameterCount());
+            const auto firstShape = runtime->getParameterShape(first->type);
+            if (shape != firstShape &&
+                ((shape != ParameterShape::Value && shape != ParameterShape::Callback) ||
+                    (firstShape != ParameterShape::Value && firstShape != ParameterShape::Callback))) {
+                context->addError("Overloads disagree on compiler-supplied argument syntax", tokens);
+
+                return false;
+            }
+        }
+
+        auto parameter = *first;
+        if (!sameType || (callback && value)) {
+            parameter.type = nullptr;
+        }
+
+        syntax.push_back({std::move(parameter), callback, value, callbackMayEndCall});
+    }
+
+    return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmitted);
+}
+
+namespace {
+
+bool parseArgumentSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<ArgumentSyntax>& syntax,
+    ArgumentList* arguments,
+    const bool allowOmittedArguments
+) {
     const auto* runtime = context->getRuntime();
     auto omitRemainingArguments = false;
 
-    for (NomadIndex i = 0; i < parameters.size(); ++i) {
-        const auto& parameter = parameters[i];
+    for (NomadIndex i = 0; i < syntax.size(); ++i) {
+        const auto& parameter = syntax[i].parameter;
         const auto parameterShape = runtime->getParameterShape(parameter.type);
 
         // Hidden source parameters are supplied by the compiler and consume no tokens.
@@ -1510,7 +1780,73 @@ bool parseCallableArguments(
 
         const auto argumentType = parameter.type;
 
-        if (parameterShape == ParameterShape::SourceFile) {
+        if (syntax[i].contextualCallback) {
+            const auto line = tokens->getLineIndex();
+            const auto column = tokens->getColumnIndex();
+            if (tokens->is("fun") || tokens->is("then")) {
+                if (tokens->is("then") && !syntax[i].callbackMayEndCall) {
+                    context->addError("`then` callback must be the last argument", tokens);
+
+                    return false;
+                }
+
+                const auto id = parseCallbackParameter(context, function, tokens, nullptr);
+                if (id.isInvalid()) {
+                    return false;
+                }
+
+                arguments->add(std::make_unique<InlineCallbackArgument>(line, column, id));
+            } else if (!isCallbackValue(context, function, tokens)) {
+                const auto index = tokens->getTokenIndex();
+                const auto compoundValue = syntax[i].valueAlternative && index + 1 < tokens->getTokenCount() &&
+                    tokens->getTokenTypeAt(index + 1) == TokenType::Operator &&
+                    getBinaryOperator(tokens->getTokenAt(index + 1)) != BinaryOperator::Unknown;
+                if (compoundValue) {
+                    auto argument = parseExpressionArgument(context, nullptr, function, tokens);
+                    if (argument == nullptr) {
+                        return false;
+                    }
+
+                    arguments->add(std::move(argument));
+                } else {
+                    const auto name = tokens->next().textValue;
+                    std::unique_ptr<Argument> value;
+                    std::vector<CallableId> named;
+                    runtime->getFunctionIds(context->getCompiler()->resolveDeclarationName(name, function), named);
+                    for (const auto id : named) {
+                        const auto* candidate = runtime->getFunction(id);
+                        const auto supplied = std::ranges::all_of(candidate->getParameters(), [&](const auto& parameter) {
+                            const auto shape = runtime->getParameterShape(parameter.type);
+
+                            return shape == ParameterShape::SourceFile ||
+                                shape == ParameterShape::SourceFunction || shape == ParameterShape::SourceLine;
+                        });
+                        if (!supplied) {
+                            continue;
+                        }
+
+                        auto expression = std::make_unique<FunctionCallExpression>(nullptr, line, column, name);
+                        if (!parseCallableArguments(
+                            context, function, tokens, candidate->getParameters(), expression->getArguments()
+                        )) {
+                            return false;
+                        }
+
+                        value = createExpressionArgument(line, column, nullptr, std::move(expression));
+                        break;
+                    }
+
+                    arguments->add(std::make_unique<NamedCallableArgument>(line, column, name, std::move(value)));
+                }
+            } else {
+                auto argument = parseExpressionArgument(context, nullptr, function, tokens);
+                if (argument == nullptr) {
+                    return false;
+                }
+
+                arguments->add(std::move(argument));
+            }
+        } else if (parameterShape == ParameterShape::SourceFile) {
             auto argument = createFileNameArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
@@ -1524,7 +1860,7 @@ bool parseCallableArguments(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
                 parameter.type,
-                function->getName()
+                function->getQualifiedName()
             );
             arguments->add(std::move(argument));
         } else if (parameterShape == ParameterShape::SourceLine) {
@@ -1549,7 +1885,7 @@ bool parseCallableArguments(
                 return false;
             }
 
-            const auto eventId = context->getRuntime()->getEventId(eventName);
+            const auto eventId = context->getRuntime()->getDelegateId(eventName);
 
             if (eventId.isInvalid()) {
                 context->addError("Unknown event name '" + eventName + "'", tokens);
@@ -1557,46 +1893,24 @@ bool parseCallableArguments(
                 return false;
             }
 
-            const auto* event = context->getRuntime()->getEventDefinition(eventId);
+            const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
 
             if (!event) {
                 context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
             }
 
-            auto& eventParameters = event->parameters;
+            auto callback = parseCallbackArgument(context, function, tokens, event->callbackType);
 
-            std::vector<const Type*> eventParameterTypes(eventParameters.size());
-
-            std::ranges::transform(eventParameters, eventParameterTypes.begin(), [context](const auto& p) {
-                if (auto type = context->getRuntime()->getType(p.typeId)) {
-                    return *type;
-                }
-
-                context->getCompiler()->reportInternalError("Invalid type id in event: " + toString(p.typeId.id) + " (" +
-                                                            p.typeName + ")");
-            });
-
-            const auto callbackType =
-                context->getRuntime()->getTypeManager().getCallbackType(
-                    eventParameterTypes, context->getRuntime()->getVoidType()
-                );
-
-            if (!callbackType) {
-                context->getCompiler()->reportInternalError("Failed to get callback type for event '" + eventName + "'");
-            }
-
-            const auto functionId = parseCallbackParameter(context, function, tokens, callbackType->asCallback());
-
-            if (functionId.isInvalid()) {
+            if (callback == nullptr) {
                 return false;
             }
 
-            auto eventCallbackArgument = createEventCallbackArgument(
+            auto eventCallbackArgument = createDelegateCallbackArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
-                context->getRuntime()->getEventCallbackType(),
+                context->getRuntime()->getDelegateCallbackType(),
                 eventId,
-                functionId
+                std::move(callback)
             );
 
             arguments->add(std::move(eventCallbackArgument));
@@ -1604,24 +1918,16 @@ bool parseCallableArguments(
         } else if (parameterShape == ParameterShape::Callback) {
             const auto* callbackType = argumentType->asCallback();
 
-            if (tokens->is("then") && i + 1 < parameters.size()) {
+            if (tokens->is("then") && i + 1 < syntax.size()) {
                 context->addError("`then` callback must be the last argument", tokens);
 
                 return false;
             }
 
-            auto functionId = parseCallbackParameter(context, function, tokens, callbackType);
-
-            if (functionId.isInvalid()) {
+            auto argument = parseCallbackArgument(context, function, tokens, callbackType);
+            if (argument == nullptr) {
                 return false;
             }
-
-            auto argument = createCallbackArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                argumentType,
-                functionId
-            );
 
             arguments->add(std::move(argument));
         } else if (argumentType == context->getRuntime()->getTypeManager().getPredicateType()) {
@@ -1645,6 +1951,8 @@ bool parseCallableArguments(
 
     return true;
 }
+
+} // namespace
 
 std::unique_ptr<Argument> parseExpressionArgument(
     CompilerContext* context,

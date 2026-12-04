@@ -4,6 +4,7 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/NomadStringObject.hpp>
@@ -25,7 +26,6 @@ class Runtime;
 class ScriptFunction;
 class ScriptMethod;
 class ScriptCallableBase;
-class Closure;
 enum class IdentifierType;
 
 class VirtualMachineException : public NomadException {
@@ -60,8 +60,8 @@ public:
 
     // The host initializes shared script state through Runtime::initializeScripts before execution.
     // With returnValue, the caller receives an owned copy and must free it through the return type.
-    // Without returnValue, the result is discarded without copying. Explicit arguments/results
-    // remain scalar-only; closures can contain struct captures.
+    // Without returnValue, closure results of any type are discarded without copying.
+    // Explicit arguments and raw returnValue results remain scalar/reference-only.
     void executeFunction(const Closure* closure, const std::vector<RuntimeValue>& args);
     void executeFunction(const Closure* closure, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
     void executeFunction(CallableId functionId);
@@ -126,9 +126,10 @@ public:
     [[nodiscard]] const ScriptCallableBase* getCurrentCallable() const;
     [[nodiscard]] NomadIndex getParameterIndex() const { return m_parameterIndex; }
     [[nodiscard]] NomadIndex getVariableIndex() const { return m_variableIndex; }
-    // Borrows the object receiver saved in an active compiled script frame, not a temporary native receiver.
+    // Borrows the active script's object receiver, or null for functions, auto-static methods, and struct receivers.
     [[nodiscard]] NomadObject* getScriptReceiver() const;
 
+    void allocateScriptObject(TypeId typeId);
     void callScriptFunction(
         const ScriptCallableBase& callable,
         NomadIndex reservedStackSlots
@@ -137,15 +138,14 @@ public:
         const ScriptCallableBase& callable,
         NomadIndex reservedStackSlots
     );
-    void allocateScriptObject(TypeId typeId);
     void callNativeFunction(CallableId nativeFunctionId);
     void callNativeMethod(CallableId methodId);
     void returnFunction(NomadIndex variableCount);
 
     void getNativeProperty(PropertyId propertyId, const RuntimeValue& receiver, RuntimeValue& result);
     void setNativeProperty(PropertyId propertyId, const RuntimeValue& receiver, const RuntimeValue& value);
-    void getProperty(PropertyId propertyId, const RuntimeValue& receiver, RuntimeValue& result);
-    void setProperty(PropertyId propertyId, const RuntimeValue& receiver, const RuntimeValue& value);
+    void getVariable(MemberVariableId variableId, const RuntimeValue& receiver, RuntimeValue& result);
+    void setVariable(MemberVariableId variableId, const RuntimeValue& receiver, const RuntimeValue& value);
     [[nodiscard]] RuntimeValue& getStoredProperty(NomadIndex offset);
     // The compiler supplies ordered, nonempty inclusive bounds; the owner remains retained by the caller.
     [[nodiscard]] RuntimeValue* getStoredPropertyAddress(
@@ -166,7 +166,7 @@ public:
     [[nodiscard]] Object* getThisAs() const;
 
     [[nodiscard]]
-    std::unique_ptr<Closure> createClosure(
+    ClosureRef createClosure(
         const Runtime* runtime,
         CallableId functionId
     ) const;
@@ -299,6 +299,7 @@ private:
         const std::vector<RuntimeValue>& arguments
     );
     const ScriptFunction* runClosure(const Closure* closure, const std::vector<RuntimeValue>& args);
+    void validateClosureArguments(const Closure& closure, std::span<const RuntimeValue> arguments) const;
     void discardFunctionResult(const ScriptFunction& function);
     void copyFunctionResult(const ScriptFunction& function, RuntimeValue& returnValue);
 

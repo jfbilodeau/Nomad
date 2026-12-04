@@ -81,19 +81,21 @@ InterpreterContext::InterpreterContext(
             ""
         );
     } else if (function.getClassType() != nullptr) {
-        m_function = std::make_unique<ScriptMethod>(
+        auto method = std::make_unique<ScriptMethod>(
             CallableId{}, 
-            function.getName(), 
+            function.getShortName(),
             function.getClassType(),
             std::vector<Parameter>{},
             function.getReturnType(),
             function.getPath(), 
             ""
         );
+        method->setReceiverRequired(function.getReceiverType() != nullptr);
+        m_function = std::move(method);
     } else {
         m_function = std::make_unique<ScriptFunction>(
             function.getId(),
-            function.getName(),
+            function.getQualifiedName(),
             function.getPath(), 
             ""
         );
@@ -101,6 +103,7 @@ InterpreterContext::InterpreterContext(
 
     m_function->setHub(function.getHub());
     m_function->setParentId(function.getParentId());
+    m_function->setVisibility(function.getVisibility());
 
     for (NomadIndex index = 0; index < m_frameVariableCount; ++index) {
         const auto id = VariableId{toNomadId(index)};
@@ -118,7 +121,7 @@ InterpreterContext::InterpreterContext(
 
     m_variables.resize(m_frameVariableCount);
 
-    if (const auto* type = function.getClassType()) {
+    if (const auto* type = function.getReceiverType()) {
         if (const auto* owner = type->asStructType()) {
             RuntimeValue* storage = nullptr;
             const auto layout = function.getCallStorageLayout();
@@ -257,7 +260,7 @@ std::span<RuntimeValue> InterpreterContext::getMutableReceiverStorage() {
 }
 
 void InterpreterContext::setReceiverProperty(
-    const PropertyId propertyId,
+    const MemberReference& propertyId,
     const InterpreterValue& value
 ) {
     const auto guard = beginEvaluation();
@@ -265,7 +268,7 @@ void InterpreterContext::setReceiverProperty(
     if (receiver == nullptr) {
         throw NomadBug("Receiver property assignment requires an active composite frame");
     }
-    receiver->setProperty(propertyId, value);
+    receiver->setMemberValue(propertyId, value);
 }
 
 void InterpreterContext::setReceiverProperty(
@@ -277,7 +280,7 @@ void InterpreterContext::setReceiverProperty(
     if (receiver == nullptr) {
         throw NomadBug("Receiver property assignment requires an active composite frame");
     }
-    receiver->setProperty(propertyPath, value);
+    receiver->setMemberValue(propertyPath, value);
 }
 
 // --- Result ---
@@ -456,12 +459,12 @@ void InterpreterContext::setVariable(
 
 void InterpreterContext::setVariableProperty(
     const NomadString& name,
-    const PropertyId propertyId,
+    const MemberVariableId propertyId,
     const InterpreterValue& value
 ) {
     const auto guard = beginEvaluation();
     const auto [type, storage] = resolveVariablePropertyStorage(name);
-    m_interpreter.setProperty(*type, storage, propertyId, value);
+    m_interpreter.setVariable(*type, storage, propertyId, value);
 }
 
 void InterpreterContext::setVariableProperty(
@@ -471,7 +474,7 @@ void InterpreterContext::setVariableProperty(
 ) {
     const auto guard = beginEvaluation();
     const auto [type, storage] = resolveVariablePropertyStorage(name);
-    m_interpreter.setProperty(*type, storage, propertyPath, value);
+    m_interpreter.setVariable(*type, storage, propertyPath, value);
 }
 
 void InterpreterContext::clearVariableValue(const NomadString& name) {

@@ -81,9 +81,9 @@ BOOST_AUTO_TEST_CASE(reads_preserve_nested_copies_reference_ownership_and_tempor
             BOOST_CHECK_THROW((void)context.getMutableReceiverStorage(), NomadBug);
             BOOST_REQUIRE(context.getInterpreter().execute("root = new ReadOuter\nholder = new ReadHolder", context));
             const auto root = context.getVariableStorage("root");
-            const auto leafProperty = runtime.getTypeByName("ReadOuter")->asCompositeType()->getProperty("leaf");
+            const auto leafProperty = runtime.getTypeByName("ReadOuter")->asCompositeType()->getVariable("leaf");
             const auto leafOffset = leafProperty->getOwnerType()->getFieldOffset(leafProperty->getId());
-            const auto ownerProperty = runtime.getTypeByName("ReadLeaf")->asCompositeType()->getProperty("owner");
+            const auto ownerProperty = runtime.getTypeByName("ReadLeaf")->asCompositeType()->getVariable("owner");
             const auto ownerOffset = leafOffset + ownerProperty->getOwnerType()->getFieldOffset(ownerProperty->getId());
             for (const auto* source : {"root.leaf.number", "holder.value.leaf.number", "(makeReadOuter).leaf.number",
                 "(makeReadHolder).value.leaf.number", "readLeafNumber root.leaf"}) {
@@ -267,7 +267,7 @@ BOOST_AUTO_TEST_CASE(empty_struct_receiver_reads_omit_storage_pointers_but_prese
         "struct EmptyReadValue\nend\n"
         "struct EmptyReadReceiver\nempty = new EmptyReadValue\n"
         "init\ninspectEmptyReadFrame\nend\n"
-        "fun inspect\ninspectEmptyReadFrame\nreturn 17\nend\nend\n"
+        "fun inspect\nthis.empty\ninspectEmptyReadFrame\nreturn 17\nend\nend\n"
         "value = new EmptyReadReceiver\nreturn value.inspect");
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());

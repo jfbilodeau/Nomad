@@ -9,6 +9,14 @@
 
 namespace nomad {
 
+NomadString getSourceFileStem(const NomadStringView path) {
+    NomadString normalized{path};
+    std::ranges::replace(normalized, '\\', '/');
+    const auto source = pathFromUtf8(normalized);
+
+    return source.filename().empty() ? "<anonymous>" : pathToUtf8(source.stem());
+}
+
 std::vector<NomadPath> normalizeRelativeDirectories(
     const std::span<const NomadString> directories
 ) {

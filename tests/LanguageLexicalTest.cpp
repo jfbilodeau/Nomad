@@ -286,7 +286,7 @@ BOOST_AUTO_TEST_CASE(invalid_identifiers_are_rejected)
 BOOST_AUTO_TEST_CASE(reserved_words_cannot_be_assigned)
 {
     const std::vector<std::string> words = {
-        "assert", "const", "else", "end", "event", "false", "fun", "if", "params", "pi", "return", "true",
+        "assert", "const", "delegate", "else", "end", "false", "fun", "if", "params", "pi", "return", "true",
     };
 
     for (const auto& word: words) {

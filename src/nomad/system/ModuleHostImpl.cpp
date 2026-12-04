@@ -9,7 +9,9 @@
 #include <nomad/log/Logger.hpp>
 
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/Path.hpp>
 
 #include <boost/scope_exit.hpp>
@@ -32,6 +34,8 @@
 namespace nomad {
 
 namespace {
+
+std::atomic_flag s_moduleSessionActive = ATOMIC_FLAG_INIT;
 
 constexpr std::array PHASE_CALLBACKS{
     &ModuleCallbacks::configureCompiler,
@@ -66,12 +70,23 @@ ModuleHostImpl::~ModuleHostImpl() {
         }
     }
     m_compiler.reset();
+    m_virtualMachine.reset();
     m_runtime.reset();
     for (auto module = m_modules.rbegin(); module != m_modules.rend(); ++module) {
         (*module)->callbacks = {};
     }
+
+    for (auto module = m_modules.rbegin(); module != m_modules.rend(); ++module) {
+        if ((*module)->bindingsRegistered) {
+            (*module)->bindings->releaseBindings();
+        }
+    }
     while (!m_modules.empty()) {
         m_modules.pop_back();
+    }
+
+    if (m_mode != ModuleMode::Packaging) {
+        s_moduleSessionActive.clear();
     }
 }
 
@@ -109,9 +124,27 @@ ModuleHostImpl::ModuleHostImpl(
     m_projectDirectory(std::move(projectDirectory)),
     m_arguments(std::move(arguments)),
     m_mode(mode) {
+    CompilerOptions defaults;
+    defaults.setAssertionsEnabled(
+        !m_configuration.contains("project") || m_configuration.contains("project.executable")
+    );
+    m_compilerOptions = readCompilerOptions(m_configuration, m_arguments, defaults);
     if (mode != ModuleMode::Packaging) {
-        m_runtime = std::make_unique<Runtime>();
-        m_compiler = m_runtime->createCompiler();
+        if (s_moduleSessionActive.test_and_set()) {
+            throw ModuleException("Only one module runtime session may be active in a process");
+        }
+
+        try {
+            m_runtime = std::make_unique<Runtime>();
+            m_compiler = m_runtime->createCompiler();
+            if (mode == ModuleMode::Application) {
+                m_virtualMachine = m_runtime->createVirtualMachine();
+            }
+        } catch (...) {
+            s_moduleSessionActive.clear();
+
+            throw;
+        }
     }
 }
 
@@ -152,12 +185,19 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
         if (!loaded->library.has("registerModule")) {
             throw ModuleException("Module '" + manifest.name + "' does not export registerModule");
         }
+        if (loaded->library.has("getModuleBindings")) {
+            loaded->bindings = &loaded->library.get<GetModuleBindingsFn>("getModuleBindings")();
+            if (loaded->bindings->registerBindings == nullptr || loaded->bindings->releaseBindings == nullptr) {
+                throw ModuleException("Module '" + manifest.name + "' exports invalid generated binding callbacks");
+            }
+        }
+
         loaded->context = {
             m_runtime.get(), m_compiler.get(), &m_configuration, &log::getLogger(), m_mode,
             m_projectDirectory, manifest.directory, m_arguments,
             [this](const int status) { requestExit(status); },
             [this] { return pollExit(); }, {},
-            &m_projectMetadata
+            &m_projectMetadata, m_virtualMachine.get()
         };
         m_modules.push_back(std::move(loaded));
     }
@@ -214,6 +254,23 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
             if (phase != CompilationPhase::Completed) {
                 return;
             }
+            if (!context->hasError()) {
+                for (const auto& module : m_modules) {
+                    if (module->bindings == nullptr) {
+                        continue;
+                    }
+
+                    try {
+                        module->bindings->registerBindings(*m_runtime);
+                        module->bindingsRegistered = true;
+                    } catch (const NomadBug&) {
+                        throw;
+                    } catch (const NomadException& error) {
+                        throw ModuleException("Module '" + module->name + "' generated bindings failed: " + error.what());
+                    }
+                }
+            }
+
             m_compilationFailed = context->hasError();
         });
     }
@@ -225,6 +282,10 @@ Runtime* ModuleHostImpl::getRuntime() const {
 
 Compiler* ModuleHostImpl::getCompiler() const {
     return m_compiler.get();
+}
+
+VirtualMachine* ModuleHostImpl::getVirtualMachine() const {
+    return m_virtualMachine.get();
 }
 
 int ModuleHostImpl::run() {
@@ -240,18 +301,27 @@ int ModuleHostImpl::run() {
     if (m_compilationFailed) {
         throw ModuleException("Cannot run an application after script compilation failed");
     }
-    m_runtime->initializeScripts();
-    if (!pollExit()) {
-        const auto status = (*runnable)->callbacks.run();
-        if (!m_exitRequested.load()) {
-            requestExit(status);
+    try {
+        m_runtime->validateNativeBindings();
+        m_runtime->initializeScripts();
+        if (!pollExit()) {
+            const auto status = (*runnable)->callbacks.run();
+            if (!m_exitRequested.load()) {
+                requestExit(status);
+            }
         }
+
+        if (!m_exitRequested.load()) {
+            requestExit();
+        }
+
+        (void)pollExit();
+
+        return m_exitStatus.load();
+    } catch (const std::exception& error) {
+        // The caller may handle this exception after the module library is unloaded.
+        throw ModuleException(error.what());
     }
-    if (!m_exitRequested.load()) {
-        requestExit();
-    }
-    (void)pollExit();
-    return m_exitStatus.load();
 }
 
 void ModuleHostImpl::package(ModulePackageContext& context) {
@@ -291,7 +361,7 @@ CompilationResult ModuleHostImpl::compileSources(const SourceBatch& sources, con
     m_compilationFailed = true;
     CompilationResult result;
     prepareCompilation([&] {
-        result = nomad::compileSources(sources, *m_compiler, target);
+        result = nomad::compileSources(sources, *m_compiler, target, m_compilerOptions);
     });
     m_compilationFailed = !result.succeeded();
     return result;

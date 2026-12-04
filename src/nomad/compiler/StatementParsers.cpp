@@ -7,8 +7,11 @@
 #include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/CompositeMemberDeclaration.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/LoopStatement.hpp>
 #include <nomad/compiler/Parser.hpp>
+#include <nomad/compiler/StructDeclaration.hpp>
 #include <nomad/compiler/SyntaxTree.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
@@ -31,7 +34,7 @@ NomadString generateFunFunctionName(CompilerContext* context, ScriptCallableBase
     auto testId = CallableId{};
 
     do {
-        testFunctionName = function->getName() + "@" + toString(line) + "[" + toString(count) + "]";
+        testFunctionName = function->getQualifiedName() + "@" + toString(line) + "[" + toString(count) + "]";
         testId = context->getRuntime()->getScriptFunctionId(testFunctionName);
         count++;
 
@@ -66,17 +69,22 @@ ScriptCallableBase* FunStatementNode::getFunction() const {
 }
 
 const NomadString& FunStatementNode::getFunctionName() const {
-    return m_function->getName();
+    return m_function->getQualifiedName();
 }
 
 StatementList& FunStatementNode::getBody() {
     return m_body;
 }
 
+bool FunStatementNode::usesReceiver() const {
+    return m_body.usesReceiver();
+}
+
 class HubDeclaration final : public Statement {
 public:
     HubDeclaration(NomadIndex line, NomadIndex column): Statement(line, column) {}
     [[nodiscard]] NomadBoolean isDeclaration() const override { return true; }
+    [[nodiscard]] bool usesReceiver() const override { return m_body.usesReceiver(); }
     StatementList& getBody() { return m_body; }
 
 protected:
@@ -137,7 +145,17 @@ bool expectOpenStatement(CompilerContext* context, Tokenizer* tokens, NomadStrin
 } // namespace
 
 bool isFunStatementBlock(const Tokenizer* tokens) {
+    if (isNativeDeclaration(tokens)) {
+        return false;
+    }
+
     return tokens->getTokenTypeAt(0) != TokenType::Identifier || tokens->getTokenAt(0) != "end";
+}
+
+bool isPropertyStatementBlock(const Tokenizer* tokens) {
+    const auto index = tokens->getTokenAt(0) == "private" ? NomadIndex{1} : NomadIndex{0};
+
+    return tokens->getTokenCount() == index + 2;
 }
 
 bool isIfStatementBlock(const Tokenizer* tokens) {
@@ -214,21 +232,35 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
         if (tokens->endOfLine()) {
             continue;
         }
-        if (tokens->getTokenCount() >= 3 && tokens->getTokenTypeAt(0) == TokenType::Identifier &&
-            tokens->getTokenAt(1) == "=") {
+        const auto variableIndex = tokens->is("private") ? NomadIndex{1} : NomadIndex{0};
+        if (tokens->getTokenCount() >= variableIndex + 3 &&
+            tokens->getTokenTypeAt(variableIndex) == TokenType::Identifier &&
+            tokens->getTokenAt(variableIndex + 1) == "="
+        ) {
             const auto line = tokens->getLineIndex();
             const auto column = tokens->getColumnIndex();
-            const auto variableName = context->qualifyDeclaration(tokens->next().textValue);
+            const CompilerDeclarationScope declarationScope(*context, variableIndex != 0);
+
+            if (variableIndex != 0) {
+                tokens->next();
+            }
+
+            const auto variableName = context->getCompiler()->getDeclarationName(context, tokens->next().textValue);
+
             if (!tokens->expect("=")) {
                 continue;
             }
             auto* compiler = context->getCompiler();
-            CompilerContext initializerContext(compiler, context->getMode(), nullptr, true);
-            initializerContext.setHub(qualifiedName);
-            auto expression = parser::parseExpression(&initializerContext, function, tokens);
-            const auto validLine = parser::expectEndOfLine(&initializerContext, function, tokens);
-            context->addDiagnostics(initializerContext.getDiagnostics());
-            if (expression == nullptr || !validLine || initializerContext.hasError()) {
+            const auto errorCount = context->getErrorCount();
+            std::unique_ptr<Expression> expression;
+            auto validLine = false;
+            {
+                const CompilerHubInitializerScope initializerScope(*context, qualifiedName);
+                expression = parser::parseExpression(context, function, tokens);
+                validLine = parser::expectEndOfLine(context, function, tokens);
+            }
+
+            if (expression == nullptr || !validLine || context->getErrorCount() != errorCount) {
                 continue;
             }
             auto initializer = std::make_unique<HubInitializerStatement>(
@@ -242,9 +274,20 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
         }
         const auto openDeclaration = tokens->is("open") && tokens->getTokenCount() >= 2 &&
             (tokens->getTokenAt(1) == "hub" || tokens->getTokenAt(1) == "class");
-        if (!openDeclaration && !tokens->is("class") && !tokens->is("struct") && !tokens->is("hub") && !tokens->is("fun") && !tokens->is("const") &&
-            !tokens->is("enum") && !tokens->is("event")) {
-            context->addError("A hub may contain only variable, hub, class, struct, function, constant, enum, or event declarations", tokens);
+        if (
+            !openDeclaration && 
+            !tokens->is("private") && 
+            !tokens->is("class") && 
+            !tokens->is("struct") && 
+            !tokens->is("hub") && 
+            !tokens->is("fun") && 
+            !tokens->is("foreign") &&
+            !tokens->is("prop") &&
+            !tokens->is("const") &&
+            !tokens->is("enum") && 
+            !tokens->is("delegate")
+        ) {
+            context->addError("A hub may contain only variable, hub, class, struct, function, constant, enum, or delegate declarations", tokens);
             continue;
         }
         auto statement = parser::parseLine(context, function, tokens);
@@ -270,7 +313,59 @@ bool preParseFunStatement(
     if (!tokens->nextIdentifier(funName)) {
         return false;
     }
-    funName = context->qualifyDeclaration(funName);
+
+    if (context->getRuntime()->getKeywordId(funName).isValid()) {
+        context->addError("Function name '" + funName + "' is a reserved keyword", tokens);
+
+        return false;
+    }
+
+    auto* compiler = context->getCompiler();
+    if (const auto* owner = compiler->getObjectScriptClass(function)) {
+        const auto privateMethod = context->consumePrivateDeclaration();
+        funName = context->qualifyDeclaration(funName);
+        
+        if (
+            funName.find('.') != NomadString::npos ||
+            funName == "init" ||
+            context->getRuntime()->getKeywordId(funName).isValid()
+        ) {
+            context->addError(
+                "Object script method declarations require unqualified, non-reserved, non-constructor names", tokens
+            );
+
+            return false;
+        }
+
+        std::vector<Parameter> parameters;
+        if (!parser::parseParameters(context, tokens, parameters)) {
+
+            return false;
+        }
+
+        const auto id = context->getRuntime()->registerScriptClassMethod(
+            owner->getId(),
+            funName,
+            std::move(parameters),
+            tokens->getSourceName(),
+            tokens->getSource()
+        );
+        if (id.isInvalid()) {
+            context->addError("Cannot register object script method '" + funName + "'", tokens);
+
+            return false;
+        }
+
+        auto* method = context->getRuntime()->getScriptCallable(id);
+        method->setHub(context->getHub());
+        method->setVisibility(privateMethod ? MemberVisibility::Private : MemberVisibility::Public);
+        compiler->registerMemberCompilation(id, function->getId(), CompilationCallableTarget::Function);
+
+        return true;
+    }
+
+    const auto privateFunction = context->isPrivateDeclaration();
+    funName = compiler->getDeclarationName(context, funName);
     if (context->getRuntime()->isHub(funName)) {
         context->addError("Function name '" + funName + "' is reserved by a hub", tokens);
         return false;
@@ -292,27 +387,43 @@ bool preParseFunStatement(
         if (variableId.isValid()) {
             log::warning("Function name '" + funName + "' is already used as a context variable name");
         }
-    } else if (identifierType != IdentifierType::Unknown) {
+    } else if (
+        identifierType != IdentifierType::Unknown &&
+        !context->getRuntime()->functionExists(funName)
+    ) {
         context->addError("Function name '" + funName + "' is already used", tokens);
 
         return false;
     }
 
-    // Generate `fun`
-    auto* compiler = context->getCompiler();
-    const auto funId = compiler->createFunction(context, compiler->getScriptId(function->getId()), funName);
+    std::vector<Parameter> parameters;
+    if (!parser::parseParameters(context, tokens, parameters)) {
+        return false;
+    }
+
+    const auto funId = compiler->createFunction(
+        context,
+        compiler->getScriptId(function->getId()),
+        funName,
+        CompilationCallableTarget::Function,
+        std::move(parameters)
+    );
     if (funId.isInvalid()) {
         return false;
     }
 
     auto fun = context->getRuntime()->getScriptCallable(funId);
+    fun->setVisibility(privateFunction ? MemberVisibility::Private : MemberVisibility::Public);
 
-    // Parse parameters.
-    return preParseParamsStatement(context, fun, tokens, PreParsePhase::Signatures);
+    return true;
 }
 
 bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const FunctionType* callbackType) {
-    for (auto i = NomadIndex{0}; i < callbackType->getParameterCount(); ++i) {
+    for (
+        auto i = NomadIndex{0};
+        callbackType != nullptr ? i < callbackType->getParameterCount() : !tokens->endOfLine();
+        ++i
+    ) {
         NomadString parameterName;
 
         if (!tokens->nextIdentifier(parameterName)) {
@@ -323,18 +434,13 @@ bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* fu
             return false;
         }
 
-        const auto parameterType = callbackType->getParameterType(toNomadId(i));
+        const auto parameterType = callbackType != nullptr ? callbackType->getParameterType(toNomadId(i)) : nullptr;
 
         if (function->getParameterId(parameterName) != NOMAD_INVALID_ID) {
             context->addError("Parameter '" + parameterName + "' is already defined", tokens);
 
             return false;
         }
-        if (context->getRuntime()->isHub(parameterName)) {
-            context->addError("Parameter name '" + parameterName + "' is reserved by a hub", tokens);
-            return false;
-        }
-
         function->addParameter(parameterName, parameterType, "");
     }
 
@@ -345,12 +451,19 @@ std::unique_ptr<FunctionNode> parseFunBody(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const NomadIndex startLine
+    const NomadIndex startLine,
+    const bool endsAtSet
 ) {
     auto fun = std::make_unique<FunctionNode>(startLine, 0);
 
-    const ParserBlockScope bodyScope(*context, function, nullptr, true, true);
-    const auto valid = parser::parseBlock(context, function, tokens, {"end"}, fun->getStatements());
+    const ParserBlockScope bodyScope(*context, function, nullptr, true, true, endsAtSet);
+    const auto valid = parser::parseBlock(
+        context, 
+        function, 
+        tokens, 
+        endsAtSet ? std::vector<NomadString>{"end", "set"} : std::vector<NomadString>{"end"},
+        fun->getStatements()
+    );
 
     if (tokens->isEndOfFile()) {
         return nullptr;
@@ -358,7 +471,6 @@ std::unique_ptr<FunctionNode> parseFunBody(
 
     fun->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
 
-    // Consume `end` token
     tokens->next();
 
     if (!valid) {
@@ -366,6 +478,195 @@ std::unique_ptr<FunctionNode> parseFunBody(
     }
 
     return fun;
+}
+
+std::unique_ptr<Statement> parsePropertyStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    if (context->getHub().empty() || context->currentBodyEndsAtEnd() || !context->isFunctionRoot(function)) {
+        context->addError("Properties may only be declared inside a class, struct, or hub", tokens);
+
+        return nullptr;
+    }
+
+    const auto visibility = context->consumePrivateDeclaration() ? MemberVisibility::Private : MemberVisibility::Public;
+    auto member = parsePropertyMember(
+        context, function, tokens, "Hub", visibility, tokens->getLineIndex(), tokens->getColumnIndex()
+    );
+    if (!member) {
+        return nullptr;
+    }
+
+    const CompilerDeclarationScope declarationScope(*context, visibility == MemberVisibility::Private);
+    const auto name = context->getCompiler()->getDeclarationName(context, member->getName());
+    const auto* property = context->getRuntime()->getHubProperty(name);
+    if (property == nullptr) {
+        context->addError("Hub property '" + name + "' has no registered declaration", tokens);
+
+        return nullptr;
+    }
+
+    if (!parsePropertyBodies(
+        context,
+        context->getRuntime()->getScriptCallable(property->getGetterCallableId()),
+        context->getRuntime()->getScriptCallable(property->getSetterCallableId()),
+        tokens,
+        *member
+    )) {
+        return nullptr;
+    }
+
+    auto declaration = std::make_unique<PropertyDeclaration>(member->getLine(), member->getColumn(), name, property->getId());
+    declaration->setEndSpan(member->getEndLine(), member->getEndColumn());
+
+    return declaration;
+}
+
+bool preParsePropertyStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const PreParsePhase phase
+) {
+    if (context->getHub().empty()) {
+        context->addError("Properties may only be declared inside a class, struct, or hub", tokens);
+
+        return false;
+    }
+
+    const auto visibility = context->consumePrivateDeclaration() ? MemberVisibility::Private : MemberVisibility::Public;
+    auto member = parsePropertyMember(
+        context, function, tokens, "Hub", visibility, tokens->getLineIndex(), tokens->getColumnIndex()
+    );
+    if (!member) {
+        return false;
+    }
+
+    if (phase == PreParsePhase::Declarations) {
+        return true;
+    }
+
+    const CompilerDeclarationScope declarationScope(*context, visibility == MemberVisibility::Private);
+    auto* compiler = context->getCompiler();
+    auto* runtime = context->getRuntime();
+    const auto name = compiler->getDeclarationName(context, member->getName());
+    const auto id = runtime->registerScriptHubProperty(
+        name, tokens->getSourceName(), tokens->getSource(), member->getSetterLine() != NOMAD_INVALID_INDEX
+    );
+    if (id.isInvalid()) {
+        context->addError("Cannot register hub property '" + member->getName() + "'", tokens);
+
+        return false;
+    }
+
+    auto* property = runtime->getTypeManager().getMutableProperty(id);
+    property->setVisibility(visibility);
+    property->setSetterVisibility(member->getSetterVisibility());
+    auto* getter = runtime->getScriptCallable(property->getGetterCallableId());
+    getter->setHub(context->getHub());
+    compiler->registerMemberCompilation(getter->getId(), function->getId(), CompilationCallableTarget::PropertyGetter);
+    if (property->hasSetterCallable()) {
+        auto* setter = runtime->getScriptCallable(property->getSetterCallableId());
+        setter->setHub(context->getHub());
+        compiler->registerMemberCompilation(setter->getId(), function->getId(), CompilationCallableTarget::PropertySetter);
+    }
+
+    return true;
+}
+
+std::unique_ptr<Statement> parsePrivateStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    const CompilerDeclarationScope scope(*context, true);
+    if (isNativeDeclaration(tokens)) {
+        tokens->next();
+
+        return parseNativeStatement(context, function, tokens);
+    }
+
+    if (tokens->is("class")) {
+        tokens->next();
+
+        return parseClassStatement(context, function, tokens);
+    }
+
+    if (tokens->is("struct")) {
+        tokens->next();
+
+        return parseStructStatement(context, function, tokens);
+    }
+
+    if (tokens->is("fun")) {
+        tokens->next();
+
+        return parseFunStatement(context, function, tokens);
+    }
+
+    if (tokens->is("const")) {
+        tokens->next();
+
+        return parseConstStatement(context, function, tokens);
+    }
+    if (tokens->is("prop")) {
+        tokens->next();
+
+        return parsePropertyStatement(context, function, tokens);
+    }
+
+    context->addError("Expected class, struct, fun, or const after 'private'", tokens);
+
+    return nullptr;
+}
+
+bool preParsePrivateStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const PreParsePhase phase
+) {
+    const CompilerDeclarationScope scope(*context, true);
+    if (isNativeDeclaration(tokens)) {
+        tokens->next();
+
+        return preParseNativeStatement(context, function, tokens, phase);
+    }
+
+    if (tokens->is("class")) {
+        tokens->next();
+
+        return preParseClassStatement(context, function, tokens, phase);
+    }
+
+    if (tokens->is("struct")) {
+        tokens->next();
+
+        return preParseStructStatement(context, function, tokens, phase);
+    }
+
+    if (tokens->is("fun")) {
+        tokens->next();
+
+        return preParseFunStatement(context, function, tokens, phase);
+    }
+
+    if (tokens->is("const")) {
+        tokens->next();
+
+        return preParseConstStatement(context, function, tokens, phase);
+    }
+    if (tokens->is("prop")) {
+        tokens->next();
+
+        return preParsePropertyStatement(context, function, tokens, phase);
+    }
+
+    context->addError("Expected class, struct, fun, or const after 'private'", tokens);
+
+    return false;
 }
 
 std::unique_ptr<FunctionNode> parseThenBody(
@@ -379,12 +680,20 @@ std::unique_ptr<FunctionNode> parseThenBody(
     auto thenBody = std::make_unique<FunctionNode>(startLine, 0);
 
     const auto endsAtEnd = context->currentBodyEndsAtEnd();
-    const ParserBlockScope bodyScope(*context, function, nullptr, true, endsAtEnd);
-    while (!tokens->isEndOfFile() && !(endsAtEnd && tokens->is("end"))) {
+    const auto endsAtSet = context->currentBodyEndsAtSet();
+    const ParserBlockScope bodyScope(*context, function, nullptr, true, endsAtEnd, endsAtSet);
+    while (
+        !tokens->isEndOfFile() &&
+        !(endsAtEnd && tokens->is("end")) &&
+        !(endsAtSet && parser::isPropertySetterHeader(tokens))
+    ) {
         auto statement = parser::parseLine(context, function, tokens);
         thenBody->addStatement(std::move(statement));
 
-        if (endsAtEnd && tokens->is("end")) {
+        if ((
+            endsAtEnd && tokens->is("end")) || 
+            (endsAtSet && parser::isPropertySetterHeader(tokens)
+        )) {
             break;
         }
         if (!tokens->nextLine()) {
@@ -401,7 +710,7 @@ std::unique_ptr<FunctionNode> parseThenBody(
     return thenBody;
 }
 
-std::unique_ptr<Statement> parseFunStatement(CompilerContext* context, ScriptCallableBase* /*function*/, Tokenizer* tokens) {
+std::unique_ptr<Statement> parseFunStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
     NomadString funName;
 
     if (!tokens->is(TokenType::Identifier)) {
@@ -411,13 +720,34 @@ std::unique_ptr<Statement> parseFunStatement(CompilerContext* context, ScriptCal
     }
 
     funName = tokens->next().textValue;
-    funName = context->qualifyDeclaration(funName);
 
     const auto declarationLine = tokens->getLineIndex();
+    const auto* owner = context->getCompiler()->getObjectScriptClass(function);
+    if (owner != nullptr) {
+        (void)context->consumePrivateDeclaration();
+        funName = context->qualifyDeclaration(funName);
+    } else {
+        funName = context->getCompiler()->getDeclarationName(context, funName);
+    }
+
+    std::vector<Parameter> parameters;
+    if (!parser::parseParameters(context, tokens, parameters)) {
+        return nullptr;
+    }
+
+    std::vector<const Type*> types;
+    for (const auto& parameter : parameters) {
+        types.push_back(parameter.type);
+    }
+
+    const auto resolution = owner != nullptr ?
+        context->getRuntime()->resolveMethod(owner, funName, types) :
+        context->getRuntime()->resolveFunction(funName, types);
+    const auto funId = resolution.isResolved() ? resolution.id : CallableId::INVALID;
+
     // Fun is already registered by pre_parse_fun_statement
     tokens->nextLine();
 
-    auto funId =  context->getRuntime()->getScriptFunctionId(funName);
     auto funFunction = context->getRuntime()->getScriptCallable(funId);
 
     if (funFunction == nullptr) {
@@ -450,11 +780,22 @@ std::unique_ptr<Statement> parseFunStatement(CompilerContext* context, ScriptCal
 
 class AssertStatement : public Statement {
 public:
-    AssertStatement(NomadIndex row, NomadIndex col, NomadString line, std::unique_ptr<Expression> expression) :
+    AssertStatement(
+        NomadIndex row,
+        NomadIndex col,
+        NomadString line,
+        std::unique_ptr<Expression> expression,
+        bool enabled
+    ) :
         Statement(row, col),
         m_line(std::move(line)),
-        m_expression(std::move(expression))
+        m_expression(std::move(expression)),
+        m_enabled(enabled)
     {}
+
+    [[nodiscard]] bool usesReceiver() const override {
+        return m_expression->usesReceiver();
+    }
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override {
@@ -468,9 +809,13 @@ protected:
     }
 
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override {
+        if (!m_enabled) {
+            return;
+        }
+
         auto assert_message =
             "Assertion failed: " +
-            function->getName() +
+            function->getQualifiedName() +
             "[" +
             toString(getLine()) +
             "]: " +
@@ -489,6 +834,7 @@ protected:
 private:
     NomadString m_line;
     std::unique_ptr<Expression> m_expression;
+    bool m_enabled;
 };
 
 std::unique_ptr<Statement> parseAssertStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
@@ -504,7 +850,8 @@ std::unique_ptr<Statement> parseAssertStatement(CompilerContext* context, Script
         tokens->getLineIndex(),
         tokens->getColumnIndex(),
         std::move(line),
-        std::move(expression)
+        std::move(expression),
+        context->getOptions().getAssertionsEnabled()
     );
 }
 
@@ -581,7 +928,9 @@ bool parseConstantPrimary(CompilerContext* context, Tokenizer* tokens, ConstantV
 
     // Constant reference?
     if (token.type == TokenType::Identifier) {
-        auto constantId = context->getRuntime()->getConstantId(token.textValue);
+        auto constantId = context->getRuntime()->getConstantId(
+            context->getRuntime()->resolveDeclarationName(token.textValue, context->getSourceName())
+        );
 
         if (constantId.isInvalid()) {
             context->addError("Unknown constant '" + token.textValue + "'", tokens);
@@ -821,7 +1170,7 @@ bool parseConstantName(CompilerContext* context, Tokenizer* tokens, NomadString&
         context->addError("Constant name '" + constantName + "' is a reserved keyword", tokens);
         return false;
     }
-    constantName = context->qualifyDeclaration(constantName);
+    constantName = context->getCompiler()->getDeclarationName(context, constantName);
 
     return tokens->expect(TokenType::Operator) && tokens->expect("=");
 }
@@ -1026,33 +1375,39 @@ std::unique_ptr<Statement> parseEnumStatement(
     );
 }
 
-std::unique_ptr<Statement> parseEventStatement(CompilerContext* context, ScriptCallableBase* /*function*/, Tokenizer* tokens) {
-    // Event declarations were registered during pre-parse; create AST node for tooling/analysis.
+std::unique_ptr<Statement> parseDelegateStatement(CompilerContext* context, ScriptCallableBase* /*function*/, Tokenizer* tokens) {
+    // Delegate signatures were resolved during pre-parse.
     if (!tokens->is(TokenType::Identifier)) {
-        context->addError("Event name expected", tokens);
+        context->addError("Delegate name expected", tokens);
 
         return nullptr;
     }
 
     const auto eventName = context->qualifyDeclaration(tokens->next().textValue);
 
-    // Parse parameters (name:type ...)
     auto eventDecl = std::make_unique<EventDeclaration>(tokens->getLineIndex(), tokens->getColumnIndex(), eventName);
+    const auto* declaration = context->getRuntime()->getDelegateDefinition(context->getRuntime()->getDelegateId(eventName));
+    if (
+        declaration == nullptr ||
+        declaration->callbackType == nullptr ||
+        !declaration->callbackType->isSignatureResolved()
+    ) {
+        context->addError("Delegate '" + eventName + "' has no resolved declaration", tokens);
+
+        return nullptr;
+    }
+
+    for (auto index = NomadIndex{0}; index < declaration->parameters.size(); ++index) {
+        eventDecl->addParam(
+            std::make_unique<ParameterDeclaration>(
+                tokens->getLineIndex(), tokens->getColumnIndex(), declaration->parameters[index].name,
+                declaration->callbackType->getParameterType(index)
+            )
+        );
+    }
 
     while (!tokens->endOfLine()) {
-        NomadString paramName;
-
-        if (!tokens->nextIdentifier(paramName) || !tokens->expect(":")) {
-            return nullptr;
-        }
-
-        const auto* type = parser::parseType(context, tokens);
-
-        if (type == nullptr) {
-            return nullptr;
-        }
-
-        eventDecl->addParam(std::make_unique<ParameterDeclaration>(tokens->getLineIndex(), tokens->getColumnIndex(), paramName, type));
+        tokens->next();
     }
 
     return eventDecl;
@@ -1139,6 +1494,13 @@ public:
     }
 
     StatementList* getBody() { return &m_body; }
+
+    [[nodiscard]] bool usesReceiver() const override {
+        return m_expression->usesReceiver() || m_body.usesReceiver() || m_elseStatements.usesReceiver() ||
+            std::ranges::any_of(m_branches, [](const auto& branch) {
+                return branch.expression->usesReceiver() || branch.statements.usesReceiver();
+            });
+    }
 
     static void resolveCondition(CompilerContext* context, ScriptCallableBase* function, Expression* condition) {
         if (!condition->resolve(context, function)) {
@@ -1366,12 +1728,15 @@ bool preParseParamsStatement(
     if (phase == PreParsePhase::Declarations) {
         return true;
     }
-    if (function->getClassType() != nullptr) {
+    if (
+        function->getClassType() != nullptr &&
+        !context->getCompiler()->isObjectScriptInitializer(function)
+    ) {
         context->addError("Class member parameters must be declared in the member header", tokens);
         return false;
     }
     if (function->getParameterCount() > 0) {
-        context->addError("Function '" + function->getName() + "' already has parameters", tokens);
+        context->addError("Function '" + function->getQualifiedName() + "' already has parameters", tokens);
 
         return false;
     }
@@ -1380,6 +1745,15 @@ bool preParseParamsStatement(
     if (!parser::parseParameters(context, tokens, parameters)) {
         return false;
     }
+    if (
+        function->getClassType() != nullptr &&
+        std::ranges::any_of(parameters, [](const auto& parameter) { return parameter.name == "this"; })
+    ) {
+        context->addError("'this' names the class receiver and cannot be a parameter", tokens);
+
+        return false;
+    }
+
     for (const auto& parameter : parameters) {
         function->addParameter(parameter.name, parameter.type, "");
     }

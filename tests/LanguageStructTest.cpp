@@ -40,7 +40,6 @@ using namespace nomad;
 static_assert(std::is_same_v<decltype(std::declval<const ClassDeclaration&>().getType()), const ClassType*>);
 static_assert(std::is_same_v<decltype(std::declval<const StructDeclaration&>().getType()), const StructType*>);
 static_assert(!std::is_base_of_v<ClassDeclaration, StructDeclaration>);
-static_assert(!std::is_base_of_v<ClassMemberDeclaration, StructMemberDeclaration>);
 
 BOOST_AUTO_TEST_SUITE(language_structs)
 
@@ -292,7 +291,7 @@ BOOST_AUTO_TEST_CASE(free_function_return_forwarding_eliminates_intermediate_sto
     const auto* type = runtime.getTypeByName("Payload")->asStructType();
     const auto methods = type->getMethods();
     const auto rebuilt = std::ranges::find_if(methods, [](const auto* candidate) {
-        return candidate->getName() == "rebuilt";
+        return candidate->getShortName() == "rebuilt";
     });
     BOOST_REQUIRE(rebuilt != methods.end());
     const auto* callable = (*rebuilt)->asScriptCallable();
@@ -410,7 +409,7 @@ BOOST_AUTO_TEST_CASE(construction_returns_preserve_initialization_order_early_re
     const auto* type = runtime.getTypeByName("Payload")->asStructType();
     const auto methods = type->getMethods();
     const auto create = std::ranges::find_if(methods, [](const auto* candidate) {
-        return candidate->getName() == "create";
+        return candidate->getShortName() == "create";
     });
     BOOST_REQUIRE(create != methods.end());
     const auto* method = (*create)->asScriptCallable();
@@ -491,7 +490,7 @@ BOOST_AUTO_TEST_CASE(method_return_forwarding_preserves_stored_borrowed_and_temp
     const auto* payload = runtime.getTypeByName("Payload")->asStructType();
     const auto methods = payload->getMethods();
     const auto relay = std::ranges::find_if(methods, [](const auto* method) {
-        return method->getName() == "relay";
+        return method->getShortName() == "relay";
     });
     BOOST_REQUIRE(relay != methods.end());
     const auto* callable = (*relay)->asScriptCallable();
@@ -568,7 +567,10 @@ BOOST_AUTO_TEST_CASE(class_method_struct_results_support_local_and_forwarded_des
         BOOST_TEST(function->getVariableCount() == 0U);
         std::ostringstream dump;
         dumpInstructions(runtime, *function, dump);
-        BOOST_TEST(dump.str().find(OpCodes::op_call_script_method) != NomadString::npos);
+        const auto staticCall = NomadStringView{name} == "forwardClassSingle";
+        BOOST_TEST(dump.str().find(
+            staticCall ? OpCodes::op_call_script_function : OpCodes::op_call_script_method
+        ) != NomadString::npos);
         BOOST_TEST(dump.str().find(OpCodes::op_local_address_push) == NomadString::npos);
         BOOST_TEST(dump.str().find(OpCodes::op_storage_parameter_set) == NomadString::npos);
         BOOST_TEST((dump.str().find(OpCodes::op_storage_parameter_address_push) != NomadString::npos) ==
@@ -887,7 +889,7 @@ BOOST_AUTO_TEST_CASE(struct_receivers_shadow_runtime_this_contexts_in_members_ca
     const auto invokeId = runtime.registerNativeFunction(
         "invoke",
         [&](VirtualMachine* machine) {
-            const auto closure = machine->createClosure(&runtime, machine->getCallableIdParameter(0));
+            const auto closure = ClosureRef(machine->getParameter(0).asObject<Closure>());
             const auto result = Interpreter(*machine).runFunction(*closure, {});
             machine->setFloatResult(result.getValue().getFloatValue());
         },
@@ -1047,19 +1049,19 @@ BOOST_AUTO_TEST_CASE(struct_declarations_have_specialized_ast_members_and_source
     BOOST_TEST(declaration->getEndLine() == 9U);
     const auto& members = declaration->getMembers();
     BOOST_REQUIRE(members.size() == 3U);
-    BOOST_TEST((members[0]->getKind() == StructMemberKind::Field));
+    BOOST_TEST((members[0]->getKind() == CompositeMemberKind::Variable));
     BOOST_TEST(members[0]->getName() == "label");
     BOOST_TEST(members[0]->getLine() == 2U);
     BOOST_TEST(members[0]->getColumn() == 5U);
     BOOST_REQUIRE(members[0]->getSourceLines().size() == 1U);
     BOOST_TEST(members[0]->getSourceLines()[0].tokens[0].textValue == "point");
     BOOST_REQUIRE(members[0]->getInitializer() != nullptr);
-    BOOST_TEST((members[1]->getKind() == StructMemberKind::Constructor));
+    BOOST_TEST((members[1]->getKind() == CompositeMemberKind::Constructor));
     BOOST_TEST(members[1]->getCallableId().isValid());
     BOOST_REQUIRE(members[1]->getParameters().size() == 1U);
     BOOST_TEST(members[1]->getParameters()[0].type == runtime.getIntegerType());
     BOOST_TEST(members[1]->getEndLine() == 5U);
-    BOOST_TEST((members[2]->getKind() == StructMemberKind::Method));
+    BOOST_TEST((members[2]->getKind() == CompositeMemberKind::Method));
     BOOST_REQUIRE(members[2]->getParameters().size() == 1U);
     BOOST_TEST(members[2]->getParameters()[0].type == declaration->getType());
     BOOST_TEST(declaration->getType()->getConstructors().size() == 1U);
@@ -1118,10 +1120,10 @@ BOOST_AUTO_TEST_CASE(struct_member_scanning_balances_blocks_callbacks_and_loop_c
     BOOST_TEST(!context.hasError());
     const auto& members = declaration->getMembers();
     BOOST_REQUIRE(members.size() == 4U);
-    BOOST_TEST((members[1]->getKind() == StructMemberKind::Constructor));
+    BOOST_TEST((members[1]->getKind() == CompositeMemberKind::Constructor));
     BOOST_REQUIRE(members[1]->getSourceLines().size() == 3U);
     BOOST_TEST(members[1]->getSourceLines().back().tokens[0].textValue == "end");
-    BOOST_TEST((members[2]->getKind() == StructMemberKind::Method));
+    BOOST_TEST((members[2]->getKind() == CompositeMemberKind::Method));
     BOOST_TEST(members[2]->getSourceLines().front().tokens[0].textValue == "while");
     BOOST_TEST(members[2]->getSourceLines().back().tokens[0].textValue == "return");
     BOOST_TEST(members[3]->getName() == "last");
@@ -1160,7 +1162,7 @@ BOOST_AUTO_TEST_CASE(symbols_precede_cross_file_signatures_and_analysis_does_not
         BOOST_REQUIRE(hub->getMember("Empty") != nullptr);
         BOOST_TEST(std::get<const Type*>(*hub->getMember("Empty")) == type);
         BOOST_REQUIRE(type->getInitializer() != nullptr);
-        BOOST_TEST(type->getInitializer()->getName() == "model.Empty$init");
+        BOOST_TEST(type->getInitializer()->getShortName() == "$init");
         BOOST_REQUIRE(type->getConstructors().size() == 1U);
         BOOST_TEST(type->getConstructors()[0]->getReturnType() == runtime.getVoidType());
         BOOST_TEST(type->getConstructors()[0]->getConstructedType() == type);
@@ -1199,20 +1201,20 @@ BOOST_AUTO_TEST_CASE(fields_methods_overloads_and_nested_layouts_resolve_after_i
     const auto* outer = runtime.getTypeByName("Outer")->asStructType();
     BOOST_REQUIRE(point != nullptr && outer != nullptr);
     BOOST_TEST(point->getSize() == 3U);
-    BOOST_TEST(point->getPropertyCount() == 3U);
-    BOOST_TEST(point->getProperty("x")->hasExplicitInitializer());
-    BOOST_TEST(!point->getProperty("y")->hasExplicitInitializer());
+    BOOST_TEST(point->getVariableCount() == 3U);
+    BOOST_TEST(point->getVariable("x")->hasExplicitInitializer());
+    BOOST_TEST(!point->getVariable("y")->hasExplicitInitializer());
     BOOST_TEST(point->getConstructors().size() == 2U);
     BOOST_TEST(point->getMethods().size() == 3U);
     BOOST_TEST(outer->getSize() == 5U);
-    BOOST_TEST(outer->getPropertyCount() == 4U);
-    BOOST_TEST(outer->getFieldOffset(outer->getProperty("empty")->getId()) == 0U);
-    BOOST_TEST(outer->getFieldOffset(outer->getProperty("point")->getId()) == 0U);
-    BOOST_TEST(outer->getFieldOffset(outer->getProperty("label")->getId()) == 3U);
-    BOOST_TEST(outer->getFieldOffset(outer->getProperty("samples")->getId()) == 4U);
+    BOOST_TEST(outer->getVariableCount() == 4U);
+    BOOST_TEST(outer->getFieldOffset(outer->getVariable("empty")->getId()) == 0U);
+    BOOST_TEST(outer->getFieldOffset(outer->getVariable("point")->getId()) == 0U);
+    BOOST_TEST(outer->getFieldOffset(outer->getVariable("label")->getId()) == 3U);
+    BOOST_TEST(outer->getFieldOffset(outer->getVariable("samples")->getId()) == 4U);
     BOOST_TEST(runtime.getTypeByName("Owner")->asCompositeType()->getFieldStorageSize() == 5U);
     const auto* player = runtime.getTypeByName("Player")->asCompositeType();
-    BOOST_TEST(player->getPropertyCount() == 2U);
+    BOOST_TEST(player->getVariableCount() == 2U);
     BOOST_TEST(player->getFieldStorageSize() == 4U);
     const auto* printPoint = runtime.getScriptFunction(runtime.getScriptFunctionId("printPoint"));
     const auto* updatePoint = runtime.getScriptFunction(runtime.getScriptFunctionId("updatePoint"));
@@ -1262,9 +1264,9 @@ BOOST_AUTO_TEST_CASE(original_layout_and_recursive_struct_frames_preserve_copies
     const auto* player = runtime.getTypeByName("Player")->asCompositeType();
     BOOST_REQUIRE(point != nullptr);
     BOOST_REQUIRE(player != nullptr);
-    BOOST_TEST(point->getPropertyCount() == 3U);
+    BOOST_TEST(point->getVariableCount() == 3U);
     BOOST_TEST(point->getSize() == 3U);
-    BOOST_TEST(player->getPropertyCount() == 2U);
+    BOOST_TEST(player->getVariableCount() == 2U);
     BOOST_TEST(player->getFieldStorageSize() == 4U);
     const auto* printPoint = runtime.getScriptFunction(runtime.getScriptFunctionId("printPoint"));
     const auto* updatePoint = runtime.getScriptFunction(runtime.getScriptFunctionId("updatePoint"));

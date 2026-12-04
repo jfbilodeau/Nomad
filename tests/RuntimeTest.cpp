@@ -4,6 +4,7 @@
 
 #include "nomad/game/Entity.hpp"
 #include "nomad/game/EntityVariableContext.hpp"
+#include <nomad/game/Game.hpp>
 #include "nomad/game/Scene.hpp"
 #include "nomad/script/Documentation.hpp"
 #include <nomad/script/EnumType.hpp>
@@ -12,6 +13,13 @@
 #include "nomad/script/Runtime.hpp"
 #include "nomad/script/Type.hpp"
 #include "nomad/script/Variable.hpp"
+
+#include <nomad/system/SystemFunctions.hpp>
+
+#include <TestDirectory.hpp>
+#include <TestGameEntity.hpp>
+#include <TestGameGeometry.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <sstream>
 
@@ -22,7 +30,7 @@ BOOST_AUTO_TEST_CASE(runtime_type_descriptors_report_their_owning_runtime) {
     BOOST_REQUIRE(runtime.registerClass("AssociatedObject", ClassMode::Closed).isValid());
     BOOST_REQUIRE(runtime.createEnum("AssociatedEnum", {{"Ready", 1}}).isValid());
     BOOST_REQUIRE(runtime.registerOpaqueIdType("AssociatedHandle", "") != nullptr);
-    BOOST_REQUIRE(runtime.registerEvent("AssociatedEvent", {}).isValid());
+    BOOST_REQUIRE(runtime.registerDelegate("AssociatedEvent", {}).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getBooleanType()) != nullptr);
     BOOST_REQUIRE(runtime.getTypeManager().getIteratorType(runtime.getIntegerType()) != nullptr);
 
@@ -178,12 +186,12 @@ BOOST_AUTO_TEST_CASE(runtime_rejects_descriptors_with_forged_registered_ids) {
     ClassType impostor(&runtime, id, "ActualOwner", ClassMode::Closed);
     ClassType foreign(&other, id, "ActualOwner", ClassMode::Closed);
     for (auto* candidate : {&impostor, &foreign}) {
-        BOOST_TEST(runtime.getTypeManager().registerProperty(candidate,
-            std::make_unique<Property>(runtime.getTypeManager().getNextPropertyId(), candidate, "value", runtime.getIntegerType())).isInvalid());
-        BOOST_TEST(candidate->getProperties().empty());
+        BOOST_TEST(runtime.getTypeManager().registerVariable(candidate,
+            std::make_unique<Variable>(runtime.getTypeManager().getNextMemberVariableId(), candidate, "value", runtime.getIntegerType())).isInvalid());
+        BOOST_TEST(candidate->getVariables().empty());
     }
     BOOST_TEST(runtime.getType(id).value() == actual);
-    BOOST_TEST(actual->getProperties().empty());
+    BOOST_TEST(actual->getVariables().empty());
 }
 
 BOOST_AUTO_TEST_CASE(runtime_parameterized_factories_preserve_reservations_and_reject_wrong_ids) {
@@ -270,7 +278,7 @@ BOOST_AUTO_TEST_CASE(runtime_parameterized_callbacks_receive_the_owner_and_regis
             BOOST_REQUIRE(type.has_value());
             BOOST_TEST((*type)->getRuntime() == owningRuntime);
             BOOST_TEST(owningRuntime->getTypeByName("AssociatedBox<int>") == *type);
-            BOOST_REQUIRE(owningRuntime->getTypeManager().registerScriptClassProperty(id, "value", runtime.getIntegerType()).isValid());
+            BOOST_REQUIRE(owningRuntime->getTypeManager().registerScriptClassVariable(id, "value", runtime.getIntegerType()).isValid());
         }
     ));
 
@@ -278,7 +286,7 @@ BOOST_AUTO_TEST_CASE(runtime_parameterized_callbacks_receive_the_owner_and_regis
     BOOST_REQUIRE(type != nullptr);
     BOOST_TEST(type->getRuntime() == &runtime);
     BOOST_TEST(initializedId == runtime.getTypeId("AssociatedBox<int>"));
-    BOOST_TEST(static_cast<const ClassType*>(type)->getProperty("value") != nullptr);
+    BOOST_TEST(static_cast<const ClassType*>(type)->getVariable("value") != nullptr);
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("AssociatedBox", {runtime.getIntegerType()}) == type);
     BOOST_TEST(factoryCalls == 1);
     BOOST_TEST(initializerCalls == 1);
@@ -924,12 +932,22 @@ BOOST_AUTO_TEST_CASE(runtime_assigns_distinct_global_ids_to_mirrored_entity_vari
     BOOST_TEST(runtime.getContextVariableName(otherVariableId) == "other.health");
 }
 
-BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_without_game_initialization)
+BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)
 {
-    VariableMap variableMap;
-    Scene scene(1, &variableMap);
+    nomad::test::TestDirectory directory("nomad_scene_entity_ownership");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    Runtime runtime;
+    nomad::test::compileSystemFunctions(runtime);
+    VirtualMachine machine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(machine);
+    nomad::test::compileGameGeometry(runtime);
+    nomad::test::compileGameEntity(runtime);
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
 
-    auto entity = std::make_unique<Entity>(&scene, &variableMap, 2, 0.0f, 0.0f, 0);
+    auto entity = std::make_unique<Entity>(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
     const auto entityPtr = entity.get();
 
     scene.addEntity(std::move(entity));

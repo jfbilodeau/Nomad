@@ -55,6 +55,13 @@ concurrent processes; packaging and distribution tests remain serial.
 The workspace CTest integration builds the required targets before testing.
 Live-string allocation assertions require a Debug build.
 
+For module tests, `ModuleTestFixture` owns one host and its test directory.
+`start` destroys the previous session before creating its replacement; `reset`
+ends it explicitly. Borrowed host/runtime/compiler/VM views expire at either
+operation. Only one application/analysis module session can be active per
+process. Tests requiring simultaneous independent module sessions need separate
+processes, while language-only tests keep using `LanguageTestFixture`.
+
 For a local language-server build, use the `nomad-lsp` target and follow the
 [extension instructions](https://github.com/jfbilodeau/Nomad/blob/main/editor/README.md).
 Configure with `-DNOMAD_BUILD_LSP=OFF` to omit it.

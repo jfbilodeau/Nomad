@@ -4,6 +4,7 @@
 
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 #include <nomad/script/Type.hpp>
 
@@ -26,5 +27,7 @@ private:
     bool m_valid = false;
     bool m_completed = false;
 };
+
+using IteratorObjectRef = Reference<IteratorObject>;
 
 } // namespace nomad

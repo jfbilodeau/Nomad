@@ -166,6 +166,11 @@ public:
         return *this;
     }
 
+    VerbOptions& allowUnregisteredOptions() {
+        m_allowUnregisteredOptions = true;
+        return *this;
+    }
+
     int run(std::span<const std::string> arguments, std::ostream& output, const std::string& program) const override {
         namespace po = boost::program_options;
         Parameters parameters{};
@@ -180,8 +185,18 @@ public:
             }
         }
         const std::vector<std::string> tokens(arguments.begin(), optionsEnd);
-        po::store(po::command_line_parser(tokens).options(options).positional(m_positionals)
-            .style(po::command_line_style::default_style & ~po::command_line_style::allow_guessing).run(), values);
+        auto parser = po::command_line_parser(tokens);
+        parser.options(options)
+            .style(po::command_line_style::default_style & ~po::command_line_style::allow_guessing);
+        if (!m_allowUnregisteredOptions || m_positionals.max_total_count() != 0) {
+            parser.positional(m_positionals);
+        }
+
+        if (m_allowUnregisteredOptions) {
+            parser.allow_unregistered();
+        }
+
+        po::store(parser.run(), values);
         if (values.contains("help")) {
             printHelp(output, program);
             return EXIT_SUCCESS;
@@ -194,7 +209,13 @@ public:
         Parameters parameters{};
         boost::program_options::options_description options("Options");
         bind(options, parameters);
-        output << "Usage: " << program << ' ' << getName() << m_usage << " [options]"
+        output << "Usage: " << program;
+        if (!getName().empty()) {
+            output << ' ' << getName();
+        }
+
+        output << m_usage << " [options]"
+               << (m_allowUnregisteredOptions ? " [additional options]" : "")
                << (m_applicationArguments != nullptr ? " [-- application-arguments...]" : "") << "\n\n"
                << getDescription() << "\n\n" << options << '\n';
     }
@@ -220,6 +241,7 @@ private:
     std::string m_usage;
     std::vector<std::string> Parameters::* m_applicationArguments = nullptr;
     bool m_optionalPositional = false;
+    bool m_allowUnregisteredOptions = false;
 };
 
 class ProgramOptions {
@@ -239,6 +261,19 @@ public:
         cli::reserveName(m_globalNames, name, alias);
         m_globals.push_back({name, alias, std::move(handler), description});
         return *this;
+    }
+
+    // Named verbs and standalone global actions take precedence over the root handler.
+    template<typename Parameters>
+    VerbOptions<Parameters>& addRoot(std::function<int(Parameters&)> handler) {
+        if (m_rootCommand != nullptr) {
+            throw std::invalid_argument("A root command is already registered");
+        }
+
+        auto command = std::make_unique<VerbOptions<Parameters>>("", std::move(handler), m_description);
+        auto& result = *command;
+        m_rootCommand = std::move(command);
+        return result;
     }
 
     template<typename Parameters>
@@ -261,24 +296,34 @@ public:
     }
 
     int run(std::span<const std::string> arguments, std::ostream& output) const {
-        if (arguments.empty()) {
+        if (arguments.empty() && m_rootCommand == nullptr) {
             printHelp(output);
             return EXIT_FAILURE;
         }
-        for (const auto& global : m_globals) {
-            if (arguments.front() == "--" + global.name ||
-                (!global.alias.empty() && arguments.front() == "-" + global.alias)) {
-                if (arguments.size() != 1) {
-                    throw boost::program_options::error("The --" + global.name + " option must stand alone");
+
+        if (!arguments.empty()) {
+            for (const auto& global : m_globals) {
+                if (arguments.front() == "--" + global.name ||
+                    (!global.alias.empty() && arguments.front() == "-" + global.alias)) {
+                    if (arguments.size() != 1) {
+                        throw boost::program_options::error("The --" + global.name + " option must stand alone");
+                    }
+
+                    return global.handler();
                 }
-                return global.handler();
+            }
+
+            for (const auto& command : m_commands) {
+                if (command->getName() == arguments.front()) {
+                    return command->run(arguments.subspan(1), output, m_name);
+                }
             }
         }
-        for (const auto& command : m_commands) {
-            if (command->getName() == arguments.front()) {
-                return command->run(arguments.subspan(1), output, m_name);
-            }
+
+        if (m_rootCommand != nullptr) {
+            return m_rootCommand->run(arguments, output, m_name);
         }
+
         throw boost::program_options::error("Unknown command or global option: " + arguments.front());
     }
 
@@ -292,20 +337,35 @@ public:
             }
             throw boost::program_options::error("Unknown command: " + *verb);
         }
-        output << "Usage: " << m_name << " <verb> [arguments] [options]\n\n"
-               << m_description << "\n\nCommands:\n";
-        for (const auto& command : m_commands) {
-            output << "  " << command->getName() << "  " << command->getDescription() << '\n';
+        if (m_rootCommand != nullptr) {
+            m_rootCommand->printHelp(output, m_name);
+        } else {
+            output << "Usage: " << m_name << " <verb> [arguments] [options]\n\n"
+                   << m_description << "\n\n";
         }
-        output << "\nStandalone options:\n";
-        for (const auto& global : m_globals) {
-            output << "  --" << global.name;
-            if (!global.alias.empty()) {
-                output << ", -" << global.alias;
+
+        if (m_rootCommand == nullptr || !m_commands.empty()) {
+            output << "Commands:\n";
+            for (const auto& command : m_commands) {
+                output << "  " << command->getName() << "  " << command->getDescription() << '\n';
             }
-            output << "  " << global.description << '\n';
         }
-        output << "\nUse " << m_name << " <verb> --help for command help.\n";
+
+        if (m_rootCommand == nullptr || !m_globals.empty()) {
+            output << "\nStandalone options:\n";
+            for (const auto& global : m_globals) {
+                output << "  --" << global.name;
+                if (!global.alias.empty()) {
+                    output << ", -" << global.alias;
+                }
+
+                output << "  " << global.description << '\n';
+            }
+        }
+
+        if (m_rootCommand == nullptr || !m_commands.empty()) {
+            output << "\nUse " << m_name << " <verb> --help for command help.\n";
+        }
     }
 
 private:
@@ -320,6 +380,7 @@ private:
     std::string m_description;
     std::vector<Global> m_globals;
     std::vector<std::unique_ptr<cli::Command>> m_commands;
+    std::unique_ptr<cli::Command> m_rootCommand;
     std::vector<std::string> m_globalNames;
     std::vector<std::string> m_verbNames;
 };

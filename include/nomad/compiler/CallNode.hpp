@@ -5,12 +5,13 @@
 #include <nomad/compiler/SyntaxTree.hpp>
 
 #include <nomad/script/Callable.hpp>
-#include <nomad/script/Event.hpp>
+#include <nomad/script/Delegate.hpp>
+#include <nomad/script/FunctionResolution.hpp>
 
 namespace nomad {
 
 class InterpreterValue;
-struct EventDefinition;
+struct DelegateDefinition;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// ArgumentList
@@ -22,8 +23,14 @@ public:
     void addExpressionArgument(NomadIndex line, NomadIndex column, const Type* type, std::unique_ptr<Expression> expression);
     void addPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
     void addCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-    void addEventCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, EventId eventId, CallableId functionId);
-    void addEventDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const EventDefinition& eventDefinition);
+    void addDelegateCallbackArgument(
+        NomadIndex line,
+        NomadIndex column,
+        const Type* type,
+        DelegateId delegateId,
+        std::unique_ptr<Argument> callback
+    );
+    void addDelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
     void addFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
     void addLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);
 
@@ -31,6 +38,17 @@ public:
     void addAll(std::vector<std::unique_ptr<Argument>>&& arguments);
 
     [[nodiscard]] NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function) const;
+    [[nodiscard]] ResolveResult resolveOverload(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        std::vector<CallableId> candidates
+    ) const;
+    [[nodiscard]] bool bindParameters(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        const Callable& callable
+    ) const;
+    [[nodiscard]] bool usesReceiver() const;
     void compile(Compiler* compiler, ScriptCallableBase* function) const;
     // Evaluates right-to-left, retaining values in logical parameter order.
     [[nodiscard]] std::vector<InterpreterValue> evaluate(InterpreterContext& context) const;
@@ -63,7 +81,7 @@ private:
 };
 
 // Resolves a free-function call and assigns selected parameter types to overloaded arguments.
-// Non-overloaded signatures retain specialized argument validation, including expanded event arguments.
+// Non-overloaded signatures retain specialized argument validation, including expanded delegate arguments.
 [[nodiscard]] const Function* resolveFunctionCallArguments(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -84,6 +102,7 @@ public:
 
     [[nodiscard]] ArgumentList* getArguments();
     [[nodiscard]] const ArgumentList* getArguments() const;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;

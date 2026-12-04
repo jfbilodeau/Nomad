@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/script/Member.hpp>
+
 #include <nomad/interpreter/InterpreterValue.hpp>
 
 #include <nomad/script/Callable.hpp>
@@ -21,20 +23,20 @@ public:
 
     [[nodiscard]] const Type* getType() const;
     [[nodiscard]] virtual InterpreterValue getValue() const = 0;
-    [[nodiscard]] virtual InterpreterValue getProperty(PropertyId propertyId) const = 0;
-    virtual void setProperty(PropertyId propertyId, const InterpreterValue& value) = 0;
+    [[nodiscard]] virtual InterpreterValue getMemberValue(const MemberReference& member) const = 0;
+    virtual void setMemberValue(const MemberReference& member, const InterpreterValue& value) = 0;
     [[nodiscard]] virtual InterpreterValue callMethod(
         CallableId methodId,
         std::span<const InterpreterValue> arguments
     ) = 0;
     // Paths traverse stored struct fields beneath the selected property.
-    [[nodiscard]] InterpreterValue getProperty(NomadStringView propertyPath) const;
-    virtual void setProperty(NomadStringView propertyPath, const InterpreterValue& value) = 0;
+    [[nodiscard]] virtual InterpreterValue getMemberValue(NomadStringView propertyPath) const = 0;
+    virtual void setMemberValue(NomadStringView propertyPath, const InterpreterValue& value) = 0;
 
 protected:
     InterpreterReceiver(const Interpreter& interpreter, const Type& type);
     [[nodiscard]] const Interpreter& getInterpreter() const;
-    [[nodiscard]] PropertyId resolveProperty(NomadStringView name) const;
+    [[nodiscard]] MemberReference resolveMember(NomadStringView name) const;
 
 private:
     const Interpreter& m_interpreter;

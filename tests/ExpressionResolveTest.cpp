@@ -93,7 +93,7 @@ BOOST_AUTO_TEST_CASE(statement_resolve_reports_errors_in_call_arguments)
     const auto* nativeFunction = runtime.getNativeFunction(nativeId);
     BOOST_REQUIRE(nativeFunction != nullptr);
 
-    FunctionCallStatementNode statement(1, 0, nativeFunction->getName());
+    FunctionCallStatementNode statement(1, 0, nativeFunction->getQualifiedName());
     statement.addArgument(createExpressionArgument(
         1,
         4,

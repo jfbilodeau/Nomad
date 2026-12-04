@@ -14,6 +14,7 @@
 #include <nomad/log/MemorySink.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -429,9 +430,9 @@ BOOST_AUTO_TEST_CASE(rank_specific_typed_factories) {
         Array1Type lineType(&runtime, TypeId::INVALID, "Array1<int>", ClassMode::Closed, &integers);
         Array2Type gridType(&runtime, TypeId::INVALID, "Array2<int>", ClassMode::Closed, &integers);
         Array3Type volumeType(&runtime, TypeId::INVALID, "Array3<int>", ClassMode::Closed, &integers);
-        const std::unique_ptr<Array1dObject> line(lineType.createObject(NomadInteger{2}));
-        const std::unique_ptr<Array2dObject> grid(gridType.createObject(NomadInteger{2}, NomadInteger{3}));
-        const std::unique_ptr<Array3dObject> volume(
+        const auto line = Array1dObjectRef::adopt(lineType.createObject(NomadInteger{2}));
+        const auto grid = Array2dObjectRef::adopt(gridType.createObject(NomadInteger{2}, NomadInteger{3}));
+        const auto volume = Array3dObjectRef::adopt(
             volumeType.createObject(NomadInteger{2}, NomadInteger{3}, NomadInteger{4})
         );
         BOOST_TEST(line->getCount() == 2u);

@@ -8,6 +8,7 @@
 
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/IteratorObject.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -135,7 +136,7 @@ BOOST_AUTO_TEST_CASE(add_iterable_owns_factory_metadata_and_association)
     const auto* factory = runtime.getNativeMethod(info->factoryId);
     BOOST_REQUIRE(factory != nullptr);
     BOOST_TEST(factory->getClassType() == type);
-    BOOST_TEST(factory->getName() == "startTraversal");
+    BOOST_TEST(factory->getShortName() == "startTraversal");
     BOOST_TEST(factory->getReturnType() == iteratorType);
     BOOST_TEST(factory->getParameters().empty());
     BOOST_TEST(factory->getDoc() == "Creates a fresh cursor.");
@@ -1156,11 +1157,85 @@ BOOST_AUTO_TEST_CASE(assert_evaluates_runtime_values)
     BOOST_TEST(odd.fault.has_value());
 }
 
+BOOST_AUTO_TEST_CASE(assertion_options_control_condition_code_messages_and_execution)
+{
+    for (const auto enabled : {false, true}) {
+        CompilerOptions options;
+        options.setAssertionsEnabled(enabled);
+        LanguageTestFixture fixture(options);
+        options.setAssertionsEnabled(!enabled);
+        auto& runtime = fixture.getRuntime();
+        auto calls = 0;
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "probe",
+            [&] {
+                ++calls;
+
+                return false;
+            },
+            {},
+            NomadDoc("")
+        ).isValid());
+        fixture.addFunction("main", "assert probe\nreturn 42");
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto* function = runtime.getScriptFunction(runtime.getScriptFunctionId("main"));
+        BOOST_REQUIRE(function != nullptr);
+        std::ostringstream instructions;
+        dumpInstructions(runtime, *function, instructions);
+        BOOST_TEST((instructions.str().find("assert") != NomadString::npos) == enabled);
+        BOOST_TEST((instructions.str().find("probe (") != NomadString::npos) == enabled);
+        BOOST_TEST((runtime.getStringByName("Assertion failed: main[1]: assert probe") != nullptr) == enabled);
+        BOOST_TEST(calls == 0);
+
+        const auto outcome = fixture.execute("main");
+        BOOST_TEST(outcome.fault.has_value() == enabled);
+        BOOST_TEST(calls == (enabled ? 1 : 0));
+        if (!enabled) {
+            BOOST_TEST(outcome.integerValue == 42);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(disabled_assertions_apply_to_module_sources_and_nested_callables)
+{
+    CompilerOptions options;
+    options.setAssertionsEnabled(false);
+    LanguageTestFixture fixture(options);
+    fixture.addFunction("main",
+        "delegate Action\n"
+        "fun keep operation:Action\nreturn operation\nend\n"
+        "hub state\n"
+        "result = math.clamp 0 2 1\n"
+        "operation = keep fun\nassert false\nend\n"
+        "fun check\nassert false\nend\n"
+        "end\n"
+        "Action.invoke state.operation\n"
+        "state.check\n"
+        "assert false\n"
+        "return state.result"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    std::ostringstream instructions;
+    dumpInstructions(fixture.getRuntime(), instructions);
+    BOOST_TEST(instructions.str().find("assert") == NomadString::npos);
+
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 2);
+}
+
 BOOST_AUTO_TEST_CASE(assert_requires_boolean_expression)
 {
-    for (const auto* source: {"assert 1", "assert 1.0", "assert \"text\"", "assert", "assert missing"}) {
-        BOOST_TEST_CONTEXT(source) {
-            BOOST_TEST(!compileErrors(source).empty());
+    for (const auto enabled : {false, true}) {
+        CompilerOptions options;
+        options.setAssertionsEnabled(enabled);
+        for (const auto* source: {"assert 1", "assert 1.0", "assert \"text\"", "assert", "assert missing"}) {
+            BOOST_TEST_CONTEXT(source << ", assertions enabled: " << enabled) {
+                LanguageTestFixture fixture(options);
+                fixture.addFunction("main", source);
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(!fixture.getDiagnostics().empty());
+            }
         }
     }
 }

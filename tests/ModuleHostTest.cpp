@@ -18,24 +18,34 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/PhysicsBody.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/log/Logger.hpp>
 #include <nomad/log/MemorySink.hpp>
 
+#include <nomad/modules/ScriptBindings.hpp>
+
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Documentation.hpp>
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
+#include <ModuleTestFixture.hpp>
 #include <TestDirectory.hpp>
 
+#include <boost/dll/shared_library.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <SDL3/SDL.h>
@@ -83,9 +93,724 @@ bool compileFixture(
     return host.compileSources(SourceBatch{{{name, {name + ".nomad", source}}}, {}}, target).succeeded();
 }
 
+NomadPath writeForeignFixtureDeclarations(
+    const TestDirectory& directory,
+    const NomadPath& relativePath = "foreign-api.nomad"
+) {
+    return directory.write(relativePath,
+        "open hub fixture\n"
+        "class NativeCounter\nprivate foreign init start:int\n"
+        "foreign prop value:int\nset\nforeign fun advance amount:int return int\n"
+        "fun make start:int\nreturn new fixture.NativeCounter start\nend\n"
+        "fun double\nthis.value = this.value * 2\nreturn this.value\nend\nend\n"
+        "foreign fun echoDeclared value:int return int\nforeign fun notify\n"
+        "foreign prop current:int\nprivate set\n"
+        "fun resetCurrent value:int\nfixture.current = value\nend\nend\n"
+    );
+}
+
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(module_host)
+
+BOOST_AUTO_TEST_CASE(project_assertion_settings_reach_application_and_module_compilation)
+{
+    struct AssertionCase {
+        NomadString configuration;
+        std::vector<NomadString> arguments;
+        bool enabled;
+    };
+    const AssertionCase cases[]{
+        {"[project]\nexecutable = 'app'\n[game]\ndebug = false", {}, true},
+        {"[compiler]\nassertions = false\n[game]\ndebug = true", {}, false},
+        {"[compiler]\nassertions = true", {"--no-assertions"}, false},
+        {"[compiler]\nassertions = false", {"--assertions"}, true},
+        {"[project]\nname = 'Packaged'", {}, false},
+        {"[compiler]\nassertions = false", {"--", "--assertions", "--no-assertions"}, false}
+    };
+    const TestDirectory directory("nomad_host_assertion_options");
+    for (const auto& test : cases) {
+        auto calls = 0;
+        const auto host = ModuleHost::create(
+            NomadConfiguration::parse(test.configuration),
+            directory.getPath(),
+            resolveModules(getSdkDirectory() / "modules", {"system"}),
+            test.arguments,
+            ModuleMode::Application
+        );
+        auto& runtime = *host->getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction("probe", [&] {
+            ++calls;
+
+            return false;
+        }, {}, NomadDoc("")).isValid());
+        const auto compiled = host->compileSources({{{"main", {
+            "main.nomad", "assert probe\nreturn math.clamp 0 2 1"
+        }}}, {}});
+        BOOST_REQUIRE_MESSAGE(compiled.succeeded(),
+            (compiled.diagnostics.empty() ? "" : formatDiagnostic(compiled.diagnostics.front())));
+        runtime.initializeScripts();
+        RuntimeValue result;
+        const auto functionId = runtime.getScriptFunctionId("main");
+        if (test.enabled) {
+            BOOST_CHECK_EXCEPTION(
+                host->getVirtualMachine()->executeFunction(functionId, {}, result),
+                VirtualMachineException,
+                [](const auto& error) {
+                    return NomadStringView(error.what()).find("Assertion failed: main") != NomadStringView::npos;
+                }
+            );
+        } else {
+            host->getVirtualMachine()->executeFunction(functionId, {}, result);
+            BOOST_TEST(result.getIntegerValue() == 2);
+        }
+
+        BOOST_TEST(calls == (test.enabled ? 1 : 0));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(module_test_sessions_reject_overlap_and_recover_after_teardown_and_failed_startup) {
+    ModuleTestFixture first;
+    ModuleTestFixture second;
+    auto& host = first.start(fixtureModules(), ModuleMode::Application);
+    BOOST_REQUIRE(host.getRuntime() != nullptr);
+    BOOST_REQUIRE(host.getVirtualMachine() != nullptr);
+    Runtime languageRuntime;
+    auto languageMachine = languageRuntime.createVirtualMachine();
+    BOOST_TEST(languageMachine->getRuntime() == &languageRuntime);
+    auto& packaging = second.start(fixtureModules(), ModuleMode::Packaging);
+    BOOST_TEST(packaging.getRuntime() == nullptr);
+    BOOST_CHECK_EXCEPTION(
+        (void)second.start(fixtureModules()),
+        ModuleException,
+        [](const ModuleException& error) {
+            return NomadStringView(error.what()).find("Only one module runtime session") != NomadStringView::npos;
+        }
+    );
+    BOOST_REQUIRE(compileFixture(host, CompilationTarget::Executable));
+    BOOST_TEST(host.run() == 7);
+    first.reset();
+    const auto failing = NomadConfiguration::parse("[fixture]\nfail-registration = true\n");
+    BOOST_CHECK_THROW((void)second.start(fixtureModules(), ModuleMode::Application, failing), ModuleException);
+    auto& replacement = second.start(fixtureModules(), ModuleMode::Application);
+    BOOST_REQUIRE(compileFixture(replacement, CompilationTarget::Executable));
+    BOOST_TEST(replacement.run() == 7);
+}
+
+BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_between_sessions) {
+    ModuleTestFixture fixture;
+    Runtime independent;
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game", "log"});
+    const auto game = std::ranges::find(modules, "game", &ModuleManifest::name);
+    BOOST_REQUIRE(game != modules.end());
+    const boost::dll::shared_library library(
+        std::filesystem::absolute(game->directory / getModuleLibraryName("game")).native()
+    );
+    const auto& callbacks = library.get<GetModuleBindingsFn>("getModuleBindings")();
+    for (auto attempt = 0; attempt < 2; ++attempt) {
+        auto& host = fixture.start(modules);
+        BOOST_TEST(host.getVirtualMachine() == nullptr);
+        const auto result = host.compileSources(
+            SourceBatch{{{"main", {"main.nomad", "return 42"}}}, {}},
+            CompilationTarget::Analysis
+        );
+        BOOST_REQUIRE_MESSAGE(result.succeeded(),
+            (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front())));
+        BOOST_CHECK_EXCEPTION(
+            callbacks.registerBindings(independent),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("already belong to another runtime") != NomadStringView::npos;
+            }
+        );
+        fixture.reset();
+        BOOST_CHECK_EXCEPTION(
+            callbacks.registerBindings(independent),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("missing class or struct") != NomadStringView::npos;
+            }
+        );
+    }
+}
+
+BOOST_AUTO_TEST_CASE(generated_binding_validation_failure_allows_a_fresh_module_session) {
+    ModuleTestFixture fixture;
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto& host = fixture.start(modules);
+    auto sources = host.loadSources(std::vector<NomadPath>{});
+    const auto point = std::ranges::find(sources.sources, "$game.point", &ScriptSource::scriptName);
+    BOOST_REQUIRE(point != sources.sources.end());
+    const auto declarationEnd = point->source.text.find('\n');
+    BOOST_REQUIRE(declarationEnd != NomadString::npos);
+    point->source.text.insert(declarationEnd + 1, "    private extra = 1\n");
+    const auto failed = host.compileSources(sources, CompilationTarget::Analysis);
+    BOOST_TEST(!failed.succeeded());
+    BOOST_TEST(std::ranges::any_of(failed.diagnostics, [](const CompilerDiagnostic& diagnostic) {
+        return diagnostic.message.find("struct storage size mismatch for 'Point'") != NomadString::npos;
+    }));
+    auto& replacement = fixture.start(modules);
+    const auto result = replacement.compileSources(
+        SourceBatch{{{"main", {"main.nomad", "return 42"}}}, {}},
+        CompilationTarget::Analysis
+    );
+    BOOST_REQUIRE_MESSAGE(result.succeeded(),
+        (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front())));
+}
+
+BOOST_AUTO_TEST_CASE(source_foreign_bindings_complete_before_initialization_and_entry) {
+    TestDirectory directory("host-source-foreign-bindings");
+    const auto modules = scriptFixtureModules(directory);
+    writeForeignFixtureDeclarations(directory, NomadPath("modules") / "fixture" / "scripts" / "foreign-api.nomad");
+    const auto application = directory.write("main.nomad",
+        "open hub bootstrap\ninitialized = fixture.echoDeclared 41\nend\n"
+        "fun init\nassert bootstrap.initialized == 42\n"
+        "counter = fixture.NativeCounter.make 7\nassert (counter.advance 3) == 10\n"
+        "counter.value = 12\nassert counter.double == 24\n"
+        "assert fixture.current == 4\nfixture.resetCurrent 9\nassert fixture.current == 9\n"
+        "fixture.notify\nfixture.exit\nend\n"
+    );
+    auto configuration = NomadConfiguration::parse("[fixture]\nforeign-declarations = true\n");
+    auto host = ModuleHost::create(configuration, directory.getPath(), modules, {}, ModuleMode::Application);
+    const auto sources = host->loadSources(std::vector{application});
+    BOOST_TEST(std::ranges::any_of(sources.sources, [](const auto& source) {
+        return source.owner == "fixture" && source.source.filePath &&
+            source.source.filePath->filename() == "foreign-api.nomad";
+    }));
+    const auto compiled = host->compileSources(sources);
+    BOOST_REQUIRE_MESSAGE(compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : compiled.diagnostics.front().message));
+    const auto beforeRun = events(directory);
+    BOOST_TEST(beforeRun.find("completed\nnative-bound\n") != NomadString::npos);
+    BOOST_TEST(beforeRun.find("native-initializer\n") == NomadString::npos);
+    BOOST_TEST(host->run() == 7);
+    const auto recorded = events(directory);
+    BOOST_TEST(recorded.find("native-bound\nnative-initializer\nrun\nnative-constructor\nnative-notify\n") !=
+        NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(missing_source_foreign_bindings_stop_initialization_and_entry) {
+    TestDirectory directory("host-missing-source-foreign-bindings");
+    const auto declarations = writeForeignFixtureDeclarations(directory);
+    const auto application = directory.write("main.nomad",
+        "open hub bootstrap\ninitialized = fixture.echoDeclared 41\nend\nfun init\nfixture.exit\nend\n"
+    );
+    auto configuration = NomadConfiguration::parse(
+        "[fixture]\nforeign-declarations = true\nomit-native-bindings = true\n"
+    );
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    BOOST_REQUIRE(host->compileSources(host->loadSources(std::vector{declarations, application})).succeeded());
+    BOOST_CHECK_EXCEPTION((void)host->run(), NomadException, [](const NomadException& error) {
+        return NomadString(error.what()).find("has no bound implementation") != NomadString::npos;
+    });
+    BOOST_TEST(events(directory).find("run\n") == NomadString::npos);
+    BOOST_TEST(events(directory).find("native-initializer\n") == NomadString::npos);
+    auto& runtime = *host->getRuntime();
+    BOOST_CHECK_THROW(runtime.bindNativeFunction(runtime.getFunctionId("fixture.echoDeclared"), {}), NomadException);
+    BOOST_CHECK_THROW(runtime.bindNativeMethod(runtime.getFunctionId("fixture.echoDeclared"), [](VirtualMachine*) {}),
+        NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(source_foreign_startup_binding_failures_can_be_retried) {
+    TestDirectory directory("host-retry-source-foreign-binding");
+    auto host = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    BOOST_REQUIRE(compileFixture(*host, CompilationTarget::Executable,
+        "foreign fun startupValue return int\n"
+        "open hub bootstrap\nvalue = startupValue\nend\n"
+        "assert bootstrap.value == 42\nfixture.exit\n"));
+    BOOST_CHECK_THROW((void)host->run(), NomadException);
+    auto& runtime = *host->getRuntime();
+    runtime.bindNativeFunction(runtime.getFunctionId("startupValue"), [](VirtualMachine* machine) {
+        machine->setIntegerResult(42);
+    });
+    BOOST_TEST(host->run() == 7);
+}
+
+BOOST_AUTO_TEST_CASE(incompatible_post_compile_native_binding_stops_execution) {
+    TestDirectory directory("host-incompatible-source-native-binding");
+    const auto declarations = writeForeignFixtureDeclarations(directory);
+    auto configuration = NomadConfiguration::parse(
+        "[fixture]\nforeign-declarations = true\nwrong-native-binding = true\n"
+    );
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    const auto compiled = host->compileSources(host->loadSources(std::vector{declarations}));
+    BOOST_TEST(!compiled.succeeded());
+    BOOST_TEST(std::ranges::any_of(compiled.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("Cannot bind native function") != NomadString::npos;
+    }));
+    BOOST_CHECK_THROW((void)host->run(), ModuleException);
+    BOOST_TEST(events(directory).find("run\n") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(source_foreign_setter_privacy_remains_file_scoped) {
+    TestDirectory directory("host-private-source-foreign-setter");
+    const auto declarations = writeForeignFixtureDeclarations(directory);
+    const auto application = directory.write("main.nomad", "fixture.current = 7\n");
+    auto host = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis);
+    const auto compiled = host->compileSources(
+        host->loadSources(std::vector{declarations, application}), CompilationTarget::Analysis
+    );
+    BOOST_TEST(!compiled.succeeded());
+    BOOST_TEST(std::ranges::any_of(compiled.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("Cannot access private setter of hub property") != NomadString::npos;
+    }));
+}
+
+BOOST_AUTO_TEST_CASE(analysis_resolves_source_foreign_contracts_without_implementations) {
+    TestDirectory directory("host-analysis-source-foreign-bindings");
+    const auto declarations = writeForeignFixtureDeclarations(directory);
+    auto configuration = NomadConfiguration::parse("[fixture]\nforeign-declarations = true\n");
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis);
+    const auto compiled = host->compileSources(host->loadSources(std::vector{declarations}), CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : compiled.diagnostics.front().message));
+    const auto& runtime = *host->getRuntime();
+    const auto* function = runtime.getNativeFunction("fixture.echoDeclared");
+    BOOST_REQUIRE(function != nullptr);
+    BOOST_TEST(!function->hasImplementation());
+    BOOST_CHECK_EXCEPTION((void)function->getFn(), NomadException, [](const NomadException& error) {
+        return NomadString(error.what()).find("has no bound implementation") != NomadString::npos;
+    });
+    BOOST_TEST(function->getReturnType() == runtime.getIntegerType());
+    const auto* type = runtime.getTypeByName("fixture.NativeCounter")->asClassType();
+    BOOST_REQUIRE(type != nullptr);
+    BOOST_TEST(type->getProperty("value")->hasSetterCallable());
+    BOOST_CHECK(type->getConstructors().front()->getVisibility() == MemberVisibility::Private);
+    BOOST_CHECK_THROW(runtime.getNativeMethod(type->getProperty("value")->getGetterCallableId())->getFn(),
+        NomadException);
+    BOOST_CHECK_THROW(runtime.getNativeConstructor(type->getConstructors().front()->getId())->getFn(),
+        NomadException);
+    BOOST_TEST(events(directory).find("native-bound\n") == NomadString::npos);
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    BOOST_TEST(documentation.str().find("Constructor: `new fixture.NativeCounter") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(game_collision_values_survive_repeated_enumeration_and_callback_mutation) {
+    const TestDirectory directory("host-physics-collision-values");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const SourceBatch sources{{
+        {"main", {"editor:physics-collisions", R"nomad(
+class CollisionRecorder
+    begins = 0
+    repeats = 0
+    ends = 0
+    mutations = 0
+    saved = new PhysicsCollision PhysicsCollisionKind.SensorBegin 0 0
+end
+world = new PhysicsWorld 0.0 0.0
+sensor = new PhysicsBody world body.kinematic
+visitor = new PhysicsBody world body.dynamic
+firstSensor = sensor.addCircle (new Point) 2.0 1 2 true
+secondSensor = sensor.addCircle (new Point 1.0 0.0) 2.0 1 2 true
+visitorShape = visitor.addRectangle (new Rectangle -0.5 -0.5 1.0 1.0) 2 1 false
+recorder = new CollisionRecorder
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.secondShape == visitorShape
+    if collision.firstShape != firstSensor
+        assert collision.firstShape == secondSensor
+    end
+    recorder.begins = recorder.begins + 1
+    recorder.saved = collision
+end
+assert recorder.begins == 2
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    recorder.repeats = recorder.repeats + 1
+end
+assert recorder.repeats == 2
+visitor.destroy
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorEnd
+    assert collision.secondShape == visitorShape
+    recorder.ends = recorder.ends + 1
+    recorder.saved = collision
+end
+assert recorder.ends == 2
+saved = recorder.saved
+recorder.saved.firstShape = 0
+assert saved.firstShape != 0
+assert saved.kind == PhysicsCollisionKind.SensorEnd
+replacement = new PhysicsBody world body.dynamic
+replacementShape = replacement.addCircle (new Point) 1.0 2 1 false
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.secondShape == replacementShape
+    if recorder.mutations == 0
+        replacement.destroy
+        world.step 0.0
+        world.destroy
+    end
+    recorder.mutations = recorder.mutations + 1
+    recorder.saved = collision
+end
+assert recorder.mutations == 2
+assert sensor.valid == false
+assert saved.firstShape != 0
+assert saved.secondShape == visitorShape
+assert recorder.saved.secondShape == replacementShape
+return recorder.begins + recorder.repeats + recorder.ends + recorder.mutations
+)nomad"}}
+    }, {}};
+    const auto compiled = host->compileSources(sources);
+    BOOST_REQUIRE_MESSAGE(
+        compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : formatDiagnostic(compiled.diagnostics.front()))
+    );
+    auto& runtime = *host->getRuntime();
+    runtime.initializeScripts();
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    for (auto iteration = 0; iteration < 2; ++iteration) {
+        auto machine = runtime.createVirtualMachine();
+        const Interpreter interpreter(*machine);
+        BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("main"), {}).getValue().getIntegerValue() == 8);
+        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_retaining_the_caller_vm) {
+    const TestDirectory directory("host-physics-collision-failure");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    auto& runtime = *host->getRuntime();
+    auto failures = 0;
+    std::vector<NomadInteger> observed;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "failCollisionHandler",
+        [&](VirtualMachine*) {
+            ++failures;
+            throw NomadException("Expected collision handler failure");
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeCollisionShape",
+        [&](VirtualMachine* active) {
+            observed.push_back(active->getIntegerParameter(0));
+        },
+        {defParameter("shape", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const SourceBatch sources{{
+        {"main", {"editor:collision-handlers",
+            "fun throwingCollision collision:PhysicsCollision\nfailCollisionHandler\nend\n"
+            "fun recordingCollision collision:PhysicsCollision\nobserveCollisionShape collision.secondShape\nend\n"
+        }}
+    }, {}};
+    const auto compiled = host->compileSources(sources);
+    BOOST_REQUIRE_MESSAGE(
+        compiled.succeeded(),
+        (compiled.diagnostics.empty() ? "" : formatDiagnostic(compiled.diagnostics.front()))
+    );
+    runtime.initializeScripts();
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    PhysicsBody sensor(world, BodyType::Kinematic);
+    PhysicsBody visitor(world, BodyType::Dynamic);
+    (void)sensor.addCircle({0.0f, 0.0f}, 2.0f, 1, 2, true);
+    (void)sensor.addCircle({1.0f, 0.0f}, 2.0f, 1, 2, true);
+    const auto visitorShape = visitor.addCircle({0.0f, 0.0f}, 1.0f, 2, 1, false);
+    world->step(1.0f / 60.0f);
+    auto firstMachine = runtime.createVirtualMachine();
+    generated::game::PhysicsWorld firstWrapper(*firstMachine, world.get());
+    const generated::game::PhysicsCollisionHandler failing(
+        *firstMachine, firstMachine->createClosure(&runtime, runtime.getScriptFunctionId("throwingCollision"))
+    );
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    BOOST_CHECK_EXCEPTION(
+        firstWrapper.invokeForEachCollision(*firstMachine, failing),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()) == "Expected collision handler failure";
+        }
+    );
+    BOOST_TEST(failures == 1);
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    auto secondMachine = runtime.createVirtualMachine();
+    generated::game::PhysicsWorld secondWrapper(*secondMachine, world.get());
+    const generated::game::PhysicsCollisionHandler recording(
+        *secondMachine, secondMachine->createClosure(&runtime, runtime.getScriptFunctionId("recordingCollision"))
+    );
+    secondWrapper.invokeForEachCollision(*secondMachine, recording);
+    BOOST_TEST(observed == std::vector<NomadInteger>(2, getPhysicsShapeToken(visitorShape)));
+    world->destroy();
+    BOOST_CHECK_THROW(secondWrapper.invokeForEachCollision(*secondMachine, recording), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_edges) {
+    const TestDirectory directory("host-game-geometry");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    const SourceBatch sources{{
+        {"main", {"editor:geometry",
+            "point = new Point 1.0 -2.0\npointCopy = point\npointCopy.move 3.0 5.0\n"
+            "assert point.x == 1.0\nassert point.y == -2.0\n"
+            "assert pointCopy.x == 4.0\nassert pointCopy.y == 3.0\n"
+            "origin = new Point\norigin.move point.x point.y\n"
+            "assert origin.x == point.x\nassert origin.y == point.y\n"
+            "rectangle = new Rectangle -4.0 2.0 8.0 6.0\ncopied = rectangle\n"
+            "copied.move pointCopy.x pointCopy.y\n"
+            "assert rectangle.left == -4.0\nassert rectangle.top == 2.0\n"
+            "assert rectangle.right == 4.0\nassert rectangle.bottom == 8.0\n"
+            "assert copied.left == 0.0\nassert copied.top == 5.0\n"
+            "assert copied.right == 8.0\nassert copied.bottom == 11.0\n"
+            "copied.width = -3.0\nassert copied.right == -3.0\nassert rectangle.right == 4.0\n"
+            "empty = new Rectangle\nempty.move -1.0 2.0\n"
+            "assert empty.right == -1.0\nassert empty.bottom == 2.0\n"
+            "return copied.bottom"
+        }}
+    }, {}};
+
+    for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
+        auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+        const auto compilation = host->compileSources(sources, target);
+        NomadString diagnostics;
+        for (const auto& diagnostic : compilation.diagnostics) {
+            diagnostics += formatDiagnostic(diagnostic) + "\n";
+        }
+
+        BOOST_REQUIRE_MESSAGE(compilation.succeeded(), diagnostics);
+        auto* runtime = host->getRuntime();
+        const auto* rectangleType = runtime->getTypeByName("Rectangle")->asCompositeType();
+        BOOST_TEST(rectangleType->getVariableCount() == 4u);
+        BOOST_TEST(rectangleType->getFieldStorageSize() == 4u);
+        for (const auto* name : {"left", "top", "right", "bottom"}) {
+            const auto* property = rectangleType->getProperty(name);
+            BOOST_REQUIRE(property != nullptr);
+            BOOST_TEST(property->getValueType() == runtime->getFloatType());
+            BOOST_TEST(!property->hasSetterCallable());
+            BOOST_TEST(rectangleType->getMethod(name) == nullptr);
+        }
+
+        if (target == CompilationTarget::Analysis) {
+            continue;
+        }
+
+        runtime->initializeScripts();
+        auto machine = runtime->createVirtualMachine();
+        RuntimeValue result;
+        machine->executeFunction(runtime->getScriptFunctionId("main"), {}, result);
+        BOOST_TEST(result.getFloatValue() == 11.0f);
+        const Interpreter interpreter(*machine);
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("point = new Point 2.0 3.0", context));
+        BOOST_REQUIRE(interpreter.execute("copiedPoint = point", context));
+        BOOST_REQUIRE(interpreter.execute("copiedPoint.move -1.0 4.0", context));
+        BOOST_REQUIRE(interpreter.execute("point.x", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 2.0f);
+        BOOST_REQUIRE(interpreter.execute("copiedPoint.y", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 7.0f);
+        BOOST_REQUIRE(interpreter.execute("rectangle = new Rectangle 1.0 2.0 3.0 4.0", context));
+        BOOST_REQUIRE(interpreter.execute("rectangle.move -2.0 3.0", context));
+        BOOST_REQUIRE(interpreter.execute("rectangle.left", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == -1.0f);
+        BOOST_REQUIRE(interpreter.execute("rectangle.bottom", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 9.0f);
+        BOOST_REQUIRE(interpreter.execute("rectangle.height = 1.0", context));
+        BOOST_REQUIRE(interpreter.execute("rectangle.bottom", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 6.0f);
+        for (const auto* name : {"left", "top", "right", "bottom"}) {
+            const auto member = "rectangle." + NomadString{name};
+            BOOST_REQUIRE(interpreter.execute(member, context));
+            const auto before = context.getResult()->getValue().getFloatValue();
+            BOOST_TEST(!interpreter.execute(member + " = 100.0", context));
+            BOOST_REQUIRE(context.getFirstError().has_value());
+            BOOST_TEST(context.getFirstError()->message.find("read-only") != NomadString::npos);
+            BOOST_REQUIRE(interpreter.execute(member, context));
+            BOOST_TEST(context.getResult()->getValue().getFloatValue() == before);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(game_module_rectangle_edge_properties_reject_compiled_assignments) {
+    const TestDirectory directory("host-game-read-only-edges");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    for (const auto* name : {"left", "top", "right", "bottom"}) {
+        BOOST_TEST_CONTEXT(name) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const SourceBatch sources{{
+                {"main", {"geometry.nomad", "rectangle = new Rectangle\nrectangle." + NomadString{name} + " = 1.0\n"}}
+            }, {}};
+            const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
+            BOOST_TEST(!compilation.succeeded());
+            BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+                return diagnostic.severity == CompilerDiagnosticSeverity::Error &&
+                    diagnostic.message.find("read-only") != NomadString::npos;
+            }));
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(system_module_uses_script_declared_hubs_and_preserves_native_calls) {
+    const TestDirectory directory("host-system-script-hubs");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
+    const SourceBatch sources{{
+        {"main", {"main.nomad",
+            "class Rounded\nvalue = math.floor 2.75\nend\n"
+            "hub rounding\n"
+            "fun roundedTotal value:float\n"
+            "return (math.floor value) + (math.ceiling value)\nend\nend\n"
+            "open hub system\n"
+            "fun roundedNegative\nreturn rounding.roundedTotal -2.75\nend\nend\n"
+            "value = new Rounded\nassert value.value == 2.0\n"
+            "assert (math.floor 2.75) == 2.0\n"
+            "assert (math.ceiling 2.75) == 3.0\n"
+            "assert (math.floor -2.75) == -3.0\n"
+            "assert (math.ceiling -2.75) == -2.0\n"
+            "assert (math.hypotenuse 3.0 4.0) == 5.0\n"
+            "assert (math.squareRoot 9.0) == 3.0\n"
+            "assert (math.absolute (-7)) == 7\n"
+            "assert (math.absolute (-7.5)) == 7.5\n"
+            "assert (math.minimum 2 5) == 2\n"
+            "assert (math.maximum 2 5) == 5\n"
+            "assert (math.maximum 2.0 5.0) == 5.0\n"
+            "assert (math.clamp 7.0 1.0 3.0) == 3.0\n"
+            "assert (math.clamp 7 1 3) == 3\n"
+            "assert (math.absolute ((math.atan2 1.0 0.0) - math.PI / 2.0)) < 0.000001\n"
+            "assert (math.absolute ((math.toRadians 180.0) - math.PI)) < 0.000001\n"
+            "system.exit\nreturn system.roundedNegative"
+        }}
+    }, {}};
+
+    for (const auto target : {CompilationTarget::Executable, CompilationTarget::Analysis}) {
+        const auto mode = target == CompilationTarget::Executable ?
+            ModuleMode::Application : ModuleMode::Analysis;
+        auto host = ModuleHost::create({}, directory.getPath(), modules, {}, mode);
+        auto* runtime = host->getRuntime();
+        BOOST_TEST(runtime->getHubId("math").isInvalid());
+        BOOST_TEST(runtime->getHubId("system").isInvalid());
+        BOOST_TEST(runtime->getNativeFunctionId("math.floor").isInvalid());
+        BOOST_TEST(runtime->getNativeFunctionId("system.exit").isInvalid());
+        BOOST_TEST(runtime->getNativeFunctionId("toInt").isValid());
+
+        const auto compilation = host->compileSources(sources, target);
+        BOOST_REQUIRE(compilation.succeeded());
+        const auto* mathHub = runtime->getHub(runtime->getHubId("math"));
+        const auto* systemHub = runtime->getHub(runtime->getHubId("system"));
+        BOOST_REQUIRE(mathHub != nullptr);
+        BOOST_REQUIRE(systemHub != nullptr);
+
+        for (const auto* name : {"ceiling", "floor"}) {
+            const auto* member = mathHub->getMember(name);
+            const auto* functions = member != nullptr ? std::get_if<HubFunctions>(member) : nullptr;
+            BOOST_REQUIRE(functions != nullptr);
+            BOOST_REQUIRE(functions->ids.size() == 1U);
+            BOOST_TEST(functions->ids.front() == runtime->getNativeFunctionId(NomadString("math.") + name));
+        }
+
+        for (const auto* name : {"math.absolute", "math.clamp", "math.toDegrees", "math.toRadians"}) {
+            std::vector<CallableId> ids;
+            runtime->getFunctionIds(name, ids);
+            BOOST_REQUIRE(!ids.empty());
+            for (const auto id : ids) {
+                BOOST_TEST(runtime->getScriptFunction(id) != nullptr);
+                BOOST_TEST(runtime->getCallable(id)->getFullName() == "math$" + NomadString{name});
+            }
+        }
+
+        const auto* exitMember = systemHub->getMember("exit");
+        const auto* exitFunctions = exitMember != nullptr ? std::get_if<HubFunctions>(exitMember) : nullptr;
+        BOOST_REQUIRE(exitFunctions != nullptr);
+        BOOST_REQUIRE(exitFunctions->ids.size() == 1U);
+        BOOST_TEST(exitFunctions->ids.front() == runtime->getNativeFunctionId("system.exit"));
+
+        if (target == CompilationTarget::Analysis) {
+            continue;
+        }
+
+        BOOST_TEST(!host->pollExit());
+        runtime->initializeScripts();
+        auto machine = runtime->createVirtualMachine();
+        RuntimeValue result;
+        machine->executeFunction(runtime->getScriptFunctionId("main"), {}, result);
+        BOOST_TEST(result.getFloatValue() == -5.0f);
+        BOOST_TEST(host->pollExit());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(system_module_rejects_extensions_to_the_closed_math_hub) {
+    const TestDirectory directory("host-system-closed-math");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
+    for (const auto* declaration : {"open hub math", "hub math"}) {
+        BOOST_TEST_CONTEXT(declaration) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const SourceBatch sources{{
+                {"main", {"extension.nomad", NomadString{declaration} + "\nfun extra\nreturn 1.0\nend\nend\n"}}
+            }, {}};
+            const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
+            BOOST_TEST(!compilation.succeeded());
+            BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+                return diagnostic.message.find("Cannot declare hub 'math'") != NomadString::npos;
+            }));
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(system_module_requires_source_declarations_for_math_implementations) {
+    const TestDirectory directory("host-system-missing-math-declarations");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const auto declarations = getSdkDirectory() / "modules" / "system" / "scripts" / "math.nomad";
+    const std::vector<ScriptSource> overrides{{
+        "ignored",
+        {"editor:math",
+            "hub math\nconst PI = 3.141592653589793\nend\n",
+            declarations}
+    }};
+    const auto compilation = host->compileSources(host->loadSources({}, overrides), CompilationTarget::Analysis);
+    BOOST_TEST(!compilation.succeeded());
+    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("math.arcCosine") != NomadString::npos;
+    }));
+}
+
+BOOST_AUTO_TEST_CASE(system_module_rejects_missing_script_hub_declarations) {
+    const TestDirectory directory("host-system-missing-hubs");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const auto declarations = getSdkDirectory() / "modules" / "system" / "scripts" / "declarations.nomad";
+    const auto math = getSdkDirectory() / "modules" / "system" / "scripts" / "math.nomad";
+    const std::vector<ScriptSource> overrides{
+        {"ignoredSystem", {"editor:system", "", declarations}},
+        {"ignoredMath", {"editor:math", "", math}}
+    };
+    const auto sources = host->loadSources({}, overrides);
+    const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
+    BOOST_TEST(!compilation.succeeded());
+    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+
+        return diagnostic.message.find("script-declared") != NomadString::npos &&
+            diagnostic.message.find("hub") != NomadString::npos;
+    }));
+    BOOST_TEST(host->getRuntime()->getNativeFunctionId("math.floor").isInvalid());
+    BOOST_TEST(host->getRuntime()->getNativeFunctionId("system.exit").isInvalid());
+}
+
+BOOST_AUTO_TEST_CASE(game_module_rejects_missing_script_body_enum_before_binding_functions) {
+    const TestDirectory directory("host-game-missing-body-enum");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    BOOST_TEST(host->getRuntime()->getTypeByName("body") == nullptr);
+    BOOST_TEST(host->getRuntime()->getNativeFunction("this.body.circle") == nullptr);
+    const auto declaration = getSdkDirectory() / "modules" / "game" / "scripts" / "body.nomad";
+    const std::vector<ScriptSource> overrides{
+        {"ignored", {"editor:body", "", declaration}}
+    };
+    const auto compilation = host->compileSources(host->loadSources({}, overrides), CompilationTarget::Analysis);
+    BOOST_TEST(!compilation.succeeded());
+    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const CompilerDiagnostic& diagnostic) {
+        return diagnostic.message.find("script-declared body enum") != NomadString::npos ||
+            diagnostic.message.find("Unknown type 'body'") != NomadString::npos;
+    }));
+    BOOST_TEST(host->getRuntime()->getNativeFunction("this.body.circle") == nullptr);
+    BOOST_TEST(host->getRuntime()->getNativeFunction("other.body.rectangle") == nullptr);
+}
 
 BOOST_AUTO_TEST_CASE(module_script_declarations_are_available_without_running_the_file_body) {
     TestDirectory directory("host-module-script-declarations");
@@ -125,8 +850,7 @@ BOOST_AUTO_TEST_CASE(module_sources_join_explicit_snapshots_and_preserve_compile
     };
     const auto batch = host->loadSources(std::vector{path.parent_path(), path}, overrides);
     BOOST_REQUIRE(batch.diagnostics.empty());
-    BOOST_REQUIRE(batch.sources.size() == 1U);
-    BOOST_TEST(batch.sources[0].scriptName == "$fixture.nested.main");
+    BOOST_TEST(std::ranges::count(batch.sources, NomadString("$fixture.nested.main"), &ScriptSource::scriptName) == 1);
     auto* compiler = host->getCompiler();
     CompilerContext context(compiler);
     compiler->registerSources(&context, batch);
@@ -205,22 +929,22 @@ BOOST_AUTO_TEST_CASE(missing_module_script_directories_are_optional_but_files_ar
 
 BOOST_AUTO_TEST_CASE(project_metadata_is_host_owned_and_defaults_to_blank)
 {
-    const TestDirectory directory("host-project-metadata");
+    ModuleTestFixture fixture;
     auto metadata = ProjectMetadata{"Original project", "org.nomad.test", "1.0.0", "test"};
-    auto projectHost = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Application, metadata);
+    auto& projectHost = fixture.start(fixtureModules(), ModuleMode::Application, {}, metadata);
     metadata.name = "Changed by caller";
-    const auto projectResult = projectHost->compileSources(SourceBatch{{
+    const auto projectResult = projectHost.compileSources(SourceBatch{{
         {"init", {"init.nomad", "assert fixture.projectName == \"Original project\"\nfixture.exit"}}
     }, {}});
     BOOST_REQUIRE(projectResult.succeeded());
-    BOOST_TEST(projectHost->run() == 7);
+    BOOST_TEST(projectHost.run() == 7);
 
-    auto standaloneHost = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
-    const auto standaloneResult = standaloneHost->compileSources(SourceBatch{{
+    auto& standaloneHost = fixture.start(fixtureModules(), ModuleMode::Application);
+    const auto standaloneResult = standaloneHost.compileSources(SourceBatch{{
         {"init", {"init.nomad", "assert fixture.projectName == \"\"\nfixture.exit"}}
     }, {}});
     BOOST_REQUIRE(standaloneResult.succeeded());
-    BOOST_TEST(standaloneHost->run() == 7);
+    BOOST_TEST(standaloneHost.run() == 7);
 }
 
 BOOST_AUTO_TEST_CASE(game_title_defaults_to_nomad_unless_explicitly_configured)
@@ -436,24 +1160,28 @@ BOOST_AUTO_TEST_CASE(initialization_failure_prevents_the_run_callback_and_is_not
     );
     BOOST_REQUIRE(compileFixture(*host, CompilationTarget::Executable, "hub example\nvalue = fixture.fail\nend"));
 
-    BOOST_CHECK_THROW((void)host->run(), VirtualMachineException);
-    BOOST_CHECK_THROW((void)host->run(), VirtualMachineException);
+    BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
+        return NomadStringView(error.what()) == "Requested initialization failure";
+    });
+    BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
+        return NomadStringView(error.what()) == "Script initialization failed: Requested initialization failure";
+    });
     BOOST_TEST(calls == 1);
     BOOST_TEST(events(directory).find("run\n") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(running_requires_an_application_session_and_a_runnable_module)
 {
-    const TestDirectory directory("host-run-contract");
+    ModuleTestFixture fixture;
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
-    auto application = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Application);
-    BOOST_CHECK_EXCEPTION((void)application->run(), ModuleException, [](const auto& error) {
+    auto& application = fixture.start(modules, ModuleMode::Application);
+    BOOST_CHECK_EXCEPTION((void)application.run(), ModuleException, [](const auto& error) {
         return NomadString(error.what()).find("requires a module with a run callback") != NomadString::npos;
     });
-    auto analysis = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis);
-    BOOST_CHECK_THROW((void)analysis->run(), ModuleException);
-    auto packaging = ModuleHost::create({}, directory.getPath(), fixtureModules(), {}, ModuleMode::Packaging);
-    BOOST_CHECK_THROW((void)packaging->run(), ModuleException);
+    auto& analysis = fixture.start(fixtureModules(), ModuleMode::Analysis);
+    BOOST_CHECK_THROW((void)analysis.run(), ModuleException);
+    auto& packaging = fixture.start(fixtureModules(), ModuleMode::Packaging);
+    BOOST_CHECK_THROW((void)packaging.run(), ModuleException);
 }
 
 BOOST_AUTO_TEST_CASE(game_module_executes_its_configured_entry_after_initialization)
@@ -521,7 +1249,7 @@ BOOST_AUTO_TEST_CASE(missing_game_entry_is_reported_during_startup)
     auto host = ModuleHost::create(configuration, directory.getPath(), modules, {}, ModuleMode::Application);
     const auto result = host->compileSources(SourceBatch{});
     BOOST_REQUIRE(result.succeeded());
-    BOOST_CHECK_EXCEPTION((void)host->run(), GameException, [](const auto& error) {
+    BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
         return NomadStringView(error.what()).find("Configured entry function 'missing' was not found")
             != NomadStringView::npos;
     });
@@ -2957,7 +3685,7 @@ BOOST_AUTO_TEST_CASE(compiler_resolves_parameterized_annotations_from_collection
         CompilerContext context(compiler.get());
         compiler->registerSources(&context, {{{"init", {"init.nomad",
             "params values:List<int> nested:List<List<string>> pair:Pair<string List<int>>\n"
-            "event changed items:List<int>\n"
+            "delegate changed items:List<int>\n"
             "fun identity items:List<int>\n"
             "    return items\n"
             "end\n"
@@ -2984,7 +3712,7 @@ BOOST_AUTO_TEST_CASE(compiler_reports_invalid_parameterized_annotations) {
         {"params value:List<$file>", "Expected '"},
         {"params value:List<int, string>", "Unrecognized token"},
         {"params value:List<List<int>", "Expected '>'"},
-        {"event changed value:List<>", "expects 1 type arguments, got 0"},
+        {"delegate changed value:List<>", "expects 1 type arguments, got 0"},
         {"fun accept value:List<>\nend", "expects 1 type arguments, got 0"},
         {
             "params value:List<int>\n"

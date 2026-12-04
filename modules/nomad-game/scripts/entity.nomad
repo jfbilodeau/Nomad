@@ -1,0 +1,140 @@
+open hub game
+    delegate EntityArrival
+
+    class Entity
+        opacity = 1.0
+        paused = false
+        speed = 0.0
+        visible = true
+        z = 0.0
+
+        private movingToDestination = false
+        private onArriveAtDestination = game.EntityArrival.empty
+        private positionInvalidated = true
+        private velocityInvalidated = true
+
+        private init x:float y:float
+            this.rectangle = new Rectangle x y 0.0 0.0
+            this.previousPosition = new Point this.rectangle.x this.rectangle.y
+            this.velocity = new Point
+            this.destination = new Point
+        end
+
+        fun moveTo x:float y:float speed:float
+            this.moveTo x y speed game.EntityArrival.empty
+        end
+
+        fun moveTo x:float y:float speed:float onArriveAtDestination:game.EntityArrival
+            this.destination.x = x
+            this.destination.y = y
+            this.speed = speed
+            this.onArriveAtDestination = onArriveAtDestination
+            this.velocityInvalidated = true
+            this.movingToDestination = true
+        end
+
+        fun moveTo destination:Point speed:float
+            this.moveTo destination.x destination.y speed game.EntityArrival.empty
+        end
+
+        fun moveTo destination:Point speed:float onArriveAtDestination:game.EntityArrival
+            this.moveTo destination.x destination.y speed onArriveAtDestination
+        end
+
+        private fun advanceMovement framesPerSecond:float
+            if !this.movingToDestination
+                return game.EntityArrival.empty
+            end
+
+            deltaX = this.destination.x - this.rectangle.x
+            deltaY = this.destination.y - this.rectangle.y
+            distance = math.hypotenuse deltaX deltaY
+            frameSpeed = this.speed / framesPerSecond
+
+            if distance > frameSpeed
+                angle = math.atan2 deltaY deltaX
+                this.setVelocity ((math.cosine angle) * frameSpeed) ((math.sine angle) * frameSpeed)
+                return game.EntityArrival.empty
+            end
+
+            this.rectangle.x = this.destination.x
+            this.rectangle.y = this.destination.y
+            this.setVelocity 0.0 0.0
+            this.movingToDestination = false
+            return this.onArriveAtDestination
+        end
+
+        fun setVelocity x:float y:float
+            if this.velocity.x != x || this.velocity.y != y
+                this.velocity.x = x
+                this.velocity.y = y
+                this.velocityInvalidated = true
+            end
+        end
+
+        fun setVelocity velocity:Point
+            this.setVelocity velocity.x velocity.y
+        end
+
+        fun setVelocityX x:float
+            this.velocity.x = x
+            this.velocityInvalidated = true
+        end
+
+        fun setVelocityY y:float
+            this.velocity.y = y
+            this.velocityInvalidated = true
+        end
+
+        fun move x:float y:float
+            this.setVelocity x y
+            this.movingToDestination = false
+        end
+
+        fun move velocity:Point
+            this.move velocity.x velocity.y
+        end
+
+        fun stopMoving
+            this.move 0.0 0.0
+        end
+
+        fun pause
+            this.paused = true
+            this.velocityInvalidated = true
+        end
+
+        fun unpause
+            this.paused = false
+            this.velocityInvalidated = true
+        end
+
+        prop height
+            return this.rectangle.height
+        set
+            this.rectangle.height = value
+        end
+
+        prop width
+            return this.rectangle.width
+        set
+            this.rectangle.width = value
+        end
+
+        prop x
+            return this.rectangle.x
+        set
+            this.rectangle.x = value
+            this.destination.x = value
+            this.positionInvalidated = true
+        end
+
+        prop y
+            return this.rectangle.y
+        set
+            this.rectangle.y = value
+            this.destination.y = value
+            this.positionInvalidated = true
+        end
+    end
+end

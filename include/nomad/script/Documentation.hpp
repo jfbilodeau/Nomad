@@ -27,7 +27,7 @@ class Runtime;
 // Generates the registered script API reference.
 void generateDocumentation(const Runtime* runtime, std::ostream& out);
 void generateTypeDocumentation(const Runtime* runtime, std::ostream& out);
-// Includes native members and script fields and methods.
+// Includes public native and script variables, properties, and methods.
 void generateMemberDocumentation(const Runtime* runtime, std::ostream& out);
 void generateNativeMemberDocumentation(const Runtime* runtime, std::ostream& out);
 void generateKeywords(Runtime* runtime, std::ostream& out);

@@ -2,6 +2,7 @@
 
 #include <nomad/project/ProjectConfiguration.hpp>
 
+#include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
 
@@ -237,6 +238,7 @@ NomadProject loadNomadProject(const NomadPath& projectFile) {
     std::ostringstream retainedDocument;
     retainedDocument << toml::toml_formatter{document};
     result.document = NomadConfiguration::parse(retainedDocument.str());
+    (void)readCompilerOptions(result.document);
     auto& configuration = result.configuration;
     configuration.schema = *schema;
     configuration.type = hasExecutable
@@ -318,7 +320,10 @@ NomadProject discoverNomadProject(const NomadPath& startPath) {
     return loadNomadProject(*root / NOMAD_PROJECT_FILE_NAME);
 }
 
-NomadString serializeReleaseProject(const NomadProject& project) {
+NomadString serializeReleaseProject(
+    const NomadProject& project,
+    const std::optional<CompilerOptions> compilerOptions
+) {
     const auto& configuration = project.configuration;
 
     const auto typedConfiguration =
@@ -337,6 +342,15 @@ NomadString serializeReleaseProject(const NomadProject& project) {
     document.erase("package");
     document.merge(NomadConfiguration::parse(typedConfiguration));
     document.setStringArray("nomad.modules", configuration.sdk.modules);
+    CompilerOptions defaults;
+    defaults.setAssertionsEnabled(false);
+    auto options = readCompilerOptions(project.document, {}, defaults);
+    if (compilerOptions) {
+        options = *compilerOptions;
+    }
+
+    document.setBoolean("compiler.assertions", options.getAssertionsEnabled());
+
     return document.serialize();
 }
 

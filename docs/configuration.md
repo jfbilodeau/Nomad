@@ -74,6 +74,7 @@ exclude = [
 | `game.entry` | Game script entry function taking no arguments and returning `void`. | Optional; `"main"` |
 | `nomad.version` | Required SDK version in canonical `major.minor.patch` form; packaging requires this exact runtime version. | Required |
 | `nomad.modules` | Requested native modules; dependencies are included automatically. Use `[]` for the bare runtime. | Required |
+| `compiler.assertions` | Include Nomad assertion checks in application and module code. Independent of `game.debug`. | Optional; `true` in development, `false` when packaging |
 | `game.debug` | Whether the in-game debug console and physics debug drawing are enabled. Does not change logging settings. | Optional; `false` |
 | `resources.directory` | Game-module asset directory relative to the project root. Does not affect script discovery. | Optional; `"res"` |
 | `window.title` | Initial game window title. Scripts may change it after startup. | Optional; `project.name` |
@@ -90,7 +91,7 @@ exclude = [
 | `package.output` | Package output directory relative to the project root. | Optional; `"dist"` |
 | `package.exclude` | Resource-relative exclusion patterns; omitted or `[]` includes all resources. | Optional; `[]` |
 
-The `[game]`, `[resources]`, `[window]`, `[audio]`, `[text]`, `[scripts]`, `[sprites]`, and `[package]` tables may be omitted. Defaults apply
+The `[compiler]`, `[game]`, `[resources]`, `[window]`, `[audio]`, `[text]`, `[scripts]`, `[sprites]`, and `[package]` tables may be omitted. Defaults apply
 only to missing fields; invalid types and empty strings are rejected.
 Development projects are identified by `project.executable`. A configuration
 without it is a packaged configuration and must omit `[package]`.
@@ -129,6 +130,30 @@ project-relative.
 For audio and sprites, a missing implicit default directory is allowed. Explicit
 directories must exist in development projects; packaged games allow them to
 remain absent until a mod supplies them.
+
+## Assertions
+
+Omit `compiler.assertions` to include assertions during development and omit them
+from packaged games. Set an explicit boolean to use the same setting for both:
+
+```toml
+[compiler]
+assertions = true
+```
+
+`--assertions` and `--no-assertions` override TOML for `nomad run`, `nomad check`,
+`nomad package`, `nomadc check`, and `nomadc dump`. Runtime and packaged executables
+accept them too. The two flags cannot be combined. Arguments after `--` are
+application data, not assertion overrides.
+
+Precedence is command line, then TOML, then the development/package default.
+Packaging records the effective setting in the packaged configuration without
+changing application or module source text. A runtime override affects only
+that launch.
+
+Disabled assertion conditions are still parsed and type-checked, but are not
+evaluated and produce no assertion checks or failure messages. This also applies
+to standard-library assertions such as math precondition checks.
 
 ## Audio directories
 

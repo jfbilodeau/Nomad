@@ -3,6 +3,7 @@
 #include <nomad/collections/Array1dObject.hpp>
 #include <nomad/collections/MapObject.hpp>
 
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/Type.hpp>
@@ -109,7 +110,7 @@ void captureEnvironment(MapObject& environment) {
 #endif
 }
 
-std::unique_ptr<Array1dObject> captureArguments(const ModuleContext& context, const Type* stringType) {
+Array1dObjectRef captureArguments(const ModuleContext& context, const Type* stringType) {
     auto applicationArguments = std::span<const NomadString>{};
     if (context.mode != ModuleMode::Analysis) {
         const auto separator = std::ranges::find(context.arguments, "--");
@@ -122,11 +123,11 @@ std::unique_ptr<Array1dObject> captureArguments(const ModuleContext& context, co
     if (applicationArguments.size() > static_cast<NomadIndex>(std::numeric_limits<NomadInteger>::max())) {
         throw NomadException("Too many application arguments");
     }
-    auto arguments = applicationArguments.empty()
-        ? std::make_unique<Array1dObject>(stringType)
-        : std::make_unique<Array1dObject>(
-            stringType, static_cast<NomadInteger>(applicationArguments.size())
-        );
+    auto arguments = Array1dObjectRef::adopt(
+        applicationArguments.empty()
+            ? new Array1dObject(stringType)
+            : new Array1dObject(stringType, static_cast<NomadInteger>(applicationArguments.size()))
+    );
     for (auto index = NomadIndex{0}; index < applicationArguments.size(); ++index) {
         RuntimeValue value(applicationArguments[index]);
         const RuntimeValueGuard guard(*stringType, &value);
@@ -160,16 +161,16 @@ void registerOs(ModuleContext* context) {
 
     const auto analysis = context->mode == ModuleMode::Analysis;
     auto arguments = captureArguments(*context, stringType);
-    auto environment = std::make_unique<MapObject>(stringType);
+    auto environment = MapObjectRef::adopt(new MapObject(stringType));
     if (!analysis) {
         captureEnvironment(*environment);
     }
 
     RuntimeValue argumentsValue;
-    argumentsValue.setObjectValue(arguments.release());
+    argumentsValue.setObjectValue(arguments.detach());
     registerSnapshot(runtime, "os.argv", argumentsValue, argumentsType);
     RuntimeValue environmentValue;
-    environmentValue.setObjectValue(environment.release());
+    environmentValue.setObjectValue(environment.detach());
     registerSnapshot(runtime, "os.env", environmentValue, environmentType);
     registerSnapshot(runtime, "os.platform", RuntimeValue(getPlatform()), *platformType);
     registerSnapshot(runtime, "os.architecture", RuntimeValue(getArchitecture()), *architectureType);

@@ -294,13 +294,13 @@ BOOST_AUTO_TEST_CASE(native_registration_keeps_methods_out_of_global_function_ca
         const auto* function = runtime.getNativeFunction(id);
         BOOST_REQUIRE(function != nullptr);
         BOOST_TEST(function->getClassType() == nullptr);
-        BOOST_TEST(function->getName() != "catalogMethod");
+        BOOST_TEST(function->getQualifiedName() != "catalogMethod");
         ++enumerated;
     }
     BOOST_TEST(enumerated == functions.size());
     for (const auto* function : functions) {
         BOOST_TEST(function->getClassType() == nullptr);
-        BOOST_TEST(function->getName() != "catalogMethod");
+        BOOST_TEST(function->getQualifiedName() != "catalogMethod");
     }
     BOOST_TEST(runtime.registerNativeClassMethod(TypeId::INVALID, {
         .name = "invalid",
@@ -369,7 +369,7 @@ BOOST_AUTO_TEST_CASE(raw_property_callbacks_keep_registered_state_and_snapshot_c
     const Interpreter interpreter(machine);
     {
         InterpreterObjectReceiver interpretedReceiver(interpreter, *type, secondReceiver.getObjectValue());
-        const auto interpreted = interpretedReceiver.getProperty(propertyId);
+        const auto interpreted = interpretedReceiver.getMemberValue(propertyId);
         BOOST_TEST(interpreted.getValue().getIntegerValue() == 4);
         auto snapshot = runtime.getNativePropertyInfo(propertyId).value();
         snapshot.getFn(nullptr, result);
@@ -387,7 +387,7 @@ BOOST_AUTO_TEST_CASE(raw_property_callbacks_keep_registered_state_and_snapshot_c
         machine.setNativeProperty(propertyId, firstReceiver, RuntimeValue{NomadInteger{40}});
         BOOST_TEST(lastWrite == 43);
         const InterpreterValue assignedValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{50}});
-        interpretedReceiver.setProperty(propertyId, assignedValue);
+        interpretedReceiver.setMemberValue(propertyId, assignedValue);
         BOOST_TEST(lastWrite == 54);
     }
 
@@ -524,7 +524,7 @@ BOOST_AUTO_TEST_CASE(compiled_method_binding_rejects_null_receivers_from_native_
         ).isValid());
     });
     fixture.addFunction("main",
-        "class NullMethodReceiver\nfun constant\nreturn 42\nend\nend\n"
+        "class NullMethodReceiver\nvalue = 42\nfun constant\nreturn this.value\nend\nend\n"
         "return (missingObject).constant"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
@@ -534,6 +534,36 @@ BOOST_AUTO_TEST_CASE(compiled_method_binding_rejects_null_receivers_from_native_
     BOOST_REQUIRE(outcome.fault.has_value());
     BOOST_TEST(*outcome.fault == "Object method has no instance");
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(auto_static_calls_do_not_require_a_live_instance_in_compiled_or_interpreter_source) {
+    nomad::test::LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Parse) {
+            return;
+        }
+
+        const auto* type = runtime.getTypeByName("NullStaticReceiver");
+        BOOST_REQUIRE(type != nullptr);
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "missingStaticObject",
+            [](VirtualMachine* machine) { machine->getResult().setObjectValue(nullptr); },
+            {}, type, ""
+        ).isValid());
+    });
+    fixture.addFunction("main",
+        "class NullStaticReceiver\nfun constant\nreturn 42\nend\nend\n"
+        "return missingStaticObject.constant\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("missingStaticObject.constant", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 42);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_properties_and_methods_mutate_parameter_instances) {
@@ -1126,9 +1156,9 @@ BOOST_AUTO_TEST_CASE(native_property_reentry_restores_outer_receivers_on_success
             BOOST_TEST(machine->getThis() == outerReceiver.getObjectValue());
             RuntimeValue nested;
             if (failInner) {
-                BOOST_CHECK_THROW(machine->getProperty(innerProperty, innerReceiver, nested), NomadException);
+                BOOST_CHECK_THROW(machine->getNativeProperty(innerProperty, innerReceiver, nested), NomadException);
             } else {
-                machine->getProperty(innerProperty, innerReceiver, nested);
+                machine->getNativeProperty(innerProperty, innerReceiver, nested);
                 BOOST_TEST(nested.getIntegerValue() == 17);
             }
 
@@ -1148,9 +1178,9 @@ BOOST_AUTO_TEST_CASE(native_property_reentry_restores_outer_receivers_on_success
             auto machine = runtime.createVirtualMachine();
             RuntimeValue result;
             if (failOuter) {
-                BOOST_CHECK_THROW(machine->getProperty(outerProperty, outerReceiver, result), NomadException);
+                BOOST_CHECK_THROW(machine->getNativeProperty(outerProperty, outerReceiver, result), NomadException);
             } else {
-                machine->getProperty(outerProperty, outerReceiver, result);
+                machine->getNativeProperty(outerProperty, outerReceiver, result);
                 BOOST_TEST(result.getIntegerValue() == 41);
             }
 

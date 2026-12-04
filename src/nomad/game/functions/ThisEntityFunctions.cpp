@@ -46,6 +46,10 @@ namespace nomad {
     }
 
 
+void Game::initThisEntityBodyFunctions() {
+#include <nomad/game/functions/_EntityBodyFunctions.inl>
+}
+
 void Game::initThisEntityFunctions() {
     log::debug("Initializing this entity functions");
 

@@ -20,6 +20,11 @@ After resources and scripts are initialized, the game executes `game.entry` (def
 returns, the game event loop handles input,
 updates, and rendering until shutdown is requested.
 
+The module host supplies the game's application VM after successful compilation,
+before script initializers run. Checking and editor analysis configure the game
+API without an application VM or entry execution. Resource preparation, splash
+display, and compilation still finish before entry.
+
 Configure the initial window with `window.title`, `window.resolution`,
 `window.size`, and `window.fullscreen`. Set `resources.directory` to choose the
 asset root; this setting does not affect script locations. Script directories
@@ -32,6 +37,372 @@ resource directories, and validation rules.
 The API uses the `game`, `game.audio`, `game.music`, `game.debug`,
 `game.debug.console`, and `game.debug.draw` hubs. Scripts can extend these open
 hubs with their own declarations.
+
+## Geometry values
+
+The game module supplies the root struct types `Point` and `Rectangle`:
+
+```nomad
+point = new Point 10.0 20.0
+rectangle = new Rectangle 0.0 0.0 100.0 50.0
+copied = rectangle
+copied.move point.x point.y
+assert rectangle.left == 0.0
+assert copied.right == 110.0
+```
+
+`Point` has writable `float` fields `x` and `y`. `Rectangle` has writable `float`
+fields `x`, `y`, `width`, and `height`; `x` and `y` denote its top-left position.
+Use `new Point` or `new Rectangle` for zero-valued fields, or supply all fields
+to the corresponding value constructor. `move deltaX deltaY` shifts a value
+without changing its size.
+
+Rectangle exposes read-only edge properties `left`, `top`, `right`, and `bottom`.
+They reflect its current fields: `left` is `x`, `top` is `y`, `right` is
+`x + width`, and `bottom` is `y + height`. Assign the stored position or size
+fields to change the edges; the edge properties cannot be assigned. Dimensions
+are not normalized or restricted. Struct assignment and arguments copy the
+fields, so changing a copy does not change the original.
+
+These root names are reserved by the selected game module; use another name or
+a hub-qualified type for project-defined geometry. The types do not yet change
+entity properties or automatically write geometry values back to engine objects.
+
+## Entity movement
+
+Typed `game.Entity` references and lexical entity `this` receivers expose four
+`moveTo` overloads:
+
+| Call | Destination and arrival callback |
+| --- | --- |
+| `entity.moveTo x y speed` | Coordinates, without a callback. |
+| `entity.moveTo x y speed callback` | Coordinates and a `game.EntityArrival` delegate. |
+| `entity.moveTo destination speed` | A `Point`, without a callback. |
+| `entity.moveTo destination speed callback` | A `Point` and a `game.EntityArrival` delegate. |
+
+Coordinates and speed are floats; speed is measured in pixels per second.
+Point arguments supply a coordinate snapshot: changing the original Point later
+does not retarget the movement. Zero and negative speeds remain accepted.
+
+```nomad
+fun travel entity:game.Entity
+    destination = new Point 100.0 200.0
+    entity.moveTo destination 60.0 fun
+        print "Arrived"
+    end
+end
+```
+
+Each call replaces the previous move-to request and its callback, including when
+the new request has no callback. Arrival is checked on later updates, not during
+the setup call. Completion stops the movement before invoking the callback, so
+the callback may start a new request. The entity retains its callback and captures
+after completion or move/stop cancellation, until replacement or removal.
+Velocity-only setters do not cancel move-to motion.
+
+Legacy context calls retain their coordinate forms: `this.moveTo x y speed`,
+`this.moveToThen x y speed callback`, and their `other` equivalents. `other`
+calls still broadcast: arguments and the callback are evaluated once and shared
+across the selection. An empty selection still evaluates the arguments but
+moves nothing. Bare legacy `this` and `other` values remain integer IDs, not
+typed entity references. Lexical entity `this` uses the ordinary methods above;
+there is no class `moveToThen` alias.
+
+## Body types
+
+The module declares the `body` enum in Nomad. Its values remain `body.static`,
+`body.dynamic`, and `body.kinematic`, numbered 1, 2, and 3. Legacy
+`this.body.circle`, `this.body.rectangle`, and their `other` equivalents retain
+their arguments and selection behavior.
+
+Module hosts bind the legacy body functions after script declarations are
+available. Standalone C++ hosts must compile the module's body declaration and
+call `Game::registerBodyFunctions()` before compiling code that calls those
+functions. Load declarations with the game module's source-root ownership, as
+module hosts do. Creating a Game alone no longer declares this enum or these
+functions.
+
+## Physics worlds
+
+`PhysicsWorld` is a reference-semantic native resource:
+
+```nomad
+world = new PhysicsWorld 0.0 0.0
+alias = world
+world.step (1.0 / 60.0)
+world.destroy
+assert alias.valid == false
+alias.destroy
+```
+
+Supply horizontal and vertical gravity to the constructor. `step timeStep`
+advances the world by the supplied number of seconds using four Box2D substeps.
+Gravity must be finite; the timestep must be finite and nonnegative. A zero
+timestep is accepted.
+
+The read-only `valid` property reports whether the native world still exists.
+`destroy` immediately releases the world and its native bodies, even when aliases
+remain. Repeated destruction is safe; stepping a destroyed world raises a runtime
+error. Releasing the last reference also destroys a world that has not been
+explicitly destroyed.
+
+Existing scene physics keeps its per-layer worlds and current behavior.
+
+## Physics bodies
+
+Construct a body in a live world using the existing `body` enum:
+
+```nomad
+world = new PhysicsWorld 0.0 0.0
+physicsBody = new PhysicsBody world body.dynamic
+physicsBody.addCircle (new Point) 1.0 1 3 false
+physicsBody.addRectangle (new Rectangle 0.0 0.0 2.0 3.0) 2 3 true
+physicsBody.setTransform 10.0 20.0 0.0
+physicsBody.setVelocity 2.0 0.0
+world.step 0.5
+physicsBody.destroy
+world.destroy
+```
+
+`valid`, `x`, `y`, and `angle` are read-only properties. Transforms use world
+coordinates and radians; velocity is in world units per second.
+`addCircle center radius category mask sensor` and
+`addRectangle rectangle category mask sensor` attach shapes owned by the body.
+Both return an opaque integer shape token; callers may ignore it.
+Shape coordinates are body-local: a circle uses its center, while a rectangle
+uses its top-left corner and dimensions. Multiple solid or sensor shapes may be
+attached. Categories and masks use their integer bit patterns; sensor shapes
+detect overlaps without producing a solid collision response.
+
+Transforms, velocities, and shape coordinates must be finite. Circle radii must
+be finite and nonnegative; rectangle dimensions must be finite and positive.
+Other Box2D material settings retain their defaults.
+
+A body retains its world. Releasing the last body reference or calling `destroy`
+immediately releases its native body, attached shapes, and retained world
+reference. Repeated destruction is safe. Destroying a world invalidates all its
+bodies even when references survive; `valid` becomes false and other body
+operations raise runtime errors.
+
+Existing entity body configuration and collision callbacks continue to work.
+
+## Physics collision notifications
+
+After stepping a world, call `forEachCollision` with a
+`PhysicsCollisionHandler` delegate:
+
+```nomad
+world = new PhysicsWorld 0.0 0.0
+sensor = new PhysicsBody world body.kinematic
+visitor = new PhysicsBody world body.dynamic
+sensorShape = sensor.addCircle (new Point) 2.0 1 2 true
+visitorShape = visitor.addCircle (new Point) 1.0 2 1 false
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.firstShape == sensorShape
+    assert collision.secondShape == visitorShape
+end
+world.destroy
+```
+
+`PhysicsCollision` is an ordinary Nomad struct with fields `kind`, `firstShape`,
+and `secondShape`. Its constructor accepts those three values. Kinds are
+`PhysicsCollisionKind.SensorBegin`, `SensorEnd`, `ContactBegin`, and `ContactEnd`.
+Sensor pairs place the sensor first and the visitor second; solid-contact pairs
+retain Box2D's A/B order. Multiple shape pairs produce separate notifications.
+
+Sensor notifications are enabled for the shapes created by these APIs.
+Solid-contact notifications remain disabled unless enabled for a shape with
+`physicsBody.setContactEvents shapeToken true`; use `false` to disable them.
+Configure this before stepping, since changing notification settings during
+an existing contact can lose its begin/end pair. The shape must still be live
+and belong to that body; invalid, destroyed, and foreign-body tokens raise errors.
+These settings do not change collision filtering or solid collision response.
+
+Enumeration copies the currently available notifications before invoking the
+handler. Group order is sensor begin, sensor end, contact begin, then contact end,
+preserving Box2D order within each group. Handlers may destroy resources or step
+again without invalidating the copied values being enumerated. Copy a value into
+your own fields or collections to retain it. Handler errors propagate and stop
+that enumeration. Repeated enumeration reads the available notifications again;
+it does not consume a queue. Stepping alone does not call any handler.
+
+Shape tokens identify shapes only within their originating world's lifetime.
+Treat them as opaque values, not persistent IDs or promises that a shape remains
+valid. Retained collision values remain readable after shapes or the world are
+destroyed and do not keep resources alive. End notifications may name destroyed
+shapes, so keep any application association needed to process them yourself.
+Calling enumeration on an already-destroyed world raises an error; world
+destruction does not synthesize a final notification batch.
+
+## Window
+
+Use `game.window` to read or change the running game's window:
+
+```nomad
+game.window.title = "My game"
+game.window.setSizeAndCenter 800 480
+game.window.setResolution 800 480
+
+window = game.window
+mouse = window.mouse
+resolution = window.resolution
+mouse.x = 100.0
+resolution.width = 960
+```
+
+Assignments share the same live window, mouse, and resolution objects. The
+`game.window` reference and its `mouse` and `resolution` properties are read-only;
+their writable members remain assignable. New windows cannot be constructed
+with `new`. Access through a retained reference after the game is destroyed
+raises a runtime error.
+
+Window callbacks use the same receiver, for example `game.window.onClose` and
+`game.window.onResize`. A close request does not stop the game automatically when
+an `onClose` callback is registered.
+
+Existing scripts must replace the old `window.*` APIs with `game.window.*`.
+Window configuration keys in `nomad.toml` remain unchanged. Available properties,
+methods, and callback signatures are listed in the [Engine API](engine-api.md).
+
+## Scenes
+
+Read `game.scene` to obtain the scene for the current script invocation:
+
+```nomad
+current = game.scene
+current.loadInputMapping "controls"
+current.createEntity entities.player 100.0 100.0 0
+```
+
+Repeated reads in the same scene return the same reference. A retained reference
+continues to target that scene when another scene becomes current. Reading
+`game.scene` outside a scene context raises a runtime error.
+
+The following former `scene.*` functions are now methods on this reference:
+
+- `addAnimatedTile`
+- `createEntity`, `createEntityByName`, `createEntityByNameThen`, `createEntityThen`
+- `createTextByNameEntity`, `createTextEntity`, `createTextEntityAndThen`
+- `loadInputMapping`, `loadMap`
+- `pauseAll`, `unpauseAll`, `removeSelf`
+
+Their arguments and creation callbacks are unchanged. Creation and removal remain
+queued. `removeSelf` does not invalidate the reference until removal is processed;
+using it after removal or game destruction raises a runtime error. Scenes cannot
+be constructed with `new`.
+
+Scene and entity initializer callbacks retain their captured values when creation
+is requested, so they can run after the requesting function has returned:
+
+```nomad
+fun spawn current:game.Scene label:string
+    current.createEntity fun
+        this.name = label
+    end 100.0 100.0 0
+end
+```
+
+The scene/entity is constructed first, then its initializer runs in the new
+game context, followed by any post-create callback. Lexical captures keep their
+normal callback semantics. Named initializers use the same path. Finishing or
+canceling a queued request releases its captured values; an initializer failure
+propagates and prevents the post-create callback.
+
+Scene properties, camera and event APIs, and custom `scene.*` variables retain
+their existing syntax for now. Keep scene references in locals with another name,
+such as `current`, because the `scene.*` prefix still denotes the legacy context.
+
+## Entity geometry
+
+`game.Entity` references expose source-defined writable `float` properties `x`,
+`y`, `width`, and `height`. Host-bound object scripts can use the same properties
+through their typed `this` receiver. Reads and writes target that entity even
+when another entity is current.
+
+Entity references also expose writable stored fields:
+
+| Field | Type | Initial value |
+| --- | --- | --- |
+| `opacity` | `float` | `1.0` |
+| `paused` | `bool` | `false` |
+| `speed` | `float` | `0.0` |
+| `visible` | `bool` | `true` |
+| `z` | `float` | `0.0` |
+| `rectangle` | `Rectangle` | The supplied position and zero width/height |
+| `previousPosition` | `Point` | The initial rectangle position |
+| `velocity` | `Point` | `(0.0, 0.0)` |
+| `destination` | `Point` | `(0.0, 0.0)` |
+
+These are the same values used by rendering, native C++ accessors, and the legacy
+`this.*`/`other.*` APIs, not independent copies. Aliases share them; separate
+entities do not. Opacity and draw-order assignments retain their existing
+unrestricted values. Public entity construction remains scene-factory-only:
+the `game.Entity` constructor is private.
+
+Assigning `x` or `y` also sets the corresponding movement-destination coordinate,
+matching the legacy coordinate setters, and schedules the position for physics
+synchronization. Width and height remain unrestricted, including zero and
+negative values.
+
+The four geometry/vector fields are ordinary struct values. Direct field edits
+change the shared data but do not perform property-setter effects or automatically
+schedule physics synchronization. For example, `target.rectangle.x = 10.0` does
+not update `target.destination.x` or teleport an existing physics body; use
+`target.x = 10.0` for those effects. A copied struct is an independent snapshot;
+assign it back to the entity to update the stored value. Access through a
+retained reference after its entity or scene is removed raises a runtime error.
+
+Legacy `this.*` and `other.*` APIs retain their existing context and selection
+behavior. Project directory configuration and factory invocation for object
+scripts are not connected yet. This increment does not add native `position`,
+`size`, or bounding-box properties.
+
+### Pause and speed controls
+
+Use `target.pause` and `target.unpause` to change the entity's paused state and
+schedule its physics velocity to stop or resume at the next synchronization.
+Pausing preserves the stored velocity for resumption. These are ordinary methods
+on the selected `game.Entity`, independent of the current entity.
+
+Assigning `target.paused` directly changes the state without scheduling a physics
+velocity refresh, matching the legacy `this.paused`/`other.paused` assignments.
+An existing body keeps its velocity until another operation refreshes it. Use the
+methods when the body's velocity must also change.
+
+`target.speed` is the pixels-per-second speed used by an active move-to operation.
+Changing it affects the next movement update. It accepts unrestricted values and
+does not start movement or change a stored velocity by itself.
+
+### Velocity and movement controls
+
+`game.Entity` provides ordinary source methods for velocity and free movement:
+
+| Method | Effect |
+| --- | --- |
+| `target.setVelocity x y` or `target.setVelocity point` | Changes stored velocity and schedules a physics refresh only when either coordinate changes. |
+| `target.setVelocityX x` / `target.setVelocityY y` | Sets one coordinate and always schedules a physics refresh. |
+| `target.move x y` or `target.move point` | Uses the same changed-velocity behavior and cancels an active move-to operation. |
+| `target.stopMoving` | Sets velocity to zero and cancels an active move-to operation. |
+
+Velocity setters do not cancel move-to; its next movement update can replace
+their velocity. Move and stop leave the destination, speed, and arrival callback
+unchanged, but a canceled operation does not trigger arrival. A later move-to
+request can start movement again.
+
+Move-to steering runs after the entity's before-update systems, update callback,
+and after-update systems. Each update uses the current speed divided by the
+game's frames per second. A destination within that step is assigned directly,
+velocity is cleared, and the request is marked complete before its arrival
+callback runs. The callback runs once in the arriving entity's game context.
+Normal physics position writeback still applies; reaching a destination does
+not teleport an existing physics body.
+
+Direct `target.velocity` assignments and edits to its `x`/`y` fields remain raw
+data edits, without automatic physics refresh or move-to cancellation. Legacy
+`this.velocity.set` and `this.velocity.clear` use the tracked velocity setter;
+legacy axis assignments use the always-refresh axis setters.
 
 ## Features and guides
 

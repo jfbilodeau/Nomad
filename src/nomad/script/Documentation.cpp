@@ -2,6 +2,7 @@
 
 #include <nomad/script/Documentation.hpp>
 
+#include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/Parser.hpp>
 
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 namespace nomad {
 
@@ -26,7 +28,8 @@ NomadString getDocumentedTypeName(const Runtime*, const Type* type) {
 }
 
 NomadString getCallableSignature(const Runtime* runtime, const Callable& callable) {
-    auto signature = callable.getName();
+    auto signature = callable.getType() == CallableType::Constructor ?
+        callable.getClassType()->getTypeName() : callable.getShortName();
     for (const auto& parameter : callable.getParameters()) {
         signature += " " + parameter.name + ":" + getDocumentedTypeName(runtime, parameter.type);
     }
@@ -49,6 +52,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
     members.reserve(memberIds.size());
 
     for (const auto memberId : memberIds) {
+        if (!compiler::canAccessMember(*runtime, memberId)) continue;
         switch (runtime->getMemberType(memberId)) {
         case MemberType::Property: {
             if (const auto info = runtime->getNativePropertyInfo(memberId)) {
@@ -60,13 +64,14 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
         case MemberType::Method: {
             const auto* method = runtime->getNativeMemberMethod(memberId);
             if (method != nullptr) {
-                members.emplace_back(memberId, MemberType::Method, method->getClassType(), method->getName(),
+                members.emplace_back(memberId, MemberType::Method, method->getClassType(), method->getShortName(),
                     getCallableSignature(runtime, *method));
             }
             break;
         }
 
         case MemberType::Unknown:
+        case MemberType::Variable:
             break;
         }
     }
@@ -77,13 +82,33 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
         for (const auto* type : types) {
             const auto* composite = type->asCompositeType();
             if (composite == nullptr || type->isInternal()) continue;
+            for (const auto* variable : composite->getVariables()) {
+                if (!compiler::canAccessMember(*runtime, variable->getId())) continue;
+                members.emplace_back(variable->getId(), MemberType::Variable, type, variable->getName());
+            }
             for (const auto* property : composite->getProperties()) {
-                if (property->asNativeProperty() != nullptr) continue;
-                members.emplace_back(property->getId(), MemberType::Property, type, property->getName());
+                if (
+                    property->asNativeProperty() != nullptr ||
+                    !compiler::canAccessMember(*runtime, property->getId())
+                ) {
+                    continue;
+                }
+
+                members.emplace_back(
+                    property->getId(), MemberType::Property,
+                    type, property->getName()
+                );
             }
             for (const auto* method : composite->getMethods()) {
-                if (method->asScriptMethod() == nullptr || method->getName() == composite->getInitializerName()) continue;
-                members.emplace_back(method->getId(), MemberType::Method, type, method->getName(),
+                if (
+                    method->asScriptMethod() == nullptr ||
+                    method->getShortName().find('$') != NomadString::npos ||
+                    !compiler::canAccessMember(*runtime, method->getId())
+                ) {
+                    continue;
+                }
+
+                members.emplace_back(method->getId(), MemberType::Method, type, method->getShortName(),
                     getCallableSignature(runtime, *method));
             }
         }
@@ -188,6 +213,11 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     while (constantId.isValid()) {
         auto name = runtime->getConstantName(constantId);
+        if (!runtime->canAccessDeclaration(name)) {
+            constantId = runtime->getNextConstantId(constantId);
+            continue;
+        }
+
         auto type = runtime->getConstantType(constantId);
         RuntimeValue value;
         runtime->getConstantValue(constantId, value);
@@ -244,7 +274,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             }
             constantTextValue = std::format("\"{}\"", escaped);
         } else if (constant.type == runtime->getFunctionType()) {
-            constantTextValue = runtime->getScriptFunction(CallableId{constant.value.getIdValue()})->getName();
+            constantTextValue = runtime->getScriptFunction(CallableId{constant.value.getIdValue()})->getQualifiedName();
         } else {
             constantTextValue = "<unknown_type>";
         }
@@ -304,7 +334,9 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             auto name = context->getVariableName(variableId);
             auto type = context->getVariableType(variableId);
 
-            variables.emplace_back(name, type, VariableType::Context);
+            if (runtime->canAccessDeclaration(name)) {
+                variables.emplace_back(name, type, VariableType::Context);
+            }
 
             variableId = context->getNextVariableId(variableId);
         }
@@ -341,6 +373,25 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     generateMemberDocumentation(runtime, out);
 
+    std::vector<const Property*> hubProperties;
+    for (const auto* property : runtime->getTypeManager().getProperties()) {
+        if (property->getDeclaringHub() != nullptr && runtime->canAccessHubProperty(property->getId(), {})) {
+            hubProperties.push_back(property);
+        }
+    }
+
+    if (!hubProperties.empty()) {
+        out << "## Hub Properties" << std::endl << std::endl;
+        std::ranges::sort(hubProperties, {}, &Property::getName);
+        for (const auto* property : hubProperties) {
+            const auto writable = property->hasSetterCallable() && runtime->canAccessHubProperty(property->getId(), {}, true);
+            out << "### `" << property->getName() << "` (*" << (writable ? "read/write" : "read-only")
+                << " property*)" << std::endl << std::endl;
+            out << "`" << property->getName() << ":" << property->getValueType()->getTypeName() << "`"
+                << std::endl << std::endl;
+        }
+    }
+
     out << "## Functions" << std::endl;
 
     enum class FunctionType {
@@ -362,9 +413,12 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     while (nativeFunctionId.isValid()) {
         const auto* nativeFunction = runtime->getNativeFunction(nativeFunctionId);
-        if (nativeFunction != nullptr) {
+        if (
+            nativeFunction != nullptr &&
+            runtime->getFunctionLookupKey(nativeFunctionId).find('$') == NomadString::npos
+        ) {
             functions.emplace_back(
-                nativeFunction->getName(),
+                nativeFunction->getQualifiedName(),
                 FunctionType::Native,
                 nativeFunction->getDoc(),
                 nativeFunction->getParameters(),
@@ -380,7 +434,9 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
     runtime->getScriptFunctions(scriptFunctions);
 
     for (auto function: scriptFunctions) {
-        if (function->isNested() || function->getName().starts_with("$")) continue;
+        if (function->isNested() || function->getQualifiedName().starts_with("$") ||
+            runtime->isPropertyAccessor(function->getId()) ||
+            !runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))) continue;
         std::vector<Parameter> parameters;
 
         for (NomadIndex i = 0; i < function->getParameterCount(); i++) {
@@ -395,7 +451,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         }
 
         functions.emplace_back(
-            function->getName(),
+            function->getQualifiedName(),
             FunctionType::Script,
             "",
             parameters,
@@ -490,7 +546,8 @@ void generateTypeDocumentation(const Runtime* runtime, std::ostream& out) {
         return getCallableSignature(runtime, *left) < getCallableSignature(runtime, *right);
     });
     std::erase_if(types, [&](const Type* type) {
-        return type->isInternal() || (type->getDocumentation().empty() && !scriptTypes.contains(type));
+        return type->isInternal() || runtime->getInaccessibleType(type) != nullptr ||
+            (type->getDocumentation().empty() && !scriptTypes.contains(type));
     });
     std::ranges::sort(types, {}, &Type::getTypeName);
 
@@ -507,9 +564,13 @@ void generateTypeDocumentation(const Runtime* runtime, std::ostream& out) {
         if (!type->getDocumentation().empty()) out << type->getDocumentation() << std::endl;
         for (const auto* candidate : constructors) {
             const auto& constructor = *candidate;
-            if (constructor.getConstructedType() != type) {
+            if (
+                constructor.getConstructedType() != type ||
+                constructor.getVisibility() != MemberVisibility::Public
+            ) {
                 continue;
             }
+
             out << std::endl << "Constructor: `new " << getCallableSignature(runtime, constructor);
             out << "` -> `" << type->getTypeName() << "`" << std::endl;
         }
@@ -538,7 +599,19 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
 
         out << "#### `" << member.name << "`";
 
-        if (member.memberType == MemberType::Property) {
+        if (member.memberType == MemberType::Variable) {
+            const auto* variable = runtime->getVariable(std::get<MemberVariableId>(member.id));
+            if (variable == nullptr) {
+                throw NomadException("Registered variable is unavailable");
+            }
+
+            out << " (*read/write variable*)" << std::endl << std::endl;
+            out << "`" << member.name << ":" << getDocumentedTypeName(runtime, variable->getValueType()) << "`"
+                << std::endl << std::endl;
+            if (!variable->getDoc().empty()) {
+                out << variable->getDoc() << std::endl << std::endl;
+            }
+        } else if (member.memberType == MemberType::Property) {
             const auto* property = runtime->getProperty(std::get<PropertyId>(member.id));
             if (property == nullptr) {
                 throw NomadException("Registered property is unavailable");
@@ -546,17 +619,24 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
 
             const auto native = property->asNativeProperty() != nullptr;
             NomadString access = "read/write";
+            if (!native) {
+                access = property->hasSetterMethod() && compiler::canAccessMember(*runtime, member.id, nullptr, true) ?
+                    "read/write" : "read-only";
+            }
+
             if (native) {
                 const auto info = runtime->getNativePropertyInfo(member.id);
                 if (!info) {
                     throw NomadException("Registered native property is unavailable");
                 }
                 const auto canRead = static_cast<bool>(info->getFn) || info->getterMethodId.isValid();
-                const auto canWrite = static_cast<bool>(info->setFn) || info->setterMethodId.isValid();
+                const auto canWrite = (static_cast<bool>(info->setFn) || info->setterMethodId.isValid()) &&
+                    compiler::canAccessMember(*runtime, member.id, nullptr, true);
                 access = canRead ? (canWrite ? "read/write" : "read-only") : "write-only";
             }
 
-            out << " (*" << access << (native ? " property*)" : " field*)") << std::endl;
+            out << " (*" << access << (member.memberType == MemberType::Property ? " property*)" : " variable*)")
+                << std::endl;
             out << std::endl;
             out << "`" << member.name << ":" << getDocumentedTypeName(runtime, property->getValueType()) << "`"
                 << std::endl;
@@ -571,8 +651,13 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                 throw NomadException("Registered method is unavailable");
             }
 
-            out << " (*method*)" << std::endl;
+            out << (method->getReceiverType() == nullptr ? " (*auto-static method*)" : " (*method*)") << std::endl;
             out << std::endl;
+            if (method->getReceiverType() == nullptr) {
+                out << "Callable through `" << method->getClassType()->getTypeName()
+                    << "." << method->getShortName() << "` or an instance." << std::endl << std::endl;
+            }
+
             if (method->asScriptMethod() != nullptr) {
                 out << "`" << getCallableSignature(runtime, *method) << " -> "
                     << getDocumentedTypeName(runtime, method->getReturnType()) << "`" << std::endl;
@@ -664,6 +749,7 @@ void generateKeywords(Runtime* runtime, std::ostream& out) {
     auto compiler = runtime->createCompiler();
     std::vector<NomadString> statements;
     compiler->getRegisteredStatements(statements);
+    std::erase(statements, "foreign");
 
     for (auto& statement : statements) {
         out << statement << "\n";
@@ -674,7 +760,7 @@ void generateKeywords(Runtime* runtime, std::ostream& out) {
     const auto nativeFunctions = runtime->getNativeFunctions();
 
     for (const auto* nativeFunction : nativeFunctions) {
-        out << nativeFunction->getName() << "\n";
+        out << nativeFunction->getQualifiedName() << "\n";
     }
 
     out << "--- NativeMembers ---\n";
@@ -702,6 +788,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
         "numbers",
         "classes",
         "structs",
+        "hubs",
         "blocks",
         "keywords",
         "literals",
@@ -787,7 +874,9 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
 
     const auto ordinaryPatterns = array({
         createInclude("comments"), createInclude("formatStrings"), createInclude("strings"),
-        createInclude("numbers"), createInclude("blocks"), createInclude("keywords"),
+        createInclude("numbers"), createInclude("delegates"),
+        createInclude("foreignDeclarations"), createInclude("foreignProperties"),
+        createInclude("blocks"), createInclude("keywords"),
         createInclude("literals"), createInclude("functions"), createInclude("nativeMembers"),
         createInclude("types"), createInclude("operators")
     });
@@ -798,26 +887,110 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     block["patterns"] = ordinaryPatterns;
     repository["blocks"] = createPatternRepositoryEntry(std::move(block));
 
+    object delegate;
+    delegate["begin"] = "^\\s*(delegate)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\b";
+    delegate["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "entity.name.type.nomad"}})}
+    });
+    delegate["end"] = "$";
+    delegate["patterns"] = array({
+        createInclude("comments"), createInclude("types"), createInclude("keywords")
+    });
+    repository["delegates"] = createPatternRepositoryEntry(std::move(delegate));
+
+    object foreignDeclaration;
+    foreignDeclaration["begin"] =
+        "^\\s*(?:(private)\\s+)?(foreign)\\s+(?:(fun)\\s+([A-Za-z_][A-Za-z0-9_.]*)|(init)\\b)";
+    foreignDeclaration["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "keyword.control.nomad"}})},
+        {"4", object({{"name", "entity.name.function.nomad"}})},
+        {"5", object({{"name", "keyword.control.nomad"}})}
+    });
+    foreignDeclaration["end"] = "$";
+    foreignDeclaration["patterns"] = array({
+        createInclude("comments"), createInclude("types"), createInclude("keywords")
+    });
+    repository["foreignDeclarations"] = createPatternRepositoryEntry(std::move(foreignDeclaration));
+
+    object foreignProperty;
+    foreignProperty["begin"] = "^\\s*(?:(private)\\s+)?(foreign)\\s+(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*:";
+    foreignProperty["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "keyword.control.nomad"}})},
+        {"4", object({{"name", "variable.other.property.nomad"}})}
+    });
+    foreignProperty["end"] = "^(?!\\s*(?:#|$|(?:private\\s+)?set\\s*(?:#|$)))";
+    object foreignSetter;
+    foreignSetter["match"] = "^\\s*(?:(private)\\s+)?(set)\\b";
+    foreignSetter["captures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})}
+    });
+    foreignProperty["patterns"] = array({
+        createInclude("comments"), foreignSetter, createInclude("types"), createInclude("keywords")
+    });
+    repository["foreignProperties"] = createPatternRepositoryEntry(std::move(foreignProperty));
+
     object constructor;
-    constructor["begin"] = "^\\s*(init)\\b";
-    constructor["beginCaptures"] = object({{"1", object({{"name", "keyword.control.nomad"}})}});
+    constructor["begin"] = "^\\s*(?:(private)\\s+)?(init)\\b";
+    constructor["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})}
+    });
     constructor["end"] = "^\\s*end\\b";
     constructor["patterns"] = ordinaryPatterns;
     repository["constructors"] = createPatternRepositoryEntry(std::move(constructor));
 
+    object propertyDeclaration;
+    propertyDeclaration["begin"] = "^\\s*(?:(private)\\s+)?(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s*(?:#|$))";
+    propertyDeclaration["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "variable.other.property.nomad"}})}
+    });
+    propertyDeclaration["end"] = "^\\s*end\\b";
+    auto propertyPatterns = array({
+        createMatchPattern("keyword.control.nomad", "^\\s*(?:private\\s+)?set\\b(?=\\s*(?:#|$))")
+    });
+    for (const auto& pattern : ordinaryPatterns) {
+        propertyPatterns.push_back(pattern);
+    }
+
+    propertyDeclaration["patterns"] = std::move(propertyPatterns);
+    auto shortcutProperty = propertyDeclaration;
+    shortcutProperty["begin"] =
+        "^\\s*(?:(private)\\s+)?(prop)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s+[^#\\s])";
+    shortcutProperty["end"] = "^(?!\\s*(?:#|$|(?:private\\s+)?set\\b(?!\\s*=)))";
+    auto shortcutPatterns = array({
+        createMatchPattern("keyword.control.nomad", "^\\s*(?:private\\s+)?set\\b(?=\\s+[^#\\s=])")
+    });
+    for (const auto& pattern : ordinaryPatterns) {
+        shortcutPatterns.push_back(pattern);
+    }
+
+    shortcutProperty["patterns"] = std::move(shortcutPatterns);
+    repository["propertyShortcuts"] = createPatternRepositoryEntry(std::move(shortcutProperty));
+    repository["properties"] = createPatternRepositoryEntry(std::move(propertyDeclaration));
+
     object classDeclaration;
-    classDeclaration["begin"] = "^\\s*(?:(open)\\s+)?(class)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
+    classDeclaration["begin"] = "^\\s*(?:(open|private)\\s+)?(class)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
     classDeclaration["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "keyword.control.nomad"}})},
         {"3", object({{"name", "entity.name.type.nomad"}})}
     });
     classDeclaration["end"] = "^\\s*end\\b";
-    auto classPatterns = array({createInclude("constructors")});
+    auto classPatterns = array({
+        createInclude("constructors"), createInclude("properties"), createInclude("propertyShortcuts")
+    });
     for (const auto& pattern : ordinaryPatterns) classPatterns.push_back(pattern);
     classDeclaration["patterns"] = std::move(classPatterns);
     auto structDeclaration = classDeclaration;
-    structDeclaration["begin"] = "^\\s*(struct)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
+    structDeclaration["begin"] = "^\\s*(?:private\\s+)?(struct)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
     structDeclaration["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "entity.name.type.nomad"}})}
@@ -825,18 +998,51 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     repository["classes"] = createPatternRepositoryEntry(std::move(classDeclaration));
     repository["structs"] = createPatternRepositoryEntry(std::move(structDeclaration));
 
+    object hubDeclaration;
+    hubDeclaration["begin"] = "^\\s*(?:(open)\\s+)?(hub)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
+    hubDeclaration["beginCaptures"] = object({
+        {"1", object({{"name", "keyword.control.nomad"}})},
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "entity.name.namespace.nomad"}})}
+    });
+    hubDeclaration["end"] = "^\\s*end\\b";
+    auto hubPatterns = array({
+        createInclude("classes"), createInclude("structs"), createInclude("hubs"),
+        createInclude("properties"), createInclude("propertyShortcuts")
+    });
+    for (const auto& pattern : ordinaryPatterns) {
+        hubPatterns.push_back(pattern);
+    }
+
+    hubDeclaration["patterns"] = std::move(hubPatterns);
+    repository["hubs"] = createPatternRepositoryEntry(std::move(hubDeclaration));
+
     repository["literals"] = createPatternRepositoryEntry(
         createMatchPattern("constant.language.boolean.nomad", createWordPattern({"true", "false"}))
     );
 
-    std::vector<NomadString> nativeFunctionNames;
+    std::vector<NomadString> functionNames;
     const auto nativeFunctions = runtime->getNativeFunctions();
-    nativeFunctionNames.reserve(nativeFunctions.size());
+    functionNames.reserve(nativeFunctions.size());
     for (const auto* nativeFunction : nativeFunctions) {
-        nativeFunctionNames.push_back(nativeFunction->getName());
+        functionNames.push_back(nativeFunction->getQualifiedName());
     }
+
+    std::vector<const ScriptFunction*> scriptFunctions;
+    std::as_const(*runtime).getScriptFunctions(scriptFunctions);
+    for (const auto* function : scriptFunctions) {
+        if (
+            !function->isNested() &&
+            !function->getQualifiedName().starts_with('$') &&
+            !runtime->isPropertyAccessor(function->getId()) &&
+            runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))
+        ) {
+            functionNames.push_back(function->getQualifiedName());
+        }
+    }
+
     repository["functions"] = createPatternRepositoryEntry(
-        createMatchPattern("support.function.nomad", createWordPattern(nativeFunctionNames))
+        createMatchPattern("support.function.nomad", createWordPattern(functionNames))
     );
 
     repository["nativeMembers"] = createPatternRepositoryEntry(
@@ -852,7 +1058,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     std::vector<NomadString> typeNames;
     typeNames.reserve(types.size());
     for (const auto* type : types) {
-        if (!type->isInternal()) {
+        if (!type->isInternal() && runtime->getInaccessibleType(type) == nullptr) {
             typeNames.push_back(type->getTypeName());
         }
     }
@@ -862,7 +1068,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     );
 
     root["repository"] = std::move(repository);
-    root["foldingStartMarker"] = "\\b(class|struct|fun|hub|if|else|enum)\\b|^\\s*init\\b";
+    root["foldingStartMarker"] = "\\b(class|struct|fun|hub|if|else|enum|prop)\\b|^\\s*init\\b";
     root["foldingStopMarker"] = "\\bend\\b";
     out << boost::json::serialize(root) << std::endl;
 }

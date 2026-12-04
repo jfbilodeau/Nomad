@@ -35,7 +35,15 @@ public:
     virtual ~ScriptCallableBase();
 
     [[nodiscard]] virtual CallableId getId() const = 0;
-    [[nodiscard]] virtual const NomadString& getName() const = 0;
+    [[nodiscard]] virtual const NomadString& getShortName() const = 0;
+    [[nodiscard]] virtual const NomadString& getQualifiedName() const = 0;
+    [[nodiscard]] virtual const NomadString& getFullName() const = 0;
+    [[nodiscard]] virtual const NomadString& getSourceIdentity() const = 0;
+    virtual void setDeclarationSource(
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    ) = 0;
     [[nodiscard]] virtual const std::vector<Parameter>& getParameters() const = 0;
     [[nodiscard]] virtual NomadIndex getParameterCount() const = 0;
     [[nodiscard]] virtual NomadIndex getParameterOffset(NomadId parameterId) const = 0;
@@ -44,6 +52,9 @@ public:
     [[nodiscard]] virtual CallStorageLayout getCallStorageLayout(NomadIndex argumentSlotCount) const = 0;
     [[nodiscard]] virtual const Type* getReturnType() const = 0;
     [[nodiscard]] virtual const Type* getClassType() const = 0;
+    [[nodiscard]] virtual const Type* getReceiverType() const = 0;
+    [[nodiscard]] virtual MemberVisibility getVisibility() const = 0;
+    virtual void setVisibility(MemberVisibility visibility) = 0;
     virtual void setReturnType(const Type* returnType) = 0;
 
     [[nodiscard]] const NomadString& getPath() const { return m_path; }

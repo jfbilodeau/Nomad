@@ -13,13 +13,26 @@ command-specific help. Options belong to individual verbs.
 | `nomad check [directory]` | Validate project scripts and sprite packing through the sibling `nomadc`. |
 | `nomad run [directory] [--debug\|--no-debug] [-- application-arguments...]` | Launch the sibling runtime from the project root, forwarding application arguments unchanged. |
 | `nomad package [directory] [--force] [--dry-run]` | Create a standalone game ZIP using the included runtime bundle. |
-| `nomad generate-bindings <module-directory> [--output <directory>] [--sdk <directory>] [--check]` | Generate experimental C++ enum and stored-field configuration interfaces from module scripts. |
+| `nomad generate-bindings <module-directory> [--output <directory>] [--sdk <directory>] [--check]` | Generate experimental C++ enum, class, struct, delegate, and hub interfaces from module scripts. |
 | `nomad version` | Print the SDK version. |
 
 Project discovery searches the requested directory and its parents for
 `nomad.toml`. Commands reject projects requiring a newer SDK.
 Packaging additionally requires an exact match between the runtime bundle
 version and `nomad.version`.
+
+`check`, `run`, and `package` accept `--assertions` or `--no-assertions` to
+override `compiler.assertions`. They are mutually exclusive. Assertions default
+to enabled during development and disabled when packaging; an explicit TOML
+setting applies to both. For example:
+
+```console
+nomad run --no-assertions
+nomad package --assertions
+```
+
+Packages retain unchanged sources and record the selected assertion setting in
+their configuration for compilation at startup.
 
 For `run`, the first `--` ends launcher options. Everything after it, including
 option-looking strings, belongs to the application. With `os` selected,
@@ -45,11 +58,35 @@ relative to the current working directory. Commit the generated files:
 
 - `include/nomad/generated/<module-name>/Bindings.hpp`
 - `src/Bindings.cpp`
+- `src/ModuleBindings.cpp`
 - `nomad-module.cmake`
 
-Supported declarations are enums and configuration classes with primitive or
-enum stored fields and a zero-argument script constructor. Methods, structs,
-parameterized classes, and native properties are not supported.
+The inventory exposes `NOMAD_BINDING_MODULE_SOURCES` for the owning module DLL's
+automatic binding-registration export. Ordinary C++ consumers use
+`NOMAD_BINDING_SOURCES`; do not combine several module-registration exports in
+one target.
+
+Supported declarations are enums, classes, structs, named delegates, and hubs. Fields,
+properties, methods/functions, and constructor overloads expose typed C++
+interfaces. Signatures support primitive, string, enum, class-reference, named delegate, and
+complete struct values. Generated type wrappers are trusted host interfaces:
+private fields, properties, methods, constructors, and setters are accessible
+from C++; Nomad source visibility is unchanged. Generated method and hub-function
+calls use `invoke` followed by the capitalized member name, such as
+`invokeSetVelocity`, without an inserted underscore. Field/property accessors
+retain `get`/`set` names; constructors retain `create`. Referenced dependency types
+are included without exporting unrelated
+dependency APIs.
+
+Anonymous callback signatures, generic value types, and stored hub struct variables are unsupported;
+hub properties/functions can carry structs. Foreign declarations written in Nomad
+are available to source analysis. Foreign class and public hub callables also
+produce typed implementation-binding helpers for post-compile C++ registration,
+including trusted binding of private class constructors/methods and setters.
+Generation does not load C++-only declarations. Existing primitive/enum
+configuration classes retain their previous generated interface. See
+[implementation bindings](embedding.md#generated-implementation-binding-helpers)
+for callback types, ownership, and current limits.
 
 `--check` reports stale or missing generated files with a nonzero exit code
 without writing anything. Generation preserves unrelated output files and rejects
@@ -66,6 +103,7 @@ Packaging automatically packs raw sprites; see [Sprites](sprites.md#source-and-c
 | `nomadc check [path]` | Compile-check without running scripts or opening a window. |
 | `nomadc dump [path] [--function <name>]` | Print VM instructions as text without execution. |
 | `nomadc docs [path] --output <file>` | Generate language and engine API Markdown. `-o` aliases `--output`. |
+| `nomadc textmate [path] --output <file>` | Generate the TextMate syntax grammar without executing scripts. |
 | `nomadc version` | Print the compiler version. |
 
 A path may name one `.nomad` file or a directory to compile recursively.
@@ -77,10 +115,14 @@ return `void`.
 Checks expose the configured module APIs without opening a window or executing
 scripts. Diagnostics include source locations; errors return a nonzero exit code.
 
+`check` and `dump` accept `--assertions` and `--no-assertions`, with the same
+precedence as project-manager commands. Disabling assertions does not suppress
+syntax or type errors in their conditions.
+
 Instruction dumps include script functions, methods, constructors, and generated
 class initializers. `--function` limits the dump to a named free function.
 
-Generated API Markdown includes registered types, constructors, fields, methods,
+Generated API Markdown includes registered types, constructors, variables, properties, methods,
 and functions. Documentation generation does not execute scripts.
 
 Project-aware checks also validate sprites and report packing results; see
@@ -101,6 +143,11 @@ for setup and current limitations.
 
 ## Runtime
 
+`nomad-runtime` takes options without a command verb. With no arguments it
+discovers the project from the current directory. `--help` or `-h` prints its
+host options without loading a project. Additional module-owned options are
+accepted before `--`; registered host options still require valid values.
+
 `nomad-runtime` discovers the current project's configuration, initializes scripts,
 and invokes its runnable module. The game module executes `game.entry` (default
 `main`) before entering its event loop. `--project-path <directory-or-nomad.toml>` selects a project
@@ -108,10 +155,14 @@ instead of discovering one from the current directory. Resource paths are
 resolved from that project's configuration. `--debug` enables the debug console and physics debug drawing;
 `--no-debug` disables project-configured debug mode. Neither option changes logging settings.
 
+`--assertions` and `--no-assertions` override assertion compilation for this
+launch, independently of debug mode. They also work with packaged executables.
+
 Direct launches accept application arguments after `--` as well:
 `nomad-runtime --project-path MyProject -- "Player One" --help`.
 Packaged executables use the same convention: `MyGame -- "Player One" --help`.
-After the separator, `--help`, `--project-path`, `--debug`, and `--no-debug` are
+After the separator, `--help`, `--project-path`, `--debug`, `--no-debug`,
+`--assertions`, and `--no-assertions` are
 application data, not runtime options. Without `--`, `os.argv` is empty.
 See [os](nomad-os.md) for startup environment and path snapshots.
 

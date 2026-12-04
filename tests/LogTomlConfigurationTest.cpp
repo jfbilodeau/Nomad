@@ -10,6 +10,7 @@
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
+#include <ModuleTestFixture.hpp>
 #include <TestDirectory.hpp>
 
 #include <boost/dll/shared_library.hpp>
@@ -233,7 +234,8 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_shapes_unknown_fields_and_invalid_values) {
 }
 
 BOOST_AUTO_TEST_CASE(tooling_modes_validate_without_changing_the_logger) {
-    const TestDirectory directory("log-toml-host");
+    ModuleTestFixture fixture;
+    const auto& directory = fixture.getDirectory();
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"log"});
     auto& logger = log::getLogger();
     const auto level = logger.getLogLevel();
@@ -244,13 +246,13 @@ BOOST_AUTO_TEST_CASE(tooling_modes_validate_without_changing_the_logger) {
             "[log]\nlevel = 'critical'\ndelivery-mode = 'synchronous'\n"
             "[[log.sinks]]\ntype = 'file'\n"
         );
-        const auto host = ModuleHost::create(configuration, directory.getPath(), modules, {}, mode);
+        fixture.start(modules, mode, configuration);
         BOOST_TEST((logger.getLogLevel() == level));
         BOOST_TEST((logger.getDeliveryMode() == deliveryMode));
         BOOST_TEST(logger.getSink(memoryId) != nullptr);
         BOOST_TEST(std::filesystem::is_empty(directory.getPath()));
-        BOOST_CHECK_EXCEPTION((void)ModuleHost::create(
-            NomadConfiguration::parse("[log]\nlevel = 'invalid'"), directory.getPath(), modules, {}, mode
+        BOOST_CHECK_EXCEPTION((void)fixture.start(
+            modules, mode, NomadConfiguration::parse("[log]\nlevel = 'invalid'")
         ), NomadException, [](const auto& error) {
             return NomadStringView(error.what()).find("log.level") != NomadStringView::npos;
         });

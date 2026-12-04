@@ -58,18 +58,6 @@ void Game::initSystemFunctions() {
         m_runtime->getIntegerType(),
         NomadDoc("Creates an RGBA color from red, green, blue and alpha components (0-255).")
     );
-
-    if (m_ownedRuntime) {
-        m_runtime->registerNativeFunction(
-            "system.exit",
-            [this](VirtualMachine* /*interpreter*/) {
-                quit();
-            },
-            {},
-            m_runtime->getVoidType(),
-            NomadDoc("Exits the game.")
-        );
-    }
 }
 
 } // nomad

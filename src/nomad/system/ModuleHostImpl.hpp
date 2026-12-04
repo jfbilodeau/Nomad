@@ -25,6 +25,7 @@ public:
     void loadModules(const std::vector<ModuleManifest>& modules);
     [[nodiscard]] Runtime* getRuntime() const override;
     [[nodiscard]] Compiler* getCompiler() const override;
+    [[nodiscard]] VirtualMachine* getVirtualMachine() const override;
     [[nodiscard]] bool pollExit() override;
     void requestExit(int status = 0) override;
     [[nodiscard]] int run() override;
@@ -46,6 +47,8 @@ private:
         boost::dll::shared_library library;
         ModuleContext context;
         ModuleCallbacks callbacks;
+        const ModuleBindingCallbacks* bindings = nullptr;
+        bool bindingsRegistered = false;
     };
 
     void prepareCompilation(const std::function<void()>& compileScripts);
@@ -54,10 +57,12 @@ private:
     ProjectMetadata m_projectMetadata;
     NomadPath m_projectDirectory;
     std::vector<NomadString> m_arguments;
+    CompilerOptions m_compilerOptions;
     std::vector<std::unique_ptr<LoadedModule>> m_modules;
     std::vector<SourceRoot> m_moduleScriptRoots;
     std::unique_ptr<Runtime> m_runtime;
     std::unique_ptr<Compiler> m_compiler;
+    std::unique_ptr<VirtualMachine> m_virtualMachine;
     std::atomic<bool> m_exitRequested = false;
     std::atomic<int> m_exitStatus = 0;
     std::mutex m_exitMutex;

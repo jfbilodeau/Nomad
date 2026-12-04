@@ -33,7 +33,7 @@ struct FunctionOutcome {
 // Compiles and executes Nomad source code against a fresh runtime. One instance per test.
 class LanguageTestFixture {
 public:
-    LanguageTestFixture();
+    explicit LanguageTestFixture(const CompilerOptions& options = {});
     LanguageTestFixture(const LanguageTestFixture&) = delete;
     LanguageTestFixture& operator=(const LanguageTestFixture&) = delete;
     ~LanguageTestFixture();

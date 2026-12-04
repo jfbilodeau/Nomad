@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/Location.hpp>
+
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
@@ -23,11 +25,14 @@ public:
         std::vector<Parameter> parameters,
         const Type* returnType,
         NomadString doc,
-        bool deferSignatureValidation = false
+        bool deferSignatureValidation = false,
+        const Location& location = Location()
     );
 
     [[nodiscard]] const NativeFunction* asNativeFunction() const override { return this; }
     [[nodiscard]] const NativeFunctionFn& getFn() const;
+    [[nodiscard]] bool hasImplementation() const noexcept;
+    void setFn(NativeFunctionFn fn);
     [[nodiscard]] bool isSignatureResolved() const;
     [[nodiscard]] NomadString getReturnTypeName() const;
     void resolveParameterType(NomadIndex index, const Type* type);
@@ -50,11 +55,14 @@ public:
         NativeFunctionFn fn,
         std::vector<Parameter> parameters,
         const Type* returnType,
-        NomadString doc
+        NomadString doc,
+        const Location& location = Location()
     );
 
     [[nodiscard]] const NativeMethod* asNativeMethod() const override { return this; }
-    [[nodiscard]] const NativeFunctionFn& getFn() const { return m_fn; }
+    [[nodiscard]] const NativeFunctionFn& getFn() const;
+    [[nodiscard]] bool hasImplementation() const noexcept;
+    void setFn(NativeFunctionFn fn);
 
 private:
     NativeFunctionFn m_fn;
@@ -69,12 +77,15 @@ public:
         const Type* createdType,
         NativeFunctionFn fn,
         std::vector<Parameter> parameters,
-        NomadString doc
+        NomadString doc,
+        const Location& location = Location()
     );
 
     [[nodiscard]] const NativeConstructor* asNativeConstructor() const override { return this; }
     [[nodiscard]] const Type* getConstructedType() const override;
-    [[nodiscard]] const NativeFunctionFn& getFn() const { return m_fn; }
+    [[nodiscard]] const NativeFunctionFn& getFn() const;
+    [[nodiscard]] bool hasImplementation() const noexcept;
+    void setFn(NativeFunctionFn fn);
 
 private:
     NativeFunctionFn m_fn;

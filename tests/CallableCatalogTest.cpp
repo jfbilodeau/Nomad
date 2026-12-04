@@ -7,6 +7,8 @@
 
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/Location.hpp>
+
 #include <nomad/compiler/CallNode.hpp>
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/Parser.hpp>
@@ -14,6 +16,7 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -21,8 +24,11 @@
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/Path.hpp>
 #include <nomad/system/SystemFunctions.hpp>
 
+#include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
 #include <span>
@@ -120,9 +126,282 @@ CallableId registerNativeFunction(
     );
 }
 
+std::vector<CallableId> registerNamedNativeCallables(Runtime& runtime) {
+    std::vector<CallableId> ids;
+    ids.push_back(runtime.registerNativeFunction(
+        "nativeNames.echo",
+        [](VirtualMachine* machine) {
+            machine->setIntegerResult(machine->getIntegerParameter(0));
+        },
+        {defParameter("value", runtime.getIntegerType(), "")},
+        runtime.getIntegerType(),
+        ""
+    ));
+    ids.push_back(runtime.registerNativeFunction(
+        "nativeNames.echo",
+        [](const NomadFloat value) { return value; },
+        {{"value", ""}},
+        ""
+    ));
+    const auto hub = runtime.registerHub("nativeNames", HubMode::Closed);
+    BOOST_REQUIRE(hub.isValid());
+    ids.push_back(runtime.registerHubNativeFunction(
+        hub,
+        "answer",
+        [] { return NomadInteger{42}; },
+        {},
+        ""
+    ));
+    const auto type = runtime.registerClass("nativeNames.Counter", ClassMode::Closed);
+    BOOST_REQUIRE(type.isValid());
+    ids.push_back(runtime.registerNativeClassMethod(type, {
+        .name = "advance",
+        .parameters = {{runtime.getIntegerType()->getId(), "amount", ""}},
+        .returnTypeId = runtime.getIntegerType()->getId(),
+        .function = [](VirtualMachine* machine) {
+            machine->setIntegerResult(machine->getIntegerParameter(0));
+        },
+        .documentation = ""
+    }));
+    ids.push_back(runtime.registerNativeClassConstructor(type, {
+        .parameters = {},
+        .function = [](VirtualMachine*) {},
+        .documentation = ""
+    }));
+
+    return ids;
+}
+
+template<typename Value>
+CallableId registerTemplatedNamedCallable(Runtime& runtime) {
+    return runtime.registerNativeFunction(
+        "nativeTemplates.echo",
+        [](const Value value) { return value; },
+        {{"value", ""}},
+        ""
+    );
+}
+
+CallableId registerNamedCallableFromLambda(Runtime& runtime) {
+    const auto registerFunction = [&runtime] {
+        return runtime.registerNativeFunction(
+            "nativeLambda.answer",
+            [] { return NomadInteger{42}; },
+            {},
+            ""
+        );
+    };
+
+    return registerFunction();
+}
+
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(callable_catalog)
+
+BOOST_AUTO_TEST_CASE(native_origins_normalize_msvc_and_gcc_registration_signatures) {
+    const std::vector<NomadString> signatures{
+        "void __cdecl host::registerBindings(class nomad::Runtime &)",
+        "class nomad::CallableId __cdecl `anonymous namespace'::registerBindings<int>(class nomad::Runtime &)",
+        "auto __cdecl host::registerBindings::<lambda_1>::operator ()(void) const",
+        "void host::registerBindings(nomad::Runtime&)",
+        "nomad::CallableId {anonymous}::registerBindings(nomad::Runtime&) [with Value = long int]",
+        "host::registerBindings(nomad::Runtime&)::<lambda()>",
+        "void (anonymous namespace)::registerBindings<std::vector<int>>(nomad::Runtime&)"
+    };
+    for (const auto& signature : signatures) {
+        BOOST_TEST_CONTEXT(signature) {
+            Runtime runtime;
+            const Location origin(signature.c_str(), R"(C:\host\bindings.cpp)", 12, 4);
+            const auto id = runtime.registerNativeFunction(
+                "nativeOrigins.answer",
+                [] { return NomadInteger{42}; },
+                {},
+                "",
+                origin
+            );
+            BOOST_REQUIRE(id.isValid());
+            BOOST_TEST(runtime.getCallable(id)->getFullName() ==
+                "cpp:bindings$registerBindings$nativeOrigins.answer");
+        }
+    }
+
+    BOOST_TEST(Location("", "", 0, 0).getFunctionName() == "<global>");
+}
+
+BOOST_AUTO_TEST_CASE(source_stems_use_filesystem_rules_with_utf8_and_either_separator) {
+    BOOST_TEST(getSourceFileStem(R"(C:\host\math.nomad)") == "math");
+    BOOST_TEST(getSourceFileStem("/host/math.nomad") == "math");
+    BOOST_TEST(getSourceFileStem("catalog/math.generated.nomad") == "math.generated");
+    BOOST_TEST(getSourceFileStem(".nomad") == ".nomad");
+    BOOST_TEST(getSourceFileStem("catalog") == "catalog");
+    BOOST_TEST(getSourceFileStem("catalog/\xC3\xA9tude.nomad") == "\xC3\xA9tude");
+    BOOST_TEST(getSourceFileStem("") == "<anonymous>");
+    BOOST_TEST(getSourceFileStem("catalog/") == "<anonymous>");
+}
+
+BOOST_AUTO_TEST_CASE(callable_names_distinguish_lookup_scope_from_source_and_native_origins) {
+    Runtime runtime;
+    const auto ids = registerNamedNativeCallables(runtime);
+    const std::vector<NomadString> shortNames{"echo", "echo", "answer", "advance", "init"};
+    const std::vector<NomadString> qualifiedNames{
+        "nativeNames.echo", "nativeNames.echo", "nativeNames.answer",
+        "nativeNames.Counter.advance", "nativeNames.Counter.init"
+    };
+    BOOST_REQUIRE(ids.size() == qualifiedNames.size());
+    for (auto index = NomadIndex{0}; index < ids.size(); ++index) {
+        const auto* callable = runtime.getCallable(ids[index]);
+        BOOST_REQUIRE(callable != nullptr);
+        BOOST_TEST(callable->getShortName() == shortNames[index]);
+        BOOST_TEST(callable->getQualifiedName() == qualifiedNames[index]);
+        BOOST_TEST(callable->getFullName() ==
+            "cpp:CallableCatalogTest$registerNamedNativeCallables$" + qualifiedNames[index]);
+        BOOST_TEST(callable->getSourceIdentity().ends_with("CallableCatalogTest.cpp"));
+    }
+
+    BOOST_TEST(ids[0] != ids[1]);
+    BOOST_TEST(runtime.getCallable(ids[0])->getFullName() == runtime.getCallable(ids[1])->getFullName());
+    BOOST_TEST(runtime.resolveFunction("nativeNames.echo", {runtime.getIntegerType()}).id == ids[0]);
+    BOOST_TEST(runtime.resolveFunction("nativeNames.echo", {runtime.getFloatType()}).id == ids[1]);
+    const auto integer = registerTemplatedNamedCallable<NomadInteger>(runtime);
+    const auto floating = registerTemplatedNamedCallable<NomadFloat>(runtime);
+    BOOST_REQUIRE(integer.isValid() && floating.isValid());
+    BOOST_TEST(runtime.getCallable(integer)->getFullName() ==
+        "cpp:CallableCatalogTest$registerTemplatedNamedCallable$nativeTemplates.echo");
+    BOOST_TEST(runtime.getCallable(floating)->getFullName() == runtime.getCallable(integer)->getFullName());
+    const auto fromLambda = registerNamedCallableFromLambda(runtime);
+    BOOST_REQUIRE(fromLambda.isValid());
+    BOOST_TEST(runtime.getCallable(fromLambda)->getFullName() ==
+        "cpp:CallableCatalogTest$registerNamedCallableFromLambda$nativeLambda.answer");
+}
+
+BOOST_AUTO_TEST_CASE(source_callable_names_include_foreign_members_and_generated_accessors) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    const SourceText source{
+        "editor:math",
+        "hub math\n"
+        "foreign fun clamp value:float minimum:float maximum:float return float\n"
+        "foreign fun clamp value:int minimum:int maximum:int return int\n"
+        "foreign prop current:int\nset\n"
+        "fun twice value:int\nreturn value * 2\nend\n"
+        "class Counter\nvalue = 0\ninit value:int\nthis.value = value\nend\n"
+        "fun advance amount:int\nthis.value = this.value + amount\nreturn this.value\nend\n"
+        "prop doubled this.value * 2\nend\n"
+        "class Resource\nforeign init\nforeign fun release\nend\n"
+        "delegate Operation value:int return int\n"
+        "fun keep operation:math.Operation\nreturn operation\nend\n"
+        "fun make offset:int\nreturn math.keep fun value\nreturn value + offset\nend\nend\n"
+        "end\n",
+        NomadPath{"catalog"} / "math.nomad"
+    };
+    compiler->registerSources(&context, {{{"catalog.math", source}}, {}});
+    BOOST_REQUIRE_MESSAGE(
+        compiler->compileFunctions(&context),
+        (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : "")
+    );
+    const auto* integerType = runtime.getIntegerType();
+    const auto clamp = runtime.resolveFunction("math.clamp", {integerType, integerType, integerType});
+    BOOST_REQUIRE(clamp.isResolved());
+    const auto* foreign = runtime.getCallable(clamp.id);
+    BOOST_TEST(foreign->getShortName() == "clamp");
+    BOOST_TEST(foreign->getQualifiedName() == "math.clamp");
+    BOOST_TEST(foreign->getFullName() == "math$math.clamp");
+    BOOST_TEST(foreign->getSourceIdentity() == source.getIdentity());
+    runtime.bindNativeFunction(clamp.id, [](VirtualMachine* machine) { machine->setIntegerResult(1); });
+    runtime.bindNativeFunction(clamp.id, [](VirtualMachine* machine) { machine->setIntegerResult(2); });
+    BOOST_TEST(foreign->getFullName() == "math$math.clamp");
+    BOOST_TEST(foreign->getSourceIdentity() == source.getIdentity());
+    const auto* counter = runtime.getTypeByName("math.Counter")->asClassType();
+    const auto method = runtime.resolveMethod(counter, "advance", {integerType});
+    const auto constructor = runtime.resolveConstructor(counter, {integerType});
+    BOOST_REQUIRE(method.isResolved() && constructor.isResolved());
+    BOOST_TEST(runtime.getCallable(method.id)->getShortName() == "advance");
+    BOOST_TEST(runtime.getCallable(method.id)->getQualifiedName() == "math.Counter.advance");
+    BOOST_TEST(runtime.getCallable(method.id)->getFullName() == "math$math.Counter.advance");
+    BOOST_TEST(runtime.getCallable(constructor.id)->getShortName() == "init");
+    BOOST_TEST(runtime.getCallable(constructor.id)->getQualifiedName() == "math.Counter.init");
+    BOOST_TEST(runtime.getCallable(constructor.id)->getFullName() == "math$math.Counter.init");
+    const auto* resource = runtime.getTypeByName("math.Resource");
+    const auto foreignConstructor = runtime.resolveConstructor(resource, {});
+    BOOST_REQUIRE(foreignConstructor.isResolved());
+    BOOST_TEST(runtime.getCallable(foreignConstructor.id)->getFullName() == "math$math.Resource.init");
+    const auto release = runtime.resolveMethod(resource, "release", {});
+    BOOST_REQUIRE(release.isResolved());
+    BOOST_TEST(runtime.getCallable(release.id)->getFullName() == "math$math.Resource.release");
+    const auto* property = counter->getProperty("doubled");
+    BOOST_REQUIRE(property != nullptr);
+    BOOST_TEST(runtime.getCallable(property->getGetterCallableId())->getQualifiedName() == "math.Counter.$doubled$get");
+    const auto* current = runtime.getHubProperty("math.current");
+    BOOST_REQUIRE(current != nullptr);
+    BOOST_TEST(runtime.getCallable(current->getGetterCallableId())->getFullName() == "math$math.$current$get");
+    BOOST_TEST(runtime.getCallable(current->getSetterCallableId())->getFullName() == "math$math.$current$set");
+    std::vector<const ScriptCallableBase*> callables;
+    runtime.getScriptCallables(callables);
+    auto hasGeneratedCallback = false;
+    for (const auto* callable : callables) {
+        BOOST_TEST(callable->getSourceIdentity() == source.getIdentity());
+        BOOST_TEST(callable->getFullName() == "math$" + callable->getQualifiedName());
+        hasGeneratedCallback = hasGeneratedCallback || callable->isNested();
+    }
+
+    BOOST_TEST(hasGeneratedCallback);
+}
+
+BOOST_AUTO_TEST_CASE(same_basename_private_functions_keep_distinct_source_identity_and_visibility) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    const SourceText first{
+        "editor:first",
+        "private fun localValue\nreturn 11\nend\nreturn localValue\n",
+        NomadPath{"first"} / "math.nomad"
+    };
+    const SourceText second{
+        "editor:second",
+        "private fun localValue\nreturn 22\nend\nreturn localValue\n",
+        NomadPath{"second"} / "math.nomad"
+    };
+    const SourceText publicSource{
+        "editor:public",
+        "fun localValue\nreturn 33\nend\nreturn localValue\n",
+        NomadPath{"public"} / "math.nomad"
+    };
+    compiler->registerSources(&context, {{{"first", first}, {"second", second}, {"publicEntry", publicSource}}, {}});
+    BOOST_REQUIRE_MESSAGE(
+        compiler->compileFunctions(&context),
+        (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : "")
+    );
+    const auto* firstFunction = runtime.getCallable(runtime.getFunctionId(
+        runtime.resolveDeclarationName("localValue", first.sourceName)
+    ));
+    const auto* secondFunction = runtime.getCallable(runtime.getFunctionId(
+        runtime.resolveDeclarationName("localValue", second.sourceName)
+    ));
+    BOOST_REQUIRE(firstFunction != nullptr && secondFunction != nullptr);
+    BOOST_TEST(firstFunction->getShortName() == "localValue");
+    BOOST_TEST(firstFunction->getQualifiedName() == "localValue");
+    BOOST_TEST(firstFunction->getFullName() == "math$localValue");
+    BOOST_TEST(secondFunction->getFullName() == firstFunction->getFullName());
+    BOOST_TEST(firstFunction->getSourceIdentity() == first.getIdentity());
+    BOOST_TEST(secondFunction->getSourceIdentity() == second.getIdentity());
+    BOOST_TEST(firstFunction->getId() != secondFunction->getId());
+    const auto& firstKey = runtime.getFunctionLookupKey(firstFunction->getId());
+    const auto& secondKey = runtime.getFunctionLookupKey(secondFunction->getId());
+    BOOST_TEST(firstKey != secondKey);
+    BOOST_TEST(!runtime.canAccessDeclaration(firstKey, second.sourceName));
+    BOOST_TEST(runtime.canAccessDeclaration(firstKey, first.sourceName));
+    BOOST_TEST(runtime.getFunctionId(firstKey) == firstFunction->getId());
+    BOOST_TEST(runtime.getFunctionId(secondKey) == secondFunction->getId());
+    BOOST_TEST(runtime.getFunctionLookupKey(runtime.getFunctionId("localValue")) == "localValue");
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("first"), {}).getValue().getIntegerValue() == 11);
+    BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("second"), {}).getValue().getIntegerValue() == 22);
+    BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("publicEntry"), {}).getValue().getIntegerValue() == 33);
+}
 
 BOOST_AUTO_TEST_CASE(runtime_registers_member_ids_without_publishing_rejected_members) {
     Runtime runtime;
@@ -133,7 +412,7 @@ BOOST_AUTO_TEST_CASE(runtime_registers_member_ids_without_publishing_rejected_me
     auto* owner = manager.getMutableCompositeType(ownerId);
     auto* other = manager.getMutableCompositeType(otherId);
     BOOST_REQUIRE(owner != nullptr && other != nullptr);
-    BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "field", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "field", runtime.getIntegerType()).isValid());
     const auto initialCount = runtime.getCallableCount();
     BOOST_TEST(runtime.registerMethod(owner, nullptr).isInvalid());
     BOOST_TEST(runtime.registerMethod(other, std::make_unique<ScriptMethod>(
@@ -224,7 +503,7 @@ BOOST_AUTO_TEST_CASE(local_layout_metadata_is_shared_across_script_callable_cate
     const auto* empty = runtime.getTypeByName("EmptyLocal")->asStructType();
     const auto* point = runtime.getTypeByName("PointLocal")->asStructType();
     for (const auto* name : {"x", "y", "z"}) {
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pointId, name, runtime.getFloatType()).isValid());
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pointId, name, runtime.getFloatType()).isValid());
     }
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(pointId);
@@ -301,12 +580,12 @@ BOOST_AUTO_TEST_CASE(parameter_stack_widths_preserve_existing_argument_shapes)
         runtime.getIntegerType(), runtime.getFloatType(), runtime.getBooleanType(),
         runtime.getStringType(), callbackType, runtime.getFileNameType(),
         runtime.getFunctionNameType(), runtime.getLineNumberType(),
-        runtime.getEventDispatchType()
+        runtime.getDelegateDispatchType()
     };
     for (const auto* type : singleSlotTypes) {
         BOOST_TEST(type->getSize() == 1U);
         const auto parameter = defParameter("value", type, "");
-        if (type == runtime.getEventDispatchType()) {
+        if (type == runtime.getDelegateDispatchType()) {
             BOOST_TEST(type->getParameterStackValueCount() == 1U);
             BOOST_CHECK_EXCEPTION(
                 static_cast<void>(parameter.getStackValueCount()),
@@ -321,7 +600,7 @@ BOOST_AUTO_TEST_CASE(parameter_stack_widths_preserve_existing_argument_shapes)
             BOOST_TEST(parameter.getStackValueCount() == 1U);
         }
     }
-    const auto eventCallback = defParameter("handler", runtime.getEventCallbackType(), "");
+    const auto eventCallback = defParameter("handler", runtime.getDelegateCallbackType(), "");
     BOOST_TEST(eventCallback.type->getSize() == 1U);
     BOOST_TEST(eventCallback.getStackValueCount() == 2U);
     const auto unresolved = defParameter("unresolved", nullptr, "");
@@ -340,15 +619,15 @@ BOOST_AUTO_TEST_CASE(event_parameter_widths_require_exact_registration_in_the_ow
     Runtime runtime;
     Runtime other;
     for (auto* owner : {&runtime, &other}) {
-        const auto* callback = owner->getEventCallbackType();
-        const auto* dispatch = owner->getEventDispatchType();
+        const auto* callback = owner->getDelegateCallbackType();
+        const auto* dispatch = owner->getDelegateDispatchType();
         BOOST_TEST(callback->getParameterStackValueCount() == 2U);
         BOOST_TEST(dispatch->getParameterStackValueCount() == 1U);
         BOOST_TEST(defParameter("handler", callback, "").getStackValueCount() == 2U);
         const auto hole = owner->getTypeManager().reserveTypeId();
         for (const auto id : {callback->getId(), dispatch->getId(), hole, TypeId::INVALID}) {
-            const EventCallbackType unpublishedCallback(owner, id);
-            const EventDispatchType unpublishedDispatch(owner, id);
+            const DelegateCallbackType unpublishedCallback(owner, id);
+            const DelegateDispatchType unpublishedDispatch(owner, id);
             for (const auto* type : std::vector<const Type*>{&unpublishedCallback, &unpublishedDispatch}) {
                 BOOST_TEST(type->getParameterStackValueCount() == 1U);
                 BOOST_TEST(defParameter("copy", type, "").getStackValueCount() == 1U);
@@ -358,10 +637,10 @@ BOOST_AUTO_TEST_CASE(event_parameter_widths_require_exact_registration_in_the_ow
 
     TypeManager separateCatalog(runtime);
     const auto callbackId = separateCatalog.registerType(
-        std::make_unique<EventCallbackType>(&runtime, separateCatalog.reserveTypeId())
+        std::make_unique<DelegateCallbackType>(&runtime, separateCatalog.reserveTypeId())
     );
     const auto dispatchId = separateCatalog.registerType(
-        std::make_unique<EventDispatchType>(&runtime, separateCatalog.reserveTypeId())
+        std::make_unique<DelegateDispatchType>(&runtime, separateCatalog.reserveTypeId())
     );
     BOOST_REQUIRE(callbackId.isValid());
     BOOST_REQUIRE(dispatchId.isValid());
@@ -386,7 +665,7 @@ BOOST_AUTO_TEST_CASE(parameter_layout_preserves_logical_positions_across_callabl
         defParameter("empty", emptyType, ""),
         defParameter("point", pointType, ""),
         defParameter("text", runtime.getStringType(), ""),
-        defParameter("handler", runtime.getEventCallbackType(), ""),
+        defParameter("handler", runtime.getDelegateCallbackType(), ""),
         defParameter("lastEmpty", emptyType, ""),
         defParameter("number", runtime.getIntegerType(), "")
     };
@@ -398,7 +677,7 @@ BOOST_AUTO_TEST_CASE(parameter_layout_preserves_logical_positions_across_callabl
         runtime.getNativeFunction(nativeId), &method, &constructor
     };
     for (const auto* callable : callables) {
-        BOOST_TEST_CONTEXT(callable->getName()) {
+        BOOST_TEST_CONTEXT(callable->getQualifiedName()) {
             BOOST_TEST(callable->getParameterCount() == 6U);
             BOOST_TEST(callable->getParameterOffset(0) == 0U);
             BOOST_TEST(callable->getParameterOffset(1) == 0U);
@@ -423,13 +702,13 @@ BOOST_AUTO_TEST_CASE(hidden_call_layout_excludes_descriptors_from_explicit_param
     const auto emptyId = runtime.registerStruct("HiddenEmpty");
     const auto* point = runtime.getTypeByName("HiddenPoint");
     const auto* empty = runtime.getTypeByName("HiddenEmpty");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pointId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pointId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pointId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pointId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(pointId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     const std::vector<Parameter> parameters{
         defParameter("point", point, ""),
-        defParameter("handler", runtime.getEventCallbackType(), ""),
+        defParameter("handler", runtime.getDelegateCallbackType(), ""),
         defParameter("empty", empty, ""),
         defParameter("number", runtime.getIntegerType(), "")
     };
@@ -467,20 +746,20 @@ BOOST_AUTO_TEST_CASE(hidden_call_layout_excludes_descriptors_from_explicit_param
     BOOST_CHECK_THROW((void)runtime.getCallable(nativeId)->getCallStorageLayout(maximum), NomadException);
     BOOST_TEST(emptyMethod.getCallStorageLayout(maximum).stackSlotCount == maximum);
     const auto dispatchId = runtime.registerNativeFunction("dispatchResult", [](VirtualMachine*) {},
-        {defParameter("dispatch", runtime.getEventDispatchType(), "")}, point, "");
+        {defParameter("dispatch", runtime.getDelegateDispatchType(), "")}, point, "");
     BOOST_REQUIRE(dispatchId.isValid());
     BOOST_CHECK_THROW((void)runtime.getCallable(dispatchId)->getCallStorageLayout(), NomadException);
     BOOST_TEST(*runtime.getCallable(dispatchId)->getCallStorageLayout(17).returnOffset == 17U);
-    const auto eventId = runtime.registerEvent("layoutPayload", {
+    const auto eventId = runtime.registerDelegate("layoutPayload", {
         {"point", point->getId(), point->getTypeName()},
         {"empty", empty->getId(), empty->getTypeName()},
         {"number", runtime.getIntegerType()->getId(), "int"}
     });
     BOOST_REQUIRE(eventId.isValid());
-    const auto* event = runtime.getEventDefinition(eventId);
+    const auto* event = runtime.getDelegateDefinition(eventId);
     BOOST_REQUIRE(event != nullptr);
     ArgumentList arguments;
-    arguments.addEventDispatchArgument(1, 0, runtime.getEventDispatchType(), *event);
+    arguments.addDelegateDispatchArgument(1, 0, runtime.getDelegateDispatchType(), *event);
     arguments.addExpressionArgument(
         1,
         1,
@@ -499,7 +778,7 @@ BOOST_AUTO_TEST_CASE(hidden_call_layout_excludes_descriptors_from_explicit_param
         runtime.getIntegerType(),
         std::make_unique<IntegerLiteral>(nullptr, 1, 3, 7)
     );
-    BOOST_TEST(runtime.getEventDispatchType()->getParameterStackValueCount() == 1U);
+    BOOST_TEST(runtime.getDelegateDispatchType()->getParameterStackValueCount() == 1U);
     BOOST_TEST(arguments.getArgumentCount() == 4U);
     const auto expandedLayout = runtime.getCallable(dispatchId)->getCallStorageLayout(arguments.getArgumentCount());
     BOOST_REQUIRE(expandedLayout.returnOffset.has_value());
@@ -516,7 +795,7 @@ BOOST_AUTO_TEST_CASE(call_site_stack_counts_reject_overflow_before_layout_is_bui
     const auto payloadId = runtime.registerStruct("MaximumArgumentPayload");
     BOOST_REQUIRE(payloadId.isValid());
     auto& manager = runtime.getTypeManager();
-    BOOST_REQUIRE(manager.registerScriptStructProperty(payloadId, "field", maximumType).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(payloadId, "field", maximumType).isValid());
     manager.finalizeCompositeFieldLayout(payloadId);
     const auto* payload = runtime.getType(payloadId).value();
     ArgumentList arguments;
@@ -607,8 +886,8 @@ BOOST_AUTO_TEST_CASE(event_dispatch_layout_is_indeterminate_without_changing_the
     Runtime runtime;
     const auto id = registerVoidNativeFunction(runtime, "dispatchLayout", {
         defParameter("value", runtime.getIntegerType(), ""),
-        defParameter("handler", runtime.getEventCallbackType(), ""),
-        defParameter("event", runtime.getEventDispatchType(), ""),
+        defParameter("handler", runtime.getDelegateCallbackType(), ""),
+        defParameter("event", runtime.getDelegateDispatchType(), ""),
         defParameter("following", runtime.getIntegerType(), "")
     });
     BOOST_REQUIRE(id.isValid());
@@ -844,7 +1123,7 @@ BOOST_AUTO_TEST_CASE(native_function_is_registered_in_catalog)
     BOOST_REQUIRE(callable.isValid());
     BOOST_TEST((runtime.getFunction(callable)->asNativeFunction() != nullptr));
     BOOST_TEST(callable == nativeFunctionId);
-    BOOST_TEST(runtime.getCallable(callable)->getName() == "test.greet");
+    BOOST_TEST(runtime.getCallable(callable)->getQualifiedName() == "test.greet");
     BOOST_TEST(runtime.getCallable(callable)->getParameterCount() == NomadIndex{1});
     BOOST_TEST(runtime.getCallable(callable)->getParameters()[0].name == "name");
     BOOST_TEST(runtime.getCallable(callable)->getParameters()[0].type == runtime.getStringType());
@@ -864,7 +1143,7 @@ BOOST_AUTO_TEST_CASE(function_is_registered_in_catalog)
     BOOST_REQUIRE(callable.isValid());
     BOOST_TEST((runtime.getFunction(callable)->asScriptFunction() != nullptr));
     BOOST_TEST(callable == functionId);
-    BOOST_TEST(runtime.getCallable(callable)->getName() == "entities.player");
+    BOOST_TEST(runtime.getCallable(callable)->getQualifiedName() == "entities.player");
     BOOST_TEST(runtime.getCallable(callable)->getParameterCount() == NomadIndex{0});
 }
 
@@ -905,7 +1184,7 @@ BOOST_AUTO_TEST_CASE(script_function_joins_function_table)
     const auto* function = runtime.getScriptFunction(scriptId);
     BOOST_REQUIRE(function != nullptr);
     BOOST_TEST(function->getId() == scriptId);
-    BOOST_TEST(function->getName() == "scripted");
+    BOOST_TEST(function->getQualifiedName() == "scripted");
     BOOST_TEST((function->getSource() == CallableSource::Script));
     BOOST_TEST((function->getType() == CallableType::Function));
     BOOST_TEST(runtime.getCallable(scriptId) == static_cast<const Callable*>(function));
@@ -1066,7 +1345,6 @@ BOOST_AUTO_TEST_CASE(duplicate_function_name_is_rejected)
 BOOST_AUTO_TEST_CASE(function_cannot_shadow_native_function)
 {
     Runtime runtime;
-    registerSystemFunctions(&runtime);
 
     BOOST_REQUIRE(runtime.getNativeFunctionId("print").isValid());
 
@@ -1271,8 +1549,7 @@ BOOST_AUTO_TEST_CASE(different_arity_overloads_reject_source_parameters_in_eithe
     }
 }
 
-// The parser decides between a statement and an expression from the name alone, so a set cannot mix the two.
-BOOST_AUTO_TEST_CASE(overload_mixing_void_and_value_returns_is_rejected)
+BOOST_AUTO_TEST_CASE(overloads_can_mix_void_and_value_returns_but_not_differ_by_return_type_alone)
 {
     Runtime runtime;
 
@@ -1290,10 +1567,15 @@ BOOST_AUTO_TEST_CASE(overload_mixing_void_and_value_returns_is_rejected)
             runtime,
             "test.convert",
             {defParameter("value", runtime.getStringType(), NomadDoc("Value"))}
-        ).isInvalid()
+        ).isValid()
     );
 
-    BOOST_TEST(runtime.getFunctionOverloadCount("test.convert") == NomadIndex{1});
+    BOOST_TEST(registerVoidNativeFunction(
+        runtime,
+        "test.convert",
+        {defParameter("renamed", runtime.getFloatType(), "")}
+    ).isInvalid());
+    BOOST_TEST(runtime.getFunctionOverloadCount("test.convert") == NomadIndex{2});
 }
 
 // A callback is parsed differently from an expression, so it cannot be part of an overload set.
@@ -1441,6 +1723,286 @@ BOOST_AUTO_TEST_CASE(different_arity_calls_use_the_longest_signature_regardless_
         BOOST_TEST(!result.fault.has_value());
         BOOST_TEST(result.integerValue == 3);
     }
+}
+
+BOOST_AUTO_TEST_CASE(source_functions_and_hubs_share_type_and_arity_resolution_across_files) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("first",
+        "open hub choices\n"
+        "fun pick value:float\nreturn 1\nend\n"
+        "fun pick value:int fallback:int\nreturn value + fallback\nend\n"
+        "end\n"
+        "fun select value:float\nreturn 1\nend\n"
+        "fun select value:int fallback:int\nreturn value + fallback\nend\n"
+    );
+    fixture.addFunction("second",
+        "open hub choices\n"
+        "fun pick value:int\nreturn 10\nend\n"
+        "fun pick\nreturn 100\nend\n"
+        "end\n"
+        "fun select value:int\nreturn 10\nend\n"
+        "fun select\nreturn 100\nend\n"
+    );
+    fixture.addFunction("main",
+        "select 3\nchoices.pick 3\n"
+        "return (select) + (select 3) + (select 1.5) + (select 3 7) + "
+        "(choices.pick) + (choices.pick 3) + (choices.pick 1.5) + (choices.pick 3 7)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 242);
+    BOOST_TEST(outcome.leakedStrings == 0);
+    auto& runtime = fixture.getRuntime();
+    BOOST_TEST(runtime.getFunctionOverloadCount("select") == 4U);
+    BOOST_TEST(runtime.getFunctionOverloadCount("choices.pick") == 4U);
+    const auto* member = runtime.getHub(runtime.getHubId("choices"))->getMember("pick");
+    BOOST_REQUIRE(member != nullptr);
+    const auto* functions = std::get_if<HubFunctions>(member);
+    BOOST_REQUIRE(functions != nullptr);
+    BOOST_TEST(functions->ids.size() == 4U);
+    const auto integer = runtime.resolveFunction("select", {runtime.getIntegerType()});
+    const auto floating = runtime.resolveFunction("select", {runtime.getFloatType()});
+    BOOST_REQUIRE(integer.isResolved() && floating.isResolved());
+    BOOST_TEST(integer.id != floating.id);
+    BOOST_TEST(runtime.getCallable(integer.id)->getQualifiedName() == "select");
+    BOOST_TEST(runtime.getCallable(floating.id)->getQualifiedName() == "select");
+}
+
+BOOST_AUTO_TEST_CASE(native_and_source_implementations_can_share_an_overload_set_in_either_order) {
+    for (const auto nativeFirst : {true, false}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        auto nativeId = CallableId::INVALID;
+        const auto registerNative = [&] {
+            nativeId = runtime.registerHubNativeFunction(
+                runtime.getHubId("mixed"),
+                "pick",
+                [](const NomadFloat) { return NomadInteger{20}; },
+                {{"value", ""}},
+                ""
+            );
+            BOOST_REQUIRE(nativeId.isValid());
+        };
+        if (nativeFirst) {
+            BOOST_REQUIRE(runtime.registerHub("mixed", HubMode::Opened).isValid());
+            registerNative();
+        } else {
+            fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+                if (phase == CompilationPhase::Parse) {
+                    registerNative();
+                }
+            });
+        }
+
+        fixture.addFunction("main",
+            "open hub mixed\nfun pick value:int\nreturn value + 1\nend\nend\n"
+            "return (mixed.pick 1) + (mixed.pick 1.5)\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 22);
+        BOOST_TEST(runtime.getFunctionOverloadCount("mixed.pick") == 2U);
+        const auto source = runtime.resolveFunction("mixed.pick", {runtime.getIntegerType()});
+        BOOST_REQUIRE(source.isResolved());
+        BOOST_TEST(runtime.getScriptFunctionId("mixed.pick") == source.id);
+        BOOST_TEST(runtime.getNativeFunctionId("mixed.pick") == nativeId);
+        BOOST_TEST(runtime.resolveFunction("mixed.pick", {runtime.getFloatType()}).id == nativeId);
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("mixed.pick 5", context));
+        BOOST_REQUIRE(context.getResult() != nullptr);
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 6);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(source_overloads_select_named_callbacks_and_parameterless_receivers_by_signature) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Result\nvalue = 9\nend\n"
+        "delegate Unary value:int return int\n"
+        "fun transform value:float\nreturn value * 2.0\nend\n"
+        "fun transform value:int\nreturn value * 3\nend\n"
+        "fun apply operation:Unary value:int\nreturn Unary.invoke operation value\nend\n"
+        "fun result value:int\nreturn new Result\nend\n"
+        "fun result\nreturn new Result\nend\n"
+        "return (apply transform 7) + result.value\n"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 30);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_and_source_declarations_share_a_hub_overload_set) {
+    for (const auto foreignFirst : {true, false}) {
+        LanguageTestFixture fixture;
+        const auto foreign = NomadString{"foreign fun pick value:float return int\n"};
+        const auto source = NomadString{"fun pick value:int\nreturn value + 1\nend\n"};
+        fixture.addFunction("main",
+            "hub mixed\n" + (foreignFirst ? foreign + source : source + foreign) +
+            "end\nreturn (mixed.pick 1) + (mixed.pick 1.5)\n"
+        );
+        fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+            if (phase == CompilationPhase::Parse) {
+                auto& runtime = fixture.getRuntime();
+                const auto native = runtime.getNativeFunctionId("mixed.pick");
+                BOOST_REQUIRE(native.isValid());
+                runtime.bindNativeFunction(native, [](VirtualMachine* machine) {
+                    machine->setIntegerResult(20);
+                });
+            }
+        });
+        const auto compiled = fixture.compile();
+        BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 22);
+        auto& runtime = fixture.getRuntime();
+        const auto native = runtime.getNativeFunctionId("mixed.pick");
+        BOOST_TEST(runtime.getCallable(native)->getFullName() == "main$mixed.pick");
+        BOOST_TEST(runtime.getFunctionOverloadCount("mixed.pick") == 2U);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(mixed_void_and_value_overloads_follow_call_context_and_release_discarded_results) {
+    for (const auto nativeFunctions : {false, true}) {
+        for (const auto voidFirst : {false, true}) {
+            auto calls = NomadInteger{0};
+            LanguageTestFixture fixture;
+            NomadString declarations;
+            if (nativeFunctions) {
+                const auto registerVoid = [&] {
+                    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                        "pick",
+                        [&](const NomadInteger value) { calls += value; },
+                        {{"value", ""}},
+                        ""
+                    ).isValid());
+                };
+                const auto registerValue = [&] {
+                    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                        "pick",
+                        [&](const NomadString& value) {
+                            ++calls;
+
+                            return value + " result";
+                        },
+                        {{"value", ""}},
+                        ""
+                    ).isValid());
+                };
+                if (voidFirst) {
+                    registerVoid();
+                    registerValue();
+                } else {
+                    registerValue();
+                    registerVoid();
+                }
+            } else {
+                const auto voidDeclaration = NomadString{
+                    "fun pick value:int\nstate.calls = state.calls + value\nend\n"
+                };
+                const auto valueDeclaration = NomadString{
+                    "fun pick value:string\nstate.calls = state.calls + 1\nreturn $\"{value} result\"\nend\n"
+                };
+                declarations = "hub state\ncalls = 0\nend\n" +
+                    (voidFirst ? voidDeclaration + valueDeclaration : valueDeclaration + voidDeclaration);
+            }
+
+            fixture.addFunction("main",
+                declarations +
+                "pick 2\npick \"discarded\"\ntext = pick \"kept\"\n" +
+                (nativeFunctions ? "" : "assert state.calls == 4\n") +
+                "return text\n"
+            );
+            const auto compiled = fixture.compile();
+            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.text == "kept result");
+            BOOST_TEST(outcome.leakedStrings == 0);
+            if (nativeFunctions) {
+                BOOST_TEST(calls == 4);
+            }
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(a_void_overload_used_as_a_value_does_not_fall_back_to_a_convertible_value_overload) {
+    const auto errors = compileErrors(
+        "fun pick value:int\nend\n"
+        "fun pick value:string\nreturn value\nend\n"
+        "return pick 1\n"
+    );
+    BOOST_TEST(errors.find("does not return a value") != NomadString::npos, errors);
+}
+
+BOOST_AUTO_TEST_CASE(source_overload_validation_reuses_parameter_signature_and_parser_shape_rules) {
+    const std::vector<std::pair<NomadString, NomadString>> cases{
+        {
+            "fun pick value:int\nreturn value\nend\nfun pick renamed:int\nreturn renamed + 1\nend\n",
+            "same parameter types"
+        },
+        {
+            "fun pick value:int\nreturn value\nend\nfun pick renamed:int\nend\n",
+            "same parameter types"
+        },
+        {
+            "delegate Unary value:int return int\n"
+            "fun pick operation:Unary\nreturn 1\nend\nfun pick value:int\nreturn 2\nend\n",
+            "cannot take part in overloading"
+        },
+        {
+            "fun pick value:int\nreturn 1\nend\nfun pick value:float\nreturn 2\nend\nreturn pick true\n",
+            "No overload of 'pick'"
+        }
+    };
+    for (const auto& [source, diagnostic] : cases) {
+        BOOST_TEST_CONTEXT(source) {
+            const auto errors = compileErrors(source);
+            BOOST_TEST(errors.find(diagnostic) != NomadString::npos, errors);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(recursive_source_overloads_keep_distinct_callable_dependencies) {
+    const auto outcome = runSource(
+        "fun count value:float\nreturn 5\nend\n"
+        "fun count value:int\n"
+        "if value == 0\nreturn 0\nend\n"
+        "return 1 + (count (value - 1))\nend\n"
+        "return (count 4) + (count 1.0)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 9);
+}
+
+BOOST_AUTO_TEST_CASE(file_private_overload_sets_remain_separate_from_each_other_and_public_functions) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("first",
+        "private fun pick value:int\nreturn 11\nend\n"
+        "private fun pick value:float\nreturn 12\nend\n"
+        "return (pick 1) + (pick 1.5)\n"
+    );
+    fixture.addFunction("second",
+        "private fun pick value:float\nreturn 22\nend\n"
+        "private fun pick value:int\nreturn 21\nend\n"
+        "return (pick 1) + (pick 1.5)\n"
+    );
+    fixture.addFunction("publicEntry", "fun pick value:int\nreturn 100\nend\nreturn pick 1\n");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto first = fixture.execute("first");
+    const auto second = fixture.execute("second");
+    const auto publicEntry = fixture.execute("publicEntry");
+    BOOST_REQUIRE(!first.fault.has_value() && !second.fault.has_value() && !publicEntry.fault.has_value());
+    BOOST_TEST(first.integerValue == 23);
+    BOOST_TEST(second.integerValue == 43);
+    BOOST_TEST(publicEntry.integerValue == 100);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -1907,6 +2469,141 @@ BOOST_AUTO_TEST_CASE(resolve_function_picks_between_overloads)
     BOOST_TEST(wildcard.status == ResolveStatus::Ambiguous);
     BOOST_TEST(wildcard.candidates.size() == 2u);
     BOOST_TEST(runtime.describeResolveFailure("test.convert", wildcard).find("Ambiguous") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_ranks_all_interpretations_before_selecting)
+{
+    Runtime runtime;
+    const auto single = registerNativeFunction(
+        runtime, "test.apply", {defParameter("value", runtime.getIntegerType(), "")}, runtime.getIntegerType()
+    );
+    const auto pair = registerNativeFunction(
+        runtime,
+        "test.apply",
+        {defParameter("first", runtime.getFloatType(), ""), defParameter("second", runtime.getFloatType(), "")},
+        runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(single.isValid());
+    BOOST_REQUIRE(pair.isValid());
+    const auto singleArguments = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto pairArguments = std::array{
+        OverloadArgument{.type = runtime.getIntegerType()},
+        OverloadArgument{.type = runtime.getIntegerType()}
+    };
+    auto layouts = std::array{OverloadArgumentLayout{pairArguments}, OverloadArgumentLayout{singleArguments}};
+    auto candidates = std::vector{pair, single};
+    for (const auto reversed : {false, true}) {
+        const auto result = runtime.resolveCallableLayouts(candidates, layouts);
+        BOOST_REQUIRE(result.isResolved());
+        BOOST_TEST(result.id == single);
+        BOOST_REQUIRE(result.argumentLayoutIndex.has_value());
+        BOOST_TEST(*result.argumentLayoutIndex == (reversed ? 0u : 1u));
+        BOOST_TEST(result.argumentLayoutCount == 2u);
+        BOOST_REQUIRE(result.viableMatches.size() == 1u);
+        BOOST_TEST(result.viableMatches.front().callableId == single);
+        BOOST_TEST(result.viableMatches.front().argumentLayoutIndex == *result.argumentLayoutIndex);
+        BOOST_REQUIRE(result.argumentTypes.size() == 1u);
+        BOOST_TEST(result.argumentTypes.front() == runtime.getIntegerType());
+        std::ranges::reverse(layouts);
+        std::ranges::reverse(candidates);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_keeps_distinct_layouts_of_the_same_callable_ambiguous)
+{
+    Runtime runtime;
+    const auto id = registerNativeFunction(
+        runtime, "test.apply", {defParameter("value", runtime.getIntegerType(), "")}, runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(id.isValid());
+    const auto first = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto second = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto layouts = std::array{OverloadArgumentLayout{first}, OverloadArgumentLayout{second}};
+    const auto result = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(result.status == ResolveStatus::Ambiguous);
+    BOOST_TEST(result.id.isInvalid());
+    BOOST_TEST(!result.argumentLayoutIndex.has_value());
+    BOOST_REQUIRE(result.candidates.size() == 1u);
+    BOOST_TEST(result.candidates.front() == id);
+    BOOST_REQUIRE(result.viableMatches.size() == 2u);
+    for (const auto& match : result.viableMatches) {
+        BOOST_TEST(match.callableId == id);
+    }
+
+    BOOST_TEST(std::ranges::any_of(result.viableMatches, [](const auto& match) {
+        return match.argumentLayoutIndex == 0;
+    }));
+    BOOST_TEST(std::ranges::any_of(result.viableMatches, [](const auto& match) {
+        return match.argumentLayoutIndex == 1;
+    }));
+    BOOST_TEST(result.argumentTypes.empty());
+    BOOST_TEST(runtime.describeResolveFailure("test.apply", result).find("multiple argument layouts") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_preserves_pending_interpretations_until_their_types_are_known)
+{
+    Runtime runtime;
+    const auto id = registerNativeFunction(
+        runtime, "test.apply", {defParameter("value", runtime.getFloatType(), "")}, runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(id.isValid());
+    const auto known = std::array{OverloadArgument{.type = runtime.getFloatType()}};
+    auto pending = std::array{OverloadArgument{.pending = true}};
+    const auto layouts = std::array{OverloadArgumentLayout{known}, OverloadArgumentLayout{pending}};
+    const auto unresolved = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(unresolved.status == ResolveStatus::UnresolvedArguments);
+    BOOST_TEST(unresolved.id.isInvalid());
+    BOOST_TEST(!unresolved.argumentLayoutIndex.has_value());
+    BOOST_TEST(unresolved.viableMatches.size() == 2u);
+
+    pending.front() = OverloadArgument{.type = runtime.getIntegerType()};
+    const auto resolved = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_REQUIRE(resolved.isResolved());
+    BOOST_TEST(resolved.id == id);
+    BOOST_REQUIRE(resolved.argumentLayoutIndex.has_value());
+    BOOST_TEST(*resolved.argumentLayoutIndex == 0u);
+    BOOST_TEST(resolved.viableMatches.size() == 1u);
+
+    pending.front() = OverloadArgument{};
+    const auto supplied = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(supplied.status == ResolveStatus::Ambiguous);
+    BOOST_TEST(supplied.viableMatches.size() == 2u);
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_reports_missing_or_unmatched_layouts_without_selecting_one)
+{
+    Runtime runtime;
+    const auto id = registerVoidNativeFunction(runtime, "test.apply");
+    BOOST_REQUIRE(id.isValid());
+    const auto missing = runtime.resolveCallableLayouts({id}, {});
+    BOOST_TEST(missing.status == ResolveStatus::NoMatchingArity);
+    BOOST_TEST(missing.viableMatches.empty());
+    BOOST_TEST(!missing.argumentLayoutIndex.has_value());
+    BOOST_TEST(
+        runtime.describeResolveFailure("test.apply", missing) == "No argument layout was supplied for 'test.apply'"
+    );
+
+    const auto empty = std::array{OverloadArgumentLayout{}};
+    const auto resolved = runtime.resolveCallableLayouts({id}, empty);
+    BOOST_REQUIRE(resolved.isResolved());
+    BOOST_TEST(resolved.id == id);
+    BOOST_REQUIRE(resolved.argumentLayoutIndex.has_value());
+    BOOST_TEST(*resolved.argumentLayoutIndex == 0u);
+
+    const auto singleArguments = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto pairArguments = std::array{
+        OverloadArgument{.type = runtime.getIntegerType()},
+        OverloadArgument{.type = runtime.getIntegerType()}
+    };
+    const auto layouts = std::array{OverloadArgumentLayout{singleArguments}, OverloadArgumentLayout{pairArguments}};
+    const auto unmatched = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(unmatched.status == ResolveStatus::NoMatchingArity);
+    BOOST_TEST(unmatched.viableMatches.empty());
+    BOOST_TEST(!unmatched.argumentLayoutIndex.has_value());
+    BOOST_TEST(
+        runtime.describeResolveFailure("test.apply", unmatched) ==
+            "No overload of 'test.apply' accepts any supplied argument layout"
+    );
 }
 
 BOOST_AUTO_TEST_CASE(resolve_method_is_scoped_to_the_class_type)

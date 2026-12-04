@@ -2,8 +2,7 @@
 
 #pragma once
 
-#include <nomad/compiler/ClassMemberDeclaration.hpp>
-#include <nomad/compiler/SyntaxTree.hpp>
+#include <nomad/compiler/CompositeDeclaration.hpp>
 
 namespace nomad {
 
@@ -12,24 +11,18 @@ enum class PreParsePhase;
 class ClassType;
 class Tokenizer;
 
-class ClassDeclaration final : public Statement {
+class ClassDeclaration final : public CompositeDeclaration {
 public:
     ClassDeclaration(
         NomadIndex line,
         NomadIndex column,
         const ClassType* type,
-        std::vector<std::unique_ptr<ClassMemberDeclaration>> members
+        std::vector<std::unique_ptr<CompositeMemberDeclaration>> members
     );
     [[nodiscard]] const ClassType* getType() const;
-    [[nodiscard]] const std::vector<std::unique_ptr<ClassMemberDeclaration>>& getMembers() const;
-    [[nodiscard]] NomadBoolean isDeclaration() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
-
-private:
-    const ClassType* m_type;
-    std::vector<std::unique_ptr<ClassMemberDeclaration>> m_members;
 };
 
 bool preParseClassStatement(

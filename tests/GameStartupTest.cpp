@@ -5,6 +5,7 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/WindowObject.hpp>
 
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Sprite.hpp>
@@ -12,9 +13,12 @@
 #include <nomad/game/resource/SpriteDiscovery.hpp>
 #include <nomad/game/resource/SpritePacker.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
+
 #include <nomad/log/Logger.hpp>
 
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
 #include <nomad/system/Path.hpp>
@@ -22,6 +26,7 @@
 #include <nomad/system/SystemFunctions.hpp>
 
 #include <TestDirectory.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <boost/test/unit_test.hpp>
 
@@ -83,10 +88,11 @@ std::unique_ptr<ModuleHost> createGameHost(
 }
 
 std::unique_ptr<Game> createPreparedGame(
-    Runtime& runtime,
+    VirtualMachine& machine,
     const GameOptions& options
 ) {
-    registerSystemFunctions(&runtime);
+    auto& runtime = *machine.getRuntime();
+    compileSystemFunctions(runtime);
     auto game = Game::createForRuntime(&runtime, options, false);
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
     auto compiler = runtime.createCompiler();
@@ -100,12 +106,95 @@ std::unique_ptr<Game> createPreparedGame(
             throw GameException(message);
         }
     });
+    game->setVirtualMachine(machine);
+
     return game;
 }
 
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(game_startup)
+
+BOOST_AUTO_TEST_CASE(game_borrows_the_host_machine_without_owning_its_lifetime) {
+    TestDirectory directory("nomad_game_host_machine");
+    GameOptions options = makeOptions(directory);
+    Runtime runtime;
+    VirtualMachine machine(&runtime);
+    auto compiler = runtime.createCompiler();
+    auto game = Game::createHeadless(&runtime, options);
+    BOOST_CHECK_THROW((void)game->getInterpreter(), GameException);
+    BOOST_CHECK_THROW((void)game->getVirtualMachine(), GameException);
+    Runtime otherRuntime;
+    VirtualMachine otherMachine(&otherRuntime);
+    BOOST_CHECK_THROW(game->setVirtualMachine(otherMachine), GameException);
+    game->setVirtualMachine(machine);
+    BOOST_TEST(&game->getVirtualMachine() == &machine);
+    BOOST_CHECK_NO_THROW(game->setVirtualMachine(machine));
+    const auto compiled = compileSources(SourceBatch{{{"answer", {"answer.nomad", "return 42\n"}}}, {}}, *compiler);
+    BOOST_REQUIRE(compiled.succeeded());
+    game.reset();
+    runtime.initializeScripts();
+    RuntimeValue result;
+    machine.executeFunction(runtime.getScriptFunctionId("answer"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 42);
+}
+
+BOOST_AUTO_TEST_CASE(game_attaches_the_host_machine_before_initializers_and_uses_it_for_entry) {
+    TestDirectory directory("nomad_game_host_machine_phases");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "hub startup\nready = observeGameMachine\nend\n"
+        "assert startup.ready\nassert observeGameMachine\nsystem.exit\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto* machine = host->getVirtualMachine();
+    BOOST_REQUIRE(machine != nullptr);
+    auto* runtime = host->getRuntime();
+    RuntimeValue window;
+    runtime->getConstantValue(runtime->getConstantId("game.window"), window);
+    auto& game = window.asObject<WindowObject>()->getGame();
+    BOOST_CHECK_THROW((void)game.getInterpreter(), GameException);
+    auto observed = 0;
+    BOOST_REQUIRE(runtime->registerNativeFunction(
+        "observeGameMachine",
+        [&game, machine, &observed](VirtualMachine* active) {
+            BOOST_TEST(&game.getInterpreter().getVirtualMachine() == machine);
+            if (++observed == 2) {
+                BOOST_TEST(active == machine);
+            }
+
+            active->setBooleanResult(true);
+        },
+        {},
+        runtime->getBooleanType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(host->compileProject().succeeded());
+    BOOST_TEST(observed == 0);
+    BOOST_TEST(&game.getVirtualMachine() == machine);
+    BOOST_TEST(host->run() == 0);
+    BOOST_TEST(observed == 2);
+}
+
+BOOST_AUTO_TEST_CASE(analysis_configures_the_game_api_without_an_application_machine) {
+    TestDirectory directory("nomad_game_analysis_without_machine");
+    auto configuration = NomadConfiguration::parse(
+        "[text]\ndirectories = []\n[audio]\ndirectories = []\n[sprites]\ndirectories = []\n"
+    );
+    auto host = ModuleHost::create(configuration, directory.getPath(),
+        resolveModules(getSdkDirectory() / "modules", {"game"}), {}, ModuleMode::Analysis);
+    BOOST_TEST(host->getVirtualMachine() == nullptr);
+    auto* runtime = host->getRuntime();
+    RuntimeValue window;
+    runtime->getConstantValue(runtime->getConstantId("game.window"), window);
+    auto& game = window.asObject<WindowObject>()->getGame();
+    const auto compiled = host->compileSources(SourceBatch{{{"main", {"main.nomad",
+        "assert game.window.width > 0\nreturn new Rectangle\n"}}}, {}}, CompilationTarget::Analysis);
+    BOOST_REQUIRE(compiled.succeeded());
+    BOOST_CHECK_THROW((void)game.getInterpreter(), GameException);
+    BOOST_CHECK_THROW((void)host->run(), ModuleException);
+}
 
 BOOST_AUTO_TEST_CASE(debug_startup_preserves_log_levels_without_the_log_module) {
     TestDirectory directory("nomad_game_independent_log_level");
@@ -172,8 +261,8 @@ BOOST_AUTO_TEST_CASE(displays_the_configured_splash_at_the_configured_resolution
     writeTextCatalogue(directory);
     writePng(directory, "splash.png");
     directory.write("scripts/main.nomad",
-        "assert window.resolution.width == 1280\nassert window.resolution.height == 720\n"
-        "assert window.width == 1600\nassert window.height == 900\nsystem.exit\n");
+        "assert game.window.resolution.width == 1280\nassert game.window.resolution.height == 720\n"
+        "assert game.window.width == 1600\nassert game.window.height == 900\nsystem.exit\n");
     selectDummyDrivers();
 
     const auto configuration = NomadConfiguration::parse(
@@ -190,8 +279,8 @@ BOOST_AUTO_TEST_CASE(uses_resolution_as_window_size_when_size_is_unconfigured)
     TestDirectory directory("nomad_game_startup_resolution_size");
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
-        "assert window.resolution.width == 1024\nassert window.resolution.height == 576\n"
-        "assert window.width == 1024\nassert window.height == 576\nsystem.exit\n");
+        "assert game.window.resolution.width == 1024\nassert game.window.resolution.height == 576\n"
+        "assert game.window.width == 1024\nassert game.window.height == 576\nsystem.exit\n");
     selectDummyDrivers();
 
     const auto host = createGameHost(directory, NomadConfiguration::parse("[window]\nresolution = [1024, 576]\n"));
@@ -208,7 +297,8 @@ BOOST_AUTO_TEST_CASE(prepares_sprites_before_direct_entry_execution)
     selectDummyDrivers();
 
     Runtime runtime;
-    auto game = createPreparedGame(runtime, makeOptions(directory));
+    VirtualMachine machine(&runtime);
+    auto game = createPreparedGame(machine, makeOptions(directory));
 
     const auto* sprite = game->getResources()->getSprites()->getSpriteByName("sprites.player");
     BOOST_REQUIRE(sprite != nullptr);
@@ -233,7 +323,8 @@ BOOST_AUTO_TEST_CASE(loads_compiled_sprite_catalog_instead_of_raw_pngs)
     auto options = makeOptions(directory);
     options.sprites.directories = std::vector<NomadPath>{"sprites", "mod/sprites"};
     Runtime runtime;
-    auto game = createPreparedGame(runtime, options);
+    VirtualMachine machine(&runtime);
+    auto game = createPreparedGame(machine, options);
 
     BOOST_TEST(game->getResources()->getSprites()->getSpriteByName("sprites.core") != nullptr);
     BOOST_TEST(game->getResources()->getSprites()->getSpriteByName("sprites.ignored") == nullptr);
@@ -287,8 +378,9 @@ BOOST_AUTO_TEST_CASE(direct_preparation_reports_both_failures_after_joining_comp
     selectDummyDrivers();
 
     Runtime runtime;
+    VirtualMachine machine(&runtime);
     BOOST_CHECK_EXCEPTION(
-        (void)createPreparedGame(runtime, makeOptions(directory)),
+        (void)createPreparedGame(machine, makeOptions(directory)),
         GameException,
         [](const GameException& error) {
             const auto message = NomadString(error.what());

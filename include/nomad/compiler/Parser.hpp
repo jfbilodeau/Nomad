@@ -51,7 +51,8 @@ namespace parser {
 [[nodiscard]] bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,
-    std::vector<Parameter>& parameters
+    std::vector<Parameter>& parameters,
+    const NomadString& endToken = {}
 );
 // Counts end-delimited blocks opened on a line, including inline fun callbacks but not then continuations.
 [[nodiscard]] NomadIndex countBlockOpenings(const Compiler* compiler, const Tokenizer* tokens);
@@ -63,6 +64,7 @@ namespace parser {
     NomadIndex statementLine = NOMAD_INVALID_INDEX
 );
 [[nodiscard]] bool hasAssignmentOperator(const Tokenizer* tokens);
+[[nodiscard]] bool isPropertySetterHeader(const Tokenizer* tokens);
 
 IdentifierType getIdentifierType(const Compiler* compiler, const NomadString& name, const ScriptCallableBase* function = nullptr);
 [[nodiscard]] bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase* function,
@@ -116,6 +118,14 @@ std::unique_ptr<Expression> parseFunctionCallExpression(CompilerContext* context
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const Callable& callable,
+    ArgumentList* arguments,
+    bool allowOmittedArguments = false
+);
+[[nodiscard]] bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<const Callable*>& candidates,
     ArgumentList* arguments,
     bool allowOmittedArguments = false
 );

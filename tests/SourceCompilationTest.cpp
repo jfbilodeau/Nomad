@@ -16,6 +16,8 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 
+#include <nomad/system/ProjectSession.hpp>
+
 #include <TestDirectory.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -211,7 +213,7 @@ BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_type_errors)
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
     const auto* function = runtime.getScriptCallableAtLine("editor:main", 2);
     BOOST_REQUIRE(function != nullptr);
-    BOOST_TEST(function->getName() == "broken");
+    BOOST_TEST(function->getQualifiedName() == "broken");
     BOOST_TEST(function->getSourceStartLine() == 1U);
     BOOST_TEST(function->getSourceEndLine() == 3U);
 }
@@ -430,7 +432,7 @@ BOOST_AUTO_TEST_CASE(dumps_script_constructors_methods_and_their_call_targets)
     dumpInstructions(runtime, instructions);
     BOOST_TEST(instructions.str().find("constructor Counter amount:int") != NomadString::npos);
     BOOST_TEST(instructions.str().find("method Counter.read") != NomadString::npos);
-    BOOST_TEST(instructions.str().find("method Counter$init") != NomadString::npos);
+    BOOST_TEST(instructions.str().find("method Counter.$init") != NomadString::npos);
     BOOST_TEST(instructions.str().find("create_script_object") != NomadString::npos);
     BOOST_TEST(instructions.str().find("Counter (" + std::to_string(
         runtime.getTypeByName("Counter")->asClassType()->getConstructors()[0]->getId().id) + ")") != NomadString::npos);
@@ -568,8 +570,8 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     const auto counterEnd = members.find("\n### `", counterStart + 1);
     BOOST_REQUIRE(counterEnd != NomadString::npos);
     const auto counter = members.substr(counterStart, counterEnd - counterStart);
-    BOOST_TEST(counter.find("#### `label` (*read/write field*)\n\n`label:string`") != NomadString::npos);
-    BOOST_TEST(counter.find("#### `value` (*read/write field*)\n\n`value:int`") != NomadString::npos);
+    BOOST_TEST(counter.find("#### `label` (*read/write variable*)\n\n`label:string`") != NomadString::npos);
+    BOOST_TEST(counter.find("#### `value` (*read/write variable*)\n\n`value:int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read -> int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read delta:int -> int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read delta:float -> float`") != NomadString::npos);
@@ -585,7 +587,7 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     for (const auto* function : functions) {
         if (!function->isNested()) continue;
         ++nestedFunctions;
-        BOOST_TEST(documentation.str().find("### `" + function->getName() + "`") == NomadString::npos);
+        BOOST_TEST(documentation.str().find("### `" + function->getQualifiedName() + "`") == NomadString::npos);
     }
     BOOST_TEST(nestedFunctions > 0);
     BOOST_TEST(members.find("#### `length` (*read-only property*)") != NomadString::npos);
@@ -599,6 +601,26 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     BOOST_TEST(nativeMembers.str().find("### `model.Point`") == NomadString::npos);
     BOOST_TEST(nativeMembers.str().find("#### `length` (*read-only property*)") != NomadString::npos);
     BOOST_TEST(callbackCalls == 0);
+}
+
+BOOST_AUTO_TEST_CASE(generated_documentation_omits_private_class_and_struct_constructors) {
+    TestDirectory directory("nomad_compilation_private_constructors");
+    const auto source = directory.write("constructors.nomad",
+        "class Reference\nprivate init secret:int\nend\nend\n"
+        "struct Value\nprivate init secret:int\nend\ninit label:string\nend\nend\n"
+    );
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
+    BOOST_REQUIRE_MESSAGE(result.succeeded(),
+        (result.diagnostics.empty() ? "" : result.diagnostics.front().message));
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    const auto text = documentation.str();
+    BOOST_TEST(text.find("### `Reference`") != NomadString::npos);
+    BOOST_TEST(text.find("Constructor: `new Reference") == NomadString::npos);
+    BOOST_TEST(text.find("Constructor: `new Value label:string`") != NomadString::npos);
+    BOOST_TEST(text.find("secret:int") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_execution)
@@ -619,7 +641,7 @@ BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_exec
         "probe\nreturn 0");
     Runtime runtime;
     const auto hostType = runtime.registerStruct("HostDocumented", "A host-registered struct.");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(hostType, "hostNumber", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(hostType, "hostNumber", runtime.getIntegerType()).isValid());
     auto callbackCalls = 0;
     runtime.registerNativeFunction("probe", [&](VirtualMachine*) { ++callbackCalls; },
         {}, runtime.getVoidType(), "");
@@ -636,11 +658,11 @@ BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_exec
         "Constructor: `new model.Leaf number:int` -> `model.Leaf`",
         "Constructor: `new model.Leaf text:string` -> `model.Leaf`",
         "Constructor: `new model.Container` -> `model.Container`",
-        "#### `hostNumber` (*read/write field*)\n\n`hostNumber:int`",
-        "#### `empty` (*read/write field*)\n\n`empty:model.Empty`",
-        "#### `leaf` (*read/write field*)\n\n`leaf:model.Leaf`",
-        "#### `number` (*read/write field*)\n\n`number:int`",
-        "#### `text` (*read/write field*)\n\n`text:string`",
+        "#### `hostNumber` (*read/write variable*)\n\n`hostNumber:int`",
+        "#### `empty` (*read/write variable*)\n\n`empty:model.Empty`",
+        "#### `leaf` (*read/write variable*)\n\n`leaf:model.Leaf`",
+        "#### `number` (*read/write variable*)\n\n`number:int`",
+        "#### `text` (*read/write variable*)\n\n`text:string`",
         "`read delta:int -> int`", "`read suffix:string -> string`",
         "`copy value:model.Leaf empty:model.Empty -> model.Leaf`", "`clear -> void`",
         "- `value:model.Container`", "- `empty:model.Empty`", "`returns model.Container`"
@@ -691,7 +713,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     TestDirectory directory("nomad_compilation_test_headless");
     directory.write(
         "start.nomad",
-        "window.setTitle \"Nomad\"\n"
+        "game.window.setTitle \"Nomad\"\n"
         "font = game.loadFont \"font.ttf\" 16\n"
         "this.text.font = font\n"
         "this.setText font \"Nomad\"\n"
@@ -709,8 +731,24 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     GameOptions options;
     options.resourcePath = directory.getPath().generic_string();
 
-    auto game = Game::createHeadless(std::move(options));
+    Runtime gameRuntime;
+    auto game = Game::createHeadless(&gameRuntime, std::move(options));
     auto* runtime = game->getRuntime();
+    BOOST_TEST(runtime->getTypeByName("body") == nullptr);
+    BOOST_TEST(runtime->getNativeFunction("this.body.circle") == nullptr);
+    auto bodySources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    std::erase_if(bodySources.sources, [](const ScriptSource& source) {
+        return source.scriptName != "$game.body";
+    });
+    auto declarationCompiler = runtime->createCompiler();
+    const auto declarations = compileSources(bodySources, *declarationCompiler);
+    BOOST_REQUIRE_MESSAGE(
+        declarations.succeeded(),
+        (declarations.diagnostics.empty() ? "" : formatDiagnostic(declarations.diagnostics.front()))
+    );
+    game->registerBodyFunctions();
 
     // The dummy drivers still produce a real renderer, so the engine is fully constructed.
     BOOST_TEST(game->getCanvas() != nullptr);

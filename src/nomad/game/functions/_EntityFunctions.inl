@@ -2,16 +2,16 @@
 
 BEGIN_ENTITY_FUNCTION(addSystem)
     [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto functionId = interpreter->getCallableIdParameter(0);
+        const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function for system not found");
             return;
         }
 
-        entity->getScene()->getGame()->executeFunction(functionId, entity->getScene(), entity); // Test function existence.
+        entity->getScene()->getGame()->executeFunction(closure.get(), entity->getScene(), entity); // Test function existence.
 
         END_ENTITY_BLOCK()
     }, {
@@ -19,57 +19,6 @@ BEGIN_ENTITY_FUNCTION(addSystem)
     },
     m_runtime->getVoidType(),
     NomadDoc("Add a system function to the entity. The function will be executed every frame (update).")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(body.circle)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto bodyType = static_cast<BodyType>(interpreter->getIntegerParameter(0));
-        auto radius = interpreter->getFloatParameter(1);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setCircleBody(bodyType, radius);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("bodyType", m_runtime->getTypeByName("body"), NomadParamDoc("Body type.")),
-        defParameter("radius", m_runtime->getFloatType(), NomadParamDoc("Radius of the circle body.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Set the circle body of the entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(body.none)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* /*interpreter*/) {
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setNoBody();
-
-        END_ENTITY_BLOCK()
-    },
-    {},
-    m_runtime->getVoidType(),
-    NomadDoc("Set no body on the entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(body.rectangle)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto bodyType = static_cast<BodyType>(interpreter->getIntegerParameter(0));
-        auto width = interpreter->getFloatParameter(1);
-        auto height = interpreter->getFloatParameter(2);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setRectangleBody(bodyType, width, height);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("bodyType", m_runtime->getTypeByName("body"), NomadParamDoc("Body type.")),
-        defParameter("width", m_runtime->getFloatType(), NomadParamDoc("Width of the rectangle body.")),
-        defParameter("height", m_runtime->getFloatType(), NomadParamDoc("Height of the rectangle body.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Set the rectangle body of the entity.")
 END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(getCollidingMask)
@@ -120,7 +69,7 @@ BEGIN_ENTITY_FUNCTION(moveTo)
 
         BEGIN_ENTITY_BLOCK()
 
-        entity->moveTo(x, y, speed, CallableId::INVALID);
+        entity->moveTo(x, y, speed);
 
         END_ENTITY_BLOCK()
     },
@@ -138,13 +87,11 @@ BEGIN_ENTITY_FUNCTION(moveToThen)
         auto x = interpreter->getFloatParameter(0);
         auto y = interpreter->getFloatParameter(1);
         auto speed = interpreter->getFloatParameter(2);
-        auto functionId = interpreter->getCallableIdParameter(3);
-
-        auto closure = interpreter->createClosure(m_runtime, functionId);
+        const auto closure = ClosureRef(interpreter->getParameter(3).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        entity->moveTo(x, y, speed, std::move(closure));
+        entity->moveTo(x, y, speed, closure);
 
         END_ENTITY_BLOCK()
     },
@@ -161,17 +108,17 @@ END_ENTITY_FUNCTION()
 BEGIN_ENTITY_FUNCTION(oldon)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         NomadString eventName = interpreter->getParameter(0).getStringValue();
-        auto functionId = interpreter->getCallableIdParameter(1);
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
         auto scene = getCurrentContext()->getScene();
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function or function for event '" + eventName + "' not found");
             return;
         }
 
-        scene->registerEntityEvent(eventName, entity->getId(), functionId);
+        scene->registerEntityEvent(eventName, entity->getId(), closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -206,35 +153,33 @@ END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(on)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        const auto eventId = EventId{interpreter->getIdParameter(0)};
-        auto functionId = interpreter->getCallableIdParameter(1);
-
-        auto closure = interpreter->createClosure(m_runtime, functionId);
+        const auto eventId = DelegateId{interpreter->getIdParameter(0)};
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        entity->registerEvent(eventId, std::move(closure));
+        entity->registerEvent(eventId, closure);
 
         END_ENTITY_BLOCK()
     }, {
-        defParameter("event", m_runtime->getEventCallbackType(), NomadParamDoc("The event to register for.")),
+        defParameter("event", m_runtime->getDelegateCallbackType(), NomadParamDoc("The event to register for.")),
     },
     m_runtime->getVoidType(),
-    NomadDoc("Assign a function or function to an event for this entity.")
+    NomadDoc("Registers a notification handler for this entity. Non-void results are discarded, with one warning when registered.")
 END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(onBeginCollision)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        auto functionId = interpreter->getCallableIdParameter(0);
+        const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function for begin collision event not found");
             return;
         }
 
-        entity->setOnBeginCollision(functionId);
+        entity->setOnBeginCollision(closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -247,16 +192,16 @@ END_ENTITY_FUNCTION()
 BEGIN_ENTITY_FUNCTION(onBeginCollisionWith)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         auto mask = interpreter->getIntegerParameter(0);
-        auto functionId = interpreter->getCallableIdParameter(1);
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function for onBeginCollisionWith not found");
             return;
         }
 
-        entity->setOnBeginCollisionWith(mask, functionId);
+        entity->setOnBeginCollisionWith(mask, closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -269,16 +214,16 @@ END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(onEndCollision)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        auto functionId = interpreter->getCallableIdParameter(0);
+        const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function or function for collision end event not found");
             return;
         }
 
-        entity->setOnEndCollision(functionId);
+        entity->setOnEndCollision(closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -291,16 +236,16 @@ END_ENTITY_FUNCTION()
 BEGIN_ENTITY_FUNCTION(onEndCollisionWith)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         auto mask = interpreter->getIntegerParameter(0);
-        auto functionId = interpreter->getCallableIdParameter(1);
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function or function for end collision with event not found");
             return;
         }
 
-        entity->setOnEndCollisionWith(mask, functionId);
+        entity->setOnEndCollisionWith(mask, closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -316,12 +261,12 @@ BEGIN_ENTITY_FUNCTION(onPress)
         BEGIN_ENTITY_BLOCK()
 
         const auto& actionName = interpreter->getStringParameter(0)->getString();
-        const auto functionId = interpreter->getCallableIdParameter(1);
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
         const auto entityId = entity->getId();
 
         getCurrentContext()->getScene()->addActionPressed(
             actionName,
-            functionId,
+            closure,
             entityId
         );
 
@@ -337,13 +282,13 @@ END_ENTITY_FUNCTION()
 BEGIN_ENTITY_FUNCTION(onRelease)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         const auto& actionName = interpreter->getStringParameter(0)->getString();
-        auto functionId = interpreter->getCallableIdParameter(1);
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
         getCurrentContext()->getScene()->addActionReleased(
             actionName,
-            functionId,
+            closure,
             entity->getId()
         );
 
@@ -360,7 +305,7 @@ BEGIN_ENTITY_FUNCTION(onTimer)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         const auto frameCount = interpreter->getIntegerParameter(0);
         const auto repeat = interpreter->getBooleanParameter(1);
-        const auto functionId = interpreter->getCallableIdParameter(2);
+        const auto closure = ClosureRef(interpreter->getParameter(2).asObject<Closure>());
 
         const auto scene = getCurrentContext()->getScene();
         const auto sceneId = scene->getId();
@@ -368,14 +313,14 @@ BEGIN_ENTITY_FUNCTION(onTimer)
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function for onTimer not found");
             return;
         }
 
         const auto entityId = entity->getId();
 
-        game->scheduleEntityCallback(sceneId, entityId, frameCount, repeat, functionId);
+        game->scheduleEntityCallback(sceneId, entityId, frameCount, repeat, closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -389,16 +334,16 @@ END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(onUpdate)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        auto functionId = interpreter->getCallableIdParameter(0);
+        const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function for update event not found");
             return;
         }
 
-        entity->setOnUpdate(functionId);
+        entity->setOnUpdate(closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -441,9 +386,7 @@ BEGIN_ENTITY_FUNCTION(playAnimationAndThen)
         auto duration = interpreter->getIntegerParameter(1);
         auto repeat = interpreter->getBooleanParameter(2);
         auto reverse = interpreter->getBooleanParameter(3);
-        auto functionId = interpreter->getCallableIdParameter(4);
-
-        auto closure = interpreter->createClosure(m_runtime, functionId);
+        const auto closure = ClosureRef(interpreter->getParameter(4).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
@@ -452,7 +395,7 @@ BEGIN_ENTITY_FUNCTION(playAnimationAndThen)
             duration,
             repeat,
             reverse,
-            std::move(closure)
+            closure
         );
 
         END_ENTITY_BLOCK()
@@ -636,16 +579,16 @@ END_ENTITY_FUNCTION()
 BEGIN_ENTITY_FUNCTION(systems.afterUpdate)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         const auto& systemId = interpreter->getStringParameter(0)->getString();
-        auto functionId = interpreter->getCallableIdParameter(1);
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function for systems.afterUpdate not found");
             return;
         }
 
-        entity->addSystemAfterUpdate(systemId, functionId);
+        entity->addSystemAfterUpdate(systemId, closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -659,16 +602,16 @@ END_ENTITY_FUNCTION()
 BEGIN_ENTITY_FUNCTION(systems.beforeUpdate)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         const auto& systemId = interpreter->getStringParameter(0)->getString();
-        auto functionId = interpreter->getCallableIdParameter(1);
+        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
         BEGIN_ENTITY_BLOCK()
 
-        if (functionId.isInvalid()) {
+        if (closure == nullptr) {
             log::error("Function for systems.beforeUpdate not found");
             return;
         }
 
-        entity->addSystemBeforeUpdate(systemId, functionId);
+        entity->addSystemBeforeUpdate(systemId, closure);
 
         END_ENTITY_BLOCK()
     }, {
@@ -681,13 +624,13 @@ END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(trigger)
     [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        const auto eventId = EventId{interpreter->getIdParameter(0)};
+        const auto eventId = DelegateId{interpreter->getIdParameter(0)};
 
         auto scene = getCurrentContext()->getScene();
 
         std::vector<RuntimeValue> args;
 
-        auto event = m_runtime->getEventDefinition(eventId);
+        auto event = m_runtime->getDelegateDefinition(eventId);
 
         if (!event) {
             log::error(NomadString("Invalid event id for ") + ENTITY_FUNCTION_NAME + ": " + toString(eventId.id));
@@ -714,7 +657,7 @@ BEGIN_ENTITY_FUNCTION(trigger)
 
         BEGIN_ENTITY_BLOCK()
 
-        scene->getGame()->dispatchEvent(EventDispatch {
+        scene->getGame()->dispatchEvent(DelegateDispatch {
             eventId,
             scene->getId(),
             NOMAD_INVALID_ID,
@@ -725,7 +668,7 @@ BEGIN_ENTITY_FUNCTION(trigger)
 
         END_ENTITY_BLOCK()
     }, {
-        defParameter("event", m_runtime->getEventDispatchType(), NomadParamDoc("The event to dispatch (trigger)")),
+        defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger)")),
     },
     m_runtime->getVoidType(),
     NomadDoc("Trigger an event for this entity.")

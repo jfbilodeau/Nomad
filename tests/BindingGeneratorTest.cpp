@@ -2,6 +2,9 @@
 
 #include <nomad/modules/BindingGenerator.hpp>
 
+#include <nomad/system/Path.hpp>
+#include <nomad/system/ProjectSession.hpp>
+
 #include <BindingTestFixture.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -20,7 +23,7 @@ BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) 
     BOOST_TEST(model.module == "test-module");
     const auto first = renderModuleBindings(model);
     const auto second = renderModuleBindings(analyzeModuleBindings(fixture.getOptions()));
-    BOOST_REQUIRE(first.size() == 3U);
+    BOOST_REQUIRE(first.size() == 4U);
     BOOST_REQUIRE(second.size() == first.size());
     for (auto index = NomadIndex{0}; index < first.size(); ++index) {
         BOOST_TEST(first[index].path == second[index].path);
@@ -30,21 +33,24 @@ BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) 
     BOOST_TEST(first[0].content.find("nomad::NomadFloat getRatio") != NomadString::npos);
     BOOST_TEST(first[0].content.find("public nomad::ScriptBindingObject") != NomadString::npos);
     BOOST_TEST(first[0].content.find("#include <nomad/modules/ScriptBindingObject.hpp>") != NomadString::npos);
-    BOOST_TEST(first[0].content.find("bind(nomad::ScriptBindings& bindings)") != NomadString::npos);
+    BOOST_TEST(first[0].content.find("bind(nomad::Runtime& runtime)") != NomadString::npos);
     BOOST_TEST(first[0].content.find("static nomad::TypeReference typeReference()") != NomadString::npos);
     BOOST_TEST(first[0].content.find("struct DeferredTypes {\n    const nomad::Type* settings;\n}") != NomadString::npos);
     BOOST_TEST(first[0].content.find("deferTypes(nomad::Compiler& compiler)") != NomadString::npos);
     BOOST_TEST(first[1].content.find("compiler.deferType(Settings::typeReference())") != NomadString::npos);
     BOOST_TEST(first[1].content.find("Settings::typeReference().name") != NomadString::npos);
-    BOOST_TEST(first[0].content.find("nomad::Runtime&") == NomadString::npos);
-    BOOST_TEST(first[1].content.find("bindings.getClassBinding(") != NomadString::npos);
+    BOOST_TEST(first[0].content.find("nomad::ScriptBindings&") == NomadString::npos);
+    BOOST_TEST(first[1].content.find("runtime.getScriptBindings().getClassBinding(") != NomadString::npos);
     BOOST_TEST(first[0].content.find("ScriptBindingObject m_binding") == NomadString::npos);
     BOOST_TEST(first[1].content.find("::getObject()") == NomadString::npos);
     BOOST_TEST(first[1].content.find("nomad::ScriptBindingObject::getBoolean(0)") != NomadString::npos);
     BOOST_TEST(first[1].content.find("getBoolean(\"") == NomadString::npos);
     const auto written = generateModuleBindings(fixture.getOptions());
     BOOST_TEST(!written.fresh);
-    BOOST_TEST(written.changedFiles.size() == 3U);
+    BOOST_TEST(written.changedFiles.size() == 4U);
+    BOOST_TEST(first[3].content.find("NOMAD_MODULE_EXPORT") != NomadString::npos);
+    BOOST_TEST(first[3].content.find("getModuleBindings") != NomadString::npos);
+    BOOST_TEST(first[1].content.find("Settings::bind(runtime)") != NomadString::npos);
     const auto header = fixture.getDirectory() / "generated" / first[0].path;
     const auto timestamp = std::filesystem::last_write_time(header);
     BOOST_TEST(generateModuleBindings(fixture.getOptions()).fresh);
@@ -119,13 +125,11 @@ BOOST_AUTO_TEST_CASE(deferred_type_members_omit_the_module_hub_and_preserve_nest
     BOOST_TEST(outputs[0].content.find("const nomad::Type* nestedSettings;") != NomadString::npos);
 }
 
-BOOST_AUTO_TEST_CASE(invalid_scripts_and_unsupported_shapes_do_not_write_outputs) {
+BOOST_AUTO_TEST_CASE(invalid_scripts_and_unsupported_values_do_not_write_outputs) {
     const BindingTestFixture fixture;
     for (const auto& script : {
         "class Settings\nvalue = unknownIdentifier\nend\n",
-        "class Other\nend\nclass Settings\nvalue = new Other\nend\n",
-        "class Settings\ninit value:int\nthis.value = value\nend\nend\n",
-        "class Settings\nvalue = 1\nfun read\nreturn this.value\nend\nend\n"
+        "class Settings\nhandler = fun\nreturn 1\nend\nend\n"
     }) {
         fixture.setScript(script);
         BOOST_CHECK_THROW((void)generateModuleBindings(fixture.getOptions()), NomadException);
@@ -147,24 +151,24 @@ BOOST_AUTO_TEST_CASE(compiler_resolves_initializers_without_executing_them) {
     BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
 }
 
-BOOST_AUTO_TEST_CASE(struct_declarations_are_rejected_without_writing_scalar_wrappers) {
+BOOST_AUTO_TEST_CASE(struct_declarations_generate_inline_values_without_context_storage) {
     for (const auto* fields : {"", "number = 1\n", "number = 1\ntext = \"value\"\n"}) {
         const BindingTestFixture fixture;
-        fixture.setScript(NomadString{"struct UnsupportedValue\n"} + fields +
+        fixture.setScript(NomadString{"struct Value\n"} + fields +
             "end\nclass Settings\nactive = true\nend\n");
-        BOOST_CHECK_EXCEPTION(
-            (void)generateModuleBindings(fixture.getOptions()),
-            NomadException,
-            [](const NomadException& exception) {
-                return NomadString{exception.what()}.find("unsupported declaration type 'UnsupportedValue'") !=
-                    NomadString::npos;
-            }
-        );
-        BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
+        const auto model = analyzeModuleBindings(fixture.getOptions());
+        BOOST_REQUIRE(model.types.size() == 1U);
+        BOOST_CHECK(model.types.front().kind == BindingTypeKind::Struct);
+        const auto outputs = renderModuleBindings(model);
+        BOOST_TEST(outputs[0].content.find("class Value final {") != NomadString::npos);
+        BOOST_TEST(outputs[0].content.find("std::span<const nomad::RuntimeValue> storage") != NomadString::npos);
+        BOOST_TEST(outputs[0].content.find("std::array<nomad::RuntimeValue, ") != NomadString::npos);
+        BOOST_TEST(outputs[0].content.find("const nomad::InterpreterValue& value") != NomadString::npos);
+        BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
     }
 }
 
-BOOST_AUTO_TEST_CASE(dependency_struct_fields_are_rejected_without_overwriting_existing_bindings) {
+BOOST_AUTO_TEST_CASE(dependency_struct_fields_generate_only_referenced_wrappers) {
     for (const auto* fields : {"", "number = 1\n", "number = 1\ntext = \"value\"\n"}) {
         const BindingTestFixture fixture;
         fixture.write("module.toml",
@@ -172,33 +176,54 @@ BOOST_AUTO_TEST_CASE(dependency_struct_fields_are_rejected_without_overwriting_e
         fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
             "schema = 1\n[module]\nname = 'dependency'\n");
         fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
-            NomadString{"hub dependency\nstruct Value\n"} + fields + "end\nend\n");
+            NomadString{"hub dependency\nstruct Value\n"} + fields +
+            "end\nstruct Unused\nend\nend\n");
         fixture.setScript("class Settings\nactive = true\nend\n");
         auto options = fixture.getOptions();
         options.sdkDirectory = fixture.getDirectory() / "sdk";
         const auto generated = generateModuleBindings(options);
-        const auto expected = renderModuleBindings(analyzeModuleBindings(options));
         BOOST_REQUIRE(!generated.fresh);
-        BOOST_REQUIRE(!expected.empty());
         fixture.setScript("class Settings\nvalue = new dependency.Value\nend\n");
-        BOOST_CHECK_EXCEPTION(
-            (void)generateModuleBindings(options),
-            NomadException,
-            [](const NomadException& exception) {
-                return NomadString{exception.what()}.find("unsupported stored field 'Settings.value'") !=
-                    NomadString::npos;
-            }
-        );
+        const auto model = analyzeModuleBindings(options);
+        BOOST_REQUIRE(model.types.size() == 2U);
+        const auto expected = renderModuleBindings(model);
+        BOOST_TEST(expected[0].content.find("dependency_Value") != NomadString::npos);
+        BOOST_TEST(expected[0].content.find("dependency_Unused") == NomadString::npos);
+        BOOST_TEST(!generateModuleBindings(options).fresh);
         for (const auto& output : expected) {
             BOOST_TEST(fixture.read(NomadPath("generated") / output.path) == output.content);
         }
     }
 }
 
+BOOST_AUTO_TEST_CASE(source_math_signatures_support_binding_generation_without_loading_native_modules) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['system']\n");
+    fixture.setScript(
+        "class Measurements\n"
+        "length = math.hypotenuse 3.0 4.0\n"
+        "angle = math.atan2 1.0 0.0\n"
+        "roundedDown = math.floor 2.75\n"
+        "roundedUp = math.ceiling 2.75\n"
+        "power = math.power 2.0 3.0\nend\n"
+    );
+    auto options = fixture.getOptions();
+    options.sdkDirectory = getSdkDirectory();
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.classes.size() == 1U);
+    BOOST_TEST(model.classes.front().name == "Measurements");
+    BOOST_REQUIRE(model.classes.front().fields.size() == 5U);
+    BOOST_TEST(std::ranges::all_of(model.classes.front().fields, [](const BindingField& field) {
+        return field.type == "float";
+    }));
+    BOOST_TEST(!generateModuleBindings(options).fresh);
+}
+
 BOOST_AUTO_TEST_CASE(cpp_keywords_flattened_names_and_accessor_collisions_are_rejected) {
     const BindingTestFixture fixture;
     for (const auto& script : {
-        "enum Mode\ntemplate\nend\n",
+        "class template\nend\n",
         "class Settings\nactive = true\nActive = false\nend\n",
         "class Settings\nobject = 1\nend\n",
         "class Settings\nbinding = 1\nend\n",
@@ -220,6 +245,35 @@ BOOST_AUTO_TEST_CASE(cpp_keywords_flattened_names_and_accessor_collisions_are_re
     }) {
         fixture.setScript(script);
         BOOST_CHECK_THROW((void)generateModuleBindings(fixture.getOptions()), NomadException);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(enum_member_keywords_are_escaped_without_changing_script_contracts) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "enum Kind\nstatic\ntemplate\ndynamic\nend\n"
+        "class Settings\nkind = Kind.static\nend\n"
+    );
+    const auto outputs = renderModuleBindings(analyzeModuleBindings(fixture.getOptions()));
+    BOOST_TEST(outputs[0].content.find("    static_ = 1LL,") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("    template_ = 2LL,") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("    dynamic = 3LL,") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("{\"static\", 1LL}") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("{\"template\", 2LL}") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(escaped_enum_member_collisions_are_rejected_before_writing) {
+    const BindingTestFixture fixture;
+    for (const auto* values : {"static\nstatic_\n", "static_\nstatic\n"}) {
+        fixture.setScript(NomadString{"enum Kind\n"} + values + "end\n");
+        BOOST_CHECK_EXCEPTION(
+            (void)generateModuleBindings(fixture.getOptions()),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadString{error.what()}.find("C++ enum name collision") != NomadString::npos;
+            }
+        );
+        BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
     }
 }
 
@@ -281,6 +335,296 @@ BOOST_AUTO_TEST_CASE(retained_log_outputs_are_current) {
     options.moduleDirectory = getLogBindingModuleDirectory();
     options.check = true;
     BOOST_TEST(generateModuleBindings(options).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(retained_game_and_class_hub_fixture_outputs_are_current) {
+    BindingGenerationOptions options;
+    options.moduleDirectory = pathFromUtf8(NOMAD_TEST_GAME_BINDING_MODULE_DIRECTORY);
+    options.sdkDirectory = getSdkDirectory();
+    options.check = true;
+    BOOST_TEST(generateModuleBindings(options).fresh);
+    options.moduleDirectory = pathFromUtf8(NOMAD_TEST_WRAPPER_MODULE_DIRECTORY);
+    options.sdkDirectory.reset();
+    BOOST_TEST(generateModuleBindings(options).fresh);
+    options.moduleDirectory = pathFromUtf8(NOMAD_TEST_FOREIGN_MODULE_DIRECTORY);
+    BOOST_TEST(generateModuleBindings(options).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(hub_and_type_generation_exposes_private_members_without_duplicate_enum_values) {
+    BindingGenerationOptions options;
+    options.moduleDirectory = pathFromUtf8(NOMAD_TEST_WRAPPER_MODULE_DIRECTORY);
+    const auto model = analyzeModuleBindings(options);
+    BOOST_TEST(model.types.size() == 5U);
+    BOOST_TEST(model.hubs.size() == 2U);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("public nomad::HubWrapper") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getHIDDEN") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getHidden") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getSecret") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invokeInternal(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("setReadOnly") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("get_v(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("set_v(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invokeSetVel(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invoke_SetVel(") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("setVel(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getMode_Ready") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("std::optional") == NomadString::npos);
+    BOOST_TEST(outputs[1].content.find(".toValue(machine)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("m_bindings") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("const nomad::Interpreter&") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("nomad::ScriptBindings&") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(private_constructors_generate_trusted_create_overloads) {
+    const BindingTestFixture fixture;
+    fixture.setScript("class Settings\nvalue = 1\nprivate init number:int\nthis.value = number\nend\nend\n");
+    const auto privateModel = analyzeModuleBindings(fixture.getOptions());
+    BOOST_TEST(privateModel.classes.empty());
+    BOOST_REQUIRE(privateModel.types.size() == 1U);
+    BOOST_TEST(privateModel.types.front().constructors.size() == 1U);
+    const auto privateOutputs = renderModuleBindings(privateModel);
+    BOOST_TEST(privateOutputs[0].content.find("public nomad::ObjectTypeWrapper") != NomadString::npos);
+    BOOST_TEST(privateOutputs[0].content.find("static Settings create(") != NomadString::npos);
+    BOOST_TEST(privateOutputs[1].content.find("Settings::create(") != NomadString::npos);
+
+    fixture.setScript(
+        "class Settings\nvalue = 1\n"
+        "private init number:int\nend\ninit number:float\nend\nend\n"
+    );
+    const auto overloadedModel = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(overloadedModel.types.size() == 1U);
+    const auto& constructors = overloadedModel.types.front().constructors;
+    BOOST_REQUIRE(constructors.size() == 2U);
+    BOOST_REQUIRE(constructors.front().size() == 1U);
+    BOOST_TEST(constructors.front().front().type == "float");
+    const auto overloadedOutputs = renderModuleBindings(overloadedModel);
+    BOOST_TEST(overloadedOutputs[0].content.find("static Settings create(") != NomadString::npos);
+    BOOST_TEST(overloadedOutputs[0].content.find("nomad::NomadFloat numberArgument") != NomadString::npos);
+    BOOST_TEST(overloadedOutputs[0].content.find("nomad::NomadInteger numberArgument") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(inline_struct_generation_preserves_complete_nested_layout_and_owned_slots) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "struct Nested\nprivate text = \"private\"\nnumber = 1\nend\n"
+        "struct Value\nflag = true\nprivate nested = new Nested\n"
+        "amount = 0.0\nend\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    const auto value = std::ranges::find(model.types, "Value", &BindingWrapperType::name);
+    BOOST_REQUIRE(value != model.types.end());
+    BOOST_REQUIRE(value->layout.has_value());
+    const std::vector<BindingStorageField> layout{
+        {"flag", "bool", 0, 1},
+        {"nested", "Nested", 1, 2},
+        {"nested.text", "string", 1, 1},
+        {"nested.number", "int", 2, 1},
+        {"amount", "float", 3, 1}
+    };
+    BOOST_CHECK(value->layout->fields == layout);
+    BOOST_TEST(value->referenceSlots == std::vector<NomadIndex>{1});
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("std::array<nomad::RuntimeValue, 4> m_values{}") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("public nomad::StructTypeWrapper") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getNested") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getText") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(invoke_names_separate_methods_from_accessors_and_keep_overloads) {
+    const BindingTestFixture fixture;
+    for (const auto* source : {
+        "class Thing\nvalue = 1\nfun getValue\nreturn this.value\nend\nend",
+        "hub api\ncount = 1\nfun getCount\nreturn api.count\nend\nend",
+        "hub api\nconst VALUE = 1\nend\nclass apiHub\nend",
+        "class Thing\nprivate backing = 1\nprop count this.backing\nfun setCount value:int\n"
+            "this.backing = value\nend\nend"
+    }) {
+        fixture.setScript(source);
+        if (NomadStringView{source}.find("class apiHub") != NomadStringView::npos) {
+            BOOST_CHECK_EXCEPTION(
+                (void)generateModuleBindings(fixture.getOptions()),
+                NomadException,
+                [](const NomadException& error) {
+                    return NomadString(error.what()).find("collision") != NomadString::npos;
+                }
+            );
+        } else {
+            const auto outputs = renderModuleBindings(analyzeModuleBindings(fixture.getOptions()));
+            BOOST_TEST(outputs[0].content.find("invoke") != NomadString::npos);
+            BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(script_only_hub_generation_supports_function_and_property_values) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "hub api\nvalue = 2\nconst START = 3\n"
+        "prop computed api.value + 1\nset api.value = value - 1\n"
+        "fun read amount:int\nreturn api.value + amount\nend\n"
+        "fun read amount:float\nreturn amount + 0.5\nend\nend"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.hubs.size() == 1U);
+    BOOST_TEST(model.hubs.front().variables.size() == 1U);
+    BOOST_TEST(model.hubs.front().constants.size() == 1U);
+    BOOST_TEST(model.hubs.front().functions.size() == 2U);
+    BOOST_TEST(model.hubs.front().properties.front().writable);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class apiHub final") != NomadString::npos);
+    const auto firstOverload = outputs[0].content.find("invokeRead(");
+    BOOST_REQUIRE(firstOverload != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invokeRead(", firstOverload + 1) != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("setSTART") == NomadString::npos);
+    BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_bindings_and_invocation_wrappers_both_expose_private_members) {
+    BindingGenerationOptions options;
+    options.moduleDirectory = pathFromUtf8(NOMAD_TEST_FOREIGN_MODULE_DIRECTORY);
+    const auto model = analyzeModuleBindings(options);
+    const auto counter = std::ranges::find(model.types, "foreignApi.Counter", &BindingWrapperType::name);
+    BOOST_REQUIRE(counter != model.types.end());
+    BOOST_TEST(counter->constructors.size() == 1U);
+    BOOST_TEST(counter->foreignConstructors.size() == 1U);
+    const auto property = std::ranges::find(counter->properties, "value", &BindingProperty::name);
+    BOOST_REQUIRE(property != counter->properties.end());
+    BOOST_TEST(property->writable);
+    BOOST_REQUIRE(counter->foreignProperties.size() == 1U);
+    BOOST_TEST(counter->foreignProperties.front().writable);
+    BOOST_TEST(counter->foreignMethods.size() == 4U);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class foreignApi_CounterForeignBindings final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class foreignApiForeignBindings final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("bindSetValue") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("static foreignApi_Counter create(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invokeReset(") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("foreignTypeContract") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("foreignHubContract") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_binding_helper_names_reject_collisions_without_writing) {
+    const BindingTestFixture fixture;
+    for (const auto* source : {
+        "class Counter\nforeign prop value:int\nforeign fun getValue return int\nend\n",
+        "class Counter\nforeign init\nend\nclass CounterForeignBindings\nend\n",
+        "hub api\nforeign fun read return int\nend\nclass apiForeignBindings\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            fixture.setScript(source);
+            BOOST_CHECK_EXCEPTION((void)generateModuleBindings(fixture.getOptions()), NomadException,
+                [](const NomadException& error) {
+                    return NomadString(error.what()).find("collision") != NomadString::npos ||
+                        NomadString(error.what()).find("conflicting") != NomadString::npos;
+                });
+            BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(foreign_hub_only_members_are_discoverable_without_declaring_a_type) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "hub api\nforeign fun read return int\nforeign prop current:int\nprivate set\nend\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.hubs.size() == 1U);
+    BOOST_TEST(model.hubs.front().foreignFunctions.size() == 1U);
+    BOOST_REQUIRE(model.hubs.front().foreignProperties.size() == 1U);
+    BOOST_TEST(model.hubs.front().foreignProperties.front().writable);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class apiForeignBindings final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("bindSetCurrent") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(named_and_recursive_delegate_only_modules_generate_typed_wrappers) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "delegate Measure value:int return int\n"
+        "delegate Recursive next:Recursive return Recursive\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.delegates.size() == 2U);
+    BOOST_TEST(model.types.empty());
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class Measure final : public nomad::CallbackTypeWrapper") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("nomad::VirtualMachine& machine") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("const nomad::Interpreter&") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class Recursive final") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("nomad::CallbackTypeWrapper::invoke(machine, arguments)") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("compiler.deferType(Measure::typeReference())") != NomadString::npos);
+    const auto written = generateModuleBindings(fixture.getOptions());
+    BOOST_TEST(!written.fresh);
+    auto options = fixture.getOptions();
+    options.check = true;
+    BOOST_TEST(generateModuleBindings(options).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(delegate_dependencies_follow_signatures_without_emitting_unrelated_declarations) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['dependency']\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
+        "schema = 1\n[module]\nname = 'dependency'\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
+        "hub shared\nstruct Data\nvalue = 1\nend\n"
+        "delegate Transform value:shared.Data return shared.Data\n"
+        "delegate Unused\nend");
+    fixture.setScript("hub api\nforeign fun echo operation:shared.Transform return shared.Transform\nend");
+    auto options = fixture.getOptions();
+    options.sdkDirectory = fixture.getDirectory() / "sdk";
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.delegates.size() == 1U);
+    BOOST_TEST(model.delegates.front().name == "shared.Transform");
+    BOOST_REQUIRE(model.types.size() == 1U);
+    BOOST_TEST(model.types.front().name == "shared.Data");
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class shared_Transform final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class shared_Unused") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(delegate_wrapper_names_reject_collisions_before_writing) {
+    const BindingTestFixture fixture;
+    for (const auto* source : {
+        "delegate invoke\n",
+        "delegate Measure\nclass delegateContract0\nend",
+        "hub api\ndelegate Measure\nend\nclass api_Measure\nend"
+    }) {
+        fixture.setScript(source);
+        BOOST_CHECK_EXCEPTION(
+            static_cast<void>(generateModuleBindings(fixture.getOptions())),
+            NomadException,
+            [](const NomadException& exception) {
+                return NomadString{exception.what()}.find("collision") != NomadString::npos;
+            }
+        );
+        BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(dependency_hub_extensions_generate_only_selected_members_without_initializing) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['dependency']\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
+        "schema = 1\n[module]\nname = 'dependency'\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
+        "open hub shared\ncount = 1\nend");
+    fixture.setScript(
+        "open hub shared\nmore = shared.count + 1\n"
+        "fun read\nreturn shared.more\nend\nend"
+    );
+    auto options = fixture.getOptions();
+    options.sdkDirectory = fixture.getDirectory() / "sdk";
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.hubs.size() == 1U);
+    BOOST_REQUIRE(model.hubs.front().variables.size() == 1U);
+    BOOST_TEST(model.hubs.front().variables.front().name == "more");
+    BOOST_TEST(model.hubs.front().functions.size() == 1U);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("getMore") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getCount") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

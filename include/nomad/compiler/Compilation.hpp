@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/compiler/CompilerDiagnostic.hpp>
+#include <nomad/compiler/CompilerOptions.hpp>
 
 #include <vector>
 
@@ -41,7 +42,8 @@ struct CompilationResult {
 [[nodiscard]] CompilationResult compileSources(
     const SourceBatch& batch,
     Compiler& compiler,
-    CompilationTarget target = CompilationTarget::Executable
+    CompilationTarget target = CompilationTarget::Executable,
+    const CompilerOptions& options = {}
 );
 
 } // namespace nomad

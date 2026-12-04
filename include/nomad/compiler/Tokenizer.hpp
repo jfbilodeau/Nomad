@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <ostream>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -143,6 +144,7 @@ public:
     [[nodiscard]] bool isEndOfFile() const;
 
     bool nextLine();
+    [[nodiscard]] std::span<const Token> peekNextLine() const;
 
     [[nodiscard]] NomadIndex getLineIndex() const;
 
@@ -170,6 +172,7 @@ public:
     [[nodiscard]] bool nextFloat(NomadFloat& value);
 
     [[nodiscard]] NomadIndex getTokenCount() const;
+    [[nodiscard]] NomadIndex getTokenIndex() const;
 
     [[nodiscard]] bool endOfLine() const;
 

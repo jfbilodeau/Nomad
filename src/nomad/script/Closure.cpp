@@ -2,12 +2,21 @@
 
 #include <nomad/script/Closure.hpp>
 
+#include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 
 #include <stdexcept>
 #include <utility>
 
 namespace nomad {
+
+Closure::Closure(const FunctionType& emptyType):
+    m_emptyType(&emptyType)
+{
+    if (!emptyType.isSignatureResolved()) {
+        throw std::invalid_argument("Empty closure requires a resolved delegate type");
+    }
+}
 
 Closure::Closure(
     const ScriptFunction* function,
@@ -56,12 +65,32 @@ Closure::~Closure() {
     }
 }
 
+const ScriptFunction* Closure::getFunction() const {
+    if (isEmpty()) {
+        throw NomadException("Cannot invoke an empty delegate");
+    }
+
+    return m_function;
+}
+
+bool Closure::isEmpty() const {
+    return m_function == nullptr;
+}
+
+const FunctionType* Closure::getEmptyType() const {
+    return m_emptyType;
+}
+
 NomadIndex Closure::getCaptureCount() const {
 
     return m_captureCount;
 }
 
 bool Closure::acceptsArgumentCount(const NomadIndex argumentCount) const {
+    if (isEmpty()) {
+        return false;
+    }
+
     const auto parameterCount = m_function->getParameterCount();
 
     return 

@@ -3,10 +3,13 @@
 #pragma once
 
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
 class ArrayObject;
+
+using ArrayObjectRef = Reference<ArrayObject>;
 
 class ArrayType : public ClassType {
 public:
@@ -32,7 +35,7 @@ protected:
 
 private:
     NomadIndex m_dimensionCount;
-    mutable ArrayObject* m_emptyArray = nullptr;
+    mutable ArrayObjectRef m_emptyArray;
 };
 
 } // namespace nomad

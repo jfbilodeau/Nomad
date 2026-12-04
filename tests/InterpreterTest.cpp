@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <LanguageTestFixture.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -200,13 +201,13 @@ BOOST_AUTO_TEST_CASE(interpreter_typed_values_own_complete_nested_storage_and_ke
     const auto* empty = runtime.getTypeByName("ValueEmpty");
     const auto* leaf = runtime.getTypeByName("ValueLeaf");
     const auto* outer = runtime.getTypeByName("ValueOuter");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "text", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "owner", runtime.getTypeByName("ValueOwner")).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(outerId, "prefix", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(outerId, "leaf", leaf).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(outerId, "suffix", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(outerId, "empty", empty).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "owner", runtime.getTypeByName("ValueOwner")).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(outerId, "prefix", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(outerId, "leaf", leaf).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(outerId, "suffix", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(outerId, "empty", empty).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(outerId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
@@ -282,8 +283,8 @@ BOOST_AUTO_TEST_CASE(interpreter_executes_whole_struct_reads_and_assignments_fro
     const auto emptyId = runtime.registerStruct("ConsoleEmpty");
     const auto* pair = runtime.getTypeByName("ConsolePair");
     const auto* empty = runtime.getTypeByName("ConsoleEmpty");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pairId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pairId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pairId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pairId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(pairId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     auto machine = runtime.createVirtualMachine();
@@ -935,7 +936,7 @@ BOOST_AUTO_TEST_CASE(interpreter_context_copies_compiler_diagnostics_in_order_wi
 BOOST_AUTO_TEST_CASE(interpreter_context_executes_single_line_assignments_and_expressions)
 {
     Runtime runtime;
-    registerSystemFunctions(&runtime);
+    nomad::test::compileSystemFunctions(runtime);
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -957,6 +958,118 @@ BOOST_AUTO_TEST_CASE(interpreter_context_executes_single_line_assignments_and_ex
     BOOST_REQUIRE(context.getResult() != nullptr);
     BOOST_TEST(context.getResult()->getType() == runtime.getFloatType());
     BOOST_TEST(context.getResult()->getValue().getFloatValue() == 4.0f);
+}
+
+BOOST_AUTO_TEST_CASE(interactive_native_overloads_use_the_selected_return_type_in_either_order)
+{
+    for (const auto voidFirst : {false, true}) {
+        Runtime runtime;
+        auto voidCalls = 0;
+        auto valueCalls = 0;
+        const auto registerVoid = [&] {
+            return runtime.registerNativeFunction(
+                "input.pick",
+                [&](const NomadInteger) { ++voidCalls; },
+                {{"value", ""}},
+                NomadDoc("")
+            );
+        };
+        const auto registerValue = [&] {
+            return runtime.registerNativeFunction(
+                "input.pick",
+                [&](const NomadString& value) {
+                    ++valueCalls;
+
+                    return value;
+                },
+                {{"value", ""}},
+                NomadDoc("")
+            );
+        };
+        BOOST_REQUIRE((voidFirst ? registerVoid() : registerValue()).isValid());
+        BOOST_REQUIRE((voidFirst ? registerValue() : registerVoid()).isValid());
+        auto machine = runtime.createVirtualMachine();
+        const Interpreter interpreter(*machine);
+        const auto stringsBefore = RuntimeValue::getLiveStringCount();
+        {
+            InterpreterContext context(interpreter);
+            BOOST_REQUIRE(interpreter.execute("input.pick 7", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_TEST(context.getResult()->getType()->isVoid());
+            BOOST_TEST(voidCalls == 1);
+            BOOST_TEST(valueCalls == 0);
+
+            BOOST_REQUIRE(interpreter.execute("input.pick \"kept\"", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_REQUIRE(context.getResult()->getType() == runtime.getStringType());
+            BOOST_TEST(NomadString(context.getResult()->getValue().getStringValue()) == "kept");
+            BOOST_TEST(valueCalls == 1);
+
+            for (const auto* source : {
+                "value = input.pick 7", "1 + (input.pick 7)", "input.pick (input.pick 7)"
+            }) {
+                BOOST_TEST_CONTEXT(source) {
+                    BOOST_TEST(!interpreter.execute(source, context));
+                    BOOST_TEST(context.getResult() == nullptr);
+                    BOOST_REQUIRE(context.getFirstError().has_value());
+                    BOOST_TEST(context.getFirstError()->message.find("does not return a value") != NomadString::npos);
+                    BOOST_TEST(voidCalls == 1);
+                    BOOST_TEST(valueCalls == 1);
+                }
+            }
+
+            BOOST_TEST(context.getVariableValue("value") == nullptr);
+            BOOST_REQUIRE(interpreter.execute("input.pick 7\ninput.pick \"discarded\"", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_TEST(context.getResult()->getType()->isVoid());
+            BOOST_TEST(voidCalls == 2);
+            BOOST_TEST(valueCalls == 2);
+        }
+
+        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(interactive_source_overloads_preserve_void_calls_and_owned_results_in_either_order)
+{
+    for (const auto voidFirst : {false, true}) {
+        nomad::test::LanguageTestFixture fixture;
+        const auto voidDeclaration = NomadString{
+            "fun pick value:int\ninput.calls = input.calls + 1\nend\n"
+        };
+        const auto valueDeclaration = NomadString{
+            "fun pick value:string\ninput.calls = input.calls + 1\nreturn value\nend\n"
+        };
+        fixture.addFunction("declarations",
+            "hub input\ncalls = 0\n" +
+            (voidFirst ? voidDeclaration + valueDeclaration : valueDeclaration + voidDeclaration) +
+            "end\n"
+        );
+        const auto compiled = fixture.compile();
+        BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+        auto& runtime = fixture.getRuntime();
+        runtime.initializeScripts();
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        const auto stringsBefore = RuntimeValue::getLiveStringCount();
+        {
+            InterpreterContext context(interpreter);
+            BOOST_REQUIRE(interpreter.execute("input.pick \"source result\"", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_REQUIRE(context.getResult()->getType() == runtime.getStringType());
+            BOOST_TEST(NomadString(context.getResult()->getValue().getStringValue()) == "source result");
+            BOOST_REQUIRE(interpreter.execute("input.pick 7", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_TEST(context.getResult()->getType()->isVoid());
+            BOOST_REQUIRE(interpreter.execute("input.calls", context));
+            BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 2);
+            BOOST_TEST(!interpreter.execute("value = input.pick 7", context));
+            BOOST_TEST(context.getResult() == nullptr);
+            BOOST_REQUIRE(interpreter.execute("input.calls", context));
+            BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 2);
+        }
+
+        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(interactive_input_preserves_expression_statement_and_multiline_classification)
@@ -1079,7 +1192,7 @@ BOOST_AUTO_TEST_CASE(interpreter_evaluates_format_literal_arithmetic)
 BOOST_AUTO_TEST_CASE(interpreter_reports_unknown_function_calls)
 {
     Runtime runtime;
-    registerSystemFunctions(&runtime);
+    registerSystemPrimitives(&runtime);
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -1297,7 +1410,7 @@ BOOST_AUTO_TEST_CASE(interpreter_context_executes_compiled_value_returning_funct
 BOOST_AUTO_TEST_CASE(interpreter_context_executes_nativeFunctions_with_hidden_source_arguments)
 {
     Runtime runtime;
-    registerSystemFunctions(&runtime);
+    registerSystemPrimitives(&runtime);
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -1461,7 +1574,7 @@ BOOST_AUTO_TEST_CASE(interpreter_context_defines_variables_in_console_function)
     const auto* function = context.getFunction();
     BOOST_REQUIRE(function != nullptr);
     BOOST_TEST(function->getId().isInvalid());
-    BOOST_TEST(runtime.getScriptFunctionId(function->getName()).isInvalid());
+    BOOST_TEST(runtime.getScriptFunctionId(function->getQualifiedName()).isInvalid());
     BOOST_TEST(function->getVariableCount() == 2U);
     BOOST_TEST(function->getVariableId("first") == VariableId{0});
     BOOST_TEST(function->getVariableId("second") == VariableId{1});

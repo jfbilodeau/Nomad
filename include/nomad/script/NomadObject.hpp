@@ -10,6 +10,9 @@
 
 namespace nomad {
 
+template<typename Object>
+class Reference;
+
 class ScriptObject;
 
 class NomadObject {
@@ -35,6 +38,8 @@ protected:
 private:
     std::atomic<NomadIndex> m_referenceCount{1};
 };
+
+using NomadObjectRef = Reference<NomadObject>;
 
 inline void addRef(NomadObject* object) noexcept {
     if (object != nullptr) {

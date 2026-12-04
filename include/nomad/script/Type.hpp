@@ -11,7 +11,7 @@ namespace nomad {
 
 DeclareId(TypeId);
 
-class EventType;
+class DelegateType;
 class Runtime;
 class FunctionType;
 class EnumType;
@@ -206,7 +206,7 @@ public:
 
     // Return the type as a callback type or `nullptr` if it is not a callback
     [[nodiscard]] virtual const FunctionType* asCallback() const;
-    [[nodiscard]] virtual const EventType* asEvent() const;
+    [[nodiscard]] virtual const DelegateType* asDelegate() const;
     [[nodiscard]] virtual const EnumType* asEnum() const;
     [[nodiscard]] virtual const ClassType* asClassType() const;
     [[nodiscard]] virtual const CompositeType* asCompositeType() const;

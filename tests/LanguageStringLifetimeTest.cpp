@@ -223,12 +223,12 @@ BOOST_AUTO_TEST_CASE(discarded_closure_string_result_is_freed)
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
 
     runtime.registerNativeFunction(
         "test.storeText",
         [&runtime, &closure](VirtualMachine* virtualMachine) {
-            closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), NomadParamDoc("Callback to store")),
@@ -240,7 +240,7 @@ BOOST_AUTO_TEST_CASE(discarded_closure_string_result_is_freed)
     fixture.addFunction("main", "test.storeText fun\n    return \"text\"\nend");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     BOOST_REQUIRE(!fixture.execute("main").fault.has_value());
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
 
     const auto before = RuntimeValue::getLiveStringCount();
     virtualMachine->executeFunction(closure.get(), {});
@@ -338,14 +338,14 @@ BOOST_AUTO_TEST_CASE(closures_keep_captured_parameters_alive)
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
     std::vector<NomadString> consumed;
 
     registerLifetimeNativeFunctions(runtime, consumed);
     runtime.registerNativeFunction(
         "test.storeText",
         [&runtime, &closure](VirtualMachine* virtualMachine) {
-            closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), NomadParamDoc("Callback to store")),
@@ -371,7 +371,7 @@ BOOST_AUTO_TEST_CASE(closures_keep_captured_parameters_alive)
     const auto before = RuntimeValue::getLiveStringCount();
 #endif
     BOOST_REQUIRE(!fixture.execute("main").fault.has_value());
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
 #ifdef NOMAD_DEBUG
     // Only the captured string is live.
     BOOST_TEST(RuntimeValue::getLiveStringCount() - before == 1);

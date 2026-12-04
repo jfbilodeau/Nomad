@@ -14,6 +14,8 @@ namespace nomad {
 
 DeclareId(CallableId);
 
+enum class MemberVisibility;
+
 class NativeConstructor;
 class NativeFunction;
 class NativeMethod;
@@ -23,6 +25,8 @@ class ScriptFunction;
 class ScriptMethod;
 class Runtime;
 class Type;
+class Hub;
+struct Location;
 
 struct Parameter {
     NomadString name;
@@ -30,7 +34,7 @@ struct Parameter {
     NomadDocField;
 
     [[nodiscard]] NomadString getTypeName() const;
-    // Signature-only width; event dispatch requires the expanded call-site arguments.
+    // Signature-only width; delegate dispatch requires the expanded call-site arguments.
     [[nodiscard]] NomadIndex getStackValueCount() const;
 };
 
@@ -79,7 +83,15 @@ public:
     virtual ~Callable();
 
     [[nodiscard]] CallableId getId() const;
-    [[nodiscard]] const NomadString& getName() const;
+    [[nodiscard]] const NomadString& getShortName() const;
+    [[nodiscard]] const NomadString& getQualifiedName() const;
+    [[nodiscard]] const NomadString& getFullName() const;
+    [[nodiscard]] const NomadString& getSourceIdentity() const;
+    void setDeclarationSource(
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    );
     [[nodiscard]] CallableType getType() const;
     [[nodiscard]] CallableSource getSource() const;
     [[nodiscard]] const std::vector<Parameter>& getParameters() const;
@@ -88,14 +100,20 @@ public:
     [[nodiscard]] NomadIndex getParameterStorageSize() const;
     // Compiler metadata only; explicit parameter layout excludes hidden storage pointers.
     [[nodiscard]] CallStorageLayout getCallStorageLayout() const;
-    // Use resolved call-site widths for specialized arguments such as event dispatch.
+    // Use resolved call-site widths for specialized arguments such as delegate dispatch.
     [[nodiscard]] CallStorageLayout getCallStorageLayout(NomadIndex argumentSlotCount) const;
     // The type of the value the callable yields; void when it yields nothing.
     [[nodiscard]] const Type* getReturnType() const;
-    // Method: the receiver's type. Constructor: the declaring class, which may differ from the constructed type
+    // Method: the declaring type. Constructor: the declaring class, which may differ from the constructed type
     // for native factories (e.g. `Array` creating `Array1<int>`). Null for functions.
     [[nodiscard]] const Type* getClassType() const;
+    // Null for functions and auto-static methods; declaring ownership is unchanged.
+    [[nodiscard]] virtual const Type* getReceiverType() const;
+    [[nodiscard]] const Hub* getDeclaringHub() const;
+    void setDeclaringHub(const Hub* hub);
     [[nodiscard]] const NomadString& getDoc() const;
+    [[nodiscard]] MemberVisibility getVisibility() const;
+    void setVisibility(MemberVisibility visibility);
     [[nodiscard]] virtual ScriptCallableBase* asScriptCallable();
     [[nodiscard]] virtual const ScriptCallableBase* asScriptCallable() const;
 
@@ -112,17 +130,25 @@ protected:
     );
 
     void setReturnType(const Type* returnType);
+    void setNativeSource(const Location& location);
     [[nodiscard]] std::vector<Parameter>& getEditableParameters();
 
 private:
+    void setQualifiedName(NomadString qualifiedName);
+
     const CallableId m_id;
-    NomadString m_name;
+    NomadString m_shortName;
+    NomadString m_qualifiedName;
+    NomadString m_fullName;
+    NomadString m_sourceIdentity;
     CallableType m_type;
     CallableSource m_source;
     std::vector<Parameter> m_parameters;
     const Type* m_returnType;
     const Type* m_classType;
     NomadString m_doc;
+    MemberVisibility m_visibility;
+    const Hub* m_declaringHub = nullptr;
 };
 
 // A callable that does not need a receiver.

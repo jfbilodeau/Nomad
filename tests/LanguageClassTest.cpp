@@ -91,6 +91,164 @@ BOOST_AUTO_TEST_CASE(class_struct_fields_are_readable_through_temporary_receiver
     BOOST_TEST(whole.integerValue == 4);
 }
 
+BOOST_AUTO_TEST_CASE(lexical_receivers_take_precedence_over_matching_dotted_functions_and_constants)
+{
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        auto nativeCalls = 0;
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "this.read",
+            [&](const NomadInteger value) {
+                ++nativeCalls;
+
+                return value + 100;
+            },
+            {{"value", ""}},
+            NomadDoc("")
+        ).isValid());
+        BOOST_REQUIRE(runtime.registerConstant(
+            "this.number", RuntimeValue{NomadInteger{999}}, runtime.getIntegerType()
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Receiver\nnumber = 7\n"
+            "fun read first:int second:int\nreturn this.number + first + second\nend\n"
+            "fun invoke\nthis.read 1 2\nreturn this.read 3 4\nend\nend\n"
+            "fun ambient\nreturn this.read 4\nend\n"
+            "receiver = new Receiver\nresult = receiver.invoke\nreturn result + ambient\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 118);
+        BOOST_TEST(nativeCalls == 1);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_members_bind_callbacks_at_each_signatures_argument_position)
+{
+    const NomadString coordinates =
+        "fun apply first:int second:int operation:Step\n"
+        "return Step.invoke operation (first + second)\nend\n";
+    const NomadString point =
+        "fun apply point:Point operation:Step\n"
+        "return Step.invoke operation point.value\nend\n";
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto reversed : {false, true}) {
+            LanguageTestFixture fixture;
+            fixture.addFunction("main",
+                "delegate Step value:int return int\n"
+                "struct Point\nvalue = 41\nend\n" +
+                NomadString{declaration} + " Receiver\n" +
+                (reversed ? point + coordinates : coordinates + point) + "end\n"
+                "fun increment value:int\nreturn value + 1\nend\n"
+                "fun retain operation:Step\nreturn operation\nend\n"
+                "receiver = new Receiver\npoint = new Point\n"
+                "assert (receiver.apply point increment) == 42\n"
+                "assert (receiver.apply 20 21 increment) == 42\n"
+                "first = receiver.apply point fun number\nreturn number + 3\nend\n"
+                "assert first == 44\n"
+                "second = receiver.apply 20 21 fun number\nreturn number + 4\nend\n"
+                "assert second == 45\n"
+                "offset = 5\n"
+                "saved = retain fun number\nreturn number + offset\nend\n"
+                "assert (receiver.apply point saved) == 46\n"
+                "return receiver.apply point then number\nreturn number + 6\n"
+            );
+            const auto compiled = fixture.compile();
+            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 47);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(callback_parameter_inference_waits_for_the_other_arguments_and_preserves_receiver_capture)
+{
+    LanguageTestFixture fixture;
+    fixture.addFunction("a",
+        "delegate NumberStep value:int return int\n"
+        "delegate TextStep value:string return int\n"
+        "class Receiver\nincrement = 2\n"
+        "fun apply marker:int operation:NumberStep\nreturn NumberStep.invoke operation marker\nend\n"
+        "fun apply marker:string operation:TextStep\nreturn TextStep.invoke operation marker\nend\n"
+        "fun calculate\n"
+        "return this.apply (inferred) fun number\nreturn number + this.increment\nend\n"
+        "end\nend\n"
+        "receiver = new Receiver\nreturn receiver.calculate"
+    );
+    fixture.addFunction("z", "fun inferred\nreturn 40\nend");
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("a");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    auto& runtime = fixture.getRuntime();
+    const auto* receiver = runtime.getTypeByName("Receiver")->asClassType();
+    const auto* method = receiver->getMethod("calculate");
+    BOOST_REQUIRE(method != nullptr);
+    std::vector<ScriptFunction*> functions;
+    runtime.getScriptFunctions(functions);
+    auto callbacks = NomadIndex{0};
+    for (const auto* function : functions) {
+        if (function->getParentId() == method->getId()) {
+            ++callbacks;
+            BOOST_TEST(function->getParameterType(0) == runtime.getIntegerType());
+        }
+    }
+
+    BOOST_TEST(callbacks == 1u);
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_members_preserve_unparenthesized_value_call_arguments)
+{
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Step value:int return int\n"
+        "struct Point\nvalue = 41\nend\n"
+        "class Receiver\n"
+        "fun apply first:int second:int operation:Step\n"
+        "return Step.invoke operation (first + second)\nend\n"
+        "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+        "fun increment value:int\nreturn value + 1\nend\n"
+        "receiver = new Receiver\nreturn receiver.apply 20 increment 20 increment"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+}
+
+BOOST_AUTO_TEST_CASE(named_callable_value_and_callback_interpretations_report_real_ambiguity)
+{
+    const NomadString source =
+        "delegate Number return int\n"
+        "class Receiver\n"
+        "fun apply value:int\nreturn value\nend\n"
+        "fun apply operation:Number\nreturn Number.invoke operation\nend\nend\n"
+        "fun answer\nreturn 42\nend\n"
+        "receiver = new Receiver\n";
+    for (const auto* argument : {"answer", "(answer)", "fun\nreturn 42\nend", "fun value\nreturn value\nend"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main", source + "return receiver.apply " + argument);
+        const auto compiled = fixture.compile();
+        if (NomadStringView{argument} == "answer") {
+            BOOST_TEST(!compiled);
+            BOOST_TEST(fixture.hasError("Ambiguous call to 'receiver.apply'"));
+        } else if (NomadStringView{argument} == "fun value\nreturn value\nend") {
+            BOOST_TEST(!compiled);
+            BOOST_TEST(fixture.hasError("No overload of 'receiver.apply' accepts arguments"));
+        } else {
+            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 42);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(empty_declarations_publish_closed_and_open_class_types)
 {
     LanguageTestFixture fixture;
@@ -110,8 +268,8 @@ BOOST_AUTO_TEST_CASE(empty_declarations_publish_closed_and_open_class_types)
     BOOST_REQUIRE(closed->getConstructors().size() == 1u);
     BOOST_TEST(closed->getConstructors()[0]->getParameters().empty());
     BOOST_REQUIRE(opened->getMethods().size() == 1u);
-    BOOST_TEST(opened->getMethods()[0]->getName() == "Opened$init");
-    BOOST_TEST(closed->getProperties().empty());
+    BOOST_TEST(opened->getMethods()[0]->getShortName() == "$init");
+    BOOST_TEST(closed->getVariables().empty());
     BOOST_TEST(fixture.execute("main").integerValue == 42);
 
     auto* compiler = &fixture.getCompiler();
@@ -251,7 +409,7 @@ BOOST_AUTO_TEST_CASE(member_declarations_retain_typed_headers_initializers_and_b
     BOOST_REQUIRE(declaration != nullptr);
     const auto& members = declaration->getMembers();
     BOOST_REQUIRE(members.size() == 5u);
-    BOOST_TEST((members[0]->getKind() == ClassMemberKind::Field));
+    BOOST_TEST((members[0]->getKind() == CompositeMemberKind::Variable));
     BOOST_TEST(members[0]->getName() == "name");
     BOOST_TEST(members[0]->getLine() == 2u);
     BOOST_TEST(members[0]->getColumn() == 5u);
@@ -264,7 +422,7 @@ BOOST_AUTO_TEST_CASE(member_declarations_retain_typed_headers_initializers_and_b
     BOOST_TEST(initializer[0].tokens[0].column == 12u);
     BOOST_REQUIRE(members[1]->getSourceLines()[0].tokens.size() == 3u);
     BOOST_TEST(members[1]->getSourceLines()[0].tokens[2].integerValue == 10);
-    BOOST_TEST((members[2]->getKind() == ClassMemberKind::Constructor));
+    BOOST_TEST((members[2]->getKind() == CompositeMemberKind::Constructor));
     BOOST_TEST(members[2]->getParameters().empty());
     BOOST_REQUIRE(members[2]->getSourceLines().size() == 1u);
     BOOST_TEST(members[2]->getSourceLines()[0].tokens[2].floatValue == 0.0f);
@@ -273,7 +431,7 @@ BOOST_AUTO_TEST_CASE(member_declarations_retain_typed_headers_initializers_and_b
     BOOST_TEST(members[3]->getParameters()[0].name == "x");
     BOOST_TEST(members[3]->getParameters()[1].name == "y");
     BOOST_TEST(members[3]->getParameters()[0].type == runtime.getFloatType());
-    BOOST_TEST((members[4]->getKind() == ClassMemberKind::Method));
+    BOOST_TEST((members[4]->getKind() == CompositeMemberKind::Method));
     BOOST_TEST(members[4]->getName() == "move");
     BOOST_REQUIRE(members[4]->getParameters().size() == 1u);
     BOOST_TEST(members[4]->getParameters()[0].type == declaration->getType());
@@ -281,7 +439,7 @@ BOOST_AUTO_TEST_CASE(member_declarations_retain_typed_headers_initializers_and_b
     BOOST_TEST(declaration->getType()->getMethods().size() == 2u);
     BOOST_REQUIRE(members[0]->getInitializer() != nullptr);
     BOOST_TEST(members[2]->getCallableId().isValid());
-    BOOST_TEST(declaration->getType()->getProperties().empty());
+    BOOST_TEST(declaration->getType()->getVariables().empty());
     BOOST_TEST(runtime.getScriptFunctionId("move").isInvalid());
     BOOST_TEST(runtime.getScriptFunctionId("init").isInvalid());
 }
@@ -466,8 +624,8 @@ BOOST_AUTO_TEST_CASE(member_signatures_precede_body_parsing_and_receiver_types_a
         BOOST_TEST(callable->getClassType() == type);
         BOOST_TEST(callable->getParameterId("this") == NOMAD_INVALID_ID);
         BOOST_TEST(runtime.getScriptFunction(method->getId()) == nullptr);
-        if (method->getName() == "identity") BOOST_TEST(method->getReturnType() == type);
-        if (method->getName() == "echo") BOOST_TEST(method->getReturnType() == runtime.getIntegerType());
+        if (method->getShortName() == "identity") BOOST_TEST(method->getReturnType() == type);
+        if (method->getShortName() == "echo") BOOST_TEST(method->getReturnType() == runtime.getIntegerType());
     }
     BOOST_TEST(runtime.getScriptFunctionId("echo").isInvalid());
     BOOST_TEST(runtime.getScriptFunctionId("Point.echo").isInvalid());
@@ -514,7 +672,7 @@ BOOST_AUTO_TEST_CASE(bare_member_names_remain_locals_and_initializers_resolve_no
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* type = fixture.getRuntime().getTypeByName("Point")->asClassType();
     for (const auto* method : type->getMethods()) {
-        if (method->getName() == "move") {
+        if (method->getShortName() == "move") {
             const auto* callable = fixture.getRuntime().getScriptCallable(method->getId());
             BOOST_TEST(method->getReturnType() == fixture.getRuntime().getIntegerType());
             BOOST_TEST(callable->getVariableType(callable->getVariableId("value")) ==
@@ -545,19 +703,19 @@ BOOST_AUTO_TEST_CASE(class_fields_are_discovered_across_branches_and_constructor
     auto& runtime = fixture.getRuntime();
     const auto* type = runtime.getTypeByName("Point")->asClassType();
     BOOST_REQUIRE(type != nullptr);
-    BOOST_REQUIRE(type->getProperties().size() == 4u);
+    BOOST_REQUIRE(type->getVariables().size() == 4u);
     for (const auto* name : {"name", "x", "y", "label"}) {
-        BOOST_REQUIRE(type->getProperty(name) != nullptr);
-        BOOST_TEST(runtime.getProperty(type->getProperty(name)->getId()) == type->getProperty(name));
+        BOOST_REQUIRE(type->getVariable(name) != nullptr);
+        BOOST_TEST(runtime.getVariable(type->getVariable(name)->getId()) == type->getVariable(name));
     }
-    BOOST_TEST(type->getProperty("x")->getValueType() == runtime.getFloatType());
-    BOOST_TEST(type->getProperty("y")->getValueType() == runtime.getIntegerType());
-    BOOST_TEST(type->getProperty("label")->getValueType() == runtime.getStringType());
+    BOOST_TEST(type->getVariable("x")->getValueType() == runtime.getFloatType());
+    BOOST_TEST(type->getVariable("y")->getValueType() == runtime.getIntegerType());
+    BOOST_TEST(type->getVariable("label")->getValueType() == runtime.getStringType());
     for (const auto* method : type->getMethods()) {
-        if (method->getName() == "read") {
+        if (method->getShortName() == "read") {
             BOOST_TEST(method->getReturnType() == runtime.getFloatType());
         }
-        if (method->getName() == "update") {
+        if (method->getShortName() == "update") {
             BOOST_TEST(method->getReturnType() == runtime.getIntegerType());
             const auto* callable = runtime.getScriptCallable(method->getId());
             BOOST_TEST(callable->getVariableId("this.x").isInvalid());
@@ -582,12 +740,12 @@ BOOST_AUTO_TEST_CASE(field_inference_resolves_initializer_calls_and_constructor_
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* type = fixture.getRuntime().getTypeByName("Chain")->asClassType();
-    BOOST_REQUIRE(type->getProperties().size() == 7u);
+    BOOST_REQUIRE(type->getVariables().size() == 7u);
     for (const auto* name : {"first", "second", "third", "fourth", "fifth", "sixth"}) {
-        BOOST_TEST(type->getProperty(name)->hasExplicitInitializer());
+        BOOST_TEST(type->getVariable(name)->hasExplicitInitializer());
     }
-    BOOST_TEST(!type->getProperty("seventh")->hasExplicitInitializer());
-    for (const auto* property : type->getProperties()) {
+    BOOST_TEST(!type->getVariable("seventh")->hasExplicitInitializer());
+    for (const auto* property : type->getVariables()) {
         BOOST_TEST(property->getValueType() == fixture.getRuntime().getIntegerType());
     }
 }
@@ -666,21 +824,21 @@ BOOST_AUTO_TEST_CASE(field_slots_are_owner_local_stable_and_distinct_from_catalo
     auto& runtime = fixture.getRuntime();
     const auto* first = runtime.getTypeByName("First")->asClassType();
     const auto* second = runtime.getTypeByName("Second")->asClassType();
-    BOOST_REQUIRE(first->getProperty("x") != nullptr);
-    BOOST_REQUIRE(first->getProperty("y") != nullptr);
-    BOOST_REQUIRE(second->getProperty("x") != nullptr);
-    const auto firstId = first->getProperty("x")->getId();
-    const auto secondId = second->getProperty("x")->getId();
+    BOOST_REQUIRE(first->getVariable("x") != nullptr);
+    BOOST_REQUIRE(first->getVariable("y") != nullptr);
+    BOOST_REQUIRE(second->getVariable("x") != nullptr);
+    const auto firstId = first->getVariable("x")->getId();
+    const auto secondId = second->getVariable("x")->getId();
     BOOST_TEST(firstId != secondId);
     BOOST_TEST(first->getFieldIndex(firstId) == 0u);
     BOOST_TEST(second->getFieldIndex(secondId) == 0u);
-    BOOST_TEST(first->getFieldIndex(first->getProperty("y")->getId()) == 1u);
+    BOOST_TEST(first->getFieldIndex(first->getVariable("y")->getId()) == 1u);
     BOOST_TEST(first->getFieldIndex(secondId) == NOMAD_INVALID_INDEX);
-    BOOST_TEST(first->getFieldIndex(PropertyId{}) == NOMAD_INVALID_INDEX);
-    BOOST_TEST(runtime.getTypeManager().registerScriptClassProperty(first->getId(), "x", runtime.getIntegerType()) == firstId);
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(first->getId(), "later", runtime.getBooleanType()).isValid());
+    BOOST_TEST(first->getFieldIndex(MemberVariableId{}) == NOMAD_INVALID_INDEX);
+    BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(first->getId(), "x", runtime.getIntegerType()) == firstId);
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(first->getId(), "later", runtime.getBooleanType()).isValid());
     BOOST_TEST(first->getFieldIndex(firstId) == 0u);
-    BOOST_TEST(first->getFieldIndex(first->getProperty("later")->getId()) == 2u);
+    BOOST_TEST(first->getFieldIndex(first->getVariable("later")->getId()) == 2u);
     const auto nativeId = runtime.registerNativeClassProperty(first->getId(), {
         .valueType = runtime.getIntegerType(),
         .name = "nativeValue",
@@ -689,8 +847,8 @@ BOOST_AUTO_TEST_CASE(field_slots_are_owner_local_stable_and_distinct_from_catalo
         .documentation = ""
     });
     BOOST_REQUIRE(nativeId.isValid());
-    BOOST_TEST(first->getFieldIndex(nativeId) == NOMAD_INVALID_INDEX);
-    const auto lastId = runtime.getTypeManager().registerScriptClassProperty(first->getId(), "last", runtime.getBooleanType());
+    BOOST_TEST(first->getVariable("nativeValue") == nullptr);
+    const auto lastId = runtime.getTypeManager().registerScriptClassVariable(first->getId(), "last", runtime.getBooleanType());
     BOOST_REQUIRE(lastId.isValid());
     BOOST_TEST(first->getFieldIndex(lastId) == 3u);
 }
@@ -709,9 +867,9 @@ BOOST_AUTO_TEST_CASE(explicit_field_declarations_link_to_property_metadata)
     const auto* declaration = dynamic_cast<const ClassDeclaration*>(statement.get());
     BOOST_REQUIRE(declaration != nullptr);
     BOOST_TEST(statement->resolve(&context, function));
-    const auto* property = declaration->getType()->getProperty("x");
+    const auto* property = declaration->getType()->getVariable("x");
     BOOST_REQUIRE(property != nullptr);
-    BOOST_TEST(declaration->getMembers()[0]->getPropertyId() == property->getId());
+    BOOST_TEST(declaration->getMembers()[0]->getMemberId() == property->getId());
     BOOST_TEST(property->getValueType() == runtime.getIntegerType());
 }
 
@@ -736,8 +894,8 @@ BOOST_AUTO_TEST_CASE(field_reads_and_writes_capture_this_without_native_member_n
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* type = runtime.getTypeByName("Point")->asClassType();
-    BOOST_REQUIRE(type->getProperty("value") != nullptr);
-    BOOST_TEST(type->getProperty("value")->getValueType() == runtime.getIntegerType());
+    BOOST_REQUIRE(type->getVariable("value") != nullptr);
+    BOOST_TEST(type->getVariable("value")->getValueType() == runtime.getIntegerType());
     auto foundCapture = false;
     std::vector<ScriptFunction*> functions;
     runtime.getScriptFunctions(functions);
@@ -776,8 +934,8 @@ BOOST_AUTO_TEST_CASE(member_callbacks_capture_this_and_format_placeholders_use_m
     const auto* type = runtime.getTypeByName("Point")->asClassType();
     CallableId callbackMethod;
     for (const auto* method : type->getMethods()) {
-        if (method->getName() == "describe") BOOST_TEST(method->getReturnType() == runtime.getStringType());
-        if (method->getName() == "callback") {
+        if (method->getShortName() == "describe") BOOST_TEST(method->getReturnType() == runtime.getStringType());
+        if (method->getShortName() == "callback") {
             BOOST_TEST(method->getReturnType() == type);
             callbackMethod = method->getId();
         }
@@ -843,8 +1001,8 @@ BOOST_AUTO_TEST_CASE(external_open_class_fields_are_shared_across_functions_and_
         BOOST_TEST(fixture.getCompiler().compileScripts(&context));
         BOOST_TEST(context.getWarningCount() == 0u);
         const auto* type = fixture.getRuntime().getTypeByName("Point")->asClassType();
-        BOOST_REQUIRE(type->getProperty("extra") != nullptr);
-        BOOST_TEST(type->getProperty("extra")->getValueType() == fixture.getRuntime().getIntegerType());
+        BOOST_REQUIRE(type->getVariable("extra") != nullptr);
+        BOOST_TEST(type->getVariable("extra")->getValueType() == fixture.getRuntime().getIntegerType());
         const auto* read = fixture.getRuntime().getScriptFunction(fixture.getRuntime().getScriptFunctionId("read"));
         BOOST_REQUIRE(read != nullptr);
         BOOST_TEST(read->getReturnType() == fixture.getRuntime().getIntegerType());
@@ -874,8 +1032,8 @@ BOOST_AUTO_TEST_CASE(external_field_inference_is_stable_across_variable_context_
         BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
 
         const auto* type = fixture.getRuntime().getTypeByName("Point")->asClassType();
-        BOOST_REQUIRE(type->getProperty("extra") != nullptr);
-        BOOST_TEST(type->getProperty("extra")->getValueType() == fixture.getRuntime().getIntegerType());
+        BOOST_REQUIRE(type->getVariable("extra") != nullptr);
+        BOOST_TEST(type->getVariable("extra")->getValueType() == fixture.getRuntime().getIntegerType());
         const auto* read = fixture.getRuntime().getScriptFunction(fixture.getRuntime().getScriptFunctionId("read"));
         BOOST_REQUIRE(read != nullptr);
         BOOST_TEST(read->getReturnType() == fixture.getRuntime().getIntegerType());
@@ -914,7 +1072,7 @@ BOOST_AUTO_TEST_CASE(external_reads_of_never_declared_fields_are_errors_not_decl
     BOOST_REQUIRE(error != nullptr);
     BOOST_TEST(error->sourceName == "main.nomad");
     BOOST_TEST(error->line == 4u);
-    BOOST_TEST(fixture.getRuntime().getTypeByName("Point")->asClassType()->getProperties().empty());
+    BOOST_TEST(fixture.getRuntime().getTypeByName("Point")->asClassType()->getVariables().empty());
 }
 
 BOOST_AUTO_TEST_CASE(external_class_fields_reject_closed_types_conflicting_types_and_methods)
@@ -974,9 +1132,9 @@ BOOST_AUTO_TEST_CASE(external_fields_work_on_native_open_types_and_preserve_nati
     BOOST_TEST(context.getWarningCount() == 0u);
     BOOST_TEST(context.getErrorCount() == 0u);
     const auto* type = runtime.getTypeByName("Host")->asClassType();
-    BOOST_REQUIRE(type->getProperty("extra") != nullptr);
-    BOOST_TEST(type->getFieldIndex(type->getProperty("extra")->getId()) == 0u);
-    BOOST_TEST(type->getFieldIndex(type->getProperty("nativeValue")->getId()) == NOMAD_INVALID_INDEX);
+    BOOST_REQUIRE(type->getVariable("extra") != nullptr);
+    BOOST_TEST(type->getFieldIndex(type->getVariable("extra")->getId()) == 0u);
+    BOOST_TEST(type->getVariable("nativeValue") == nullptr);
 }
 
 BOOST_AUTO_TEST_CASE(external_fields_resolve_nested_receivers_and_captured_aliases)
@@ -992,7 +1150,7 @@ BOOST_AUTO_TEST_CASE(external_fields_resolve_nested_receivers_and_captured_alias
     fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
         if (phase != CompilationPhase::Parse) return;
         auto& runtime = fixture.getRuntime();
-        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(
+        BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(
             runtime.getTypeByName("Outer")->getId(), "inner", runtime.getTypeByName("Inner")
         ).isValid());
     });
@@ -1000,7 +1158,7 @@ BOOST_AUTO_TEST_CASE(external_fields_resolve_nested_receivers_and_captured_alias
     BOOST_TEST(fixture.getCompiler().compileScripts(&context));
     BOOST_TEST(context.getWarningCount() == 0u);
     const auto* type = fixture.getRuntime().getTypeByName("Inner")->asClassType();
-    BOOST_REQUIRE(type->getProperty("extra") != nullptr);
+    BOOST_REQUIRE(type->getVariable("extra") != nullptr);
     BOOST_TEST(context.getErrorCount() == 0u);
 }
 

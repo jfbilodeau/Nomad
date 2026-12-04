@@ -133,46 +133,51 @@ public:
 };
 
 const NomadString FUNCTION_TYPE_NAME = "callback";
-class FunctionType final : public ValueType {
+class FunctionType final : public ClassType {
 public:
-    void initValue(RuntimeValue* value) const override;
     FunctionType(
         Runtime* runtime,
         TypeId id,
         const std::vector<const Type*>& parameterTypes,
-        const Type* returnType
+        const Type* returnType,
+        NomadString name = FUNCTION_TYPE_NAME
     );
 
     [[nodiscard]] NomadString getTypeName() const override;
-    void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
     [[nodiscard]] bool sameType(const Type* other) const override;
 
     [[nodiscard]] NomadIndex getParameterCount() const;
     [[nodiscard]] const Type* getParameterType(NomadIndex index) const;
     [[nodiscard]] const Type* getReturnType() const;
+    [[nodiscard]] bool isSignatureResolved() const;
+    void resolveSignature(
+        std::vector<const Type*> parameterTypes,
+        const Type* returnType
+    );
 
     [[nodiscard]] const FunctionType* asCallback() const override;
 
 private:
     NomadString m_name;
-    const std::vector<const Type*> m_parameterTypes;
+    std::vector<const Type*> m_parameterTypes;
     const Type* m_returnType;
 };
 
-const NomadString EVENT_CALLBACK_TYPE_NAME = "eventCallback";
-class EventCallbackType final : public ValueType {
+const NomadString DELEGATE_CALLBACK_TYPE_NAME = "delegate";
+class DelegateCallbackType final : public ValueType {
 public:
     using ValueType::ValueType;
     void initValue(RuntimeValue* value) const override;
     [[nodiscard]] NomadString getTypeName() const override;
     [[nodiscard]] NomadIndex getParameterStackValueCount() const override;
+    void emitFreeStackValue(OpCodeEmitter& emitter, NomadIndex offset) const override;
     void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
 };
 
-const NomadString EVENT_DISPATCH_TYPE_NAME = "eventDispatch";
-class EventDispatchType final : public ValueType {
+const NomadString DELEGATE_DISPATCH_TYPE_NAME = "dispatch";
+class DelegateDispatchType final : public ValueType {
 public:
     using ValueType::ValueType;
     void initValue(RuntimeValue* value) const override;

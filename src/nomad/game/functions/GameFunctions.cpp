@@ -4,6 +4,7 @@
 
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Scene.hpp>
+#include <nomad/game/SceneObject.hpp>
 
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
@@ -12,6 +13,8 @@
 #include <nomad/script/NativeFunction.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
+
+#include <utility>
 
 namespace nomad {
 
@@ -24,29 +27,41 @@ void Game::initGameFunctions() {
         raiseError("Font type is not registered");
     }
 
+    const auto currentSceneId = m_runtime->registerHubNativeFunction(
+        hubId,
+        "scene",
+        [this](VirtualMachine* machine) {
+            auto* scene = getCurrentContext()->getScene();
+            if (scene == nullptr) {
+                machine->fault("There is no current scene");
+            }
+
+            auto* object = scene->getSceneObject();
+            object->addRef();
+            machine->getResult().setObjectValue(object);
+        },
+        {},
+        m_runtime->getTypeByName("game.Scene"),
+        NomadDoc("Returns the current scene. Raises a runtime error outside a scene context.")
+    );
+
     const auto createSceneId = m_runtime->registerHubNativeFunction(
         hubId,
         "createScene",
         [this](VirtualMachine* interpreter) {
-            const auto callableId = interpreter->getCallableIdParameter(0);
-
-            const auto result = m_runtime->getScriptFunctionName(callableId);
-
-            if (!result) {
-                log::error("Function ID for scene not found");
-
-                interpreter->setIdResult(NOMAD_INVALID_ID);
+            auto initClosure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
+            if (initClosure == nullptr) {
+                interpreter->fault("Scene initializer is unbound");
             }
 
-            const auto& functionName = result.value();
-
-            const auto sceneId = createScene(functionName, callableId);
+            const auto& functionName = initClosure->getFunction()->getQualifiedName();
+            const auto sceneId = createScene(functionName, std::move(initClosure));
 
             interpreter->setIdResult(sceneId);
         }, {
             defParameter(
                 "function",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("The function to execute to initialize the scene. Return the scene id.")
             )
         },
@@ -67,7 +82,8 @@ void Game::initGameFunctions() {
                 return;
             }
 
-            const auto sceneId = createScene(functionName, functionId);
+            auto initClosure = interpreter->createClosure(m_runtime, functionId);
+            const auto sceneId = createScene(functionName, std::move(initClosure));
 
             interpreter->setIdResult(sceneId);
         }, {
@@ -85,9 +101,7 @@ void Game::initGameFunctions() {
         "createSceneByNameThen",
         [this](VirtualMachine* interpreter) {
             const auto& functionName = interpreter->getStringParameter(0)->getString();
-            const auto postCreateFunction = interpreter->getCallableIdParameter(1);
-
-            auto postCreateClosure = interpreter->createClosure(m_runtime, postCreateFunction);
+            auto postCreateClosure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
 
             const auto functionId = getFunctionId(functionName);
 
@@ -96,7 +110,8 @@ void Game::initGameFunctions() {
                 return;
             }
 
-            const auto sceneId = createScene(functionName, functionId, std::move(postCreateClosure));
+            auto initClosure = interpreter->createClosure(m_runtime, functionId);
+            const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 
             interpreter->setIdResult(sceneId);
         },
@@ -108,7 +123,7 @@ void Game::initGameFunctions() {
             ),
             defParameter(
                 "postCreateFunction",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("Function to execute once the scene is created.")
             )
         },
@@ -120,32 +135,24 @@ void Game::initGameFunctions() {
         hubId,
         "createSceneThen",
         [this](VirtualMachine* interpreter) {
-            const auto functionId = interpreter->getCallableIdParameter(0);
-            const auto postCreateFunction = interpreter->getCallableIdParameter(1);
-
-            auto postCreateClosure = interpreter->createClosure(m_runtime, postCreateFunction);
-
-            const auto result = m_runtime->getScriptFunctionName(functionId);
-
-            if (!result) {
-                log::error("Function ID for scene not found");
-
-                interpreter->setIdResult(NOMAD_INVALID_ID);
+            auto initClosure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
+            auto postCreateClosure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
+            if (initClosure == nullptr) {
+                interpreter->fault("Scene initializer is unbound");
             }
 
-            const auto& functionName = result.value();
-
-            const auto sceneId = createScene(functionName, functionId, std::move(postCreateClosure));
+            const auto& functionName = initClosure->getFunction()->getQualifiedName();
+            const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 
             interpreter->setIdResult(sceneId);
         },
         {
             defParameter(
-                "function", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                "function", m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("The function to execute to initialize the scene.")
             ),
             defParameter(
-                "postCreateFunction", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
+                "postCreateFunction", m_runtime->getCallbackType({}, m_runtime->getVoidType()),
                 NomadParamDoc("Function to execute once the scene is created.")
             )
         },
@@ -213,11 +220,11 @@ void Game::initGameFunctions() {
         hubId,
         "trigger",
         [this](VirtualMachine* interpreter) {
-            const auto eventId = EventId{interpreter->getIdParameter(0)};
+            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
 
             std::vector<RuntimeValue> args;
 
-            const auto* event = m_runtime->getEventDefinition(eventId);
+            const auto* event = m_runtime->getDelegateDefinition(eventId);
 
             if (!event) {
                 log::error(NomadString("Invalid event id for game.trigger: ") + toString(eventId.id));
@@ -240,7 +247,7 @@ void Game::initGameFunctions() {
                 args.emplace_back(value);
             }
 
-            dispatchEvent(EventDispatch {
+            dispatchEvent(DelegateDispatch {
                 eventId,
                 NOMAD_INVALID_ID,
                 NOMAD_INVALID_ID,
@@ -249,13 +256,14 @@ void Game::initGameFunctions() {
                 std::move(args),
             });
         }, {
-            defParameter("event", m_runtime->getEventDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
+            defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
         },
         m_runtime->getVoidType(),
         NomadDoc("Trigger a global event.")
     );
 
     if (
+        currentSceneId.isInvalid() ||
         createSceneId.isInvalid() ||
         createSceneByNameId.isInvalid() ||
         createSceneByNameThenId.isInvalid() ||

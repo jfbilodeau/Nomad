@@ -73,8 +73,7 @@ BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_cal
         runtime.getTypeManager().finalizeCompositeFieldLayout(owner->getId());
         BOOST_TEST(owner->isFieldLayoutFinalized());
         BOOST_TEST(owner->getFieldStorageSize() == 0U);
-        BOOST_TEST(owner->getFieldIndex(id) == NOMAD_INVALID_INDEX);
-        BOOST_CHECK_THROW((void)owner->getFieldOffset(id), NomadException);
+        BOOST_TEST(owner->getVariables().empty());
         RuntimeValue value;
         BOOST_CHECK_THROW(info.getFn(nullptr, value), NomadException);
         BOOST_CHECK_THROW(info.setFn(nullptr, RuntimeValue(NomadInteger{2})), NomadException);
@@ -130,7 +129,7 @@ BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_cal
         BOOST_TEST(owner->isFieldLayoutFinalized());
         BOOST_TEST(runtime.getType(ownerId).value()->asClassType()->getProperty("level") == property);
         BOOST_TEST(owner->getFieldStorageSize() == 0U);
-        BOOST_CHECK_THROW((void)owner->getFieldOffset(id), NomadException);
+        BOOST_TEST(owner->getVariables().empty());
         BOOST_TEST(getterCalls == 0);
         BOOST_TEST(setterCalls == 0);
         if (target == CompilationTarget::Analysis) {
@@ -244,7 +243,7 @@ BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejecte
     auto compiler = runtime.createCompiler();
     auto otherCompiler = other.createCompiler();
     const auto ownerId = registerPropertyOwner(runtime);
-    BOOST_TEST(runtime.getTypeManager().registerScriptClassProperty(ownerId, "storedDeferred", compiler->deferType({"Settings"})).isInvalid());
+    BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(ownerId, "storedDeferred", compiler->deferType({"Settings"})).isInvalid());
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, {
         .valueType = otherCompiler->deferType({"Settings"}),
         .name = "foreign",
@@ -269,11 +268,11 @@ BOOST_AUTO_TEST_CASE(checked_resolution_preserves_readiness_until_central_comple
         .getter = [&](VirtualMachine*, RuntimeValue& result) { ++calls; result.setIntegerValue(1); }
     });
     BOOST_REQUIRE(id.isValid());
-    const auto storedId = runtime.getTypeManager().registerScriptClassProperty(ownerId, "stored", runtime.getIntegerType());
+    const auto storedId = runtime.getTypeManager().registerScriptClassVariable(ownerId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(storedId.isValid());
-    BOOST_TEST(runtime.getMutableNativeProperty(storedId) == nullptr);
+    BOOST_TEST(runtime.getTypeManager().getType(ownerId).value()->asClassType()->getProperty("stored") == nullptr);
     BOOST_TEST(runtime.getMutableNativeProperty(PropertyId{NOMAD_ID_MAX}) == nullptr);
-    BOOST_CHECK_THROW((void)NativePropertyTypeTarget(runtime, storedId, {"State"}), NomadException);
+    BOOST_CHECK_THROW((void)NativePropertyTypeTarget(runtime, PropertyId::INVALID, {"State"}), NomadException);
     auto* property = runtime.getMutableNativeProperty(id);
     BOOST_REQUIRE(property != nullptr);
     RuntimeValue value;

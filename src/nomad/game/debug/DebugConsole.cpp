@@ -11,9 +11,12 @@
 #include <nomad/log/Logger.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
+#include <nomad/script/ClassType.hpp>
 #include <nomad/script/EnumType.hpp>
+#include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/NomadObject.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VariableContext.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -1108,6 +1111,7 @@ void DebugConsole::renderVariableInspector() {
 void DebugConsole::collectVariableRows(std::vector<VariableRow>& rows) const {
     collectContextVariableRows(rows);
     collectDynamicVariableRows(rows);
+    collectWindowPropertyRows(rows);
     collectConsoleVariableRows(rows);
 }
 
@@ -1184,7 +1188,7 @@ void DebugConsole::collectContextVariableRows(std::vector<VariableRow>& rows) co
 }
 
 void DebugConsole::collectDynamicVariableRows(std::vector<VariableRow>& rows) const {
-    auto* runtime = m_game->getRuntime();
+    const auto* runtime = m_game->getRuntime();
 
     // Dynamic getters re-evaluate live game state and may warn when that state
     // is unavailable. Keep those warnings out of the log while inspecting.
@@ -1248,6 +1252,72 @@ void DebugConsole::collectDynamicVariableRows(std::vector<VariableRow>& rows) co
         if (type != nullptr && type->isString()) {
             type->freeValue(&value);
         }
+    }
+}
+
+void DebugConsole::collectWindowPropertyRows(std::vector<VariableRow>& rows) const {
+    if (m_selectionKind != SelectionKind::Game) {
+
+        return;
+    }
+
+    auto* runtime = m_game->getRuntime();
+    const auto id = runtime->getConstantId("game.window");
+    RuntimeValue value;
+    runtime->getConstantValue(id, value);
+    const InterpreterValue receiver(runtime->getConstantType(id), value);
+    collectObjectPropertyRows(receiver, "game.window", rows);
+}
+
+void DebugConsole::collectObjectPropertyRows(
+    const InterpreterValue& receiver,
+    const NomadString& prefix,
+    std::vector<VariableRow>& rows
+) const {
+    const Interpreter interpreter(*m_inspectionVirtualMachine);
+    const auto* owner = receiver.getType()->asClassType();
+    auto object = interpreter.createObjectReceiver(*owner, receiver.getValue().getObjectValue());
+
+    for (const auto* property : owner->getProperties()) {
+        const auto* native = property->asNativeProperty();
+
+        if (native == nullptr) {
+            continue;
+        }
+
+        const auto info = native->getInfo();
+
+        if (!info.getFn && info.getterMethodId.isInvalid()) {
+            continue;
+        }
+
+        const auto name = prefix + "." + property->getName();
+        const auto* type = property->getValueType();
+        const auto objectProperty = type->asClassType() != nullptr && !type->isString();
+
+        if (!objectProperty && !containsText(name, m_variableFilter.data())) {
+            continue;
+        }
+
+        const auto value = object->getMemberValue(property->getId());
+        
+        if (objectProperty) {
+            collectObjectPropertyRows(value, name, rows);
+            continue;
+        }
+
+        rows.push_back({
+            name,
+            type,
+            valueToDisplayString(type, value.getValue()),
+            VariableRow::Source::Property,
+            VariableContextId::INVALID,
+            VariableId::INVALID,
+            isEditableType(type) && (info.setFn || info.setterMethodId.isValid()),
+            DynamicVariableId::INVALID,
+            property->getId(),
+            receiver
+        });
     }
 }
 
@@ -1328,6 +1398,18 @@ bool DebugConsole::applyVariableEdit(const VariableRow& row, const NomadString& 
         row.type->freeValue(&value);
         return true;
     }
+    case VariableRow::Source::Property: {
+        const RuntimeValueGuard valueOwner(*row.type, &value);
+        const InterpreterValue assignedValue(row.type, value);
+        const Interpreter interpreter(*m_inspectionVirtualMachine);
+        auto receiver = interpreter.createObjectReceiver(
+            *row.receiver->getType()->asClassType(),
+            row.receiver->getValue().getObjectValue()
+        );
+        receiver->setMemberValue(row.propertyId, assignedValue);
+
+        return true;
+    }
     }
 
     row.type->freeValue(&value);
@@ -1360,20 +1442,20 @@ void DebugConsole::renderFunctionInspector() {
 
             std::vector<ScriptFunction*> functions;
             m_game->getRuntime()->getScriptFunctions(functions);
-            std::ranges::sort(functions, {}, &ScriptFunction::getName);
+            std::ranges::sort(functions, {}, &ScriptFunction::getQualifiedName);
 
             const auto* selectedFunction = m_selectedFunctionId.isInvalid()
                 ? nullptr
                 : m_game->getRuntime()->getScriptFunction(m_selectedFunctionId);
             if (ImGui::BeginCombo(
                 "##function",
-                selectedFunction != nullptr ? selectedFunction->getName().c_str() : "<select function>"
+                selectedFunction != nullptr ? selectedFunction->getQualifiedName().c_str() : "<select function>"
             )) {
                 for (const auto* function : functions) {
-                    if (!containsText(function->getName(), m_functionFilter.data())) {
+                    if (!containsText(function->getQualifiedName(), m_functionFilter.data())) {
                         continue;
                     }
-                    if (ImGui::Selectable(function->getName().c_str(), function->getId() == m_selectedFunctionId)) {
+                    if (ImGui::Selectable(function->getQualifiedName().c_str(), function->getId() == m_selectedFunctionId)) {
                         m_selectedFunctionId = function->getId();
                     }
                 }

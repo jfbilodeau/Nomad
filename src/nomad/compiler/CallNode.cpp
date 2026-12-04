@@ -34,6 +34,21 @@ void Argument::setType(const Type* type) {
     m_type = type;
 }
 
+bool Argument::bindParameter(CompilerContext*, ScriptCallableBase*, const Type* type) {
+    setType(type);
+
+    return true;
+}
+
+OverloadArgument Argument::getOverloadArgument(CompilerContext*, ScriptCallableBase*) {
+    OverloadArgument argument;
+    if (getType() != nullptr && getType()->asCallback() != nullptr) {
+        argument.type = getType();
+    }
+
+    return argument;
+}
+
 const Type* Argument::resolveOverloadType(CompilerContext* /*context*/, ScriptCallableBase* /*function*/) {
     // Most arguments are built by the parser with a fixed type and cannot tell overloads apart.
     return nullptr;
@@ -75,6 +90,16 @@ void Argument::generateCode(Compiler* compiler, ScriptCallableBase* function) {
 /////////////////////////////////////////////////////////////////////////////
 ArgumentList::ArgumentList() = default;
 
+bool ArgumentList::usesReceiver() const {
+    return std::ranges::any_of(m_arguments, [](const auto& argument) {
+        return argument->usesReceiver();
+    });
+}
+
+bool CallStatementNode::usesReceiver() const {
+    return m_arguments.usesReceiver();
+}
+
 void ArgumentList::addExpressionArgument(
     const NomadIndex line,
     const NomadIndex column,
@@ -94,23 +119,23 @@ void ArgumentList::addCallbackArgument(NomadIndex line, NomadIndex column, const
     m_arguments.emplace_back(createCallbackArgument(line, column, type, functionId));
 }
 
-void ArgumentList::addEventCallbackArgument(
+void ArgumentList::addDelegateCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    EventId eventId,
-    CallableId functionId
+    DelegateId delegateId,
+    std::unique_ptr<Argument> callback
 ) {
-    m_arguments.emplace_back(createEventCallbackArgument(line, column, type, eventId, functionId));
+    m_arguments.emplace_back(createDelegateCallbackArgument(line, column, type, delegateId, std::move(callback)));
 }
 
-void ArgumentList::addEventDispatchArgument(
+void ArgumentList::addDelegateDispatchArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    const EventDefinition& eventDefinition
+    const DelegateDefinition& delegateDefinition
 ) {
-    m_arguments.emplace_back(createEventDispatchArgument(line, column, type, eventDefinition));
+    m_arguments.emplace_back(createDelegateDispatchArgument(line, column, type, delegateDefinition));
 }
 
 void ArgumentList::addFileNameArgument(
@@ -150,6 +175,33 @@ NomadBoolean ArgumentList::resolve(CompilerContext* context, ScriptCallableBase*
     }
 
     return resolved;
+}
+
+ResolveResult ArgumentList::resolveOverload(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    std::vector<CallableId> candidates
+) const {
+    std::vector<OverloadArgument> arguments;
+    arguments.reserve(m_arguments.size());
+    for (const auto& argument : m_arguments) {
+        arguments.push_back(argument->getOverloadArgument(context, function));
+    }
+
+    return context->getRuntime()->resolveCallables(std::move(candidates), arguments);
+}
+
+bool ArgumentList::bindParameters(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const Callable& callable
+) const {
+    auto bound = true;
+    for (auto index = NomadIndex{0}; index < m_arguments.size(); ++index) {
+        bound = m_arguments[index]->bindParameter(context, function, callable.getParameters()[index].type) && bound;
+    }
+
+    return bound;
 }
 
 void ArgumentList::compile(Compiler* compiler, ScriptCallableBase* function) const {
@@ -239,23 +291,17 @@ const Function* resolveFunctionCallArguments(
     NomadString& error
 ) {
     const auto* runtime = context->getRuntime();
-    if (runtime->getFunctionOverloadCount(name) <= 1) {
-        const auto* selected = runtime->getFunction(runtime->getFunctionId(name));
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+    if (runtime->getFunctionOverloadCount(registeredName) <= 1) {
+        const auto* selected = runtime->getFunction(runtime->getFunctionId(registeredName));
         if (selected == nullptr) {
             error = "Unknown function '" + name + "'";
         }
         return selected;
     }
-    auto& argumentNodes = arguments->getArguments();
-
-    std::vector<const Type*> argumentTypes;
-    argumentTypes.reserve(argumentNodes.size());
-
-    for (const auto& argument : argumentNodes) {
-        argumentTypes.push_back(argument->resolveOverloadType(context, function));
-    }
-
-    const auto selected = runtime->resolveFunction(name, argumentTypes);
+    std::vector<CallableId> candidates;
+    runtime->getFunctionIds(registeredName, candidates);
+    const auto selected = arguments->resolveOverload(context, function, std::move(candidates));
 
     if (!selected.isResolved()) {
         error = runtime->describeResolveFailure(name, selected);
@@ -263,11 +309,10 @@ const Function* resolveFunctionCallArguments(
     }
     const auto* selectedFunction = runtime->getFunction(selected.id);
 
-    // Only overloadable shapes can reach this point, so each parameter produced exactly one argument.
-    for (NomadIndex index = 0; index < argumentNodes.size(); ++index) {
-        if (argumentTypes[index] != nullptr) {
-            argumentNodes[index]->setType(selectedFunction->getParameters()[index].type);
-        }
+    if (!arguments->bindParameters(context, function, *selectedFunction)) {
+        error = "Cannot bind arguments for '" + name + "'";
+
+        return nullptr;
     }
 
     return selectedFunction;

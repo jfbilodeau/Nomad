@@ -66,9 +66,9 @@ BOOST_AUTO_TEST_CASE(borrowed_property_setters_validate_storage_before_selectors
     Runtime runtime;
     auto& manager = runtime.getTypeManager();
     const auto typeId = manager.registerStruct("PropertyValidationOrder");
-    const auto propertyId = manager.registerScriptStructProperty(typeId, "number", runtime.getIntegerType());
+    const auto propertyId = manager.registerScriptStructVariable(typeId, "number", runtime.getIntegerType());
     BOOST_REQUIRE(propertyId.isValid());
-    BOOST_REQUIRE(manager.registerScriptStructProperty(typeId, "tail", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(typeId, "tail", runtime.getIntegerType()).isValid());
     manager.finalizeCompositeFieldLayout(typeId);
     const auto* type = runtime.getTypeByName("PropertyValidationOrder")->asStructType();
     auto machine = runtime.createVirtualMachine();
@@ -85,9 +85,9 @@ BOOST_AUTO_TEST_CASE(borrowed_property_setters_validate_storage_before_selectors
     };
     for (const auto size : {NomadIndex{0}, NomadIndex{1}, NomadIndex{3}}) {
         const auto receiverStorage = std::span{storage}.first(size);
-        for (const auto selector : {propertyId, PropertyId::INVALID}) {
+        for (const auto selector : {propertyId, MemberVariableId::INVALID}) {
             BOOST_CHECK_EXCEPTION(
-                interpreter.setProperty(*type, receiverStorage, selector, replacement),
+                interpreter.setVariable(*type, receiverStorage, selector, replacement),
                 std::invalid_argument,
                 isStorageError
             );
@@ -95,7 +95,7 @@ BOOST_AUTO_TEST_CASE(borrowed_property_setters_validate_storage_before_selectors
 
         for (const auto* selector : {"number", "", "missing", "number.extra"}) {
             BOOST_CHECK_EXCEPTION(
-                interpreter.setProperty(*type, receiverStorage, selector, replacement),
+                interpreter.setVariable(*type, receiverStorage, selector, replacement),
                 std::invalid_argument,
                 isStorageError
             );
@@ -213,7 +213,7 @@ BOOST_AUTO_TEST_CASE(frame_updates_preserve_rhs_sibling_changes_and_original_cal
         InterpreterContext context(contextEvaluator, *callable);
         const auto* rootType = callable->getClassType() == nullptr ?
             context.getVariableType("local") : callable->getClassType();
-        const auto siblingPropertyId = rootType->asCompositeType()->getProperty("sibling")->getId();
+        const auto siblingPropertyId = rootType->asCompositeType()->getVariable("sibling")->getId();
         const InterpreterValue alternate(runtime.getIntegerType(), RuntimeValue{NomadInteger{5}});
         const InterpreterValue original(runtime.getIntegerType(), RuntimeValue{NomadInteger{3}});
         if (callable->getClassType() != nullptr) {
@@ -278,14 +278,14 @@ BOOST_AUTO_TEST_CASE(empty_receiver_writes_preserve_effects_without_storage_poin
         BOOST_TEST(!callable->getCallStorageLayout().receiverOffset.has_value());
         const Interpreter contextEvaluator(*machine);
         InterpreterContext context(contextEvaluator, *callable);
-        const auto* property = callable->getClassType()->asCompositeType()->getProperty("empty");
+        const auto* property = callable->getClassType()->asCompositeType()->getVariable("empty");
         const InterpreterValue emptyValue(property->getValueType(), std::span<const RuntimeValue>{});
         const InterpreterValue receiver(callable->getClassType(), context.getMutableReceiverStorage());
-        BOOST_TEST(contextEvaluator.getProperty(receiver, property->getId()).getType() == emptyValue.getType());
-        BOOST_TEST(contextEvaluator.getProperty(receiver, "empty").getStorage().data() == nullptr);
-        context.getInterpreter().setProperty(*callable->getClassType()->asStructType(), {},
+        BOOST_TEST(contextEvaluator.getVariable(receiver, property->getId()).getType() == emptyValue.getType());
+        BOOST_TEST(contextEvaluator.getVariable(receiver, "empty").getStorage().data() == nullptr);
+        context.getInterpreter().setVariable(*callable->getClassType()->asStructType(), {},
             property->getId(), emptyValue);
-        context.getInterpreter().setProperty(*callable->getClassType()->asStructType(), {},
+        context.getInterpreter().setVariable(*callable->getClassType()->asStructType(), {},
             "empty", emptyValue);
         context.setReceiverProperty(property->getId(), emptyValue);
         context.setReceiverProperty("empty", emptyValue);
@@ -298,7 +298,7 @@ BOOST_AUTO_TEST_CASE(empty_receiver_writes_preserve_effects_without_storage_poin
     fixture.addFunction("types",
         "struct EmptyAssignment\nend\nstruct EmptyAssignmentReceiver\nempty = new EmptyAssignment\n"
         "init\ninspectEmptyAssignment\nend\n"
-        "fun inspect\ninspectEmptyAssignment\nreturn 17\nend\nend\nreturn 0");
+        "fun inspect\nthis.empty\ninspectEmptyAssignment\nreturn 17\nend\nend\nreturn 0");
     fixture.addFunction("makeEmptyAssignment", "assignmentEmptyEffect\nreturn new EmptyAssignment");
     fixture.addFunction("main", "value = new EmptyAssignmentReceiver\nreturn value.inspect");
     const auto compiled = fixture.compile();
@@ -323,11 +323,11 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
     BOOST_REQUIRE(fieldId.isValid());
     const auto pairId = runtime.registerStruct("AssignmentPair");
     const auto* pair = runtime.getTypeByName("AssignmentPair");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pairId, "first", field).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pairId, "second", field).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pairId, "first", field).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pairId, "second", field).isValid());
     const auto rootId = runtime.registerStruct("AssignmentCopyRoot");
     const auto* root = runtime.getTypeByName("AssignmentCopyRoot");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(rootId, "pair", pair).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "pair", pair).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
     auto machine = runtime.createVirtualMachine();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
@@ -372,7 +372,7 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
             const auto receiverStorage = storage.getMutableStorage();
             const auto& rootType = *root->asStructType();
             field->copyCount = 0;
-            contextEvaluator.setProperty(rootType, receiverStorage, "pair", replacement);
+            contextEvaluator.setVariable(rootType, receiverStorage, "pair", replacement);
             const auto hostCopyStages = field->copyCount;
             BOOST_REQUIRE(hostCopyStages > 0);
             BOOST_TEST(storage.getStorage()[0].getStringValue() == "new first");
@@ -381,7 +381,7 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
                 field->copyCount = 0;
                 field->failCopyAt = failAt;
                 BOOST_CHECK_THROW(
-                    contextEvaluator.setProperty(rootType, receiverStorage, "pair", replacement),
+                    contextEvaluator.setVariable(rootType, receiverStorage, "pair", replacement),
                     NomadException
                 );
                 BOOST_TEST(storage.getStorage()[0].getStringValue() == "old first");
@@ -410,18 +410,18 @@ BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
     BOOST_REQUIRE(referenceId.isValid());
     const auto leafId = runtime.registerStruct("AssignmentLiveLeaf");
     const auto* leaf = runtime.getTypeByName("AssignmentLiveLeaf")->asStructType();
-    const auto numberId = runtime.getTypeManager().registerScriptStructProperty(leafId, "number", runtime.getIntegerType());
+    const auto numberId = runtime.getTypeManager().registerScriptStructVariable(leafId, "number", runtime.getIntegerType());
     BOOST_REQUIRE(numberId.isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "reference", reference).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "reference", reference).isValid());
     const auto rootId = runtime.registerStruct("AssignmentLiveRoot");
     const auto* root = runtime.getTypeByName("AssignmentLiveRoot")->asStructType();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(rootId, "leaf", leaf).isValid());
-    const auto siblingId = runtime.getTypeManager().registerScriptStructProperty(rootId, "sibling", runtime.getIntegerType());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "leaf", leaf).isValid());
+    const auto siblingId = runtime.getTypeManager().registerScriptStructVariable(rootId, "sibling", runtime.getIntegerType());
     BOOST_REQUIRE(siblingId.isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(rootId, "reference", reference).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "reference", reference).isValid());
     const auto ownerId = runtime.registerClass("AssignmentLiveOwner", ClassMode::Closed);
     const auto* owner = runtime.getTypeByName("AssignmentLiveOwner")->asClassType();
-    const auto rootPropertyId = runtime.getTypeManager().registerScriptClassProperty(ownerId, "value", root);
+    const auto rootPropertyId = runtime.getTypeManager().registerScriptClassVariable(ownerId, "value", root);
     BOOST_REQUIRE(rootPropertyId.isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     auto machine = runtime.createVirtualMachine();
@@ -440,7 +440,7 @@ BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
             RuntimeValue object;
             object.setObjectValue(new ScriptObject(owner));
             const auto objectReceiver = interpreter.createObjectReceiver(*owner, object.getObjectValue());
-            objectReceiver->setProperty(rootPropertyId, snapshot);
+            objectReceiver->setMemberValue(rootPropertyId, snapshot);
             context.setVariable("holder", owner, object);
             object.freeObjectValue();
             const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}});
@@ -472,11 +472,11 @@ BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
             reference->failCopyAt = 1;
             context.setVariableProperty("root", siblingId, number);
             context.setVariableProperty("root", "leaf.number", number);
-            rootReceiver->setProperty("leaf.number", number);
-            leafReceiver->setProperty(numberId, number);
-            objectReceiver->setProperty("value.leaf.number", number);
-            interpreter.setProperty(*root, storage, "leaf.number", number);
-            interpreter.setProperty(*leaf, storage.first(leaf->getSize()), numberId, number);
+            rootReceiver->setMemberValue("leaf.number", number);
+            leafReceiver->setMemberValue(numberId, number);
+            objectReceiver->setMemberValue("value.leaf.number", number);
+            interpreter.setVariable(*root, storage, "leaf.number", number);
+            interpreter.setVariable(*leaf, storage.first(leaf->getSize()), numberId, number);
             BOOST_REQUIRE_MESSAGE(interpreter.execute("root.leaf.number = 41", context),
                 (context.getFirstError() ? context.getFirstError()->message : ""));
             BOOST_REQUIRE_MESSAGE(interpreter.execute("holder.value.leaf.number = 53", context),
@@ -489,27 +489,27 @@ BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
             BOOST_REQUIRE(interpreter.execute("holder.value.leaf.number", context));
             BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 53);
             BOOST_TEST(reference->copyCount == 0U);
-            BOOST_CHECK_THROW(interpreter.setProperty(*root, storage.first(1), siblingId, number),
+            BOOST_CHECK_THROW(interpreter.setVariable(*root, storage.first(1), siblingId, number),
                 std::invalid_argument);
-            BOOST_CHECK_THROW(interpreter.setProperty(*root, storage, numberId, number), std::invalid_argument);
+            BOOST_CHECK_THROW(interpreter.setVariable(*root, storage, numberId, number), std::invalid_argument);
             for (const auto* path : {"", ".leaf", "leaf.", "leaf..number", "missing", "sibling.number"}) {
-                BOOST_CHECK_THROW(interpreter.setProperty(*root, storage, path, number), std::invalid_argument);
-                BOOST_CHECK_THROW(static_cast<void>(interpreter.getProperty(snapshot, path)), std::invalid_argument);
+                BOOST_CHECK_THROW(interpreter.setVariable(*root, storage, path, number), std::invalid_argument);
+                BOOST_CHECK_THROW(static_cast<void>(interpreter.getVariable(snapshot, path)), std::invalid_argument);
             }
             const InterpreterValue wrongType(runtime.getBooleanType(), RuntimeValue{NomadBoolean{true}});
-            BOOST_CHECK_THROW(interpreter.setProperty(*root, storage, "leaf.number", wrongType),
+            BOOST_CHECK_THROW(interpreter.setVariable(*root, storage, "leaf.number", wrongType),
                 std::invalid_argument);
-            BOOST_CHECK_THROW(interpreter.setProperty(*root, storage, siblingId, wrongType),
+            BOOST_CHECK_THROW(interpreter.setVariable(*root, storage, siblingId, wrongType),
                 std::invalid_argument);
-            BOOST_CHECK_THROW(static_cast<void>(interpreter.getProperty(number, "number")), std::invalid_argument);
+            BOOST_CHECK_THROW(static_cast<void>(interpreter.getVariable(number, "number")), std::invalid_argument);
             BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 53);
             BOOST_TEST(storage[0].getIntegerValue() == 41);
             BOOST_TEST(reference->copyCount == 0U);
             reference->failCopyAt = 0;
             BOOST_REQUIRE(interpreter.execute("holder.value = root", context));
-            BOOST_TEST(objectReceiver->getProperty("value.leaf.number").getValue().getIntegerValue() == 41);
+            BOOST_TEST(objectReceiver->getMemberValue("value.leaf.number").getValue().getIntegerValue() == 41);
             BOOST_REQUIRE(interpreter.execute("root.leaf.number = 67", context));
-            BOOST_TEST(objectReceiver->getProperty("value.leaf.number").getValue().getIntegerValue() == 41);
+            BOOST_TEST(objectReceiver->getMemberValue("value.leaf.number").getValue().getIntegerValue() == 41);
         }
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
