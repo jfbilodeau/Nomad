@@ -91,6 +91,40 @@ BOOST_AUTO_TEST_CASE(class_struct_fields_are_readable_through_temporary_receiver
     BOOST_TEST(whole.integerValue == 4);
 }
 
+BOOST_AUTO_TEST_CASE(lexical_receivers_take_precedence_over_matching_dotted_functions_and_constants)
+{
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        auto nativeCalls = 0;
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "this.read",
+            [&](const NomadInteger value) {
+                ++nativeCalls;
+
+                return value + 100;
+            },
+            {{"value", ""}},
+            NomadDoc("")
+        ).isValid());
+        BOOST_REQUIRE(runtime.registerConstant(
+            "this.number", RuntimeValue{NomadInteger{999}}, runtime.getIntegerType()
+        ).isValid());
+        fixture.addFunction("main",
+            NomadString{declaration} + " Receiver\nnumber = 7\n"
+            "fun read first:int second:int\nreturn this.number + first + second\nend\n"
+            "fun invoke\nthis.read 1 2\nreturn this.read 3 4\nend\nend\n"
+            "fun ambient\nreturn this.read 4\nend\n"
+            "receiver = new Receiver\nresult = receiver.invoke\nreturn result + ambient\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 118);
+        BOOST_TEST(nativeCalls == 1);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(empty_declarations_publish_closed_and_open_class_types)
 {
     LanguageTestFixture fixture;

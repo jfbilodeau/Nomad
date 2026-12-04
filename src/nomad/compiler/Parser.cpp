@@ -1474,17 +1474,18 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
                 parent, tokens->getLineIndex(), token.column, token.textValue
             );
         }
+        const auto memberCandidate = isNativeMemberCandidate(context->getCompiler(), function, token.textValue);
         const auto registeredName = context->getCompiler()->resolveDeclarationName(token.textValue, function);
         const auto functionId = context->getRuntime()->getFunctionId(registeredName);
 
-        if (functionId.isValid()) {
+        if (functionId.isValid() && !memberCandidate) {
             return parseFunctionCallExpression(context, function, tokens, parent, token.textValue);
         }
 
         // Constant?
         const auto constantId = context->getRuntime()->getConstantId(registeredName);
 
-        if (constantId.isValid()) {
+        if (constantId.isValid() && !memberCandidate) {
             return std::make_unique<ConstantValueExpression>(
                 parent, 
                 tokens->getLineIndex(), 
@@ -1493,7 +1494,7 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
             );
         }
 
-        if (isNativeMemberCandidate(context->getCompiler(), function, token.textValue)) {
+        if (memberCandidate) {
             const auto memberParts = splitMemberName(token.textValue);
 
             if (memberParts) {

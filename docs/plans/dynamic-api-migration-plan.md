@@ -2622,7 +2622,7 @@ this/other entry points, especially broadcast-selection behavior, before
 changing those public APIs. Other callback families, parent/Scene lifecycle,
 and constructor-failure cleanup remain separate.
 
-#### Public source move-to methods: contract approved; implementation pending
+#### Public source move-to methods: work in progress; parser prerequisite
 
 Approved public API for typed game.Entity receivers and lexical entity `this`:
 
@@ -2657,7 +2657,10 @@ Preserve once-only argument/closure evaluation before a broadcast, the same
 closure instance shared across selected targets, and existing empty-selection
 behavior. Do not silently replace broadcasts with first-entity calls or
 per-target argument/closure evaluation. Lexical class `this` continues to use
-ordinary member lookup; compiler/context lookup rules are unchanged.
+ordinary member lookup. A discovered primary-expression precedence defect was
+fixed with explicit approval: reuse the existing member-candidate predicate
+before looking up dotted free functions or constants. Ambient dotted APIs
+outside lexical receivers retain their existing behavior.
 
 Validation will cover all four source overloads through typed parameters and
 entity/object-script receivers, distinct ambient game contexts, the existing
@@ -2665,9 +2668,98 @@ retention/rearming/physics contracts, and broadcast evaluation/callback identity
 Regenerate bindings and verify grammar freshness; run the focused unit and
 consuming runtime/package checks before stopping for review.
 
-This step records the agreed API only; runtime code is unchanged. Next implement
-this bounded increment. Designing explicit context/selection references and
-removing the legacy adapters remain separate discussions.
+The four source overloads, native forwarder, and regenerated game bindings are
+implemented in the worktree, but this increment is not complete. Validation
+exposed a second prerequisite: the parser uses the longest method signature's
+parameter layout before selecting an overload. The Point-plus-inline-callback
+form places its callback in a different position from the coordinate form.
+It is consequently parsed as a value and reports a later unexpected `end`.
+Do not rename the API or alter scripts to hide this parser limitation.
+
+Current validation: ALL_BUILD passes. Tooling passes; the generic class/struct
+receiver-precedence regression and legacy broadcast regression pass. The
+811-case language group retains its known diagnostic assertion. The 798-case
+remaining group has one new failing public-movement regression in addition to
+its six known logging/constructor-cleanup assertions. Bindings passed before
+the precedence fix. Full movement/runtime/package and grammar validation is
+unfinished. Keep the failing regression visible and do not report the movement
+increment as validated.
+
+Implementation is paused by agreement for the shared-parser plan below.
+Designing explicit context/selection references and removing the legacy
+adapters remain separate discussions.
+
+#### Shared overload argument parsing: proposed prerequisite; review required
+
+The user approved planning this separately before further implementation.
+The existing callable catalog and Runtime::resolveAmong remain authoritative;
+there must be no movement-, hub-, or native-versus-source-specific resolver.
+
+Current reusable paths:
+
+- Parser.cpp parses argument lists for functions, methods, and constructors.
+  Its method path currently picks the longest declaration as a parsing shape.
+- Argument::resolveOverloadType already resolves ordinary expressions without
+  committing them to one parameter type.
+- Function calls and member expressions already delegate overload selection to
+  the shared Runtime resolver. Callback parsing currently needs a signature too
+  early, before that selection has happened.
+
+Proposed sequence:
+
+1. Separate argument syntax from parameter binding in the shared argument path.
+   Parse each ordinary expression once. Retain named/inline callback syntax,
+   parameter names, source spans, and lexical context until its expected
+   signature can be established. Reuse the current tokenizer, expression,
+   function-body, and argument machinery rather than adding a second parser.
+   Preserve `then` boundaries and the interpreter's existing callback limits.
+2. Resolve ordinary argument types through the existing inference machinery.
+   Use owner/name candidate indexes and the shared resolver to establish
+   compatible parameter expectations, including callback positions/signatures.
+   Do not guess from the longest/first declaration, execute expressions to learn
+   types, or force unresolved source return types to resolve during parsing.
+   A pending inferred type must remain distinct from an intentional
+   compiler-supplied argument; the resolver currently treats null argument types
+   as non-discriminating.
+3. Bind callbacks to a uniquely established expected signature and finish
+   ordinary resolution/capture analysis. Callback registration/materialization
+   must happen once, not speculatively once per candidate. Preserve source
+   identity, private access, receiver captures, and CompilerOptions.
+   Extend the existing shared argument/resolution contracts where necessary;
+   do not introduce an independent callback overload-ranking algorithm.
+4. Preserve exact-before-compatible matching, duplicate-signature rules, and
+   post-selection access/void-context checks. If a name could denote a value-
+   returning call or a callback reference, keep the interpretation contextual
+   until signature information can distinguish it. Report genuine ambiguity
+   rather than preferring registration order or one callable implementation.
+   Review that ambiguity policy before implementation.
+5. Apply the shared mechanism to the existing callable entry points, keeping
+   their current registration rules. Do not silently relax the documented
+   free-function/hub parser-shape restrictions, predicate/event rules, or hidden
+   source-parameter rules in this prerequisite. Discuss any necessary changes
+   to those accepted signatures separately.
+
+Keep all changes in the frontend. The result remains a selected callable ID and
+the existing typed argument/closure representation; no VM changes, new opcodes,
+runtime overload selection, or callback syntax are proposed.
+
+Focused validation:
+
+- A small non-game method-overload regression with callbacks at different
+  positions, covering named callbacks, inline callbacks, and delegate values.
+- Reversed registration/declaration order, inferred source expression types,
+  parameterized callbacks, and ambiguity/unmatched-call diagnostics.
+- A value-returning function used as an ordinary argument must not silently
+  become a callback reference; invalid callbacks must not leave speculative
+  callable registrations behind.
+- Existing function/hub/constructor argument paths, private/lexical scopes,
+  interpreter rejection rules, and runtime evaluation order remain unchanged.
+
+After review, implement and validate the shared-parser prerequisite as one
+increment, then stop. The following increment resumes the public movement
+migration: retain all four methods, make the current Point/inline regression
+pass, validate typed/lexical receivers and once-only broadcasts, regenerate and
+check bindings/grammar, and run the actual runtime/package consumers.
 
 ## Language: properties and private declarations
 
