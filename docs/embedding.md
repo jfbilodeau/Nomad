@@ -2865,12 +2865,15 @@ The selected ID or pointer can be retained without repeating name resolution.
 Function overloads are selected by parameter count and types, independently of
 their implementation. Different parameter counts require all parameters to be
 ordinary values. Overloads with compiler-supplied source parameters
-must retain the same count and parameter shapes. All overloads under a name must
-agree on whether they return a value.
+must retain the same count and parameter shapes. Return types do not participate
+in overload selection; signatures with the same parameter types remain duplicates
+even when their return types differ.
 Native and script-defined free functions, including hub members, can share
 overload sets. Selection does not depend on the implementation kind.
 Native and script functions use the same call syntax in expressions and
-statements. A statement discards any returned value.
+statements. Overloads may mix void and value returns. A statement discards any
+returned value; a value context rejects a selected void overload without falling
+back to another signature.
 
 Functions, methods, and constructors share the `CallableId` type. Callable IDs
 do not implicitly convert to integers or other ID categories.
@@ -2892,10 +2895,12 @@ borrowed descriptor or `nullptr` for an invalid ID.
 `registerScriptFunction(name, path, source)` retains unique-name registration for
 hosts that populate a script's parameters later. The overload taking an explicit
 `std::vector<Parameter>` registers a source declaration's header and permits
-same-name signatures. Signature conflicts and inferred return categories are
-checked during compilation. `validateFunctionOverload(id, error)` checks a
-registered free function against its scope's other signatures without logging;
-unresolved return categories are deferred. An invalid or non-function ID throws
+same-name signatures. Parameter-signature conflicts are checked during compilation.
+`Compiler::createFunction` accepts an ordinary parameter vector; an omitted or
+empty vector supplies no initial parameters. Source-file entry registration still
+reports name collisions immediately.
+`validateFunctionOverload(id, error)` checks a registered free function's parameter
+signature against its scope's other signatures without logging. An invalid or non-function ID throws
 `NomadException`. These checks do not change callable-ID execution.
 
 `Runtime::registerNativeClassProperty` returns a `PropertyId`;

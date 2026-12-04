@@ -343,7 +343,6 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected)
         {"fun missingType a\nend", ""},
         {"fun missingType a:\nend", ""},
         {"fun same\nend\nfun same\nend", ""},
-        {"fun toInt\nend", "all return"},
         {"fun toInt value:float\nreturn value\nend", "same parameter types"},
         {"fun if\nend", ""},
         {"const NAME = 1\nfun NAME\nend", "already used"},
@@ -361,6 +360,14 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected)
             BOOST_TEST(errors.find(fragment) != std::string::npos, errors);
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(a_parameterless_void_function_can_overload_value_returning_native_functions)
+{
+    const auto outcome = runSource("fun toInt\nend\ntoInt\nreturn toInt 42.0\n");
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
 }
 
 BOOST_AUTO_TEST_CASE(function_name_cannot_shadow_function)

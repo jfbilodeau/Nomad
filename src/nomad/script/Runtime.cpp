@@ -900,7 +900,6 @@ CallableId Runtime::registerNativeFunctionEntry(
             !canOverloadCallable(
                 name,
                 parameters,
-                returnType,
                 error
             )
         ) {
@@ -1059,7 +1058,6 @@ void Runtime::validateNativeFunctionSignatures() {
                 !canOverloadCallable(
                     lookupKey,
                     function->getParameters(),
-                    function->getReturnType(),
                     error,
                     function->getId()
                 )
@@ -2317,7 +2315,6 @@ bool Runtime::validateFunctionOverload(const CallableId id, NomadString& error) 
     return canOverloadCallable(
         name,
         function->getParameters(),
-        function->getReturnType(),
         error,
         id
     );
@@ -2331,7 +2328,6 @@ ParameterShape Runtime::getParameterShape(const Type* type) const {
 bool Runtime::canOverloadCallable(
     const NomadString& name,
     const std::vector<Parameter>& parameters,
-    const Type* returnType,
     NomadString& error,
     const CallableId excludedId
 ) const {
@@ -2345,7 +2341,6 @@ bool Runtime::canOverloadCallable(
         }
     }
 
-    const auto returnsValue = returnType != nullptr && !returnType->isVoid();
     const auto overloads = m_functionIdsByName.find(name);
     if (overloads == m_functionIdsByName.end()) {
 
@@ -2369,20 +2364,6 @@ bool Runtime::canOverloadCallable(
             }
         }
 
-        const auto* existingReturnType = existingFunction->getReturnType();
-
-        // The parser decides whether a call is a statement or an expression from the name alone, so the whole set
-        // has to agree on whether it yields a value.
-        if (
-            returnType != nullptr &&
-            existingReturnType != nullptr &&
-            (!existingReturnType->isVoid()) != returnsValue
-        ) {
-            error = "overloads must all return a value or all return nothing";
-
-            return false;
-        }
-
         for (NomadIndex index = 0; index < std::min(parameterCount, existingFunction->getParameterCount()); ++index) {
             const auto* candidateType = parameters[index].type;
             const auto* existingType = existingFunction->getParameters()[index].type;
@@ -2399,7 +2380,6 @@ bool Runtime::canOverloadCallable(
 
                 return false;
             }
-
         }
 
         if (haveSameParameterTypes(parameters, existingFunction->getParameters())) {

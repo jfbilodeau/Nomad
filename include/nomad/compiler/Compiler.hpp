@@ -20,7 +20,6 @@
 
 #include <deque>
 #include <functional>
-#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -299,13 +298,13 @@ public:
     // Copies snapshots and immediately reports loading and registration diagnostics.
     void registerSources(CompilerContext* context, const SourceBatch& batch);
     // Parser interface: creates a function belonging to an already registered script.
-    // Returns NOMAD_INVALID_ID and reports to context if the function name is already used.
+    // Signature conflicts are reported during compilation.
     [[nodiscard]] CallableId createFunction(
         CompilerContext* context,
         NomadId scriptId,
         const NomadString& functionName,
         CompilationCallableTarget kind = CompilationCallableTarget::Function,
-        std::optional<std::vector<Parameter>> parameters = std::nullopt
+        std::vector<Parameter> parameters = {}
     );
     [[nodiscard]] NomadId getScriptId(CallableId functionId) const;
     [[nodiscard]] const ScriptSource& getScript(NomadId scriptId) const;

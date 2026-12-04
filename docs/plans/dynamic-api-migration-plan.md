@@ -2301,16 +2301,16 @@ Duplicate parameter comparisons are shared with script methods/constructors;
 their existing member rules and native constructor type-equivalence rules remain
 unchanged. No hub-only overload path or VM instruction is added.
 
-Free-function parser-shape and value-versus-void return rules remain unchanged.
-Source signatures are checked after header collection and again after return
-type inference. Private source identity remains part of scoped lookup.
+Free-function parser-shape rules remain unchanged. Source parameter signatures
+are checked after header collection and again after later function generation
+and resolution. Private source identity remains part of scoped lookup.
 Named callbacks use their delegate parameter types to select an overload;
 parameterless receiver calls select the zero-argument overload rather than
 assuming the first declaration has no parameters.
 
 The existing three-argument host script-registration API still requires a unique
 name. The explicit-parameter overload admits source declarations sharing a name;
-compilation validates their complete signatures and inferred returns.
+compilation validates their parameter signatures.
 Validation: ALL_BUILD, bindings, tooling, compiler exports, LSP process,
 module-runtime integration, graphical package smoke, strict MkDocs, and
 whitespace checks pass. Seven new overload integration cases cover argument
@@ -2328,6 +2328,24 @@ Source math implementations are not part of this increment. Stopped for review;
 next convert math functions that remain accurate and reasonably fast in Nomad,
 including clamp, using the shared source and ordinary assertions while retaining
 the native numerical primitives that require their precision or performance.
+
+Approved follow-up: function creation takes an ordinary parameter vector, with
+no optional-container registration mode. Source-file entry collisions remain
+checked during source registration; ordinary callable signatures are checked
+during compilation. The stale void/value category restriction is removed.
+Overload selection uses argument types/counts, then rejects a selected void call
+only when a value is required; result-discard and ownership behavior are unchanged.
+Return types alone still do not distinguish duplicate signatures.
+Follow-up validation: ALL_BUILD, bindings, tooling, compiler exports, LSP process,
+module-runtime integration, strict MkDocs, and whitespace checks pass. Regressions
+cover omitted/explicit empty vectors, immediate source-entry collisions, mixed
+void/string-returning source and native overloads in either order, discarded
+owned results, deferred native signatures, and selected void calls in value
+contexts. Duplicate parameter signatures still fail even with different returns.
+The 804-case language group retains only its known diagnostic assertion, and
+the remaining group retains only its two logging and four deferred cleanup
+assertions. No VM/opcode changes or manual gameplay validation. Stopped for review;
+source math conversion remains pending.
 
 ## Language: properties and private declarations
 

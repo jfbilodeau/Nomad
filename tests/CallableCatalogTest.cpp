@@ -1548,8 +1548,7 @@ BOOST_AUTO_TEST_CASE(different_arity_overloads_reject_source_parameters_in_eithe
     }
 }
 
-// The parser decides between a statement and an expression from the name alone, so a set cannot mix the two.
-BOOST_AUTO_TEST_CASE(overload_mixing_void_and_value_returns_is_rejected)
+BOOST_AUTO_TEST_CASE(overloads_can_mix_void_and_value_returns_but_not_differ_by_return_type_alone)
 {
     Runtime runtime;
 
@@ -1567,10 +1566,15 @@ BOOST_AUTO_TEST_CASE(overload_mixing_void_and_value_returns_is_rejected)
             runtime,
             "test.convert",
             {defParameter("value", runtime.getStringType(), NomadDoc("Value"))}
-        ).isInvalid()
+        ).isValid()
     );
 
-    BOOST_TEST(runtime.getFunctionOverloadCount("test.convert") == NomadIndex{1});
+    BOOST_TEST(registerVoidNativeFunction(
+        runtime,
+        "test.convert",
+        {defParameter("renamed", runtime.getFloatType(), "")}
+    ).isInvalid());
+    BOOST_TEST(runtime.getFunctionOverloadCount("test.convert") == NomadIndex{2});
 }
 
 // A callback is parsed differently from an expression, so it cannot be part of an overload set.
@@ -1863,15 +1867,88 @@ BOOST_AUTO_TEST_CASE(foreign_and_source_declarations_share_a_hub_overload_set) {
     }
 }
 
-BOOST_AUTO_TEST_CASE(source_overload_validation_reuses_duplicate_return_and_parser_shape_rules) {
+BOOST_AUTO_TEST_CASE(mixed_void_and_value_overloads_follow_call_context_and_release_discarded_results) {
+    for (const auto nativeFunctions : {false, true}) {
+        for (const auto voidFirst : {false, true}) {
+            auto calls = NomadInteger{0};
+            LanguageTestFixture fixture;
+            NomadString declarations;
+            if (nativeFunctions) {
+                const auto registerVoid = [&] {
+                    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                        "pick",
+                        [&](const NomadInteger value) { calls += value; },
+                        {{"value", ""}},
+                        ""
+                    ).isValid());
+                };
+                const auto registerValue = [&] {
+                    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                        "pick",
+                        [&](const NomadString& value) {
+                            ++calls;
+
+                            return value + " result";
+                        },
+                        {{"value", ""}},
+                        ""
+                    ).isValid());
+                };
+                if (voidFirst) {
+                    registerVoid();
+                    registerValue();
+                } else {
+                    registerValue();
+                    registerVoid();
+                }
+            } else {
+                const auto voidDeclaration = NomadString{
+                    "fun pick value:int\nstate.calls = state.calls + value\nend\n"
+                };
+                const auto valueDeclaration = NomadString{
+                    "fun pick value:string\nstate.calls = state.calls + 1\nreturn $\"{value} result\"\nend\n"
+                };
+                declarations = "hub state\ncalls = 0\nend\n" +
+                    (voidFirst ? voidDeclaration + valueDeclaration : valueDeclaration + voidDeclaration);
+            }
+
+            fixture.addFunction("main",
+                declarations +
+                "pick 2\npick \"discarded\"\ntext = pick \"kept\"\n" +
+                (nativeFunctions ? "" : "assert state.calls == 4\n") +
+                "return text\n"
+            );
+            const auto compiled = fixture.compile();
+            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.text == "kept result");
+            BOOST_TEST(outcome.leakedStrings == 0);
+            if (nativeFunctions) {
+                BOOST_TEST(calls == 4);
+            }
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(a_void_overload_used_as_a_value_does_not_fall_back_to_a_convertible_value_overload) {
+    const auto errors = compileErrors(
+        "fun pick value:int\nend\n"
+        "fun pick value:string\nreturn value\nend\n"
+        "return pick 1\n"
+    );
+    BOOST_TEST(errors.find("does not return a value") != NomadString::npos, errors);
+}
+
+BOOST_AUTO_TEST_CASE(source_overload_validation_reuses_parameter_signature_and_parser_shape_rules) {
     const std::vector<std::pair<NomadString, NomadString>> cases{
         {
             "fun pick value:int\nreturn value\nend\nfun pick renamed:int\nreturn renamed + 1\nend\n",
             "same parameter types"
         },
         {
-            "fun pick value:int\nreturn value\nend\nfun pick value:float\nend\n",
-            "all return a value or all return nothing"
+            "fun pick value:int\nreturn value\nend\nfun pick renamed:int\nend\n",
+            "same parameter types"
         },
         {
             "delegate Unary value:int return int\n"

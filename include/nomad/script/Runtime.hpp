@@ -591,7 +591,7 @@ public:
     // Registration/inspection index key, including file-private and generated declaration scopes.
     [[nodiscard]] const NomadString& getFunctionLookupKey(CallableId id) const;
     [[nodiscard]] NomadIndex getFunctionOverloadCount(const NomadString& name) const;
-    // Checks a published free function against its scope's other signatures; unresolved returns are deferred.
+    // Checks a published free function's parameter signature against its scope's other signatures.
     [[nodiscard]] bool validateFunctionOverload(CallableId id, NomadString& error) const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
     // The ID the next published callable receives; invalid when the callable table is full.
@@ -910,7 +910,6 @@ private:
     [[nodiscard]] bool canOverloadCallable(
         const NomadString& name,
         const std::vector<Parameter>& parameters,
-        const Type* returnType,
         NomadString& error,
         CallableId excludedId = {}
     ) const;

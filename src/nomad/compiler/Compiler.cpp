@@ -2458,6 +2458,19 @@ void Compiler::registerScript(CompilerContext* context, const ScriptSource& scri
         }
     }
 
+    if (source.receiverTypeName.empty() && m_runtime->functionExists(source.scriptName)) {
+        const auto* existing = m_runtime->getScriptFunction(m_runtime->getScriptFunctionId(source.scriptName));
+        context->addError(
+            "Function name '" + source.scriptName + "' is already used" +
+                (existing != nullptr ? " by '" + existing->getPath() + "'" : ""),
+            source.source.sourceName,
+            NOMAD_INVALID_INDEX,
+            NOMAD_INVALID_INDEX
+        );
+
+        return;
+    }
+
     const auto scriptId = toNomadId(m_scripts.size());
     m_scripts.push_back({std::move(source), nullptr, CallableId::INVALID});
     if (!m_scripts.back().script.receiverTypeName.empty()) {
@@ -2514,24 +2527,18 @@ CallableId Compiler::createFunction(
     const NomadId scriptId,
     const NomadString& functionName,
     const CompilationCallableTarget kind,
-    std::optional<std::vector<Parameter>> parameters
+    std::vector<Parameter> parameters
 ) {
     if (context == nullptr || context->getCompiler() != this) {
         throw NomadBug("Function creation requires this compiler's context");
     }
     const auto& source = getScript(scriptId).source;
-    const auto existingFunctionId = m_runtime->getScriptFunctionId(functionName);
-    if (!parameters && existingFunctionId != CallableId{}) {
-        const auto* existingFunction = m_runtime->getScriptCallable(existingFunctionId);
-        context->addError(
-            "Function name '" + functionName + "' is already used by '" + existingFunction->getPath() + "'",
-            source.sourceName, NOMAD_INVALID_INDEX, NOMAD_INVALID_INDEX);
-        return CallableId::INVALID;
-    }
-
-    const auto functionId = parameters ?
-        m_runtime->registerScriptFunction(functionName, source.sourceName, source.text, std::move(*parameters)) :
-        m_runtime->registerScriptFunction(functionName, source.sourceName, source.text);
+    const auto functionId = m_runtime->registerScriptFunction(
+        functionName,
+        source.sourceName,
+        source.text,
+        std::move(parameters)
+    );
     if (functionId == CallableId{}) {
         context->addError("Could not register function '" + functionName + "'",
             source.sourceName, NOMAD_INVALID_INDEX, NOMAD_INVALID_INDEX);

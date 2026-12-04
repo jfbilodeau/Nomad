@@ -1560,7 +1560,6 @@ source declarations are rejected:
 - Overloads may take different numbers of ordinary value parameters. For nested calls,
   use parentheses to delimit the arguments of the inner call.
 - Overloads involving compiler-supplied source parameters must take the same number of parameters.
-- All overloads must return a value, or all must return nothing. (The parser decides whether a call is a statement or an expression from the name alone.)
 - Only ordinary value parameters may differ between overloads. A name that takes a callback, a `then` continuation, a predicate or an event cannot be overloaded.
 - Two overloads may not have the same parameter types. Parameter names and return
   types do not distinguish otherwise identical signatures.
@@ -1568,6 +1567,9 @@ source declarations are rejected:
 An overload set may mix source and foreign implementations; selection does not
 prefer one implementation kind. Named callbacks select an overload using the
 delegate's parameter types, then apply the ordinary callback compatibility rules.
+Overloads may independently return values or return nothing. A statement discards
+the selected overload's result; an expression is invalid if that overload returns
+nothing. Selection does not fall back to another overload to obtain a value.
 File-private declarations retain their own source-file scope rather than joining
 same-named public functions or functions private to another file.
 

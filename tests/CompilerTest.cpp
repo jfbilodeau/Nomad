@@ -10,6 +10,7 @@
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <string>
@@ -620,21 +621,27 @@ BOOST_AUTO_TEST_CASE(script_lookup_rejects_invalid_and_out_of_range_ids)
     BOOST_TEST(!context.hasError());
 }
 
-BOOST_AUTO_TEST_CASE(function_creation_reports_collisions_against_its_own_script)
+BOOST_AUTO_TEST_CASE(function_creation_checks_empty_parameter_signatures_during_compilation)
 {
-    Runtime runtime;
-    auto compiler = runtime.createCompiler();
-    CompilerContext context(compiler.get());
-    compiler->registerSources(&context, {{
-        {"first", {"untitled:first", "return 1"}},
-        {"second", {"untitled:second", "return 2"}}
-    }, {}});
-    const auto scriptId = compiler->getScriptId(runtime.getScriptFunctionId("second"));
-    const auto functionId = compiler->createFunction(&context, scriptId, "first");
+    for (const auto explicitParameters : {false, true}) {
+        Runtime runtime;
+        auto compiler = runtime.createCompiler();
+        CompilerContext context(compiler.get());
+        compiler->registerSources(&context, {{
+            {"first", {"untitled:first", "return 1"}},
+            {"second", {"untitled:second", "return 2"}}
+        }, {}});
+        const auto scriptId = compiler->getScriptId(runtime.getScriptFunctionId("second"));
+        const auto functionId = explicitParameters ?
+            compiler->createFunction(&context, scriptId, "first", CompilationCallableTarget::Function, {}) :
+            compiler->createFunction(&context, scriptId, "first");
 
-    BOOST_TEST(functionId.isInvalid());
-    BOOST_REQUIRE(context.getErrorCount() == 1U);
-    BOOST_TEST(context.getFirstError()->sourceName == "untitled:second");
-    BOOST_TEST(context.getFirstError()->message.find("untitled:first") != NomadString::npos);
-    BOOST_TEST(!compiler->compileFunctions(&context));
+        BOOST_REQUIRE(functionId.isValid());
+        BOOST_TEST(!context.hasError());
+        BOOST_TEST(!compiler->compileFunctions(&context));
+        BOOST_TEST(std::ranges::any_of(context.getDiagnostics(), [](const auto& diagnostic) {
+            return diagnostic.sourceName == "untitled:second" &&
+                diagnostic.message.find("same parameter types") != NomadString::npos;
+        }));
+    }
 }
