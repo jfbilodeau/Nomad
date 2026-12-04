@@ -2457,6 +2457,20 @@ two logging and four deferred constructor-cleanup assertions. No baseline
 assertions were changed. No manual gameplay validation was performed. Stopped
 for review before configuration and CLI integration.
 
+Approved follow-up: hub-initializer assignment resolution now reuses the supplied
+CompilerContext. A scoped owning-hub/initializer state restores the caller's
+settings on normal completion, reported errors, and escaping exceptions.
+Options and diagnostics remain in the original context. Other context creation,
+including parsing and type inference, is unchanged.
+
+Follow-up validation: ALL_BUILD and whitespace checks pass. The new regression
+verifies context identity, nested initializer-state restoration, diagnostic
+ordering/source locations, and exception unwinding. Existing initializer
+restrictions, format-string scopes, and source diagnostics pass. The 808-case
+language group and 792-case remaining group retain only the same seven baseline
+assertions. No manual gameplay validation was performed. Stopped for review;
+TOML, CLI, and packaged assertion defaults remain the next step.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

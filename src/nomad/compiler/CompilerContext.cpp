@@ -134,6 +134,10 @@ bool CompilerContext::isHubInitializer() const {
     return m_hubInitializer;
 }
 
+void CompilerContext::setHubInitializer(const bool hubInitializer) {
+    m_hubInitializer = hubInitializer;
+}
+
 Runtime* CompilerContext::getRuntime() const {
     return m_compiler->getRuntime();
 }

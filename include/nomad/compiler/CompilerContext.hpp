@@ -49,6 +49,7 @@ public:
     [[nodiscard]] CompilerMode getMode() const;
     [[nodiscard]] const InterpreterContext* getInterpreterContext() const;
     [[nodiscard]] bool isHubInitializer() const;
+    void setHubInitializer(bool hubInitializer);
     [[nodiscard]] const NomadString& getHub() const;
     void setHub(NomadString hub);
     [[nodiscard]] NomadString qualifyDeclaration(const NomadString& name) const;
@@ -156,6 +157,25 @@ public:
 private:
     CompilerContext& m_context;
     NomadString m_previous;
+};
+
+class CompilerHubInitializerScope {
+public:
+    CompilerHubInitializerScope(CompilerContext& context, NomadString hub):
+        m_context(context),
+        m_previous(context.isHubInitializer()),
+        m_hubScope(context, std::move(hub))
+    {
+        m_context.setHubInitializer(true);
+    }
+    CompilerHubInitializerScope(const CompilerHubInitializerScope&) = delete;
+    CompilerHubInitializerScope& operator=(const CompilerHubInitializerScope&) = delete;
+    ~CompilerHubInitializerScope() { m_context.setHubInitializer(m_previous); }
+
+private:
+    CompilerContext& m_context;
+    bool m_previous;
+    CompilerHubScope m_hubScope;
 };
 
 class CompilerSourceScope {
