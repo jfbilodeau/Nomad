@@ -2748,6 +2748,7 @@ All callable categories expose consistent naming metadata:
 Methods include their declaring type, such as `game.Entity.move`. Constructors
 use `init`, such as `game.Entity.init`. Compiler-generated accessors and
 initializers retain their reserved `$` names within the declaring scope.
+`CompositeType::getInitializerName()` returns the owner-local `$init` name.
 
 Source-declared foreign callables use their Nomad declaration's filename, not
 the C++ implementation location. Binding or replacing a foreign implementation
@@ -2757,6 +2758,9 @@ does not change these names. C++-only callables use
 its caller's existing `Location`; free-function, method, constructor, and iterable
 registration APIs accept an optional explicit `Location`. Template arguments
 and generated lambda names are not part of the registration-function component.
+`Location` is available from `<nomad/Location.hpp>` without logging headers.
+Its `function` field retains the compiler signature for logging;
+`getFunctionName()` returns the logical function name for MSVC and GCC signatures.
 Anonymous programmatic sources use `<anonymous>`; C++ global initializers use
 `<global>` for the registration-function component.
 
@@ -2769,9 +2773,12 @@ an overload; file-private visibility still follows the complete source identity.
 
 These queries also exist on `ScriptCallableBase`. Names are prepared during
 registration/compilation; they add no name lookup or allocation to VM dispatch.
-The existing `getName()` remains the catalog lookup key, which is qualified for
-free functions and owner-local for methods; use the explicit naming queries
-above when inspecting or displaying callable metadata.
+The former callable `getName()` is removed. Use `getShortName()` for owner-local
+method lookup and `getQualifiedName()` for free-function names and display.
+`Runtime::getFunctionLookupKey(id)` returns the registration index key when
+inspecting file-private functions or generated hub accessors. It accepts only
+registered free-function IDs and throws `NomadException` otherwise. These keys
+are not additional callable names and need not equal a qualified name.
 
 `Callable::getParameterOffset(parameterId)` returns the physical stack-slot
 offset of a logical parameter, measured from the first parameter.
@@ -2823,7 +2830,7 @@ address. These lookups return `nullptr` when no callable matches.
 Function-only ID lookups and enumeration still exclude methods and constructors.
 `getScriptFunctionCount()` counts registered script functions, excluding native
 functions, methods, and constructors. `getScriptFunctionName(id)` returns their
-name, or an empty optional for an invalid ID or a different callable category.
+qualified name, or an empty optional for an invalid ID or a different callable category.
 `getScriptFunctions` clears the supplied vector and lists registered script functions
 in catalog order. Mutable runtimes accept `std::vector<ScriptFunction*>`;
 const runtimes accept `std::vector<const ScriptFunction*>`. Both views borrow

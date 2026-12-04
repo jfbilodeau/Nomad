@@ -331,7 +331,7 @@ InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const
     }
     if (function->getFunctionStart() == NOMAD_INVALID_INDEX) {
         throw AstException(
-            "Callback function '" + function->getName() +
+            "Callback function '" + function->getQualifiedName() +
             "' is not compiled; interpreter callbacks must reference compiled named functions",
             getLine(),
             getColumn()

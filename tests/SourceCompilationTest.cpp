@@ -213,7 +213,7 @@ BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_type_errors)
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
     const auto* function = runtime.getScriptCallableAtLine("editor:main", 2);
     BOOST_REQUIRE(function != nullptr);
-    BOOST_TEST(function->getName() == "broken");
+    BOOST_TEST(function->getQualifiedName() == "broken");
     BOOST_TEST(function->getSourceStartLine() == 1U);
     BOOST_TEST(function->getSourceEndLine() == 3U);
 }
@@ -432,7 +432,7 @@ BOOST_AUTO_TEST_CASE(dumps_script_constructors_methods_and_their_call_targets)
     dumpInstructions(runtime, instructions);
     BOOST_TEST(instructions.str().find("constructor Counter amount:int") != NomadString::npos);
     BOOST_TEST(instructions.str().find("method Counter.read") != NomadString::npos);
-    BOOST_TEST(instructions.str().find("method Counter$init") != NomadString::npos);
+    BOOST_TEST(instructions.str().find("method Counter.$init") != NomadString::npos);
     BOOST_TEST(instructions.str().find("create_script_object") != NomadString::npos);
     BOOST_TEST(instructions.str().find("Counter (" + std::to_string(
         runtime.getTypeByName("Counter")->asClassType()->getConstructors()[0]->getId().id) + ")") != NomadString::npos);
@@ -587,7 +587,7 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     for (const auto* function : functions) {
         if (!function->isNested()) continue;
         ++nestedFunctions;
-        BOOST_TEST(documentation.str().find("### `" + function->getName() + "`") == NomadString::npos);
+        BOOST_TEST(documentation.str().find("### `" + function->getQualifiedName() + "`") == NomadString::npos);
     }
     BOOST_TEST(nestedFunctions > 0);
     BOOST_TEST(members.find("#### `length` (*read-only property*)") != NomadString::npos);

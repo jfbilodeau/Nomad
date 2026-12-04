@@ -83,8 +83,6 @@ public:
     virtual ~Callable();
 
     [[nodiscard]] CallableId getId() const;
-    // Existing catalog key: qualified for functions, owner-local for methods.
-    [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] const NomadString& getShortName() const;
     [[nodiscard]] const NomadString& getQualifiedName() const;
     [[nodiscard]] const NomadString& getFullName() const;
@@ -139,7 +137,6 @@ private:
     void setQualifiedName(NomadString qualifiedName);
 
     const CallableId m_id;
-    NomadString m_name;
     NomadString m_shortName;
     NomadString m_qualifiedName;
     NomadString m_fullName;

@@ -42,7 +42,7 @@ bool isScriptBindingClass(const ClassType& type) {
     }
     // Every ordinary script class has one compiler-owned field initializer method.
     const auto methods = type.getMethods();
-    return methods.size() == 1 && methods.front()->getName() == type.getInitializerName() &&
+    return methods.size() == 1 && methods.front()->getShortName() == type.getInitializerName() &&
         methods.front()->asScriptMethod() != nullptr && methods.front()->getParameterCount() == 0 &&
         methods.front()->getReturnType() != nullptr && methods.front()->getReturnType()->isVoid() &&
         methods.front()->getClassType() == &type;

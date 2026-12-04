@@ -433,14 +433,14 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
             method->getSource() == CallableSource::Native &&
             !runtime.isPropertyAccessor(method->getId())
         ) {
-            result.foreignMethods.push_back(describeCallable(*method, method->getName()));
+            result.foreignMethods.push_back(describeCallable(*method, method->getShortName()));
         }
 
         if (
-            method->getName() != type.getInitializerName() &&
+            method->getShortName() != type.getInitializerName() &&
             !runtime.isPropertyAccessor(method->getId())
         ) {
-            result.methods.push_back(describeCallable(*method, method->getName()));
+            result.methods.push_back(describeCallable(*method, method->getShortName()));
         }
     }
     for (const auto* constructor : type.getConstructors()) {
@@ -546,7 +546,7 @@ std::map<NomadString, HubSnapshot> snapshotHubs(const Runtime& runtime) {
             if (const auto* functions = std::get_if<HubFunctions>(&member)) {
                 for (const auto id : functions->ids) {
                     if (const auto* function = runtime.getFunction(id)) {
-                        snapshot.functions.push_back(describeCallable(*function, function->getName()));
+                        snapshot.functions.push_back(describeCallable(*function, function->getQualifiedName()));
                     }
                 }
             }
@@ -583,9 +583,9 @@ void appendWrapperHubs(
                     if (
                         function != nullptr &&
                         !runtime.isPropertyAccessor(id) &&
-                        runtime.canAccessDeclaration(function->getName())
+                        runtime.canAccessDeclaration(runtime.getFunctionLookupKey(function->getId()))
                     ) {
-                        auto declaration = describeCallable(*function, function->getName());
+                        auto declaration = describeCallable(*function, function->getQualifiedName());
                         if (
                             snapshot != nullptr &&
                             std::ranges::any_of(snapshot->functions, [&declaration](const auto& previousDeclaration) {

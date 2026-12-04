@@ -18,7 +18,7 @@ HubPropertyAssignmentStatement::HubPropertyAssignmentStatement(
 ):
     Statement(line, column),
     m_propertyId(property.getId()),
-    m_call(line, column, runtime.getFunction(property.getSetterCallableId())->getName())
+    m_call(line, column, runtime.getFunctionLookupKey(property.getSetterCallableId()))
 {
     m_call.addArgument(createExpressionArgument(line, column, property.getValueType(), std::move(value)));
 }

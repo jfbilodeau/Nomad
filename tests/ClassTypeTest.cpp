@@ -438,7 +438,7 @@ BOOST_AUTO_TEST_CASE(composite_and_class_views_share_member_ownership_and_layout
     BOOST_TEST(composite->getRuntime() == &runtime);
     BOOST_TEST(composite->getId() == owner->getId());
     BOOST_TEST(composite->getTypeName() == "Fields");
-    BOOST_TEST(composite->getInitializerName() == "Fields$init");
+    BOOST_TEST(composite->getInitializerName() == "$init");
     BOOST_TEST(!composite->isOpen());
     BOOST_TEST(composite->getVariableCount() == 0U);
     BOOST_TEST(composite->getFieldStorageSize() == 0U);

@@ -92,7 +92,7 @@ NomadString symbolValueType(const std::vector<ApiSymbol>& symbols, const NomadSt
 ApiSymbol createMethodSymbol(const Method& method) {
     const auto receiver = method.getClassType()->getTypeName();
     const auto* runtime = method.getClassType()->getRuntime();
-    auto signature = runtime->getDeclarationName(receiver) + "." + method.getName();
+    auto signature = runtime->getDeclarationName(receiver) + "." + method.getShortName();
     auto documentation = method.getDoc();
     if (const auto* script = method.asScriptCallable()) {
         documentation = "Defined in `" + script->getPath() + "`.";
@@ -109,7 +109,7 @@ ApiSymbol createMethodSymbol(const Method& method) {
     auto overloadKey = signature;
     const auto* returnType = method.getReturnType();
     signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getTypeName()) : "unknown");
-    return {method.getName(), CompletionItemKind::Method, std::move(signature),
+    return {method.getShortName(), CompletionItemKind::Method, std::move(signature),
         std::move(documentation), "", receiver, std::move(overloadKey), method.getReceiverType() == nullptr};
 }
 
@@ -267,7 +267,7 @@ ApiAnalysis analyzeApiSymbols(
         for (const auto* method : composite->getMethods()) {
             if (
                 method->asScriptMethod() == nullptr || 
-                method->getName().find('$') != NomadString::npos ||
+                method->getShortName().find('$') != NomadString::npos ||
                 !compiler::canAccessMember(*runtime, method->getId(), declaringType, false, uri)
             ) {
                 continue;
@@ -278,8 +278,9 @@ ApiAnalysis analyzeApiSymbols(
     }
     const auto functions = runtime->getNativeFunctions();
     for (const auto* function : functions) {
-        if (!isVisibleDeclaration(function->getName()) || function->getName().find('$') != NomadString::npos) continue;
-        auto signature = function->getName();
+        const auto& lookupKey = runtime->getFunctionLookupKey(function->getId());
+        if (!isVisibleDeclaration(lookupKey) || lookupKey.find('$') != NomadString::npos) continue;
+        auto signature = function->getQualifiedName();
         auto documentation = function->getDoc();
         for (const auto& parameter : function->getParameters()) {
             const auto shape = runtime->getParameterShape(parameter.type);
@@ -292,7 +293,7 @@ ApiAnalysis analyzeApiSymbols(
             }
         }
         signature += " -> " + function->getReturnTypeName();
-        symbols.push_back({function->getName(), CompletionItemKind::Function,
+        symbols.push_back({function->getQualifiedName(), CompletionItemKind::Function,
             std::move(signature), std::move(documentation)});
     }
     for (auto id = runtime->getFirstConstantId(); id.isValid();
@@ -362,14 +363,14 @@ ApiAnalysis analyzeApiSymbols(
     for (const auto* function : scriptFunctions) {
         if (
             function->isNested() || 
-            function->getName().starts_with('$') ||
+            function->getQualifiedName().starts_with('$') ||
             runtime->isPropertyAccessor(function->getId()) ||
-            !isVisibleDeclaration(function->getName())
+            !isVisibleDeclaration(runtime->getFunctionLookupKey(function->getId()))
         ) {
             continue;
         } 
 
-        const auto name = runtime->getDeclarationName(function->getName());
+        const auto& name = function->getQualifiedName();
         auto signature = name;
 
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
@@ -413,7 +414,7 @@ ApiAnalysis analyzeApiSymbols(
                 name, 
                 CompletionItemKind::Variable, 
                 name + ":" + runtime->getDeclarationName(typeName),
-                "Local to `" + function->getName() + "`.", 
+                "Local to `" + function->getQualifiedName() + "`.",
                 type ? typeName : NomadString{}
             });
         };

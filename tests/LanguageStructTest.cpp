@@ -291,7 +291,7 @@ BOOST_AUTO_TEST_CASE(free_function_return_forwarding_eliminates_intermediate_sto
     const auto* type = runtime.getTypeByName("Payload")->asStructType();
     const auto methods = type->getMethods();
     const auto rebuilt = std::ranges::find_if(methods, [](const auto* candidate) {
-        return candidate->getName() == "rebuilt";
+        return candidate->getShortName() == "rebuilt";
     });
     BOOST_REQUIRE(rebuilt != methods.end());
     const auto* callable = (*rebuilt)->asScriptCallable();
@@ -409,7 +409,7 @@ BOOST_AUTO_TEST_CASE(construction_returns_preserve_initialization_order_early_re
     const auto* type = runtime.getTypeByName("Payload")->asStructType();
     const auto methods = type->getMethods();
     const auto create = std::ranges::find_if(methods, [](const auto* candidate) {
-        return candidate->getName() == "create";
+        return candidate->getShortName() == "create";
     });
     BOOST_REQUIRE(create != methods.end());
     const auto* method = (*create)->asScriptCallable();
@@ -490,7 +490,7 @@ BOOST_AUTO_TEST_CASE(method_return_forwarding_preserves_stored_borrowed_and_temp
     const auto* payload = runtime.getTypeByName("Payload")->asStructType();
     const auto methods = payload->getMethods();
     const auto relay = std::ranges::find_if(methods, [](const auto* method) {
-        return method->getName() == "relay";
+        return method->getShortName() == "relay";
     });
     BOOST_REQUIRE(relay != methods.end());
     const auto* callable = (*relay)->asScriptCallable();
@@ -1162,7 +1162,7 @@ BOOST_AUTO_TEST_CASE(symbols_precede_cross_file_signatures_and_analysis_does_not
         BOOST_REQUIRE(hub->getMember("Empty") != nullptr);
         BOOST_TEST(std::get<const Type*>(*hub->getMember("Empty")) == type);
         BOOST_REQUIRE(type->getInitializer() != nullptr);
-        BOOST_TEST(type->getInitializer()->getName() == "model.Empty$init");
+        BOOST_TEST(type->getInitializer()->getShortName() == "$init");
         BOOST_REQUIRE(type->getConstructors().size() == 1U);
         BOOST_TEST(type->getConstructors()[0]->getReturnType() == runtime.getVoidType());
         BOOST_TEST(type->getConstructors()[0]->getConstructedType() == type);

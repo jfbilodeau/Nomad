@@ -112,7 +112,7 @@ BOOST_AUTO_TEST_CASE(add_method_resolves_ids_and_owns_registered_metadata_and_ca
     BOOST_REQUIRE(method != nullptr);
     BOOST_TEST(method->getId() == id);
     BOOST_TEST(method->getClassType() == type);
-    BOOST_TEST(method->getName() == "answer");
+    BOOST_TEST(method->getShortName() == "answer");
     BOOST_TEST(method->getDoc() == "Returns an answer.");
     BOOST_TEST(method->getReturnType() == runtime.getBooleanType());
     BOOST_REQUIRE(method->getParameters().size() == 1u);
@@ -1049,7 +1049,7 @@ BOOST_AUTO_TEST_CASE(registers_method_metadata) {
     BOOST_REQUIRE(method != nullptr);
     BOOST_TEST(runtime.getMethod(method->getId()) == static_cast<const Method*>(method));
     BOOST_TEST(method->getClassType() == runtime.getStringType());
-    BOOST_TEST(method->getName() == "replace");
+    BOOST_TEST(method->getShortName() == "replace");
     BOOST_TEST(method->getParameters().size() == NomadIndex{2});
     BOOST_TEST(method->getReturnType() == runtime.getStringType());
 }

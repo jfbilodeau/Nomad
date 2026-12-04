@@ -2,11 +2,15 @@
 
 #include <nomad/script/Callable.hpp>
 
+#include <nomad/Location.hpp>
+
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/Member.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/Type.hpp>
+
+#include <nomad/system/Path.hpp>
 
 #include <limits>
 #include <utility>
@@ -14,64 +18,6 @@
 namespace nomad {
 
 namespace {
-
-NomadString getSourceFileName(const NomadStringView path) {
-    const auto separator = path.find_last_of("\\/");
-    const auto file = path.substr(separator == NomadStringView::npos ? 0 : separator + 1);
-    const auto extension = file.find_last_of('.');
-
-    return file.empty() ? "<anonymous>" : NomadString{file.substr(0, extension)};
-}
-
-NomadString getRegistrationFunctionName(const NomadStringView signature) {
-    auto end = signature.size();
-    auto templateDepth = NomadIndex{0};
-    for (auto index = NomadIndex{0}; index < signature.size(); ++index) {
-        if (signature.substr(index).starts_with("::<lambda")) {
-            end = index;
-            break;
-        }
-
-        if (signature[index] == '<') {
-            ++templateDepth;
-        } else if (signature[index] == '>' && templateDepth != 0) {
-            --templateDepth;
-        } else if (signature[index] == '(' && templateDepth == 0) {
-            constexpr auto anonymousNamespace = NomadStringView{"(anonymous namespace)"};
-            if (signature.substr(index).starts_with(anonymousNamespace)) {
-                index += anonymousNamespace.size() - 1;
-                continue;
-            }
-
-            end = index;
-            break;
-        }
-    }
-
-    NomadString function;
-    templateDepth = 0;
-    for (const auto character : signature.substr(0, end)) {
-        if (character == '<') {
-            ++templateDepth;
-        } else if (character == '>' && templateDepth != 0) {
-            --templateDepth;
-        } else if (templateDepth == 0) {
-            function += character;
-        }
-    }
-
-    const auto scope = function.rfind("::");
-    if (scope != NomadString::npos) {
-        function.erase(0, scope + 2);
-    }
-
-    const auto space = function.find_last_of(" \t");
-    if (space != NomadString::npos) {
-        function.erase(0, space + 1);
-    }
-
-    return function.empty() ? "<global>" : function;
-}
 
 NomadString getQualifiedCallableName(
     const NomadString& name,
@@ -152,7 +98,6 @@ Callable::Callable(
     NomadString doc
 ):
     m_id(id),
-    m_name(std::move(name)),
     m_type(type),
     m_source(source),
     m_parameters(std::move(parameters)),
@@ -161,17 +106,13 @@ Callable::Callable(
     m_doc(std::move(doc)),
     m_visibility(MemberVisibility::Public)
 {
-    setQualifiedName(getQualifiedCallableName(m_name, m_type, m_classType));
+    setQualifiedName(getQualifiedCallableName(name, m_type, m_classType));
 }
 
 Callable::~Callable() = default;
 
 CallableId Callable::getId() const {
     return m_id;
-}
-
-const NomadString& Callable::getName() const {
-    return m_name;
 }
 
 const NomadString& Callable::getShortName() const {
@@ -191,12 +132,22 @@ const NomadString& Callable::getSourceIdentity() const {
 }
 
 void Callable::setQualifiedName(NomadString qualifiedName) {
+    if (
+        m_classType == nullptr &&
+        m_declaringHub != nullptr &&
+        qualifiedName.starts_with(m_declaringHub->getName() + "$")
+    ) {
+        qualifiedName.insert(m_declaringHub->getName().size(), ".");
+    }
+
     if (!m_fullName.empty()) {
         m_fullName.replace(m_fullName.size() - m_qualifiedName.size(), m_qualifiedName.size(), qualifiedName);
     }
 
     m_qualifiedName = std::move(qualifiedName);
-    const auto separator = m_qualifiedName.rfind('.');
+    const auto separator = m_classType != nullptr ?
+        m_classType->getRuntime()->getDeclarationName(m_classType->getTypeName()).size() :
+        m_qualifiedName.rfind('.');
     m_shortName = m_qualifiedName.substr(separator == NomadString::npos ? 0 : separator + 1);
 }
 
@@ -210,13 +161,13 @@ void Callable::setDeclarationSource(
     }
 
     m_sourceIdentity = sourceIdentity;
-    m_fullName = getSourceFileName(sourceIdentity.empty() ? sourceName : sourceIdentity) + "$" + m_qualifiedName;
+    m_fullName = getSourceFileStem(sourceIdentity.empty() ? sourceName : sourceIdentity) + "$" + m_qualifiedName;
 }
 
 void Callable::setNativeSource(const Location& location) {
     m_sourceIdentity = location.file;
-    m_fullName = "cpp:" + getSourceFileName(m_sourceIdentity) + "$" +
-        getRegistrationFunctionName(location.function) + "$" + m_qualifiedName;
+    m_fullName = "cpp:" + getSourceFileStem(m_sourceIdentity) + "$" +
+        location.getFunctionName() + "$" + m_qualifiedName;
 }
 
 MemberVisibility Callable::getVisibility() const {
@@ -266,20 +217,20 @@ CallStorageLayout Callable::getCallStorageLayout() const {
 
 CallStorageLayout Callable::getCallStorageLayout(const NomadIndex argumentSlotCount) const {
     if (m_returnType == nullptr) {
-        throw NomadException("Cannot calculate call storage layout: return type of '" + m_name + "' is unresolved");
+        throw NomadException("Cannot calculate call storage layout: return type of '" + m_qualifiedName + "' is unresolved");
     }
     const auto returnSize = m_returnType->getSize();
     CallStorageLayout layout{argumentSlotCount, {}, {}, argumentSlotCount};
     const auto appendPointer = [&]() {
         if (layout.stackSlotCount == std::numeric_limits<NomadIndex>::max()) {
-            throw NomadException("Call storage size exceeds the maximum slot count for '" + m_name + "'");
+            throw NomadException("Call storage size exceeds the maximum slot count for '" + m_qualifiedName + "'");
         }
         return layout.stackSlotCount++;
     };
 
     if (m_type == CallableType::Method || m_type == CallableType::Constructor) {
         if (m_classType == nullptr) {
-            throw NomadException("Cannot calculate call storage layout: receiver type of '" + m_name + "' is unresolved");
+            throw NomadException("Cannot calculate call storage layout: receiver type of '" + m_qualifiedName + "' is unresolved");
         }
 
         const auto* receiverType = getReceiverType();
@@ -334,8 +285,8 @@ const Hub* Callable::getDeclaringHub() const {
 
 void Callable::setDeclaringHub(const Hub* hub) {
     m_declaringHub = hub;
-    if (hub != nullptr && m_classType == nullptr && m_name.starts_with(hub->getName() + "$")) {
-        setQualifiedName(hub->getName() + "." + m_name.substr(hub->getName().size()));
+    if (hub != nullptr && m_classType == nullptr && m_qualifiedName.starts_with(hub->getName() + "$")) {
+        setQualifiedName(hub->getName() + "." + m_qualifiedName.substr(hub->getName().size()));
     }
 }
 

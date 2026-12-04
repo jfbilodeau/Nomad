@@ -2166,7 +2166,7 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
 
         if (!m_hubGetter) {
             m_hubGetter = std::make_unique<FunctionCallExpression>(
-                this, getLine(), getColumn(), runtime->getFunction(property->getGetterCallableId())->getName()
+                this, getLine(), getColumn(), runtime->getFunctionLookupKey(property->getGetterCallableId())
             );
         }
 

@@ -45,11 +45,9 @@ NomadString typeName(const Type* type) {
 }
 
 NomadString callableLabel(const Runtime& runtime, const Callable& callable) {
-    auto label = runtime.getDeclarationName(callable.getName());
+    auto label = callable.getQualifiedName();
     if (callable.getType() == CallableType::Constructor) {
-        label = "new " + label;
-    } else if (callable.getType() == CallableType::Method) {
-        label = runtime.getDeclarationName(callable.getClassType()->getTypeName()) + "." + label;
+        label = "new " + runtime.getDeclarationName(callable.getClassType()->getTypeName());
     }
     for (const auto* parameter : visibleParameters(runtime, callable)) {
         label += " " + parameter->name + ":" + typeName(parameter->type);
@@ -121,7 +119,7 @@ std::vector<const Callable*> findCallables(
                 if (
                     method == nullptr ||
                     method->getClassType() != receiver ||
-                    method->getName() != member ||
+                    method->getShortName() != member ||
                     !compiler::canAccessMember(
                         runtime,
                         method->getId(),

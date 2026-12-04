@@ -17,20 +17,11 @@ namespace nomad {
 
 namespace {
 
-NomadString getQualifiedCallableName(const Callable* callable) {
-    const auto& name = callable->getName();
-    if (callable->getType() != CallableType::Method) {
-        return name;
-    }
-    const auto* owner = callable->getClassType();
-    if (name.starts_with(owner->getTypeName() + ".") || name.starts_with(owner->getTypeName() + "$")) return name;
-    return owner->getTypeName() + "." + name;
-}
-
 void dumpCallableDeclaration(const Callable* callable, std::ostream& stream) {
     const auto type = callable->getType();
     stream << (type == CallableType::Function ? "function " :
-        type == CallableType::Method ? "method " : "constructor ") << getQualifiedCallableName(callable);
+        type == CallableType::Method ? "method " : "constructor ") <<
+        (type == CallableType::Constructor ? callable->getClassType()->getTypeName() : callable->getQualifiedName());
     for (const auto& parameter : callable->getParameters()) {
         stream << " " << parameter.name << ":" << parameter.getTypeName();
     }
@@ -85,8 +76,10 @@ void dumpInstructions(const Runtime& runtime, const ScriptCallableBase& callable
                     break;
                 case Operand::Callable: {
                     const auto* targetCallable = runtime.getCallable(CallableId{value.getIdValue()});
-                    textValue = (targetCallable != nullptr ? getQualifiedCallableName(targetCallable) : "<unknown callable>") +
-                        " (" + std::to_string(value.getIdValue()) + ")";
+                    const auto callableName = targetCallable == nullptr ? NomadString{"<unknown callable>"} :
+                        targetCallable->getType() == CallableType::Constructor ?
+                        targetCallable->getClassType()->getTypeName() : targetCallable->getQualifiedName();
+                    textValue = callableName + " (" + std::to_string(value.getIdValue()) + ")";
                     break;
                 }
                 case Operand::Function: {
@@ -96,14 +89,16 @@ void dumpInstructions(const Runtime& runtime, const ScriptCallableBase& callable
                         throw NomadException("Cannot dump instructions: unresolved script target at " +
                             std::to_string(functionStart));
                     }
-                    textValue = getQualifiedCallableName(runtime.getCallable(function->getId())) + " (" +
+                    const auto* target = runtime.getCallable(function->getId());
+                    textValue = (target->getType() == CallableType::Constructor ?
+                        target->getClassType()->getTypeName() : target->getQualifiedName()) + " (" +
                         std::to_string(function->getId().id) + ")";
                     break;
                 }
                 case Operand::NativeFunction: {
                     const auto* function = runtime.getNativeFunction(CallableId{value.getIdValue()});
                     if (function != nullptr) {
-                        textValue = function->getName() + " (" + std::to_string(function->getId().id) + ")";
+                        textValue = function->getQualifiedName() + " (" + std::to_string(function->getId().id) + ")";
                     } else {
                         textValue = "<unknown native function> (" + std::to_string(value.getIdValue()) + ")";
                     }

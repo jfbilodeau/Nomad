@@ -27,7 +27,8 @@ NomadString getDocumentedTypeName(const Runtime*, const Type* type) {
 }
 
 NomadString getCallableSignature(const Runtime* runtime, const Callable& callable) {
-    auto signature = callable.getName();
+    auto signature = callable.getType() == CallableType::Constructor ?
+        callable.getClassType()->getTypeName() : callable.getShortName();
     for (const auto& parameter : callable.getParameters()) {
         signature += " " + parameter.name + ":" + getDocumentedTypeName(runtime, parameter.type);
     }
@@ -62,7 +63,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
         case MemberType::Method: {
             const auto* method = runtime->getNativeMemberMethod(memberId);
             if (method != nullptr) {
-                members.emplace_back(memberId, MemberType::Method, method->getClassType(), method->getName(),
+                members.emplace_back(memberId, MemberType::Method, method->getClassType(), method->getShortName(),
                     getCallableSignature(runtime, *method));
             }
             break;
@@ -100,13 +101,13 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
             for (const auto* method : composite->getMethods()) {
                 if (
                     method->asScriptMethod() == nullptr ||
-                    method->getName().find('$') != NomadString::npos ||
+                    method->getShortName().find('$') != NomadString::npos ||
                     !compiler::canAccessMember(*runtime, method->getId())
                 ) {
                     continue;
                 }
 
-                members.emplace_back(method->getId(), MemberType::Method, type, method->getName(),
+                members.emplace_back(method->getId(), MemberType::Method, type, method->getShortName(),
                     getCallableSignature(runtime, *method));
             }
         }
@@ -272,7 +273,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             }
             constantTextValue = std::format("\"{}\"", escaped);
         } else if (constant.type == runtime->getFunctionType()) {
-            constantTextValue = runtime->getScriptFunction(CallableId{constant.value.getIdValue()})->getName();
+            constantTextValue = runtime->getScriptFunction(CallableId{constant.value.getIdValue()})->getQualifiedName();
         } else {
             constantTextValue = "<unknown_type>";
         }
@@ -411,9 +412,12 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
     while (nativeFunctionId.isValid()) {
         const auto* nativeFunction = runtime->getNativeFunction(nativeFunctionId);
-        if (nativeFunction != nullptr && nativeFunction->getName().find('$') == NomadString::npos) {
+        if (
+            nativeFunction != nullptr &&
+            runtime->getFunctionLookupKey(nativeFunctionId).find('$') == NomadString::npos
+        ) {
             functions.emplace_back(
-                nativeFunction->getName(),
+                nativeFunction->getQualifiedName(),
                 FunctionType::Native,
                 nativeFunction->getDoc(),
                 nativeFunction->getParameters(),
@@ -429,9 +433,9 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
     runtime->getScriptFunctions(scriptFunctions);
 
     for (auto function: scriptFunctions) {
-        if (function->isNested() || function->getName().starts_with("$") ||
+        if (function->isNested() || function->getQualifiedName().starts_with("$") ||
             runtime->isPropertyAccessor(function->getId()) ||
-            !runtime->canAccessDeclaration(function->getName())) continue;
+            !runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))) continue;
         std::vector<Parameter> parameters;
 
         for (NomadIndex i = 0; i < function->getParameterCount(); i++) {
@@ -446,7 +450,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         }
 
         functions.emplace_back(
-            function->getName(),
+            function->getQualifiedName(),
             FunctionType::Script,
             "",
             parameters,
@@ -650,7 +654,7 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
             out << std::endl;
             if (method->getReceiverType() == nullptr) {
                 out << "Callable through `" << method->getClassType()->getTypeName()
-                    << "." << method->getName() << "` or an instance." << std::endl << std::endl;
+                    << "." << method->getShortName() << "` or an instance." << std::endl << std::endl;
             }
 
             if (method->asScriptMethod() != nullptr) {
@@ -755,7 +759,7 @@ void generateKeywords(Runtime* runtime, std::ostream& out) {
     const auto nativeFunctions = runtime->getNativeFunctions();
 
     for (const auto* nativeFunction : nativeFunctions) {
-        out << nativeFunction->getName() << "\n";
+        out << nativeFunction->getQualifiedName() << "\n";
     }
 
     out << "--- NativeMembers ---\n";
@@ -1020,7 +1024,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     const auto nativeFunctions = runtime->getNativeFunctions();
     nativeFunctionNames.reserve(nativeFunctions.size());
     for (const auto* nativeFunction : nativeFunctions) {
-        nativeFunctionNames.push_back(nativeFunction->getName());
+        nativeFunctionNames.push_back(nativeFunction->getQualifiedName());
     }
     repository["functions"] = createPatternRepositoryEntry(
         createMatchPattern("support.function.nomad", createWordPattern(nativeFunctionNames))

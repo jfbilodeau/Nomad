@@ -251,7 +251,7 @@ void FunctionType::toString(const RuntimeValue* value, NomadString& string) cons
         "(" +
         (
             closure != nullptr && !closure->isEmpty() ?
-                closure->getFunction()->getName() :
+                closure->getFunction()->getQualifiedName() :
                 "unbound"
         ) +
         ")";

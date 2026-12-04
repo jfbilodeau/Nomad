@@ -35,7 +35,6 @@ public:
     virtual ~ScriptCallableBase();
 
     [[nodiscard]] virtual CallableId getId() const = 0;
-    [[nodiscard]] virtual const NomadString& getName() const = 0;
     [[nodiscard]] virtual const NomadString& getShortName() const = 0;
     [[nodiscard]] virtual const NomadString& getQualifiedName() const = 0;
     [[nodiscard]] virtual const NomadString& getFullName() const = 0;

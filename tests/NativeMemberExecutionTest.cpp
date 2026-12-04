@@ -294,13 +294,13 @@ BOOST_AUTO_TEST_CASE(native_registration_keeps_methods_out_of_global_function_ca
         const auto* function = runtime.getNativeFunction(id);
         BOOST_REQUIRE(function != nullptr);
         BOOST_TEST(function->getClassType() == nullptr);
-        BOOST_TEST(function->getName() != "catalogMethod");
+        BOOST_TEST(function->getQualifiedName() != "catalogMethod");
         ++enumerated;
     }
     BOOST_TEST(enumerated == functions.size());
     for (const auto* function : functions) {
         BOOST_TEST(function->getClassType() == nullptr);
-        BOOST_TEST(function->getName() != "catalogMethod");
+        BOOST_TEST(function->getQualifiedName() != "catalogMethod");
     }
     BOOST_TEST(runtime.registerNativeClassMethod(TypeId::INVALID, {
         .name = "invalid",

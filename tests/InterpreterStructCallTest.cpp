@@ -2013,7 +2013,7 @@ BOOST_AUTO_TEST_CASE(ineligible_tail_return_initializers_keep_partial_results_se
         destination[1].setStringValue("partial result");
         const auto* callable = active->getCurrentCallable();
         BOOST_REQUIRE(callable != nullptr);
-        BOOST_TEST(callable->getName() == "makeInspectedNrvoPair");
+        BOOST_TEST(callable->getQualifiedName() == "makeInspectedNrvoPair");
         const Interpreter interpreter(*active);
         InterpreterContext frame(interpreter, *callable);
         const auto local = frame.getVariableStorage("candidate");

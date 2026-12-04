@@ -110,7 +110,7 @@ BOOST_AUTO_TEST_CASE(empty_declarations_publish_closed_and_open_class_types)
     BOOST_REQUIRE(closed->getConstructors().size() == 1u);
     BOOST_TEST(closed->getConstructors()[0]->getParameters().empty());
     BOOST_REQUIRE(opened->getMethods().size() == 1u);
-    BOOST_TEST(opened->getMethods()[0]->getName() == "Opened$init");
+    BOOST_TEST(opened->getMethods()[0]->getShortName() == "$init");
     BOOST_TEST(closed->getVariables().empty());
     BOOST_TEST(fixture.execute("main").integerValue == 42);
 
@@ -466,8 +466,8 @@ BOOST_AUTO_TEST_CASE(member_signatures_precede_body_parsing_and_receiver_types_a
         BOOST_TEST(callable->getClassType() == type);
         BOOST_TEST(callable->getParameterId("this") == NOMAD_INVALID_ID);
         BOOST_TEST(runtime.getScriptFunction(method->getId()) == nullptr);
-        if (method->getName() == "identity") BOOST_TEST(method->getReturnType() == type);
-        if (method->getName() == "echo") BOOST_TEST(method->getReturnType() == runtime.getIntegerType());
+        if (method->getShortName() == "identity") BOOST_TEST(method->getReturnType() == type);
+        if (method->getShortName() == "echo") BOOST_TEST(method->getReturnType() == runtime.getIntegerType());
     }
     BOOST_TEST(runtime.getScriptFunctionId("echo").isInvalid());
     BOOST_TEST(runtime.getScriptFunctionId("Point.echo").isInvalid());
@@ -514,7 +514,7 @@ BOOST_AUTO_TEST_CASE(bare_member_names_remain_locals_and_initializers_resolve_no
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* type = fixture.getRuntime().getTypeByName("Point")->asClassType();
     for (const auto* method : type->getMethods()) {
-        if (method->getName() == "move") {
+        if (method->getShortName() == "move") {
             const auto* callable = fixture.getRuntime().getScriptCallable(method->getId());
             BOOST_TEST(method->getReturnType() == fixture.getRuntime().getIntegerType());
             BOOST_TEST(callable->getVariableType(callable->getVariableId("value")) ==
@@ -554,10 +554,10 @@ BOOST_AUTO_TEST_CASE(class_fields_are_discovered_across_branches_and_constructor
     BOOST_TEST(type->getVariable("y")->getValueType() == runtime.getIntegerType());
     BOOST_TEST(type->getVariable("label")->getValueType() == runtime.getStringType());
     for (const auto* method : type->getMethods()) {
-        if (method->getName() == "read") {
+        if (method->getShortName() == "read") {
             BOOST_TEST(method->getReturnType() == runtime.getFloatType());
         }
-        if (method->getName() == "update") {
+        if (method->getShortName() == "update") {
             BOOST_TEST(method->getReturnType() == runtime.getIntegerType());
             const auto* callable = runtime.getScriptCallable(method->getId());
             BOOST_TEST(callable->getVariableId("this.x").isInvalid());
@@ -776,8 +776,8 @@ BOOST_AUTO_TEST_CASE(member_callbacks_capture_this_and_format_placeholders_use_m
     const auto* type = runtime.getTypeByName("Point")->asClassType();
     CallableId callbackMethod;
     for (const auto* method : type->getMethods()) {
-        if (method->getName() == "describe") BOOST_TEST(method->getReturnType() == runtime.getStringType());
-        if (method->getName() == "callback") {
+        if (method->getShortName() == "describe") BOOST_TEST(method->getReturnType() == runtime.getStringType());
+        if (method->getShortName() == "callback") {
             BOOST_TEST(method->getReturnType() == type);
             callbackMethod = method->getId();
         }

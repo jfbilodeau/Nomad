@@ -1813,7 +1813,7 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
 
         if (event.initClosure != nullptr) {
             // Set entity name to be the name of its init function.
-            entityPtr->setName(event.initClosure->getFunction()->getName());
+            entityPtr->setName(event.initClosure->getFunction()->getQualifiedName());
 
             executeFunction(event.initClosure.get(), scene, entityPtr);
         } else {

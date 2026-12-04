@@ -110,7 +110,7 @@ BOOST_AUTO_TEST_CASE(all_logging_functions_are_registered_as_local_hub_members) 
                 for (const auto id : functions->ids) {
                     const auto* function = runtime.getNativeFunction(id);
                     BOOST_REQUIRE(function != nullptr);
-                    BOOST_TEST(function->getName() == "log." + NomadString(name));
+                    BOOST_TEST(function->getQualifiedName() == "log." + NomadString(name));
                 }
                 BOOST_TEST(runtime.getNativeFunctionId(name).isInvalid());
             }

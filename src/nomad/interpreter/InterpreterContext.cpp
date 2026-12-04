@@ -83,7 +83,7 @@ InterpreterContext::InterpreterContext(
     } else if (function.getClassType() != nullptr) {
         auto method = std::make_unique<ScriptMethod>(
             CallableId{}, 
-            function.getName(), 
+            function.getShortName(),
             function.getClassType(),
             std::vector<Parameter>{},
             function.getReturnType(),
@@ -95,7 +95,7 @@ InterpreterContext::InterpreterContext(
     } else {
         m_function = std::make_unique<ScriptFunction>(
             function.getId(),
-            function.getName(),
+            function.getQualifiedName(),
             function.getPath(), 
             ""
         );

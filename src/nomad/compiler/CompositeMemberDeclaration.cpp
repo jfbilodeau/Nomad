@@ -123,7 +123,7 @@ CallableId findMemberCallable(const CompositeType* owner, const CompositeMemberD
             owner->getInitializerName() : member.getName();
         for (const auto* method : owner->getMethods()) {
             if (
-                method->getName() == name &&
+                method->getShortName() == name &&
                 (
                     member.getKind() == CompositeMemberKind::Variable ||
                     std::ranges::equal(

@@ -1442,20 +1442,20 @@ void DebugConsole::renderFunctionInspector() {
 
             std::vector<ScriptFunction*> functions;
             m_game->getRuntime()->getScriptFunctions(functions);
-            std::ranges::sort(functions, {}, &ScriptFunction::getName);
+            std::ranges::sort(functions, {}, &ScriptFunction::getQualifiedName);
 
             const auto* selectedFunction = m_selectedFunctionId.isInvalid()
                 ? nullptr
                 : m_game->getRuntime()->getScriptFunction(m_selectedFunctionId);
             if (ImGui::BeginCombo(
                 "##function",
-                selectedFunction != nullptr ? selectedFunction->getName().c_str() : "<select function>"
+                selectedFunction != nullptr ? selectedFunction->getQualifiedName().c_str() : "<select function>"
             )) {
                 for (const auto* function : functions) {
-                    if (!containsText(function->getName(), m_functionFilter.data())) {
+                    if (!containsText(function->getQualifiedName(), m_functionFilter.data())) {
                         continue;
                     }
-                    if (ImGui::Selectable(function->getName().c_str(), function->getId() == m_selectedFunctionId)) {
+                    if (ImGui::Selectable(function->getQualifiedName().c_str(), function->getId() == m_selectedFunctionId)) {
                         m_selectedFunctionId = function->getId();
                     }
                 }

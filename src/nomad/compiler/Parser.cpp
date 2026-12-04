@@ -188,7 +188,7 @@ bool parseNativeMemberArguments(
     const Method* shape = nullptr;
     for (auto index = NomadIndex{0}; index < runtime->getCallableCount(); ++index) {
         const auto* method = runtime->getMethod(CallableId{toNomadId(index)});
-        if (method != nullptr && method->getName() == memberName &&
+        if (method != nullptr && method->getShortName() == memberName &&
             (receiverType == nullptr || method->getClassType() == receiverType) &&
             (shape == nullptr || method->getParameterCount() > shape->getParameterCount())) {
             shape = method;
@@ -1628,7 +1628,7 @@ bool parseCallableArguments(
     auto* runtime = context->getRuntime();
     if (runtime->getFunction(callable.getId()) == &callable) {
         std::vector<CallableId> overloads;
-        runtime->getFunctionIds(callable.getName(), overloads);
+        runtime->getFunctionIds(runtime->getFunctionLookupKey(callable.getId()), overloads);
         for (const auto id : overloads) {
             const auto* candidate = runtime->getFunction(id);
             if (candidate->getParameterCount() != callable.getParameterCount()) {
@@ -1695,7 +1695,7 @@ bool parseCallableArguments(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
                 parameter.type,
-                function->getName()
+                function->getQualifiedName()
             );
             arguments->add(std::move(argument));
         } else if (parameterShape == ParameterShape::SourceLine) {

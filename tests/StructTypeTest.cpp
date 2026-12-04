@@ -284,7 +284,7 @@ BOOST_AUTO_TEST_CASE(registration_identity_and_unresolved_layout_contracts) {
     BOOST_REQUIRE(type != nullptr);
     BOOST_TEST(type->getId() == id);
     BOOST_TEST(type->getDocumentation() == "A point.");
-    BOOST_TEST(type->getInitializerName() == "Point$init");
+    BOOST_TEST(type->getInitializerName() == "$init");
     BOOST_TEST(!type->isOpen());
     BOOST_TEST(!type->isVoid());
     BOOST_TEST(type->asClassType() == nullptr);
@@ -2974,7 +2974,7 @@ BOOST_AUTO_TEST_CASE(compiled_method_backed_properties_preserve_snapshots_setter
             auto* object = static_cast<ScriptObject*>(active->getThis());
             auto* destination = &active->getStorageParameter(0, 0);
             const auto* caller = active->getCurrentCallable();
-            if (caller != nullptr && caller->getName() == "readCompiledAccessor") {
+            if (caller != nullptr && caller->getQualifiedName() == "readCompiledAccessor") {
                 BOOST_TEST(active->getEnclosingParameterStorage(*caller->getCallStorageLayout().returnOffset, 1)[0]
                     .getStorageAddress() == destination);
             }

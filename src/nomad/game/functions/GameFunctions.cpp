@@ -54,7 +54,7 @@ void Game::initGameFunctions() {
                 interpreter->fault("Scene initializer is unbound");
             }
 
-            const auto& functionName = initClosure->getFunction()->getName();
+            const auto& functionName = initClosure->getFunction()->getQualifiedName();
             const auto sceneId = createScene(functionName, std::move(initClosure));
 
             interpreter->setIdResult(sceneId);
@@ -141,7 +141,7 @@ void Game::initGameFunctions() {
                 interpreter->fault("Scene initializer is unbound");
             }
 
-            const auto& functionName = initClosure->getFunction()->getName();
+            const auto& functionName = initClosure->getFunction()->getQualifiedName();
             const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 
             interpreter->setIdResult(sceneId);

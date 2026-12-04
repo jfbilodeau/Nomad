@@ -94,7 +94,7 @@ protected:
             m_valueType = iterable->valueType;
             m_iteratorType = iterable->iteratorType;
             const auto* factory = runtime->getMethod(iterable->factoryId);
-            m_factory = member(factory->getName(), std::move(m_source));
+            m_factory = member(factory->getShortName(), std::move(m_source));
         }
 
         if (!m_factory->resolve(context, function)) {

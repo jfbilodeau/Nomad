@@ -1461,7 +1461,7 @@ BOOST_AUTO_TEST_CASE(interpreter_context_defines_variables_in_console_function)
     const auto* function = context.getFunction();
     BOOST_REQUIRE(function != nullptr);
     BOOST_TEST(function->getId().isInvalid());
-    BOOST_TEST(runtime.getScriptFunctionId(function->getName()).isInvalid());
+    BOOST_TEST(runtime.getScriptFunctionId(function->getQualifiedName()).isInvalid());
     BOOST_TEST(function->getVariableCount() == 2U);
     BOOST_TEST(function->getVariableId("first") == VariableId{0});
     BOOST_TEST(function->getVariableId("second") == VariableId{1});

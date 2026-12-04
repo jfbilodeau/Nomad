@@ -119,7 +119,7 @@ BOOST_AUTO_TEST_CASE(collection_iterable_factories_belong_to_their_specialized_t
             const auto* factory = runtime.getMethod(owned->factoryId);
             BOOST_REQUIRE(factory != nullptr);
             BOOST_TEST(factory->getClassType() == classType);
-            BOOST_TEST(factory->getName() == "iterator");
+            BOOST_TEST(factory->getShortName() == "iterator");
         }
     }
 }

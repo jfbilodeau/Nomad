@@ -2582,8 +2582,8 @@ BOOST_AUTO_TEST_CASE(window_members_enforce_permissions_without_legacy_registrat
     }
 
     for (const auto* function : runtime.getNativeFunctions()) {
-        BOOST_TEST(!function->getName().starts_with("window."));
-        BOOST_TEST(!function->getName().starts_with("game.window."));
+        BOOST_TEST(!function->getQualifiedName().starts_with("window."));
+        BOOST_TEST(!function->getQualifiedName().starts_with("game.window."));
     }
 
     const Interpreter interpreter(*virtualMachine);

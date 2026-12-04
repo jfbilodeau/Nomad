@@ -7,6 +7,8 @@
 
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/Location.hpp>
+
 #include <nomad/compiler/CallNode.hpp>
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/Parser.hpp>
@@ -21,6 +23,7 @@
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/Path.hpp>
 #include <nomad/system/SystemFunctions.hpp>
 
 #include <limits>
@@ -193,6 +196,47 @@ CallableId registerNamedCallableFromLambda(Runtime& runtime) {
 
 BOOST_AUTO_TEST_SUITE(callable_catalog)
 
+BOOST_AUTO_TEST_CASE(native_origins_normalize_msvc_and_gcc_registration_signatures) {
+    const std::vector<NomadString> signatures{
+        "void __cdecl host::registerBindings(class nomad::Runtime &)",
+        "class nomad::CallableId __cdecl `anonymous namespace'::registerBindings<int>(class nomad::Runtime &)",
+        "auto __cdecl host::registerBindings::<lambda_1>::operator ()(void) const",
+        "void host::registerBindings(nomad::Runtime&)",
+        "nomad::CallableId {anonymous}::registerBindings(nomad::Runtime&) [with Value = long int]",
+        "host::registerBindings(nomad::Runtime&)::<lambda()>",
+        "void (anonymous namespace)::registerBindings<std::vector<int>>(nomad::Runtime&)"
+    };
+    for (const auto& signature : signatures) {
+        BOOST_TEST_CONTEXT(signature) {
+            Runtime runtime;
+            const Location origin(signature.c_str(), R"(C:\host\bindings.cpp)", 12, 4);
+            const auto id = runtime.registerNativeFunction(
+                "nativeOrigins.answer",
+                [] { return NomadInteger{42}; },
+                {},
+                "",
+                origin
+            );
+            BOOST_REQUIRE(id.isValid());
+            BOOST_TEST(runtime.getCallable(id)->getFullName() ==
+                "cpp:bindings$registerBindings$nativeOrigins.answer");
+        }
+    }
+
+    BOOST_TEST(Location("", "", 0, 0).getFunctionName() == "<global>");
+}
+
+BOOST_AUTO_TEST_CASE(source_stems_use_filesystem_rules_with_utf8_and_either_separator) {
+    BOOST_TEST(getSourceFileStem(R"(C:\host\math.nomad)") == "math");
+    BOOST_TEST(getSourceFileStem("/host/math.nomad") == "math");
+    BOOST_TEST(getSourceFileStem("catalog/math.generated.nomad") == "math.generated");
+    BOOST_TEST(getSourceFileStem(".nomad") == ".nomad");
+    BOOST_TEST(getSourceFileStem("catalog") == "catalog");
+    BOOST_TEST(getSourceFileStem("catalog/\xC3\xA9tude.nomad") == "\xC3\xA9tude");
+    BOOST_TEST(getSourceFileStem("") == "<anonymous>");
+    BOOST_TEST(getSourceFileStem("catalog/") == "<anonymous>");
+}
+
 BOOST_AUTO_TEST_CASE(callable_names_distinguish_lookup_scope_from_source_and_native_origins) {
     Runtime runtime;
     const auto ids = registerNamedNativeCallables(runtime);
@@ -316,7 +360,12 @@ BOOST_AUTO_TEST_CASE(same_basename_private_functions_keep_distinct_source_identi
         "private fun localValue\nreturn 22\nend\nreturn localValue\n",
         NomadPath{"second"} / "math.nomad"
     };
-    compiler->registerSources(&context, {{{"first", first}, {"second", second}}, {}});
+    const SourceText publicSource{
+        "editor:public",
+        "fun localValue\nreturn 33\nend\nreturn localValue\n",
+        NomadPath{"public"} / "math.nomad"
+    };
+    compiler->registerSources(&context, {{{"first", first}, {"second", second}, {"publicEntry", publicSource}}, {}});
     BOOST_REQUIRE_MESSAGE(
         compiler->compileFunctions(&context),
         (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : "")
@@ -335,12 +384,20 @@ BOOST_AUTO_TEST_CASE(same_basename_private_functions_keep_distinct_source_identi
     BOOST_TEST(firstFunction->getSourceIdentity() == first.getIdentity());
     BOOST_TEST(secondFunction->getSourceIdentity() == second.getIdentity());
     BOOST_TEST(firstFunction->getId() != secondFunction->getId());
-    BOOST_TEST(!runtime.canAccessDeclaration(firstFunction->getName(), second.sourceName));
+    const auto& firstKey = runtime.getFunctionLookupKey(firstFunction->getId());
+    const auto& secondKey = runtime.getFunctionLookupKey(secondFunction->getId());
+    BOOST_TEST(firstKey != secondKey);
+    BOOST_TEST(!runtime.canAccessDeclaration(firstKey, second.sourceName));
+    BOOST_TEST(runtime.canAccessDeclaration(firstKey, first.sourceName));
+    BOOST_TEST(runtime.getFunctionId(firstKey) == firstFunction->getId());
+    BOOST_TEST(runtime.getFunctionId(secondKey) == secondFunction->getId());
+    BOOST_TEST(runtime.getFunctionLookupKey(runtime.getFunctionId("localValue")) == "localValue");
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
     const Interpreter interpreter(machine);
     BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("first"), {}).getValue().getIntegerValue() == 11);
     BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("second"), {}).getValue().getIntegerValue() == 22);
+    BOOST_TEST(interpreter.runFunction(runtime.getScriptFunctionId("publicEntry"), {}).getValue().getIntegerValue() == 33);
 }
 
 BOOST_AUTO_TEST_CASE(runtime_registers_member_ids_without_publishing_rejected_members) {
@@ -617,7 +674,7 @@ BOOST_AUTO_TEST_CASE(parameter_layout_preserves_logical_positions_across_callabl
         runtime.getNativeFunction(nativeId), &method, &constructor
     };
     for (const auto* callable : callables) {
-        BOOST_TEST_CONTEXT(callable->getName()) {
+        BOOST_TEST_CONTEXT(callable->getQualifiedName()) {
             BOOST_TEST(callable->getParameterCount() == 6U);
             BOOST_TEST(callable->getParameterOffset(0) == 0U);
             BOOST_TEST(callable->getParameterOffset(1) == 0U);
@@ -1063,7 +1120,7 @@ BOOST_AUTO_TEST_CASE(native_function_is_registered_in_catalog)
     BOOST_REQUIRE(callable.isValid());
     BOOST_TEST((runtime.getFunction(callable)->asNativeFunction() != nullptr));
     BOOST_TEST(callable == nativeFunctionId);
-    BOOST_TEST(runtime.getCallable(callable)->getName() == "test.greet");
+    BOOST_TEST(runtime.getCallable(callable)->getQualifiedName() == "test.greet");
     BOOST_TEST(runtime.getCallable(callable)->getParameterCount() == NomadIndex{1});
     BOOST_TEST(runtime.getCallable(callable)->getParameters()[0].name == "name");
     BOOST_TEST(runtime.getCallable(callable)->getParameters()[0].type == runtime.getStringType());
@@ -1083,7 +1140,7 @@ BOOST_AUTO_TEST_CASE(function_is_registered_in_catalog)
     BOOST_REQUIRE(callable.isValid());
     BOOST_TEST((runtime.getFunction(callable)->asScriptFunction() != nullptr));
     BOOST_TEST(callable == functionId);
-    BOOST_TEST(runtime.getCallable(callable)->getName() == "entities.player");
+    BOOST_TEST(runtime.getCallable(callable)->getQualifiedName() == "entities.player");
     BOOST_TEST(runtime.getCallable(callable)->getParameterCount() == NomadIndex{0});
 }
 
@@ -1124,7 +1181,7 @@ BOOST_AUTO_TEST_CASE(script_function_joins_function_table)
     const auto* function = runtime.getScriptFunction(scriptId);
     BOOST_REQUIRE(function != nullptr);
     BOOST_TEST(function->getId() == scriptId);
-    BOOST_TEST(function->getName() == "scripted");
+    BOOST_TEST(function->getQualifiedName() == "scripted");
     BOOST_TEST((function->getSource() == CallableSource::Script));
     BOOST_TEST((function->getType() == CallableType::Function));
     BOOST_TEST(runtime.getCallable(scriptId) == static_cast<const Callable*>(function));

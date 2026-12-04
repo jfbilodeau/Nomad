@@ -259,7 +259,7 @@ void Compiler::reportError(const NomadString& message) const {
 }
 
 void Compiler::reportError(const NomadString& message, const ScriptCallableBase* function, const Tokenizer* tokenizer) const {
-    reportError(message, function->getName(), tokenizer->getLineIndex(), tokenizer->getColumnIndex());
+    reportError(message, function->getQualifiedName(), tokenizer->getLineIndex(), tokenizer->getColumnIndex());
 }
 
 void Compiler::reportError(const NomadString& message, const NomadString& functionName, const NomadIndex line, const NomadIndex column) const {
@@ -714,7 +714,7 @@ const Variable* Compiler::resolveObjectField(
         return nullptr;
     }
     for (const auto* method : owner->getMethods()) {
-        if (method->getName() == name) {
+        if (method->getShortName() == name) {
             report("Class field '" + name + "' conflicts with a method");
             return nullptr;
         }
@@ -782,7 +782,7 @@ const Variable* Compiler::resolveStructField(
         return nullptr;
     }
     for (const auto* method : owner->getMethods()) {
-        if (method->getName() == name) {
+        if (method->getShortName() == name) {
             report("Struct field '" + name + "' conflicts with a method");
             return nullptr;
         }
@@ -862,7 +862,7 @@ bool Compiler::getNativeMemberConflict(const NomadString& identifier, const Type
             if (method == nullptr) {
                 reportInternalError("Invalid native method id: " + toString(std::get<CallableId>(memberId).id));
             }
-            memberName = method->getName();
+            memberName = method->getShortName();
             break;
         }
 
@@ -1936,7 +1936,7 @@ void Compiler::checkReturnPaths(CompilerContext* context, const FunctionCompilat
     }
 
     context->addError(
-        "Missing `return` at the end of function '" + source.function->getName() + "'. It returns `" +
+        "Missing `return` at the end of function '" + source.function->getQualifiedName() + "'. It returns `" +
             returnType->getTypeName() + "`, so every path must end with a `return`",
         source.function->getPath(),
         source.ast->getEndLine(),
@@ -2029,8 +2029,11 @@ void Compiler::checkPublicTypeExposure(CompilerContext* context) const {
         if (
             function->isNested() ||
             function->getVisibility() == MemberVisibility::Private ||
-            function->getName().starts_with('$') ||
-            !m_runtime->canAccessDeclaration(function->getName()) ||
+            function->getQualifiedName().starts_with('$') ||
+            (
+                function->getClassType() == nullptr &&
+                !m_runtime->canAccessDeclaration(m_runtime->getFunctionLookupKey(function->getId()))
+            ) ||
             m_runtime->getInaccessibleType(function->getClassType()) != nullptr ||
             source.kind == CompilationCallableTarget::VariableInitializer ||
             source.kind == CompilationCallableTarget::PropertyGetter ||
@@ -2041,10 +2044,10 @@ void Compiler::checkPublicTypeExposure(CompilerContext* context) const {
         }
 
         for (const auto& parameter : function->getParameters()) {
-            reportExposure(parameter.type, "parameter '" + function->getName() + "." + parameter.name + "'", function);
+            reportExposure(parameter.type, "parameter '" + function->getQualifiedName() + "." + parameter.name + "'", function);
         }
 
-        reportExposure(function->getReturnType(), "return of '" + function->getName() + "'", function);
+        reportExposure(function->getReturnType(), "return of '" + function->getQualifiedName() + "'", function);
     }
 
     std::vector<const Type*> types;
@@ -2331,7 +2334,7 @@ void Compiler::compileConstructor(const FunctionCompilation& source) {
     const auto* type = constructor->getClassType()->asClassType();
     const auto methods = type->getMethods();
     const auto initializer = std::ranges::find_if(methods, [&](const auto* method) {
-        return method->getName() == type->getInitializerName();
+        return method->getShortName() == type->getInitializerName();
     });
     if (initializer == methods.end()) {
         reportInternalError("Missing class initializer: " + type->getInitializerName());
@@ -3008,7 +3011,7 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
 
     m_readFields.clear();
     for (const auto& source: m_functions) {
-        log::debug("Syntax checking function '" + source.function->getName() + "' (" + source.function->getPath() + ")");
+        log::debug("Syntax checking function '" + source.function->getQualifiedName() + "' (" + source.function->getPath() + ")");
 
         reportExceptions(source.function->getPath(), [&] {
             (void)resolveFunction(context, source);
@@ -3059,7 +3062,7 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
     log::info("Compiling functions");
 
     for (auto& source: m_functions) {
-        log::debug("Compiling function '" + source.function->getName() + "' (" + source.function->getPath() + ")");
+        log::debug("Compiling function '" + source.function->getQualifiedName() + "' (" + source.function->getPath() + ")");
 
         reportExceptions(source.function->getPath(), [&] {
             switch (source.kind) {
@@ -3173,7 +3176,7 @@ void Compiler::linkFunctions() {
             reportInternalError("Failed to link function '" + toString(link.functionId.id) + "'");
         }
         if (function->getFunctionStart() == NOMAD_INVALID_INDEX) {
-            reportInternalError("Function '" + function->getName() + "' has not been compiled");
+            reportInternalError("Function '" + function->getQualifiedName() + "' has not been compiled");
         }
 
         setId(link.callIndex, function->getId().id);
@@ -3353,7 +3356,7 @@ NomadString Compiler::generateFunctionName(const NomadString& generatedName, con
 }
 
 NomadString Compiler::generateFunctionName(const NomadString& name, const ScriptCallableBase* function, NomadIndex line) {
-    return generateFunctionName(name, function->getName(), line);
+    return generateFunctionName(name, function->getQualifiedName(), line);
 }
 
 } // nomad

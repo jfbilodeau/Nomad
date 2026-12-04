@@ -855,9 +855,9 @@ BOOST_AUTO_TEST_CASE(full_properties_use_accessors_and_do_not_allocate_variable_
         BOOST_REQUIRE(width != nullptr);
         BOOST_TEST((runtime.getMemberType(width->getId()) == MemberType::Property));
         BOOST_TEST((runtime.getMemberType(owner->getVariable("backing")->getId()) == MemberType::Variable));
-        BOOST_TEST(runtime.getMethod(width->getGetterMethodId())->getName() == "Counter$width$get");
+        BOOST_TEST(runtime.getMethod(width->getGetterMethodId())->getShortName() == "$width$get");
         const auto* setter = runtime.getMethod(width->getSetterMethodId());
-        BOOST_TEST(setter->getName() == "Counter$width$set");
+        BOOST_TEST(setter->getShortName() == "$width$set");
         BOOST_TEST(setter->getParameters()[0].type == runtime.getFloatType());
         BOOST_TEST(setter->getReturnType() == runtime.getVoidType());
         BOOST_TEST(!owner->getProperty("doubled")->hasSetterMethod());

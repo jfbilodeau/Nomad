@@ -135,7 +135,7 @@ BOOST_AUTO_TEST_CASE(add_iterable_owns_factory_metadata_and_association)
     const auto* factory = runtime.getNativeMethod(info->factoryId);
     BOOST_REQUIRE(factory != nullptr);
     BOOST_TEST(factory->getClassType() == type);
-    BOOST_TEST(factory->getName() == "startTraversal");
+    BOOST_TEST(factory->getShortName() == "startTraversal");
     BOOST_TEST(factory->getReturnType() == iteratorType);
     BOOST_TEST(factory->getParameters().empty());
     BOOST_TEST(factory->getDoc() == "Creates a fresh cursor.");

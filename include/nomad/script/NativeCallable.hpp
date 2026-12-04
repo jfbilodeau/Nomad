@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include <nomad/log/Logger.hpp>
+#include <nomad/Location.hpp>
 
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/RuntimeValue.hpp>

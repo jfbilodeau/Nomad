@@ -676,13 +676,11 @@ void Runtime::rebuildHubMembers() {
         }
     }
     
-    for (const auto* callable : m_callables) {
-        if (
-            callable->getType() == CallableType::Function &&
-            callable->getSource() == CallableSource::Script &&
-            !isPropertyAccessor(callable->getId())
-        ) {
-            add(callable->getName(), HubFunctions{{callable->getId()}});
+    for (const auto& [name, ids] : m_functionIdsByName) {
+        for (const auto id : ids) {
+            if (getScriptFunction(id) != nullptr && !isPropertyAccessor(id)) {
+                add(name, HubFunctions{{id}});
+            }
         }
     }
     for (auto id = getFirstConstantId(); id.isValid(); id = getNextConstantId(id)) {
@@ -933,7 +931,7 @@ CallableId Runtime::registerNativeFunctionEntry(
     );
     function->setDeclaringHub(getHub(getHubId(getContainingHub(name))));
 
-    return addCallableToTable(std::move(function));
+    return addCallableToTable(name, std::move(function));
 }
 
 CallableId Runtime::declareNativeFunction(
@@ -1004,17 +1002,17 @@ void Runtime::validateNativeBindings() const {
     for (const auto* callable : m_callables) {
         if (const auto* function = getNativeFunction(callable->getId())) {
             if (!function->hasImplementation()) {
-                throw NomadException("Native function '" + function->getName() + "' has no bound implementation");
+                throw NomadException("Native function '" + function->getQualifiedName() + "' has no bound implementation");
             }
         } else if (const auto* method = getNativeMethod(callable->getId())) {
             if (!method->hasImplementation()) {
                 throw NomadException("Native method '" + method->getClassType()->getTypeName() + "." +
-                    method->getName() + "' has no bound implementation");
+                    method->getShortName() + "' has no bound implementation");
             }
         } else if (const auto* constructor = getConstructor(callable->getId())) {
             const auto* native = constructor->asNativeConstructor();
             if (native != nullptr && !native->hasImplementation()) {
-                throw NomadException("Native constructor '" + constructor->getName() + "' has no bound implementation");
+                throw NomadException("Native constructor '" + constructor->getClassType()->getTypeName() + "' has no bound implementation");
             }
         }
     }
@@ -1044,7 +1042,7 @@ void Runtime::validateNativeFunctionSignatures() {
                     }
                 )
             ) {
-                throw NomadException("Native function '" + native->getName() + "' has an unresolved signature");
+                throw NomadException("Native function '" + native->getQualifiedName() + "' has an unresolved signature");
             }
 
             pending.push_back(native);
@@ -1052,18 +1050,19 @@ void Runtime::validateNativeFunctionSignatures() {
     }
 
     for (const auto* function : pending) {
-        if (getFunctionOverloadCount(function->getName()) > 1) {
+        const auto& lookupKey = getFunctionLookupKey(function->getId());
+        if (getFunctionOverloadCount(lookupKey) > 1) {
             NomadString error;
             if (
                 !canOverloadCallable(
-                    function->getName(),
+                    lookupKey,
                     function->getParameters(),
                     function->getReturnType(),
                     error,
                     function->getId()
                 )
             ) {
-                throw NomadException("Cannot resolve native function '" + function->getName() + "': " + error);
+                throw NomadException("Cannot resolve native function '" + function->getQualifiedName() + "': " + error);
             }
         }
     }
@@ -1073,7 +1072,7 @@ void Runtime::validateNativeFunctionSignatures() {
     }
 }
 
-CallableId Runtime::addCallableToTable(std::unique_ptr<Function> function) {
+CallableId Runtime::addCallableToTable(const NomadString& lookupKey, std::unique_ptr<Function> function) {
     const auto id = getNextCallableId();
     if (function == nullptr || id.isInvalid() || function->getId() != id) {
 
@@ -1089,9 +1088,9 @@ CallableId Runtime::addCallableToTable(std::unique_ptr<Function> function) {
     }
 
     // Keep the candidate locally owned until index allocation succeeds; the final pushes cannot allocate.
-    const auto overloads = m_functionIdsByName.find(function->getName());
+    const auto overloads = m_functionIdsByName.find(lookupKey);
     if (overloads == m_functionIdsByName.end()) {
-        m_functionIdsByName.emplace(function->getName(), std::vector<CallableId>{id});
+        m_functionIdsByName.emplace(lookupKey, std::vector<CallableId>{id});
     } else {
         overloads->second.push_back(id);
     }
@@ -1101,6 +1100,29 @@ CallableId Runtime::addCallableToTable(std::unique_ptr<Function> function) {
     m_callables.push_back(registered);
 
     return id;
+}
+
+const NomadString& Runtime::getFunctionLookupKey(const CallableId id) const {
+    const auto* function = getFunction(id);
+    if (function == nullptr) {
+        throw NomadException("Cannot get function lookup key: invalid function ID");
+    }
+
+    const auto overloads = m_functionIdsByName.find(function->getQualifiedName());
+    if (
+        overloads != m_functionIdsByName.end() &&
+        std::ranges::find(overloads->second, id) != overloads->second.end()
+    ) {
+        return overloads->first;
+    }
+
+    for (const auto& [name, ids] : m_functionIdsByName) {
+        if (std::ranges::find(ids, id) != ids.end()) {
+            return name;
+        }
+    }
+
+    throw NomadBug("Registered function has no lookup index entry");
 }
 
 CallableId Runtime::getNextCallableId() const {
@@ -1476,7 +1498,7 @@ CallableId Runtime::registerScriptMethod(
     }
 
     for (const auto* method : owner->getMethods()) {
-        const auto hasSameName = method->getName() == name;
+        const auto hasSameName = method->getShortName() == name;
         const auto hasSameSignature = hasSameName && std::ranges::equal(
             method->getParameters(), parameters,
             [](const auto& first, const auto& second) { return first.type == second.type; }
@@ -2194,7 +2216,7 @@ ResolveResult Runtime::resolveMethod(
         for (const auto* method : owner->getMethods()) {
             // Owner-local declarations need not be published in this runtime's callable table.
             if (
-                method->getName() == name &&
+                method->getShortName() == name &&
                 method->getClassType() == classType &&
                 getMethod(method->getId()) == method
             ) {
@@ -2842,7 +2864,7 @@ std::vector<const NativeConstructor*> Runtime::getConstructors() const {
     std::vector<const NativeConstructor*> constructors;
     for (auto* callable : m_callables) {
         if (callable->getType() == CallableType::Function && !isPropertyAccessor(callable->getId())) {
-            callable->setDeclaringHub(getHub(getHubId(getContainingHub(callable->getName()))));
+            callable->setDeclaringHub(getHub(getHubId(getContainingHub(callable->getQualifiedName()))));
         }
 
         if (callable->getType() == CallableType::Constructor) {
@@ -2976,7 +2998,7 @@ void Runtime::catalogNativeMethod(const CallableId id) {
         throw NomadException("Cannot catalog native method: invalid registration");
     }
 
-    const auto members = m_nativeMembersByName.find(method->getName());
+    const auto members = m_nativeMembersByName.find(method->getShortName());
     if (
         members != m_nativeMembersByName.end() &&
         std::ranges::find(members->second, MemberReference{id}) != members->second.end()
@@ -2985,11 +3007,11 @@ void Runtime::catalogNativeMethod(const CallableId id) {
     }
 
     NomadString error;
-    if (!canRegisterMemberSignature(method->getName(), MemberType::Method, method->getParameters(), error)) {
-        throw NomadException("Cannot catalog native method '" + method->getName() + "': " + error);
+    if (!canRegisterMemberSignature(method->getShortName(), MemberType::Method, method->getParameters(), error)) {
+        throw NomadException("Cannot catalog native method '" + method->getShortName() + "': " + error);
     }
 
-    appendNativeMember(method->getName(), id);
+    appendNativeMember(method->getShortName(), id);
 }
 
 void Runtime::appendNativeMember(const NomadString& name, const MemberReference member) {
@@ -4243,7 +4265,7 @@ CallableId Runtime::registerScriptFunctionEntry(
     auto function = std::make_unique<ScriptFunction>(getNextCallableId(), name, path, source);
     function->setDeclaringHub(declaringHub);
     function->setDeclarationSource(path, path, getDeclarationName(name));
-    const auto id = addCallableToTable(std::move(function));
+    const auto id = addCallableToTable(name, std::move(function));
 
     if (id.isValid() && publish) {
         registerHubMember(name, HubFunctions{{id}});
@@ -4292,7 +4314,7 @@ std::optional<NomadString> Runtime::getScriptFunctionName(CallableId functionId)
         return std::nullopt;
     }
 
-    return function->getName();
+    return function->getQualifiedName();
 }
 
 NomadIndex Runtime::getScriptFunctionCount() const {

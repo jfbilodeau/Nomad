@@ -258,7 +258,7 @@ bool registerNativeMember(
             id = runtime->declareNativeFunction(name, member.getParameters(), member.getDeclaredType());
         }
     } else {
-        const auto prefix = owner != nullptr ? owner->getTypeName() + "$" + name :
+        const auto prefix = owner != nullptr ? "$" + name :
             runtime->getContainingHub(name) + "$" + member.getName();
         const auto* valueType = member.getDeclaredType();
         auto setterId = CallableId::INVALID;

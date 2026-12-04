@@ -588,6 +588,8 @@ public:
     [[nodiscard]] CallableId getFunctionId(const NomadString& name) const;
     // Every free function registered under `name`. Holds more than one entry when the name is overloaded.
     void getFunctionIds(const NomadString& name, std::vector<CallableId>& ids) const;
+    // Registration/inspection index key, including file-private and generated declaration scopes.
+    [[nodiscard]] const NomadString& getFunctionLookupKey(CallableId id) const;
     [[nodiscard]] NomadIndex getFunctionOverloadCount(const NomadString& name) const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
     // The ID the next published callable receives; invalid when the callable table is full.
@@ -895,7 +897,7 @@ private:
         bool declarationOnly = false,
         const Location& location = Location()
     );
-    CallableId addCallableToTable(std::unique_ptr<Function> function);
+    CallableId addCallableToTable(const NomadString& lookupKey, std::unique_ptr<Function> function);
     void appendNativeMember(const NomadString& name, MemberReference member);
     [[nodiscard]] bool canOverloadCallable(
         const NomadString& name,

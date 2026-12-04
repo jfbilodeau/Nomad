@@ -81,12 +81,12 @@ std::vector<const Type*> resolveParameters(Runtime& runtime, const std::vector<N
 
 void requireExactParameters(const Callable& callable, const std::vector<const Type*>& types) {
     if (callable.getParameterCount() != types.size()) {
-        adapterError("parameter count mismatch for '" + callable.getName() + "'");
+        adapterError("parameter count mismatch for '" + callable.getQualifiedName() + "'");
     }
 
     for (auto index = NomadIndex{0}; index < types.size(); ++index) {
         if (callable.getParameters()[index].type != types[index]) {
-            adapterError("parameter type mismatch for '" + callable.getName() + "'");
+            adapterError("parameter type mismatch for '" + callable.getQualifiedName() + "'");
         }
     }
 }

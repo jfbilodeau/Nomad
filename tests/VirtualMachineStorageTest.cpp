@@ -1271,7 +1271,7 @@ BOOST_AUTO_TEST_CASE(logical_local_views_preserve_complete_values_ownership_and_
     BOOST_REQUIRE(runtime.registerNativeFunction("inspectNestedLogicalLocal", [&](VirtualMachine* active) {
         const auto* callable = active->getCurrentCallable();
         BOOST_REQUIRE(callable != nullptr);
-        BOOST_TEST(callable->getName() == "nestedLogicalLocal");
+        BOOST_TEST(callable->getQualifiedName() == "nestedLogicalLocal");
         const auto id = callable->getVariableId("prefix");
         const auto storage = active->getFunctionVariableStorage(id);
         BOOST_REQUIRE_EQUAL(storage.size(), 1U);
@@ -1284,7 +1284,7 @@ BOOST_AUTO_TEST_CASE(logical_local_views_preserve_complete_values_ownership_and_
     BOOST_REQUIRE(runtime.registerNativeFunction("inspectEmptyLogicalLocal", [&](VirtualMachine* active) {
         const auto* callable = active->getCurrentCallable();
         BOOST_REQUIRE(callable != nullptr);
-        BOOST_TEST(callable->getName() == "emptyLogicalLocal");
+        BOOST_TEST(callable->getQualifiedName() == "emptyLogicalLocal");
         BOOST_TEST(callable->getVariableStorageSize() == 0U);
         const auto id = callable->getVariableId("empty");
         BOOST_TEST(active->getFunctionVariableStorage(id).empty());

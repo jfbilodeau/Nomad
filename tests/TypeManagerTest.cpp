@@ -715,7 +715,7 @@ BOOST_AUTO_TEST_CASE(native_member_registration_does_not_validate_identifier_syn
             .documentation = ""
         });
         BOOST_REQUIRE(methodId.isValid());
-        BOOST_TEST(methodRuntime.getNativeMethod(methodId)->getName() == name);
+        BOOST_TEST(methodRuntime.getNativeMethod(methodId)->getShortName() == name);
         Runtime propertyRuntime;
         const auto propertyOwner = propertyRuntime.registerClass("Properties", ClassMode::Closed);
         const auto propertyId = propertyRuntime.registerNativeClassProperty(propertyOwner, {
@@ -1557,7 +1557,7 @@ BOOST_AUTO_TEST_CASE(runtime_indexers_and_iterables_preserve_catalogs_and_regist
     BOOST_TEST(association->valueType == integer);
     BOOST_TEST(association->iteratorType == iterator);
     BOOST_TEST(runtime.getTypeManager().getIterableInfo(owner)->factoryId == association->factoryId);
-    BOOST_TEST(runtime.getNativeMethod(association->factoryId)->getName() == "managedIterator");
+    BOOST_TEST(runtime.getNativeMethod(association->factoryId)->getShortName() == "managedIterator");
     BOOST_TEST(!manager.getIterableInfo(nullptr).has_value());
     BOOST_TEST(!manager.getIterableInfo(other.getIntegerType()).has_value());
     BOOST_TEST(!manager.getIterableInfo(manager.getTypeByName("NotASequence")).has_value());

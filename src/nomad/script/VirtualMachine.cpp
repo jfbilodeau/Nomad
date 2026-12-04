@@ -613,7 +613,7 @@ NomadObject* VirtualMachine::createNativeObject(const CallableId constructorId) 
     RuntimeValueGuard resultGuard(*constructor.getReturnType(), &m_result);
     constructor.getFn()(this);
     if (m_result.getObjectValue() == nullptr) {
-        fault("Native constructor for '" + constructor.getName() + "' returned null");
+        fault("Native constructor for '" + constructor.getClassType()->getTypeName() + "' returned null");
     }
 
     auto* object = m_result.getObjectValue();

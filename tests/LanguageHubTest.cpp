@@ -62,11 +62,11 @@ BOOST_AUTO_TEST_CASE(hub_properties_use_receiverless_owned_accessors_without_var
     BOOST_TEST(!property->hasGetterMethod());
     BOOST_TEST(property->hasGetterCallable());
     const auto* getter = runtime.getFunction(property->getGetterCallableId());
-    BOOST_TEST(getter->getName() == "measure$width$get");
+    BOOST_TEST(getter->getQualifiedName() == "measure.$width$get");
     BOOST_TEST(getter->getClassType() == nullptr);
     BOOST_TEST(getter->getReceiverType() == nullptr);
     BOOST_TEST(getter->getDeclaringHub() == hub);
-    BOOST_TEST(runtime.getFunction(property->getSetterCallableId())->getName() == "measure$width$set");
+    BOOST_TEST(runtime.getFunction(property->getSetterCallableId())->getQualifiedName() == "measure.$width$set");
 }
 
 BOOST_AUTO_TEST_CASE(hub_properties_return_struct_snapshots_and_set_whole_values_in_compiler_and_interpreter) {
@@ -351,7 +351,7 @@ BOOST_AUTO_TEST_CASE(hub_script_functions_share_the_runtime_callable_catalog)
         BOOST_REQUIRE(id.isValid());
         auto* script = runtime.getScriptFunction(id);
         BOOST_REQUIRE(script != nullptr);
-        BOOST_TEST(script->getName() == "example.child.answer");
+        BOOST_TEST(script->getQualifiedName() == "example.child.answer");
         BOOST_TEST(script->getPath() == "answer.nomad");
         BOOST_TEST(script->getSourceCode() == "return 42");
         BOOST_TEST(script->getFunctionStart() == NOMAD_INVALID_INDEX);
@@ -431,8 +431,8 @@ BOOST_AUTO_TEST_CASE(host_hub_registration_does_not_validate_member_identifier_s
         );
         BOOST_REQUIRE(scriptId.isValid() && nativeId.isValid() && variableId.isValid());
         BOOST_REQUIRE(classId.isValid() && enumId.isValid() && constantId.isValid());
-        BOOST_TEST(runtime.getScriptFunction(scriptId)->getName() == "scripts." + NomadString(name));
-        BOOST_TEST(runtime.getNativeFunction(nativeId)->getName() == "natives." + NomadString(name));
+        BOOST_TEST(runtime.getScriptFunction(scriptId)->getQualifiedName() == "scripts." + NomadString(name));
+        BOOST_TEST(runtime.getNativeFunction(nativeId)->getQualifiedName() == "natives." + NomadString(name));
         BOOST_TEST(runtime.getTypeByName("classes." + NomadString(name)) != nullptr);
         BOOST_TEST(runtime.getTypeByName("enums." + NomadString(name)) != nullptr);
         BOOST_TEST(runtime.getConstantId("constants." + NomadString(name)) == constantId);
@@ -798,7 +798,7 @@ BOOST_AUTO_TEST_CASE(hub_native_functions_use_local_names_and_shared_overload_re
         BOOST_REQUIRE_EQUAL(functions->ids.size(), 2U);
         BOOST_TEST(functions->ids[0] == first);
         BOOST_TEST(functions->ids[1] == second);
-        BOOST_TEST(runtime.getNativeFunction(first)->getName() == "example.child.answer");
+        BOOST_TEST(runtime.getNativeFunction(first)->getQualifiedName() == "example.child.answer");
         BOOST_TEST(runtime.getNativeFunction(first)->getDoc() == "Returns forty.");
         BOOST_TEST(runtime.getNativeFunctionId("example.child.answer") == first);
         BOOST_TEST(runtime.getNativeFunctionId("answer").isInvalid());
@@ -1324,7 +1324,7 @@ BOOST_AUTO_TEST_CASE(hub_objects_index_members_without_duplicating_callable_owne
     BOOST_REQUIRE(functions->ids.size() == 2U);
     BOOST_TEST((functions->ids[0] == functionId));
     BOOST_TEST((functions->ids[1] == overloadId));
-    BOOST_TEST(runtime.getFunction(functions->ids[0])->getName() == "example.answer");
+    BOOST_TEST(runtime.getFunction(functions->ids[0])->getQualifiedName() == "example.answer");
     BOOST_REQUIRE(runtime.createEnum("example.State", {{"Ready", 1}}).isValid());
     BOOST_REQUIRE(hub->getMember("State") != nullptr);
     BOOST_TEST(std::get<const Type*>(*hub->getMember("State")) == runtime.getTypeByName("example.State"));

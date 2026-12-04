@@ -23,7 +23,7 @@ CompositeType::CompositeType(
 ):
     Type(runtime, id, std::move(documentation)),
     m_name(std::move(name)),
-    m_initializerName(m_name + "$init"),
+    m_initializerName("$init"),
     m_mode(mode)
 {}
 
@@ -88,8 +88,8 @@ CallableId CompositeType::registerMethod(
         method->getClassType() != this ||
         method->getId().isInvalid() ||
         !manager.ownsType(this) ||
-        getVariable(method->getName()) != nullptr ||
-        getProperty(method->getName()) != nullptr
+        getVariable(method->getShortName()) != nullptr ||
+        getProperty(method->getShortName()) != nullptr
     ) {
         log::error("Cannot register method: invalid owner or unassigned callable identity");
         return CallableId::INVALID;
@@ -107,7 +107,7 @@ const Method* CompositeType::getMethod(const NomadStringView name) const {
         m_methods.end(),
         [name](const auto& candidate) {
 
-            return candidate->getName() == name;
+            return candidate->getShortName() == name;
         }
     );
 

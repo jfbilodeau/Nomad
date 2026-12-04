@@ -2232,7 +2232,7 @@ source delegate, including capture lifetime, cancellation/replacement behavior,
 and preservation of the scene/entity callback context. Do not combine that
 decision with parent/Scene lifecycle changes or resume failure cleanup.
 
-#### Consistent callable names: implemented; awaiting review
+#### Consistent callable names: cleanup validated; awaiting review
 
 The shared Callable metadata tracks ShortName, QualifiedName, and FullName for
 functions, methods, constructors, and generated callables. Source declarations
@@ -2249,13 +2249,22 @@ three names while IDs/signatures remain distinct. Existing catalog keys and VM
 call dispatch are unchanged; name construction occurs only at registration or
 compilation. The SourceText identity calculation is shared with compiler scopes.
 
+The approved follow-up removes Callable's legacy name and ambiguous getName
+APIs, migrating consumers to short or qualified names. Lookup keys remain in
+Runtime's existing registration index, including file-private and generated
+accessor keys; they are not stored as a fourth name on each callable.
+Location moves to a logging-independent core header. Shared helpers normalize
+MSVC/GCC function signatures and use filesystem stem rules with UTF-8 paths
+and either separator. Automatic registration-boundary capture and aggregate
+native definitions are retained, as approved.
+
 The unfinished overload draft was preserved in the session patch
 paused-overload-and-naming-wip.patch before isolating this naming increment.
 That patch includes the overlapping early naming edits and must be reviewed,
 not blindly reapplied. Shared-catalog/overload design and source math
 implementations remain separate pending work, not part of this increment.
 
-Validation: the full build, binding and tooling unit CTests, compiler exports,
+Prior naming increment validation: the full build, binding and tooling unit CTests, compiler exports,
 module-runtime integration, and strict MkDocs check pass. All three new naming
 regressions pass, covering source and C++ origins, typed/raw and member
 registration, foreign rebinding, methods/constructors/generated names,
@@ -2264,6 +2273,23 @@ visibility. The language CTest retains its pre-existing parameter-layout
 diagnostic assertion failure (expected event-dispatch, actual delegate-dispatch).
 No manual gameplay validation was performed. Stopped for review before the
 shared-catalog/overload increment.
+
+Follow-up validation: ALL_BUILD, bindings, tooling, compiler exports, LSP process,
+module-runtime integration, graphical package smoke, and regenerated strict
+MkDocs pass. The native-origin fixtures cover MSVC/GCC signatures, templates,
+anonymous scopes, UTF-8 filenames, and both separators. A standalone check built
+and ran the shared normalization code with real GCC 13, verifying five direct,
+template, lambda, and nested-lambda captures; the full Linux SDK was not rebuilt.
+Private functions with matching filenames and qualified names remain distinct
+from each other and a public function of the same name. Synthetic module roots
+stay hidden, hub accessor names survive source updates, and normal binding,
+constructor display, and interpreter validation behavior is preserved.
+
+The 794-case language suite retains only the existing event-/delegate-dispatch
+diagnostic assertion. The 786-case remaining suite retains only its two existing
+logging assertions and four deferred constructor-failure cleanup assertions.
+These baseline assertions were not changed. No manual gameplay validation was
+performed. Stopped for review; shared overload and source math work remain pending.
 
 ## Language: properties and private declarations
 

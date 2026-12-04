@@ -138,7 +138,7 @@ bool registerClassMemberSignatures(
         }
 
         if (member->getKind() == CompositeMemberKind::Property) {
-            const auto prefix = type->getTypeName() + "$" + member->getName();
+            const auto prefix = "$" + member->getName();
             const auto getterId = runtime->registerScriptClassMethod(
                 type->getId(), prefix + "$get", {}, tokens->getSourceName(), tokens->getSource()
             );

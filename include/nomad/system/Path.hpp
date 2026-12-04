@@ -13,6 +13,8 @@ namespace nomad {
     std::span<const NomadString> directories
 );
 
+[[nodiscard]] NomadString getSourceFileStem(NomadStringView path);
+
 [[nodiscard]] inline NomadPath pathFromUtf8(const NomadStringView path) {
     std::u8string encoded;
     encoded.reserve(path.size());

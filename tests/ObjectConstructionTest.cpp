@@ -215,7 +215,7 @@ BOOST_AUTO_TEST_CASE(script_construction_bytecode_uses_linked_calls_and_ordinary
         "return new model.Point 42"
     );
     const auto* type = runtime.getTypeByName("model.Point")->asClassType();
-    BOOST_TEST(type->getInitializerName() == "model.Point$init");
+    BOOST_TEST(type->getInitializerName() == "$init");
     const auto* constructor = type->getConstructors()[0]->asScriptCallable();
     BOOST_REQUIRE(constructor != nullptr);
     BOOST_TEST(constructor->getReturnType() == runtime.getVoidType());
@@ -230,7 +230,7 @@ BOOST_AUTO_TEST_CASE(script_construction_bytecode_uses_linked_calls_and_ordinary
         runtime.getInstructionFn(runtime.getInstructionId(OpCodes::op_call_script_method)));
     const auto* initializer = type->getMethods()[0]->asScriptCallable();
     BOOST_REQUIRE(initializer != nullptr);
-    BOOST_TEST(initializer->getName() == type->getInitializerName());
+    BOOST_TEST(initializer->getShortName() == type->getInitializerName());
     BOOST_TEST(initializer->getClassType() == type);
     BOOST_TEST(instructions[start + 2].value.getIdValue() == initializer->getId().id);
     BOOST_TEST(constructor->getVariableCount() == 0u);
@@ -795,7 +795,7 @@ BOOST_AUTO_TEST_CASE(add_constructor_resolves_ids_and_owns_metadata_and_callback
     const auto* constructor = runtime.getNativeConstructor(id);
     BOOST_REQUIRE(constructor != nullptr);
     BOOST_TEST(constructor->getId() == id);
-    BOOST_TEST(constructor->getName() == "DefinitionObject");
+    BOOST_TEST(constructor->getQualifiedName() == "DefinitionObject.init");
     BOOST_TEST(constructor->getClassType() == type);
     BOOST_TEST(constructor->getReturnType() == type);
     BOOST_TEST(constructor->getDoc() == "Creates a definition object.");

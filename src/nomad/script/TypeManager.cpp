@@ -446,7 +446,7 @@ bool TypeManager::hasConstructor(const NomadString& name) const {
         }
         const auto constructors = owner->getConstructors();
         const auto matchesName = std::ranges::any_of(constructors, [&](const auto* constructor) {
-            return constructor->getName() == name;
+            return constructor->getClassType()->getTypeName() == name;
         });
         if (matchesName) {
             return true;

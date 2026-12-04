@@ -34,7 +34,7 @@ NomadString generateFunFunctionName(CompilerContext* context, ScriptCallableBase
     auto testId = CallableId{};
 
     do {
-        testFunctionName = function->getName() + "@" + toString(line) + "[" + toString(count) + "]";
+        testFunctionName = function->getQualifiedName() + "@" + toString(line) + "[" + toString(count) + "]";
         testId = context->getRuntime()->getScriptFunctionId(testFunctionName);
         count++;
 
@@ -69,7 +69,7 @@ ScriptCallableBase* FunStatementNode::getFunction() const {
 }
 
 const NomadString& FunStatementNode::getFunctionName() const {
-    return m_function->getName();
+    return m_function->getQualifiedName();
 }
 
 StatementList& FunStatementNode::getBody() {
@@ -788,7 +788,7 @@ protected:
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override {
         auto assert_message =
             "Assertion failed: " +
-            function->getName() +
+            function->getQualifiedName() +
             "[" +
             toString(getLine()) +
             "]: " +
@@ -1707,7 +1707,7 @@ bool preParseParamsStatement(
         return false;
     }
     if (function->getParameterCount() > 0) {
-        context->addError("Function '" + function->getName() + "' already has parameters", tokens);
+        context->addError("Function '" + function->getQualifiedName() + "' already has parameters", tokens);
 
         return false;
     }

@@ -15,7 +15,6 @@ template<class Base>
 class ScriptCallable : public Base, public ScriptCallableBase {
 public:
     [[nodiscard]] CallableId getId() const override { return Base::getId(); }
-    [[nodiscard]] const NomadString& getName() const override { return Base::getName(); }
     [[nodiscard]] const NomadString& getShortName() const override { return Base::getShortName(); }
     [[nodiscard]] const NomadString& getQualifiedName() const override { return Base::getQualifiedName(); }
     [[nodiscard]] const NomadString& getFullName() const override { return Base::getFullName(); }

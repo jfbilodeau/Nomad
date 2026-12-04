@@ -46,7 +46,8 @@ void validateCallArgument(
 ) {
     if (parameter.type == nullptr) {
         throw std::invalid_argument(
-            "Callable '" + callable.getName() + "' has an unresolved parameter type"
+            "Callable '" + (callable.getType() == CallableType::Method ?
+                callable.getShortName() : callable.getQualifiedName()) + "' has an unresolved parameter type"
         );
     }
 
@@ -71,10 +72,12 @@ void validateCallArguments(
     const std::span<const InterpreterValue> arguments
 ) {
     if (callable.getReturnType() == nullptr) {
-        throw std::invalid_argument("Callable '" + callable.getName() + "' has an unresolved return type");
+        throw std::invalid_argument("Callable '" + (callable.getType() == CallableType::Method ?
+            callable.getShortName() : callable.getQualifiedName()) + "' has an unresolved return type");
     }
     if (arguments.size() != callable.getParameterCount()) {
-        throw std::invalid_argument("Incorrect argument count for callable '" + callable.getName() + "'");
+        throw std::invalid_argument("Incorrect argument count for callable '" + (callable.getType() == CallableType::Method ?
+            callable.getShortName() : callable.getQualifiedName()) + "'");
     }
     for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
         validateCallArgument(
@@ -117,7 +120,7 @@ const Method& resolveMethod(
 void validateMethodImplementation(const Method& method) {
     const auto* script = method.asScriptMethod();
     if (script != nullptr && !script->isCompiled()) {
-        throw std::invalid_argument("Method '" + method.getName() + "' is not compiled");
+        throw std::invalid_argument("Method '" + method.getShortName() + "' is not compiled");
     }
 
     if (script == nullptr && method.asNativeMethod() == nullptr) {
@@ -290,7 +293,7 @@ InterpreterValue Interpreter::runFunction(
 
     const auto* native = machine.getRuntime()->getNativeFunction(functionId);
     if (native != nullptr && !native->isSignatureResolved()) {
-        throw std::invalid_argument("Function '" + callable->getName() + "' has an unresolved signature");
+        throw std::invalid_argument("Function '" + callable->getQualifiedName() + "' has an unresolved signature");
     }
 
     validateCallArguments(*machine.getRuntime(), *callable, arguments);
@@ -305,7 +308,7 @@ InterpreterValue Interpreter::runFunction(
     const auto* script = callable->asScriptCallable();
 
     if (script == nullptr || !script->isCompiled()) {
-        throw std::invalid_argument("Function '" + callable->getName() + "' is not compiled");
+        throw std::invalid_argument("Function '" + callable->getQualifiedName() + "' is not compiled");
     }
 
     if (script->getCaptureCount() != 0) {
@@ -486,7 +489,7 @@ InterpreterValue Interpreter::construct(
     }
     if (const auto* script = constructor->asScriptConstructor()) {
         if (!script->isCompiled()) {
-            throw std::invalid_argument("Constructor '" + constructor->getName() + "' is not compiled");
+            throw std::invalid_argument("Constructor '" + constructor->getClassType()->getTypeName() + "' is not compiled");
         }
     }
     InterpreterCallFrame frame(machine, *constructor, arguments, type);
