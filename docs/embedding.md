@@ -2862,6 +2862,24 @@ Only declarations published in that Runtime's callable table are candidates;
 owner-local unpublished declarations and descriptors from other runtimes are
 excluded, even when their numeric IDs collide.
 The selected ID or pointer can be retained without repeating name resolution.
+For an explicit candidate list, `resolveCallables(candidateIds, arguments)`
+accepts `OverloadArgument` descriptors.
+`resolveCallableLayouts(candidateIds, layouts)` accepts alternative
+`OverloadArgumentLayout` views over descriptor sequences. The views and their
+argument storage only need to remain alive until the call returns.
+Exact matches outrank compatible matches across all layouts; layout or candidate
+order does not break ties. Equally ranked layouts remain ambiguous even when
+they select the same callable.
+
+On success, `ResolveResult::id` and `argumentLayoutIndex` identify the callable
+and zero-based input layout. A still-viable pending interpretation returns
+`UnresolvedArguments` without selecting a layout. `viableMatches` exposes the
+still-compatible callable/layout pairs while types are pending, or the winners
+once ranking has settled. `argumentTypes` describes the selected layout, sole
+input layout, or layout shared by viable matches; it is empty when viable
+matches span multiple layouts. A layout with no arguments is distinct from
+supplying no layouts at all.
+
 Function overloads are selected by parameter count and types, independently of
 their implementation. Different parameter counts require all parameters to be
 ordinary values. Overloads with compiler-supplied source parameters

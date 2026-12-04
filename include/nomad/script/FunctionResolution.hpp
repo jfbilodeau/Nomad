@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace nomad {
@@ -30,14 +31,28 @@ struct OverloadArgument {
     bool pending = false;
 };
 
+struct OverloadArgumentLayout {
+    std::span<const OverloadArgument> arguments;
+};
+
+struct OverloadMatch {
+    CallableId callableId;
+    NomadIndex argumentLayoutIndex = 0;
+};
+
 struct ResolveResult {
     ResolveStatus status = ResolveStatus::UnknownName;
     // Valid only when `status` is Resolved.
     CallableId id = CallableId{};
     // The callables that were considered; when Ambiguous, the ones that tied.
     std::vector<CallableId> candidates;
-    // The argument types supplied by the caller; null entries are compiler-supplied arguments.
+    // Known types for one layout (selected, sole input, or shared by viable matches); empty across different layouts.
     std::vector<const Type*> argumentTypes;
+    // Valid only when resolved. Indexes the layouts supplied to the resolver.
+    std::optional<NomadIndex> argumentLayoutIndex;
+    NomadIndex argumentLayoutCount = 0;
+    // Winners when settled; all still-compatible pairs while argument types are pending.
+    std::vector<OverloadMatch> viableMatches;
 
     [[nodiscard]] bool isResolved() const { return status == ResolveStatus::Resolved; }
 };

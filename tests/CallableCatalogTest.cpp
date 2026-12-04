@@ -27,6 +27,8 @@
 #include <nomad/system/Path.hpp>
 #include <nomad/system/SystemFunctions.hpp>
 
+#include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
 #include <span>
@@ -2467,6 +2469,141 @@ BOOST_AUTO_TEST_CASE(resolve_function_picks_between_overloads)
     BOOST_TEST(wildcard.status == ResolveStatus::Ambiguous);
     BOOST_TEST(wildcard.candidates.size() == 2u);
     BOOST_TEST(runtime.describeResolveFailure("test.convert", wildcard).find("Ambiguous") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_ranks_all_interpretations_before_selecting)
+{
+    Runtime runtime;
+    const auto single = registerNativeFunction(
+        runtime, "test.apply", {defParameter("value", runtime.getIntegerType(), "")}, runtime.getIntegerType()
+    );
+    const auto pair = registerNativeFunction(
+        runtime,
+        "test.apply",
+        {defParameter("first", runtime.getFloatType(), ""), defParameter("second", runtime.getFloatType(), "")},
+        runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(single.isValid());
+    BOOST_REQUIRE(pair.isValid());
+    const auto singleArguments = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto pairArguments = std::array{
+        OverloadArgument{.type = runtime.getIntegerType()},
+        OverloadArgument{.type = runtime.getIntegerType()}
+    };
+    auto layouts = std::array{OverloadArgumentLayout{pairArguments}, OverloadArgumentLayout{singleArguments}};
+    auto candidates = std::vector{pair, single};
+    for (const auto reversed : {false, true}) {
+        const auto result = runtime.resolveCallableLayouts(candidates, layouts);
+        BOOST_REQUIRE(result.isResolved());
+        BOOST_TEST(result.id == single);
+        BOOST_REQUIRE(result.argumentLayoutIndex.has_value());
+        BOOST_TEST(*result.argumentLayoutIndex == (reversed ? 0u : 1u));
+        BOOST_TEST(result.argumentLayoutCount == 2u);
+        BOOST_REQUIRE(result.viableMatches.size() == 1u);
+        BOOST_TEST(result.viableMatches.front().callableId == single);
+        BOOST_TEST(result.viableMatches.front().argumentLayoutIndex == *result.argumentLayoutIndex);
+        BOOST_REQUIRE(result.argumentTypes.size() == 1u);
+        BOOST_TEST(result.argumentTypes.front() == runtime.getIntegerType());
+        std::ranges::reverse(layouts);
+        std::ranges::reverse(candidates);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_keeps_distinct_layouts_of_the_same_callable_ambiguous)
+{
+    Runtime runtime;
+    const auto id = registerNativeFunction(
+        runtime, "test.apply", {defParameter("value", runtime.getIntegerType(), "")}, runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(id.isValid());
+    const auto first = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto second = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto layouts = std::array{OverloadArgumentLayout{first}, OverloadArgumentLayout{second}};
+    const auto result = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(result.status == ResolveStatus::Ambiguous);
+    BOOST_TEST(result.id.isInvalid());
+    BOOST_TEST(!result.argumentLayoutIndex.has_value());
+    BOOST_REQUIRE(result.candidates.size() == 1u);
+    BOOST_TEST(result.candidates.front() == id);
+    BOOST_REQUIRE(result.viableMatches.size() == 2u);
+    for (const auto& match : result.viableMatches) {
+        BOOST_TEST(match.callableId == id);
+    }
+
+    BOOST_TEST(std::ranges::any_of(result.viableMatches, [](const auto& match) {
+        return match.argumentLayoutIndex == 0;
+    }));
+    BOOST_TEST(std::ranges::any_of(result.viableMatches, [](const auto& match) {
+        return match.argumentLayoutIndex == 1;
+    }));
+    BOOST_TEST(result.argumentTypes.empty());
+    BOOST_TEST(runtime.describeResolveFailure("test.apply", result).find("multiple argument layouts") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_preserves_pending_interpretations_until_their_types_are_known)
+{
+    Runtime runtime;
+    const auto id = registerNativeFunction(
+        runtime, "test.apply", {defParameter("value", runtime.getFloatType(), "")}, runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(id.isValid());
+    const auto known = std::array{OverloadArgument{.type = runtime.getFloatType()}};
+    auto pending = std::array{OverloadArgument{.pending = true}};
+    const auto layouts = std::array{OverloadArgumentLayout{known}, OverloadArgumentLayout{pending}};
+    const auto unresolved = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(unresolved.status == ResolveStatus::UnresolvedArguments);
+    BOOST_TEST(unresolved.id.isInvalid());
+    BOOST_TEST(!unresolved.argumentLayoutIndex.has_value());
+    BOOST_TEST(unresolved.viableMatches.size() == 2u);
+
+    pending.front() = OverloadArgument{.type = runtime.getIntegerType()};
+    const auto resolved = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_REQUIRE(resolved.isResolved());
+    BOOST_TEST(resolved.id == id);
+    BOOST_REQUIRE(resolved.argumentLayoutIndex.has_value());
+    BOOST_TEST(*resolved.argumentLayoutIndex == 0u);
+    BOOST_TEST(resolved.viableMatches.size() == 1u);
+
+    pending.front() = OverloadArgument{};
+    const auto supplied = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(supplied.status == ResolveStatus::Ambiguous);
+    BOOST_TEST(supplied.viableMatches.size() == 2u);
+}
+
+BOOST_AUTO_TEST_CASE(resolve_callable_layouts_reports_missing_or_unmatched_layouts_without_selecting_one)
+{
+    Runtime runtime;
+    const auto id = registerVoidNativeFunction(runtime, "test.apply");
+    BOOST_REQUIRE(id.isValid());
+    const auto missing = runtime.resolveCallableLayouts({id}, {});
+    BOOST_TEST(missing.status == ResolveStatus::NoMatchingArity);
+    BOOST_TEST(missing.viableMatches.empty());
+    BOOST_TEST(!missing.argumentLayoutIndex.has_value());
+    BOOST_TEST(
+        runtime.describeResolveFailure("test.apply", missing) == "No argument layout was supplied for 'test.apply'"
+    );
+
+    const auto empty = std::array{OverloadArgumentLayout{}};
+    const auto resolved = runtime.resolveCallableLayouts({id}, empty);
+    BOOST_REQUIRE(resolved.isResolved());
+    BOOST_TEST(resolved.id == id);
+    BOOST_REQUIRE(resolved.argumentLayoutIndex.has_value());
+    BOOST_TEST(*resolved.argumentLayoutIndex == 0u);
+
+    const auto singleArguments = std::array{OverloadArgument{.type = runtime.getIntegerType()}};
+    const auto pairArguments = std::array{
+        OverloadArgument{.type = runtime.getIntegerType()},
+        OverloadArgument{.type = runtime.getIntegerType()}
+    };
+    const auto layouts = std::array{OverloadArgumentLayout{singleArguments}, OverloadArgumentLayout{pairArguments}};
+    const auto unmatched = runtime.resolveCallableLayouts({id}, layouts);
+    BOOST_TEST(unmatched.status == ResolveStatus::NoMatchingArity);
+    BOOST_TEST(unmatched.viableMatches.empty());
+    BOOST_TEST(!unmatched.argumentLayoutIndex.has_value());
+    BOOST_TEST(
+        runtime.describeResolveFailure("test.apply", unmatched) ==
+            "No overload of 'test.apply' accepts any supplied argument layout"
+    );
 }
 
 BOOST_AUTO_TEST_CASE(resolve_method_is_scoped_to_the_class_type)

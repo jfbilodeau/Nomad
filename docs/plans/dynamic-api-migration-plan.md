@@ -2692,7 +2692,7 @@ adapters remain separate discussions.
 #### Shared overload argument parsing: implementation in progress
 
 The user approved implementing the reviewed shared-parser prerequisite.
-The existing callable catalog and Runtime::resolveAmong remain authoritative;
+The existing callable catalog and shared Runtime overload resolver remain authoritative;
 there must be no movement-, hub-, or native-versus-source-specific resolver.
 
 Current reusable paths:
@@ -2785,24 +2785,178 @@ argument, so compilation fails. Do not require parentheses, pick a preferred
 interpretation, or change the consuming source to hide this regression.
 
 This needs deferred argument grouping as well as deferred callback typing.
-Discuss the extension before implementing it: retain the syntactic alternatives
-until the existing shared resolver can distinguish them, parse each expression
-and callback body once, preserve accepted unparenthesized calls, and report
-genuine ambiguity. No grouping implementation or new language restriction has
-been approved or added.
+The user chose a revised plan followed by review, not further implementation.
+No grouping implementation or new language restriction has been approved or
+added.
 
-Validation of the draft: ALL_BUILD, bindings, and tooling pass. The 815-case
+Validation before the resolver/layout foundation: ALL_BUILD, bindings, and
+tooling pass. The 815-case
 language group has the known catalog diagnostic assertion plus the new
 unparenthesized-value-call regression. The 798-case remaining group retains
 only its six known logging/constructor-cleanup assertions. Keep the new failing
 regression visible; do not mark the shared parser or public movement migration
 complete. Runtime/package and grammar freshness checks remain pending.
 
-After review, implement and validate the shared-parser prerequisite as one
-increment, then stop. The following increment resumes the public movement
-migration: retain all four methods, make the current Point/inline regression
-pass, validate typed/lexical receivers and once-only broadcasts, regenerate and
-check bindings/grammar, and run the actual runtime/package consumers.
+##### Proposed extension: defer grouping at contextual callable names
+
+The expected interpretation of the failing source is:
+
+```text
+receiver.apply [20] [increment 20] [increment]
+```
+
+The brackets above illustrate argument boundaries; they are not proposed
+syntax. Choosing an expected type for a single already-grouped argument is too
+late: the current draft has already assigned the second `20` to the enclosing
+method instead of the first `increment` call.
+
+Proposed behavior:
+
+- Preserve existing valid unparenthesized calls. Do not require source edits or
+  introduce a preference for the first, longest, native, or source declaration.
+- A parenthesized expression remains an explicit value expression. Inline
+  `fun`/`then` syntax remains callback syntax; delegate variables and member
+  reads remain ordinary expressions.
+- At a bare callable name in a mixed value/callback position, retain both the
+  callback-reference boundary and the ordinary-call boundary when supported by
+  the candidate signatures. Pending return types do not remove either option.
+- Reject genuinely ambiguous complete interpretations. For example, with
+  `select(operation:Step, value:int)` and `select(value:int)`, the source
+  `receiver.select increment 20` may mean either two arguments or one
+  value-producing call. If both match equally well, report ambiguity rather
+  than choosing a grouping.
+- Preserve the existing rules for ordinary call association outside these
+  contextual positions. Do not broaden free-function/hub registrations or add
+  new bare factory/callback forms incidentally.
+
+Proposed frontend representation:
+
+1. Retain a call-local, unresolved argument-syntax structure before producing
+   the final ArgumentList. A contextual name has alternative consumption
+   boundaries, not two eagerly compiled arguments. Store source spans and
+   stable syntax-node references so alternative layouts can share the same
+   expressions and callback bodies.
+2. Share common syntax and continuations instead of copying ASTs. Reuse the
+   existing tokenizer and expression/operator grammar; do not add a parallel
+   expression parser or reparse each candidate signature. The design must
+   account for nested calls and operators before implementation is approved.
+3. Keep the existing path for argument lists with no contextual grouping.
+   Replace the draft's single-name commitment where grouping is contextual;
+   do not layer an independent fallback parser over NamedCallableArgument.
+   Reuse deferred inline-callback typing and the existing bound argument
+   implementations where they remain applicable.
+4. Parse each inline callback body and register its source function once during
+   parsing, before format preparation and receiver-requirement analysis. No
+   speculative functions per candidate/layout, repeated capture registration,
+   or additions to the compiler's function list during inference.
+5. Respect enclosing expression/call delimiters, line boundaries, event and
+   source-parameter syntax, and the existing `then` root/body boundaries.
+   Hidden source arguments consume no source tokens. A grouping cannot become
+   valid by dropping or swallowing tokens belonging to its enclosing syntax.
+
+Proposed shared resolution and binding:
+
+1. Describe each syntactically valid argument layout using the existing rich
+   argument descriptors plus an opaque layout identity. Runtime receives types,
+   callable IDs, and layout identities, not tokens or AST nodes.
+2. Extend the existing shared resolver to consider callable/layout pairs in
+   its single ranking pass. Do not invoke independent member/hub/grouping
+   ranking algorithms and then choose among their answers in the compiler.
+   Preserve exact-before-compatible ranking across all viable pairs.
+3. Keep unresolved value-call return types pending, distinct from intentionally
+   supplied arguments. Preserve viable layouts until inference distinguishes
+   them; do not inspect runtime values or force return inference during parsing.
+4. A result identifies both the selected callable and the selected layout.
+   Distinct equally ranked interpretations remain ambiguous even if they reach
+   the same outer callable ID. Diagnostics should identify the contextual name
+   and competing argument boundaries, not describe it as a supplied argument.
+5. Bind an inline callback's parameter types when they are uniquely established.
+   If several still-viable pairs agree on those parameter types, binding need
+   not wait for the outer callable ID or expected callback return type. Infer
+   the callback's return from its body; select its final callback type later.
+   This is parameter-context agreement, not a second overload-ranking rule.
+   Otherwise keep its parameter types pending and reuse the compiler's
+   inference/convergence passes.
+6. Materialize the selected layout once into the existing typed ArgumentList,
+   FunctionCallExpression, and callback argument representation. Reuse existing
+   access, return-type, value-context, closure/capture, and interpreter checks.
+   Preserve right-to-left, once-only execution of the selected expressions.
+
+Before coding, review the syntax-sharing and boundary model against:
+
+- The failing `apply` example, with exactly one valid complete grouping.
+- The `select` example, with two genuinely ambiguous complete groupings.
+- An inferred first argument that eliminates a grouping only on a later pass.
+- Nested unparenthesized calls, binary operators, explicit parentheses, and
+  callbacks before later outer arguments.
+- Inline bodies, named callbacks with parameters/captures, delegate values,
+  hidden source arguments, and `then` at its existing accepted boundaries.
+
+Do not silently cap the alternatives or discard layouts to control complexity.
+Share common syntax, avoid enumerating duplicate layouts, and prune impossible
+arity/syntax combinations without guessing types. If preserving these contracts
+requires a wider expression-parser rewrite or a new language restriction, stop
+and discuss that scope rather than implementing it under this proposal.
+
+##### Review and implementation gates
+
+This revision is a design proposal only. The current draft and its failing
+regression remain visible for review.
+
+After approval, implement and validate the grouping extension as the next
+frontend increment. The four generic regressions must pass, including the
+currently failing unparenthesized-call case; add focused genuine-grouping-
+ambiguity, nesting/boundary, and evaluation-count coverage in the existing test
+files. Retain the unchanged Point/inline and broadcast regressions. Run the
+targeted language, remaining, binding, and tooling CTests and ALL_BUILD, clearly
+separating the known seven baseline assertions from new failures. Stop for
+review after the shared parser is actually validated.
+
+##### Resolver/layout foundation: implemented; review pending
+
+The boundary review found that expression grouping must also participate.
+For example, `receiver.select answer - offset` can represent a value expression
+`(answer) - offset` or a callback `answer` followed by the unary expression
+`-offset`. The current expression parser commits that choice before argument
+resolution. Supporting both is wider than replacing NamedCallableArgument's
+single-name handling.
+
+The user explicitly selected the resolver/layout foundation as a separate
+reviewable increment, without parser or grammar changes:
+
+- Added OverloadArgumentLayout views and resolveCallableLayouts. All layouts
+  and callables participate in one exact-before-compatible ranking pass.
+- Existing one-layout resolution APIs delegate to that same implementation.
+  Their registration, matching, access, and execution policies are unchanged.
+- ResolveResult reports the selected callable and zero-based layout index,
+  the number of input layouts, and viable callable/layout pairs. Pending
+  interpretations remain visible without selecting a layout.
+- Equally ranked distinct layouts remain ambiguous even when they reach the
+  same callable ID. Candidate IDs remain distinct from layout identities.
+- Multi-layout failures identify the layout-level problem rather than
+  presenting the first layout's argument count/types as the whole call.
+  Supplying no layouts is distinct from one zero-argument layout.
+- Added four focused core regressions covering cross-layout ranking/order,
+  same-callable ambiguity, pending versus supplied arguments, and missing or
+  unmatched layouts. Updated the embedding API contracts.
+
+Validation: all four new cases pass. The 819-case language group retains only
+the known catalog diagnostic assertion and the existing unparenthesized-call
+grouping regression. The 798-case remaining group retains only its six known
+logging/constructor-cleanup assertions. The unchanged Point/inline-callback
+and broadcast regressions pass. ALL_BUILD, bindings, tooling, regenerated strict
+MkDocs, and whitespace validation pass. No parser, VM, opcode, movement-source,
+or registration-policy changes were made in this increment.
+
+Stop for review here. The next design step must show how shared expression
+syntax preserves both argument boundaries and operator grouping before parser
+integration is approved. The layout resolver is ready for that integration;
+it does not itself fix the preserved unparenthesized-call regression.
+
+After the shared parser is validated, the following increment completes public
+movement validation: retain all four
+methods, validate typed/lexical receivers and once-only broadcasts, regenerate
+and check bindings/grammar, and run the actual runtime/package consumers.
 
 ## Language: properties and private declarations
 

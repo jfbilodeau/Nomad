@@ -632,6 +632,11 @@ public:
         std::vector<CallableId> candidates,
         const std::vector<OverloadArgument>& arguments
     ) const;
+    // Layout spans are borrowed for this call. A match identifies a callable and an input layout index.
+    [[nodiscard]] ResolveResult resolveCallableLayouts(
+        std::vector<CallableId> candidates,
+        std::span<const OverloadArgumentLayout> layouts
+    ) const;
     [[nodiscard]] ResolveResult resolveFunction(
         const NomadString& name,
         const std::vector<const Type*>& argumentTypes
