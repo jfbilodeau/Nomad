@@ -462,16 +462,20 @@ BOOST_AUTO_TEST_CASE(script_only_hub_generation_supports_function_and_property_v
     fixture.setScript(
         "hub api\nvalue = 2\nconst START = 3\n"
         "prop computed api.value + 1\nset api.value = value - 1\n"
-        "fun read amount:int\nreturn api.value + amount\nend\nend"
+        "fun read amount:int\nreturn api.value + amount\nend\n"
+        "fun read amount:float\nreturn amount + 0.5\nend\nend"
     );
     const auto model = analyzeModuleBindings(fixture.getOptions());
     BOOST_REQUIRE(model.hubs.size() == 1U);
     BOOST_TEST(model.hubs.front().variables.size() == 1U);
     BOOST_TEST(model.hubs.front().constants.size() == 1U);
-    BOOST_TEST(model.hubs.front().functions.size() == 1U);
+    BOOST_TEST(model.hubs.front().functions.size() == 2U);
     BOOST_TEST(model.hubs.front().properties.front().writable);
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find("class apiHub final") != NomadString::npos);
+    const auto firstOverload = outputs[0].content.find("invokeRead(");
+    BOOST_REQUIRE(firstOverload != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invokeRead(", firstOverload + 1) != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("setSTART") == NomadString::npos);
     BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
 }

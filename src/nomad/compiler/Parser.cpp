@@ -259,8 +259,7 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
         const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
         const auto functionId = context->getRuntime()->getFunctionId(registeredName);
         if (functionId.isValid()) {
-            const auto* targetFunction = context->getRuntime()->getFunction(functionId);
-            if (targetFunction->getParameterCount() != 0) {
+            if (!context->getRuntime()->resolveFunction(registeredName, {}).isResolved()) {
                 context->addError("Function receiver '" + name + "' requires arguments");
 
                 return nullptr;
@@ -664,9 +663,24 @@ CallableId parseCallbackParameter(
         return CallableId::INVALID;
     }
 
-    const auto funId = context->getRuntime()->getScriptFunctionId(
-        context->getCompiler()->resolveDeclarationName(funName, function)
-    );
+    auto* runtime = context->getRuntime();
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(funName, function);
+    auto funId = runtime->getScriptFunctionId(registeredName);
+    if (runtime->getFunctionOverloadCount(registeredName) > 1) {
+        std::vector<const Type*> types;
+        for (auto index = NomadIndex{0}; index < callbackType->getParameterCount(); ++index) {
+            types.push_back(callbackType->getParameterType(toNomadId(index)));
+        }
+
+        const auto resolution = runtime->resolveFunction(registeredName, types);
+        if (!resolution.isResolved()) {
+            context->addError(runtime->describeResolveFailure(funName, resolution), tokens);
+
+            return CallableId::INVALID;
+        }
+
+        funId = runtime->getScriptFunction(resolution.id) != nullptr ? resolution.id : CallableId::INVALID;
+    }
 
     if (funId.isInvalid()) {
         context->addError("Unknown callback function name '" + funName + "'", tokens);
@@ -705,10 +719,10 @@ std::unique_ptr<Argument> parseCallbackArgument(
     auto isValue = !tokens->is(TokenType::Identifier);
     if (!tokens->is("fun") && !tokens->is("then")) {
         const auto& name = tokens->currentToken().textValue;
-        const auto namedFunction = context->getRuntime()->getScriptFunctionId(
+        const auto namedFunction = context->getRuntime()->functionExists(
             context->getCompiler()->resolveDeclarationName(name, function)
         );
-        isValue = isValue || (name.find('.') != NomadString::npos && namedFunction.isInvalid());
+        isValue = isValue || (name.find('.') != NomadString::npos && !namedFunction);
         for (auto* scope = function; scope != nullptr;
             scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
             IdentifierDefinition definition;

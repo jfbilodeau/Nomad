@@ -591,6 +591,8 @@ public:
     // Registration/inspection index key, including file-private and generated declaration scopes.
     [[nodiscard]] const NomadString& getFunctionLookupKey(CallableId id) const;
     [[nodiscard]] NomadIndex getFunctionOverloadCount(const NomadString& name) const;
+    // Checks a published free function against its scope's other signatures; unresolved returns are deferred.
+    [[nodiscard]] bool validateFunctionOverload(CallableId id, NomadString& error) const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
     // The ID the next published callable receives; invalid when the callable table is full.
     [[nodiscard]] CallableId getNextCallableId() const;
@@ -783,6 +785,12 @@ public:
 
     // Script functions. Enumeration and source/bytecode lookups exclude native callables.
     CallableId registerScriptFunction(const NomadString& name, const NomadString& path, const NomadString& source);
+    [[nodiscard]] CallableId registerScriptFunction(
+        const NomadString& name,
+        const NomadString& path,
+        const NomadString& source,
+        std::vector<Parameter> parameters
+    );
     [[nodiscard]] CallableId getScriptFunctionId(const NomadString& name) const;
     // Null unless `functionId` identifies a script function.
     [[nodiscard]] ScriptFunction* getScriptFunction(CallableId functionId);
@@ -936,7 +944,8 @@ private:
         const NomadString& path,
         const NomadString& source,
         const Hub* declaringHub,
-        bool publish
+        bool publish,
+        std::vector<Parameter> parameters = {}
     );
 
     // Context variables

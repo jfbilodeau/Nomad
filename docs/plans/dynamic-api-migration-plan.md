@@ -2291,6 +2291,44 @@ logging assertions and four deferred constructor-failure cleanup assertions.
 These baseline assertions were not changed. No manual gameplay validation was
 performed. Stopped for review; shared overload and source math work remain pending.
 
+#### Shared-catalog source overloads: validated; awaiting review
+
+Ordinary source functions and hub functions use the existing function indexes,
+callable catalog, and shared overload resolver. Source and foreign
+implementations can contribute signatures under the same name without changing
+selection priority. Headers identify their own bodies by parameter signature.
+Duplicate parameter comparisons are shared with script methods/constructors;
+their existing member rules and native constructor type-equivalence rules remain
+unchanged. No hub-only overload path or VM instruction is added.
+
+Free-function parser-shape and value-versus-void return rules remain unchanged.
+Source signatures are checked after header collection and again after return
+type inference. Private source identity remains part of scoped lookup.
+Named callbacks use their delegate parameter types to select an overload;
+parameterless receiver calls select the zero-argument overload rather than
+assuming the first declaration has no parameters.
+
+The existing three-argument host script-registration API still requires a unique
+name. The explicit-parameter overload admits source declarations sharing a name;
+compilation validates their complete signatures and inferred returns.
+Validation: ALL_BUILD, bindings, tooling, compiler exports, LSP process,
+module-runtime integration, graphical package smoke, strict MkDocs, and
+whitespace checks pass. Seven new overload integration cases cover argument
+types/counts, cross-file hub declarations, source/foreign declaration and
+registration order, named callbacks, zero-argument receivers, recursion,
+private scopes, invalid signatures, and unmatched calls. Source-hub binding
+generation retains both invoke overloads.
+
+The 801-case language group retains only the existing event-/delegate-dispatch
+diagnostic assertion. The 786-case remaining group retains only its two logging
+and four deferred cleanup assertions. Baseline assertions were not changed.
+No manual gameplay validation was performed.
+
+Source math implementations are not part of this increment. Stopped for review;
+next convert math functions that remain accurate and reasonably fast in Nomad,
+including clamp, using the shared source and ordinary assertions while retaining
+the native numerical primitives that require their precision or performance.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

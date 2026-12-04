@@ -2867,8 +2867,8 @@ their implementation. Different parameter counts require all parameters to be
 ordinary values. Overloads with compiler-supplied source parameters
 must retain the same count and parameter shapes. All overloads under a name must
 agree on whether they return a value.
-Registration of overloaded free functions is currently supported for native
-functions; script-defined overload declarations are not yet supported.
+Native and script-defined free functions, including hub members, can share
+overload sets. Selection does not depend on the implementation kind.
 Native and script functions use the same call syntax in expressions and
 statements. A statement discards any returned value.
 
@@ -2879,15 +2879,24 @@ both native and script.
 `functionExists(name)` tests for a registered free function, native or script.
 `getFunctionId(name)` returns the first free-function overload as a `CallableId`,
 or `CallableId::INVALID` when absent. It does not select an overload.
-`getScriptFunctionId(name)` and `getNativeFunctionId(name)` restrict this lookup
-to the corresponding source category, returning `CallableId::INVALID` for a
-different source or an absent name.
+`getScriptFunctionId(name)` and `getNativeFunctionId(name)` return the first
+overload in the corresponding source category, or `CallableId::INVALID` when
+that category is absent. Neither selects an overload by signature.
 `getFunctionIds(name, ids)` replaces the supplied vector with all free-function
 overload IDs in registration order. `getFunctionOverloadCount(name)` returns
 their count. These name queries do not log and exclude methods and constructors,
 including members with the same name as a free function.
 Use `getCallable(id)` for any-category lookup by an existing ID; it returns a
 borrowed descriptor or `nullptr` for an invalid ID.
+
+`registerScriptFunction(name, path, source)` retains unique-name registration for
+hosts that populate a script's parameters later. The overload taking an explicit
+`std::vector<Parameter>` registers a source declaration's header and permits
+same-name signatures. Signature conflicts and inferred return categories are
+checked during compilation. `validateFunctionOverload(id, error)` checks a
+registered free function against its scope's other signatures without logging;
+unresolved return categories are deferred. An invalid or non-function ID throws
+`NomadException`. These checks do not change callable-ID execution.
 
 `Runtime::registerNativeClassProperty` returns a `PropertyId`;
 `Runtime::registerNativeClassMethod` and `registerNativeStructMethod` return

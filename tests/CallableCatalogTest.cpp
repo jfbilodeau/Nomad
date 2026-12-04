@@ -16,6 +16,7 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -1717,6 +1718,213 @@ BOOST_AUTO_TEST_CASE(different_arity_calls_use_the_longest_signature_regardless_
         BOOST_TEST(!result.fault.has_value());
         BOOST_TEST(result.integerValue == 3);
     }
+}
+
+BOOST_AUTO_TEST_CASE(source_functions_and_hubs_share_type_and_arity_resolution_across_files) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("first",
+        "open hub choices\n"
+        "fun pick value:float\nreturn 1\nend\n"
+        "fun pick value:int fallback:int\nreturn value + fallback\nend\n"
+        "end\n"
+        "fun select value:float\nreturn 1\nend\n"
+        "fun select value:int fallback:int\nreturn value + fallback\nend\n"
+    );
+    fixture.addFunction("second",
+        "open hub choices\n"
+        "fun pick value:int\nreturn 10\nend\n"
+        "fun pick\nreturn 100\nend\n"
+        "end\n"
+        "fun select value:int\nreturn 10\nend\n"
+        "fun select\nreturn 100\nend\n"
+    );
+    fixture.addFunction("main",
+        "select 3\nchoices.pick 3\n"
+        "return (select) + (select 3) + (select 1.5) + (select 3 7) + "
+        "(choices.pick) + (choices.pick 3) + (choices.pick 1.5) + (choices.pick 3 7)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 242);
+    BOOST_TEST(outcome.leakedStrings == 0);
+    auto& runtime = fixture.getRuntime();
+    BOOST_TEST(runtime.getFunctionOverloadCount("select") == 4U);
+    BOOST_TEST(runtime.getFunctionOverloadCount("choices.pick") == 4U);
+    const auto* member = runtime.getHub(runtime.getHubId("choices"))->getMember("pick");
+    BOOST_REQUIRE(member != nullptr);
+    const auto* functions = std::get_if<HubFunctions>(member);
+    BOOST_REQUIRE(functions != nullptr);
+    BOOST_TEST(functions->ids.size() == 4U);
+    const auto integer = runtime.resolveFunction("select", {runtime.getIntegerType()});
+    const auto floating = runtime.resolveFunction("select", {runtime.getFloatType()});
+    BOOST_REQUIRE(integer.isResolved() && floating.isResolved());
+    BOOST_TEST(integer.id != floating.id);
+    BOOST_TEST(runtime.getCallable(integer.id)->getQualifiedName() == "select");
+    BOOST_TEST(runtime.getCallable(floating.id)->getQualifiedName() == "select");
+}
+
+BOOST_AUTO_TEST_CASE(native_and_source_implementations_can_share_an_overload_set_in_either_order) {
+    for (const auto nativeFirst : {true, false}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        auto nativeId = CallableId::INVALID;
+        const auto registerNative = [&] {
+            nativeId = runtime.registerHubNativeFunction(
+                runtime.getHubId("mixed"),
+                "pick",
+                [](const NomadFloat) { return NomadInteger{20}; },
+                {{"value", ""}},
+                ""
+            );
+            BOOST_REQUIRE(nativeId.isValid());
+        };
+        if (nativeFirst) {
+            BOOST_REQUIRE(runtime.registerHub("mixed", HubMode::Opened).isValid());
+            registerNative();
+        } else {
+            fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+                if (phase == CompilationPhase::Parse) {
+                    registerNative();
+                }
+            });
+        }
+
+        fixture.addFunction("main",
+            "open hub mixed\nfun pick value:int\nreturn value + 1\nend\nend\n"
+            "return (mixed.pick 1) + (mixed.pick 1.5)\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 22);
+        BOOST_TEST(runtime.getFunctionOverloadCount("mixed.pick") == 2U);
+        const auto source = runtime.resolveFunction("mixed.pick", {runtime.getIntegerType()});
+        BOOST_REQUIRE(source.isResolved());
+        BOOST_TEST(runtime.getScriptFunctionId("mixed.pick") == source.id);
+        BOOST_TEST(runtime.getNativeFunctionId("mixed.pick") == nativeId);
+        BOOST_TEST(runtime.resolveFunction("mixed.pick", {runtime.getFloatType()}).id == nativeId);
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("mixed.pick 5", context));
+        BOOST_REQUIRE(context.getResult() != nullptr);
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 6);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(source_overloads_select_named_callbacks_and_parameterless_receivers_by_signature) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Result\nvalue = 9\nend\n"
+        "delegate Unary value:int return int\n"
+        "fun transform value:float\nreturn value * 2.0\nend\n"
+        "fun transform value:int\nreturn value * 3\nend\n"
+        "fun apply operation:Unary value:int\nreturn Unary.invoke operation value\nend\n"
+        "fun result value:int\nreturn new Result\nend\n"
+        "fun result\nreturn new Result\nend\n"
+        "return (apply transform 7) + result.value\n"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 30);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_and_source_declarations_share_a_hub_overload_set) {
+    for (const auto foreignFirst : {true, false}) {
+        LanguageTestFixture fixture;
+        const auto foreign = NomadString{"foreign fun pick value:float return int\n"};
+        const auto source = NomadString{"fun pick value:int\nreturn value + 1\nend\n"};
+        fixture.addFunction("main",
+            "hub mixed\n" + (foreignFirst ? foreign + source : source + foreign) +
+            "end\nreturn (mixed.pick 1) + (mixed.pick 1.5)\n"
+        );
+        fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+            if (phase == CompilationPhase::Parse) {
+                auto& runtime = fixture.getRuntime();
+                const auto native = runtime.getNativeFunctionId("mixed.pick");
+                BOOST_REQUIRE(native.isValid());
+                runtime.bindNativeFunction(native, [](VirtualMachine* machine) {
+                    machine->setIntegerResult(20);
+                });
+            }
+        });
+        const auto compiled = fixture.compile();
+        BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 22);
+        auto& runtime = fixture.getRuntime();
+        const auto native = runtime.getNativeFunctionId("mixed.pick");
+        BOOST_TEST(runtime.getCallable(native)->getFullName() == "main$mixed.pick");
+        BOOST_TEST(runtime.getFunctionOverloadCount("mixed.pick") == 2U);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(source_overload_validation_reuses_duplicate_return_and_parser_shape_rules) {
+    const std::vector<std::pair<NomadString, NomadString>> cases{
+        {
+            "fun pick value:int\nreturn value\nend\nfun pick renamed:int\nreturn renamed + 1\nend\n",
+            "same parameter types"
+        },
+        {
+            "fun pick value:int\nreturn value\nend\nfun pick value:float\nend\n",
+            "all return a value or all return nothing"
+        },
+        {
+            "delegate Unary value:int return int\n"
+            "fun pick operation:Unary\nreturn 1\nend\nfun pick value:int\nreturn 2\nend\n",
+            "cannot take part in overloading"
+        },
+        {
+            "fun pick value:int\nreturn 1\nend\nfun pick value:float\nreturn 2\nend\nreturn pick true\n",
+            "No overload of 'pick'"
+        }
+    };
+    for (const auto& [source, diagnostic] : cases) {
+        BOOST_TEST_CONTEXT(source) {
+            const auto errors = compileErrors(source);
+            BOOST_TEST(errors.find(diagnostic) != NomadString::npos, errors);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(recursive_source_overloads_keep_distinct_callable_dependencies) {
+    const auto outcome = runSource(
+        "fun count value:float\nreturn 5\nend\n"
+        "fun count value:int\n"
+        "if value == 0\nreturn 0\nend\n"
+        "return 1 + (count (value - 1))\nend\n"
+        "return (count 4) + (count 1.0)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 9);
+}
+
+BOOST_AUTO_TEST_CASE(file_private_overload_sets_remain_separate_from_each_other_and_public_functions) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("first",
+        "private fun pick value:int\nreturn 11\nend\n"
+        "private fun pick value:float\nreturn 12\nend\n"
+        "return (pick 1) + (pick 1.5)\n"
+    );
+    fixture.addFunction("second",
+        "private fun pick value:float\nreturn 22\nend\n"
+        "private fun pick value:int\nreturn 21\nend\n"
+        "return (pick 1) + (pick 1.5)\n"
+    );
+    fixture.addFunction("publicEntry", "fun pick value:int\nreturn 100\nend\nreturn pick 1\n");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto first = fixture.execute("first");
+    const auto second = fixture.execute("second");
+    const auto publicEntry = fixture.execute("publicEntry");
+    BOOST_REQUIRE(!first.fault.has_value() && !second.fault.has_value() && !publicEntry.fault.has_value());
+    BOOST_TEST(first.integerValue == 23);
+    BOOST_TEST(second.integerValue == 43);
+    BOOST_TEST(publicEntry.integerValue == 100);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

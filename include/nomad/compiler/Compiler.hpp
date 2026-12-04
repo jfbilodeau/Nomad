@@ -20,6 +20,7 @@
 
 #include <deque>
 #include <functional>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -303,7 +304,8 @@ public:
         CompilerContext* context,
         NomadId scriptId,
         const NomadString& functionName,
-        CompilationCallableTarget kind = CompilationCallableTarget::Function
+        CompilationCallableTarget kind = CompilationCallableTarget::Function,
+        std::optional<std::vector<Parameter>> parameters = std::nullopt
     );
     [[nodiscard]] NomadId getScriptId(CallableId functionId) const;
     [[nodiscard]] const ScriptSource& getScript(NomadId scriptId) const;
@@ -414,6 +416,7 @@ private:
     // Reports functions returning a value that can reach their end without a `return`.
     void checkReturnPaths(CompilerContext* context, const FunctionCompilation& function) const;
     void inferTypes(CompilerContext* context);
+    void validateFunctionOverloads(CompilerContext* context) const;
     void determineReceiverRequirements();
     void reportFieldDiagnostics(CompilerContext* context) const;
     void checkPublicTypeExposure(CompilerContext* context) const;

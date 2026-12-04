@@ -33,6 +33,14 @@
 
 namespace nomad {
 
+namespace {
+
+bool haveSameParameterTypes(const std::vector<Parameter>& first, const std::vector<Parameter>& second) {
+    return std::ranges::equal(first, second, {}, &Parameter::type, &Parameter::type);
+}
+
+} // namespace
+
 Runtime::Runtime():
     m_typeManager(*this),
     m_scriptBindings(std::make_unique<ScriptBindings>(*this))
@@ -882,13 +890,7 @@ CallableId Runtime::registerNativeFunctionEntry(
         for (const auto id : overloads->second) {
             const auto* native = getNativeFunction(id);
 
-            if (native == nullptr) {
-                log::error("Cannot register native function '" + name + "': a callable of a different kind exists");
-
-                return CallableId::INVALID;
-            }
-
-            pending = pending || !native->isSignatureResolved();
+            pending = pending || (native != nullptr && !native->isSignatureResolved());
         }
     }
 
@@ -1499,10 +1501,7 @@ CallableId Runtime::registerScriptMethod(
 
     for (const auto* method : owner->getMethods()) {
         const auto hasSameName = method->getShortName() == name;
-        const auto hasSameSignature = hasSameName && std::ranges::equal(
-            method->getParameters(), parameters,
-            [](const auto& first, const auto& second) { return first.type == second.type; }
-        );
+        const auto hasSameSignature = hasSameName && haveSameParameterTypes(method->getParameters(), parameters);
 
         if (hasSameSignature) {
             log::error("Cannot register script method: duplicate signature");
@@ -1583,10 +1582,7 @@ CallableId Runtime::registerScriptConstructor(
     }
 
     for (const auto* constructor : owner->getConstructors()) {
-        const auto hasSameSignature = std::ranges::equal(
-            constructor->getParameters(), parameters,
-            [](const auto& first, const auto& second) { return first.type == second.type; }
-        );
+        const auto hasSameSignature = haveSameParameterTypes(constructor->getParameters(), parameters);
         if (hasSameSignature) {
             log::error("Cannot register script constructor: duplicate signature");
             return CallableId::INVALID;
@@ -2307,6 +2303,26 @@ NomadIndex Runtime::getFunctionOverloadCount(const NomadString& name) const {
     return functions == m_functionIdsByName.end() ? 0 : functions->second.size();
 }
 
+bool Runtime::validateFunctionOverload(const CallableId id, NomadString& error) const {
+    const auto* function = getFunction(id);
+    if (function == nullptr) {
+        throw NomadException("Cannot validate function overload: invalid function ID");
+    }
+
+    const auto& name = getFunctionLookupKey(id);
+    if (getFunctionOverloadCount(name) < 2) {
+        return true;
+    }
+
+    return canOverloadCallable(
+        name,
+        function->getParameters(),
+        function->getReturnType(),
+        error,
+        id
+    );
+}
+
 ParameterShape Runtime::getParameterShape(const Type* type) const {
 
     return m_typeManager.getParameterShape(type);
@@ -2342,12 +2358,6 @@ bool Runtime::canOverloadCallable(
         }
 
         const auto* existingFunction = getFunction(id);
-        if (existingFunction == nullptr || existingFunction->asNativeFunction() == nullptr) {
-            error = "a callable of a different kind is already registered under that name";
-
-            return false;
-        }
-
         if (existingFunction->getParameterCount() != parameterCount) {
             const auto ordinaryValues = [this](const auto& parameter) {
                 return getParameterShape(parameter.type) == ParameterShape::Value;
@@ -2363,13 +2373,15 @@ bool Runtime::canOverloadCallable(
 
         // The parser decides whether a call is a statement or an expression from the name alone, so the whole set
         // has to agree on whether it yields a value.
-        if ((existingReturnType != nullptr && !existingReturnType->isVoid()) != returnsValue) {
+        if (
+            returnType != nullptr &&
+            existingReturnType != nullptr &&
+            (!existingReturnType->isVoid()) != returnsValue
+        ) {
             error = "overloads must all return a value or all return nothing";
 
             return false;
         }
-
-        auto hasSameSignature = existingFunction->getParameterCount() == parameterCount;
 
         for (NomadIndex index = 0; index < std::min(parameterCount, existingFunction->getParameterCount()); ++index) {
             const auto* candidateType = parameters[index].type;
@@ -2388,12 +2400,9 @@ bool Runtime::canOverloadCallable(
                 return false;
             }
 
-            if (candidateType != existingType) {
-                hasSameSignature = false;
-            }
         }
 
-        if (hasSameSignature) {
+        if (haveSameParameterTypes(parameters, existingFunction->getParameters())) {
             error = "an overload with the same parameter types is already registered";
 
             return false;
@@ -3431,8 +3440,16 @@ const StackEffect& Runtime::getInstructionStackEffect(const OpCodeId id) const {
 }
 
 CallableId Runtime::getNativeFunctionId(const NomadString& name) const {
-    const auto* function = getNativeFunction(getFunctionId(name));
-    return function == nullptr ? CallableId::INVALID : function->getId();
+    const auto functions = m_functionIdsByName.find(name);
+    if (functions != m_functionIdsByName.end()) {
+        for (const auto id : functions->second) {
+            if (getNativeFunction(id) != nullptr) {
+                return id;
+            }
+        }
+    }
+
+    return CallableId::INVALID;
 }
 
 const NativeFunction* Runtime::getNativeFunction(const NomadString& name) const {
@@ -4241,7 +4258,29 @@ CallableId Runtime::registerScriptFunction(
     const NomadString& path,
     const NomadString& source
     ) {
-    return registerScriptFunctionEntry(name, path, source, getHub(getHubId(getContainingHub(name))), true);
+    if (functionExists(name)) {
+        log::error("Function with name '" + name + "' conflicts with an already registered callable.");
+
+        return CallableId::INVALID;
+    }
+
+    return registerScriptFunction(name, path, source, {});
+}
+
+CallableId Runtime::registerScriptFunction(
+    const NomadString& name,
+    const NomadString& path,
+    const NomadString& source,
+    std::vector<Parameter> parameters
+) {
+    return registerScriptFunctionEntry(
+        name,
+        path,
+        source,
+        getHub(getHubId(getContainingHub(name))),
+        true,
+        std::move(parameters)
+    );
 }
 
 CallableId Runtime::registerScriptFunctionEntry(
@@ -4249,20 +4288,37 @@ CallableId Runtime::registerScriptFunctionEntry(
     const NomadString& path,
     const NomadString& source,
     const Hub* declaringHub,
-    const bool publish
+    const bool publish,
+    std::vector<Parameter> parameters
 ) {
     if (!canRegisterHubMember(name, true)) {
         log::error("Function registration failed for '" + name + "' due to hub name conflict.");
         return CallableId::INVALID;
     }
 
-    if (functionExists(name)) {
+    if (!publish && functionExists(name)) {
         log::error("Function with name '" + name + "' conflicts with an already registered callable.");
 
         return CallableId::INVALID;
     }
 
     auto function = std::make_unique<ScriptFunction>(getNextCallableId(), name, path, source);
+    for (const auto& parameter : parameters) {
+        if (!ownsType(parameter.type) || parameter.type->isVoid() || parameter.name.empty()) {
+            log::error("Cannot register script function '" + name + "': invalid parameter definition");
+
+            return CallableId::INVALID;
+        }
+
+        if (function->getParameterId(parameter.name) != NOMAD_INVALID_ID) {
+            log::error("Cannot register script function '" + name + "': duplicate parameter name");
+
+            return CallableId::INVALID;
+        }
+
+        function->addParameter(parameter.name, parameter.type, parameter.doc);
+    }
+
     function->setDeclaringHub(declaringHub);
     function->setDeclarationSource(path, path, getDeclarationName(name));
     const auto id = addCallableToTable(name, std::move(function));
@@ -4303,8 +4359,16 @@ const ScriptFunction* Runtime::getScriptFunction(const CallableId functionId) co
 }
 
 CallableId Runtime::getScriptFunctionId(const NomadString& name) const {
-    const auto* function = getScriptFunction(getFunctionId(name));
-    return function == nullptr ? CallableId::INVALID : function->getId();
+    const auto functions = m_functionIdsByName.find(name);
+    if (functions != m_functionIdsByName.end()) {
+        for (const auto id : functions->second) {
+            if (getScriptFunction(id) != nullptr) {
+                return id;
+            }
+        }
+    }
+
+    return CallableId::INVALID;
 }
 
 std::optional<NomadString> Runtime::getScriptFunctionName(CallableId functionId) const {

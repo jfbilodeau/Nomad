@@ -343,7 +343,8 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected)
         {"fun missingType a\nend", ""},
         {"fun missingType a:\nend", ""},
         {"fun same\nend\nfun same\nend", ""},
-        {"fun toInt\nend", "already used"},
+        {"fun toInt\nend", "all return"},
+        {"fun toInt value:float\nreturn value\nend", "same parameter types"},
         {"fun if\nend", ""},
         {"const NAME = 1\nfun NAME\nend", "already used"},
         {"params a:int\nparams b:int", "already has parameters"},
@@ -369,7 +370,7 @@ BOOST_AUTO_TEST_CASE(function_name_cannot_shadow_function)
     fixture.addFunction("main", "fun helper\nend");
 
     BOOST_TEST(!fixture.compile());
-    BOOST_TEST(fixture.hasError("already used"), fixture.getDiagnostics());
+    BOOST_TEST(fixture.hasError("same parameter types"), fixture.getDiagnostics());
 }
 
 BOOST_AUTO_TEST_CASE(function_return_type_must_be_consistent)

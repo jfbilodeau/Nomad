@@ -1528,25 +1528,48 @@ Foreign function naming follows the same identifier rules as variables and funct
 
 ### Overloading
 
-A foreign function name may be registered more than once, as long as the overloads differ in parameter count or types. The call is resolved from the count and types of its arguments:
+A function name may have multiple declarations with different parameter counts
+or types. This applies to Nomad and foreign functions, including hub members and
+overloads declared in different files. The call is resolved from the count and
+types of its arguments:
 
 ```nomad
 i = toInt 13.2    # calls toInt value:float
 j = toInt "42"    # calls toInt value:string
+
+hub example
+    fun doubled value:int
+        return value * 2
+    end
+
+    fun doubled value:float
+        return value * 2.0
+    end
+end
+
+assert (example.doubled 3) == 6
+assert (example.doubled 1.5) == 3.0
 ```
 
 An overload whose parameter types match the arguments exactly is preferred over one that merely accepts them. A call that matches no overload, or that matches several equally well, is a compile error.
 
-Because a call is parsed before its overload is chosen, every overload of a name must be parsed the same way. The runtime rejects an overload that would break this:
+Because a call is parsed before its overload is chosen, every free-function
+overload of a name must be parsed the same way. Invalid native registrations or
+source declarations are rejected:
 
 - Overloads may take different numbers of ordinary value parameters. For nested calls,
   use parentheses to delimit the arguments of the inner call.
 - Overloads involving compiler-supplied source parameters must take the same number of parameters.
 - All overloads must return a value, or all must return nothing. (The parser decides whether a call is a statement or an expression from the name alone.)
 - Only ordinary value parameters may differ between overloads. A name that takes a callback, a `then` continuation, a predicate or an event cannot be overloaded.
-- Two overloads may not have the same parameter types.
+- Two overloads may not have the same parameter types. Parameter names and return
+  types do not distinguish otherwise identical signatures.
 
-Overloading applies to foreign functions. Functions written in Nomad are not overloadable: one name means one function.
+An overload set may mix source and foreign implementations; selection does not
+prefer one implementation kind. Named callbacks select an overload using the
+delegate's parameter types, then apply the ordinary callback compatibility rules.
+File-private declarations retain their own source-file scope rather than joining
+same-named public functions or functions private to another file.
 
 ---
 

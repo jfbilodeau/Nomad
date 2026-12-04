@@ -383,14 +383,27 @@ bool preParseFunStatement(
         if (variableId.isValid()) {
             log::warning("Function name '" + funName + "' is already used as a context variable name");
         }
-    } else if (identifierType != IdentifierType::Unknown) {
+    } else if (
+        identifierType != IdentifierType::Unknown &&
+        !context->getRuntime()->functionExists(funName)
+    ) {
         context->addError("Function name '" + funName + "' is already used", tokens);
 
         return false;
     }
 
-    // Generate `fun`
-    const auto funId = compiler->createFunction(context, compiler->getScriptId(function->getId()), funName);
+    std::vector<Parameter> parameters;
+    if (!parser::parseParameters(context, tokens, parameters)) {
+        return false;
+    }
+
+    const auto funId = compiler->createFunction(
+        context,
+        compiler->getScriptId(function->getId()),
+        funName,
+        CompilationCallableTarget::Function,
+        std::move(parameters)
+    );
     if (funId.isInvalid()) {
         return false;
     }
@@ -398,8 +411,7 @@ bool preParseFunStatement(
     auto fun = context->getRuntime()->getScriptCallable(funId);
     fun->setVisibility(privateFunction ? MemberVisibility::Private : MemberVisibility::Public);
 
-    // Parse parameters.
-    return preParseParamsStatement(context, fun, tokens, PreParsePhase::Signatures);
+    return true;
 }
 
 bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const FunctionType* callbackType) {
@@ -707,27 +719,28 @@ std::unique_ptr<Statement> parseFunStatement(CompilerContext* context, ScriptCal
     funName = tokens->next().textValue;
 
     const auto declarationLine = tokens->getLineIndex();
-    auto funId = CallableId::INVALID;
-    if (const auto* owner = context->getCompiler()->getObjectScriptClass(function)) {
+    const auto* owner = context->getCompiler()->getObjectScriptClass(function);
+    if (owner != nullptr) {
         (void)context->consumePrivateDeclaration();
         funName = context->qualifyDeclaration(funName);
-        std::vector<Parameter> parameters;
-        if (!parser::parseParameters(context, tokens, parameters)) {
-
-            return nullptr;
-        }
-
-        std::vector<const Type*> types;
-        for (const auto& parameter : parameters) {
-            types.push_back(parameter.type);
-        }
-
-        const auto resolution = context->getRuntime()->resolveMethod(owner, funName, types);
-        funId = resolution.isResolved() ? resolution.id : CallableId::INVALID;
     } else {
         funName = context->getCompiler()->getDeclarationName(context, funName);
-        funId = context->getRuntime()->getScriptFunctionId(funName);
     }
+
+    std::vector<Parameter> parameters;
+    if (!parser::parseParameters(context, tokens, parameters)) {
+        return nullptr;
+    }
+
+    std::vector<const Type*> types;
+    for (const auto& parameter : parameters) {
+        types.push_back(parameter.type);
+    }
+
+    const auto resolution = owner != nullptr ?
+        context->getRuntime()->resolveMethod(owner, funName, types) :
+        context->getRuntime()->resolveFunction(funName, types);
+    const auto funId = resolution.isResolved() ? resolution.id : CallableId::INVALID;
 
     // Fun is already registered by pre_parse_fun_statement
     tokens->nextLine();

@@ -2513,14 +2513,15 @@ CallableId Compiler::createFunction(
     CompilerContext* context,
     const NomadId scriptId,
     const NomadString& functionName,
-    const CompilationCallableTarget kind
+    const CompilationCallableTarget kind,
+    std::optional<std::vector<Parameter>> parameters
 ) {
     if (context == nullptr || context->getCompiler() != this) {
         throw NomadBug("Function creation requires this compiler's context");
     }
     const auto& source = getScript(scriptId).source;
     const auto existingFunctionId = m_runtime->getScriptFunctionId(functionName);
-    if (existingFunctionId != CallableId{}) {
+    if (!parameters && existingFunctionId != CallableId{}) {
         const auto* existingFunction = m_runtime->getScriptCallable(existingFunctionId);
         context->addError(
             "Function name '" + functionName + "' is already used by '" + existingFunction->getPath() + "'",
@@ -2528,7 +2529,9 @@ CallableId Compiler::createFunction(
         return CallableId::INVALID;
     }
 
-    const auto functionId = m_runtime->registerScriptFunction(functionName, source.sourceName, source.text);
+    const auto functionId = parameters ?
+        m_runtime->registerScriptFunction(functionName, source.sourceName, source.text, std::move(*parameters)) :
+        m_runtime->registerScriptFunction(functionName, source.sourceName, source.text);
     if (functionId == CallableId{}) {
         context->addError("Could not register function '" + functionName + "'",
             source.sourceName, NOMAD_INVALID_INDEX, NOMAD_INVALID_INDEX);
@@ -2829,6 +2832,30 @@ bool Compiler::compileFunctions(CompilerContext* context) {
     return compileScripts(context);
 }
 
+void Compiler::validateFunctionOverloads(CompilerContext* context) const {
+    for (const auto& source : m_functions) {
+        const auto* function = source.function;
+        if (function->getClassType() != nullptr || function->isNested()) {
+            continue;
+        }
+
+        const auto& name = m_runtime->getFunctionLookupKey(function->getId());
+        if (m_runtime->getFunctionOverloadCount(name) < 2) {
+            continue;
+        }
+
+        NomadString error;
+        if (!m_runtime->validateFunctionOverload(function->getId(), error)) {
+            context->addError(
+                "Cannot overload function '" + function->getQualifiedName() + "': " + error,
+                function->getPath(),
+                function->getSourceStartLine(),
+                0
+            );
+        }
+    }
+}
+
 bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget target) {
     if (context == nullptr || context->getCompiler() != this) {
         throw NomadBug("Compilation requires this compiler's context");
@@ -2948,6 +2975,7 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
     }
     reportExceptions({}, [&] {
         resolveDeferredTypes();
+        validateFunctionOverloads(context);
     });
     if (hasNewErrors()) {
         return false;
@@ -3003,6 +3031,7 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
 
     reportExceptions({}, [&] {
         inferTypes(context);
+        validateFunctionOverloads(context);
     });
 
     if (hasNewErrors()) {
