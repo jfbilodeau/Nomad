@@ -636,8 +636,15 @@ CallableId parseCallbackParameter(
 
         const auto callbackFunction = context->getRuntime()->getScriptCallable(functionId);
 
-        // Wire the nested function's parent reference.
-        callbackFunction->setParentId(function->getId());
+        // Hub initialization has no active entry-script frame.
+        const auto parentId = context->isHubInitializer() && function->getParentId().isInvalid()
+            ? compiler->ensureScriptInitializer(context, compiler->getScriptId(function->getId()))
+            : function->getId();
+        if (parentId.isInvalid()) {
+            return CallableId::INVALID;
+        }
+
+        callbackFunction->setParentId(parentId);
 
         const auto declarationLine = tokens->getLineIndex();
         auto parametersParsed = parseCallbackFunParameters(context, callbackFunction, tokens, callbackType);

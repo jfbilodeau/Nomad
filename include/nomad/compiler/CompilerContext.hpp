@@ -140,6 +140,7 @@ public:
 
 private:
     CompilerContext& m_context;
+    bool m_previousHubInitializer;
 };
 
 class CompilerHubScope {

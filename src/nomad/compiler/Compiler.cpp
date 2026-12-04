@@ -2788,21 +2788,32 @@ void Compiler::registerPhaseHook(std::function<void(CompilerContext*, Compilatio
     }
 }
 
+CallableId Compiler::ensureScriptInitializer(CompilerContext* context, const NomadId scriptId) {
+    if (m_scriptInitializerId.isInvalid()) {
+        m_scriptInitializerId = createFunction(context, scriptId, "$init", CompilationCallableTarget::HubInitializer);
+        if (m_scriptInitializerId.isInvalid()) {
+            return CallableId::INVALID;
+        }
+
+        m_runtime->getScriptCallable(m_scriptInitializerId)->setHub({});
+        setFunctionBody(m_scriptInitializerId, std::make_unique<FunctionNode>(0, 0));
+    }
+
+    return m_scriptInitializerId;
+}
+
 void Compiler::registerScriptInitializer(
     CompilerContext* context,
     const NomadId scriptId,
     std::unique_ptr<HubInitializerStatement> initializer
 ) {
-    if (m_scriptInitializerId.isInvalid()) {
-        m_scriptInitializerId = createFunction(context, scriptId, "$init", CompilationCallableTarget::HubInitializer);
-        if (m_scriptInitializerId.isInvalid()) {
-            return;
-        }
-        m_runtime->getScriptCallable(m_scriptInitializerId)->setHub({});
-        setFunctionBody(m_scriptInitializerId, std::make_unique<FunctionNode>(0, 0));
+    const auto initializerId = ensureScriptInitializer(context, scriptId);
+    if (initializerId.isInvalid()) {
+        return;
     }
+
     for (auto& source : m_functions) {
-        if (source.function->getId() == m_scriptInitializerId) {
+        if (source.function->getId() == initializerId) {
             m_scriptInitializers.push_back(initializer.get());
             source.ast->addStatement(std::move(initializer));
             return;

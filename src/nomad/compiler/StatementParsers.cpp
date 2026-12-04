@@ -251,12 +251,16 @@ std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCal
                 continue;
             }
             auto* compiler = context->getCompiler();
-            CompilerContext initializerContext(compiler, context->getOptions(), context->getMode(), nullptr, true);
-            initializerContext.setHub(qualifiedName);
-            auto expression = parser::parseExpression(&initializerContext, function, tokens);
-            const auto validLine = parser::expectEndOfLine(&initializerContext, function, tokens);
-            context->addDiagnostics(initializerContext.getDiagnostics());
-            if (expression == nullptr || !validLine || initializerContext.hasError()) {
+            const auto errorCount = context->getErrorCount();
+            std::unique_ptr<Expression> expression;
+            auto validLine = false;
+            {
+                const CompilerHubInitializerScope initializerScope(*context, qualifiedName);
+                expression = parser::parseExpression(context, function, tokens);
+                validLine = parser::expectEndOfLine(context, function, tokens);
+            }
+
+            if (expression == nullptr || !validLine || context->getErrorCount() != errorCount) {
                 continue;
             }
             auto initializer = std::make_unique<HubInitializerStatement>(

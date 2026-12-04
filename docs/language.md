@@ -177,7 +177,11 @@ their fully qualified names, including inside hub initializers, function
 signatures, function bodies, and format strings. There is no implicit current-
 or parent-namespace lookup. Globals, built-ins, local variables, and parameters
 retain ordinary unqualified names. Hub initializers cannot read script locals,
-parameters, or an object-script receiver. Enum types and values have qualified names too:
+parameters, or an object-script receiver. Inline callbacks created by an
+initializer have no entry-script frame to capture. They may use their own
+parameters and locals, and nested callbacks may capture those values normally.
+Globals and qualified hub members remain accessible.
+Enum types and values have qualified names too:
 an enum `State` inside `hub game` is named `game.State`, with values such as
 `game.State.Ready`.
 

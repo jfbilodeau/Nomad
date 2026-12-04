@@ -327,6 +327,7 @@ public:
     [[nodiscard]] bool isObjectScriptInitializer(const ScriptCallableBase* function) const;
     [[nodiscard]] bool isPropertySetter(const ScriptCallableBase* function) const;
     [[nodiscard]] bool isFieldInitializer(const ScriptCallableBase* function) const;
+    [[nodiscard]] CallableId ensureScriptInitializer(CompilerContext* context, NomadId scriptId);
     void registerScriptInitializer(
         CompilerContext* context,
         NomadId scriptId,

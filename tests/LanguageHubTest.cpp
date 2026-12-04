@@ -1654,6 +1654,112 @@ BOOST_AUTO_TEST_CASE(hub_variable_reads_are_qualified_and_locals_still_shadow_th
     BOOST_TEST(!compileErrors("a = 1\nhub example\nb = $\"{a + 1}\"\nend").empty());
 }
 
+BOOST_AUTO_TEST_CASE(initializer_callbacks_keep_function_scope_and_retained_nested_captures)
+{
+    LanguageTestFixture fixture;
+    fixture.addFunction("signatures",
+        "delegate Measure value:int return string\n"
+        "delegate Factory offset:int return Measure\n"
+    );
+    const auto keepDeclarations = NomadString{R"nomad(
+private fun keep operation:Measure
+    return operation
+end
+private fun keepFactory operation:Factory
+    return operation
+end
+)nomad"};
+    fixture.addFunction("firstSource", keepDeclarations + R"nomad(
+hub first
+    private const label = "first"
+    const base = 10
+    factory = keepFactory fun offset
+        first.calls = first.calls + 1
+        increment = offset + first.base
+        return keep fun value
+            return $"{first.label}:{increment + value}"
+        end
+    end
+    calls = 0
+end
+)nomad");
+    fixture.addFunction("secondSource", keepDeclarations + R"nomad(
+hub second
+    private const label = "second"
+    const base = 20
+    factory = keepFactory fun offset
+        second.calls = second.calls + 1
+        increment = offset + second.base
+        return keep fun value
+            return $"{second.label}:{increment + value}"
+        end
+    end
+    calls = 0
+end
+)nomad");
+    fixture.addFunction("main", R"nomad(
+assert first.calls == 0
+assert second.calls == 0
+firstOperation = Factory.invoke first.factory 2
+secondOperation = Factory.invoke second.factory 3
+assert first.calls == 1
+assert second.calls == 1
+return $"{Measure.invoke firstOperation 1}/{Measure.invoke secondOperation 2}"
+)nomad");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.text == "first:13/second:25");
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(initializer_callbacks_reject_entry_frame_captures_with_source_diagnostics)
+{
+    struct CaptureCase {
+        NomadString prefix;
+        NomadString identifier;
+        NomadIndex line;
+    };
+    const CaptureCase cases[]{
+        {"entryValue = 7\n", "entryValue", 8},
+        {"params entryParameter:int\n", "entryParameter", 8},
+        {"", "missingBodyValue", 7}
+    };
+    for (const auto& test : cases) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("initializers",
+            "delegate Read return int\n"
+            "fun keep operation:Read\nreturn operation\nend\n" +
+            test.prefix +
+            "hub state\noperation = keep fun\nreturn " + test.identifier + "\nend\nend\n"
+        );
+        BOOST_TEST(!fixture.compile());
+        const auto* error = fixture.findError("Unknown identifier: " + test.identifier);
+        BOOST_REQUIRE_MESSAGE(error != nullptr, fixture.getDiagnostics());
+        BOOST_TEST(error->sourceName == "initializers.nomad");
+        BOOST_TEST(error->line == test.line);
+    }
+
+    LanguageTestFixture fixture;
+    fixture.addFunction("types",
+        "delegate Read return int\n"
+        "fun keep operation:Read\nreturn operation\nend\n"
+        "class Owner\nvalue = 7\nend\n"
+    );
+    const auto object = ScriptSource{
+        .scriptName = "object",
+        .source = {"object.nomad",
+            "hub state\noperation = keep fun\nreturn this.value\nend\nend\n"},
+        .receiverTypeName = "Owner"
+    };
+    fixture.addSources({{object}, {}});
+    BOOST_TEST(!fixture.compile());
+    const auto* error = fixture.findError("this");
+    BOOST_REQUIRE_MESSAGE(error != nullptr, fixture.getDiagnostics());
+    BOOST_TEST(error->sourceName == "object.nomad");
+    BOOST_TEST(error->line == 3U);
+}
+
 BOOST_AUTO_TEST_CASE(initializer_format_strings_keep_their_declaring_hub)
 {
     const auto outcome = runSource(

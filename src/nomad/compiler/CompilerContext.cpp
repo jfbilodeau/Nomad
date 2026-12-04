@@ -18,13 +18,18 @@ ParserBlockScope::ParserBlockScope(
     bool endsAtEnd,
     bool endsAtSet
 ):
-    m_context(context)
+    m_context(context),
+    m_previousHubInitializer(context.isHubInitializer())
 {
     m_context.enterBlock(function, loop, functionRoot, endsAtEnd, endsAtSet);
+    if (functionRoot) {
+        m_context.setHubInitializer(false);
+    }
 }
 
 ParserBlockScope::~ParserBlockScope() {
     m_context.leaveBlock();
+    m_context.setHubInitializer(m_previousHubInitializer);
 }
 
 void CompilerContext::enterBlock(

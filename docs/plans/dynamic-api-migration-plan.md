@@ -2524,6 +2524,36 @@ constructor-cleanup assertions. No baseline assertions were changed. Runtime
 checks were automated and headless; no manual gameplay validation or full
 unit-suite rerun was performed. Stopped for review.
 
+#### Hub-initializer inline callbacks: validated; awaiting review
+
+Hub initializer expressions now parse with the original context shared by their
+tokenizer, using the existing scoped hub/initializer state. Inline callback
+bodies use ordinary function scope and preserve the caller's initializer state
+when parsing finishes.
+
+Approved capture boundary: initializer callbacks cannot capture entry-script
+locals, parameters, or an object-script receiver. Their own parameters/locals
+and nested captures work normally; globals and qualified hub members remain
+accessible. Callback declarations retain their own source identity and private
+access, even when different files contribute to the shared initializer.
+The existing initializer and closure machinery is reused without VM changes.
+This resolves the parser/context mismatch noted during assertion-option work.
+
+Validation: ALL_BUILD, tooling, bindings, compiler exports, module-runtime
+integration, regenerated strict MkDocs, and whitespace checks pass. The
+810-case language group retains only its known diagnostic assertion. New
+regressions cover cross-file private hub scope, delayed invocation, retained
+nested captures, callback parameters and formatted results, and source-located
+errors for invalid entry-frame captures. Disabled-assertion coverage now uses
+an inline hub-initializer callback directly. No baseline assertions or consuming
+scripts were changed to conceal failures. No manual gameplay validation or full
+remaining-suite rerun was performed.
+
+Stopped for review. The next migration discussion is source-owned Entity arrival
+delegates: agree on capture lifetime, cancellation/replacement, and scene/entity
+callback context before implementation. Parent/Scene lifecycle and deferred
+constructor-failure cleanup remain separate.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
