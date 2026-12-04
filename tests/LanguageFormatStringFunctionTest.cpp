@@ -1322,6 +1322,7 @@ BOOST_AUTO_TEST_CASE(format_string_direct_lookup_does_not_create_expression_func
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     std::vector<ScriptFunction*> functions;
     fixture.getRuntime().getScriptFunctions(functions);
+    std::erase_if(functions, [](const auto* function) { return function->getPath() != "main.nomad"; });
     BOOST_TEST(functions.size() == 1);
     const auto outcome = fixture.execute("main");
     BOOST_TEST(outcome.text == "7:10");

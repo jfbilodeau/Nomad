@@ -1913,8 +1913,8 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
         BOOST_TEST_CONTEXT(expected) {
             Runtime declarationRuntime;
             auto compiler = declarationRuntime.createCompiler();
+            configureSystemCompiler(*compiler);
             CompilerContext context(compiler.get());
-            registerSystemFunctions(&context);
             auto pointSources = loadGameGeometrySources();
             std::erase_if(pointSources.sources, [](const ScriptSource& declaration) {
                 return declaration.scriptName != "$game.point";

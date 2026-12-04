@@ -1,10 +1,12 @@
 // Copyright (c) 2025-2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <LanguageTestFixture.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 
+#include <nomad/script/Documentation.hpp>
 #include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 
@@ -16,14 +18,18 @@
 #include "nomad/system/TempHeap.hpp"
 #include "nomad/system/Memory.hpp"
 
+#include <boost/json.hpp>
 #include <boost/scope_exit.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <new>
 #include <numbers>
+#include <regex>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -44,7 +50,7 @@ BOOST_AUTO_TEST_CASE(standalone_math_uses_the_callers_compiler_with_unresolved_h
         ""
     );
     BOOST_REQUIRE(hostFunction.isValid());
-    registerSystemFunctions(&context);
+    nomad::test::configureSystemCompiler(*compiler);
     BOOST_TEST(runtime.getFunctionId("math.clamp").isInvalid());
     BOOST_TEST(!runtime.getNativeFunction(hostFunction)->isSignatureResolved());
     compiler->registerSources(&context, {{{"main", {"standalone.nomad",
@@ -58,6 +64,12 @@ BOOST_AUTO_TEST_CASE(standalone_math_uses_the_callers_compiler_with_unresolved_h
     BOOST_REQUIRE(clamp.isResolved());
     BOOST_TEST(runtime.getScriptFunction(clamp.id) != nullptr);
     BOOST_TEST(runtime.getCallable(clamp.id)->getFullName() == "math$math.clamp");
+    const SourceText mathFile{
+        "",
+        "",
+        nomad::getSdkDirectory() / "modules" / "system" / "scripts" / "math.nomad"
+    };
+    BOOST_TEST(runtime.getCallable(clamp.id)->getSourceIdentity() == mathFile.getIdentity());
     BOOST_TEST(runtime.getNativeFunctionId("math.clamp").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("math.hypotenuse").isValid());
     VirtualMachine machine(&runtime);
@@ -65,6 +77,50 @@ BOOST_AUTO_TEST_CASE(standalone_math_uses_the_callers_compiler_with_unresolved_h
     RuntimeValue result;
     machine.executeFunction(runtime.getScriptFunctionId("main"), {}, result);
     BOOST_TEST(result.getIntegerValue() == 5);
+    std::ostringstream grammar;
+    generateTextMateGrammar(&runtime, grammar);
+    const auto parsed = boost::json::parse(grammar.str());
+    const auto& pattern = parsed.as_object().at("repository").as_object().at("functions")
+        .as_object().at("patterns").as_array()[0].as_object().at("match").as_string();
+    const std::regex functions(pattern.c_str());
+    for (const auto* name : {"math.absolute", "math.clamp", "math.toDegrees", "math.toRadians", "math.hypotenuse"}) {
+        BOOST_TEST(std::regex_match(NomadString{name}, functions));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(system_math_reads_ordinary_module_files_and_honors_source_overrides) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    nomad::test::configureSystemCompiler(*compiler);
+    CompilerContext context(compiler.get());
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
+    auto sources = loadSourceRoots(getModuleScriptRoots(modules));
+    BOOST_REQUIRE(sources.diagnostics.empty());
+    const auto math = std::ranges::find(sources.sources, "$system.math", &ScriptSource::scriptName);
+    BOOST_REQUIRE(math != sources.sources.end());
+    auto snapshot = *math;
+    snapshot.source.sourceName = "editor:math";
+    const auto constant = snapshot.source.text.find("const PI = ");
+    BOOST_REQUIRE(constant != NomadString::npos);
+    const auto end = snapshot.source.text.find('\n', constant);
+    BOOST_REQUIRE(end != NomadString::npos);
+    snapshot.source.text.replace(constant, end - constant, "const PI = 3.0");
+    const SourceBatch overrides{{
+        snapshot,
+        {"main", {"application.nomad", "return math.toRadians 180.0\n"}}
+    }, {}};
+    compiler->registerSources(&context, overrides);
+    const auto compiled = compiler->compileFunctions(&context);
+    BOOST_REQUIRE_MESSAGE(compiled, (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : ""));
+    const auto id = runtime.getScriptFunctionId("math.toRadians");
+    BOOST_REQUIRE(id.isValid());
+    BOOST_TEST(runtime.getScriptFunction(id)->getPath() == "editor:math");
+    BOOST_TEST(runtime.getCallable(id)->getSourceIdentity() == snapshot.source.getIdentity());
+    VirtualMachine machine(&runtime);
+    runtime.initializeScripts();
+    RuntimeValue result;
+    machine.executeFunction(runtime.getScriptFunctionId("main"), {}, result);
+    BOOST_TEST(result.getFloatValue() == 3.0f, boost::test_tools::tolerance(0.000001f));
 }
 
 BOOST_AUTO_TEST_CASE(common_functions_are_callable_with_float_and_integer_overloads) {
@@ -159,7 +215,8 @@ fun truncated value:float
     return math.truncate value
 end
 )nomad");
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     BOOST_TEST(std::isnan(fixture.execute("negativeRoot").floatValue));
     BOOST_TEST(std::isnan(fixture.execute("invalidArc").floatValue));
     const auto logarithm = fixture.execute("zeroLogarithm").floatValue;
@@ -205,11 +262,20 @@ end
         const auto degrees = fixture.execute("degrees", {RuntimeValue{value}}).floatValue;
         const auto expectedRadians = value * (std::numbers::pi_v<NomadFloat> / 180.0f);
         const auto expectedDegrees = value * (180.0f / std::numbers::pi_v<NomadFloat>);
-        BOOST_TEST(radians == expectedRadians);
-        BOOST_TEST(degrees == expectedDegrees);
+        if (std::isfinite(value)) {
+            BOOST_TEST(radians == expectedRadians, boost::test_tools::tolerance(0.000001f));
+            BOOST_TEST(degrees == expectedDegrees, boost::test_tools::tolerance(0.000001f));
+        } else {
+            BOOST_TEST(std::isinf(radians));
+            BOOST_TEST(std::isinf(degrees));
+        }
+
         BOOST_TEST(std::signbit(radians) == std::signbit(expectedRadians));
         BOOST_TEST(std::signbit(degrees) == std::signbit(expectedDegrees));
     }
+
+    BOOST_TEST(std::isnan(fixture.execute("radians", {RuntimeValue{nan}}).floatValue));
+    BOOST_TEST(std::isnan(fixture.execute("degrees", {RuntimeValue{nan}}).floatValue));
 
     const auto truncated = fixture.execute("truncated", {RuntimeValue{NomadFloat{-0.25f}}}).floatValue;
     BOOST_TEST(truncated == 0.0f);

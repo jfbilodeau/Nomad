@@ -181,7 +181,10 @@ parameters, or an object-script receiver. Enum types and values have qualified n
 an enum `State` inside `hub game` is named `game.State`, with values such as
 `game.State.Ready`.
 
-A hub name is reserved and cannot also name a value, function, or type.
+A hub name is reserved and cannot also name a global value, function, or type.
+Function and callback parameters may share a hub's name. Within their lexical
+scope, parameters take precedence over same-named global declarations; qualified
+references retain their normal lookup.
 Existing dotted identifiers remain supported; they do not implicitly declare
 hubs.
 

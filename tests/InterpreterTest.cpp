@@ -960,6 +960,118 @@ BOOST_AUTO_TEST_CASE(interpreter_context_executes_single_line_assignments_and_ex
     BOOST_TEST(context.getResult()->getValue().getFloatValue() == 4.0f);
 }
 
+BOOST_AUTO_TEST_CASE(interactive_native_overloads_use_the_selected_return_type_in_either_order)
+{
+    for (const auto voidFirst : {false, true}) {
+        Runtime runtime;
+        auto voidCalls = 0;
+        auto valueCalls = 0;
+        const auto registerVoid = [&] {
+            return runtime.registerNativeFunction(
+                "input.pick",
+                [&](const NomadInteger) { ++voidCalls; },
+                {{"value", ""}},
+                NomadDoc("")
+            );
+        };
+        const auto registerValue = [&] {
+            return runtime.registerNativeFunction(
+                "input.pick",
+                [&](const NomadString& value) {
+                    ++valueCalls;
+
+                    return value;
+                },
+                {{"value", ""}},
+                NomadDoc("")
+            );
+        };
+        BOOST_REQUIRE((voidFirst ? registerVoid() : registerValue()).isValid());
+        BOOST_REQUIRE((voidFirst ? registerValue() : registerVoid()).isValid());
+        auto machine = runtime.createVirtualMachine();
+        const Interpreter interpreter(*machine);
+        const auto stringsBefore = RuntimeValue::getLiveStringCount();
+        {
+            InterpreterContext context(interpreter);
+            BOOST_REQUIRE(interpreter.execute("input.pick 7", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_TEST(context.getResult()->getType()->isVoid());
+            BOOST_TEST(voidCalls == 1);
+            BOOST_TEST(valueCalls == 0);
+
+            BOOST_REQUIRE(interpreter.execute("input.pick \"kept\"", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_REQUIRE(context.getResult()->getType() == runtime.getStringType());
+            BOOST_TEST(NomadString(context.getResult()->getValue().getStringValue()) == "kept");
+            BOOST_TEST(valueCalls == 1);
+
+            for (const auto* source : {
+                "value = input.pick 7", "1 + (input.pick 7)", "input.pick (input.pick 7)"
+            }) {
+                BOOST_TEST_CONTEXT(source) {
+                    BOOST_TEST(!interpreter.execute(source, context));
+                    BOOST_TEST(context.getResult() == nullptr);
+                    BOOST_REQUIRE(context.getFirstError().has_value());
+                    BOOST_TEST(context.getFirstError()->message.find("does not return a value") != NomadString::npos);
+                    BOOST_TEST(voidCalls == 1);
+                    BOOST_TEST(valueCalls == 1);
+                }
+            }
+
+            BOOST_TEST(context.getVariableValue("value") == nullptr);
+            BOOST_REQUIRE(interpreter.execute("input.pick 7\ninput.pick \"discarded\"", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_TEST(context.getResult()->getType()->isVoid());
+            BOOST_TEST(voidCalls == 2);
+            BOOST_TEST(valueCalls == 2);
+        }
+
+        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(interactive_source_overloads_preserve_void_calls_and_owned_results_in_either_order)
+{
+    for (const auto voidFirst : {false, true}) {
+        nomad::test::LanguageTestFixture fixture;
+        const auto voidDeclaration = NomadString{
+            "fun pick value:int\ninput.calls = input.calls + 1\nend\n"
+        };
+        const auto valueDeclaration = NomadString{
+            "fun pick value:string\ninput.calls = input.calls + 1\nreturn value\nend\n"
+        };
+        fixture.addFunction("declarations",
+            "hub input\ncalls = 0\n" +
+            (voidFirst ? voidDeclaration + valueDeclaration : valueDeclaration + voidDeclaration) +
+            "end\n"
+        );
+        const auto compiled = fixture.compile();
+        BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+        auto& runtime = fixture.getRuntime();
+        runtime.initializeScripts();
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        const auto stringsBefore = RuntimeValue::getLiveStringCount();
+        {
+            InterpreterContext context(interpreter);
+            BOOST_REQUIRE(interpreter.execute("input.pick \"source result\"", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_REQUIRE(context.getResult()->getType() == runtime.getStringType());
+            BOOST_TEST(NomadString(context.getResult()->getValue().getStringValue()) == "source result");
+            BOOST_REQUIRE(interpreter.execute("input.pick 7", context));
+            BOOST_REQUIRE(context.getResult() != nullptr);
+            BOOST_TEST(context.getResult()->getType()->isVoid());
+            BOOST_REQUIRE(interpreter.execute("input.calls", context));
+            BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 2);
+            BOOST_TEST(!interpreter.execute("value = input.pick 7", context));
+            BOOST_TEST(context.getResult() == nullptr);
+            BOOST_REQUIRE(interpreter.execute("input.calls", context));
+            BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 2);
+        }
+
+        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(interactive_input_preserves_expression_statement_and_multiline_classification)
 {
     nomad::test::LanguageTestFixture fixture;

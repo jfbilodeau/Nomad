@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 namespace nomad {
 
@@ -1020,14 +1021,28 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
         createMatchPattern("constant.language.boolean.nomad", createWordPattern({"true", "false"}))
     );
 
-    std::vector<NomadString> nativeFunctionNames;
+    std::vector<NomadString> functionNames;
     const auto nativeFunctions = runtime->getNativeFunctions();
-    nativeFunctionNames.reserve(nativeFunctions.size());
+    functionNames.reserve(nativeFunctions.size());
     for (const auto* nativeFunction : nativeFunctions) {
-        nativeFunctionNames.push_back(nativeFunction->getQualifiedName());
+        functionNames.push_back(nativeFunction->getQualifiedName());
     }
+
+    std::vector<const ScriptFunction*> scriptFunctions;
+    std::as_const(*runtime).getScriptFunctions(scriptFunctions);
+    for (const auto* function : scriptFunctions) {
+        if (
+            !function->isNested() &&
+            !function->getQualifiedName().starts_with('$') &&
+            !runtime->isPropertyAccessor(function->getId()) &&
+            runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))
+        ) {
+            functionNames.push_back(function->getQualifiedName());
+        }
+    }
+
     repository["functions"] = createPatternRepositoryEntry(
-        createMatchPattern("support.function.nomad", createWordPattern(nativeFunctionNames))
+        createMatchPattern("support.function.nomad", createWordPattern(functionNames))
     );
 
     repository["nativeMembers"] = createPatternRepositoryEntry(

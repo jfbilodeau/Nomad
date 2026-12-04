@@ -580,6 +580,10 @@ bool FunctionCallExpression::isTerminal() const {
     return false;
 }
 
+void FunctionCallExpression::setAllowVoid(const bool allowVoid) {
+    m_allowVoid = allowVoid;
+}
+
 void FunctionCallExpression::onResolve(CompilerContext* context, ScriptCallableBase* function) {
     NomadString error;
     m_function = resolveFunctionCallArguments(context, function, m_name, &m_arguments, error);
@@ -618,7 +622,7 @@ void FunctionCallExpression::onResolve(CompilerContext* context, ScriptCallableB
         return;
     }
 
-    if (returnType->isVoid()) {
+    if (returnType->isVoid() && !m_allowVoid) {
         reportError(context, function, "Function '" + m_name + "' does not return a value");
         return;
     }

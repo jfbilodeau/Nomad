@@ -1561,7 +1561,11 @@ BOOST_AUTO_TEST_CASE(static_values_are_installed_without_executable_assignments)
     const auto start = initializer->getFunctionStart();
     BOOST_TEST(runtime.getInstructions()[start].fn ==
         runtime.getInstructionFn(runtime.getInstructionId(OpCodes::op_return)));
-    BOOST_TEST(runtime.getScriptFunctionCount() == 2U);
+    std::vector<const ScriptFunction*> functions;
+    std::as_const(runtime).getScriptFunctions(functions);
+    BOOST_TEST(std::ranges::count_if(functions, [](const auto* function) {
+        return function->getPath() == "main.nomad";
+    }) == 2U);
     RuntimeValue value;
     runtime.getContextVariableValue(runtime.getContextVariableId("example.y"), value);
     BOOST_TEST(value.getIntegerValue() == 12);

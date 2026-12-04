@@ -3438,10 +3438,46 @@ Entity geometry needs no native implementation binding. Creating a Game still
 neither compiles declarations nor executes an entry script.
 
 Entity steering also requires the system math APIs. ModuleHost loads the game's
-system dependency automatically. Standalone hosts must provide those functions
-before compiling Entity, for example through `registerSystemFunctions(&runtime)`,
-or by compiling the system module declarations and binding their implementations
-with `registerSystemHubFunctions(&runtime)`.
+system dependency automatically through ordinary module source roots and compiler
+hooks. Hosts managing their own Runtime and compiler use the same source-loading
+APIs and native binding entry points:
+
+```cpp
+auto compiler = runtime.createCompiler();
+const auto modules = nomad::resolveModules(sdkDirectory / "modules", {"system"});
+compiler->registerSourceRoots(nomad::getModuleScriptRoots(modules));
+nomad::registerSystemPrimitives(&runtime);
+compiler->registerPhaseHook([&runtime, bound = false](
+    nomad::CompilerContext*,
+    const nomad::CompilationPhase phase
+) mutable {
+    if (phase == nomad::CompilationPhase::Parse && !bound) {
+        nomad::registerSystemHubFunctions(&runtime);
+        bound = true;
+    }
+});
+nomad::CompilerContext context(compiler.get());
+compiler->registerSources(&context, applicationSources);
+if (!compiler->compileFunctions(&context)) {
+    for (const auto& diagnostic : context.getDiagnostics()) {
+        nomad::log::error(nomad::formatDiagnostic(diagnostic));
+    }
+
+    throw nomad::NomadException("System and application source compilation failed");
+}
+```
+
+Configure all source and object-script roots before registering source snapshots.
+The compiler reads the module files and honors ordinary source overrides; no
+Nomad scripts are embedded in the native system library. The parse hook binds the
+foreign declarations after their signatures are available. Compile before
+invoking math from C++ or the interpreter.
+
+The former `registerSystemFunctions` convenience API is removed.
+`registerSystemPrimitives(&runtime)` registers breakpoint/conversion functions;
+`registerSystemHubFunctions(&runtime)` binds existing math foreign declarations
+without loading sources. ModuleHost performs these steps through the system
+module's hooks, including its application-shutdown callback.
 
 For the complete source game-type API, call `bindGameTypes(runtime)` after
 compiling the game module declarations. It binds PhysicsWorld/PhysicsBody
@@ -3685,9 +3721,11 @@ multiline `if`, `while`, `until`, `do`, and `for` statements. It also accepts a
 single expression, empty input, and void calls. This is the single general
 source-execution API; the former public `evaluateExpression` API has been removed.
 Use `context.getResult()` for the owned typed result, including a void value when
-the input produces no value. Each call clears the context's previous result and
-diagnostics. Syntax, type-resolution, and execution failures return `false` with
-diagnostics and no result.
+the input produces no value. A standalone single-line call preserves the selected
+overload's result regardless of registration order. A selected void overload is
+valid as a statement, but not where a value is required. Each call clears the
+context's previous result and diagnostics. Syntax, type-resolution, and execution
+failures return `false` with diagnostics and no result.
 
 The `SourceText` overload uses its name for input diagnostics:
 

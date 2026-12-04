@@ -2347,6 +2347,86 @@ the remaining group retains only its two logging and four deferred cleanup
 assertions. No VM/opcode changes or manual gameplay validation. Stopped for review;
 source math conversion remains pending.
 
+#### Shared source math implementations: validated; awaiting review
+
+The approved source slice moves int/float absolute and clamp, integer
+minimum/maximum, and degree/radian conversions into math.nomad. Float min/max,
+rounding, trigonometric/exponential/logarithmic functions, square root, power, and
+stable hypotenuse remain native. Source functions use ordinary operations;
+integer-magnitude overflow and reversed bounds use ordinary assertions.
+NaN propagation, infinities, signed zero, and angle-conversion precision remain
+part of the existing numeric contracts.
+
+The initial standalone CompilerContext registration embedded the authoritative
+math source through CMake. That parallel loading path was rejected during review.
+The embedded template, generated-header configuration and registerSystemFunctions
+source-injection API are removed. Lightweight hosts now register ordinary module
+source roots with their compiler and use the existing parse hook to bind native
+signatures, as ModuleHost already does. There is no alternate native math
+implementation, library-owned script source, hidden compilation or new compiler
+loading mechanism.
+
+Validation exposed a lexical-parameter prerequisite, approved before changing
+compiler semantics: parameters and their captured values take precedence over
+same-named global functions/constants/hubs; unrelated hub names no longer forbid
+parameter declarations. Qualified references and receiver/keyword rules remain
+unchanged. The fix is shared compiler resolution, not renaming library parameters
+or changing application scripts to hide the failure.
+Validation: ALL_BUILD, audio, bindings, tooling, module script staging, compiler
+exports, LSP process, module-runtime integration, graphical package smoke,
+binding freshness, and regenerated strict MkDocs pass. TextMate generation now
+includes public source functions as well as native functions, preserving the
+previous exported grammar after regeneration; a math-highlighting regression
+covers both implementation kinds. The source math and standalone-host regressions cover int extremes,
+NaNs, infinities, signed zero, ordinary assertion diagnostics, unresolved host
+types, and shared source metadata. Angle conversions meet a 1e-6 relative float
+tolerance; they are not required to be bit-identical to C++ constants.
+
+The parameter-scope regressions cover global functions/constants/hubs, qualified
+references, callback parameters, and captured parameters. Language fixtures
+configure the ordinary module roots before source registration so callers can
+still append source/object roots first. Compiler-inspection tests count the source under test
+without mistaking standard-library functions for generated expression functions.
+
+The 806-case language group retains only its known diagnostic assertion.
+The 788-case remaining group retains only its two logging and four deferred
+constructor-cleanup assertions. No baseline assertions or consuming scripts
+were changed to hide engine failures. No VM/opcode changes, full Linux SDK
+rebuild, or manual gameplay validation.
+
+Stopped for review. The next migration discussion is source-owned Entity arrival
+callbacks: agree on delegate capture lifetime, cancellation/replacement, and
+scene/entity callback context before implementation. Parent/Scene lifecycle and
+deferred failure cleanup remain separate.
+
+Source-loading cleanup validation: ALL_BUILD, bindings, tooling, source staging,
+compiler exports, LSP process, module-runtime integration, graphical package
+smoke, binding freshness, unchanged regenerated grammar, and strict MkDocs pass.
+Regressions verify file-backed source identity, unresolved host types, and ordinary
+compiler overrides changing math behavior without rebuilding the native library.
+The 806-case language group retains only its known diagnostic assertion, and the
+789-case remaining group retains only the two logging and four deferred cleanup
+assertions. No embedding or source-injection API references remain in native
+library/test code, and no new production loading mechanism or module-ownership
+change was introduced. Existing unrelated worktree changes are preserved.
+
+#### Interactive overload return contexts: validated; awaiting review
+
+Standalone interpreter calls preserve the result of the overload selected by
+argument types, regardless of whether a void or value-returning overload was
+registered first. Void calls remain valid statements and are rejected before
+execution in assignments, arguments, and compound expressions. Multiline call
+statements continue to discard results. Native and compiled source overloads
+share the existing resolver; no VM or source-loading changes were needed.
+
+Validation: ALL_BUILD passes. Two new interpreter regressions cover native and
+source overloads in both orders, owned-string results and cleanup, value-context
+rejection without side effects, and multiline result discarding. The 806-case
+language group retains only its known diagnostic assertion; the 791-case
+remaining group retains only its two logging and four deferred constructor-cleanup
+assertions. Strict MkDocs and whitespace checks pass. These baseline assertions
+were not changed. No manual gameplay validation was performed. Stopped for review.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

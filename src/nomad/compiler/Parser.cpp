@@ -124,10 +124,6 @@ bool parseParameters(
             context->addError("Parameter '" + name + "' is already defined", tokens);
             return false;
         }
-        if (context->getRuntime()->isHub(name)) {
-            context->addError("Parameter name '" + name + "' is reserved by a hub", tokens);
-            return false;
-        }
         const auto* type = parseType(context, tokens);
         if (type == nullptr) {
             return false;
@@ -255,6 +251,10 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
         return std::make_unique<IdentifierExpression>(parent, line, column, name);
     }
 
+    if (context->getCompiler()->getIdentifierType(name, function) == IdentifierType::Parameter) {
+        return std::make_unique<IdentifierExpression>(parent, line, column, name);
+    }
+
     if (declaringType == nullptr || !name.starts_with("this.")) {
         const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
         const auto functionId = context->getRuntime()->getFunctionId(registeredName);
@@ -372,6 +372,8 @@ std::unique_ptr<Expression> parseStatementExpression(
 
     if (auto* member = expression->asNativeExpression()) {
         member->setAllowVoid(true);
+    } else if (auto* call = dynamic_cast<FunctionCallExpression*>(expression.get())) {
+        call->setAllowVoid(true);
     }
 
     return expression;
@@ -580,7 +582,10 @@ std::unique_ptr<Statement> parseStatement(
         context->getCompiler()->resolveDeclarationName(qualifiedName, function)
     );
 
-    if (functionId.isValid()) {
+    if (
+        functionId.isValid() &&
+        context->getCompiler()->getIdentifierType(qualifiedName, function) != IdentifierType::Parameter
+    ) {
         const auto callLine = tokens->getLineIndex();
         auto statement = parseFunctionCall(context, function, tokens, qualifiedName);
 
@@ -1454,7 +1459,10 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
     // auto& identifier = token.textValue;
 
     if (token.type == TokenType::Identifier) {
-        if (context->getCompiler()->getDeclaringType(function) != nullptr && token.textValue == "this") {
+        if (
+            (context->getCompiler()->getDeclaringType(function) != nullptr && token.textValue == "this") ||
+            context->getCompiler()->getIdentifierType(token.textValue, function) == IdentifierType::Parameter
+        ) {
             return std::make_unique<IdentifierExpression>(
                 parent, tokens->getLineIndex(), token.column, token.textValue
             );

@@ -1,12 +1,11 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <LanguageTestFixture.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
-
-#include <nomad/system/SystemFunctions.hpp>
 
 namespace nomad::test {
 
@@ -14,7 +13,7 @@ LanguageTestFixture::LanguageTestFixture() :
     m_virtualMachine(m_runtime.createVirtualMachine()),
     m_compiler(m_runtime.createCompiler()),
     m_context(std::make_unique<CompilerContext>(m_compiler.get())) {
-    registerSystemFunctions(m_context.get());
+    configureSystemCompiler(*m_compiler);
 }
 
 LanguageTestFixture::~LanguageTestFixture() = default;

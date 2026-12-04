@@ -98,6 +98,39 @@ BOOST_AUTO_TEST_CASE(function_parameters_of_each_type)
     BOOST_TEST(outcome.text == "item:3");
 }
 
+BOOST_AUTO_TEST_CASE(parameters_shadow_global_declarations_without_changing_qualified_lookup)
+{
+    const auto outcome = runSource(
+        "const DEFAULT = 99\n"
+        "fun first\nreturn 100\nend\n"
+        "hub second\nconst OFFSET = 10\nend\n"
+        "fun total first:int second:int DEFAULT:int\n"
+        "return first + second + DEFAULT + second.OFFSET\nend\n"
+        "return total 3 4 5\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 22);
+}
+
+BOOST_AUTO_TEST_CASE(callback_parameters_and_captures_keep_lexical_precedence_over_globals)
+{
+    const auto outcome = runSource(
+        "hub second\nconst OFFSET = 10\nend\n"
+        "fun first\nreturn 100\nend\n"
+        "delegate Unary value:int return int\n"
+        "fun keep operation:Unary\nreturn operation\nend\n"
+        "fun captured first:int second:int\n"
+        "return keep fun value\nreturn first + second + value\nend\nend\n"
+        "fun named\nreturn keep fun second\nreturn second + 1\nend\nend\n"
+        "return (Unary.invoke (captured 3 4) 5) + (Unary.invoke (named) 6)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 19);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
 BOOST_AUTO_TEST_CASE(function_arguments_accept_expressions)
 {
     const auto outcome = runSource(

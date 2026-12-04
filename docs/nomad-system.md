@@ -68,9 +68,10 @@ infinity, and overflow can return infinity. `minimum` and `maximum` ignore a
 single NaN operand and return NaN when both operands are NaN. `clamp` returns NaN
 if its value or either bound is NaN.
 
-Reversed clamp bounds raise a runtime error rather than being reordered.
-`absolute` also raises an error for the minimum `int`, whose positive magnitude
-cannot be represented by an `int`.
+Reversed clamp bounds fail a Nomad assertion rather than being reordered.
+`absolute` also fails an assertion for the minimum `int`, whose positive magnitude
+cannot be represented by an `int`. These errors identify the math function and
+the failed assertion.
 
 String conversions return zero when the string does not start with a number.
 

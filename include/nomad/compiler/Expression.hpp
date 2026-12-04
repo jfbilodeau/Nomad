@@ -94,6 +94,7 @@ public:
     [[nodiscard]] ArgumentList* getArguments();
     [[nodiscard]] const ArgumentList* getArguments() const;
     [[nodiscard]] NomadIndex getArgumentCount() const;
+    void setAllowVoid(bool allowVoid);
     [[nodiscard]] bool supportsReturnDestination() const override;
     [[nodiscard]] bool usesReceiver() const override;
 
@@ -112,6 +113,7 @@ private:
     NomadString m_name;
     const Function* m_function = nullptr;
     ArgumentList m_arguments;
+    bool m_allowVoid = false;
 };
 
 class NativeMemberExpression final : public Expression {

@@ -35,6 +35,28 @@
 
 namespace nomad {
 
+namespace {
+
+const ScriptCallableBase* findParameterScope(
+    const Runtime& runtime,
+    const ScriptCallableBase* function,
+    const NomadString& name
+) {
+    for (auto* scope = function; scope != nullptr; scope = runtime.getScriptCallable(scope->getParentId())) {
+        if (scope->getVariableId(name).isValid()) {
+            return nullptr;
+        }
+
+        if (scope->getParameterId(name) != NOMAD_INVALID_ID) {
+            return scope;
+        }
+    }
+
+    return nullptr;
+}
+
+} // namespace
+
 Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
     m_runtime(runtime),
     m_instructions(instructions)
@@ -445,6 +467,10 @@ IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const 
         if (name.starts_with("this.")) return IdentifierType::Unknown;
     }
 
+    if (findParameterScope(*m_runtime, function, sourceName) != nullptr) {
+        return IdentifierType::Parameter;
+    }
+
     const auto reservedType = getReservedIdentifierType(name);
     if (reservedType != IdentifierType::Unknown) {
 
@@ -489,9 +515,6 @@ IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const 
         return IdentifierType::FunctionVariable;
     }
 
-    if (function->getParameterId(name) != NOMAD_INVALID_ID) {
-        return IdentifierType::Parameter;
-    }
     return IdentifierType::Unknown;
 }
 
@@ -522,6 +545,18 @@ void Compiler::getIdentifierDefinition(const NomadString& sourceName, const Scri
     const auto firstCharacter = static_cast<unsigned char>(sourceName[0]);
     if (!(std::isalpha(firstCharacter) || firstCharacter == '_')) {
         definition.identifierType = IdentifierType::Unknown;
+
+        return;
+    }
+
+    if (const auto* scope = findParameterScope(*m_runtime, function, sourceName)) {
+        if (scope == function) {
+            definition.identifierType = IdentifierType::Parameter;
+            definition.parameterId = function->getParameterId(sourceName);
+            definition.valueType = function->getParameterType(definition.parameterId);
+        } else {
+            definition.identifierType = IdentifierType::Unknown;
+        }
 
         return;
     }
@@ -618,14 +653,6 @@ void Compiler::getIdentifierDefinition(const NomadString& sourceName, const Scri
         definition.variableId = variableId;
         definition.valueType = function->getVariableType(variableId);
 
-        return;
-    }
-
-    const auto parameterId = function->getParameterId(name);
-    if (parameterId != NOMAD_INVALID_ID) {
-        definition.identifierType = IdentifierType::Parameter;
-        definition.parameterId = parameterId;
-        definition.valueType = function->getParameterType(parameterId);
         return;
     }
 

@@ -433,11 +433,6 @@ bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* fu
 
             return false;
         }
-        if (context->getRuntime()->isHub(parameterName)) {
-            context->addError("Parameter name '" + parameterName + "' is reserved by a hub", tokens);
-            return false;
-        }
-
         function->addParameter(parameterName, parameterType, "");
     }
 

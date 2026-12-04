@@ -702,18 +702,10 @@ NomadBoolean Interpreter::execute(const SourceText& source, InterpreterContext& 
         const auto isAssignment = parser::hasAssignmentOperator(&tokenizer);
         const auto isStatement = firstToken.type == TokenType::Identifier &&
             compiler->isStatement(firstToken.textValue);
-        const auto functionId = firstToken.type == TokenType::Identifier ?
-            runtime->getFunctionId(compiler->resolveDeclarationName(firstToken.textValue, callable)) : CallableId{};
-        const auto* function = runtime->getFunction(functionId);
-        const auto isValueReturningCall =
-            function != nullptr &&
-            function->getReturnType() != nullptr &&
-            !function->getReturnType()->isVoid();
         const auto parseAsExpression =
             tokenizer.getLineCount() == 1 &&
             !isAssignment &&
-            !isStatement &&
-            (isValueReturningCall || function == nullptr);
+            !isStatement;
         StatementList statements;
         if (parseAsExpression) {
             const auto line = tokenizer.getLineIndex();

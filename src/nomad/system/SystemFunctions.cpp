@@ -2,11 +2,6 @@
 
 #include <nomad/system/SystemFunctions.hpp>
 
-#include <MathSource.hpp>
-
-#include <nomad/compiler/Compiler.hpp>
-#include <nomad/compiler/CompilerContext.hpp>
-
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -312,27 +307,6 @@ void registerConversions(Runtime* runtime) {
 }
 
 } // namespace
-
-void registerSystemFunctions(CompilerContext* context) {
-    if (context == nullptr || context->getCompiler() == nullptr) {
-        throw NomadException("System function registration requires a compiler context");
-    }
-
-    registerSystemPrimitives(context->getRuntime());
-    auto* compiler = context->getCompiler();
-    compiler->registerSources(context, {{
-        {"$system.math", {"math.nomad", detail::mathSource}, "system", NomadPath{"math.nomad"}}
-    }, {}});
-    compiler->registerPhaseHook([runtime = context->getRuntime(), bound = false](
-        CompilerContext*,
-        const CompilationPhase phase
-    ) mutable {
-        if (phase == CompilationPhase::Parse && !bound) {
-            registerSystemHubFunctions(runtime);
-            bound = true;
-        }
-    });
-}
 
 void registerSystemHubFunctions(Runtime* runtime) {
     const auto hubId = runtime->getHubId("math");
