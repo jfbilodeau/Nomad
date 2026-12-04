@@ -14,7 +14,7 @@ LanguageTestFixture::LanguageTestFixture() :
     m_virtualMachine(m_runtime.createVirtualMachine()),
     m_compiler(m_runtime.createCompiler()),
     m_context(std::make_unique<CompilerContext>(m_compiler.get())) {
-    registerSystemFunctions(&m_runtime);
+    registerSystemFunctions(m_context.get());
 }
 
 LanguageTestFixture::~LanguageTestFixture() = default;

@@ -1,0 +1,9 @@
+// Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
+
+#pragma once
+
+namespace nomad::detail {
+
+inline constexpr auto mathSource = R"nomadMath(@NOMAD_MATH_SOURCE@)nomadMath";
+
+} // namespace nomad::detail

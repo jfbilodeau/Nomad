@@ -19,6 +19,7 @@
 #include <TestDirectory.hpp>
 #include <TestGameEntity.hpp>
 #include <TestGameGeometry.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <sstream>
 
@@ -937,7 +938,7 @@ BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     Runtime runtime;
-    registerSystemFunctions(&runtime);
+    nomad::test::compileSystemFunctions(runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
     game->setVirtualMachine(machine);

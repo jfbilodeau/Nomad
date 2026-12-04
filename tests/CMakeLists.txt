@@ -113,6 +113,7 @@ add_executable(
     ./TestDirectory.hpp
     ./TestDirectoryTest.cpp
     ./TestGameEntity.hpp
+    ./TestSystemFunctions.hpp
     ./TileMapDataTest.cpp
     ./TileMapTest.cpp
     ./TypeManagerTest.cpp

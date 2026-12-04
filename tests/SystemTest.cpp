@@ -2,6 +2,14 @@
 
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/CompilerContext.hpp>
+
+#include <nomad/script/NativeCallable.hpp>
+#include <nomad/script/ScriptCallable.hpp>
+
+#include <nomad/system/SystemFunctions.hpp>
+
 #include <boost/test/unit_test.hpp>
 
 #include "nomad/system/String.hpp"
@@ -15,6 +23,7 @@
 #include <cstdint>
 #include <limits>
 #include <new>
+#include <numbers>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -22,6 +31,41 @@
 using namespace nomad;
 
 BOOST_AUTO_TEST_SUITE(system_math)
+
+BOOST_AUTO_TEST_CASE(standalone_math_uses_the_callers_compiler_with_unresolved_host_types) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    const auto hostFunction = runtime.registerNativeFunction(
+        "consumeHostValue",
+        [](VirtualMachine*) {},
+        {defParameter("value", compiler->deferType({"HostValue"}), "")},
+        runtime.getVoidType(),
+        ""
+    );
+    BOOST_REQUIRE(hostFunction.isValid());
+    registerSystemFunctions(&context);
+    BOOST_TEST(runtime.getFunctionId("math.clamp").isInvalid());
+    BOOST_TEST(!runtime.getNativeFunction(hostFunction)->isSignatureResolved());
+    compiler->registerSources(&context, {{{"main", {"standalone.nomad",
+        "class HostValue\nend\nconsumeHostValue new HostValue\nreturn math.clamp 9 2 5\n"
+    }}}, {}});
+    const auto compiled = compiler->compileFunctions(&context);
+    BOOST_REQUIRE_MESSAGE(compiled, (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : ""));
+    const auto clamp = runtime.resolveFunction(
+        "math.clamp", {runtime.getIntegerType(), runtime.getIntegerType(), runtime.getIntegerType()}
+    );
+    BOOST_REQUIRE(clamp.isResolved());
+    BOOST_TEST(runtime.getScriptFunction(clamp.id) != nullptr);
+    BOOST_TEST(runtime.getCallable(clamp.id)->getFullName() == "math$math.clamp");
+    BOOST_TEST(runtime.getNativeFunctionId("math.clamp").isInvalid());
+    BOOST_TEST(runtime.getNativeFunctionId("math.hypotenuse").isValid());
+    VirtualMachine machine(&runtime);
+    runtime.initializeScripts();
+    RuntimeValue result;
+    machine.executeFunction(runtime.getScriptFunctionId("main"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 5);
+}
 
 BOOST_AUTO_TEST_CASE(common_functions_are_callable_with_float_and_integer_overloads) {
     nomad::test::LanguageTestFixture fixture;
@@ -99,6 +143,18 @@ end
 fun nanBound value:float
     return math.clamp 0.5 value 1.0
 end
+fun clampedBounds value:float minimum:float maximum:float
+    return math.clamp value minimum maximum
+end
+fun magnitude value:float
+    return math.absolute value
+end
+fun radians value:float
+    return math.toRadians value
+end
+fun degrees value:float
+    return math.toDegrees value
+end
 fun truncated value:float
     return math.truncate value
 end
@@ -123,6 +179,38 @@ end
     BOOST_TEST(fixture.execute("larger", {RuntimeValue{nan}}).floatValue == 2.0f);
     BOOST_TEST(std::isnan(fixture.execute("clamped", {RuntimeValue{nan}}).floatValue));
     BOOST_TEST(std::isnan(fixture.execute("nanBound", {RuntimeValue{nan}}).floatValue));
+    const auto infinity = std::numeric_limits<NomadFloat>::infinity();
+    const auto magnitude = fixture.execute("magnitude", {RuntimeValue{-0.0f}}).floatValue;
+    BOOST_TEST(magnitude == 0.0f);
+    BOOST_TEST(!std::signbit(magnitude));
+    BOOST_TEST(std::isnan(fixture.execute("magnitude", {RuntimeValue{nan}}).floatValue));
+    BOOST_TEST(fixture.execute("magnitude", {RuntimeValue{-infinity}}).floatValue == infinity);
+    const auto bounded = [&](const NomadFloat value, const NomadFloat minimum, const NomadFloat maximum) {
+        const auto outcome = fixture.execute(
+            "clampedBounds", {RuntimeValue{value}, RuntimeValue{minimum}, RuntimeValue{maximum}}
+        );
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+
+        return outcome.floatValue;
+    };
+    BOOST_TEST(std::isnan(bounded(0.5f, 0.0f, nan)));
+    BOOST_TEST(std::isnan(bounded(0.5f, nan, nan)));
+    BOOST_TEST(bounded(infinity, -1.0f, 1.0f) == 1.0f);
+    BOOST_TEST(bounded(-infinity, -1.0f, 1.0f) == -1.0f);
+    BOOST_TEST(bounded(infinity, -infinity, infinity) == infinity);
+    BOOST_TEST(std::signbit(bounded(-0.0f, 0.0f, 1.0f)));
+    BOOST_TEST(!std::signbit(bounded(0.0f, -0.0f, 1.0f)));
+    for (const auto value : {0.0f, -0.0f, 1.0f, -180.0f, 1.0e30f, 1.0e-30f, infinity, -infinity}) {
+        const auto radians = fixture.execute("radians", {RuntimeValue{value}}).floatValue;
+        const auto degrees = fixture.execute("degrees", {RuntimeValue{value}}).floatValue;
+        const auto expectedRadians = value * (std::numbers::pi_v<NomadFloat> / 180.0f);
+        const auto expectedDegrees = value * (180.0f / std::numbers::pi_v<NomadFloat>);
+        BOOST_TEST(radians == expectedRadians);
+        BOOST_TEST(degrees == expectedDegrees);
+        BOOST_TEST(std::signbit(radians) == std::signbit(expectedRadians));
+        BOOST_TEST(std::signbit(degrees) == std::signbit(expectedDegrees));
+    }
+
     const auto truncated = fixture.execute("truncated", {RuntimeValue{NomadFloat{-0.25f}}}).floatValue;
     BOOST_TEST(truncated == 0.0f);
     BOOST_TEST(std::signbit(truncated));
@@ -142,24 +230,40 @@ fun floatBounds
 end
 )nomad");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_CHECK_EXCEPTION(
-        (void)fixture.execute("integerMagnitude", {RuntimeValue{std::numeric_limits<NomadInteger>::min()}}),
-        NomadException,
-        [](const NomadException& error) {
-            return NomadStringView{error.what()}.find("math.absolute") != NomadStringView::npos;
-        }
+    const auto magnitude = fixture.execute(
+        "integerMagnitude", {RuntimeValue{std::numeric_limits<NomadInteger>::min()}}
     );
+    BOOST_REQUIRE(magnitude.fault.has_value());
+    BOOST_TEST(magnitude.fault->find("Assertion failed: math.absolute") != NomadString::npos);
     for (const auto* function : {"integerBounds", "floatBounds"}) {
-        BOOST_CHECK_EXCEPTION(
-            (void)fixture.execute(function),
-            NomadException,
-            [](const NomadException& error) {
-                return NomadStringView{error.what()} == "math.clamp requires minimum <= maximum";
-            }
-        );
+        const auto outcome = fixture.execute(function);
+        BOOST_REQUIRE(outcome.fault.has_value());
+        BOOST_TEST(outcome.fault->find("Assertion failed: math.clamp") != NomadString::npos);
     }
 
     BOOST_TEST(fixture.execute("integerMagnitude", {RuntimeValue{NomadInteger{-7}}}).integerValue == 7);
+}
+
+BOOST_AUTO_TEST_CASE(source_integer_bounds_preserve_extreme_values_without_arithmetic_overflow) {
+    nomad::test::LanguageTestFixture fixture;
+    fixture.addFunction("integerEdges",
+        "params value:int minimum:int maximum:int\n"
+        "assert (math.minimum minimum maximum) == minimum\n"
+        "assert (math.maximum minimum maximum) == maximum\n"
+        "assert (math.absolute (-9223372036854775807)) == 9223372036854775807\n"
+        "return math.clamp value minimum maximum\n"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto minimum = std::numeric_limits<NomadInteger>::min();
+    const auto maximum = std::numeric_limits<NomadInteger>::max();
+    for (const auto value : {minimum, NomadInteger{0}, maximum}) {
+        const auto outcome = fixture.execute(
+            "integerEdges", {RuntimeValue{value}, RuntimeValue{minimum}, RuntimeValue{maximum}}
+        );
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == value);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

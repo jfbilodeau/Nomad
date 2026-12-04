@@ -2,17 +2,19 @@
 
 #include <nomad/system/SystemFunctions.hpp>
 
+#include <MathSource.hpp>
+
+#include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/CompilerContext.hpp>
+
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Float.hpp>
 #include <nomad/system/Integer.hpp>
 
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <limits>
-#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -20,68 +22,8 @@ namespace nomad {
 
 namespace {
 
-NomadInteger absoluteInteger(const NomadInteger value) {
-    if (value == std::numeric_limits<NomadInteger>::min()) {
-        throw NomadException("math.absolute cannot represent the magnitude of the minimum int");
-    }
-
-    return integerAbsolute(value);
-}
-
-NomadInteger clampInteger(
-    const NomadInteger value,
-    const NomadInteger minimum,
-    const NomadInteger maximum
-) {
-    if (minimum > maximum) {
-        throw NomadException("math.clamp requires minimum <= maximum");
-    }
-
-    return std::clamp(value, minimum, maximum);
-}
-
-NomadFloat clampFloat(
-    const NomadFloat value,
-    const NomadFloat minimum,
-    const NomadFloat maximum
-) {
-    if (minimum > maximum) {
-        throw NomadException("math.clamp requires minimum <= maximum");
-    }
-
-    if (std::isnan(minimum) || std::isnan(maximum)) {
-        return std::numeric_limits<NomadFloat>::quiet_NaN();
-    }
-
-    if (value < minimum) {
-        return minimum;
-    }
-
-    if (value > maximum) {
-        return maximum;
-    }
-
-    return value;
-}
-
 template<typename RegisterFunction>
 void registerMathFunctions(RegisterFunction&& registerFunction) {
-    registerFunction(
-        "absolute",
-        floatAbsolute,
-        {
-            {"value", "The value whose magnitude is returned."}
-        },
-        NomadDoc("Returns the nonnegative magnitude of a float.")
-    );
-    registerFunction(
-        "absolute",
-        absoluteInteger,
-        {
-            {"value", "The value whose magnitude is returned."}
-        },
-        NomadDoc("Returns an int magnitude; the minimum int raises an error.")
-    );
     registerFunction(
         "arcCosine",
         [](const NomadFloat value) {
@@ -130,26 +72,6 @@ void registerMathFunctions(RegisterFunction&& registerFunction) {
             {"value", "The float to ceiling."}
         },
         NomadDoc("Ceiling a float value.")
-    );
-    registerFunction(
-        "clamp",
-        clampFloat,
-        {
-            {"value", "The value to limit."},
-            {"minimum", "The lower bound."},
-            {"maximum", "The upper bound."}
-        },
-        NomadDoc("Limits a float to inclusive bounds; reversed bounds raise an error.")
-    );
-    registerFunction(
-        "clamp",
-        clampInteger,
-        {
-            {"value", "The value to limit."},
-            {"minimum", "The lower bound."},
-            {"maximum", "The upper bound."}
-        },
-        NomadDoc("Limits an int to inclusive bounds; reversed bounds raise an error.")
     );
     registerFunction(
         "cosine",
@@ -220,17 +142,6 @@ void registerMathFunctions(RegisterFunction&& registerFunction) {
         NomadDoc("Returns the larger float, ignoring one NaN operand.")
     );
     registerFunction(
-        "maximum",
-        [](const NomadInteger first, const NomadInteger second) {
-            return std::max(first, second);
-        },
-        {
-            {"first", "The first value."},
-            {"second", "The second value."}
-        },
-        NomadDoc("Returns the larger int.")
-    );
-    registerFunction(
         "minimum",
         [](const NomadFloat first, const NomadFloat second) {
             return std::fmin(first, second);
@@ -240,17 +151,6 @@ void registerMathFunctions(RegisterFunction&& registerFunction) {
             {"second", "The second value."}
         },
         NomadDoc("Returns the smaller float, ignoring one NaN operand.")
-    );
-    registerFunction(
-        "minimum",
-        [](const NomadInteger first, const NomadInteger second) {
-            return std::min(first, second);
-        },
-        {
-            {"first", "The first value."},
-            {"second", "The second value."}
-        },
-        NomadDoc("Returns the smaller int.")
     );
     registerFunction(
         "power",
@@ -292,26 +192,6 @@ void registerMathFunctions(RegisterFunction&& registerFunction) {
             {"angle", "The angle in radians."}
         },
         NomadDoc("Returns the tangent of an angle.")
-    );
-    registerFunction(
-        "toDegrees",
-        [](const NomadFloat radians) {
-            return radians * (180.0f / std::numbers::pi_v<NomadFloat>);
-        },
-        {
-            {"radians", "The angle in radians."}
-        },
-        NomadDoc("Converts radians to degrees.")
-    );
-    registerFunction(
-        "toRadians",
-        [](const NomadFloat degrees) {
-            return degrees * (std::numbers::pi_v<NomadFloat> / 180.0f);
-        },
-        {
-            {"degrees", "The angle in degrees."}
-        },
-        NomadDoc("Converts degrees to radians.")
     );
     registerFunction(
         "truncate",
@@ -433,27 +313,25 @@ void registerConversions(Runtime* runtime) {
 
 } // namespace
 
-void registerSystemFunctions(Runtime* runtime) {
-    registerBreakpoint(runtime);
+void registerSystemFunctions(CompilerContext* context) {
+    if (context == nullptr || context->getCompiler() == nullptr) {
+        throw NomadException("System function registration requires a compiler context");
+    }
 
-    registerMathFunctions([runtime](
-        const NomadString& name,
-        auto function,
-        const std::vector<TypedParameterDefinition>& parameters,
-        NomadDocArg
-    ) {
-        const auto id = runtime->registerNativeFunction(
-            "math." + name,
-            std::move(function),
-            parameters,
-            doc
-        );
-        if (id.isInvalid()) {
-            throw NomadException("Failed to register math." + name);
+    registerSystemPrimitives(context->getRuntime());
+    auto* compiler = context->getCompiler();
+    compiler->registerSources(context, {{
+        {"$system.math", {"math.nomad", detail::mathSource}, "system", NomadPath{"math.nomad"}}
+    }, {}});
+    compiler->registerPhaseHook([runtime = context->getRuntime(), bound = false](
+        CompilerContext*,
+        const CompilationPhase phase
+    ) mutable {
+        if (phase == CompilationPhase::Parse && !bound) {
+            registerSystemHubFunctions(runtime);
+            bound = true;
         }
     });
-
-    registerConversions(runtime);
 }
 
 void registerSystemHubFunctions(Runtime* runtime) {

@@ -25,6 +25,7 @@
 
 #include <BindingTestFixture.hpp>
 #include <TestGameGeometry.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <boost/test/unit_test.hpp>
 
@@ -469,7 +470,7 @@ BOOST_AUTO_TEST_CASE(runtime_owns_one_cache_shared_by_host_scopes_and_virtual_ma
 
 BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_binding_vm) {
     Runtime runtime;
-    registerSystemFunctions(&runtime);
+    compileSystemFunctions(runtime);
     auto compiler = runtime.createCompiler();
     const auto sources = loadSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}

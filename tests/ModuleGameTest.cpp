@@ -31,6 +31,7 @@
 #include <LanguageTestFixture.hpp>
 #include <TestDirectory.hpp>
 #include <TestGameEntity.hpp>
+#include <TestSystemFunctions.hpp>
 #include <TestGameGeometry.hpp>
 
 #include <boost/scope_exit.hpp>
@@ -77,7 +78,7 @@ struct ModuleGameFixture {
         options.resourcePath = directory.getPath().string();
         options.audio.directories = std::vector<NomadPath>{};
         options.sprites.directories = std::vector<NomadPath>{};
-        registerSystemFunctions(&runtime);
+        compileSystemFunctions(runtime);
         runtime.registerNativeFunction(
             "markEntryExecuted",
             [this](VirtualMachine*) {
@@ -1123,7 +1124,7 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
 
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     Runtime sourceRuntime;
-    registerSystemFunctions(&sourceRuntime);
+    compileSystemFunctions(sourceRuntime);
     VirtualMachine machine(&sourceRuntime);
     auto game = Game::createForRuntime(&sourceRuntime, options, true);
     game->setVirtualMachine(machine);
@@ -1911,9 +1912,9 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
     for (const auto& [source, expected] : definitions) {
         BOOST_TEST_CONTEXT(expected) {
             Runtime declarationRuntime;
-            registerSystemFunctions(&declarationRuntime);
             auto compiler = declarationRuntime.createCompiler();
             CompilerContext context(compiler.get());
+            registerSystemFunctions(&context);
             auto pointSources = loadGameGeometrySources();
             std::erase_if(pointSources.sources, [](const ScriptSource& declaration) {
                 return declaration.scriptName != "$game.point";

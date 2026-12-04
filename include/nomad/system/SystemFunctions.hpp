@@ -8,7 +8,9 @@
 
 namespace nomad {
 
-void registerSystemFunctions(Runtime* runtime);
+class CompilerContext;
+
+void registerSystemFunctions(CompilerContext* context);
 void registerSystemHubFunctions(Runtime* runtime);
 void registerSystemPrimitives(Runtime* runtime);
 

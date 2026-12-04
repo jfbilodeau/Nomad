@@ -22,6 +22,7 @@
 #include <nomad/system/SystemFunctions.hpp>
 
 #include <TestDirectory.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <boost/test/unit_test.hpp>
 
@@ -72,7 +73,7 @@ std::unique_ptr<Game> createHeadlessGame(Runtime& runtime, const TestDirectory& 
 
 std::unique_ptr<Game> createAudioGame(VirtualMachine& machine, GameOptions options) {
     auto& runtime = *machine.getRuntime();
-    registerSystemFunctions(&runtime);
+    compileSystemFunctions(runtime);
     auto game = Game::createForRuntime(&runtime, options, false);
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
     auto compiler = runtime.createCompiler();

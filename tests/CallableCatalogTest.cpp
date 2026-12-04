@@ -1343,7 +1343,6 @@ BOOST_AUTO_TEST_CASE(duplicate_function_name_is_rejected)
 BOOST_AUTO_TEST_CASE(function_cannot_shadow_native_function)
 {
     Runtime runtime;
-    registerSystemFunctions(&runtime);
 
     BOOST_REQUIRE(runtime.getNativeFunctionId("print").isValid());
 

@@ -609,9 +609,12 @@ BOOST_AUTO_TEST_CASE(system_module_uses_script_declared_hubs_and_preserves_nativ
             "assert (math.hypotenuse 3.0 4.0) == 5.0\n"
             "assert (math.squareRoot 9.0) == 3.0\n"
             "assert (math.absolute (-7)) == 7\n"
+            "assert (math.absolute (-7.5)) == 7.5\n"
             "assert (math.minimum 2 5) == 2\n"
+            "assert (math.maximum 2 5) == 5\n"
             "assert (math.maximum 2.0 5.0) == 5.0\n"
             "assert (math.clamp 7.0 1.0 3.0) == 3.0\n"
+            "assert (math.clamp 7 1 3) == 3\n"
             "assert (math.absolute ((math.atan2 1.0 0.0) - math.PI / 2.0)) < 0.000001\n"
             "assert (math.absolute ((math.toRadians 180.0) - math.PI)) < 0.000001\n"
             "system.exit\nreturn system.roundedNegative"
@@ -642,6 +645,16 @@ BOOST_AUTO_TEST_CASE(system_module_uses_script_declared_hubs_and_preserves_nativ
             BOOST_REQUIRE(functions != nullptr);
             BOOST_REQUIRE(functions->ids.size() == 1U);
             BOOST_TEST(functions->ids.front() == runtime->getNativeFunctionId(NomadString("math.") + name));
+        }
+
+        for (const auto* name : {"math.absolute", "math.clamp", "math.toDegrees", "math.toRadians"}) {
+            std::vector<CallableId> ids;
+            runtime->getFunctionIds(name, ids);
+            BOOST_REQUIRE(!ids.empty());
+            for (const auto id : ids) {
+                BOOST_TEST(runtime->getScriptFunction(id) != nullptr);
+                BOOST_TEST(runtime->getCallable(id)->getFullName() == "math$" + NomadString{name});
+            }
         }
 
         const auto* exitMember = systemHub->getMember("exit");
@@ -696,7 +709,7 @@ BOOST_AUTO_TEST_CASE(system_module_requires_source_declarations_for_math_impleme
     const auto compilation = host->compileSources(host->loadSources({}, overrides), CompilationTarget::Analysis);
     BOOST_TEST(!compilation.succeeded());
     BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
-        return diagnostic.message.find("math.absolute") != NomadString::npos;
+        return diagnostic.message.find("math.arcCosine") != NomadString::npos;
     }));
 }
 
