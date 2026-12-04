@@ -12,8 +12,13 @@ bool CompilationResult::succeeded() const {
     return errorCount == 0;
 }
 
-CompilationResult compileSources(const SourceBatch& batch, Compiler& compiler, const CompilationTarget target) {
-    CompilerContext context(&compiler);
+CompilationResult compileSources(
+    const SourceBatch& batch,
+    Compiler& compiler,
+    const CompilationTarget target,
+    const CompilerOptions& options
+) {
+    CompilerContext context(&compiler, options);
     compiler.registerSources(&context, batch);
     (void)compiler.compileScripts(&context, target);
     const auto diagnostics = context.getDiagnostics();

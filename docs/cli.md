@@ -21,6 +21,19 @@ Project discovery searches the requested directory and its parents for
 Packaging additionally requires an exact match between the runtime bundle
 version and `nomad.version`.
 
+`check`, `run`, and `package` accept `--assertions` or `--no-assertions` to
+override `compiler.assertions`. They are mutually exclusive. Assertions default
+to enabled during development and disabled when packaging; an explicit TOML
+setting applies to both. For example:
+
+```console
+nomad run --no-assertions
+nomad package --assertions
+```
+
+Packages retain unchanged sources and record the selected assertion setting in
+their configuration for compilation at startup.
+
 For `run`, the first `--` ends launcher options. Everything after it, including
 option-looking strings, belongs to the application. With `os` selected,
 scripts read these strings through `os.argv`; the executable, project directory,
@@ -102,6 +115,10 @@ return `void`.
 Checks expose the configured module APIs without opening a window or executing
 scripts. Diagnostics include source locations; errors return a nonzero exit code.
 
+`check` and `dump` accept `--assertions` and `--no-assertions`, with the same
+precedence as project-manager commands. Disabling assertions does not suppress
+syntax or type errors in their conditions.
+
 Instruction dumps include script functions, methods, constructors, and generated
 class initializers. `--function` limits the dump to a named free function.
 
@@ -133,10 +150,14 @@ instead of discovering one from the current directory. Resource paths are
 resolved from that project's configuration. `--debug` enables the debug console and physics debug drawing;
 `--no-debug` disables project-configured debug mode. Neither option changes logging settings.
 
+`--assertions` and `--no-assertions` override assertion compilation for this
+launch, independently of debug mode. They also work with packaged executables.
+
 Direct launches accept application arguments after `--` as well:
 `nomad-runtime --project-path MyProject -- "Player One" --help`.
 Packaged executables use the same convention: `MyGame -- "Player One" --help`.
-After the separator, `--help`, `--project-path`, `--debug`, and `--no-debug` are
+After the separator, `--help`, `--project-path`, `--debug`, `--no-debug`,
+`--assertions`, and `--no-assertions` are
 application data, not runtime options. Without `--`, `os.argv` is empty.
 See [os](nomad-os.md) for startup environment and path snapshots.
 

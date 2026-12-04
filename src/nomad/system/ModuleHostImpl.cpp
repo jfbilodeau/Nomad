@@ -11,6 +11,7 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/Path.hpp>
 
 #include <boost/scope_exit.hpp>
@@ -123,6 +124,11 @@ ModuleHostImpl::ModuleHostImpl(
     m_projectDirectory(std::move(projectDirectory)),
     m_arguments(std::move(arguments)),
     m_mode(mode) {
+    CompilerOptions defaults;
+    defaults.setAssertionsEnabled(
+        !m_configuration.contains("project") || m_configuration.contains("project.executable")
+    );
+    m_compilerOptions = readCompilerOptions(m_configuration, m_arguments, defaults);
     if (mode != ModuleMode::Packaging) {
         if (s_moduleSessionActive.test_and_set()) {
             throw ModuleException("Only one module runtime session may be active in a process");
@@ -355,7 +361,7 @@ CompilationResult ModuleHostImpl::compileSources(const SourceBatch& sources, con
     m_compilationFailed = true;
     CompilationResult result;
     prepareCompilation([&] {
-        result = nomad::compileSources(sources, *m_compiler, target);
+        result = nomad::compileSources(sources, *m_compiler, target, m_compilerOptions);
     });
     m_compilationFailed = !result.succeeded();
     return result;

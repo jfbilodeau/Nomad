@@ -561,7 +561,8 @@ ProjectPackageResult packageProject(
     const NomadProject& project,
     const NomadPath& runtimeDirectory,
     const bool force,
-    const bool dryRun
+    const bool dryRun,
+    const std::optional<CompilerOptions> compilerOptions
 ) {
     const auto& configuration = project.configuration;
 
@@ -721,7 +722,7 @@ ProjectPackageResult packageProject(
             moduleNames.push_back(module.name);
         }
 
-        auto release = NomadConfiguration::parse(serializeReleaseProject(project));
+        auto release = NomadConfiguration::parse(serializeReleaseProject(project, compilerOptions));
         release.setStringArray("nomad.modules", moduleNames);
         std::set<NomadPath> excludedResources;
         ModulePackageContext context{};

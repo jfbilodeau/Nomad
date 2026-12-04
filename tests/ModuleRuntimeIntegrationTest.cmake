@@ -290,7 +290,7 @@ nomadRunTestCommand("Direct runtime arguments stop at separator"
     COMMAND "${RUNTIME}" --project-path "${PROJECT}" -- ${APPLICATION_ARGUMENTS}
     WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" OUTPUT_MATCH "OS_MODULE_COMPLETE")
 nomadRunTestCommand("Package OS application"
-    COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force)
+    COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force --assertions)
 file(GLOB ARCHIVES "${PROJECT}/dist/*.zip")
 list(GET ARCHIVES 0 ARCHIVE)
 set(OS_EXTRACTED "${NOMAD_TEST_ROOT}/os-extracted")
@@ -450,14 +450,84 @@ assert name.length > 0
 print "MODULE_SCRIPTS_COMPLETE"
 system.exit
 ]=])
+set(ASSERTION_PROJECT "${NOMAD_TEST_ROOT}/assertion application")
+file(MAKE_DIRECTORY "${ASSERTION_PROJECT}/res/scripts")
+set(ASSERTION_CONFIGURATION "${SCRIPT_CONFIGURATION}\n[fixture]\nentry = 'main'\n")
+set(ASSERTION_SOURCE "assert false\nprint \"ASSERTION_OMITTED\"\nsystem.exit\n")
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}")
+file(WRITE "${ASSERTION_PROJECT}/res/scripts/main.nomad" "${ASSERTION_SOURCE}")
+set(ASSERTION_CLI "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}")
+set(ASSERTION_RUNTIME "${SCRIPT_SDK}/nomad-runtime${NOMAD_RUNTIME_SUFFIX}")
+function(nomadExpectAssertionFailure DESCRIPTION)
+    nomadRunTestCommand("${DESCRIPTION}" ${ARGN} EXPECT_FAILURE
+        OUTPUT_VARIABLE ASSERTION_OUTPUT ERROR_VARIABLE ASSERTION_ERROR)
+    if(NOT "${ASSERTION_OUTPUT}${ASSERTION_ERROR}" MATCHES "Assertion failed")
+        message(FATAL_ERROR "${DESCRIPTION} did not fail an assertion: ${ASSERTION_OUTPUT}${ASSERTION_ERROR}")
+    endif()
+endfunction()
+nomadExpectAssertionFailure("Development runs include assertions by default"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}")
+nomadRunTestCommand("Run forwards disabled assertions"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" --no-assertions
+    OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadRunTestCommand("Runtime accepts disabled assertions"
+    COMMAND "${ASSERTION_RUNTIME}" --project-path "${ASSERTION_PROJECT}" --no-assertions
+    OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadRunTestCommand("Check forwards assertion options"
+    COMMAND "${ASSERTION_CLI}" check "${ASSERTION_PROJECT}" --no-assertions)
+nomadRunTestCommand("Reject conflicting run assertion flags" EXPECT_FAILURE
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" --assertions --no-assertions)
+nomadRunTestCommand("Reject conflicting runtime assertion flags" EXPECT_FAILURE
+    COMMAND "${ASSERTION_RUNTIME}" --project-path "${ASSERTION_PROJECT}" --assertions --no-assertions)
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}\n[compiler]\nassertions = false\n")
+nomadRunTestCommand("TOML disables assertions during development"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadExpectAssertionFailure("Run assertion option overrides TOML"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" --assertions)
+nomadRunTestCommand("Assertion-looking application arguments remain opaque"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" -- --assertions --no-assertions
+    OUTPUT_MATCH "ASSERTION_OMITTED")
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}")
+nomadRunTestCommand("Package with default assertion settings"
+    COMMAND "${ASSERTION_CLI}" package "${ASSERTION_PROJECT}")
+file(GLOB ASSERTION_ARCHIVES "${ASSERTION_PROJECT}/dist/*.zip")
+list(GET ASSERTION_ARCHIVES 0 ASSERTION_ARCHIVE)
+set(ASSERTION_EXTRACTED "${NOMAD_TEST_ROOT}/assertion-extracted")
+file(ARCHIVE_EXTRACT INPUT "${ASSERTION_ARCHIVE}" DESTINATION "${ASSERTION_EXTRACTED}")
+nomadRunTestCommand("Packaged assertions default to disabled"
+    COMMAND "${ASSERTION_EXTRACTED}/${SCRIPT_EXECUTABLE}"
+    WORKING_DIRECTORY "${ASSERTION_EXTRACTED}" OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadExpectAssertionFailure("Packaged assertion override enables checks"
+    COMMAND "${ASSERTION_EXTRACTED}/${SCRIPT_EXECUTABLE}" --assertions
+    WORKING_DIRECTORY "${ASSERTION_EXTRACTED}")
+file(SHA256 "${ASSERTION_PROJECT}/res/scripts/main.nomad" ASSERTION_SOURCE_HASH)
+file(SHA256 "${ASSERTION_EXTRACTED}/res/scripts/main.nomad" ASSERTION_PACKAGED_HASH)
+file(SHA256 "${SCRIPT_SDK}/modules/system/scripts/math.nomad" ASSERTION_MATH_HASH)
+file(SHA256 "${ASSERTION_EXTRACTED}/modules/system/scripts/math.nomad" ASSERTION_PACKAGED_MATH_HASH)
+if(NOT ASSERTION_SOURCE_HASH STREQUAL ASSERTION_PACKAGED_HASH
+    OR NOT ASSERTION_MATH_HASH STREQUAL ASSERTION_PACKAGED_MATH_HASH)
+    message(FATAL_ERROR "Packaging changed application or module source text")
+endif()
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}\n[compiler]\nassertions = false\n")
+nomadRunTestCommand("Package assertion override enables checks"
+    COMMAND "${ASSERTION_CLI}" package "${ASSERTION_PROJECT}" --assertions --force)
+set(ASSERTION_ENABLED_EXTRACTED "${NOMAD_TEST_ROOT}/assertion-enabled-extracted")
+file(ARCHIVE_EXTRACT INPUT "${ASSERTION_ARCHIVE}" DESTINATION "${ASSERTION_ENABLED_EXTRACTED}")
+nomadExpectAssertionFailure("Packaged assertion setting persists"
+    COMMAND "${ASSERTION_ENABLED_EXTRACTED}/${SCRIPT_EXECUTABLE}"
+    WORKING_DIRECTORY "${ASSERTION_ENABLED_EXTRACTED}")
+nomadRunTestCommand("Packaged runtime option overrides enabled checks"
+    COMMAND "${ASSERTION_ENABLED_EXTRACTED}/${SCRIPT_EXECUTABLE}" --no-assertions
+    WORKING_DIRECTORY "${ASSERTION_ENABLED_EXTRACTED}" OUTPUT_MATCH "ASSERTION_OMITTED")
+
 nomadRunTestCommand("Preview module-script package"
-    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}" --dry-run
+    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}" --dry-run --assertions
     OUTPUT_VARIABLE SCRIPT_PREVIEW)
 if(EXISTS "${SCRIPT_PROJECT}/dist" OR SCRIPT_PREVIEW MATCHES "MODULE_DEFAULT_INITIALIZED|MODULE_FILE_BODY_EXECUTED")
     message(FATAL_ERROR "Module-script dry run wrote output or executed module code")
 endif()
 nomadRunTestCommand("Package module-script application"
-    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}"
+    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}" --assertions
     OUTPUT_VARIABLE SCRIPT_PACKAGE_OUTPUT)
 if(SCRIPT_PACKAGE_OUTPUT MATCHES "MODULE_DEFAULT_INITIALIZED|MODULE_FILE_BODY_EXECUTED")
     message(FATAL_ERROR "Module packaging executed script code")

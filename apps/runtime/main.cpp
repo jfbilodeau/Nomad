@@ -32,6 +32,7 @@ int main(int argc, char** argv) {
             }
             if (arguments.back() == "--help") {
                 std::cout << "nomad-runtime [--project-path <directory-or-nomad.toml>] "
+                    "[--assertions | --no-assertions] "
                     "[module options] [-- application-arguments...]\n";
                 return EXIT_SUCCESS;
             }

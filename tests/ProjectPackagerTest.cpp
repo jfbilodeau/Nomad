@@ -151,6 +151,46 @@ void stageFixtureModule(TestDirectory& directory) {
 
 BOOST_AUTO_TEST_SUITE(project_packager)
 
+BOOST_AUTO_TEST_CASE(packages_effective_assertion_options_without_rewriting_sources)
+{
+    struct AssertionCase {
+        std::optional<bool> configured;
+        std::optional<bool> overridden;
+        bool expected;
+    };
+    const AssertionCase cases[]{
+        {{}, {}, false}, {true, {}, true}, {true, false, false}, {false, true, true}
+    };
+    for (const auto& test : cases) {
+        TestDirectory directory("nomad_package_assertion_options");
+        auto document = NomadConfiguration::parse(CONFIGURATION);
+        if (test.configured) {
+            document.setBoolean("compiler.assertions", *test.configured);
+        }
+
+        const auto projectFile = directory.write(NOMAD_PROJECT_FILE_NAME, document.serialize());
+        const auto source = NomadString{"assert false\nreturn\n"};
+        const auto sourceFile = directory.write("assets/scripts/start.nomad", source);
+        directory.write("runtime/nomad-runtime.exe", "runtime");
+        writeRuntimeManifest(directory, "nomad-runtime.exe");
+        const auto project = loadNomadProject(projectFile);
+        std::optional<CompilerOptions> options;
+        if (test.overridden) {
+            options.emplace();
+            options->setAssertionsEnabled(*test.overridden);
+        }
+
+        const auto packaged = packageProject(project, directory.getPath() / "runtime", false, false, options);
+        const auto output = directory.getPath() / "extracted";
+        extractArchive(packaged.output, output);
+        const auto release = loadNomadProject(output / NOMAD_PROJECT_FILE_NAME);
+        BOOST_TEST(release.document.requireBoolean("compiler.assertions") == test.expected);
+        BOOST_TEST(readFile(output / "assets/scripts/start.nomad") == source);
+        BOOST_TEST(readFile(sourceFile) == source);
+        BOOST_TEST(readFile(projectFile) == document.serialize());
+    }
+}
+
 BOOST_AUTO_TEST_CASE(dry_run_lists_package_files_without_writing_output)
 {
     TestDirectory directory("nomad_project_packager_dry_run");
@@ -423,6 +463,9 @@ BOOST_AUTO_TEST_CASE(packages_only_selected_modules_and_deduplicates_identical_n
     BOOST_TEST(!std::filesystem::exists(output / "module.toml"));
     BOOST_TEST(!std::filesystem::exists(output / "runtime.json"));
     const auto release = NomadConfiguration::readFile(output / NOMAD_PROJECT_FILE_NAME);
+    BOOST_TEST(!release.requireBoolean("compiler.assertions"));
+    BOOST_TEST(readFile(output / "modules/system/scripts/math.nomad") ==
+        readFile(directory.getPath() / "modules/system/scripts/math.nomad"));
     BOOST_TEST(release.requireString("custom-module.setting") == "preserved");
     const auto modules = release.requireStringArray("nomad.modules");
     BOOST_REQUIRE_EQUAL(modules.size(), 1U);

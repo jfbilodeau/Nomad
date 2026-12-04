@@ -33,11 +33,13 @@ namespace {
 
 struct CheckParameters {
     std::optional<NomadString> path;
+    std::optional<bool> assertions;
 };
 
 struct DumpParameters {
     std::optional<NomadString> path;
     std::optional<NomadString> function;
+    std::optional<bool> assertions;
 };
 
 struct DocumentationParameters {
@@ -314,12 +316,32 @@ int main(int argc, char** argv) {
         program.addVerb<CheckParameters>("check", [&arguments](CheckParameters& parameters) {
             return checkCommand(parameters, arguments);
         }, "Compile scripts without executing them")
-            .addOptionalPositional("path", &CheckParameters::path, "Source path (default: discover the current project)");
+            .addOptionalPositional("path", &CheckParameters::path, "Source path (default: discover the current project)")
+            .addFlag(
+                "assertions", "", &CheckParameters::assertions,
+                std::optional<bool>{true}, std::optional<bool>{},
+                "Include script assertions"
+            )
+            .addFlag(
+                "no-assertions", "", &CheckParameters::assertions,
+                std::optional<bool>{false}, std::optional<bool>{},
+                "Omit script assertions"
+            );
         program.addVerb<DumpParameters>("dump", [&arguments](DumpParameters& parameters) {
             return dumpCommand(parameters, arguments);
         }, "Print generated VM instructions without execution")
             .addOptionalPositional("path", &DumpParameters::path, "Source path (default: discover the current project)")
-            .addOption("function", "", &DumpParameters::function, "Function to dump (default: all functions)");
+            .addOption("function", "", &DumpParameters::function, "Function to dump (default: all functions)")
+            .addFlag(
+                "assertions", "", &DumpParameters::assertions,
+                std::optional<bool>{true}, std::optional<bool>{},
+                "Include script assertions"
+            )
+            .addFlag(
+                "no-assertions", "", &DumpParameters::assertions,
+                std::optional<bool>{false}, std::optional<bool>{},
+                "Omit script assertions"
+            );
         program.addVerb<DocumentationParameters>("docs", [&arguments](DocumentationParameters& parameters) {
             return documentationCommand(parameters, arguments);
         }, "Generate language and engine API documentation")

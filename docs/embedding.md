@@ -3386,6 +3386,18 @@ parsed and type-checked, but are not executed and produce no assertion
 instructions or failure messages. The setting applies to application and module
 sources compiled with that context.
 
+The convenience `compileSources(batch, compiler, target, options)` function
+accepts the same options. Module hosts resolve `compiler.assertions` and
+command-line overrides for the project: development defaults to enabled and
+packaged configurations default to disabled. Hosts without a project section
+retain enabled assertions by default. This is independent of debug mode.
+
+`serializeReleaseProject` and `packageProject` accept an optional final
+`CompilerOptions` argument to override packaged compilation settings. Without
+it, packaging uses explicit TOML settings or disabled assertions by default.
+The packaged configuration records the effective setting; sources are not
+rewritten.
+
 `registerSourceRoots(roots)` configures additional `SourceRoot` entries before
 the first `registerSources` call. Each entry supplies a path, optional owner
 name, and a `required` flag. The compiler discovers these roots with the first

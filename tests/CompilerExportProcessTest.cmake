@@ -36,10 +36,24 @@ file(WRITE "${SCRIPT}"
     "private fun internalRead\nreturn this.internalNumber\nend\n"
     "prop label\nreturn this.text.toUpper\nend\nend\n"
     "fun exportedStruct value:ExportPoint empty:ExportEmpty\nreturn value\nend\n"
+    "fun optionalCheck\nassert false\nreturn 1\nend\n"
     "fun exportedAnswer\nreturn 42\nend\nfun otherAnswer\nreturn 1\nend\nassert false\nreturn exportedAnswer\n")
 
 nomadRunTestCommand("Dump without executing source"
     COMMAND "${NOMADC}" dump "${PROJECT}" OUTPUT_MATCH "function exportedAnswer")
+nomadRunTestCommand("Dump enabled assertions"
+    COMMAND "${NOMADC}" dump "${PROJECT}" --function optionalCheck --assertions
+    OUTPUT_VARIABLE ASSERTIONS_ENABLED)
+nomadRunTestCommand("Dump omitted assertions"
+    COMMAND "${NOMADC}" dump "${PROJECT}" --function optionalCheck --no-assertions
+    OUTPUT_VARIABLE ASSERTIONS_DISABLED)
+if(NOT ASSERTIONS_ENABLED MATCHES "assert" OR ASSERTIONS_DISABLED MATCHES "assert")
+    message(FATAL_ERROR "Compiler assertion flags did not change emitted instructions")
+endif()
+nomadRunTestCommand("Check with omitted assertions"
+    COMMAND "${NOMADC}" check "${PROJECT}" --no-assertions)
+nomadRunTestCommand("Reject conflicting compiler assertion flags" EXPECT_FAILURE
+    COMMAND "${NOMADC}" dump "${PROJECT}" --assertions --no-assertions)
 nomadRunTestCommand("Dump selected function"
     COMMAND "${NOMADC}" dump "${PROJECT}" --function exportedAnswer
     OUTPUT_VARIABLE SELECTED OUTPUT_MATCH "function exportedAnswer")

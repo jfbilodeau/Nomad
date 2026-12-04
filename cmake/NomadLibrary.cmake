@@ -111,6 +111,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/script/VariableContext.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/VirtualMachine.cpp
 
+    ${NOMAD_SOURCE_DIR}/nomad/system/CompilerConfiguration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/Memory.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/ModuleHost.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/ModuleHostImpl.cpp

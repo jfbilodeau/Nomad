@@ -2471,6 +2471,35 @@ language group and 792-case remaining group retain only the same seven baseline
 assertions. No manual gameplay validation was performed. Stopped for review;
 TOML, CLI, and packaged assertion defaults remain the next step.
 
+#### Assertion configuration and CLI: validated; awaiting review
+
+The shared configuration reader resolves CompilerOptions in CLI, TOML, then
+default order. Development projects and non-project hosts enable assertions by
+default; packaged projects disable them by default. An explicit
+compiler.assertions boolean applies to both development and packaging,
+independently of game.debug.
+
+The run, check, and package commands accept mutually exclusive --assertions and
+--no-assertions flags. Compiler check/dump commands and runtime/packaged
+executables accept them too. Application arguments after -- remain opaque.
+Module hosts pass the resolved options through the existing compilation path.
+Packaging uses the selected settings for preflight compilation and records
+their effective values in release TOML without rewriting any sources.
+
+Validation: ALL_BUILD, the tooling CTest group, compiler exports, module-runtime
+integration, graphical package smoke, package integration, regenerated strict
+MkDocs, and whitespace checks pass. Regressions cover precedence, invalid TOML,
+conflicting flags, side-effect omission, module math checks, runtime overrides,
+packaged defaults, and byte-identical application/module sources. Existing
+assertion-based package validations explicitly enable checks to preserve their
+coverage. Runtime/package validation was automated and headless; no manual
+gameplay validation or full unit-suite rerun was performed.
+
+Stopped for review. The assertion-configuration feature is complete. A proposed
+separate follow-up is the known inline-callback parser/context mismatch in hub
+initializers; source-owned Entity arrival delegates still require their own
+design discussion before implementation.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

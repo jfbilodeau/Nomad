@@ -57,6 +57,7 @@ private:
     ProjectMetadata m_projectMetadata;
     NomadPath m_projectDirectory;
     std::vector<NomadString> m_arguments;
+    CompilerOptions m_compilerOptions;
     std::vector<std::unique_ptr<LoadedModule>> m_modules;
     std::vector<SourceRoot> m_moduleScriptRoots;
     std::unique_ptr<Runtime> m_runtime;

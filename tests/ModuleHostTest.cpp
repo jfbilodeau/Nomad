@@ -35,6 +35,7 @@
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
@@ -111,6 +112,62 @@ NomadPath writeForeignFixtureDeclarations(
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(module_host)
+
+BOOST_AUTO_TEST_CASE(project_assertion_settings_reach_application_and_module_compilation)
+{
+    struct AssertionCase {
+        NomadString configuration;
+        std::vector<NomadString> arguments;
+        bool enabled;
+    };
+    const AssertionCase cases[]{
+        {"[project]\nexecutable = 'app'\n[game]\ndebug = false", {}, true},
+        {"[compiler]\nassertions = false\n[game]\ndebug = true", {}, false},
+        {"[compiler]\nassertions = true", {"--no-assertions"}, false},
+        {"[compiler]\nassertions = false", {"--assertions"}, true},
+        {"[project]\nname = 'Packaged'", {}, false},
+        {"[compiler]\nassertions = false", {"--", "--assertions", "--no-assertions"}, false}
+    };
+    const TestDirectory directory("nomad_host_assertion_options");
+    for (const auto& test : cases) {
+        auto calls = 0;
+        const auto host = ModuleHost::create(
+            NomadConfiguration::parse(test.configuration),
+            directory.getPath(),
+            resolveModules(getSdkDirectory() / "modules", {"system"}),
+            test.arguments,
+            ModuleMode::Application
+        );
+        auto& runtime = *host->getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction("probe", [&] {
+            ++calls;
+
+            return false;
+        }, {}, NomadDoc("")).isValid());
+        const auto compiled = host->compileSources({{{"main", {
+            "main.nomad", "assert probe\nreturn math.clamp 0 2 1"
+        }}}, {}});
+        BOOST_REQUIRE_MESSAGE(compiled.succeeded(),
+            (compiled.diagnostics.empty() ? "" : formatDiagnostic(compiled.diagnostics.front())));
+        runtime.initializeScripts();
+        RuntimeValue result;
+        const auto functionId = runtime.getScriptFunctionId("main");
+        if (test.enabled) {
+            BOOST_CHECK_EXCEPTION(
+                host->getVirtualMachine()->executeFunction(functionId, {}, result),
+                VirtualMachineException,
+                [](const auto& error) {
+                    return NomadStringView(error.what()).find("Assertion failed: main") != NomadStringView::npos;
+                }
+            );
+        } else {
+            host->getVirtualMachine()->executeFunction(functionId, {}, result);
+            BOOST_TEST(result.getIntegerValue() == 2);
+        }
+
+        BOOST_TEST(calls == (test.enabled ? 1 : 0));
+    }
+}
 
 BOOST_AUTO_TEST_CASE(module_test_sessions_reject_overlap_and_recover_after_teardown_and_failed_startup) {
     ModuleTestFixture first;

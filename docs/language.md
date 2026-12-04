@@ -1210,9 +1210,11 @@ Use `assert` to require a boolean expression to be `true`. When the expression i
 assert score >= 0
 ```
 
-Assertions are enabled by default and are intended for detecting invalid runtime
-state. They cannot be caught from Nomad code. A host can disable assertions when
-compiling: their conditions are still parsed and type-checked, but no condition
+Assertions are intended for detecting invalid runtime state and cannot be caught
+from Nomad code. They default to enabled in development and disabled in packaged
+games. Configure `compiler.assertions` or use `--assertions` / `--no-assertions`
+to override that default; see [configuration](configuration.md#assertions).
+When assertions are disabled, their conditions are still parsed and type-checked, but no condition
 evaluation, assertion check, or failure message is emitted. Do not rely on side
 effects in assertion conditions. Module assertions, including those in `math`,
 follow the same setting as application assertions.

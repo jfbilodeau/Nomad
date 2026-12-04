@@ -68,10 +68,13 @@ infinity, and overflow can return infinity. `minimum` and `maximum` ignore a
 single NaN operand and return NaN when both operands are NaN. `clamp` returns NaN
 if its value or either bound is NaN.
 
-Reversed clamp bounds fail a Nomad assertion rather than being reordered.
+With assertions enabled, reversed clamp bounds fail a Nomad assertion rather than being reordered.
 `absolute` also fails an assertion for the minimum `int`, whose positive magnitude
 cannot be represented by an `int`. These errors identify the math function and
-the failed assertion.
+the failed assertion. These checks follow
+[the application's assertion setting](configuration.md#assertions); they are
+omitted when assertions are disabled. Reversed bounds and unrepresentable
+integer magnitudes remain invalid inputs; do not rely on their unchecked results.
 
 String conversions return zero when the string does not start with a number.
 
