@@ -2500,6 +2500,30 @@ separate follow-up is the known inline-callback parser/context mismatch in hub
 initializers; source-owned Entity arrival delegates still require their own
 design discussion before implementation.
 
+#### Shared runtime command-line parsing: validated; awaiting review
+
+ProgramOptions now supports a root/default handler without a command verb and
+opt-in acceptance of module-owned options. Named verbs and standalone global
+actions retain priority; commands remain strict unless pass-through is enabled.
+Root and verb commands share option binding, validation, application-argument
+boundaries, and generated help.
+
+The runtime uses that shared parser instead of its handwritten scanner.
+No-argument project discovery, module-owned options, and the original argument
+vector passed to ModuleHost are preserved. Help works without loading a project,
+including the shared -h alias. Registered host-option values are validated by the
+shared parser. Runtime packaging includes the parser's native dependency.
+
+Validation: ALL_BUILD, compiler exports, module-runtime integration, graphical
+package smoke, package integration, regenerated strict MkDocs, and whitespace
+checks pass. Regressions cover root binding/reset/help, opt-in unregistered
+options, strict registered-option errors, verb/global priority, and unchanged
+forwarding of all nine tokens in a mixed host/module/application argument probe.
+The 794-case remaining group retains only its two logging and four deferred
+constructor-cleanup assertions. No baseline assertions were changed. Runtime
+checks were automated and headless; no manual gameplay validation or full
+unit-suite rerun was performed. Stopped for review.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

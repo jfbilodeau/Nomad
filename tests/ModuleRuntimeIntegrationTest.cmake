@@ -24,6 +24,18 @@ nomadRunTestCommand("Reject running an API-only application" EXPECT_FAILURE
     COMMAND "${NOMAD_CLI}" run "${PROJECT}")
 get_filename_component(SDK_DIRECTORY "${NOMAD_CLI}" DIRECTORY)
 set(RUNTIME "${SDK_DIRECTORY}/nomad-runtime${NOMAD_RUNTIME_SUFFIX}")
+nomadRunTestCommand("Runtime help requires no project"
+    COMMAND "${RUNTIME}" --help WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" OUTPUT_MATCH "project-path")
+nomadRunTestCommand("Runtime short help tolerates module-owned options"
+    COMMAND "${RUNTIME}" --module-option "module value" -h
+    WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" OUTPUT_MATCH "no-assertions")
+nomadRunTestCommand("Reject an empty project path" EXPECT_FAILURE
+    COMMAND "${RUNTIME}" --project-path=
+    WORKING_DIRECTORY "${NOMAD_TEST_ROOT}"
+    OUTPUT_VARIABLE EMPTY_PATH_OUTPUT ERROR_VARIABLE EMPTY_PATH_ERROR)
+if(NOT "${EMPTY_PATH_OUTPUT}${EMPTY_PATH_ERROR}" MATCHES "argument for option '--project-path'")
+    message(FATAL_ERROR "Empty project path did not report a value error: ${EMPTY_PATH_OUTPUT}${EMPTY_PATH_ERROR}")
+endif()
 nomadRunTestCommand("Select project directory from outside project"
     COMMAND "${RUNTIME}" --project-path "${PROJECT}"
     WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" EXPECT_FAILURE)
@@ -458,6 +470,14 @@ file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}")
 file(WRITE "${ASSERTION_PROJECT}/res/scripts/main.nomad" "${ASSERTION_SOURCE}")
 set(ASSERTION_CLI "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}")
 set(ASSERTION_RUNTIME "${SCRIPT_SDK}/nomad-runtime${NOMAD_RUNTIME_SUFFIX}")
+file(WRITE "${ASSERTION_PROJECT}/res/scripts/main.nomad"
+    "if fixture.argumentCount == 9\nprint \"RUNTIME_ARGUMENTS_PRESERVED\"\nend\nsystem.exit\n")
+nomadRunTestCommand("Runtime preserves host, module, and application argument tokens"
+    COMMAND "${ASSERTION_RUNTIME}" --module-option "module value"
+        "--project-path=${ASSERTION_PROJECT}" --no-assertions "loose value"
+        -- --help --project-path elsewhere
+    OUTPUT_MATCH "RUNTIME_ARGUMENTS_PRESERVED")
+file(WRITE "${ASSERTION_PROJECT}/res/scripts/main.nomad" "${ASSERTION_SOURCE}")
 function(nomadExpectAssertionFailure DESCRIPTION)
     nomadRunTestCommand("${DESCRIPTION}" ${ARGN} EXPECT_FAILURE
         OUTPUT_VARIABLE ASSERTION_OUTPUT ERROR_VARIABLE ASSERTION_ERROR)

@@ -143,6 +143,11 @@ for setup and current limitations.
 
 ## Runtime
 
+`nomad-runtime` takes options without a command verb. With no arguments it
+discovers the project from the current directory. `--help` or `-h` prints its
+host options without loading a project. Additional module-owned options are
+accepted before `--`; registered host options still require valid values.
+
 `nomad-runtime` discovers the current project's configuration, initializes scripts,
 and invokes its runnable module. The game module executes `game.entry` (default
 `main`) before entering its event loop. `--project-path <directory-or-nomad.toml>` selects a project
