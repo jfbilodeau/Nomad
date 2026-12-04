@@ -20,13 +20,25 @@ open hub game
             this.destination = new Point
         end
 
-        private fun beginMoveTo x:float y:float speed:float onArriveAtDestination:game.EntityArrival
+        fun moveTo x:float y:float speed:float
+            this.moveTo x y speed game.EntityArrival.empty
+        end
+
+        fun moveTo x:float y:float speed:float onArriveAtDestination:game.EntityArrival
             this.destination.x = x
             this.destination.y = y
             this.speed = speed
             this.onArriveAtDestination = onArriveAtDestination
             this.velocityInvalidated = true
             this.movingToDestination = true
+        end
+
+        fun moveTo destination:Point speed:float
+            this.moveTo destination.x destination.y speed game.EntityArrival.empty
+        end
+
+        fun moveTo destination:Point speed:float onArriveAtDestination:game.EntityArrival
+            this.moveTo destination.x destination.y speed onArriveAtDestination
         end
 
         private fun advanceMovement framesPerSecond:float

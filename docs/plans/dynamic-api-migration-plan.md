@@ -2622,6 +2622,53 @@ this/other entry points, especially broadcast-selection behavior, before
 changing those public APIs. Other callback families, parent/Scene lifecycle,
 and constructor-failure cleanup remain separate.
 
+#### Public source move-to methods: contract approved; implementation pending
+
+Approved public API for typed game.Entity receivers and lexical entity `this`:
+
+```text
+entity.moveTo x y speed
+entity.moveTo x y speed callback
+entity.moveTo destination speed
+entity.moveTo destination speed callback
+```
+
+Coordinates and speed are floats, destination is a Point, and callback is a
+game.EntityArrival. Use ordinary overloads rather than adding a moveToThen
+method to the class. No-callback overloads supply the existing empty delegate;
+Point overloads forward their coordinates without constructing replacement
+geometry.
+
+Promote the existing source beginMoveTo implementation into the coordinate-plus-
+callback moveTo overload. Route the other overloads and native C++ movement
+forwarders through that one implementation, then remove the obsolete private
+method and update generated bindings/callers. Arrival ownership, retention,
+cancellation, scheduling, rearming, context, and failure behavior remain as
+approved in the preceding increment.
+
+Keep the live native this/other context adapters until an explicit entity-
+reference/selection replacement is designed. Bare legacy this/other values
+remain integer IDs; other movement calls remain broadcasts. These adapters
+select targets and forward to the same source implementation, not a second
+movement implementation. Their names and accepted coordinate forms are
+unchanged in this increment.
+
+Preserve once-only argument/closure evaluation before a broadcast, the same
+closure instance shared across selected targets, and existing empty-selection
+behavior. Do not silently replace broadcasts with first-entity calls or
+per-target argument/closure evaluation. Lexical class `this` continues to use
+ordinary member lookup; compiler/context lookup rules are unchanged.
+
+Validation will cover all four source overloads through typed parameters and
+entity/object-script receivers, distinct ambient game contexts, the existing
+retention/rearming/physics contracts, and broadcast evaluation/callback identity.
+Regenerate bindings and verify grammar freshness; run the focused unit and
+consuming runtime/package checks before stopping for review.
+
+This step records the agreed API only; runtime code is unchanged. Next implement
+this bounded increment. Designing explicit context/selection references and
+removing the legacy adapters remain separate discussions.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

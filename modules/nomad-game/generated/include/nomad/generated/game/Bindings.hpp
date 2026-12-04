@@ -460,13 +460,6 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat framesPerSecondArgument
     );
-    void invokeBeginMoveTo(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat xArgument,
-        nomad::NomadFloat yArgument,
-        nomad::NomadFloat speedArgument,
-        const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
-    );
     void invokeMove(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Point& velocityArgument
@@ -475,6 +468,30 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
+    );
+    void invokeMoveTo(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& destinationArgument,
+        nomad::NomadFloat speedArgument
+    );
+    void invokeMoveTo(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& destinationArgument,
+        nomad::NomadFloat speedArgument,
+        const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
+    );
+    void invokeMoveTo(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat speedArgument
+    );
+    void invokeMoveTo(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat speedArgument,
+        const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
     );
     void invokePause(
         nomad::VirtualMachine& machine

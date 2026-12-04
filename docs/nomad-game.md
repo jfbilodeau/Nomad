@@ -68,6 +68,46 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Entity movement
+
+Typed `game.Entity` references and lexical entity `this` receivers expose four
+`moveTo` overloads:
+
+| Call | Destination and arrival callback |
+| --- | --- |
+| `entity.moveTo x y speed` | Coordinates, without a callback. |
+| `entity.moveTo x y speed callback` | Coordinates and a `game.EntityArrival` delegate. |
+| `entity.moveTo destination speed` | A `Point`, without a callback. |
+| `entity.moveTo destination speed callback` | A `Point` and a `game.EntityArrival` delegate. |
+
+Coordinates and speed are floats; speed is measured in pixels per second.
+Point arguments supply a coordinate snapshot: changing the original Point later
+does not retarget the movement. Zero and negative speeds remain accepted.
+
+```nomad
+fun travel entity:game.Entity
+    destination = new Point 100.0 200.0
+    entity.moveTo destination 60.0 fun
+        print "Arrived"
+    end
+end
+```
+
+Each call replaces the previous move-to request and its callback, including when
+the new request has no callback. Arrival is checked on later updates, not during
+the setup call. Completion stops the movement before invoking the callback, so
+the callback may start a new request. The entity retains its callback and captures
+after completion or move/stop cancellation, until replacement or removal.
+Velocity-only setters do not cancel move-to motion.
+
+Legacy context calls retain their coordinate forms: `this.moveTo x y speed`,
+`this.moveToThen x y speed callback`, and their `other` equivalents. `other`
+calls still broadcast: arguments and the callback are evaluated once and shared
+across the selection. An empty selection still evaluates the arguments but
+moves nothing. Bare legacy `this` and `other` values remain integer IDs, not
+typed entity references. Lexical entity `this` uses the ordinary methods above;
+there is no class `moveToThen` alias.
+
 ## Body types
 
 The module declares the `body` enum in Nomad. Its values remain `body.static`,

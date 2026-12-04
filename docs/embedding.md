@@ -3572,9 +3572,15 @@ the arriving entity's game VM, scene/entity context, and cleared `other`
 selection, while preserving the callback's lexical captures. Callback failures
 propagate without automatically retrying the completed request.
 
-The generated `invokeBeginMoveTo(machine, x, y, speed, arrival)` and
-`invokeAdvanceMovement(machine, framesPerSecond)` expose private source methods
-to trusted hosts. Pass a generated `game_EntityArrival` value to setup. Steering
+The generated `invokeMoveTo(machine, ...)` overloads expose the public source
+methods: supply coordinates or a generated Point, a speed, and optionally a
+`game_EntityArrival` value. The former private `beginMoveTo` method and generated
+`invokeBeginMoveTo` API are removed. Native movement forwarders use the same
+source implementation. See [entity movement](nomad-game.md#entity-movement) for
+typed and legacy context calls.
+
+`invokeAdvanceMovement(machine, framesPerSecond)` exposes private steering to
+trusted hosts. Steering
 returns the completed delegate, or an empty delegate when no callback is due;
 it does not invoke the callback. A default-unbound delegate also represents no
 callback. Use the native `Entity::moveTo`/`update` APIs for scene-created entities

@@ -559,7 +559,7 @@ void Entity::moveTo(
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::game_Entity object(machine, m_entityObject.get());
     const generated::game::game_EntityArrival arrival(machine, std::move(onArriveAtDestination));
-    object.invokeBeginMoveTo(machine, x, y, speed, arrival);
+    object.invokeMoveTo(machine, x, y, speed, arrival);
 }
 
 bool Entity::isMoving() const {

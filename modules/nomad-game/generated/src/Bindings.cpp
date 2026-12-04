@@ -1016,9 +1016,12 @@ const nomad::BindingType& typeContract5() {
         },
         {
             {"advanceMovement", {"float"}, "game.EntityArrival"},
-            {"beginMoveTo", {"float", "float", "float", "game.EntityArrival"}, "void"},
             {"move", {"Point"}, "void"},
             {"move", {"float", "float"}, "void"},
+            {"moveTo", {"Point", "float"}, "void"},
+            {"moveTo", {"Point", "float", "game.EntityArrival"}, "void"},
+            {"moveTo", {"float", "float", "float"}, "void"},
+            {"moveTo", {"float", "float", "float", "game.EntityArrival"}, "void"},
             {"pause", {}, "void"},
             {"setVelocity", {"Point"}, "void"},
             {"setVelocity", {"float", "float"}, "void"},
@@ -1430,30 +1433,6 @@ void game_Entity::setY(
     );
 }
 
-void game_Entity::invokeBeginMoveTo(
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat xArgument,
-    nomad::NomadFloat yArgument,
-    nomad::NomadFloat speedArgument,
-    const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
-) {
-    const auto& adapter = bind(*machine.getRuntime());
-    const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(1).id);
-    const std::array<nomad::InterpreterValue, 4> arguments{
-        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
-        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{speedArgument}),
-        onArriveAtDestinationArgument.nomad::CallbackTypeWrapper::getValue()
-    };
-    (void)nomad::ObjectTypeWrapper::callMethod(
-        adapter,
-        interpreter,
-        1,
-        arguments
-    );
-}
-
 void game_Entity::invokeMove(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::game::Point& velocityArgument
@@ -1466,7 +1445,7 @@ void game_Entity::invokeMove(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        2,
+        1,
         arguments
     );
 }
@@ -1478,7 +1457,7 @@ void game_Entity::invokeMove(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(3).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
@@ -1486,7 +1465,95 @@ void game_Entity::invokeMove(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
+        2,
+        arguments
+    );
+}
+
+void game_Entity::invokeMoveTo(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::Point& destinationArgument,
+    nomad::NomadFloat speedArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(3).id);
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        destinationArgument.toValue(machine),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{speedArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
         3,
+        arguments
+    );
+}
+
+void game_Entity::invokeMoveTo(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::Point& destinationArgument,
+    nomad::NomadFloat speedArgument,
+    const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        destinationArgument.toValue(machine),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{speedArgument}),
+        onArriveAtDestinationArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        4,
+        arguments
+    );
+}
+
+void game_Entity::invokeMoveTo(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadFloat speedArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{speedArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        5,
+        arguments
+    );
+}
+
+void game_Entity::invokeMoveTo(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadFloat speedArgument,
+    const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
+    const std::array<nomad::InterpreterValue, 4> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{speedArgument}),
+        onArriveAtDestinationArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        6,
         arguments
     );
 }
@@ -1499,7 +1566,7 @@ void game_Entity::invokePause(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        4,
+        7,
         {}
     );
 }
@@ -1516,7 +1583,7 @@ void game_Entity::invokeSetVelocity(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        5,
+        8,
         arguments
     );
 }
@@ -1528,7 +1595,7 @@ void game_Entity::invokeSetVelocity(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(9).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
@@ -1536,7 +1603,7 @@ void game_Entity::invokeSetVelocity(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        6,
+        9,
         arguments
     );
 }
@@ -1547,14 +1614,14 @@ void game_Entity::invokeSetVelocityX(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(7).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(10).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument})
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        7,
+        10,
         arguments
     );
 }
@@ -1565,14 +1632,14 @@ void game_Entity::invokeSetVelocityY(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(8).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(11).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{yArgument})
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        8,
+        11,
         arguments
     );
 }
@@ -1585,7 +1652,7 @@ void game_Entity::invokeStopMoving(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        9,
+        12,
         {}
     );
 }
@@ -1598,7 +1665,7 @@ void game_Entity::invokeUnpause(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        10,
+        13,
         {}
     );
 }
