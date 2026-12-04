@@ -1,4 +1,6 @@
 open hub game
+    delegate EntityArrival
+
     class Entity
         opacity = 1.0
         paused = false
@@ -7,6 +9,7 @@ open hub game
         z = 0.0
 
         private movingToDestination = false
+        private onArriveAtDestination = game.EntityArrival.empty
         private positionInvalidated = true
         private velocityInvalidated = true
 
@@ -17,17 +20,18 @@ open hub game
             this.destination = new Point
         end
 
-        private fun beginMoveTo x:float y:float speed:float
+        private fun beginMoveTo x:float y:float speed:float onArriveAtDestination:game.EntityArrival
             this.destination.x = x
             this.destination.y = y
             this.speed = speed
+            this.onArriveAtDestination = onArriveAtDestination
             this.velocityInvalidated = true
             this.movingToDestination = true
         end
 
         private fun advanceMovement framesPerSecond:float
             if !this.movingToDestination
-                return false
+                return game.EntityArrival.empty
             end
 
             deltaX = this.destination.x - this.rectangle.x
@@ -38,14 +42,14 @@ open hub game
             if distance > frameSpeed
                 angle = math.atan2 deltaY deltaX
                 this.setVelocity ((math.cosine angle) * frameSpeed) ((math.sine angle) * frameSpeed)
-                return false
+                return game.EntityArrival.empty
             end
 
             this.rectangle.x = this.destination.x
             this.rectangle.y = this.destination.y
             this.setVelocity 0.0 0.0
             this.movingToDestination = false
-            return true
+            return this.onArriveAtDestination
         end
 
         fun setVelocity x:float y:float

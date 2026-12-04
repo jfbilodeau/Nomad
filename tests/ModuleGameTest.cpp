@@ -1208,6 +1208,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
 
 BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_receiver) {
     auto game = createGame();
+    const auto arrivalId = compile("plainArrival", "markEntryExecuted");
     compileObjectScript(
         "game.Entity",
         "entities.internalConstruction",
@@ -1253,16 +1254,26 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     VirtualMachine caller(&runtime);
     object.setPositionInvalidated(caller, false);
     object.setVelocityInvalidated(caller, false);
-    object.invokeBeginMoveTo(caller, 5.0f, 13.0f, 150.0f);
+    const auto callback = virtualMachine->createClosure(&runtime, arrivalId);
+    const generated::game::game_EntityArrival arrival(caller, callback);
+    object.invokeBeginMoveTo(caller, 5.0f, 13.0f, 150.0f, arrival);
     BOOST_TEST(object.getVelocityInvalidated(caller));
     BOOST_TEST(!object.getPositionInvalidated(caller));
-    BOOST_TEST(object.invokeAdvanceMovement(caller, 30.0f));
+    const auto completed = object.invokeAdvanceMovement(caller, 30.0f);
+    BOOST_TEST(completed.getClosure().get() == callback.get());
+    BOOST_TEST(object.getOnArriveAtDestination(caller).getClosure().get() == callback.get());
+    BOOST_TEST(!object.getMovingToDestination(caller));
+    BOOST_TEST(!entryExecuted);
     BOOST_TEST(object.getX(caller) == 5.0f);
     BOOST_TEST(object.getY(caller) == 13.0f);
     BOOST_TEST(object.getDestination(caller).getX() == 5.0f);
     BOOST_TEST(object.getDestination(caller).getY() == 13.0f);
     BOOST_TEST(!object.getPositionInvalidated(caller));
-    BOOST_TEST(!object.invokeAdvanceMovement(caller, 30.0f));
+    const auto inactive = object.invokeAdvanceMovement(caller, 30.0f);
+    BOOST_REQUIRE(inactive.getClosure() != nullptr);
+    BOOST_TEST(inactive.getClosure()->isEmpty());
+    const auto repeatedInactive = object.invokeAdvanceMovement(caller, 30.0f);
+    BOOST_TEST(inactive.getClosure().get() == repeatedInactive.getClosure().get());
 }
 
 BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_storage) {
@@ -1475,7 +1486,7 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_preserves_physics_position_writeback)
     BOOST_TEST(entity.getPhysicsBody() == body.get());
 }
 
-BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_native_callback_order_captures_and_ownership) {
+BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_callback_order_captures_and_ownership) {
     auto game = createGame();
     std::vector<NomadInteger> stages;
     runtime.registerNativeFunction(
@@ -1529,6 +1540,9 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_native_callback_order_captures_
     const auto references = callback->getReferenceCount();
     entity.moveTo(PointF{3.0f, 4.0f}, 5.0f * static_cast<NomadFloat>(game->getFps()), callback);
     BOOST_TEST(callback->getReferenceCount() == references + 1);
+    BOOST_TEST(stages.empty());
+    const generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    BOOST_TEST(alias.getOnArriveAtDestination(*virtualMachine).getClosure().get() == callback.get());
     entity.update(&scene);
     BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 3, 17}), boost::test_tools::per_element());
     BOOST_TEST(callback->getReferenceCount() == references + 1);
@@ -1539,7 +1553,7 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_native_callback_order_captures_
         6.0f,
         8.0f,
         5.0f * static_cast<NomadFloat>(game->getFps()),
-        runtime.getScriptFunctionId("callableSteeringArrival")
+        virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("callableSteeringArrival"))
     );
     BOOST_TEST(callback->getReferenceCount() == references);
     stages.clear();
@@ -1632,7 +1646,9 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
         runtime.getVoidType(),
         ""
     );
-    const auto onArrival = compile("movementArrival", "recordMovementArrival");
+    const auto arrivalId = compile("movementArrival", "recordMovementArrival");
+    const auto onArrival = virtualMachine->createClosure(&runtime, arrivalId);
+    const auto references = onArrival->getReferenceCount();
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
@@ -1669,6 +1685,8 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
             BOOST_TEST(entity.getDestination().getX() == 20.0f);
             BOOST_TEST(entity.getDestination().getY() == 30.0f);
             BOOST_TEST(entity.getSpeed() == 100.0f * framesPerSecond);
+            BOOST_TEST(alias.getOnArriveAtDestination(caller).getClosure().get() == onArrival.get());
+            BOOST_TEST(onArrival->getReferenceCount() == references + 1);
             BOOST_TEST(arrivals == 0);
         }
     }
@@ -1691,7 +1709,7 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
         20.0f,
         30.0f,
         100.0f * framesPerSecond,
-        virtualMachine->createClosure(&runtime, onArrival)
+        onArrival
     );
     entity.update(&scene);
     entity.afterSimulationUpdate();
@@ -1701,6 +1719,142 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
     BOOST_TEST(!alias.getMovingToDestination(caller));
     entity.update(&scene);
     BOOST_TEST(arrivals == 1);
+}
+
+BOOST_AUTO_TEST_CASE(entity_arrival_captures_are_released_on_replacement_and_detach) {
+    auto game = createGame();
+    const auto factoryId = compile(
+        "makeRetainedArrival",
+        "params target:game.Entity\n"
+        "fun retain operation:game.EntityArrival\nreturn operation\nend\n"
+        "return retain fun\ntarget.opacity = 0.25\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    const Interpreter interpreter(*virtualMachine);
+    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    ClosureRef callback;
+    EntityObjectRef retainedEntity;
+    {
+        Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+        {
+            RuntimeValue receiver;
+            receiver.setObjectValue(entity.getEntityObject());
+            const InterpreterValue argument(runtime.getTypeByName("game.Entity"), receiver);
+            const auto value = interpreter.runFunction(factoryId, {&argument, 1});
+            callback = ClosureRef(value.getValue().asObject<Closure>());
+        }
+
+        const auto references = callback->getReferenceCount();
+        entity.moveTo(10.0f, 20.0f, 1.0f, callback);
+        entity.stopMoving();
+        BOOST_TEST(callback->getReferenceCount() == references + 1);
+        entity.moveTo(30.0f, 40.0f, 1.0f);
+        BOOST_TEST(callback->getReferenceCount() == references);
+        entity.moveTo(50.0f, 60.0f, 1.0f, callback);
+        BOOST_TEST(callback->getReferenceCount() == references + 1);
+        retainedEntity = EntityObjectRef(entity.getEntityObject());
+    }
+
+    BOOST_TEST(callback->getReferenceCount() == 1U);
+    BOOST_TEST(retainedEntity->asScriptObject() == nullptr);
+    callback.reset();
+    retainedEntity.reset();
+    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_game_context_lexical_receiver_and_failure_state) {
+    auto game = createGame();
+    std::vector<NomadInteger> stages;
+    Entity* arrivingEntity = nullptr;
+    Scene* arrivingScene = nullptr;
+    ClosureRef nextArrival;
+    runtime.registerNativeFunction(
+        "recordRearmedArrival",
+        [&](VirtualMachine* active) {
+            const auto stage = active->getIntegerParameter(0);
+            stages.push_back(stage);
+            BOOST_TEST(active == virtualMachine.get());
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == arrivingEntity);
+            BOOST_TEST(game->getCurrentContext()->getScene() == arrivingScene);
+            BOOST_TEST(game->getCurrentContext()->getOtherEntityCount() == 0U);
+            const generated::game::game_Entity alias(*active, arrivingEntity->getEntityObject());
+            BOOST_TEST(!alias.getMovingToDestination(*active));
+            if (stage == 1) {
+                arrivingEntity->moveTo(
+                    6.0f,
+                    8.0f,
+                    5.0f * static_cast<NomadFloat>(game->getFps()),
+                    nextArrival
+                );
+            } else {
+                active->fault("Expected arrival failure");
+            }
+        },
+        {defParameter("stage", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    );
+    const auto nextArrivalId = compile(
+        "rearmedArrival",
+        "fun retainArrival operation:game.EntityArrival\nreturn operation\nend\n"
+        "recordRearmedArrival 2"
+    );
+    compileObjectScript(
+        "game.Entity",
+        "entities.arrivalOwner",
+        "fun createArrival\n"
+        "return retainArrival fun\n"
+        "this.opacity = 0.25\nrecordRearmedArrival 1\nassert this.opacity == 0.25\n"
+        "end\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Scene otherScene(game.get(), 2);
+    Entity owner(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity target(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    Entity other(otherScene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0);
+    arrivingEntity = &target;
+    arrivingScene = &scene;
+    nextArrival = virtualMachine->createClosure(&runtime, nextArrivalId);
+    const Interpreter interpreter(*virtualMachine);
+    const auto factory = runtime.resolveMethod(runtime.getTypeByName("game.Entity"), "createArrival", {});
+    BOOST_REQUIRE(factory.isResolved());
+    {
+        RuntimeValue receiver;
+        receiver.setObjectValue(owner.getEntityObject());
+        const InterpreterValue argument(runtime.getTypeByName("game.Entity"), receiver);
+        const auto value = interpreter.runObjectMethod(argument, factory.id, {});
+        target.moveTo(
+            3.0f,
+            4.0f,
+            5.0f * static_cast<NomadFloat>(game->getFps()),
+            ClosureRef(value.getValue().asObject<Closure>())
+        );
+    }
+
+    game->getCurrentContext()->reset(&otherScene, &other);
+    game->getCurrentContext()->addOtherEntity(&owner);
+    target.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
+    BOOST_TEST(owner.getOpacity() == 0.25f);
+    BOOST_TEST(target.getOpacity() == 1.0f);
+    const generated::game::game_Entity alias(*virtualMachine, target.getEntityObject());
+    BOOST_TEST(alias.getMovingToDestination(*virtualMachine));
+    BOOST_TEST(alias.getOnArriveAtDestination(*virtualMachine).getClosure().get() == nextArrival.get());
+    BOOST_CHECK_EXCEPTION(
+        target.update(&scene),
+        NomadException,
+        [](const auto& error) {
+            return NomadStringView(error.what()).find("Expected arrival failure") != NomadStringView::npos;
+        }
+    );
+    BOOST_TEST(!alias.getMovingToDestination(*virtualMachine));
+    BOOST_TEST(alias.getOnArriveAtDestination(*virtualMachine).getClosure().get() == nextArrival.get());
+    BOOST_TEST(target.getX() == 6.0f);
+    BOOST_TEST(target.getY() == 8.0f);
+    target.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 2}), boost::test_tools::per_element());
 }
 
 BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_storage) {

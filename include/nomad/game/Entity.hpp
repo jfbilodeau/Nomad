@@ -120,10 +120,17 @@ public:
     void move(const PointF& velocity);
     void move(NomadFloat x, NomadFloat y);
     void startMovingInDirection(NomadFloat angle, NomadFloat speed);
-    void moveTo(const PointF& destination, NomadFloat speed, CallableId callableId = CallableId::INVALID);
-    void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, CallableId onArriveAtDestination = CallableId::INVALID);
-    void moveTo(const PointF& destination, NomadFloat speed, ClosureRef onArriveAtDestination);
-    void moveTo(NomadFloat x, NomadFloat y, NomadFloat speed, ClosureRef onArriveAtDestination);
+    void moveTo(
+        const PointF& destination,
+        NomadFloat speed,
+        ClosureRef onArriveAtDestination = {}
+    );
+    void moveTo(
+        NomadFloat x,
+        NomadFloat y,
+        NomadFloat speed,
+        ClosureRef onArriveAtDestination = {}
+    );
     [[nodiscard]]
     bool isMoving() const;
 
@@ -340,10 +347,6 @@ private: // Data members
 
     // World position
     NomadInteger m_layer = 0;
-
-    // Movement
-    CallableId m_onArriveAtDestination{};
-    ClosureRef m_onArriveAtDestinationClosure;
 
     // Mask, body and collision
     BodyShape m_bodyShape = BodyShape::None;

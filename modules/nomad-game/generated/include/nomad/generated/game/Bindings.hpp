@@ -32,6 +32,7 @@ class Point;
 class Rectangle;
 class game_Entity;
 class PhysicsCollisionHandler;
+class game_EntityArrival;
 
 enum class PhysicsCollisionKind : nomad::NomadInteger {
     SensorBegin = 1LL,
@@ -350,6 +351,13 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadBoolean valueArgument
     );
+    [[nodiscard]] ::nomad::generated::game::game_EntityArrival getOnArriveAtDestination(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnArriveAtDestination(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_EntityArrival& valueArgument
+    );
     [[nodiscard]] nomad::NomadFloat getOpacity(
         nomad::VirtualMachine& machine
     ) const;
@@ -448,7 +456,7 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
-    [[nodiscard]] nomad::NomadBoolean invokeAdvanceMovement(
+    [[nodiscard]] ::nomad::generated::game::game_EntityArrival invokeAdvanceMovement(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat framesPerSecondArgument
     );
@@ -456,7 +464,8 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
-        nomad::NomadFloat speedArgument
+        nomad::NomadFloat speedArgument,
+        const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
     );
     void invokeMove(
         nomad::VirtualMachine& machine,
@@ -513,6 +522,26 @@ public:
     void invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PhysicsCollision& collisionArgument
+    ) const;
+};
+
+class game_EntityArrival final : public nomad::CallbackTypeWrapper {
+public:
+    explicit game_EntityArrival(
+        nomad::VirtualMachine& machine
+    );
+    game_EntityArrival(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    game_EntityArrival(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine
     ) const;
 };
 
@@ -833,6 +862,7 @@ struct DeferredTypes {
     const nomad::Type* rectangle;
     const nomad::Type* entity;
     const nomad::Type* physicsCollisionHandler;
+    const nomad::Type* entityArrival;
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);

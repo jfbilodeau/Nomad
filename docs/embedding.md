@@ -3554,20 +3554,31 @@ Points. Cardinal/angle conversion remains a native adapter.
 Tracked pair setters refresh physics only when coordinates differ; axis setters
 always refresh. Move and stop cancel active move-to motion, while velocity setters
 do not. The destination, speed, and retained arrival callback are not cleared by
-cancellation. Frame scheduling and arrival dispatch remain native for now.
+cancellation.
 
 Move-to setup and steering execute Nomad methods through the host VM.
 `Entity::update` keeps the inactive-request gate and runs steering after the
-existing update systems/callbacks. Arrival callbacks retain their existing
-native ownership, context, and invocation order, including callbacks stored as
-callable IDs or captured closures.
+existing update systems/callbacks. Arrival callbacks are stored as
+`game.EntityArrival` delegates. Completion clears the active movement before
+dispatch but retains the callback and its captures until replacement or entity
+destruction. A callback can start a new movement without the previous completion
+overwriting it.
 
-The generated `invokeBeginMoveTo(machine, x, y, speed)` and
+Native `Entity::moveTo` overloads accept an optional `ClosureRef`; the callable-ID
+overloads are removed. Create a closure with `machine.createClosure(runtime, id)`
+when starting from a compiled function ID. The existing Nomad `moveTo` and
+`moveToThen` entry points are unchanged. Frame scheduling and dispatch still use
+the arriving entity's game VM, scene/entity context, and cleared `other`
+selection, while preserving the callback's lexical captures. Callback failures
+propagate without automatically retrying the completed request.
+
+The generated `invokeBeginMoveTo(machine, x, y, speed, arrival)` and
 `invokeAdvanceMovement(machine, framesPerSecond)` expose private source methods
-to trusted hosts. The latter returns true only for the update that reaches the
-destination; neither method changes or invokes a native Entity's retained arrival
+to trusted hosts. Pass a generated `game_EntityArrival` value to setup. Steering
+returns the completed delegate, or an empty delegate when no callback is due;
+it does not invoke the callback. A default-unbound delegate also represents no
 callback. Use the native `Entity::moveTo`/`update` APIs for scene-created entities
-when callback setup and dispatch are required.
+when game-context dispatch is required.
 
 The same generated handle exposes stored `paused`/`speed` fields and the Nomad
 `invokePause(machine)`/`invokeUnpause(machine)` methods. Native `Entity::setPause` and generated

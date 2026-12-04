@@ -2554,6 +2554,74 @@ delegates: agree on capture lifetime, cancellation/replacement, and scene/entity
 callback context before implementation. Parent/Scene lifecycle and deferred
 constructor-failure cleanup remain separate.
 
+#### Source-owned arrival delegates: validated; awaiting review
+
+Approved lifetime and API decisions:
+
+- Retain the stored callback after arrival, including its captures, until a new
+  move-to request replaces it or entity destruction releases it. Invocation is
+  still once per completed request, not once per update.
+- Move/stop cancellation does not invoke or release the stored callback.
+  Destination and speed remain unchanged. Velocity-only setters do not cancel
+  move-to motion.
+- C++ movement callbacks use ClosureRef only. Migrate callers and remove the
+  CallableId movement overloads rather than retaining compatibility adapters.
+  Other callback families and their APIs are outside this increment.
+
+Bounded implementation:
+
+1. Declare an ordinary parameterless game.EntityArrival delegate and store it
+   privately in entity.nomad, initialized with the existing empty singleton.
+   The existing source move-to setup accepts and replaces that delegate.
+2. Make source steering return the completed delegate, or the empty value when
+   there is no callback to dispatch. Clear the active request before returning
+   the completed delegate, but preserve the stored reference.
+3. Keep frame scheduling, the inactive-request gate, and Game's existing native
+   callback dispatcher. It establishes the arriving entity/scene context and
+   clears the other-entity selection while retaining the closure's lexical
+   captures. Do not introduce a second context/dispatch implementation.
+4. Remove native arrival callback storage and its ID-versus-closure branch.
+   Use ordinary generated delegate bindings and the caller's VM explicitly.
+   Keep the existing Nomad moveTo/moveToThen entry points for this slice.
+5. Preserve update-system ordering, next-update rather than immediate arrival
+   dispatch, callback exception propagation, and rearming from inside a callback.
+   Completion must not overwrite a new request started by that callback.
+
+Existing entity detachment already releases its source field storage; preserve
+that cleanup behavior, including when a callback captures an entity reference.
+No new VM/compiler behavior, per-frame callback allocation, parent/Scene
+lifecycle redesign, or constructor-failure cleanup is part of this migration.
+
+Validation covers callback identity and capture retention after arrival and
+cancellation, release on replacement/destruction, rearming, game context and
+lexical receiver preservation, unchanged movement/physics effects and geometry
+constructor counts, generated binding/grammar freshness, and the consuming
+runtime/package smoke paths.
+
+Implemented as approved: native movement forwards closures into source storage;
+source steering returns the due delegate without invoking it. The generated
+game_EntityArrival handle and its private field accessors share the existing
+binding machinery. Native callback-ID overloads and both native arrival fields
+are removed. Existing Nomad movement entry points and consuming scripts are
+unchanged.
+
+ALL_BUILD, bindings, tooling, source staging, compiler exports, module-runtime
+integration, graphical package smoke, binding freshness, byte-identical grammar
+regeneration, all ten editor checks, strict MkDocs, and whitespace checks pass.
+The 796-case remaining group retains only its two logging and four deferred
+constructor-cleanup assertions. No baseline assertions were changed. Regressions
+also verify source-only steering with another VM, reusable empty delegate
+identity, a callback replacing itself while active, and failure propagation
+without retrying a completed movement. Geometry constructor counts remain
+unchanged. No VM/compiler changes, full language-suite rerun, Linux SDK rebuild,
+or manual gameplay validation were performed.
+
+Stopped for review. Proposed next step: discuss exposing ordinary source move-to
+methods to typed entity references and the treatment of the existing
+this/other entry points, especially broadcast-selection behavior, before
+changing those public APIs. Other callback families, parent/Scene lifecycle,
+and constructor-failure cleanup remain separate.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

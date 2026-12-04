@@ -69,7 +69,7 @@ BEGIN_ENTITY_FUNCTION(moveTo)
 
         BEGIN_ENTITY_BLOCK()
 
-        entity->moveTo(x, y, speed, CallableId::INVALID);
+        entity->moveTo(x, y, speed);
 
         END_ENTITY_BLOCK()
     },

@@ -74,18 +74,13 @@ void Entity::update(const Scene* scene) {
     executeSystemsAfterUpdate();
 
     // Update movement.
-    auto arrived = false;
     if (getMovingToDestination()) {
         auto& machine = game->getVirtualMachine();
         generated::game::game_Entity object(machine, m_entityObject.get());
-        arrived = object.invokeAdvanceMovement(machine, static_cast<NomadFloat>(game->getFps()));
-    }
-
-    if (arrived) {
-        if (m_onArriveAtDestinationClosure != nullptr) {
-            game->executeFunction(m_onArriveAtDestinationClosure.get(), m_scene, this);
-        } else if (m_onArriveAtDestination.isValid()) {
-            game->executeFunction(m_onArriveAtDestination, m_scene, this);
+        const auto arrival = object.invokeAdvanceMovement(machine, static_cast<NomadFloat>(game->getFps()));
+        const auto& callback = arrival.getClosure();
+        if (callback != nullptr && !callback->isEmpty()) {
+            game->executeFunction(callback.get(), m_scene, this);
         }
     }
 
@@ -547,28 +542,24 @@ void Entity::startMovingInDirection(const NomadFloat angle, const NomadFloat spe
     );
 }
 
-void Entity::moveTo(const PointF& destination, const NomadFloat speed, const CallableId onArriveAtDestination) {
-    moveTo(destination.getX(), destination.getY(), speed, onArriveAtDestination);
-}
-
-void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, const CallableId onArriveAtDestination) {
-    auto& machine = m_scene->getGame()->getVirtualMachine();
-    generated::game::game_Entity object(machine, m_entityObject.get());
-    object.invokeBeginMoveTo(machine, x, y, speed);
-    m_onArriveAtDestination = onArriveAtDestination;
-    m_onArriveAtDestinationClosure.reset();
-}
-
-void Entity::moveTo(const PointF& destination, const NomadFloat speed, ClosureRef onArriveAtDestination) {
+void Entity::moveTo(
+    const PointF& destination,
+    const NomadFloat speed,
+    ClosureRef onArriveAtDestination
+) {
     moveTo(destination.getX(), destination.getY(), speed, std::move(onArriveAtDestination));
 }
 
-void Entity::moveTo(const NomadFloat x, const NomadFloat y, const NomadFloat speed, ClosureRef onArriveAtDestination) {
+void Entity::moveTo(
+    const NomadFloat x,
+    const NomadFloat y,
+    const NomadFloat speed,
+    ClosureRef onArriveAtDestination
+) {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::game_Entity object(machine, m_entityObject.get());
-    object.invokeBeginMoveTo(machine, x, y, speed);
-    m_onArriveAtDestination = CallableId::INVALID;
-    m_onArriveAtDestinationClosure = std::move(onArriveAtDestination);
+    const generated::game::game_EntityArrival arrival(machine, std::move(onArriveAtDestination));
+    object.invokeBeginMoveTo(machine, x, y, speed, arrival);
 }
 
 bool Entity::isMoving() const {
