@@ -121,6 +121,14 @@ std::unique_ptr<Expression> parseFunctionCallExpression(CompilerContext* context
     ArgumentList* arguments,
     bool allowOmittedArguments = false
 );
+[[nodiscard]] bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<const Callable*>& candidates,
+    ArgumentList* arguments,
+    bool allowOmittedArguments = false
+);
 [[nodiscard]] CallableId parseCallbackParameter(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const FunctionType* callbackType);
 std::unique_ptr<Argument> parseExpressionArgument(
     CompilerContext* context,

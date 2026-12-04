@@ -10,7 +10,65 @@
 #include <nomad/script/VirtualMachine.hpp>
 #include <nomad/script/Runtime.hpp>
 
+#include <nomad/system/String.hpp>
+
 namespace nomad {
+
+CallableId resolveCallbackFunction(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const NomadString& name,
+    const FunctionType* callbackType,
+    const NomadIndex line,
+    const NomadIndex column
+) {
+    auto* runtime = context->getRuntime();
+    const auto report = [&](const NomadString& message) {
+        context->addError(message, function != nullptr ? function->getPath() : context->getSourceName(), line, column);
+    };
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+    auto id = runtime->getScriptFunctionId(registeredName);
+    if (runtime->getFunctionOverloadCount(registeredName) > 1) {
+        std::vector<const Type*> types;
+        for (auto index = NomadIndex{0}; index < callbackType->getParameterCount(); ++index) {
+            types.push_back(callbackType->getParameterType(toNomadId(index)));
+        }
+
+        const auto resolution = runtime->resolveFunction(registeredName, types);
+        if (!resolution.isResolved()) {
+            report(runtime->describeResolveFailure(name, resolution));
+
+            return CallableId::INVALID;
+        }
+
+        id = runtime->getScriptFunction(resolution.id) != nullptr ? resolution.id : CallableId::INVALID;
+    }
+
+    const auto* callback = runtime->getScriptFunction(id);
+    if (callback == nullptr) {
+        report("Unknown callback function name '" + name + "'");
+
+        return CallableId::INVALID;
+    }
+
+    if (callback->getParameterCount() - callback->getCaptureCount() != callbackType->getParameterCount()) {
+        report("Callback function '" + name + "' has incorrect number of parameters");
+
+        return CallableId::INVALID;
+    }
+
+    for (auto index = NomadIndex{0}; index < callbackType->getParameterCount(); ++index) {
+        const auto expected = callbackType->getParameterType(toNomadId(index));
+        const auto actual = callback->getParameterType(toNomadId(index));
+        if (expected == nullptr || actual == nullptr || !expected->sameType(actual)) {
+            report("Callback function '" + name + "' parameter type mismatch at index " + toString(index));
+
+            return CallableId::INVALID;
+        }
+    }
+
+    return id;
+}
 
 
 //////////////////////////////////////////////////////////////////////////////
@@ -30,6 +88,10 @@ public:
     );
 
     [[nodiscard]] const Type* resolveOverloadType(CompilerContext* context, ScriptCallableBase* function) override;
+    [[nodiscard]] OverloadArgument getOverloadArgument(
+        CompilerContext* context,
+        ScriptCallableBase* function
+    ) override;
     [[nodiscard]] NomadIndex getStackValueCount() const override;
     [[nodiscard]] bool usesReceiver() const override;
 
@@ -199,6 +261,17 @@ const Type* ExpressionArgument::resolveOverloadType(CompilerContext* context, Sc
     }
 
     return m_expression->getType();
+}
+
+OverloadArgument ExpressionArgument::getOverloadArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function
+) {
+    OverloadArgument argument;
+    argument.type = resolveOverloadType(context, function);
+    argument.pending = argument.type == nullptr;
+
+    return argument;
 }
 
 void ExpressionArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {

@@ -2105,8 +2105,25 @@ ResolveResult Runtime::resolveAmong(
     std::vector<CallableId> candidates,
     const std::vector<const Type*>& argumentTypes
 ) const {
+    std::vector<OverloadArgument> arguments;
+    arguments.reserve(argumentTypes.size());
+    for (const auto* type : argumentTypes) {
+        OverloadArgument argument;
+        argument.type = type;
+        arguments.push_back(std::move(argument));
+    }
+
+    return resolveCallables(std::move(candidates), arguments);
+}
+
+ResolveResult Runtime::resolveCallables(
+    std::vector<CallableId> candidates,
+    const std::vector<OverloadArgument>& arguments
+) const {
     ResolveResult result;
-    result.argumentTypes = argumentTypes;
+    for (const auto& argument : arguments) {
+        result.argumentTypes.push_back(argument.type);
+    }
 
     if (candidates.empty()) {
         result.status = ResolveStatus::UnknownName;
@@ -2127,6 +2144,7 @@ ResolveResult Runtime::resolveAmong(
     std::vector<CallableId> exactMatches;
     std::vector<CallableId> compatibleMatches;
     auto hasArity = false;
+    auto hasPendingMatch = false;
 
     for (const auto candidateId : candidates) {
         const auto* callable = getCallable(candidateId);
@@ -2135,7 +2153,7 @@ ResolveResult Runtime::resolveAmong(
         }
         const auto& parameters = callable->getParameters();
 
-        if (parameters.size() != argumentTypes.size()) {
+        if (parameters.size() != arguments.size()) {
             continue;
         }
 
@@ -2143,16 +2161,119 @@ ResolveResult Runtime::resolveAmong(
 
         auto isExact = true;
         auto isCompatible = true;
+        auto isPending = false;
 
-        for (NomadIndex index = 0; index < argumentTypes.size(); ++index) {
-            const auto* argumentType = argumentTypes[index];
+        for (NomadIndex index = 0; index < arguments.size(); ++index) {
+            const auto& argument = arguments[index];
+            const auto* parameterType = parameters[index].type;
+            if (argument.pending) {
+                isPending = true;
+                continue;
+            }
+
+            if (argument.callbackParameterCount) {
+                const auto* callback = parameterType != nullptr ? parameterType->asCallback() : nullptr;
+                if (
+                    callback == nullptr ||
+                    callback->getParameterCount() != *argument.callbackParameterCount ||
+                    (argument.callbackReturnType != nullptr &&
+                        callback->getReturnType() != nullptr &&
+                        !callback->getReturnType()->sameType(argument.callbackReturnType))
+                ) {
+                    isCompatible = false;
+                    break;
+                }
+
+                continue;
+            }
+
+            if (!argument.callables.empty()) {
+                auto matches = false;
+                auto pending = false;
+                auto exact = false;
+                const auto* callback = parameterType != nullptr ? parameterType->asCallback() : nullptr;
+                for (const auto id : argument.callables) {
+                    const auto* named = getFunction(id);
+                    if (named == nullptr) {
+                        continue;
+                    }
+
+                    const auto* script = named->asScriptFunction();
+                    const auto count = named->getParameterCount() -
+                        (script != nullptr ? script->getCaptureCount() : NomadIndex{0});
+                    if (callback != nullptr) {
+                        if (script == nullptr || count != callback->getParameterCount()) {
+                            continue;
+                        }
+
+                        auto compatible = true;
+                        auto unresolved = false;
+                        for (auto parameter = NomadIndex{0}; parameter < count; ++parameter) {
+                            const auto* type = named->getParameters()[parameter].type;
+                            if (type == nullptr) {
+                                unresolved = true;
+                            } else if (
+                                callback->getParameterType(toNomadId(parameter)) == nullptr ||
+                                !callback->getParameterType(toNomadId(parameter))->sameType(type)
+                            ) {
+                                compatible = false;
+                                break;
+                            }
+                        }
+
+                        const auto* returnType = named->getReturnType();
+                        unresolved = unresolved || returnType == nullptr || callback->getReturnType() == nullptr;
+                        if (compatible && returnType != nullptr) {
+                            compatible = callback->getReturnType() == nullptr ||
+                                callback->getReturnType()->sameType(returnType);
+                        }
+
+                        if (compatible) {
+                            pending = pending || unresolved;
+                            matches = matches || !unresolved;
+                            exact = exact || !unresolved;
+                        }
+                    } else {
+                        const auto noExplicitArguments = std::ranges::all_of(
+                            named->getParameters(),
+                            [this](const auto& parameter) {
+                                const auto shape = getParameterShape(parameter.type);
+
+                                return shape == ParameterShape::SourceFile ||
+                                    shape == ParameterShape::SourceFunction ||
+                                    shape == ParameterShape::SourceLine;
+                            }
+                        );
+                        if (!noExplicitArguments) {
+                            continue;
+                        }
+
+                        const auto* type = named->getReturnType();
+                        if (type == nullptr) {
+                            pending = true;
+                        } else if (!type->isVoid() && parameterType != nullptr && parameterType->acceptsArgument(type)) {
+                            matches = true;
+                            exact = exact || parameterType == type;
+                        }
+                    }
+                }
+
+                if (!matches && !pending) {
+                    isCompatible = false;
+                    break;
+                }
+
+                isPending = isPending || pending;
+                isExact = isExact && exact;
+                continue;
+            }
+
+            const auto* argumentType = argument.type;
 
             // The compiler supplies this argument, so it cannot tell the overloads apart.
             if (argumentType == nullptr) {
                 continue;
             }
-
-            const auto* parameterType = parameters[index].type;
 
             if (parameterType == argumentType) {
                 continue;
@@ -2167,7 +2288,13 @@ ResolveResult Runtime::resolveAmong(
             }
         }
 
-        if (isExact) {
+        if (!isCompatible) {
+            continue;
+        }
+
+        if (isPending) {
+            hasPendingMatch = true;
+        } else if (isExact) {
             exactMatches.push_back(candidateId);
         } else if (isCompatible) {
             compatibleMatches.push_back(candidateId);
@@ -2176,7 +2303,9 @@ ResolveResult Runtime::resolveAmong(
 
     const auto& matches = exactMatches.empty() ? compatibleMatches : exactMatches;
 
-    if (matches.size() == 1) {
+    if (hasPendingMatch) {
+        result.status = ResolveStatus::UnresolvedArguments;
+    } else if (matches.size() == 1) {
         result.status = ResolveStatus::Resolved;
         result.id = matches.front();
     } else if (matches.size() > 1) {
@@ -2270,6 +2399,8 @@ NomadString Runtime::describeResolveFailure(const NomadString& name, const Resol
         return "Ambiguous call to '" + name + "' with arguments (" + argumentList + ")";
     case ResolveStatus::UnresolvedSignature:
         return "Native function '" + name + "' has an unresolved signature";
+    case ResolveStatus::UnresolvedArguments:
+        return "Cannot determine argument types for '" + name + "'";
     }
 
     return {};

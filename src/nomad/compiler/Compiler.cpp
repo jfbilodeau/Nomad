@@ -2144,6 +2144,9 @@ std::vector<const Type*> Compiler::collectInferredTypes() const {
 
     for (const auto& source: m_functions) {
         types.push_back(source.function->getReturnType());
+        for (const auto& parameter : source.function->getParameters()) {
+            types.push_back(parameter.type);
+        }
         if (const auto* receiver = source.function->getClassType()) {
             for (const auto* property : receiver->asCompositeType()->getVariables()) {
                 types.push_back(property->getValueType());

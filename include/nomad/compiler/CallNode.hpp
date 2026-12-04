@@ -6,6 +6,7 @@
 
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/Delegate.hpp>
+#include <nomad/script/FunctionResolution.hpp>
 
 namespace nomad {
 
@@ -37,6 +38,16 @@ public:
     void addAll(std::vector<std::unique_ptr<Argument>>&& arguments);
 
     [[nodiscard]] NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function) const;
+    [[nodiscard]] ResolveResult resolveOverload(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        std::vector<CallableId> candidates
+    ) const;
+    [[nodiscard]] bool bindParameters(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        const Callable& callable
+    ) const;
     [[nodiscard]] bool usesReceiver() const;
     void compile(Compiler* compiler, ScriptCallableBase* function) const;
     // Evaluates right-to-left, retaining values in logical parameter order.

@@ -419,7 +419,11 @@ bool preParseFunStatement(
 }
 
 bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const FunctionType* callbackType) {
-    for (auto i = NomadIndex{0}; i < callbackType->getParameterCount(); ++i) {
+    for (
+        auto i = NomadIndex{0};
+        callbackType != nullptr ? i < callbackType->getParameterCount() : !tokens->endOfLine();
+        ++i
+    ) {
         NomadString parameterName;
 
         if (!tokens->nextIdentifier(parameterName)) {
@@ -430,7 +434,7 @@ bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* fu
             return false;
         }
 
-        const auto parameterType = callbackType->getParameterType(toNomadId(i));
+        const auto parameterType = callbackType != nullptr ? callbackType->getParameterType(toNomadId(i)) : nullptr;
 
         if (function->getParameterId(parameterName) != NOMAD_INVALID_ID) {
             context->addError("Parameter '" + parameterName + "' is already defined", tokens);

@@ -1095,15 +1095,17 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
     }
 
     case MemberType::Method: {
-        auto& arguments = m_arguments.getArguments();
-        std::vector<const Type*> argumentTypes;
-        argumentTypes.reserve(arguments.size());
-        for (const auto& argument : arguments) {
-            argumentTypes.push_back(argument->resolveOverloadType(context, function));
+        const auto* owner = m_typeQualifier != nullptr ? m_typeQualifier : m_receiver->getType();
+        std::vector<CallableId> candidates;
+        if (const auto* composite = owner->asCompositeType()) {
+            for (const auto* method : composite->getMethods()) {
+                if (method->getShortName() == m_memberName && runtime->getMethod(method->getId()) == method) {
+                    candidates.push_back(method->getId());
+                }
+            }
         }
 
-        const auto* owner = m_typeQualifier != nullptr ? m_typeQualifier : m_receiver->getType();
-        const auto resolution = runtime->resolveMethod(owner, m_memberName, argumentTypes);
+        const auto resolution = m_arguments.resolveOverload(context, function, std::move(candidates));
         if (resolution.status != ResolveStatus::Resolved) {
             reportError(context, function, runtime->describeResolveFailure(m_qualifiedName, resolution));
             return;
@@ -1122,15 +1124,15 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
             return;
         }
 
+        if (!m_arguments.bindParameters(context, function, *m_method)) {
+            return;
+        }
+
         const auto* returnType = m_method->getReturnType();
         if (!resolveMethodReceiver(context, function)) {
 
             return;
         }
-        for (NomadIndex index = 0; index < arguments.size(); ++index) {
-            arguments[index]->setType(m_method->getParameters()[index].type);
-        }
-
         if (!m_arguments.resolve(context, function)) {
             return;
         }
@@ -1706,7 +1708,16 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
         return;
     }
 
-    const auto resolution = runtime->resolveConstructor(classType, argumentTypes);
+    std::vector<CallableId> candidates;
+    if (const auto* composite = classType->asCompositeType()) {
+        for (const auto* constructor : composite->getConstructors()) {
+            if (runtime->getConstructor(constructor->getId()) == constructor) {
+                candidates.push_back(constructor->getId());
+            }
+        }
+    }
+
+    const auto resolution = m_arguments.resolveOverload(context, function, std::move(candidates));
     if (resolution.status != ResolveStatus::Resolved) {
         reportError(context, function, runtime->describeResolveFailure(m_constructorName, resolution));
         return;
@@ -1733,8 +1744,8 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
         return;
     }
 
-    for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
-        arguments[index]->setType(selected->getParameters()[index].type);
+    if (!m_arguments.bindParameters(context, function, *selected)) {
+        return;
     }
     if (m_arguments.resolve(context, function)) {
         m_constructor = selected;

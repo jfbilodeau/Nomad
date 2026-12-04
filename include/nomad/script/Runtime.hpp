@@ -628,6 +628,10 @@ public:
     [[nodiscard]] NomadIndex getCallableCount() const;
     // `argumentTypes` is indexed by parameter and holds `nullptr` for parameters the compiler supplies. An overload
     // matching every argument exactly wins over one that merely accepts them.
+    [[nodiscard]] ResolveResult resolveCallables(
+        std::vector<CallableId> candidates,
+        const std::vector<OverloadArgument>& arguments
+    ) const;
     [[nodiscard]] ResolveResult resolveFunction(
         const NomadString& name,
         const std::vector<const Type*>& argumentTypes

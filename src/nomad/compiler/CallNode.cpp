@@ -34,6 +34,21 @@ void Argument::setType(const Type* type) {
     m_type = type;
 }
 
+bool Argument::bindParameter(CompilerContext*, ScriptCallableBase*, const Type* type) {
+    setType(type);
+
+    return true;
+}
+
+OverloadArgument Argument::getOverloadArgument(CompilerContext*, ScriptCallableBase*) {
+    OverloadArgument argument;
+    if (getType() != nullptr && getType()->asCallback() != nullptr) {
+        argument.type = getType();
+    }
+
+    return argument;
+}
+
 const Type* Argument::resolveOverloadType(CompilerContext* /*context*/, ScriptCallableBase* /*function*/) {
     // Most arguments are built by the parser with a fixed type and cannot tell overloads apart.
     return nullptr;
@@ -162,6 +177,33 @@ NomadBoolean ArgumentList::resolve(CompilerContext* context, ScriptCallableBase*
     return resolved;
 }
 
+ResolveResult ArgumentList::resolveOverload(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    std::vector<CallableId> candidates
+) const {
+    std::vector<OverloadArgument> arguments;
+    arguments.reserve(m_arguments.size());
+    for (const auto& argument : m_arguments) {
+        arguments.push_back(argument->getOverloadArgument(context, function));
+    }
+
+    return context->getRuntime()->resolveCallables(std::move(candidates), arguments);
+}
+
+bool ArgumentList::bindParameters(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const Callable& callable
+) const {
+    auto bound = true;
+    for (auto index = NomadIndex{0}; index < m_arguments.size(); ++index) {
+        bound = m_arguments[index]->bindParameter(context, function, callable.getParameters()[index].type) && bound;
+    }
+
+    return bound;
+}
+
 void ArgumentList::compile(Compiler* compiler, ScriptCallableBase* function) const {
     if (m_receiverType != nullptr) {
         compiler->addPushIntermediate(m_receiverType);
@@ -257,16 +299,9 @@ const Function* resolveFunctionCallArguments(
         }
         return selected;
     }
-    auto& argumentNodes = arguments->getArguments();
-
-    std::vector<const Type*> argumentTypes;
-    argumentTypes.reserve(argumentNodes.size());
-
-    for (const auto& argument : argumentNodes) {
-        argumentTypes.push_back(argument->resolveOverloadType(context, function));
-    }
-
-    const auto selected = runtime->resolveFunction(registeredName, argumentTypes);
+    std::vector<CallableId> candidates;
+    runtime->getFunctionIds(registeredName, candidates);
+    const auto selected = arguments->resolveOverload(context, function, std::move(candidates));
 
     if (!selected.isResolved()) {
         error = runtime->describeResolveFailure(name, selected);
@@ -274,11 +309,10 @@ const Function* resolveFunctionCallArguments(
     }
     const auto* selectedFunction = runtime->getFunction(selected.id);
 
-    // Only overloadable shapes can reach this point, so each parameter produced exactly one argument.
-    for (NomadIndex index = 0; index < argumentNodes.size(); ++index) {
-        if (argumentTypes[index] != nullptr) {
-            argumentNodes[index]->setType(selectedFunction->getParameters()[index].type);
-        }
+    if (!arguments->bindParameters(context, function, *selectedFunction)) {
+        error = "Cannot bind arguments for '" + name + "'";
+
+        return nullptr;
     }
 
     return selectedFunction;

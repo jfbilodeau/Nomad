@@ -125,6 +125,130 @@ BOOST_AUTO_TEST_CASE(lexical_receivers_take_precedence_over_matching_dotted_func
     }
 }
 
+BOOST_AUTO_TEST_CASE(overloaded_members_bind_callbacks_at_each_signatures_argument_position)
+{
+    const NomadString coordinates =
+        "fun apply first:int second:int operation:Step\n"
+        "return Step.invoke operation (first + second)\nend\n";
+    const NomadString point =
+        "fun apply point:Point operation:Step\n"
+        "return Step.invoke operation point.value\nend\n";
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto reversed : {false, true}) {
+            LanguageTestFixture fixture;
+            fixture.addFunction("main",
+                "delegate Step value:int return int\n"
+                "struct Point\nvalue = 41\nend\n" +
+                NomadString{declaration} + " Receiver\n" +
+                (reversed ? point + coordinates : coordinates + point) + "end\n"
+                "fun increment value:int\nreturn value + 1\nend\n"
+                "fun retain operation:Step\nreturn operation\nend\n"
+                "receiver = new Receiver\npoint = new Point\n"
+                "assert (receiver.apply point increment) == 42\n"
+                "assert (receiver.apply 20 21 increment) == 42\n"
+                "first = receiver.apply point fun number\nreturn number + 3\nend\n"
+                "assert first == 44\n"
+                "second = receiver.apply 20 21 fun number\nreturn number + 4\nend\n"
+                "assert second == 45\n"
+                "offset = 5\n"
+                "saved = retain fun number\nreturn number + offset\nend\n"
+                "assert (receiver.apply point saved) == 46\n"
+                "return receiver.apply point then number\nreturn number + 6\n"
+            );
+            const auto compiled = fixture.compile();
+            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 47);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(callback_parameter_inference_waits_for_the_other_arguments_and_preserves_receiver_capture)
+{
+    LanguageTestFixture fixture;
+    fixture.addFunction("a",
+        "delegate NumberStep value:int return int\n"
+        "delegate TextStep value:string return int\n"
+        "class Receiver\nincrement = 2\n"
+        "fun apply marker:int operation:NumberStep\nreturn NumberStep.invoke operation marker\nend\n"
+        "fun apply marker:string operation:TextStep\nreturn TextStep.invoke operation marker\nend\n"
+        "fun calculate\n"
+        "return this.apply (inferred) fun number\nreturn number + this.increment\nend\n"
+        "end\nend\n"
+        "receiver = new Receiver\nreturn receiver.calculate"
+    );
+    fixture.addFunction("z", "fun inferred\nreturn 40\nend");
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("a");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    auto& runtime = fixture.getRuntime();
+    const auto* receiver = runtime.getTypeByName("Receiver")->asClassType();
+    const auto* method = receiver->getMethod("calculate");
+    BOOST_REQUIRE(method != nullptr);
+    std::vector<ScriptFunction*> functions;
+    runtime.getScriptFunctions(functions);
+    auto callbacks = NomadIndex{0};
+    for (const auto* function : functions) {
+        if (function->getParentId() == method->getId()) {
+            ++callbacks;
+            BOOST_TEST(function->getParameterType(0) == runtime.getIntegerType());
+        }
+    }
+
+    BOOST_TEST(callbacks == 1u);
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_members_preserve_unparenthesized_value_call_arguments)
+{
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Step value:int return int\n"
+        "struct Point\nvalue = 41\nend\n"
+        "class Receiver\n"
+        "fun apply first:int second:int operation:Step\n"
+        "return Step.invoke operation (first + second)\nend\n"
+        "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+        "fun increment value:int\nreturn value + 1\nend\n"
+        "receiver = new Receiver\nreturn receiver.apply 20 increment 20 increment"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+}
+
+BOOST_AUTO_TEST_CASE(named_callable_value_and_callback_interpretations_report_real_ambiguity)
+{
+    const NomadString source =
+        "delegate Number return int\n"
+        "class Receiver\n"
+        "fun apply value:int\nreturn value\nend\n"
+        "fun apply operation:Number\nreturn Number.invoke operation\nend\nend\n"
+        "fun answer\nreturn 42\nend\n"
+        "receiver = new Receiver\n";
+    for (const auto* argument : {"answer", "(answer)", "fun\nreturn 42\nend", "fun value\nreturn value\nend"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main", source + "return receiver.apply " + argument);
+        const auto compiled = fixture.compile();
+        if (NomadStringView{argument} == "answer") {
+            BOOST_TEST(!compiled);
+            BOOST_TEST(fixture.hasError("Ambiguous call to 'receiver.apply'"));
+        } else if (NomadStringView{argument} == "fun value\nreturn value\nend") {
+            BOOST_TEST(!compiled);
+            BOOST_TEST(fixture.hasError("No overload of 'receiver.apply' accepts arguments"));
+        } else {
+            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 42);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(empty_declarations_publish_closed_and_open_class_types)
 {
     LanguageTestFixture fixture;

@@ -4,6 +4,7 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <optional>
 #include <vector>
 
 namespace nomad {
@@ -18,6 +19,15 @@ enum class ResolveStatus {
     NoMatchingTypes,     // Some accept this many arguments, but none accepts these types.
     Ambiguous,           // Several callables match equally well.
     UnresolvedSignature, // Native declarations still contain deferred types or await validation.
+    UnresolvedArguments,
+};
+
+struct OverloadArgument {
+    const Type* type = nullptr;
+    std::vector<CallableId> callables;
+    std::optional<NomadIndex> callbackParameterCount;
+    const Type* callbackReturnType = nullptr;
+    bool pending = false;
 };
 
 struct ResolveResult {

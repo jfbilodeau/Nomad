@@ -2689,9 +2689,9 @@ Implementation is paused by agreement for the shared-parser plan below.
 Designing explicit context/selection references and removing the legacy
 adapters remain separate discussions.
 
-#### Shared overload argument parsing: proposed prerequisite; review required
+#### Shared overload argument parsing: implementation in progress
 
-The user approved planning this separately before further implementation.
+The user approved implementing the reviewed shared-parser prerequisite.
 The existing callable catalog and Runtime::resolveAmong remain authoritative;
 there must be no movement-, hub-, or native-versus-source-specific resolver.
 
@@ -2754,6 +2754,49 @@ Focused validation:
   callable registrations behind.
 - Existing function/hub/constructor argument paths, private/lexical scopes,
   interpreter rejection rules, and runtime evaluation order remain unchanged.
+
+Current draft:
+
+- Argument syntax is collected across the candidate signatures instead of using
+  the longest declaration's parameter layout.
+- Inline callback bodies are registered and parsed once; their parameter types
+  are bound after selection. Callback parameter types participate in inference
+  convergence.
+- The shared resolver distinguishes pending expression types, supplied source
+  arguments, inline callback signatures, and named callable alternatives.
+- Three new generic regressions pass: shifted callback positions for classes
+  and structs in either declaration order; contextual parameter inference and
+  lexical receiver capture; and genuine value/callback ambiguity with explicit
+  expression and inline-callback alternatives.
+- The original Point-plus-inline-callback movement regression now passes
+  unchanged, as does the legacy broadcast regression.
+
+The prerequisite is still incomplete. A fourth regression exposes a valid
+unparenthesized value call at a mixed value/callback position:
+
+```nomad
+receiver.apply 20 increment 20 increment
+```
+
+For the coordinate-like overload, the first `increment 20` is a value-producing
+call and the last `increment` is a callback reference. The draft retains the
+first name as a callback candidate but consumes its argument as an outer
+argument, so compilation fails. Do not require parentheses, pick a preferred
+interpretation, or change the consuming source to hide this regression.
+
+This needs deferred argument grouping as well as deferred callback typing.
+Discuss the extension before implementing it: retain the syntactic alternatives
+until the existing shared resolver can distinguish them, parse each expression
+and callback body once, preserve accepted unparenthesized calls, and report
+genuine ambiguity. No grouping implementation or new language restriction has
+been approved or added.
+
+Validation of the draft: ALL_BUILD, bindings, and tooling pass. The 815-case
+language group has the known catalog diagnostic assertion plus the new
+unparenthesized-value-call regression. The 798-case remaining group retains
+only its six known logging/constructor-cleanup assertions. Keep the new failing
+regression visible; do not mark the shared parser or public movement migration
+complete. Runtime/package and grammar freshness checks remain pending.
 
 After review, implement and validate the shared-parser prerequisite as one
 increment, then stop. The following increment resumes the public movement
