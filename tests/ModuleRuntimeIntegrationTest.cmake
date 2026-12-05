@@ -243,7 +243,7 @@ fun initializeEntity
 end
 fun initializeScene
     current = game.scene
-    current.createEntity initializeEntity 1.0 2.0 0
+    current.createEntity 1.0 2.0 0 initializeEntity
 end
 game.createScene initializeScene
 ]=])
@@ -263,7 +263,7 @@ fun initializeMovingEntity
 end
 fun initializeMovingScene
     current = game.scene
-    current.createEntity initializeMovingEntity 1.0 2.0 0
+    current.createEntity 1.0 2.0 0 initializeMovingEntity
 end
 game.createScene initializeMovingScene
 ]=])

@@ -277,7 +277,7 @@ Read `game.scene` to obtain the scene for the current script invocation:
 ```nomad
 current = game.scene
 current.loadInputMapping "controls"
-current.createEntity entities.player 100.0 100.0 0
+current.createEntity 100.0 100.0 0 entities.player
 ```
 
 Repeated reads in the same scene return the same reference. A retained reference
@@ -292,8 +292,18 @@ The following former `scene.*` functions are now methods on this reference:
 - `loadInputMapping`, `loadMap`
 - `pauseAll`, `unpauseAll`, `removeSelf`
 
-Their arguments and creation callbacks are unchanged. Creation and removal remain
-queued. `removeSelf` does not invalidate the reference until removal is processed;
+Callback-taking creation methods put value inputs before their initializer and
+completion callbacks:
+
+| Call | Callbacks |
+| --- | --- |
+| `current.createEntity x y layer initializer` | Initializes the new entity. |
+| `current.createEntityThen x y layer initializer onCreated` | Initializes the new entity, then runs `onCreated`. |
+| `current.createTextEntity x y layer text initializer` | Initializes the new text entity. |
+
+The former initializer-first order is removed. By-name creation methods keep
+their existing arguments; their optional completion callbacks are already last.
+Creation and removal remain queued. `removeSelf` does not invalidate the reference until removal is processed;
 using it after removal or game destruction raises a runtime error. Scenes cannot
 be constructed with `new`.
 
@@ -302,9 +312,9 @@ is requested, so they can run after the requesting function has returned:
 
 ```nomad
 fun spawn current:game.Scene label:string
-    current.createEntity fun
+    current.createEntity 100.0 100.0 0 fun
         this.name = label
-    end 100.0 100.0 0
+    end
 end
 ```
 
@@ -313,6 +323,11 @@ game context, followed by any post-create callback. Lexical captures keep their
 normal callback semantics. Named initializers use the same path. Finishing or
 canceling a queued request releases its captured values; an initializer failure
 propagates and prevents the post-create callback.
+
+For `createEntityThen`, `then` may be used only for the final `onCreated`
+callback. Ordinary right-to-left evaluation creates or reads the completion
+closure first, then the initializer, then the value inputs. Neither callback
+body runs while the request is queued.
 
 Scene properties, camera and event APIs, and custom `scene.*` variables retain
 their existing syntax for now. Keep scene references in locals with another name,

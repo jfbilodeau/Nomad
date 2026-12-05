@@ -2901,8 +2901,8 @@ in the same order. Ordinary value prefixes may differ. These rules do not
 compare unrelated owners' methods.
 
 Put callback parameters last when exposing new C++ callables. Delegate invocation
-now uses that order. Existing native Scene creation APIs still retain their
-legacy ordering; native registrations do not yet enforce the suffix rule globally.
+and Scene creation methods now use that order. Native registrations do not yet
+enforce the suffix rule globally.
 `validateCallbackParameterOrder(parameters, error)` and
 `validateCallbackOverload(existing, parameters, error)` allow hosts to check
 declared signatures before registration. They return false and describe the

@@ -1719,9 +1719,6 @@ choose between different delegate return signatures. Use distinct method names
 for different callback tails, or separately named factories for constructors.
 The free-function and hub-function overload restrictions above are unchanged.
 
-Existing native Scene creation methods retain their legacy callback ordering.
-The source declaration rules do not reorder those calls.
-
 ```nomad
 fun afterCreateScene
     print "scene created!"

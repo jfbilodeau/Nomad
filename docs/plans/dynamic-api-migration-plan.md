@@ -3563,6 +3563,50 @@ Next: review moving Scene creator value inputs before their initializer and
 completion callbacks; then enable global native suffix enforcement once all
 known ordering violations have been resolved.
 
+##### Scene creation callback order: implemented and validated
+
+The user approved reordering the three exposed Scene methods:
+
+- `createEntity x y layer initializer`
+- `createEntityThen x y layer initializer onCreated`
+- `createTextEntity x y layer text initializer`
+
+Names and void results remain unchanged. The initializer-first signatures are
+removed without aliases. By-name methods already have trailing callbacks and
+retain their existing arguments. Metadata gives the two `createEntityThen`
+callbacks distinct names, `initializer` and `onCreated`.
+
+Only the native registration metadata and argument extraction changed.
+Game::addEntityToScene and the creation queue are unchanged: retain the closures
+at the request site, construct the entity, invoke its initializer in the new
+scene/entity context, then invoke its completion. Capture ownership, deferred
+execution, failure propagation, text, coordinates, and layers are preserved.
+There is no new Scene wrapper, Nomad class migration, or execution path.
+
+Dependent unit, runtime-integration, and packaged-smoke scripts use the new
+order. Existing tests retain named and inline initializers, text, scene-target
+identity, and delayed captures. A focused regression verifies completion and
+initializer factories before layer/Y/X inputs, no callback execution while
+queuing, initializer-before-completion execution, distinct layer extraction,
+and a final `then` completion.
+
+Validation complete:
+
+- ALL_BUILD, bindings, tooling, compiler exports, headless module/runtime
+  integration, and packaged graphical smoke pass.
+- The 803-case remaining group passes the changed Scene cases and retains only
+  its six known logging/constructor-cleanup assertions.
+- Existing retained bindings are current; no generated Scene wrapper was added.
+  The editor grammar was regenerated and matches a second generation
+  byte-for-byte. Refreshed strict MkDocs validation passes.
+
+The full language suite and manual gameplay validation were not rerun for this
+native API increment. Stop for review.
+
+Next: review global native callback-suffix enforcement using the existing
+signature validator. Do not silently extend this increment to registration
+policy changes or native Game helper signatures.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

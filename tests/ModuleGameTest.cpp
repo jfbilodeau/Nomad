@@ -2721,14 +2721,14 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
         "declareSceneRequests",
         "class SceneRequests\ncompleted = 0\n"
         "fun enqueue target:game.Scene\n"
-        "target.createEntity initializeEntity 1.0 10.0 0\n"
+        "target.createEntity 1.0 10.0 0 initializeEntity\n"
         "target.createEntityByName \"initializeEntity\" 2.0 20.0 0\n"
         "target.createEntityByNameThen \"initializeEntity\" 3.0 30.0 0 fun\n"
         "this.completed = this.completed + 1\nend\n"
-        "target.createEntityThen initializeEntity 4.0 40.0 0 fun\n"
+        "target.createEntityThen 4.0 40.0 0 initializeEntity fun\n"
         "this.completed = this.completed + 1\nend\n"
         "target.createTextByNameEntity \"initializeEntity\" 5.0 50.0 0 \"named text\"\n"
-        "target.createTextEntity initializeEntity 6.0 60.0 0 \"callable text\"\n"
+        "target.createTextEntity 6.0 60.0 0 \"callable text\" initializeEntity\n"
         "target.createTextEntityAndThen \"initializeEntity\" 7.0 70.0 0 \"captured text\" fun\n"
         "this.completed = this.completed + 1\nend\nend\nend\n"
         "fun initializeEntity\nthis.name = \"queued\"\nend\n"
@@ -2839,12 +2839,12 @@ BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_con
         "fun createEmptyScene\nend\n"
         "fun enqueue target:game.Scene label:string\n"
         "captured = $\"{label}:entity\"\n"
-        "target.createEntity fun\nthis.name = captured\nend 1.0 10.0 0\n"
-        "target.createEntityThen fun\n"
+        "target.createEntity 1.0 10.0 0 fun\nthis.name = captured\nend\n"
+        "target.createEntityThen 2.0 20.0 0 fun\n"
         "this.name = captured\nthis.x = this.x + 1.0\n"
-        "end 2.0 20.0 0 fun\n"
+        "end fun\n"
         "assert this.x == 3.0\nassert this.name == captured\nthis.y = 25.0\nend\n"
-        "target.createTextEntity fun\nthis.name = captured\nend 4.0 40.0 0 \"captured text\"\n"
+        "target.createTextEntity 4.0 40.0 0 \"captured text\" fun\nthis.name = captured\nend\n"
         "captured = \"changed after enqueue\"\nend\n"
         "global.entityScene = game.createScene createEmptyScene\n"
     );
@@ -2885,6 +2885,125 @@ BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_con
     BOOST_TEST(entities[1]->getX() == 3.0);
     BOOST_TEST(entities[1]->getY() == 25.0);
     BOOST_TEST(entities[2]->getText() == "captured text");
+}
+
+BOOST_AUTO_TEST_CASE(scene_creation_captures_trailing_callbacks_before_values_and_runs_them_after_queuing) {
+    auto game = createGame();
+    std::vector<NomadInteger> evaluations;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordSceneCreation",
+        [&](const NomadInteger marker) { evaluations.push_back(marker); },
+        {{"marker", ""}},
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "requestX",
+        [&] {
+            evaluations.push_back(5);
+
+            return NomadFloat{7.0f};
+        },
+        {},
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "requestY",
+        [&] {
+            evaluations.push_back(4);
+
+            return NomadFloat{13.0f};
+        },
+        {},
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "requestLayer",
+        [&] {
+            evaluations.push_back(3);
+
+            return NomadInteger{2};
+        },
+        {},
+        ""
+    ).isValid());
+    compile("sceneCallbackOrder", R"nomad(
+fun emptyScene
+end
+fun keep operation:game.EntityCallback
+    return operation
+end
+fun makeInitializer label:string
+    recordSceneCreation 2
+    return keep fun
+        this.name = label
+        this.x = this.x + 1.0
+        recordSceneCreation 6
+    end
+end
+fun makeCompletion label:string
+    recordSceneCreation 1
+    return keep fun
+        assert this.name == label
+        assert this.x == 8.0
+        assert this.y == 13.0
+        this.y = 14.0
+        recordSceneCreation 7
+    end
+end
+fun enqueue target:game.Scene label:string
+    target.createEntityThen requestX requestY requestLayer (makeInitializer label) (makeCompletion label)
+    label = "changed after queuing"
+end
+fun enqueueThen target:game.Scene label:string
+    target.createEntityThen 4.0 8.0 1 fun
+        this.name = label
+        recordSceneCreation 8
+    end then
+    assert this.name == label
+    this.y = 9.0
+    recordSceneCreation 9
+end
+)nomad");
+    BOOST_TEST(evaluations.empty());
+    runtime.initializeScripts();
+    const auto sceneId = game->createScene(
+        "callbackOrder", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("emptyScene"))
+    );
+    auto polls = 0;
+    game->setExitHandler({}, [&] {
+        return ++polls > 16 || game->getSceneById(sceneId) != nullptr;
+    });
+    game->run();
+    auto* scene = game->getSceneById(sceneId);
+    BOOST_REQUIRE(scene != nullptr);
+    RuntimeValue sceneValue;
+    sceneValue.setObjectValue(scene->getSceneObject());
+    RuntimeValue label;
+    const RuntimeValueGuard labelOwner(*runtime.getStringType(), &label);
+    label.setStringValue("captured");
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueue"), {sceneValue, label});
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueueThen"), {sceneValue, label});
+    BOOST_TEST(evaluations == std::vector<NomadInteger>({1, 2, 3, 4, 5}), boost::test_tools::per_element());
+    BOOST_TEST(scene->getEntityById(1) == nullptr);
+    BOOST_TEST(scene->getEntityById(2) == nullptr);
+    polls = 0;
+    game->setExitHandler({}, [&] {
+        return ++polls > 16 || (scene->getEntityById(1) != nullptr && scene->getEntityById(2) != nullptr);
+    });
+    game->run();
+    const auto* first = scene->getEntityById(1);
+    const auto* second = scene->getEntityById(2);
+    BOOST_REQUIRE(first != nullptr);
+    BOOST_REQUIRE(second != nullptr);
+    BOOST_TEST(evaluations == std::vector<NomadInteger>({1, 2, 3, 4, 5, 6, 7, 8, 9}), boost::test_tools::per_element());
+    BOOST_TEST(first->getName() == "captured");
+    BOOST_TEST(first->getX() == 8.0f);
+    BOOST_TEST(first->getY() == 14.0f);
+    BOOST_TEST(first->getLayer() == 2);
+    BOOST_TEST(second->getName() == "captured");
+    BOOST_TEST(second->getX() == 4.0f);
+    BOOST_TEST(second->getY() == 9.0f);
+    BOOST_TEST(second->getLayer() == 1);
 }
 
 BOOST_AUTO_TEST_CASE(canceling_queued_scene_initializers_releases_their_captured_values) {

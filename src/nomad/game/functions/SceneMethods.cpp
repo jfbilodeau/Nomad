@@ -47,22 +47,22 @@ void Game::initSceneMethods() {
     const auto createEntityId = m_runtime->registerNativeClassMethod(typeId, {
         .name = "createEntity",
         .parameters = {
-            {callbackTypeId, "function", NomadParamDoc("Function to initialize the entity.")},
             {floatTypeId, "x", NomadParamDoc("X position of the entity.")},
             {floatTypeId, "y", NomadParamDoc("Y position of the entity.")},
-            {integerTypeId, "layer", NomadParamDoc("Layer of the entity.")}
+            {integerTypeId, "layer", NomadParamDoc("Layer of the entity.")},
+            {callbackTypeId, "initializer", NomadParamDoc("Function to initialize the entity.")}
         },
         .returnTypeId = voidTypeId,
         .function = [](VirtualMachine* machine) {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             scene.getGame()->addEntityToScene(
                 scene.getId(),
-                ClosureRef(machine->getParameter(0).asObject<Closure>()),
+                ClosureRef(machine->getParameter(3).asObject<Closure>()),
+                machine->getFloatParameter(0),
                 machine->getFloatParameter(1),
-                machine->getFloatParameter(2),
                 0.0,
                 0.0,
-                machine->getIntegerParameter(3),
+                machine->getIntegerParameter(2),
                 ""
             );
         },
@@ -143,26 +143,26 @@ void Game::initSceneMethods() {
     const auto createEntityThenId = m_runtime->registerNativeClassMethod(typeId, {
         .name = "createEntityThen",
         .parameters = {
-            {callbackTypeId, "function", NomadParamDoc("Function to initialize the entity.")},
             {floatTypeId, "x", NomadParamDoc("X position of the entity.")},
             {floatTypeId, "y", NomadParamDoc("Y position of the entity.")},
             {integerTypeId, "layer", NomadParamDoc("Layer of the entity.")},
-            {callbackTypeId, "function", NomadParamDoc("Function to execute after creating the entity.")}
+            {callbackTypeId, "initializer", NomadParamDoc("Function to initialize the entity.")},
+            {callbackTypeId, "onCreated", NomadParamDoc("Function to execute after creating the entity.")}
         },
         .returnTypeId = voidTypeId,
         .function = [](VirtualMachine* machine) {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             auto* game = scene.getGame();
-            auto initializer = ClosureRef(machine->getParameter(0).asObject<Closure>());
+            auto initializer = ClosureRef(machine->getParameter(3).asObject<Closure>());
             auto callback = ClosureRef(machine->getParameter(4).asObject<Closure>());
             game->addEntityToScene(
                 scene.getId(),
                 std::move(initializer),
+                machine->getFloatParameter(0),
                 machine->getFloatParameter(1),
-                machine->getFloatParameter(2),
                 0.0,
                 0.0,
-                machine->getIntegerParameter(3),
+                machine->getIntegerParameter(2),
                 "",
                 std::move(callback)
             );
@@ -208,24 +208,24 @@ void Game::initSceneMethods() {
     const auto createTextEntityId = m_runtime->registerNativeClassMethod(typeId, {
         .name = "createTextEntity",
         .parameters = {
-            {callbackTypeId, "function", NomadParamDoc("Function to initialize the entity.")},
             {floatTypeId, "x", NomadParamDoc("X position of the entity.")},
             {floatTypeId, "y", NomadParamDoc("Y position of the entity.")},
             {integerTypeId, "layer", NomadParamDoc("Layer of the entity.")},
-            {stringTypeId, "text", NomadParamDoc("Text to display for the entity.")}
+            {stringTypeId, "text", NomadParamDoc("Text to display for the entity.")},
+            {callbackTypeId, "initializer", NomadParamDoc("Function to initialize the entity.")}
         },
         .returnTypeId = voidTypeId,
         .function = [](VirtualMachine* machine) {
             auto& scene = machine->getThisAs<SceneObject>()->getScene();
             scene.getGame()->addEntityToScene(
                 scene.getId(),
-                ClosureRef(machine->getParameter(0).asObject<Closure>()),
+                ClosureRef(machine->getParameter(4).asObject<Closure>()),
+                machine->getFloatParameter(0),
                 machine->getFloatParameter(1),
-                machine->getFloatParameter(2),
                 0.0,
                 0.0,
-                machine->getIntegerParameter(3),
-                machine->getStringParameter(4)->getString()
+                machine->getIntegerParameter(2),
+                machine->getStringParameter(3)->getString()
             );
         },
         .documentation = NomadDoc("Creates a text entity for this scene.")
