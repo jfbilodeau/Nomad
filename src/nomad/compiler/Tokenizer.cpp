@@ -270,11 +270,61 @@ bool Tokenizer::expect(TokenType type) {
 }
 
 NomadIndex Tokenizer::getLineIndex() const {
-    return m_firstLine - 1 + m_lineIndex;
+    return m_lineIndex == 0 ? m_firstLine - 1 : getPosition(getCursor()).line;
 }
 
 NomadIndex Tokenizer::getColumnIndex() const {
     return m_columnIndex;
+}
+
+TokenCursor Tokenizer::getCursor() const {
+    return {
+        m_endOfFile ? m_lines.size() : (m_lineIndex == 0 ? 0 : m_lineIndex - 1),
+        m_tokenIndex
+    };
+}
+
+TokenPosition Tokenizer::getPosition(const TokenCursor cursor) const {
+    if (cursor.lineIndex > m_lines.size()) {
+        throw NomadBug("Tokenizer cursor is outside its source");
+    }
+
+    if (cursor.lineIndex == m_lines.size()) {
+        if (cursor.tokenIndex != 0) {
+            throw NomadBug("End-of-source cursor cannot contain a token index");
+        }
+
+        return m_lines.empty() ? TokenPosition{m_firstLine, 1} :
+            TokenPosition{m_firstLine + m_lines.size() - 1, m_lines.back().size() + 1};
+    }
+
+    const auto& tokens = m_lineTokens[cursor.lineIndex];
+    if (cursor.tokenIndex > tokens.size()) {
+        throw NomadBug("Tokenizer cursor is outside its line");
+    }
+
+    return {
+        m_firstLine + cursor.lineIndex,
+        cursor.tokenIndex < tokens.size() ? tokens[cursor.tokenIndex].column : m_lines[cursor.lineIndex].size() + 1
+    };
+}
+
+TokenPosition Tokenizer::getEndPosition(const TokenCursor cursor) const {
+    (void)getPosition(cursor);
+    auto lineIndex = cursor.lineIndex;
+    auto tokenIndex = cursor.tokenIndex;
+    while (true) {
+        if (tokenIndex > 0) {
+            return {m_firstLine + lineIndex, m_lineTokens[lineIndex][tokenIndex - 1].endColumn};
+        }
+
+        if (lineIndex == 0) {
+            return getPosition(cursor);
+        }
+
+        --lineIndex;
+        tokenIndex = m_lineTokens[lineIndex].size();
+    }
 }
 
 const NomadString& Tokenizer::getLine() const {
@@ -423,6 +473,7 @@ void Tokenizer::tokenizeLines() {
             }
 
             token.column = static_cast<NomadIndex>(tokenStart - line.cbegin()) + 1;
+            token.endColumn = static_cast<NomadIndex>(first - line.cbegin()) + 1;
             lineTokens.push_back(std::move(token));
         }
 

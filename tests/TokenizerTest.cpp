@@ -38,6 +38,36 @@ BOOST_AUTO_TEST_CASE(tokenizer_requires_compiler_context)
     BOOST_CHECK_THROW(Tokenizer(nullptr, "test.nomad", "score = 1"), NomadBug);
 }
 
+BOOST_AUTO_TEST_CASE(tokenizer_cursors_retain_physical_source_ranges_across_navigation)
+{
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    Tokenizer tokens(&context, "cursor.nomad", "\n  -1 # comment\n\n  final", 1000000000);
+    BOOST_REQUIRE(tokens.nextLine());
+    const auto begin = tokens.getCursor();
+    tokens.next();
+    const auto end = tokens.getCursor();
+    BOOST_REQUIRE(tokens.nextLine());
+    const auto position = tokens.getPosition(begin);
+    const auto endPosition = tokens.getEndPosition(end);
+    BOOST_TEST(position.line == 1000000001u);
+    BOOST_TEST(position.column == 3u);
+    BOOST_TEST(endPosition.line == position.line);
+    BOOST_TEST(endPosition.column == 5u);
+    BOOST_TEST(tokens.getPosition(tokens.getCursor()).line == tokens.getLineIndex());
+    BOOST_TEST(tokens.getPosition(tokens.getCursor()).column == tokens.getColumnIndex());
+    tokens.next();
+    BOOST_TEST(!tokens.nextLine());
+    const auto fileEnd = tokens.getEndPosition(tokens.getCursor());
+    BOOST_TEST(fileEnd.line == 1000000003u);
+    BOOST_TEST(fileEnd.column == 8u);
+    tokens.reset();
+    BOOST_REQUIRE(tokens.nextLine());
+    BOOST_TEST((tokens.getCursor() == begin));
+    BOOST_TEST(tokens.getEndPosition(end).column == endPosition.column);
+}
+
 BOOST_AUTO_TEST_CASE(tokenizer_source_origins_preserve_physical_text_navigation_and_reset)
 {
     Runtime runtime;

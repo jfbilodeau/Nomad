@@ -2831,20 +2831,21 @@ Proposed behavior:
 
 Proposed frontend representation:
 
-1. Retain a call-local, unresolved argument-syntax structure before producing
-   the final ArgumentList. A contextual name has alternative consumption
-   boundaries, not two eagerly compiled arguments. Store source spans and
-   stable syntax-node references so alternative layouts can share the same
-   expressions and callback bodies.
+1. Retain unresolved syntax at the enclosing expression boundary before
+   producing the final ArgumentList. A contextual name has alternative
+   consumption boundaries, not two eagerly compiled arguments. Store source
+   spans and stable syntax-node references so alternative layouts can share
+   the same expressions and callback bodies.
 2. Share common syntax and continuations instead of copying ASTs. Reuse the
    existing tokenizer and expression/operator grammar; do not add a parallel
    expression parser or reparse each candidate signature. The design must
    account for nested calls and operators before implementation is approved.
-3. Keep the existing path for argument lists with no contextual grouping.
-   Replace the draft's single-name commitment where grouping is contextual;
-   do not layer an independent fallback parser over NamedCallableArgument.
-   Reuse deferred inline-callback typing and the existing bound argument
-   implementations where they remain applicable.
+3. Use one grammar implementation for ordinary and contextual expressions.
+   Unambiguous syntax still lowers directly to the existing AST. Replace the
+   draft's single-name commitment where grouping is contextual; do not layer
+   an independent fallback parser over NamedCallableArgument. Reuse deferred
+   inline-callback typing and the existing bound argument implementations
+   where they remain applicable.
 4. Parse each inline callback body and register its source function once during
    parsing, before format preparation and receiver-requirement analysis. No
    speculative functions per candidate/layout, repeated capture registration,
@@ -2912,7 +2913,7 @@ targeted language, remaining, binding, and tooling CTests and ALL_BUILD, clearly
 separating the known seven baseline assertions from new failures. Stop for
 review after the shared parser is actually validated.
 
-##### Resolver/layout foundation: implemented; review pending
+##### Resolver/layout foundation: implemented and validated
 
 The boundary review found that expression grouping must also participate.
 For example, `receiver.select answer - offset` can represent a value expression
@@ -2948,10 +2949,272 @@ and broadcast regressions pass. ALL_BUILD, bindings, tooling, regenerated strict
 MkDocs, and whitespace validation pass. No parser, VM, opcode, movement-source,
 or registration-policy changes were made in this increment.
 
-Stop for review here. The next design step must show how shared expression
-syntax preserves both argument boundaries and operator grouping before parser
-integration is approved. The layout resolver is ready for that integration;
-it does not itself fix the preserved unparenthesized-call regression.
+The layout resolver is ready for parser integration; it does not itself fix
+the preserved unparenthesized-call regression.
+
+##### Expression-syntax design: proposed; implementation review required
+
+The user approved this design step, not a parser implementation. The proposal
+below refines the shared-syntax model above. No grammar, compiler, or game-source
+changes are made as part of writing it.
+
+**Verified constraints**
+
+- Parser.cpp's expression productions return one owning Expression and advance
+  one mutable tokenizer position. Binary, unary, and postfix grouping is
+  therefore already committed when argument binding begins.
+- Expression objects are not immutable syntax. Resolution can fold owned
+  values, register captures and reads, add call dependencies, and allocate
+  staging locals. Sharing or cloning those objects across interpretations
+  would couple alternatives or duplicate these effects.
+- Compiler::inferTypes currently observes type-pointer changes, including
+  callback parameters. A layout can settle without changing such a pointer;
+  syntax-settlement progress must not be invisible to convergence.
+- Inline bodies are registered while parsing. Format placeholders are prepared
+  before receiver-requirement analysis and inference. Their literal pointers
+  must remain valid across any new syntax stage.
+- Tokenization is already complete before expression parsing. In particular,
+  `-1` is one signed literal, whereas `- offset` contains an operator.
+  The new stage must consume these existing tokens, not reinterpret their text.
+
+**Ownership and representation**
+
+Use a private, expression-local syntax arena, provisionally named
+ExpressionSyntaxGraph. Its owner is the complete enclosing expression, not an
+individual argument: alternatives can change both an argument boundary and an
+operator tree. Nested inline bodies keep their own lexical function and syntax
+owners.
+
+| Record | Contents | Ownership rule |
+| --- | --- | --- |
+| Token cursor | Existing source identity plus physical line/token position | Borrows the existing tokenized source; no new tokenizer |
+| Syntax node | Kind, full source span, payload, child node indices | Arena-owned records; no shared mutable typed AST |
+| Parse result | Root node index and next cursor | Retains different valid end positions |
+| Packed choice | Alternative roots/continuations | Shares identical substructure, not copies of whole trees |
+| Binding facts | Known/pending type facts and viable call/layout identities | Separate from syntax; refreshed as inference progresses |
+| Chosen expression | Ordinary owning Expression and ArgumentList | Materialized once; normal resolve/emission/evaluation contracts |
+
+Node kinds cover the existing atoms, grouping, unary/binary operators, member
+and index access, construction, invocation, and callback syntax. Source
+occurrences with equal text or values remain distinct. Share a node only when
+its source span, syntactic role, and children agree; otherwise sharing could
+incorrectly merge evaluations.
+
+A stable arena payload may own a format literal or a registered inline-body
+handle that must exist before inference. This is one payload per source
+occurrence, not one typed expression per candidate. Moving an owning pointer
+into the selected AST must preserve the prepared literal's address.
+An arena-owned typed subtree is never attached to multiple AST parents.
+Transfer ownership only to the chosen tree, preserving its source and parent
+links and the existing AST's read/capture identity.
+
+The arena retains source/lexical identity, not a VM, Interpreter, or a
+long-lived CompilerContext pointer. Use the context supplied by the existing
+compilation phase, preserving CompilerOptions, hub initialization, private
+scope, and lexical receiver rules.
+
+**One grammar, multiple boundaries**
+
+1. Refactor the existing expression productions to construct syntax records
+   before constructing typed AST nodes. Keep their current precedence,
+   associativity, postfix handling, type-argument parsing, and delimiter rules;
+   do not replace them with a second grammar or a new precedence policy.
+2. Read tokens through cursor views over the existing pretokenized storage.
+   A cursor-to-source-position conversion is shared with the tokenizer facade
+   so source origins and multiline spans cannot drift.
+3. Memoize recognition by grammar production, cursor, syntactic role/boundary,
+   and lexical owner. Parameter types and candidate registration order are
+   not cache keys. Recognize each such subproblem once; inference may revisit
+   its type facts without parsing it again.
+4. At an eligible contextual callable name, retain the reference and ordinary
+   invocation alternatives with their respective continuations. Propagate
+   different end positions outward until the enclosing expression boundary is
+   known. Choosing the most-consuming inner parse early would recreate the bug.
+5. A grouping node preserves explicit parentheses. A parenthesized expression
+   cannot later become a bare callback reference. Keep existing ordinary-call
+   association outside the contextual fork; do not introduce arbitrary splits
+   for every overloaded argument count.
+6. Recognize inline `fun`/`then` bodies once using the existing block machinery.
+   All layouts refer to the same body/function ID. Preserve root-only `then`,
+   closing `end`/`set`, statement-line recovery, and interpreter restrictions.
+7. Lexical errors are reported once as today. A failed recognition branch
+   retains failure information without publishing candidate-specific errors.
+   If no complete interpretation remains, publish a source-positioned
+   diagnostic through CompilerContext; never silently accept a shorter prefix.
+
+Unambiguous syntax follows the same grammar and lowers immediately. Do not
+keep the current parser as a speculative fallback, rewind and reparse per
+signature, or introduce shared_ptr ownership of ordinary Expression objects.
+
+**Binding and inference without a second type checker**
+
+- Resolve stable, unambiguous subtrees through the existing AST path. For
+  unresolved associations, obtain only the metadata needed to distinguish
+  layouts. Unary and binary type facts reuse
+  Compiler::getUnaryOperatorResultType/getBinaryOperatorResultType; no second
+  table of operator semantics or speculative constant folding.
+- Reuse identifier, member, constructor-template, and access-policy helpers.
+  Where an AST resolver mixes lookup with capture/read/storage mutation,
+  extract its read-only lookup portion and use it from both paths. Do not copy
+  those rules into the syntax arena or run ordinary onResolve once per layout.
+  Canonical parameterized-type metadata remains with the existing TypeManager.
+- A value-call node uses the existing resolver for its own overloads. The
+  expected return type of an outer call must not select a different inner
+  overload, bypass an inner ambiguity, or prefer a lower-ranked inner match.
+- Build complete argument layouts from surviving syntax, then pass descriptor
+  views to resolveCallableLayouts. Maintain a per-call mapping from its
+  zero-based input indices back to stable syntax/layout identities. Translate
+  returned indices immediately; do not retain them across rebuilt batches.
+- Known constraints still apply to partially inferred arguments. In particular,
+  a known callback parameter count must not disappear merely because its
+  return type is pending. Audit the current rich descriptor's pending handling
+  during integration; any extension belongs in the shared matcher, not a
+  parallel callback resolver.
+- Bind callback parameter types only when their context is uniquely
+  established across still-viable interpretations. This may precede selection
+  of an outer callable ID or callback return type. Infer returns from the one
+  registered body; do not type-check copies under competing parameter types.
+  Unsettled contextual expectations remain pending/ambiguous, not guessed.
+- Keep binding progress explicit: type changes, narrowed viable choices, and
+  newly established parameter context all reschedule dependents. Drain local
+  syntax work before declaring an inference pass stable. Add a semantic-progress
+  revision alongside the existing type snapshot, advanced only for a durable
+  new fact or structural lowering, not for rebuilt batch indices, diagnostic
+  repetition, or changed iteration order. Stop only when both are unchanged.
+  The existing type-count-only iteration bound cannot simply be reused for
+  these new states. Choices may be eliminated only by proven facts; do not
+  oscillate between provisional winners. Preserve late void-return defaulting
+  and settle any dependencies it unlocks before final diagnostics, without
+  defaulting source returns during parsing.
+- Commit capture/read/call-dependency/storage effects through the selected
+  ordinary AST, not through losing interpretations. Access and void-context
+  checks remain post-selection and cannot cause fallback to another overload.
+  Metadata queries must not invoke getters, callbacks, constructors, or user
+  functions to discover a type.
+
+A small AST bridge can hold a still-unresolved syntax root. Once its structural
+interpretation is stable, materialize the normal AST once; ordinary overload
+and type resolution can continue there. Preserve the existing identifier/member,
+assignment-target, storage-location, and struct-return interfaces rather than
+adding another execution engine to the bridge. Emission or evaluation with an
+unsettled root must fail explicitly.
+
+Keep all actual inline bodies and format literals visible during Parse and
+PrepareFormatStrings. Receiver analysis inspects syntax dependencies and those
+registered bodies before inference, even if an expression has not lowered yet.
+No new functions may be appended while inference iterates m_functions.
+
+**Worked boundary cases (design traces, not executed tests)**
+
+| Source/context | Interpretations retained | Required result |
+| --- | --- | --- |
+| Existing `apply 20 increment 20 increment` regression | `[20] [increment 20] [increment]`; reference-first grouping leaves four arguments | Select the complete three-argument layout; never discard the last token |
+| `select increment 20`, accepting either `(Step, int)` or `(int)` | `[increment] [20]`; `[increment 20]` | Report ambiguity if both match equally |
+| `select answer - offset`, with a zero-argument `answer` and matching value/callback overloads | `[(answer) - offset]`; `[answer] [-offset]` | Share operands, retain distinct binary/unary roles, report a genuine tie |
+| `select answer -1` | The existing signed-literal token remains intact | Do not invent a binary subtraction interpretation |
+| `select (answer) - offset` | Explicit value grouping | Never reinterpret the parenthesized call as a callback reference |
+| Unknown marker followed by `increment 20`, with marker types distinguishing callback-plus-value from a value call | Both complete layouts while the marker is pending | Wait for ordinary source inference; do not force its return during parsing |
+| Nested calls, indexers, or constructors containing a contextual name | Shared child results with valid next cursors and enclosing delimiters | Resolve locally with the existing rules; do not swallow outer arguments or closing tokens |
+| Inline body containing `this` and a format literal | One body registration and one literal/preparation payload | Preserve lexical capture, source coordinates, options, and phase order |
+
+Preserve accepted unambiguous forms. The already-discussed contextual ambiguity
+error is the intentional association-policy change; no new parentheses rule,
+call syntax, operator precedence, callback annotations, or registration policy
+is proposed.
+
+Packed syntax avoids repeated recognition and copied bodies, but does not make
+the number of genuinely distinct layouts linear. Deduplicate identical layouts
+and prune proven arity/syntax/type mismatches, not pending facts. Measure nested
+cases before claiming acceptable scaling. If the flat layout batch becomes a
+problem, discuss extending the shared resolver rather than silently truncating
+alternatives or adding an arbitrary language limit.
+
+**Implementation gates after review**
+
+1. **Syntax capture and lowering foundation.** Introduce cursor-backed syntax
+   records and refactor the one expression grammar through them, retaining one
+   current interpretation. Lower to the existing AST immediately; do not
+   enable competing associations yet. Cover source spans, precedence and
+   signed literals, postfix/grouping boundaries, callback/format registration
+   counts, and lexical receiver/options preservation. Run targeted existing
+   language/tooling tests and ALL_BUILD, then stop for review. The known
+   grouping regression remains visible at this stage.
+2. **Contextual alternatives and binding.** After that review, enable the
+   reference/invocation fork, shared continuations, metadata queries, pending
+   context/progress tracking, and the layout-resolver adapter. Remove the
+   draft NamedCallableArgument mechanism if it is superseded; do not retain
+   it as an alternate parser or compatibility shim. Make the four generic
+   parser regressions pass and add focused operator-boundary, nested,
+   ambiguity, and once-only side-effect cases in existing tests. Verify the
+   unchanged movement and broadcast regressions, then stop for review.
+3. **Consuming projects.** Complete bindings/grammar freshness and actual
+   runtime/package movement validation only after shared parser validation.
+
+These are separate implementation boundaries, not autonomous authorization
+for all three increments. The user subsequently approved the syntax-capture
+foundation below. Contextual alternatives and binding remain a later reviewed
+increment.
+
+##### Syntax capture/lowering foundation: implemented; review pending
+
+The existing expression grammar now captures cursor-backed syntax records and
+immediately lowers its one current interpretation into the ordinary owning AST.
+Functions, constructors, members, indexers, unary/binary expressions, explicit
+groups, and their argument expressions use the same capture path. Statement
+callers retain their existing ArgumentList API and lower the captured arguments
+through that path as well. There is no second expression grammar or fallback
+parse.
+
+ExpressionSyntaxGraph owns source-occurrence records and their child indices.
+Grouping remains explicit in syntax but lowers transparently to the existing
+expression representation. Each chosen node transfers into one AST owner;
+attempting to lower it again raises an internal error instead of sharing or
+copying mutable expression state. The graph borrows the tokenizer only during
+capture/lowering; this increment does not retain unresolved syntax past parsing.
+
+Tokenizer cursors refer to the existing pretokenized physical lines. Source
+origins and exact token end columns map those cursors to source spans without
+re-tokenizing numeric literals or format content. Lowering records exclusive
+expression end spans while retaining the existing diagnostic anchors and
+line-navigation behavior.
+
+Inline callback bodies still register once during parsing. Syntax retains their
+existing argument metadata/handles, not per-candidate body copies. Format
+literals keep their object addresses while ownership transfers into the AST,
+so the existing preparation queue, lexical receiver analysis, hub-initializer
+rules, and CompilerOptions propagation are preserved.
+
+Four new focused tests pass:
+
+- Capture and lower explicit grouping, precedence, signed literal tokens, a
+  nondefault source origin, and an unconsumed closing delimiter. Check the
+  resulting value and reject a second AST owner.
+- Capture and lower nested native calls without executing them, then verify
+  once-only right-to-left argument evaluation through the interpreter.
+- Register two inline callbacks and their compound format placeholders exactly
+  once before resolution, then execute hub and lexical-receiver forms with
+  assertions disabled.
+- Keep saved cursor ranges correct across skipped lines, comments, end of
+  source, and tokenizer reset.
+
+Validation: ALL_BUILD, bindings, and tooling pass. The 819-case language group
+retains only the known catalog diagnostic assertion and the preserved generic
+unparenthesized-call regression. The 802-case remaining group retains only its
+six known logging/constructor-cleanup assertions. All four new tests and the
+unchanged Point/inline-callback and broadcast regressions pass. These include
+unit-level execution checks, not manual gameplay or packaged-project validation.
+
+No alternative grouping, memoized branch recognition, new overload policy,
+type-inference progress model, VM instruction, or movement-source change is
+enabled in this foundation. The known grouping regression remains visible.
+No language-guide update is needed for an implementation-only refactoring.
+
+Stop for review. The next increment enables contextual reference/invocation
+alternatives and shared continuations, feeds their layouts to the existing
+resolver, and integrates metadata-only inference/progress tracking before
+lowering the selected interpretation. That increment must make the preserved
+unparenthesized-call case pass without source workarounds and cover the
+operator-boundary and genuine-ambiguity cases in the reviewed design.
 
 After the shared parser is validated, the following increment completes public
 movement validation: retain all four

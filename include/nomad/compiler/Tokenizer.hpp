@@ -43,6 +43,7 @@ struct Token {
     TokenType type = TokenType::Unknown;
     NomadString textValue;
     NomadIndex column = 0;
+    NomadIndex endColumn = 0;
     union {
         NomadBoolean booleanValue = NOMAD_FALSE;
         NomadInteger integerValue;
@@ -73,6 +74,18 @@ struct Token {
     {}
 
     Token() = default;
+};
+
+struct TokenCursor {
+    NomadIndex lineIndex = 0;
+    NomadIndex tokenIndex = 0;
+
+    bool operator==(const TokenCursor&) const = default;
+};
+
+struct TokenPosition {
+    NomadIndex line = 0;
+    NomadIndex column = 0;
 };
 
 inline NomadString toString(TokenType type) {
@@ -149,6 +162,9 @@ public:
     [[nodiscard]] NomadIndex getLineIndex() const;
 
     [[nodiscard]] NomadIndex getColumnIndex() const;
+    [[nodiscard]] TokenCursor getCursor() const;
+    [[nodiscard]] TokenPosition getPosition(TokenCursor cursor) const;
+    [[nodiscard]] TokenPosition getEndPosition(TokenCursor cursor) const;
 
     [[nodiscard]] const NomadString& getLine() const;
 

@@ -6,10 +6,10 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Expression.hpp>
+#include <nomad/compiler/ExpressionSyntaxGraph.hpp>
 #include <nomad/compiler/FormatStringCompiler.hpp>
 #include <nomad/compiler/HubPropertyAssignmentStatement.hpp>
 #include <nomad/compiler/InlineCallbackArgument.hpp>
-#include <nomad/compiler/NamedCallableArgument.hpp>
 #include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
 #include <nomad/compiler/SyntaxTree.hpp>
@@ -146,11 +146,11 @@ NomadIndex countBlockOpenings(const Compiler* compiler, const Tokenizer* tokens)
     return count;
 }
 
-using ParseExpressionFunction = std::unique_ptr<Expression> (*)(
+using ParseExpressionSyntaxFunction = ExpressionSyntaxId (*)(
     CompilerContext*, 
     ScriptCallableBase*, 
     Tokenizer*,
-    const Expression*
+    ExpressionSyntaxGraph&
 );
 
 namespace {
@@ -160,7 +160,7 @@ struct MemberNameParts {
     NomadString member;
 };
 
-struct ArgumentSyntax {
+struct ParameterSyntax {
     Parameter parameter;
     bool contextualCallback = false;
     bool valueAlternative = false;
@@ -171,9 +171,126 @@ bool parseArgumentSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const std::vector<ArgumentSyntax>& syntax,
-    ArgumentList* arguments,
+    const std::vector<ParameterSyntax>& syntax,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
     bool allowOmittedArguments
+);
+
+bool parseCallableArgumentSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<Parameter>& parameters,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
+    bool allowOmittedArguments = false
+);
+bool parseCallableArgumentSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Callable& callable,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
+    bool allowOmittedArguments = false
+);
+bool parseCallableArgumentSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<const Callable*>& candidates,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
+    bool allowOmittedArguments = false
+);
+std::optional<ExpressionSyntaxArgument> parseExpressionArgumentSyntax(
+    CompilerContext* context,
+    const Type* type,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+);
+
+ExpressionSyntaxId parseLogicalAndSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseLogicalOrSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseRelationalSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseBitwiseAndSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseBitwiseXorSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseBitwiseOrSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseTermSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseProductSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseUnarySyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parsePostfixSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseNewSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parsePrimarySyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&
+);
+ExpressionSyntaxId parseFunctionCallSyntax(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    ExpressionSyntaxGraph&,
+    const NomadString&,
+    TokenCursor
 );
 
 std::optional<MemberNameParts> splitMemberName(const NomadString& name) {
@@ -186,17 +303,25 @@ std::optional<MemberNameParts> splitMemberName(const NomadString& name) {
     return MemberNameParts{name.substr(0, separator), std::move(member)};
 }
 
-std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* context, ScriptCallableBase* function,
-                                                              const Expression* parent, const NomadString& name,
-                                                              NomadIndex line, NomadIndex column);
+ExpressionSyntaxId createQualifiedReceiverSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    ExpressionSyntaxGraph& graph,
+    const NomadString& name,
+    NomadIndex line,
+    NomadIndex column,
+    TokenCursor begin,
+    TokenCursor end
+);
 
-bool parseNativeMemberArguments(
+bool parseNativeMemberArgumentSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const NomadString& memberName,
     const Type* receiverType,
-    ArgumentList& arguments
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments
 ) {
     auto* runtime = context->getRuntime();
     std::vector<const Callable*> candidates;
@@ -208,7 +333,7 @@ bool parseNativeMemberArguments(
         }
     }
     if (!candidates.empty()) {
-        return parseCallableArguments(context, function, tokens, candidates, &arguments, true);
+        return parseCallableArgumentSyntax(context, function, tokens, candidates, graph, arguments, true);
     }
     const auto signature = context->getRuntime()->getMemberSignature(memberName);
     if (!signature) {
@@ -225,20 +350,35 @@ bool parseNativeMemberArguments(
         // The receiver may resolve to a stored field rather than this native method.
         return true;
     }
-    return parseCallableArguments(context, function, tokens, signature->parameters, &arguments);
+    return parseCallableArgumentSyntax(context, function, tokens, signature->parameters, graph, arguments);
 }
 
-std::unique_ptr<Expression> createNativeMemberExpression(
-    CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent,
-    NomadString qualifiedName, NomadString memberName, std::unique_ptr<Expression> receiver,
-    const bool parseArguments, const NomadIndex line, const NomadIndex column) {
-    ArgumentList arguments;
+ExpressionSyntaxId createNativeMemberSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph,
+    NomadString qualifiedName,
+    NomadString memberName,
+    const ExpressionSyntaxId receiver,
+    const bool parseArguments,
+    const NomadIndex line,
+    const NomadIndex column
+) {
+    ExpressionSyntaxArguments arguments;
+    const auto begin = graph.getNode(receiver).begin;
+    auto end = tokens != nullptr ? tokens->getCursor() : graph.getNode(receiver).end;
 
     auto storedField = false;
     const Type* receiverType = nullptr;
-    if (const auto* identifier = receiver->asIdentifierExpression()) {
+    auto receiverSyntax = receiver;
+    while (const auto* group = std::get_if<GroupExpressionSyntax>(&graph.getNode(receiverSyntax).value)) {
+        receiverSyntax = group->expression;
+    }
+
+    if (const auto* identifier = std::get_if<IdentifierExpressionSyntax>(&graph.getNode(receiverSyntax).value)) {
         IdentifierDefinition definition;
-        context->getCompiler()->getIdentifierDefinition(identifier->getIdentifier(), function, definition);
+        context->getCompiler()->getIdentifierDefinition(identifier->name, function, definition);
         receiverType = definition.valueType;
         if (const auto* composite = receiverType != nullptr ? receiverType->asCompositeType() : nullptr) {
             const auto nativeMember = context->getRuntime()->getNativeMemberId(receiverType, memberName);
@@ -249,27 +389,42 @@ std::unique_ptr<Expression> createNativeMemberExpression(
     if (parseArguments && !storedField) {
         const auto argumentLine = tokens->getLineIndex();
         const auto argumentColumn = tokens->getColumnIndex();
-        if (!parseNativeMemberArguments(context, function, tokens, memberName, receiverType, arguments)) {
-            return nullptr;
+        if (!parseNativeMemberArgumentSyntax(context, function, tokens, memberName, receiverType, graph, arguments)) {
+            return ExpressionSyntaxId::INVALID;
         }
         hasExplicitArguments = tokens->getLineIndex() != argumentLine || tokens->getColumnIndex() != argumentColumn;
+        end = tokens->getCursor();
     }
 
-    return std::make_unique<NativeMemberExpression>(parent, line, column, std::move(qualifiedName),
-        std::move(memberName), std::move(receiver), std::move(arguments), hasExplicitArguments);
+    return graph.add(
+        begin,
+        end,
+        line,
+        column,
+        MemberExpressionSyntax{
+            std::move(qualifiedName), std::move(memberName), receiver, std::move(arguments), hasExplicitArguments
+        }
+    );
 }
 
-std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* context, ScriptCallableBase* function,
-                                                              const Expression* parent, const NomadString& name,
-                                                              const NomadIndex line, const NomadIndex column) {
+ExpressionSyntaxId createQualifiedReceiverSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    ExpressionSyntaxGraph& graph,
+    const NomadString& name,
+    const NomadIndex line,
+    const NomadIndex column,
+    const TokenCursor begin,
+    const TokenCursor end
+) {
     const auto* declaringType = context->getCompiler()->getDeclaringType(function);
     if (declaringType != nullptr && name == "this") {
 
-        return std::make_unique<IdentifierExpression>(parent, line, column, name);
+        return graph.add(begin, end, line, column, IdentifierExpressionSyntax{name});
     }
 
     if (context->getCompiler()->getIdentifierType(name, function) == IdentifierType::Parameter) {
-        return std::make_unique<IdentifierExpression>(parent, line, column, name);
+        return graph.add(begin, end, line, column, IdentifierExpressionSyntax{name});
     }
 
     if (declaringType == nullptr || !name.starts_with("this.")) {
@@ -279,51 +434,96 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* c
             if (!context->getRuntime()->resolveFunction(registeredName, {}).isResolved()) {
                 context->addError("Function receiver '" + name + "' requires arguments");
 
-                return nullptr;
+                return ExpressionSyntaxId::INVALID;
             }
 
-            return std::make_unique<FunctionCallExpression>(parent, line, column, name);
+            return graph.add(begin, end, line, column, FunctionCallExpressionSyntax{name, {}});
         }
 
         if (context->getRuntime()->getConstantId(registeredName).isValid()) {
 
-            return std::make_unique<ConstantValueExpression>(parent, line, column, name);
+            return graph.add(begin, end, line, column, ConstantExpressionSyntax{name});
         }
 
         for (auto* scope = function; scope != nullptr;
             scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
             if (context->getCompiler()->getIdentifierType(name, scope) != IdentifierType::Unknown) {
 
-                return std::make_unique<IdentifierExpression>(parent, line, column, name);
+                return graph.add(begin, end, line, column, IdentifierExpressionSyntax{name});
             }
         }
 
         if (context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown) {
 
-            return std::make_unique<IdentifierExpression>(parent, line, column, name);
+            return graph.add(begin, end, line, column, IdentifierExpressionSyntax{name});
         }
     }
 
     const auto parts = splitMemberName(name);
     if (!parts) {
-        return std::make_unique<IdentifierExpression>(
-            parent, line, column, name
-        );
+        return graph.add(begin, end, line, column, IdentifierExpressionSyntax{name});
     }
 
     if (const auto* type = context->getCompiler()->getTypeQualifier(parts->receiver, function)) {
-        return std::make_unique<NativeMemberExpression>(
-            parent, line, column, name, parts->member, type, ArgumentList{}, false
+        return graph.add(
+            begin,
+            end,
+            line,
+            column,
+            MemberExpressionSyntax{name, parts->member, type, {}, false}
         );
     }
 
-    auto receiver = createQualifiedReceiverExpression(context, function, parent, parts->receiver, line, column);
-    if (!receiver) {
-        return nullptr;
+    const auto receiver = createQualifiedReceiverSyntax(
+        context,
+        function,
+        graph,
+        parts->receiver,
+        line,
+        column,
+        begin,
+        end
+    );
+    if (receiver.isInvalid()) {
+        return ExpressionSyntaxId::INVALID;
     }
 
-    return createNativeMemberExpression(context, function, nullptr, parent, name, parts->member, std::move(receiver),
-                                           false, line, column);
+    return createNativeMemberSyntax(
+        context,
+        function,
+        nullptr,
+        graph,
+        name,
+        parts->member,
+        receiver,
+        false,
+        line,
+        column
+    );
+}
+
+std::unique_ptr<Expression> createQualifiedReceiverExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const NomadString& name,
+    const NomadIndex line,
+    const NomadIndex column,
+    const TokenCursor begin
+) {
+    ExpressionSyntaxGraph graph(*tokens);
+    const auto receiver = createQualifiedReceiverSyntax(
+        context,
+        function,
+        graph,
+        name,
+        line,
+        column,
+        begin,
+        {begin.lineIndex, begin.tokenIndex + 1}
+    );
+
+    return receiver.isValid() ? graph.lower(receiver) : nullptr;
 }
 
 bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* function, const Tokenizer* tokens) {
@@ -433,14 +633,21 @@ bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase*
     return compiler->getIdentifierType(name, nullptr) == IdentifierType::Unknown;
 }
 
-std::unique_ptr<Expression> parseBinaryOperatorExpression(CompilerContext* context, ScriptCallableBase* function,
-                                                          Tokenizer* tokens, const Expression* parent,
-                                                          std::vector<BinaryOperator> operators,
-                                                          const ParseExpressionFunction nextParseFn) {
-    auto expression = nextParseFn(context, function, tokens, parent);
+namespace {
 
-    if (expression == nullptr) {
-        return nullptr;
+ExpressionSyntaxId parseBinaryOperatorSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph,
+    const std::vector<BinaryOperator>& operators,
+    const ParseExpressionSyntaxFunction nextParse
+) {
+    const auto begin = tokens->getCursor();
+    auto expression = nextParse(context, function, tokens, graph);
+
+    if (expression.isInvalid()) {
+        return ExpressionSyntaxId::INVALID;
     }
 
     while (true) {
@@ -457,25 +664,26 @@ std::unique_ptr<Expression> parseBinaryOperatorExpression(CompilerContext* conte
         if (opIterator != operators.end()) {
             tokens->next();
 
-            auto right = nextParseFn(context, function, tokens, parent);
+            const auto right = nextParse(context, function, tokens, graph);
 
-            if (right == nullptr) {
-                return nullptr;
+            if (right.isInvalid()) {
+                return ExpressionSyntaxId::INVALID;
             }
 
-            expression = std::make_unique<BinaryExpression>(
-                parent,
+            expression = graph.add(
+                begin,
+                tokens->getCursor(),
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
-                op,
-                std::move(expression),
-                std::move(right)
+                BinaryExpressionSyntax{op, expression, right}
             );
         } else {
             return expression;
         }
     }
 }
+
+} // namespace
 
 std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokenizer) {
     if (!tokenizer->isReportingTo(context)) {
@@ -735,25 +943,32 @@ bool isCallbackValue(
 
 } // namespace
 
-std::unique_ptr<Argument> parseCallbackArgument(
+namespace {
+
+std::optional<ExpressionSyntaxArgument> parseCallbackArgumentSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const FunctionType* callbackType
+    const FunctionType* callbackType,
+    ExpressionSyntaxGraph& graph
 ) {
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
     if (!tokens->is("fun") && !tokens->is("then") && isCallbackValue(context, function, tokens)) {
-        return parseExpressionArgument(context, callbackType, function, tokens);
+        return parseExpressionArgumentSyntax(context, callbackType, function, tokens, graph);
     }
 
     const auto functionId = parseCallbackParameter(context, function, tokens, callbackType);
     if (functionId.isInvalid()) {
-        return nullptr;
+        return std::nullopt;
     }
 
-    return createCallbackArgument(line, column, callbackType, functionId);
+    return ExpressionSyntaxArgument{
+        line, column, callbackType, createCallbackArgument(line, column, callbackType, functionId)
+    };
 }
+
+} // namespace
 
 std::unique_ptr<Statement> parseFunctionCall(
     CompilerContext* context,
@@ -797,38 +1012,67 @@ std::unique_ptr<Statement> parseReturnStatement(CompilerContext* context, Script
 }
 
 std::unique_ptr<Expression> parseExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
-    return parseLogicalAndExpression(context, function, tokens, nullptr);
+    ExpressionSyntaxGraph graph(*tokens);
+    const auto expression = parseExpressionSyntax(context, function, tokens, graph);
+
+    return expression.isValid() ? graph.lower(expression) : nullptr;
 }
 
-std::unique_ptr<Expression> parseLogicalAndExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
-    return parseBinaryOperatorExpression(
+ExpressionSyntaxId parseExpressionSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseLogicalAndSyntax(context, function, tokens, graph);
+}
+
+namespace {
+
+ExpressionSyntaxId parseLogicalAndSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
         context,
         function,
         tokens,
-        parent,
+        graph,
         {BinaryOperator::AndAnd},
-        &parseLogicalOrExpression
+        &parseLogicalOrSyntax
     );
 }
 
 
-std::unique_ptr<Expression> parseLogicalOrExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
-    return parseBinaryOperatorExpression(
+ExpressionSyntaxId parseLogicalOrSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
         context,
         function,
         tokens,
-        parent,
+        graph,
         {BinaryOperator::PipePipe},
-        &parseRelationalExpression
+        &parseRelationalSyntax
     );
 }
 
-std::unique_ptr<Expression> parseRelationalExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
-    return parseBinaryOperatorExpression(
+ExpressionSyntaxId parseRelationalSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
         context,
         function,
         tokens,
-        parent,
+        graph,
         {
             BinaryOperator::EqualEqual,
             BinaryOperator::BangEqual,
@@ -837,117 +1081,152 @@ std::unique_ptr<Expression> parseRelationalExpression(CompilerContext* context, 
             BinaryOperator::GreaterThan,
             BinaryOperator::GreaterThanEqual,
         },
-        &parseBitwiseAndExpression
+        &parseBitwiseAndSyntax
     );
 }
 
-std::unique_ptr<Expression> parseBitwiseAndExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
-    return parseBinaryOperatorExpression(
+ExpressionSyntaxId parseBitwiseAndSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
         context,
         function,
         tokens,
-        parent,
+        graph,
         {
             BinaryOperator::And,
         },
-        &parseBitwiseXorExpression
+        &parseBitwiseXorSyntax
     );
 }
 
-std::unique_ptr<Expression> parseBitwiseXorExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
-    return parseBinaryOperatorExpression(
+ExpressionSyntaxId parseBitwiseXorSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
         context,
         function,
         tokens,
-        parent,
+        graph,
         {
             BinaryOperator::Caret,
         },
-        &parseBitwiseOrExpression
+        &parseBitwiseOrSyntax
     );
 }
 
-std::unique_ptr<Expression> parseBitwiseOrExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
-    return parseBinaryOperatorExpression(
+ExpressionSyntaxId parseBitwiseOrSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
         context,
         function,
         tokens,
-        parent,
+        graph,
         {
             BinaryOperator::Pipe,
         },
-        &parseTermExpression
+        &parseTermSyntax
     );
 }
 
-std::unique_ptr<Expression> parseTermExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
-    return parseBinaryOperatorExpression(
+ExpressionSyntaxId parseTermSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
         context,
         function,
         tokens,
-        parent,
+        graph,
         {
             BinaryOperator::Plus,
             BinaryOperator::Minus,
         },
-        &parseProductExpression
+        &parseProductSyntax
     );
 }
 
-std::unique_ptr<Expression> parseProductExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens,
-                                                   const Expression* parent) {
-    return parseBinaryOperatorExpression(context, function, tokens, parent,
-                                         {
-                                             BinaryOperator::Star,
-                                             BinaryOperator::Slash,
-                                             BinaryOperator::Percent,
-                                         },
-                                         &parseUnaryOperatorExpression);
+ExpressionSyntaxId parseProductSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    return parseBinaryOperatorSyntax(
+        context,
+        function,
+        tokens,
+        graph,
+        {BinaryOperator::Star, BinaryOperator::Slash, BinaryOperator::Percent},
+        &parseUnarySyntax
+    );
 }
 
-std::unique_ptr<Expression> parseParenthesesExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens,
-                                                       const Expression* parent) {
-    return parsePostfixExpression(context, function, tokens, parent);
-}
-
-std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+ExpressionSyntaxId parseUnarySyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
     if (tokens->endOfLine()) {
         context->addError("Unexpected end of line", tokens);
 
-        return nullptr;
+        return ExpressionSyntaxId::INVALID;
     }
 
+    const auto begin = tokens->getCursor();
     auto token = tokens->currentToken();
 
     if (token.type == TokenType::Operator && token.textValue == "$") {
         const auto line = tokens->getLineIndex();
         tokens->next();
-        auto expression = parseUnaryOperatorExpression(context, function, tokens, parent);
-        if (expression == nullptr) {
-            return nullptr;
+        const auto expression = parseUnarySyntax(context, function, tokens, graph);
+        if (expression.isInvalid()) {
+            return ExpressionSyntaxId::INVALID;
         }
 
-        return std::make_unique<DynamicFormatExpression>(parent, line, token.column, std::move(expression));
+        return graph.add(
+            begin,
+            tokens->getCursor(),
+            line,
+            token.column,
+            DynamicFormatExpressionSyntax{expression}
+        );
     }
 
     auto op = getUnaryOperator(token.textValue);
 
     if (op == UnaryOperator::Unknown) {
-        return parsePostfixExpression(context, function, tokens, parent);
+        return parsePostfixSyntax(context, function, tokens, graph);
     }
 
     tokens->next();
 
-    auto expression = parseUnaryOperatorExpression(context, function, tokens, parent);
-    if (expression == nullptr) {
-        return nullptr;
+    const auto expression = parseUnarySyntax(context, function, tokens, graph);
+    if (expression.isInvalid()) {
+        return ExpressionSyntaxId::INVALID;
     }
 
-    return std::make_unique<UnaryExpression>(parent, tokens->getLineIndex(), tokens->getColumnIndex(), op,
-                                             std::move(expression));
+    return graph.add(
+        begin,
+        tokens->getCursor(),
+        tokens->getLineIndex(),
+        tokens->getColumnIndex(),
+        UnaryExpressionSyntax{op, expression}
+    );
 }
-
-namespace {
 
 // True when the current token can begin an argument; false at the end of the line or at a closing/binary operator.
 bool isArgumentStart(const Tokenizer* tokens) {
@@ -964,54 +1243,53 @@ bool isArgumentStart(const Tokenizer* tokens) {
            getUnaryOperator(tokens->currentToken().textValue) != UnaryOperator::Unknown;
 }
 
-} // namespace
-
-std::unique_ptr<Expression> parseNewExpression(
+ExpressionSyntaxId parseNewSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const Expression* parent
+    ExpressionSyntaxGraph& graph
 ) {
+    const auto begin = tokens->getCursor();
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
     if (!tokens->expect("new")) {
-        return nullptr;
+        return ExpressionSyntaxId::INVALID;
     }
     if (tokens->endOfLine()) {
         context->addError("Expected constructor name after 'new'", tokens);
-        return nullptr;
+        return ExpressionSyntaxId::INVALID;
     }
     auto* runtime = context->getRuntime();
     NomadString constructorName = tokens->currentToken().textValue;
     if (const auto count = runtime->getTypeManager().getParameterizedConstructorArgumentCount(constructorName)) {
         tokens->next();
         if (!tokens->expect("<")) {
-            return nullptr;
+            return ExpressionSyntaxId::INVALID;
         }
         std::vector<const Type*> typeArguments;
         while (!tokens->endOfLine() && !tokens->is(">")) {
             const auto* argument = parseType(context, tokens);
             if (argument == nullptr) {
-                return nullptr;
+                return ExpressionSyntaxId::INVALID;
             }
             if (argument->isStruct()) {
                 context->addError("Struct type argument '" + argument->getTypeName() +
                     "' is not supported for constructor '" + constructorName + "'", tokens);
-                return nullptr;
+                return ExpressionSyntaxId::INVALID;
             }
             typeArguments.push_back(argument);
         }
         if (!tokens->expect(">")) {
-            return nullptr;
+            return ExpressionSyntaxId::INVALID;
         }
         if (typeArguments.size() != *count) {
             context->addError("Incorrect number of constructor type arguments for '" + constructorName + "'", tokens);
-            return nullptr;
+            return ExpressionSyntaxId::INVALID;
         }
         constructorName = runtime->getTypeManager().getParameterizedConstructorName(constructorName, typeArguments);
         if (constructorName.empty()) {
             context->addError("Cannot resolve parameterized constructor", tokens);
-            return nullptr;
+            return ExpressionSyntaxId::INVALID;
         }
     } else if (runtime->getTypeManager().getParameterizedTypeArgumentCount(constructorName)) {
         tokens->next();
@@ -1020,7 +1298,7 @@ std::unique_ptr<Expression> parseNewExpression(
             if (!signature) {
                 context->addError("Constructor '" + constructorName +
                     "' requires explicit type arguments: no inference signature is registered", tokens);
-                return nullptr;
+                return ExpressionSyntaxId::INVALID;
             }
             std::vector<Parameter> parameters;
             parameters.reserve(signature->size());
@@ -1030,23 +1308,28 @@ std::unique_ptr<Expression> parseNewExpression(
                     parameter.name, concreteType != nullptr ? *concreteType : nullptr, parameter.doc
                 ));
             }
-            ArgumentList arguments;
-            if (!parseCallableArguments(context, function, tokens, parameters, &arguments)) {
-                return nullptr;
+            ExpressionSyntaxArguments arguments;
+            if (!parseCallableArgumentSyntax(context, function, tokens, parameters, graph, arguments)) {
+                return ExpressionSyntaxId::INVALID;
             }
-            return std::make_unique<ConstructorExpression>(
-                parent, line, column, constructorName, nullptr, std::move(arguments)
+
+            return graph.add(
+                begin,
+                tokens->getCursor(),
+                line,
+                column,
+                ConstructorExpressionSyntax{constructorName, nullptr, std::move(arguments)}
             );
         }
         const auto* type = parseTypeName(context, tokens, 0, constructorName);
         if (type == nullptr) {
-            return nullptr;
+            return ExpressionSyntaxId::INVALID;
         }
         constructorName = type->getTypeName();
     } else {
         NomadString sourceName;
         if (!tokens->nextIdentifier(sourceName)) {
-            return nullptr;
+            return ExpressionSyntaxId::INVALID;
         }
 
         constructorName = context->getCompiler()->resolveDeclarationName(constructorName, function);
@@ -1060,38 +1343,56 @@ std::unique_ptr<Expression> parseNewExpression(
     }
     if (candidates.empty()) {
         context->addError("No registered constructor named '" + constructorName + "'", tokens);
-        return nullptr;
+        return ExpressionSyntaxId::INVALID;
     }
 
-    ArgumentList arguments;
-    if (!parseCallableArguments(context, function, tokens, candidates, &arguments, true)) {
-        return nullptr;
+    ExpressionSyntaxArguments arguments;
+    if (!parseCallableArgumentSyntax(context, function, tokens, candidates, graph, arguments, true)) {
+        return ExpressionSyntaxId::INVALID;
     }
-    return std::make_unique<ConstructorExpression>(
-        parent, line, column, constructorName, classType, std::move(arguments)
+
+    return graph.add(
+        begin,
+        tokens->getCursor(),
+        line,
+        column,
+        ConstructorExpressionSyntax{constructorName, classType, std::move(arguments)}
     );
 }
 
-std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens,
-                                                   const Expression* parent) {
-    std::unique_ptr<Expression> expression;
+ExpressionSyntaxId parsePostfixSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    const auto begin = tokens->getCursor();
+    auto expression = ExpressionSyntaxId::INVALID;
 
     if (tokens->is(TokenType::Operator) && tokens->is("(")) {
         tokens->next();
-        expression = parseExpression(context, function, tokens);
+        expression = parseExpressionSyntax(context, function, tokens, graph);
 
-        if (expression == nullptr || !tokens->expect(")")) {
-            return nullptr;
+        if (expression.isInvalid() || !tokens->expect(")")) {
+            return ExpressionSyntaxId::INVALID;
         }
+
+        expression = graph.add(
+            begin,
+            tokens->getCursor(),
+            graph.getNode(expression).line,
+            graph.getNode(expression).column,
+            GroupExpressionSyntax{expression}
+        );
     } else if ((tokens->is(TokenType::Identifier) || tokens->is(TokenType::Keyword)) && tokens->is("new")) {
-        expression = parseNewExpression(context, function, tokens, parent);
-        if (expression == nullptr) {
-            return nullptr;
+        expression = parseNewSyntax(context, function, tokens, graph);
+        if (expression.isInvalid()) {
+            return ExpressionSyntaxId::INVALID;
         }
     } else {
-        expression = parsePrimaryExpression(context, function, tokens, parent);
-        if (expression == nullptr) {
-            return nullptr;
+        expression = parsePrimarySyntax(context, function, tokens, graph);
+        if (expression.isInvalid()) {
+            return ExpressionSyntaxId::INVALID;
         }
     }
 
@@ -1102,23 +1403,28 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
             tokens->next();
             if (tokens->is(TokenType::Operator) && tokens->is("]")) {
                 context->addError("Indexer requires at least one index", tokens);
-                return nullptr;
+                return ExpressionSyntaxId::INVALID;
             }
-            std::vector<std::unique_ptr<Expression>> indexes;
+            std::vector<ExpressionSyntaxId> indexes;
             while (!tokens->endOfLine() && (!tokens->is(TokenType::Operator) || !tokens->is("]"))) {
-                auto index = parseExpression(context, function, tokens);
-                if (index == nullptr) {
-                    return nullptr;
+                const auto index = parseExpressionSyntax(context, function, tokens, graph);
+                if (index.isInvalid()) {
+                    return ExpressionSyntaxId::INVALID;
                 }
-                indexes.push_back(std::move(index));
+
+                indexes.push_back(index);
             }
             if (!tokens->is(TokenType::Operator) || !tokens->is("]")) {
                 context->addError("Expected ']' after index expressions", tokens);
-                return nullptr;
+                return ExpressionSyntaxId::INVALID;
             }
             tokens->next();
-            expression = std::make_unique<IndexerExpression>(
-                parent, line, column, std::move(expression), std::move(indexes)
+            expression = graph.add(
+                begin,
+                tokens->getCursor(),
+                line,
+                column,
+                IndexerExpressionSyntax{expression, std::move(indexes)}
             );
             continue;
         }
@@ -1126,7 +1432,7 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
 
         NomadString memberPath;
         if (!tokens->nextIdentifier(memberPath)) {
-            return nullptr;
+            return ExpressionSyntaxId::INVALID;
         }
 
         NomadIndex start = 0;
@@ -1135,11 +1441,20 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
             const auto isLast = separator == NomadString::npos;
             auto memberName = memberPath.substr(start, isLast ? NomadString::npos : separator - start);
 
-            expression = createNativeMemberExpression(context, function, tokens, parent, memberName, memberName,
-                                                         std::move(expression), isLast,
-                                                         tokens->getLineIndex(), tokens->getColumnIndex());
-            if (expression == nullptr) {
-                return nullptr;
+            expression = createNativeMemberSyntax(
+                context,
+                function,
+                tokens,
+                graph,
+                memberName,
+                memberName,
+                expression,
+                isLast,
+                tokens->getLineIndex(),
+                tokens->getColumnIndex()
+            );
+            if (expression.isInvalid()) {
+                return ExpressionSyntaxId::INVALID;
             }
 
             if (isLast) {
@@ -1151,6 +1466,20 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
     }
 
     return expression;
+}
+
+} // namespace
+
+std::unique_ptr<Expression> parseNewExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
+    ExpressionSyntaxGraph graph(*tokens);
+    const auto expression = parseNewSyntax(context, function, tokens, graph);
+
+    return expression.isValid() ? graph.lower(expression, parent) : nullptr;
 }
 
 bool expectEndOfLine(
@@ -1191,6 +1520,7 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
     const auto tokenIndex = tokens->getTokenIndex();
+    const auto begin = tokens->getCursor();
     if (context->getCompiler()->getDeclaringType(function) != nullptr &&
         context->getCompiler()->getReceiverType(function) == nullptr &&
         tokens->is(TokenType::Identifier) &&
@@ -1343,7 +1673,7 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
         }
 
         auto receiver =
-            createQualifiedReceiverExpression(context, function, nullptr, memberParts->receiver, line, column);
+            createQualifiedReceiverExpression(context, function, tokens, memberParts->receiver, line, column, begin);
         if (!receiver) {
             return nullptr;
         }
@@ -1394,18 +1724,26 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     return std::make_unique<AssignmentStatement>(line, column, variableName, std::move(expression));
 }
 
-std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+namespace {
+
+ExpressionSyntaxId parsePrimarySyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
     if (tokens->endOfLine()) {
         context->addError("Unexpected end of line", tokens);
 
-        return nullptr;
+        return ExpressionSyntaxId::INVALID;
     }
 
+    const auto begin = tokens->getCursor();
     auto token = tokens->next();
 
     if (token.type == TokenType::FormatString) {
         auto expression = std::make_unique<FormatStringLiteral>(
-            parent,
+            nullptr,
             tokens->getLineIndex(),
             token.column,
             token.textValue
@@ -1414,39 +1752,60 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
         const auto& sourceLine = tokens->getLine();
         const auto end = findFormatStringLiteralEnd(sourceLine, offset);
         if (!end) {
-            return expression;
+            const auto line = expression->getLine();
+            const auto column = expression->getColumn();
+
+            return graph.add(
+                begin,
+                tokens->getCursor(),
+                line,
+                column,
+                FormatExpressionSyntax{std::move(expression)}
+            );
         }
         if (context->getMode() == CompilerMode::Script && function != nullptr) {
             context->getCompiler()->deferFormatString(expression.get(), function->getId(),
                 sourceLine.substr(offset + 2, *end - offset - 2), context->getHub(), context->isHubInitializer());
         }
-        return expression;
+        const auto line = expression->getLine();
+        const auto column = expression->getColumn();
+
+        return graph.add(
+            begin,
+            tokens->getCursor(),
+            line,
+            column,
+            FormatExpressionSyntax{std::move(expression)}
+        );
     }
 
     if (token.type == TokenType::String) {
-        return std::make_unique<StringLiteral>(
-            parent,
+        return graph.add(
+            begin,
+            tokens->getCursor(),
             tokens->getLineIndex(),
             tokens->getColumnIndex(),
-            token.textValue
+            StringExpressionSyntax{token.textValue}
         );
     }
 
     if (token.type == TokenType::Integer) {
-        return std::make_unique<IntegerLiteral>(
-            parent,
+        return graph.add(
+            begin,
+            tokens->getCursor(),
             tokens->getLineIndex(),
             tokens->getColumnIndex(),
-            token.integerValue
+            IntegerExpressionSyntax{token.integerValue}
         );
     }
 
     if (token.type == TokenType::Float) {
-        return std::make_unique<FloatLiteral>(
-            parent,
+        return graph.add(
+            begin,
+            tokens->getCursor(),
             tokens->getLineIndex(),
             tokens->getColumnIndex(),
-            token.floatValue
+            FloatExpressionSyntax{token.floatValue}
         );
     }
 
@@ -1457,8 +1816,12 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
             (context->getCompiler()->getDeclaringType(function) != nullptr && token.textValue == "this") ||
             context->getCompiler()->getIdentifierType(token.textValue, function) == IdentifierType::Parameter
         ) {
-            return std::make_unique<IdentifierExpression>(
-                parent, tokens->getLineIndex(), token.column, token.textValue
+            return graph.add(
+                begin,
+                tokens->getCursor(),
+                tokens->getLineIndex(),
+                token.column,
+                IdentifierExpressionSyntax{token.textValue}
             );
         }
         const auto memberCandidate = isNativeMemberCandidate(context->getCompiler(), function, token.textValue);
@@ -1466,18 +1829,19 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
         const auto functionId = context->getRuntime()->getFunctionId(registeredName);
 
         if (functionId.isValid() && !memberCandidate) {
-            return parseFunctionCallExpression(context, function, tokens, parent, token.textValue);
+            return parseFunctionCallSyntax(context, function, tokens, graph, token.textValue, begin);
         }
 
         // Constant?
         const auto constantId = context->getRuntime()->getConstantId(registeredName);
 
         if (constantId.isValid() && !memberCandidate) {
-            return std::make_unique<ConstantValueExpression>(
-                parent, 
+            return graph.add(
+                begin,
+                tokens->getCursor(),
                 tokens->getLineIndex(), 
                 tokens->getColumnIndex(),
-                token.textValue
+                ConstantExpressionSyntax{token.textValue}
             );
         }
 
@@ -1486,31 +1850,57 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
 
             if (memberParts) {
                 if (const auto* type = context->getCompiler()->getTypeQualifier(memberParts->receiver, function)) {
-                    ArgumentList arguments;
+                    ExpressionSyntaxArguments arguments;
 
-                    if (!parseNativeMemberArguments(context, function, tokens, memberParts->member, type, arguments)) {
-                        return nullptr;
+                    if (!parseNativeMemberArgumentSyntax(
+                        context,
+                        function,
+                        tokens,
+                        memberParts->member,
+                        type,
+                        graph,
+                        arguments
+                    )) {
+                        return ExpressionSyntaxId::INVALID;
                     }
 
-                    return std::make_unique<NativeMemberExpression>(
-                        parent, 
+                    return graph.add(
+                        begin,
+                        tokens->getCursor(),
                         tokens->getLineIndex(), 
                         token.column, 
-                        token.textValue, 
-                        memberParts->member,
-                        type, std::move(arguments)
+                        MemberExpressionSyntax{
+                            token.textValue, memberParts->member, type, std::move(arguments), true
+                        }
                     );
                 }
 
-                auto receiver = createQualifiedReceiverExpression(context, function, parent, memberParts->receiver,
-                                                                  tokens->getLineIndex(), tokens->getColumnIndex());
-                if (!receiver) {
-                    return nullptr;
+                const auto receiver = createQualifiedReceiverSyntax(
+                    context,
+                    function,
+                    graph,
+                    memberParts->receiver,
+                    tokens->getLineIndex(),
+                    tokens->getColumnIndex(),
+                    begin,
+                    tokens->getCursor()
+                );
+                if (receiver.isInvalid()) {
+                    return ExpressionSyntaxId::INVALID;
                 }
 
-                return createNativeMemberExpression(
-                    context, function, tokens, parent, token.textValue, memberParts->member, std::move(receiver),
-                    true, tokens->getLineIndex(), tokens->getColumnIndex());
+                return createNativeMemberSyntax(
+                    context,
+                    function,
+                    tokens,
+                    graph,
+                    token.textValue,
+                    memberParts->member,
+                    receiver,
+                    true,
+                    tokens->getLineIndex(),
+                    tokens->getColumnIndex()
+                );
             }
         }
 
@@ -1526,37 +1916,35 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
                 nextType == TokenType::FormatString ||
                 tokens->is("(")) {
                 context->addError("Unknown function '" + token.textValue + "'", tokens);
-                return nullptr;
+                return ExpressionSyntaxId::INVALID;
             }
         }
 
         // Identifier
-        return std::make_unique<IdentifierExpression>(
-            parent,
+        return graph.add(
+            begin,
+            tokens->getCursor(),
             tokens->getLineIndex(),
             tokens->getColumnIndex(),
-            token.textValue
+            IdentifierExpressionSyntax{token.textValue}
         );
     }
 
     context->addError("Unexpected token '" + token.textValue + "'", tokens);
 
-    return nullptr;
+    return ExpressionSyntaxId::INVALID;
 }
 
-std::unique_ptr<Expression> parseFunctionCallExpression(
+ExpressionSyntaxId parseFunctionCallSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const Expression* parent,
-    const NomadString& functionName
+    ExpressionSyntaxGraph& graph,
+    const NomadString& functionName,
+    const TokenCursor begin
 ) {
-    auto functionCallExpression = std::make_unique<FunctionCallExpression>(
-        parent,
-        tokens->getLineIndex(),
-        tokens->getColumnIndex(),
-        functionName
-    );
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
 
     const auto functionId = context->getRuntime()->getFunctionId(
         context->getCompiler()->resolveDeclarationName(functionName, function)
@@ -1565,18 +1953,31 @@ std::unique_ptr<Expression> parseFunctionCallExpression(
 
     if (targetFunction == nullptr) {
         context->addError("Unknown function '" + functionName + "'", tokens);
-        return nullptr;
+        return ExpressionSyntaxId::INVALID;
     }
 
-    if (!parseCallableArguments(context, function, tokens, *targetFunction, functionCallExpression->getArguments())) {
-        return nullptr;
+    ExpressionSyntaxArguments arguments;
+    if (!parseCallableArgumentSyntax(context, function, tokens, *targetFunction, graph, arguments)) {
+        return ExpressionSyntaxId::INVALID;
     }
 
-    return functionCallExpression;
+    return graph.add(
+        begin,
+        tokens->getCursor(),
+        line,
+        column,
+        FunctionCallExpressionSyntax{functionName, std::move(arguments)}
+    );
 }
 
 // Returns false on error.
-bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, std::vector<std::unique_ptr<Argument>>& arguments) {
+bool parseEventDispatch(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments
+) {
     NomadString eventName;
 
     if (!tokens->nextIdentifier(eventName)) {
@@ -1604,7 +2005,7 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         *event
     );
 
-    arguments.push_back(std::move(eventArgument));
+    arguments.push_back({0, 0, nullptr, std::move(eventArgument)});
 
     for (auto& eventParameter: event->parameters) {
         const auto eventParameterType = context->getRuntime()->getType(eventParameter.typeId);
@@ -1613,31 +2014,30 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
             context->getCompiler()->reportInternalError("Invalid type id in event: " + toString(eventParameter.typeId.id) + " (" + eventParameter.typeName + ")");
         }
 
-        auto expression = parseExpression(context, function, tokens);
+        const auto expression = parseExpressionSyntax(context, function, tokens, graph);
 
-        if (expression == nullptr) {
+        if (expression.isInvalid()) {
             return false;
         }
 
-        auto argument = createExpressionArgument(
+        arguments.push_back({
             tokens->getLineIndex(),
             tokens->getColumnIndex(),
             *eventParameterType,
-            std::move(expression)
-        );
-
-        arguments.push_back(std::move(argument));
+            expression
+        });
     }
 
     return true;
 }
 
-bool parseCallableArguments(
+bool parseCallableArgumentSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const Callable& callable,
-    ArgumentList* arguments,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
     const bool allowOmittedArguments
 ) {
     std::vector<const Callable*> candidates;
@@ -1653,38 +2053,52 @@ bool parseCallableArguments(
         candidates.push_back(&callable);
     }
 
-    return parseCallableArguments(
-        context, function, tokens, candidates, arguments, allowOmittedArguments
+    return parseCallableArgumentSyntax(
+        context,
+        function,
+        tokens,
+        candidates,
+        graph,
+        arguments,
+        allowOmittedArguments
     );
 }
 
-bool parseCallableArguments(
+bool parseCallableArgumentSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const std::vector<Parameter>& parameters,
-    ArgumentList* arguments,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
     const bool allowOmittedArguments
 ) {
-    std::vector<ArgumentSyntax> syntax;
+    std::vector<ParameterSyntax> syntax;
     for (const auto& parameter : parameters) {
         syntax.push_back({parameter});
     }
 
-    return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmittedArguments);
+    return parseArgumentSyntax(context, function, tokens, syntax, graph, arguments, allowOmittedArguments);
 }
 
-bool parseCallableArguments(
+bool parseCallableArgumentSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const std::vector<const Callable*>& candidates,
-    ArgumentList* arguments,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
     const bool allowOmittedArguments
 ) {
     if (candidates.size() == 1) {
-        return parseCallableArguments(
-            context, function, tokens, candidates.front()->getParameters(), arguments, allowOmittedArguments
+        return parseCallableArgumentSyntax(
+            context,
+            function,
+            tokens,
+            candidates.front()->getParameters(),
+            graph,
+            arguments,
+            allowOmittedArguments
         );
     }
 
@@ -1695,7 +2109,7 @@ bool parseCallableArguments(
         allowOmitted = allowOmitted || candidate->getParameterCount() != candidates.front()->getParameterCount();
     }
 
-    std::vector<ArgumentSyntax> syntax;
+    std::vector<ParameterSyntax> syntax;
     auto* runtime = context->getRuntime();
     for (auto index = NomadIndex{0}; index < parameterCount; ++index) {
         const Parameter* first = nullptr;
@@ -1738,17 +2152,16 @@ bool parseCallableArguments(
         syntax.push_back({std::move(parameter), callback, value, callbackMayEndCall});
     }
 
-    return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmitted);
+    return parseArgumentSyntax(context, function, tokens, syntax, graph, arguments, allowOmitted);
 }
-
-namespace {
 
 bool parseArgumentSyntax(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const std::vector<ArgumentSyntax>& syntax,
-    ArgumentList* arguments,
+    const std::vector<ParameterSyntax>& syntax,
+    ExpressionSyntaxGraph& graph,
+    ExpressionSyntaxArguments& arguments,
     const bool allowOmittedArguments
 ) {
     const auto* runtime = context->getRuntime();
@@ -1795,22 +2208,23 @@ bool parseArgumentSyntax(
                     return false;
                 }
 
-                arguments->add(std::make_unique<InlineCallbackArgument>(line, column, id));
+                arguments.push_back({line, column, nullptr, std::make_unique<InlineCallbackArgument>(line, column, id)});
             } else if (!isCallbackValue(context, function, tokens)) {
                 const auto index = tokens->getTokenIndex();
                 const auto compoundValue = syntax[i].valueAlternative && index + 1 < tokens->getTokenCount() &&
                     tokens->getTokenTypeAt(index + 1) == TokenType::Operator &&
                     getBinaryOperator(tokens->getTokenAt(index + 1)) != BinaryOperator::Unknown;
                 if (compoundValue) {
-                    auto argument = parseExpressionArgument(context, nullptr, function, tokens);
-                    if (argument == nullptr) {
+                    auto argument = parseExpressionArgumentSyntax(context, nullptr, function, tokens, graph);
+                    if (!argument) {
                         return false;
                     }
 
-                    arguments->add(std::move(argument));
+                    arguments.push_back(std::move(*argument));
                 } else {
+                    const auto begin = tokens->getCursor();
                     const auto name = tokens->next().textValue;
-                    std::unique_ptr<Argument> value;
+                    auto value = ExpressionSyntaxId::INVALID;
                     std::vector<CallableId> named;
                     runtime->getFunctionIds(context->getCompiler()->resolveDeclarationName(name, function), named);
                     for (const auto id : named) {
@@ -1825,26 +2239,37 @@ bool parseArgumentSyntax(
                             continue;
                         }
 
-                        auto expression = std::make_unique<FunctionCallExpression>(nullptr, line, column, name);
-                        if (!parseCallableArguments(
-                            context, function, tokens, candidate->getParameters(), expression->getArguments()
+                        ExpressionSyntaxArguments valueArguments;
+                        if (!parseCallableArgumentSyntax(
+                            context,
+                            function,
+                            tokens,
+                            candidate->getParameters(),
+                            graph,
+                            valueArguments
                         )) {
                             return false;
                         }
 
-                        value = createExpressionArgument(line, column, nullptr, std::move(expression));
+                        value = graph.add(
+                            begin,
+                            tokens->getCursor(),
+                            line,
+                            column,
+                            FunctionCallExpressionSyntax{name, std::move(valueArguments)}
+                        );
                         break;
                     }
 
-                    arguments->add(std::make_unique<NamedCallableArgument>(line, column, name, std::move(value)));
+                    arguments.push_back({line, column, nullptr, NamedCallableSyntaxArgument{name, value}});
                 }
             } else {
-                auto argument = parseExpressionArgument(context, nullptr, function, tokens);
-                if (argument == nullptr) {
+                auto argument = parseExpressionArgumentSyntax(context, nullptr, function, tokens, graph);
+                if (!argument) {
                     return false;
                 }
 
-                arguments->add(std::move(argument));
+                arguments.push_back(std::move(*argument));
             }
         } else if (parameterShape == ParameterShape::SourceFile) {
             auto argument = createFileNameArgument(
@@ -1854,7 +2279,7 @@ bool parseArgumentSyntax(
                 function->getPath()
             );
 
-            arguments->add(std::move(argument));
+            arguments.push_back({0, 0, nullptr, std::move(argument)});
         } else if (parameterShape == ParameterShape::SourceFunction) {
             auto argument = createFunctionNameArgument(
                 tokens->getLineIndex(),
@@ -1862,22 +2287,18 @@ bool parseArgumentSyntax(
                 parameter.type,
                 function->getQualifiedName()
             );
-            arguments->add(std::move(argument));
+            arguments.push_back({0, 0, nullptr, std::move(argument)});
         } else if (parameterShape == ParameterShape::SourceLine) {
             auto argument = createLineNumberArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
                 parameter.type
             );
-            arguments->add(std::move(argument));
+            arguments.push_back({0, 0, nullptr, std::move(argument)});
         } else if (parameterShape == ParameterShape::EventDispatch) {
-            std::vector<std::unique_ptr<Argument>> eventDispatchArguments;
-
-            if (!parseEventDispatch(context, function, tokens, eventDispatchArguments)) {
+            if (!parseEventDispatch(context, function, tokens, graph, arguments)) {
                 return false;
             }
-
-            arguments->addAll(std::move(eventDispatchArguments));
         } else if (parameterShape == ParameterShape::EventCallback) {
             NomadString eventName;
 
@@ -1899,21 +2320,20 @@ bool parseArgumentSyntax(
                 context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
             }
 
-            auto callback = parseCallbackArgument(context, function, tokens, event->callbackType);
+            auto callback = parseCallbackArgumentSyntax(context, function, tokens, event->callbackType, graph);
 
-            if (callback == nullptr) {
+            if (!callback) {
                 return false;
             }
 
-            auto eventCallbackArgument = createDelegateCallbackArgument(
+            arguments.push_back({
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
                 context->getRuntime()->getDelegateCallbackType(),
-                eventId,
-                std::move(callback)
-            );
-
-            arguments->add(std::move(eventCallbackArgument));
+                DelegateCallbackSyntaxArgument{
+                    eventId, std::make_unique<ExpressionSyntaxArgument>(std::move(*callback))
+                }
+            });
 
         } else if (parameterShape == ParameterShape::Callback) {
             const auto* callbackType = argumentType->asCallback();
@@ -1924,12 +2344,12 @@ bool parseArgumentSyntax(
                 return false;
             }
 
-            auto argument = parseCallbackArgument(context, function, tokens, callbackType);
-            if (argument == nullptr) {
+            auto argument = parseCallbackArgumentSyntax(context, function, tokens, callbackType, graph);
+            if (!argument) {
                 return false;
             }
 
-            arguments->add(std::move(argument));
+            arguments.push_back(std::move(*argument));
         } else if (argumentType == context->getRuntime()->getTypeManager().getPredicateType()) {
             auto argument = parsePredicateArgument(context, function, tokens);
 
@@ -1937,22 +2357,97 @@ bool parseArgumentSyntax(
                 return false;
             }
 
-            arguments->add(std::move(argument));
+            arguments.push_back({0, 0, nullptr, std::move(argument)});
         } else {
-            auto argument = parseExpressionArgument(context, argumentType, function, tokens);
+            auto argument = parseExpressionArgumentSyntax(context, argumentType, function, tokens, graph);
 
-            if (argument == nullptr) {
+            if (!argument) {
                 return false;
             }
 
-            arguments->add(std::move(argument));
+            arguments.push_back(std::move(*argument));
         }
     }
 
     return true;
 }
 
+std::optional<ExpressionSyntaxArgument> parseExpressionArgumentSyntax(
+    CompilerContext* context,
+    const Type* type,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ExpressionSyntaxGraph& graph
+) {
+    const auto expression = parseExpressionSyntax(context, function, tokens, graph);
+    if (expression.isInvalid()) {
+        return std::nullopt;
+    }
+
+    return ExpressionSyntaxArgument{tokens->getLineIndex(), tokens->getColumnIndex(), type, expression};
+}
+
 } // namespace
+
+bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<Parameter>& parameters,
+    ArgumentList* arguments,
+    const bool allowOmittedArguments
+) {
+    ExpressionSyntaxGraph graph(*tokens);
+    ExpressionSyntaxArguments syntax;
+    if (!parseCallableArgumentSyntax(context, function, tokens, parameters, graph, syntax, allowOmittedArguments)) {
+        return false;
+    }
+
+    auto lowered = graph.lowerArguments(std::move(syntax));
+    arguments->addAll(std::move(lowered.getArguments()));
+
+    return true;
+}
+
+bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Callable& callable,
+    ArgumentList* arguments,
+    const bool allowOmittedArguments
+) {
+    ExpressionSyntaxGraph graph(*tokens);
+    ExpressionSyntaxArguments syntax;
+    if (!parseCallableArgumentSyntax(context, function, tokens, callable, graph, syntax, allowOmittedArguments)) {
+        return false;
+    }
+
+    auto lowered = graph.lowerArguments(std::move(syntax));
+    arguments->addAll(std::move(lowered.getArguments()));
+
+    return true;
+}
+
+bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<const Callable*>& candidates,
+    ArgumentList* arguments,
+    const bool allowOmittedArguments
+) {
+    ExpressionSyntaxGraph graph(*tokens);
+    ExpressionSyntaxArguments syntax;
+    if (!parseCallableArgumentSyntax(context, function, tokens, candidates, graph, syntax, allowOmittedArguments)) {
+        return false;
+    }
+
+    auto lowered = graph.lowerArguments(std::move(syntax));
+    arguments->addAll(std::move(lowered.getArguments()));
+
+    return true;
+}
 
 std::unique_ptr<Argument> parseExpressionArgument(
     CompilerContext* context,
