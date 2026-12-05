@@ -19,6 +19,7 @@ namespace nomad {
 
 // Forward declarations
 class Argument;
+class ArgumentList;
 class AstNode;
 class Compiler;
 class CompilerContext;
@@ -111,6 +112,7 @@ public:
     [[nodiscard]] virtual const IdentifierExpression* asIdentifierExpression() const;
     [[nodiscard]] virtual NativeMemberExpression* asNativeExpression();
     [[nodiscard]] virtual const NativeMemberExpression* asNativeExpression() const;
+    [[nodiscard]] virtual ArgumentList* getArguments();
     [[nodiscard]] virtual bool resolveAssignmentTarget(
         CompilerContext* context, 
         ScriptCallableBase* function, 

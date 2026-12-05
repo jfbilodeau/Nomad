@@ -2,21 +2,23 @@
 
 #include <nomad/compiler/NamedCallableArgument.hpp>
 
+#include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 
 #include <nomad/interpreter/InterpreterValue.hpp>
+
+#include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 
 namespace nomad {
 
 NamedCallableArgument::NamedCallableArgument(
     const NomadIndex line,
     const NomadIndex column,
-    NomadString name,
-    std::unique_ptr<Argument> value
+    NomadString name
 ):
     Argument(line, column, nullptr),
-    m_name(std::move(name)),
-    m_value(std::move(value))
+    m_name(std::move(name))
 {}
 
 OverloadArgument NamedCallableArgument::getOverloadArgument(
@@ -27,13 +29,19 @@ OverloadArgument NamedCallableArgument::getOverloadArgument(
         return m_bound->getOverloadArgument(context, function);
     }
 
-    if (m_value != nullptr) {
-        return m_value->getOverloadArgument(context, function);
+    OverloadArgument argument;
+    argument.pending = true;
+    const auto* runtime = context->getRuntime();
+    const auto* callable = runtime->getFunction(runtime->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(m_name, function)
+    ));
+    if (callable != nullptr) {
+        const auto* script = callable->asScriptFunction();
+        argument.callbackParameterCount = callable->getParameterCount() -
+            (script != nullptr ? script->getCaptureCount() : NomadIndex{0});
     }
 
-    reportError(context, function, "Callable '" + m_name + "' requires arguments");
-
-    return {.pending = true};
+    return argument;
 }
 
 bool NamedCallableArgument::bindParameter(
@@ -46,34 +54,28 @@ bool NamedCallableArgument::bindParameter(
     }
 
     const auto* callback = type != nullptr ? type->asCallback() : nullptr;
-    if (callback != nullptr) {
-        const auto id = resolveCallbackFunction(context, function, m_name, callback, getLine(), getColumn());
-        if (id.isInvalid()) {
-            return false;
-        }
+    if (callback == nullptr) {
+        reportError(context, function, "Named callable '" + m_name + "' requires a callback parameter");
 
-        m_bound = createCallbackArgument(getLine(), getColumn(), type, id);
-    } else {
-        if (m_value == nullptr) {
-            reportError(context, function, "Callable '" + m_name + "' requires arguments");
-
-            return false;
-        }
-
-        m_bound = std::move(m_value);
-        m_bound->setType(type);
+        return false;
     }
 
+    const auto id = resolveCallbackFunction(context, function, m_name, callback, getLine(), getColumn());
+    if (id.isInvalid()) {
+        return false;
+    }
+
+    m_bound = createCallbackArgument(getLine(), getColumn(), type, id);
     setType(type);
 
     return true;
 }
 
-NomadIndex NamedCallableArgument::getStackValueCount() const {
-    return m_bound != nullptr ? m_bound->getStackValueCount() : NomadIndex{1};
-}
-
 void NamedCallableArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
+    if (m_bound == nullptr && getType() != nullptr && !bindParameter(context, function, getType())) {
+        return;
+    }
+
     if (m_bound == nullptr) {
         reportError(context, function, "Cannot determine the parameter type for callable '" + m_name + "'");
 

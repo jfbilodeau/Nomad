@@ -11,8 +11,7 @@ public:
     NamedCallableArgument(
         NomadIndex line,
         NomadIndex column,
-        NomadString name,
-        std::unique_ptr<Argument> value
+        NomadString name
     );
 
     [[nodiscard]] OverloadArgument getOverloadArgument(
@@ -24,7 +23,6 @@ public:
         ScriptCallableBase* function,
         const Type* type
     ) override;
-    [[nodiscard]] NomadIndex getStackValueCount() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -33,7 +31,6 @@ protected:
 
 private:
     NomadString m_name;
-    std::unique_ptr<Argument> m_value;
     std::unique_ptr<Argument> m_bound;
 };
 

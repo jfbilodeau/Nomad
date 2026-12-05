@@ -243,24 +243,30 @@ BOOST_AUTO_TEST_CASE(overloaded_members_reject_different_callback_input_signatur
     }
 }
 
-BOOST_AUTO_TEST_CASE(overloaded_members_preserve_unparenthesized_value_call_arguments)
+BOOST_AUTO_TEST_CASE(overlapping_value_and_callback_positions_use_bare_callable_references)
 {
-    LanguageTestFixture fixture;
-    fixture.addFunction("main",
-        "delegate Step value:int return int\n"
-        "struct Point\nvalue = 41\nend\n"
-        "class Receiver\n"
-        "fun apply first:int second:int operation:Step\n"
-        "return Step.invoke operation (first + second)\nend\n"
-        "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
-        "fun increment value:int\nreturn value + 1\nend\n"
-        "receiver = new Receiver\nreturn receiver.apply 20 increment 20 increment"
-    );
-    const auto compiled = fixture.compile();
-    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main");
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 42);
+    for (const auto* arguments : {"20 (increment 20) increment", "20 increment 20 increment"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            "delegate Step value:int return int\n"
+            "struct Point\nvalue = 41\nend\n"
+            "class Receiver\n"
+            "fun apply first:int second:int operation:Step\n"
+            "return Step.invoke operation (first + second)\nend\n"
+            "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+            "fun increment value:int\nreturn value + 1\nend\n"
+            "receiver = new Receiver\nreturn receiver.apply " + NomadString{arguments}
+        );
+        if (NomadStringView{arguments}.find('(') == NomadStringView::npos) {
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(fixture.hasError("No overload of 'receiver.apply' accepts 4 argument(s)"));
+        } else {
+            BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 42);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(overloaded_members_require_identical_callback_tail_presence_count_and_order)
@@ -337,8 +343,8 @@ BOOST_AUTO_TEST_CASE(overloaded_methods_and_constructors_share_multiple_trailing
                 "Notice.invoke notice\nreturn Step.invoke operation (first + second)\nend\nend\n"
                 "fun increment value:int\nreturn value + 1\nend\n"
                 "fun completed\nrecord\nend\n"
-                "receiver = new Receiver 20 increment 20 increment completed\n"
-                "return receiver.apply 20 increment 20 " + argument
+                "receiver = new Receiver 20 (increment 20) increment completed\n"
+                "return receiver.apply 20 (increment 20) " + argument
             );
             BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
             BOOST_TEST(completions == 0);
@@ -424,7 +430,7 @@ BOOST_AUTO_TEST_CASE(overloaded_members_evaluate_nested_value_calls_once_with_tr
             "fun apply first:int second:int operation:Step\nreturn Step.invoke operation (first + second)\nend\n"
             "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
             "fun increment value:int\nreturn value + 1\nend\n"
-            "receiver = new Receiver\nreturn receiver.apply (inferred) " + nested + "(record 18) increment"
+            "receiver = new Receiver\nreturn receiver.apply (inferred) (" + nested + "(record 18)) increment"
         );
         fixture.addFunction("z", "fun inferred\nreturn record 20\nend");
         const auto compiled = fixture.compile();
@@ -472,7 +478,7 @@ BOOST_AUTO_TEST_CASE(overloaded_members_reject_incomplete_value_calls_and_regist
         "fun apply first:int second:int operation:Step\nreturn Step.invoke operation (first + second)\nend\n"
         "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
         "fun increment value:int\nreturn value + 1\nend\n"
-        "receiver = new Receiver\nreturn receiver.apply 20 increment 20 fun arrived\nreturn arrived + 1\nend"
+        "receiver = new Receiver\nreturn receiver.apply 20 (increment 20) fun arrived\nreturn arrived + 1\nend"
     );
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
@@ -489,6 +495,132 @@ BOOST_AUTO_TEST_CASE(overloaded_members_reject_incomplete_value_calls_and_regist
     }
 
     BOOST_TEST(callbacks == 1);
+}
+
+BOOST_AUTO_TEST_CASE(callback_arguments_accept_dotted_closure_values_and_parenthesized_factories) {
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto* callback : {
+            "source.operation",
+            "source.callback",
+            "source.getDelegate 1 2 3",
+            "(getDelegate 1 2 3)",
+            "(source.getDelegate 1 2 3)"
+        }) {
+            LanguageTestFixture fixture;
+            auto factories = 0;
+            auto executions = 0;
+            BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                "markFactory", [&] { ++factories; }, {}, ""
+            ).isValid());
+            BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                "markExecution", [&] { ++executions; }, {}, ""
+            ).isValid());
+            fixture.addFunction("main",
+                "delegate Step value:int return int\n"
+                "fun retain operation:Step\nreturn operation\nend\n"
+                "fun increment value:int\nmarkExecution\nreturn value + 1\nend\n"
+                "fun getDelegate first:int second:int third:int\n"
+                "markFactory\nreturn retain fun value\nmarkExecution\nreturn value + 1\nend\nend\n"
+                "class Source\n"
+                "init operation:Step\nthis.operation = operation\nend\n"
+                "prop callback this.operation\n"
+                "fun getDelegate first:int second:int third:int\nmarkFactory\nreturn this.operation\nend\nend\n" +
+                NomadString{declaration} + " Receiver\n"
+                "fun apply value:int operation:Step\nreturn Step.invoke operation value\nend\n"
+                "fun apply first:int second:int operation:Step\n"
+                "return Step.invoke operation (first + second)\nend\nend\n"
+                "source = new Source increment\nreceiver = new Receiver\n"
+                "return receiver.apply 41 " + callback
+            );
+            BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+            BOOST_TEST(factories == 0);
+            BOOST_TEST(executions == 0);
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 42);
+            BOOST_TEST(factories == (NomadStringView{callback}.find("getDelegate") != NomadStringView::npos ? 1 : 0));
+            BOOST_TEST(executions == 1);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(bare_callback_factory_arguments_fail_outer_call_overload_lookup) {
+    for (const auto* invocation : {
+        "receiver.apply 41 getDelegate 1 2 3",
+        "new Receiver 41 getDelegate 1 2 3",
+        "apply 41 getDelegate 1 2 3",
+        "examples.apply 41 getDelegate 1 2 3"
+    }) {
+        for (const auto expression : {false, true}) {
+            LanguageTestFixture fixture;
+            auto factories = 0;
+            BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                "markFactory", [&] { ++factories; }, {}, ""
+            ).isValid());
+            fixture.addFunction("main",
+                "delegate Step value:int return int\n"
+                "fun retain operation:Step\nreturn operation\nend\n"
+                "fun getDelegate first:int second:int third:int\n"
+                "markFactory\nreturn retain fun value\nreturn value + 1\nend\nend\n"
+                "fun apply value:int operation:Step\nreturn Step.invoke operation value\nend\n"
+                "hub examples\nfun apply value:int operation:Step\nreturn Step.invoke operation value\nend\nend\n"
+                "class Receiver\n"
+                "init value:int operation:Step\nthis.value = Step.invoke operation value\nend\n"
+                "fun apply value:int operation:Step\nreturn Step.invoke operation value\nend\n"
+                "fun apply first:int second:int operation:Step\n"
+                "return Step.invoke operation (first + second)\nend\nend\n"
+                "receiver = new Receiver 0 Step.empty\n" +
+                NomadString(expression ? "return (" : NomadStringView{invocation}.starts_with("new ") ? "result = " : "") +
+                invocation + (expression ? ")" : "")
+            );
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(fixture.hasError("accepts 5 argument(s)"));
+            BOOST_TEST(!fixture.hasError("Unexpected token"));
+            BOOST_TEST(!fixture.hasError("Unknown callback function"));
+            BOOST_TEST(factories == 0);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(callback_expression_types_and_bare_parameterless_factory_names_are_not_interchangeable) {
+    for (const auto* callback : {"(getDelegate)", "getDelegate", "(40 + 1)", "(source.number)", "source.number"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            "delegate Step value:int return int\n"
+            "fun retain operation:Step\nreturn operation\nend\n"
+            "fun getDelegate\nreturn retain fun value\nreturn value + 1\nend\nend\n"
+            "class Source\nnumber = 41\nend\n"
+            "class Receiver\nfun apply value:int operation:Step\nreturn Step.invoke operation value\nend\nend\n"
+            "receiver = new Receiver\nsource = new Source\nreturn receiver.apply 41 " + NomadString{callback}
+        );
+        if (NomadStringView{callback} == "(getDelegate)") {
+            BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 42);
+        } else {
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(!fixture.getDiagnostics().empty());
+            BOOST_TEST(!fixture.hasError("parenthes"));
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(callback_boundaries_preserve_nested_calls_in_ordinary_value_positions) {
+    const auto outcome = runSource(
+        "delegate Step value:int return int\n"
+        "fun increment value:int\nreturn value + 1\nend\n"
+        "fun total first:int second:int\nreturn first + second\nend\n"
+        "class Receiver\n"
+        "fun calculateWithStep first:int second:int operation:Step\n"
+        "return Step.invoke operation (first + second)\nend\nend\n"
+        "receiver = new Receiver\n"
+        "assert (receiver.calculateWithStep increment 20 20 increment) == 42\n"
+        "return total receiver.calculateWithStep 40 1 increment 0"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
 }
 
 BOOST_AUTO_TEST_CASE(overloaded_value_calls_preserve_compiler_supplied_source_arguments)

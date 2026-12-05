@@ -91,7 +91,7 @@ public:
 
     void addArgument(std::unique_ptr<Argument> argument);
 
-    [[nodiscard]] ArgumentList* getArguments();
+    [[nodiscard]] ArgumentList* getArguments() override;
     [[nodiscard]] const ArgumentList* getArguments() const;
     [[nodiscard]] NomadIndex getArgumentCount() const;
     void setAllowVoid(bool allowVoid);
@@ -146,6 +146,7 @@ public:
     [[nodiscard]] bool usesReceiver() const override;
     [[nodiscard]] NativeMemberExpression* asNativeExpression() override;
     [[nodiscard]] const NativeMemberExpression* asNativeExpression() const override;
+    [[nodiscard]] ArgumentList* getArguments() override;
 
     [[nodiscard]] bool resolveAssignmentTarget(
         CompilerContext* context, ScriptCallableBase* function, const Type* valueType = nullptr
@@ -284,6 +285,7 @@ public:
     [[nodiscard]] bool isTerminal() const override;
     [[nodiscard]] bool supportsReturnDestination() const override;
     [[nodiscard]] bool usesReceiver() const override;
+    [[nodiscard]] ArgumentList* getArguments() override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;

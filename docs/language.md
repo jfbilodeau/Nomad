@@ -1608,7 +1608,7 @@ delegate EntityInit
 delegate Measure x:float y:float return float
 
 class Scene
-    foreign fun createEntity init:EntityInit x:float y:float layer:int
+    foreign fun createEntity x:float y:float layer:int init:EntityInit
 end
 ```
 
@@ -1677,8 +1677,24 @@ function, an inline `fun ... end`, or a `then` continuation. Inline callbacks ca
 parameters when created.
 
 A named callback supplies only the function name, without arguments.
-`increment 1` is an ordinary function call, not an implicit closure or a
-partially bound callback.
+A bare callable name in a callback position is one argument. Any following
+arguments belong to the outer call, not to an implicit closure or partial
+application.
+
+Dotted member access and method calls may provide a compatible delegate value,
+such as `holder.callback` or `holder.getDelegate value`. Other closure-producing
+expressions must be parenthesized, such as `(getDelegate a b c)`. Reading or
+producing the delegate value does not invoke its callback body.
+
+When overloads put a value and a callback at the same argument position, a bare
+callable name is interpreted as a callback. Parenthesize a nested value call in
+that position: use `apply 20 (increment 20) increment`, not
+`apply 20 increment 20 increment`. Unparenthesized nested calls remain supported
+in positions that take only ordinary values.
+
+For example, `entity.moveToThen x y speed (getDelegate a b c)` passes the returned
+delegate. Without the parentheses, `getDelegate`, `a`, `b`, and `c` are separate
+outer arguments, and overload lookup rejects the call.
 
 In source declarations, callback-typed parameters must form a contiguous final
 block: value parameters come first, followed by one or more callbacks. A value

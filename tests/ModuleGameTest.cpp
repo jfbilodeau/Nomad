@@ -2282,7 +2282,7 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
         {"struct Rectangle\nx = 0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
             "init x:float y:float width:float height:float\nend\nend", "float"},
         {"struct Rectangle\nx = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\nend",
-            "Expected end of line"}
+            "No overload of 'Rectangle' accepts 4 argument(s)"}
     };
     for (const auto& [source, expected] : definitions) {
         BOOST_TEST_CONTEXT(expected) {

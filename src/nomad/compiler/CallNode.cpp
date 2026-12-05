@@ -331,7 +331,29 @@ const Function* resolveFunctionCallArguments(
         const auto* selected = runtime->getFunction(runtime->getFunctionId(registeredName));
         if (selected == nullptr) {
             error = "Unknown function '" + name + "'";
+
+            return nullptr;
         }
+
+        const auto hasExpandedArguments = std::ranges::any_of(selected->getParameters(), [runtime](const auto& parameter) {
+            const auto shape = runtime->getParameterShape(parameter.type);
+
+            return shape == ParameterShape::EventDispatch || shape == ParameterShape::EventCallback;
+        });
+        if (!hasExpandedArguments && arguments->getArguments().size() != selected->getParameterCount()) {
+            const auto errorCount = context->getErrorCount();
+            const auto resolution = arguments->resolveOverload(context, function, {selected->getId()});
+            if (context->getErrorCount() != errorCount) {
+                error.clear();
+
+                return nullptr;
+            }
+
+            error = runtime->describeResolveFailure(name, resolution);
+
+            return nullptr;
+        }
+
         return selected;
     }
     std::vector<CallableId> candidates;
@@ -364,7 +386,10 @@ void FunctionCallStatementNode::onResolve(CompilerContext* context, ScriptCallab
     NomadString error;
     m_function = resolveFunctionCallArguments(context, function, m_name, getArguments(), error);
     if (m_function == nullptr) {
-        reportError(context, function, error);
+        if (!error.empty()) {
+            reportError(context, function, error);
+        }
+
         return;
     }
 

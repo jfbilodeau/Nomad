@@ -176,6 +176,10 @@ const NativeMemberExpression* Expression::asNativeExpression() const {
     return nullptr;
 }
 
+ArgumentList* Expression::getArguments() {
+    return nullptr;
+}
+
 bool Expression::resolveAssignmentTarget(CompilerContext* context, ScriptCallableBase* function, const Type*) {
     reportError(context, function, "Assignment target must be an identifier, native property, or indexer");
     return false;
@@ -588,7 +592,10 @@ void FunctionCallExpression::onResolve(CompilerContext* context, ScriptCallableB
     NomadString error;
     m_function = resolveFunctionCallArguments(context, function, m_name, &m_arguments, error);
     if (m_function == nullptr) {
-        reportError(context, function, error);
+        if (!error.empty()) {
+            reportError(context, function, error);
+        }
+
         return;
     }
 
@@ -750,6 +757,10 @@ const NativeMemberExpression* NativeMemberExpression::asNativeExpression() const
     return this;
 }
 
+ArgumentList* NativeMemberExpression::getArguments() {
+    return m_hasExplicitArguments ? &m_arguments : nullptr;
+}
+
 NativeMemberExpression::NativeMemberExpression(
     const Expression* parent,
     const NomadIndex line,
@@ -872,7 +883,7 @@ bool NativeMemberExpression::resolveMember(
                     "' on type '" + composite->getTypeName() + "'");
                 return false;
             }
-            if (m_hasExplicitArguments && m_arguments.getArgumentCount() != 0) {
+            if (m_hasExplicitArguments && !m_arguments.getArguments().empty()) {
                 reportError(context, function, "Struct property '" + m_qualifiedName + "' does not take arguments");
                 return false;
             }
@@ -922,7 +933,7 @@ bool NativeMemberExpression::resolveMember(
                 }
             }
             if (property != nullptr) {
-                if (m_hasExplicitArguments && m_arguments.getArgumentCount() != 0) {
+                if (m_hasExplicitArguments && !m_arguments.getArguments().empty()) {
                     reportError(context, function, "Class field '" + m_qualifiedName + "' does not take arguments");
                     return false;
                 }
@@ -1661,6 +1672,10 @@ ConstructorExpression::ConstructorExpression(
     m_classType(classType),
     m_arguments(std::move(arguments))
 {
+}
+
+ArgumentList* ConstructorExpression::getArguments() {
+    return &m_arguments;
 }
 
 void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBase* function) {

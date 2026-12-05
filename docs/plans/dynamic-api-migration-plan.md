@@ -3452,6 +3452,79 @@ invocation ordering, then Scene creator callback ordering. These existing native
 APIs are deliberately unchanged. Global native registration enforcement must
 wait until those individual cases are resolved.
 
+##### Callback argument boundaries: implemented and validated
+
+The invocation-order review exposed a distinction between creating or reading
+a closure value and executing its body. Passing a named callable, `fun`, or
+`then` creates a closure; it does not execute the callback body. Dotted access
+and explicitly parenthesized expressions may evaluate to a compatible closure.
+
+The user approved these callback argument forms:
+
+- `fun ... end` and `then` continuations.
+- A bare callable name, without supplied arguments.
+- A dotted identifier that resolves through ordinary variable, property, or
+  method-call lookup to a closure of the required type.
+- An expression enclosed in parentheses whose result has the required delegate
+  type, including a call that returns a delegate.
+
+For example, `entity.moveToThen x y speed (getDelegate a b c)` can pass the
+returned delegate. In `entity.moveToThen x y speed getDelegate a b c`,
+`getDelegate` is a bare callback name; `a`, `b`, and `c` belong to the outer
+call. Ordinary overload lookup must reject that argument list. Do not add a
+special missing-parentheses check, implicitly bind those arguments into a
+closure, or resurrect alternative AST groupings.
+
+The user separately chose bare-callback priority when an overload position may
+take either a value or a callback. In that position, `apply 20 increment 20
+increment` is rejected through ordinary overload lookup; `apply 20 (increment
+20) increment` preserves the nested value call. This is an intentional syntax
+change, not a workaround for a still-supported grouping regression.
+
+The shared parser now owns ordinary argument nodes directly. Named callable
+arguments retain only their name and bound callback, without a value-call
+alternative. Dotted members and parenthesized expressions reuse the existing
+postfix/expression parser. The callback-tail token/bracket scanner is removed.
+Complete call expressions retain surplus arguments for the existing resolver,
+including single-signature free functions. Nested value calls, indexers, and
+expanded notification arguments keep their ordinary argument boundaries.
+Continuation body endings and stored-field fallback remain unchanged.
+
+Focused regressions cover accepted dotted variables/properties/method calls and
+parenthesized factories, once-only factory and callback execution, normal
+five-argument overload failures in method/constructor/free/hub calls, invalid
+delegate result types, bare parameterless factory names, and nested calls in
+ordinary value positions. Existing overlap fixtures use the approved explicit
+value-call boundary. Constructor-arity diagnostics now come from ordinary
+overload lookup; argument-resolution errors retain their original diagnostic
+instead of gaining a duplicate arity error.
+
+Validation complete:
+
+- ALL_BUILD, bindings, tooling, compiler exports, headless module/runtime
+  integration, and regenerated strict MkDocs checks pass.
+- The 831-case language group retains only its known catalog diagnostic
+  assertion. The 802-case remaining group retains only its six known
+  logging/constructor-cleanup assertions. All changed callback, argument,
+  continuation, field-fallback, and movement cases pass.
+- Existing generated binding outputs remain current; no wrapper signature or
+  delegate invocation-order change was made.
+
+No manual gameplay validation was performed.
+Stop for review before changing delegate invocation order.
+
+The proposed invocation order remains `Delegate.invoke arguments... callback`,
+with parameterless invocation unchanged. This keeps the existing ordinary
+delegate namespace rather than restoring source instance members. Generated
+C++ `callback.invoke(machine, arguments...)` signatures can remain unchanged;
+their shared wrapper, generated contracts, and native call-frame offsets would
+need coordinated updates. No new VM instruction or separate invocation path
+is proposed. This ordering change is not implemented or approved by the
+callback-boundary decision alone.
+
+After the parser increment and a separate invocation-order decision, review
+Scene creator callback ordering before enabling global native enforcement.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
