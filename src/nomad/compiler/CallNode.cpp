@@ -40,6 +40,10 @@ bool Argument::bindParameter(CompilerContext*, ScriptCallableBase*, const Type* 
     return true;
 }
 
+bool Argument::bindCallbackParameters(CompilerContext*, ScriptCallableBase*, const FunctionType&) {
+    return true;
+}
+
 OverloadArgument Argument::getOverloadArgument(CompilerContext*, ScriptCallableBase*) {
     OverloadArgument argument;
     if (getType() != nullptr && getType()->asCallback() != nullptr) {
@@ -188,7 +192,57 @@ ResolveResult ArgumentList::resolveOverload(
         arguments.push_back(argument->getOverloadArgument(context, function));
     }
 
-    return context->getRuntime()->resolveCallables(std::move(candidates), arguments);
+    const auto* runtime = context->getRuntime();
+    auto resolution = runtime->resolveCallables(std::move(candidates), arguments);
+    if (resolution.isResolved()) {
+        return resolution;
+    }
+
+    for (auto index = NomadIndex{0}; index < m_arguments.size(); ++index) {
+        const FunctionType* parameterContext = nullptr;
+        for (const auto& match : resolution.viableMatches) {
+            const auto* type = runtime->getCallable(match.callableId)->getParameters()[index].type;
+            const auto* callback = type != nullptr ? type->asCallback() : nullptr;
+            if (
+                callback == nullptr ||
+                (parameterContext != nullptr && parameterContext->getParameterCount() != callback->getParameterCount())
+            ) {
+                parameterContext = nullptr;
+
+                break;
+            }
+
+            auto agreed = true;
+            for (auto parameter = NomadIndex{0}; parameter < callback->getParameterCount(); ++parameter) {
+                const auto* parameterType = callback->getParameterType(parameter);
+                if (
+                    parameterType == nullptr ||
+                    (parameterContext != nullptr && parameterContext->getParameterType(parameter) != parameterType)
+                ) {
+                    agreed = false;
+
+                    break;
+                }
+            }
+
+            if (!agreed) {
+                parameterContext = nullptr;
+
+                break;
+            }
+
+            parameterContext = callback;
+        }
+
+        if (
+            parameterContext != nullptr &&
+            !m_arguments[index]->bindCallbackParameters(context, function, *parameterContext)
+        ) {
+            return resolution;
+        }
+    }
+
+    return resolution;
 }
 
 bool ArgumentList::bindParameters(

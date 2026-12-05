@@ -1676,6 +1676,13 @@ A callback argument accepts an existing compatible delegate value, a named
 function, an inline `fun ... end`, or a `then` continuation. Inline callbacks capture surrounding variables and
 parameters when created.
 
+For method and constructor overloads, an inline callback can infer its parameters
+from the remaining delegate signatures when they all require the same parameter
+types. Its body can then establish which delegate signature matches, even when
+those signatures require different return types. If the required parameter
+types still differ, the compiler does not guess from declaration order.
+The free-function and hub-function overload restrictions above are unchanged.
+
 ```nomad
 fun afterCreateScene
     print "scene created!"

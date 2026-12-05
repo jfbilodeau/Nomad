@@ -3267,6 +3267,52 @@ without changing consuming sources. This graph-removal slice does not claim
 that the grouping feature is implemented. No movement source, VM/opcode,
 registration policy, or public language behavior is changed here.
 
+##### Callback parameter-context agreement: implemented; review pending
+
+The localized-choice work starts with a shared binding prerequisite rather
+than another AST or syntax representation. When the existing resolver cannot
+yet select an overload, ArgumentList uses its viable matches to find callback
+parameter types that agree across every remaining expectation at that argument
+position. Unknown or differing parameter types do not provide a context.
+
+InlineCallbackArgument can bind those parameter types without assigning its
+full delegate type or creating a bound callback argument. Its one registered
+body then participates in ordinary inference; its inferred return type can
+distinguish delegate signatures on a later pass. Final parameter binding reuses
+the same parameter-population routine after the existing resolver selects a
+callable. Ordinary arguments and named callback functions need no contextual
+parameter population.
+
+The context-agreement check does not rank overloads, choose an expected return
+type, or relax registration rules. It consumes the shared resolver's result.
+Callback parameter types already participate in the compiler's convergence
+snapshot, so no additional inference engine or progress state is introduced.
+The language guide now describes this method/constructor callback behavior.
+
+Focused regressions cover:
+
+- Methods and constructors on classes and structs whose delegate parameter
+  signatures agree on input types but require different return types. The
+  callback body determines the matching signature and execution returns the
+  expected result in either declaration order.
+- Conflicting callback input types remaining ambiguous and unbound rather than
+  taking the first declaration's types.
+- Exactly one registered function per inline callback occurrence.
+
+Both new cases pass. The 821-case language group retains only its known catalog
+diagnostic assertion and the preserved generic unparenthesized-call regression.
+The 802-case remaining group retains only its six known logging/constructor-
+cleanup assertions. Point/inline-callback and broadcast regressions remain
+passing. ALL_BUILD, bindings, tooling, regenerated strict MkDocs, and whitespace
+validation pass.
+
+Stop for review after validation of this prerequisite. Actual token-boundary
+grouping choices are still the following slice: own ordinary AST subtrees once,
+represent only genuine alternative connections, select through the existing
+layout resolver, and make the preserved grouping regression pass without source
+workarounds. This increment does not change parsing, recreate the graph, or
+claim that the grouping migration is complete.
+
 After the shared parser is validated, the following increment completes public
 movement validation: retain all four
 methods, validate typed/lexical receivers and once-only broadcasts, regenerate

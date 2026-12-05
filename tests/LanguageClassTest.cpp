@@ -201,6 +201,89 @@ BOOST_AUTO_TEST_CASE(callback_parameter_inference_waits_for_the_other_arguments_
     BOOST_TEST(callbacks == 1u);
 }
 
+BOOST_AUTO_TEST_CASE(overloaded_members_share_callback_parameter_context_before_selecting_a_return_signature)
+{
+    const NomadString numberConstructor =
+        "init operation:NumberStep\nthis.value = NumberStep.invoke operation 41\nend\n";
+    const NomadString textConstructor =
+        "init operation:TextStep\nthis.value = 100\nend\n";
+    const NomadString numberMethod =
+        "fun apply operation:NumberStep\nreturn NumberStep.invoke operation 41\nend\n";
+    const NomadString textMethod =
+        "fun apply operation:TextStep\nreturn 100\nend\n";
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto reversed : {false, true}) {
+            LanguageTestFixture fixture;
+            fixture.addFunction("main",
+                "delegate NumberStep input:int return int\n"
+                "delegate TextStep input:int return string\n"
+                "fun identity value:int\nreturn value\nend\n" +
+                NomadString{declaration} + " Receiver\n" +
+                (reversed ? textConstructor + numberConstructor : numberConstructor + textConstructor) +
+                (reversed ? textMethod + numberMethod : numberMethod + textMethod) + "end\n"
+                "receiver = new Receiver identity\n"
+                "first = receiver.apply fun inferredValue\nreturn inferredValue + 1\nend\n"
+                "second = new Receiver fun inferredValue\nreturn inferredValue + 1\nend\n"
+                "return first + second.value"
+            );
+            const auto compiled = fixture.compile();
+            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.integerValue == 84);
+            auto& runtime = fixture.getRuntime();
+            const auto main = runtime.getScriptFunctionId("main");
+            std::vector<ScriptFunction*> functions;
+            runtime.getScriptFunctions(functions);
+            auto callbacks = NomadIndex{0};
+            for (const auto* function : functions) {
+                if (
+                    function->getParentId() == main &&
+                    function->getParameterCount() > 0 &&
+                    function->getParameterName(0) == "inferredValue"
+                ) {
+                    ++callbacks;
+                    BOOST_TEST(function->getParameterType(0) == runtime.getIntegerType());
+                    BOOST_TEST(function->getReturnType() == runtime.getIntegerType());
+                }
+            }
+
+            BOOST_TEST(callbacks == 2u);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_members_do_not_guess_conflicting_callback_parameter_contexts)
+{
+    const NomadString integerMethod = "fun apply operation:IntegerStep\nreturn 1\nend\n";
+    const NomadString floatMethod = "fun apply operation:FloatStep\nreturn 2\nend\n";
+    for (const auto reversed : {false, true}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            "delegate IntegerStep input:int return int\n"
+            "delegate FloatStep input:float return int\n"
+            "class Receiver\n" +
+            (reversed ? floatMethod + integerMethod : integerMethod + floatMethod) + "end\n"
+            "receiver = new Receiver\nreturn receiver.apply fun inferredValue\nreturn 42\nend"
+        );
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(fixture.hasError("Ambiguous call to 'receiver.apply'"));
+        auto& runtime = fixture.getRuntime();
+        const auto main = runtime.getScriptFunctionId("main");
+        std::vector<ScriptFunction*> functions;
+        runtime.getScriptFunctions(functions);
+        auto callbacks = NomadIndex{0};
+        for (const auto* function : functions) {
+            if (function->getParentId() == main) {
+                ++callbacks;
+                BOOST_TEST(function->getParameterType(0) == nullptr);
+            }
+        }
+
+        BOOST_TEST(callbacks == 1u);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(overloaded_members_preserve_unparenthesized_value_call_arguments)
 {
     LanguageTestFixture fixture;

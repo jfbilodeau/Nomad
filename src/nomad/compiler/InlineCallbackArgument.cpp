@@ -36,24 +36,42 @@ bool InlineCallbackArgument::bindParameter(
     const Type* type
 ) {
     const auto* expected = type != nullptr ? type->asCallback() : nullptr;
-    auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
-    if (expected == nullptr || expected->getParameterCount() != callback->getParameterCount() - callback->getCaptureCount()) {
+    if (expected == nullptr) {
         reportError(context, function, "Inline callback does not match the selected parameter");
 
         return false;
     }
 
-    for (auto index = NomadIndex{0}; index < expected->getParameterCount(); ++index) {
-        callback->addParameter(
-            callback->getParameterName(toNomadId(index)),
-            expected->getParameterType(toNomadId(index)),
-            ""
-        );
+    if (!bindCallbackParameters(context, function, *expected)) {
+        return false;
     }
 
     if (getType() != type) {
         setType(type);
         m_bound = createCallbackArgument(getLine(), getColumn(), type, m_functionId);
+    }
+
+    return true;
+}
+
+bool InlineCallbackArgument::bindCallbackParameters(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const FunctionType& type
+) {
+    auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
+    if (type.getParameterCount() != callback->getParameterCount() - callback->getCaptureCount()) {
+        reportError(context, function, "Inline callback does not match the selected parameter");
+
+        return false;
+    }
+
+    for (auto index = NomadIndex{0}; index < type.getParameterCount(); ++index) {
+        callback->addParameter(
+            callback->getParameterName(toNomadId(index)),
+            type.getParameterType(toNomadId(index)),
+            ""
+        );
     }
 
     return true;

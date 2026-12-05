@@ -18,6 +18,11 @@ public:
         ScriptCallableBase* function,
         const Type* type
     ) override;
+    [[nodiscard]] bool bindCallbackParameters(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        const FunctionType& type
+    ) override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
