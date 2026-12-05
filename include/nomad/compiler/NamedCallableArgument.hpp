@@ -6,7 +6,7 @@
 
 namespace nomad {
 
-class NamedCallableArgument final : public Argument {
+class NamedCallableArgument : public Argument {
 public:
     NamedCallableArgument(
         NomadIndex line,
@@ -14,6 +14,7 @@ public:
         NomadString name,
         std::unique_ptr<Argument> value
     );
+
     [[nodiscard]] OverloadArgument getOverloadArgument(
         CompilerContext* context,
         ScriptCallableBase* function

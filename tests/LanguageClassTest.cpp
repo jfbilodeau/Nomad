@@ -11,6 +11,7 @@
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VariableContext.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -201,86 +202,45 @@ BOOST_AUTO_TEST_CASE(callback_parameter_inference_waits_for_the_other_arguments_
     BOOST_TEST(callbacks == 1u);
 }
 
-BOOST_AUTO_TEST_CASE(overloaded_members_share_callback_parameter_context_before_selecting_a_return_signature)
+BOOST_AUTO_TEST_CASE(overloaded_members_reject_different_callback_return_signatures)
 {
-    const NomadString numberConstructor =
-        "init operation:NumberStep\nthis.value = NumberStep.invoke operation 41\nend\n";
-    const NomadString textConstructor =
-        "init operation:TextStep\nthis.value = 100\nend\n";
-    const NomadString numberMethod =
-        "fun apply operation:NumberStep\nreturn NumberStep.invoke operation 41\nend\n";
-    const NomadString textMethod =
-        "fun apply operation:TextStep\nreturn 100\nend\n";
     for (const auto* declaration : {"class", "struct"}) {
-        for (const auto reversed : {false, true}) {
-            LanguageTestFixture fixture;
-            fixture.addFunction("main",
-                "delegate NumberStep input:int return int\n"
-                "delegate TextStep input:int return string\n"
-                "fun identity value:int\nreturn value\nend\n" +
-                NomadString{declaration} + " Receiver\n" +
-                (reversed ? textConstructor + numberConstructor : numberConstructor + textConstructor) +
-                (reversed ? textMethod + numberMethod : numberMethod + textMethod) + "end\n"
-                "receiver = new Receiver identity\n"
-                "first = receiver.apply fun inferredValue\nreturn inferredValue + 1\nend\n"
-                "second = new Receiver fun inferredValue\nreturn inferredValue + 1\nend\n"
-                "return first + second.value"
-            );
-            const auto compiled = fixture.compile();
-            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-            const auto outcome = fixture.execute("main");
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.integerValue == 84);
-            auto& runtime = fixture.getRuntime();
-            const auto main = runtime.getScriptFunctionId("main");
-            std::vector<ScriptFunction*> functions;
-            runtime.getScriptFunctions(functions);
-            auto callbacks = NomadIndex{0};
-            for (const auto* function : functions) {
-                if (
-                    function->getParentId() == main &&
-                    function->getParameterCount() > 0 &&
-                    function->getParameterName(0) == "inferredValue"
-                ) {
-                    ++callbacks;
-                    BOOST_TEST(function->getParameterType(0) == runtime.getIntegerType());
-                    BOOST_TEST(function->getReturnType() == runtime.getIntegerType());
-                }
+        for (const auto* kind : {"init", "fun apply"}) {
+            const auto number = NomadString{kind} + " operation:NumberStep\nend\n";
+            const auto text = NomadString{kind} + " operation:TextStep\nend\n";
+            for (const auto reversed : {false, true}) {
+                LanguageTestFixture fixture;
+                fixture.addFunction("main",
+                    "delegate NumberStep input:int return int\n"
+                    "delegate TextStep input:int return string\n" +
+                    NomadString{declaration} + " Receiver\n" +
+                    (reversed ? text + number : number + text) + "end"
+                );
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(fixture.hasError("Overloads must have identical trailing callback parameters"));
             }
-
-            BOOST_TEST(callbacks == 2u);
         }
     }
 }
 
-BOOST_AUTO_TEST_CASE(overloaded_members_do_not_guess_conflicting_callback_parameter_contexts)
+BOOST_AUTO_TEST_CASE(overloaded_members_reject_different_callback_input_signatures)
 {
-    const NomadString integerMethod = "fun apply operation:IntegerStep\nreturn 1\nend\n";
-    const NomadString floatMethod = "fun apply operation:FloatStep\nreturn 2\nend\n";
-    for (const auto reversed : {false, true}) {
-        LanguageTestFixture fixture;
-        fixture.addFunction("main",
-            "delegate IntegerStep input:int return int\n"
-            "delegate FloatStep input:float return int\n"
-            "class Receiver\n" +
-            (reversed ? floatMethod + integerMethod : integerMethod + floatMethod) + "end\n"
-            "receiver = new Receiver\nreturn receiver.apply fun inferredValue\nreturn 42\nend"
-        );
-        BOOST_TEST(!fixture.compile());
-        BOOST_TEST(fixture.hasError("Ambiguous call to 'receiver.apply'"));
-        auto& runtime = fixture.getRuntime();
-        const auto main = runtime.getScriptFunctionId("main");
-        std::vector<ScriptFunction*> functions;
-        runtime.getScriptFunctions(functions);
-        auto callbacks = NomadIndex{0};
-        for (const auto* function : functions) {
-            if (function->getParentId() == main) {
-                ++callbacks;
-                BOOST_TEST(function->getParameterType(0) == nullptr);
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto* kind : {"init", "fun apply"}) {
+            const auto integer = NomadString{kind} + " operation:IntegerStep\nend\n";
+            const auto floating = NomadString{kind} + " operation:FloatStep\nend\n";
+            for (const auto reversed : {false, true}) {
+                LanguageTestFixture fixture;
+                fixture.addFunction("main",
+                    "delegate IntegerStep input:int return int\n"
+                    "delegate FloatStep input:float return int\n" +
+                    NomadString{declaration} + " Receiver\n" +
+                    (reversed ? floating + integer : integer + floating) + "end"
+                );
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(fixture.hasError("Overloads must have identical trailing callback parameters"));
             }
         }
-
-        BOOST_TEST(callbacks == 1u);
     }
 }
 
@@ -304,32 +264,275 @@ BOOST_AUTO_TEST_CASE(overloaded_members_preserve_unparenthesized_value_call_argu
     BOOST_TEST(outcome.integerValue == 42);
 }
 
-BOOST_AUTO_TEST_CASE(named_callable_value_and_callback_interpretations_report_real_ambiguity)
+BOOST_AUTO_TEST_CASE(overloaded_members_require_identical_callback_tail_presence_count_and_order)
 {
-    const NomadString source =
-        "delegate Number return int\n"
-        "class Receiver\n"
-        "fun apply value:int\nreturn value\nend\n"
-        "fun apply operation:Number\nreturn Number.invoke operation\nend\nend\n"
-        "fun answer\nreturn 42\nend\n"
-        "receiver = new Receiver\n";
-    for (const auto* argument : {"answer", "(answer)", "fun\nreturn 42\nend", "fun value\nreturn value\nend"}) {
-        LanguageTestFixture fixture;
-        fixture.addFunction("main", source + "return receiver.apply " + argument);
-        const auto compiled = fixture.compile();
-        if (NomadStringView{argument} == "answer") {
-            BOOST_TEST(!compiled);
-            BOOST_TEST(fixture.hasError("Ambiguous call to 'receiver.apply'"));
-        } else if (NomadStringView{argument} == "fun value\nreturn value\nend") {
-            BOOST_TEST(!compiled);
-            BOOST_TEST(fixture.hasError("No overload of 'receiver.apply' accepts arguments"));
-        } else {
-            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-            const auto outcome = fixture.execute("main");
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.integerValue == 42);
+    const auto signatures = std::vector<std::pair<NomadString, NomadString>>{
+        {"value:int", "value:int operation:Step"},
+        {"operation:Step", "operation:Step notice:Notice"},
+        {"operation:Step notice:Notice", "notice:Notice operation:Step"}
+    };
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto* kind : {"init", "fun apply"}) {
+            for (const auto& [firstParameters, secondParameters] : signatures) {
+                const auto first = NomadString{kind} + " " + firstParameters + "\nend\n";
+                const auto second = NomadString{kind} + " " + secondParameters + "\nend\n";
+                for (const auto reversed : {false, true}) {
+                    LanguageTestFixture fixture;
+                    fixture.addFunction("main",
+                        "delegate Step input:int return int\n"
+                        "delegate Notice\n" +
+                        NomadString{declaration} + " Receiver\n" +
+                        (reversed ? second + first : first + second) + "end"
+                    );
+                    BOOST_TEST(!fixture.compile());
+                    BOOST_TEST(fixture.hasError("Overloads must have identical trailing callback parameters"));
+                }
+            }
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(source_signatures_require_a_contiguous_trailing_callback_block) {
+    for (const auto* declaration : {
+        "fun invalid operation:Step value:int\nend",
+        "fun invalid first:Step value:int second:Step\nend",
+        "hub example\nfun invalid operation:Step value:int\nend\nend",
+        "class Receiver\nfun invalid operation:Step value:int\nend\nend",
+        "struct Receiver\nfun invalid operation:Step value:int\nend\nend",
+        "class Receiver\ninit operation:Step value:int\nend\nend",
+        "struct Receiver\ninit operation:Step value:int\nend\nend",
+        "delegate Invalid operation:Step value:int",
+        "foreign fun invalid operation:Step value:int"
+    }) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main", "delegate Step\n" + NomadString{declaration});
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(fixture.hasError("cannot follow callback parameters"));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_methods_and_constructors_share_multiple_trailing_callbacks) {
+    for (const auto* declaration : {"class", "struct"}) {
+        for (const auto* argument : {
+            "increment completed",
+            "fun input\nreturn input + 1\nend completed",
+            "increment fun\nrecord\nend",
+            "increment then\nrecord"
+        }) {
+            LanguageTestFixture fixture;
+            auto completions = 0;
+            BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+                "record", [&] { ++completions; }, {}, ""
+            ).isValid());
+            fixture.addFunction("main",
+                "delegate Step input:int return int\n"
+                "delegate Notice\n" +
+                NomadString{declaration} + " Receiver\n"
+                "init value:int operation:Step notice:Notice\n"
+                "this.value = Step.invoke operation value\nNotice.invoke notice\nend\n"
+                "init first:int second:int operation:Step notice:Notice\n"
+                "this.value = Step.invoke operation (first + second)\nNotice.invoke notice\nend\n"
+                "fun apply value:int operation:Step notice:Notice\n"
+                "Notice.invoke notice\nreturn Step.invoke operation value\nend\n"
+                "fun apply first:int second:int operation:Step notice:Notice\n"
+                "Notice.invoke notice\nreturn Step.invoke operation (first + second)\nend\nend\n"
+                "fun increment value:int\nreturn value + 1\nend\n"
+                "fun completed\nrecord\nend\n"
+                "receiver = new Receiver 20 increment 20 increment completed\n"
+                "return receiver.apply 20 increment 20 " + argument
+            );
+            BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+            BOOST_TEST(completions == 0);
+            const auto outcome = fixture.execute("main");
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            if (NomadStringView{argument}.find("then") == NomadStringView::npos) {
+                BOOST_TEST(outcome.integerValue == 42);
+            }
+
+            BOOST_AUTO_TEST_CASE(callback_arguments_do_not_implicitly_bind_supplied_function_arguments) {
+                for (const auto* argument : {"increment 1", "(increment 1)", "1"}) {
+                    LanguageTestFixture fixture;
+                    fixture.addFunction("main",
+                        "delegate Step input:int return int\n"
+                        "class Receiver\nfun apply operation:Step\nreturn Step.invoke operation 41\nend\nend\n"
+                        "fun increment value:int\nreturn value + 1\nend\n"
+                        "receiver = new Receiver\nreturn receiver.apply " + NomadString{argument}
+                    );
+                    BOOST_TEST(!fixture.compile());
+                    BOOST_TEST(!fixture.getDiagnostics().empty());
+                }
+            }
+
+            BOOST_AUTO_TEST_CASE(inline_callback_headers_follow_the_source_parameter_order_rule) {
+                LanguageTestFixture fixture;
+                auto& runtime = fixture.getRuntime();
+                const auto* notice = runtime.getTypeManager().getCallbackType({}, runtime.getVoidType());
+                const auto* operation = runtime.getTypeManager().getCallbackType(
+                    {notice, runtime.getIntegerType()}, runtime.getVoidType()
+                );
+                BOOST_REQUIRE(runtime.registerNativeFunction(
+                    "consume", [](VirtualMachine*) {}, {defParameter("operation", operation, "")}, runtime.getVoidType(), ""
+                ).isValid());
+                fixture.addFunction("main", "consume fun notice value\nend");
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(fixture.hasError("cannot follow callback parameters"));
+            }
+
+            BOOST_AUTO_TEST_CASE(deferred_callback_binding_excludes_hidden_captures_from_parameter_order_validation) {
+                LanguageTestFixture fixture;
+                fixture.addFunction("main",
+                    "delegate Notice\n"
+                    "delegate Operation input:int notice:Notice return int\n"
+                    "class Receiver\n"
+                    "fun apply value:int operation:Operation\nreturn Operation.invoke operation value Notice.empty\nend\n"
+                    "fun apply first:int second:int operation:Operation\n"
+                    "return Operation.invoke operation (first + second) Notice.empty\nend\nend\n"
+                    "offset = 1\nreceiver = new Receiver\n"
+                    "return receiver.apply 20 fun input notice\nreturn input + offset\nend"
+                );
+                BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+                const auto outcome = fixture.execute("main");
+                BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+                BOOST_TEST(outcome.integerValue == 21);
+            }
+
+            BOOST_TEST(completions == 2);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_members_evaluate_nested_value_calls_once_with_trailing_callbacks)
+{
+    for (const auto depth : {2, 24}) {
+        LanguageTestFixture fixture;
+        std::vector<NomadInteger> evaluations;
+        BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+            "record",
+            [&](const NomadInteger value) {
+                evaluations.push_back(value);
+
+                return value;
+            },
+            {{"value", ""}},
+            ""
+        ).isValid());
+        NomadString nested;
+        for (auto index = 0; index < depth; ++index) {
+            nested += "increment ";
+        }
+
+        fixture.addFunction("a",
+            "delegate Step value:int return int\n"
+            "struct Point\nvalue = 41\nend\n"
+            "class Receiver\n"
+            "fun apply first:int second:int operation:Step\nreturn Step.invoke operation (first + second)\nend\n"
+            "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+            "fun increment value:int\nreturn value + 1\nend\n"
+            "receiver = new Receiver\nreturn receiver.apply (inferred) " + nested + "(record 18) increment"
+        );
+        fixture.addFunction("z", "fun inferred\nreturn record 20\nend");
+        const auto compiled = fixture.compile();
+        BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+        BOOST_TEST(evaluations.empty());
+        const auto outcome = fixture.execute("a");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == depth + 39);
+        BOOST_TEST(evaluations == std::vector<NomadInteger>({18, 20}), boost::test_tools::per_element());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_members_reject_incomplete_value_calls_and_register_inline_callbacks_once)
+{
+    for (const auto* invocation : {"receiver.selectThen nativeIncrement", "receiver.only nativeIncrement"}) {
+        LanguageTestFixture fixture;
+        auto executions = 0;
+        BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+            "nativeIncrement",
+            [&](const NomadInteger value) {
+                ++executions;
+
+                return value + 1;
+            },
+            {{"value", ""}},
+            ""
+        ).isValid());
+        fixture.addFunction("main",
+            "delegate Step value:int return int\n"
+            "class Receiver\n"
+            "fun selectThen value:int operation:Step\nreturn Step.invoke operation value\nend\n"
+            "fun only value:int\nreturn value\nend\nend\n"
+            "receiver = new Receiver\nreturn " + NomadString{invocation}
+        );
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(!fixture.getDiagnostics().empty());
+        BOOST_TEST(executions == 0);
+    }
+
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Step value:int return int\n"
+        "struct Point\nvalue = 41\nend\n"
+        "class Receiver\n"
+        "fun apply first:int second:int operation:Step\nreturn Step.invoke operation (first + second)\nend\n"
+        "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+        "fun increment value:int\nreturn value + 1\nend\n"
+        "receiver = new Receiver\nreturn receiver.apply 20 increment 20 fun arrived\nreturn arrived + 1\nend"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    std::vector<ScriptFunction*> functions;
+    fixture.getRuntime().getScriptFunctions(functions);
+    auto callbacks = 0;
+    for (const auto* function : functions) {
+        if (function->getParameterCount() > 0 && function->getParameterName(0) == "arrived") {
+            ++callbacks;
+        }
+    }
+
+    BOOST_TEST(callbacks == 1);
+}
+
+BOOST_AUTO_TEST_CASE(overloaded_value_calls_preserve_compiler_supplied_source_arguments)
+{
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    NomadString file;
+    NomadString function;
+    auto line = NomadInteger{0};
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "location",
+        [&](VirtualMachine* machine) {
+            file = machine->getStringParameter(0)->getString();
+            function = machine->getStringParameter(1)->getString();
+            line = machine->getIntegerParameter(2);
+            machine->setIntegerResult(42);
+        },
+        {
+            defParameter("file", runtime.getFileNameType(), ""),
+            defParameter("function", runtime.getFunctionNameType(), ""),
+            defParameter("line", runtime.getLineNumberType(), "")
+        },
+        runtime.getIntegerType(),
+        ""
+    ).isValid());
+    fixture.addFunction("main",
+        "delegate Number return int\n"
+        "class Receiver\n"
+        "fun select value:int\nreturn value\nend\n"
+        "fun select value:float\nreturn value\nend\nend\n"
+        "receiver = new Receiver\nreturn receiver.select location"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_TEST(file == "main.nomad");
+    BOOST_TEST(function == "main");
+    BOOST_TEST(line == 11);
 }
 
 BOOST_AUTO_TEST_CASE(empty_declarations_publish_closed_and_open_class_types)

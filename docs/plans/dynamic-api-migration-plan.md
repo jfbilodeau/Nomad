@@ -3313,6 +3313,81 @@ layout resolver, and make the preserved grouping regression pass without source
 workarounds. This increment does not change parsing, recreate the graph, or
 claim that the grouping migration is complete.
 
+##### Trailing callbacks and overload ambiguity: inventory; review required
+
+The user clarified that a call or parameter expression is not implicitly a
+closure. A callback argument must use an existing callable, an explicit `fun`,
+or a `then` continuation. For example, a literal `1` cannot satisfy the second
+callback in `receiver.pick increment 1`.
+
+Callbacks must form a contiguous suffix of a callable's parameters. The user
+also chose avoiding overload sets with potentially ambiguous callback tails,
+using different callable names instead of callback-tail precedence or general
+argument-grouping alternatives.
+
+The current ArgumentChoices draft is paused and is not the desired direction.
+This inventory step does not change code or enable new restrictions. Cleanup
+and API changes are to be handled as individual reviewable cases.
+
+Existing registration behavior:
+
+- Free functions and hub functions already reject callback-, predicate-, and
+  event-dependent overload shapes through Runtime::canOverloadCallable.
+- Native members already reject a second same-owner member registration under
+  the same name. Their cross-owner parser signatures must also agree on count
+  and parameter shapes.
+- Source methods and constructors currently reject exact duplicate parameter
+  signatures but permit different callback positions and signatures. This is
+  the broader policy that admitted the problematic member overloads.
+
+Concrete cases:
+
+| Case | Current shape | Individual action to discuss |
+| --- | --- | --- |
+| game.Entity.moveTo | Coordinate and Point forms, each with and without EntityArrival | Separate callback-taking forms from value-only forms, provisionally `moveToThen` versus `moveTo`; decide whether the two callback-taking forms may share their identical terminal callback signature |
+| Generated delegate invoke APIs | `Delegate.invoke callback argument...` | These are not overloaded, but put value parameters after a callback. Decide whether to reorder arguments before the callable or classify the callable as an invocation receiver before enforcing a global suffix rule |
+| game.Scene.createEntity/createTextEntity | Initializer callback precedes coordinates/layer/text | Reorder value inputs before the initializer callback; update native extraction and directly dependent bindings/callers together |
+| game.Scene.createEntityThen | Initializer callback, coordinates/layer, completion callback | Move both callbacks into the final contiguous block |
+| Source method/constructor test fixtures | Same prefix with different callback input/return signatures; callback/value mixed signatures | Convert prohibited cases to declaration-validation coverage, rather than retaining general grouping or speculative callback inference to support them |
+
+Production source review found the callback-taking overload set in
+modules/nomad-game/scripts/entity.nomad. The other bundled Nomad source
+declarations do not contain a callback-overload set. PhysicsWorld.forEachCollision
+has a single handler parameter.
+
+Existing independently named callbacks already follow the desired pattern:
+game.createScene, game.createSceneThen (two trailing callbacks),
+game.createSceneByNameThen, music.playThen, Audio.playOnceThen, window event
+registrations, and scene update callbacks. The selection predicates each have
+one predicate parameter; they do not require general callback/value grouping.
+No ordering or naming change is proposed for those valid APIs in this inventory.
+
+The artificial `pick/select` fixtures with a callback followed by a value
+directly violate the new ordering requirement. They are not evidence of a
+callback-language feature that should be supported.
+
+Proposed overload invariant for review: callback-taking overloads should agree
+on the presence, count, and types of their terminal callback block. Ordinary
+value prefixes can use the existing overload rules. Mixing callback-free and
+callback-taking signatures or different callback tails would require distinct
+names. This is not implemented or assumed approved merely because the trailing
+parameter-order rule was approved.
+
+Constructors cannot simply acquire different `init` names. Conflicting callback
+constructor cases need an agreed uniform tail, or ordinary separately named
+factory methods, not new constructor syntax.
+
+Recommended first case: settle the Entity movement names and callback-tail
+invariant, then remove the latest general grouping machinery against that
+concrete API. Handle delegate invocation and Scene creator ordering separately
+before enabling blanket registration enforcement. Keep the existing source
+movement implementation, arrival ownership, context adapters, evaluation order,
+and once-only callback registration unchanged.
+
+No tests were rerun for this read-only inventory. The existing WIP remains
+unvalidated; its latest test build stopped on the new source-argument test's
+NomadStringObject-to-NomadString assignment, not a production runtime result.
+
 After the shared parser is validated, the following increment completes public
 movement validation: retain all four
 methods, validate typed/lexical receivers and once-only broadcasts, regenerate

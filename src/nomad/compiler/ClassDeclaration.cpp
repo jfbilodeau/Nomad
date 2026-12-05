@@ -202,6 +202,30 @@ bool registerClassMemberSignatures(
             }
         }
 
+        const auto validateCallbackSignature = [&](const Callable* existing) {
+            NomadString error;
+            if (runtime->validateCallbackOverload(existing->getParameters(), member->getParameters(), error)) {
+                return true;
+            }
+
+            context->addError(error, tokens->getSourceName(), member->getLine(), member->getColumn());
+
+            return false;
+        };
+        if (member->getKind() == CompositeMemberKind::Constructor) {
+            for (const auto* existing : type->getConstructors()) {
+                if (!validateCallbackSignature(existing)) {
+                    return false;
+                }
+            }
+        } else if (member->getKind() == CompositeMemberKind::Method) {
+            for (const auto* existing : type->getMethods()) {
+                if (existing->getShortName() == member->getName() && !validateCallbackSignature(existing)) {
+                    return false;
+                }
+            }
+        }
+
         CallableId id;
         if (member->getKind() == CompositeMemberKind::Variable) {
             if (initializerRegistered) {

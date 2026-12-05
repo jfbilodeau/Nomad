@@ -32,7 +32,7 @@ class Point;
 class Rectangle;
 class game_Entity;
 class PhysicsCollisionHandler;
-class game_EntityArrival;
+class game_EntityCallback;
 
 enum class PhysicsCollisionKind : nomad::NomadInteger {
     SensorBegin = 1LL,
@@ -351,12 +351,12 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadBoolean valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::game_EntityArrival getOnArriveAtDestination(
+    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnArriveAtDestination(
         nomad::VirtualMachine& machine
     ) const;
     void setOnArriveAtDestination(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_EntityArrival& valueArgument
+        const ::nomad::generated::game::game_EntityCallback& valueArgument
     );
     [[nodiscard]] nomad::NomadFloat getOpacity(
         nomad::VirtualMachine& machine
@@ -456,7 +456,7 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::game_EntityArrival invokeAdvanceMovement(
+    [[nodiscard]] ::nomad::generated::game::game_EntityCallback invokeAdvanceMovement(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat framesPerSecondArgument
     );
@@ -476,22 +476,22 @@ public:
     );
     void invokeMoveTo(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& destinationArgument,
-        nomad::NomadFloat speedArgument,
-        const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
-    );
-    void invokeMoveTo(
-        nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadFloat speedArgument
     );
-    void invokeMoveTo(
+    void invokeMoveToThen(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& destinationArgument,
+        nomad::NomadFloat speedArgument,
+        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
+    );
+    void invokeMoveToThen(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadFloat speedArgument,
-        const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
+        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
     );
     void invokePause(
         nomad::VirtualMachine& machine
@@ -542,16 +542,16 @@ public:
     ) const;
 };
 
-class game_EntityArrival final : public nomad::CallbackTypeWrapper {
+class game_EntityCallback final : public nomad::CallbackTypeWrapper {
 public:
-    explicit game_EntityArrival(
+    explicit game_EntityCallback(
         nomad::VirtualMachine& machine
     );
-    game_EntityArrival(
+    game_EntityCallback(
         nomad::VirtualMachine& machine,
         nomad::ClosureRef closure
     );
-    game_EntityArrival(
+    game_EntityCallback(
         nomad::VirtualMachine& machine,
         const nomad::InterpreterValue& value
     );
@@ -879,7 +879,7 @@ struct DeferredTypes {
     const nomad::Type* rectangle;
     const nomad::Type* entity;
     const nomad::Type* physicsCollisionHandler;
-    const nomad::Type* entityArrival;
+    const nomad::Type* entityCallback;
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);

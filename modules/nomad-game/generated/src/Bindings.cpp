@@ -996,7 +996,7 @@ const nomad::BindingType& typeContract5() {
         {
             {"destination", "Point"},
             {"movingToDestination", "bool"},
-            {"onArriveAtDestination", "game.EntityArrival"},
+            {"onArriveAtDestination", "game.EntityCallback"},
             {"opacity", "float"},
             {"paused", "bool"},
             {"positionInvalidated", "bool"},
@@ -1015,13 +1015,13 @@ const nomad::BindingType& typeContract5() {
             {"y", "float", true, true},
         },
         {
-            {"advanceMovement", {"float"}, "game.EntityArrival"},
+            {"advanceMovement", {"float"}, "game.EntityCallback"},
             {"move", {"Point"}, "void"},
             {"move", {"float", "float"}, "void"},
             {"moveTo", {"Point", "float"}, "void"},
-            {"moveTo", {"Point", "float", "game.EntityArrival"}, "void"},
             {"moveTo", {"float", "float", "float"}, "void"},
-            {"moveTo", {"float", "float", "float", "game.EntityArrival"}, "void"},
+            {"moveToThen", {"Point", "float", "game.EntityCallback"}, "void"},
+            {"moveToThen", {"float", "float", "float", "game.EntityCallback"}, "void"},
             {"pause", {}, "void"},
             {"setVelocity", {"Point"}, "void"},
             {"setVelocity", {"float", "float"}, "void"},
@@ -1115,12 +1115,12 @@ void game_Entity::setMovingToDestination(
     nomad::ObjectTypeWrapper::setVariableValue(adapter, 1, value);
 }
 
-::nomad::generated::game::game_EntityArrival game_Entity::getOnArriveAtDestination(
+::nomad::generated::game::game_EntityCallback game_Entity::getOnArriveAtDestination(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 2);
 
-    return ::nomad::generated::game::game_EntityArrival(
+    return ::nomad::generated::game::game_EntityCallback(
         machine,
         value
     );
@@ -1128,7 +1128,7 @@ void game_Entity::setMovingToDestination(
 
 void game_Entity::setOnArriveAtDestination(
     nomad::VirtualMachine& machine,
-    const ::nomad::generated::game::game_EntityArrival& valueArgument
+    const ::nomad::generated::game::game_EntityCallback& valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.nomad::CallbackTypeWrapper::getValue();
@@ -1410,7 +1410,7 @@ void game_Entity::setY(
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 3, value);
 }
 
-::nomad::generated::game::game_EntityArrival game_Entity::invokeAdvanceMovement(
+::nomad::generated::game::game_EntityCallback game_Entity::invokeAdvanceMovement(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat framesPerSecondArgument
 ) {
@@ -1427,7 +1427,7 @@ void game_Entity::setY(
         arguments
     );
 
-    return ::nomad::generated::game::game_EntityArrival(
+    return ::nomad::generated::game::game_EntityCallback(
         machine,
         result
     );
@@ -1492,17 +1492,17 @@ void game_Entity::invokeMoveTo(
 
 void game_Entity::invokeMoveTo(
     nomad::VirtualMachine& machine,
-    const ::nomad::generated::game::Point& destinationArgument,
-    nomad::NomadFloat speedArgument,
-    const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadFloat speedArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
     const std::array<nomad::InterpreterValue, 3> arguments{
-        destinationArgument.toValue(machine),
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{speedArgument}),
-        onArriveAtDestinationArgument.nomad::CallbackTypeWrapper::getValue()
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{speedArgument})
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
@@ -1512,19 +1512,19 @@ void game_Entity::invokeMoveTo(
     );
 }
 
-void game_Entity::invokeMoveTo(
+void game_Entity::invokeMoveToThen(
     nomad::VirtualMachine& machine,
-    nomad::NomadFloat xArgument,
-    nomad::NomadFloat yArgument,
-    nomad::NomadFloat speedArgument
+    const ::nomad::generated::game::Point& destinationArgument,
+    nomad::NomadFloat speedArgument,
+    const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
     const std::array<nomad::InterpreterValue, 3> arguments{
-        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
-        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{speedArgument})
+        destinationArgument.toValue(machine),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{speedArgument}),
+        onArriveAtDestinationArgument.nomad::CallbackTypeWrapper::getValue()
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
@@ -1534,12 +1534,12 @@ void game_Entity::invokeMoveTo(
     );
 }
 
-void game_Entity::invokeMoveTo(
+void game_Entity::invokeMoveToThen(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument,
     nomad::NomadFloat speedArgument,
-    const ::nomad::generated::game::game_EntityArrival& onArriveAtDestinationArgument
+    const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
@@ -1737,17 +1737,17 @@ namespace {
 
 const nomad::BindingHub& delegateContract1() {
     static const nomad::BindingHub contract{
-        "game.EntityArrival",
+        "game.EntityCallback",
         {
         },
         {
-            {"empty", "game.EntityArrival"},
+            {"empty", "game.EntityCallback"},
         },
         {
         },
         {
-            {"isEmpty", {"game.EntityArrival"}, "bool"},
-            {"invoke", {"game.EntityArrival"}, "void"},
+            {"isEmpty", {"game.EntityCallback"}, "bool"},
+            {"invoke", {"game.EntityCallback"}, "void"},
         },
         {
         }
@@ -1758,35 +1758,35 @@ const nomad::BindingHub& delegateContract1() {
 
 } // namespace
 
-game_EntityArrival::game_EntityArrival(
+game_EntityCallback::game_EntityCallback(
     nomad::VirtualMachine& machine
 ):
-    game_EntityArrival(machine, nomad::ClosureRef{})
+    game_EntityCallback(machine, nomad::ClosureRef{})
 {}
 
-game_EntityArrival::game_EntityArrival(
+game_EntityCallback::game_EntityCallback(
     nomad::VirtualMachine& machine,
     nomad::ClosureRef closure
 ):
     nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
 {}
 
-game_EntityArrival::game_EntityArrival(
+game_EntityCallback::game_EntityCallback(
     nomad::VirtualMachine& machine,
     const nomad::InterpreterValue& value
 ):
     nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
 {}
 
-nomad::TypeReference game_EntityArrival::typeReference() {
-    return {"game.EntityArrival"};
+nomad::TypeReference game_EntityCallback::typeReference() {
+    return {"game.EntityCallback"};
 }
 
-const nomad::HubAdapter& game_EntityArrival::bind(nomad::Runtime& runtime) {
+const nomad::HubAdapter& game_EntityCallback::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getHubAdapter(delegateContract1());
 }
 
-void game_EntityArrival::invoke(
+void game_EntityCallback::invoke(
     nomad::VirtualMachine& machine
 ) const {
     (void)nomad::CallbackTypeWrapper::invoke(machine, {});
@@ -1874,7 +1874,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(Rectangle::typeReference()),
         compiler.deferType(game_Entity::typeReference()),
         compiler.deferType(PhysicsCollisionHandler::typeReference()),
-        compiler.deferType(game_EntityArrival::typeReference()),
+        compiler.deferType(game_EntityCallback::typeReference()),
     };
 }
 
@@ -1896,7 +1896,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)Rectangle::bind(runtime);
     (void)game_Entity::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);
-    (void)game_EntityArrival::bind(runtime);
+    (void)game_EntityCallback::bind(runtime);
 
     s_moduleRuntime = &runtime;
 }

@@ -6,9 +6,10 @@
 
 namespace nomad {
 
-class InlineCallbackArgument final : public Argument {
+class InlineCallbackArgument : public Argument {
 public:
     InlineCallbackArgument(NomadIndex line, NomadIndex column, CallableId functionId);
+
     [[nodiscard]] OverloadArgument getOverloadArgument(
         CompilerContext* context,
         ScriptCallableBase* function
@@ -17,11 +18,6 @@ public:
         CompilerContext* context,
         ScriptCallableBase* function,
         const Type* type
-    ) override;
-    [[nodiscard]] bool bindCallbackParameters(
-        CompilerContext* context,
-        ScriptCallableBase* function,
-        const FunctionType& type
     ) override;
 
 protected:

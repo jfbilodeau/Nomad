@@ -1,5 +1,5 @@
 open hub game
-    delegate EntityArrival
+    delegate EntityCallback
 
     class Entity
         opacity = 1.0
@@ -9,7 +9,7 @@ open hub game
         z = 0.0
 
         private movingToDestination = false
-        private onArriveAtDestination = game.EntityArrival.empty
+        private onArriveAtDestination = game.EntityCallback.empty
         private positionInvalidated = true
         private velocityInvalidated = true
 
@@ -21,10 +21,10 @@ open hub game
         end
 
         fun moveTo x:float y:float speed:float
-            this.moveTo x y speed game.EntityArrival.empty
+            this.moveToThen x y speed game.EntityCallback.empty
         end
 
-        fun moveTo x:float y:float speed:float onArriveAtDestination:game.EntityArrival
+        fun moveToThen x:float y:float speed:float onArriveAtDestination:game.EntityCallback
             this.destination.x = x
             this.destination.y = y
             this.speed = speed
@@ -34,16 +34,16 @@ open hub game
         end
 
         fun moveTo destination:Point speed:float
-            this.moveTo destination.x destination.y speed game.EntityArrival.empty
+            this.moveToThen destination.x destination.y speed game.EntityCallback.empty
         end
 
-        fun moveTo destination:Point speed:float onArriveAtDestination:game.EntityArrival
-            this.moveTo destination.x destination.y speed onArriveAtDestination
+        fun moveToThen destination:Point speed:float onArriveAtDestination:game.EntityCallback
+            this.moveToThen destination.x destination.y speed onArriveAtDestination
         end
 
         private fun advanceMovement framesPerSecond:float
             if !this.movingToDestination
-                return game.EntityArrival.empty
+                return game.EntityCallback.empty
             end
 
             deltaX = this.destination.x - this.rectangle.x
@@ -54,7 +54,7 @@ open hub game
             if distance > frameSpeed
                 angle = math.atan2 deltaY deltaX
                 this.setVelocity ((math.cosine angle) * frameSpeed) ((math.sine angle) * frameSpeed)
-                return game.EntityArrival.empty
+                return game.EntityCallback.empty
             end
 
             this.rectangle.x = this.destination.x

@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <ranges>
 
 namespace nomad {
 
@@ -132,6 +133,14 @@ bool parseParameters(
         }
         parameters.push_back(defParameter(name, type, ""));
     }
+
+    NomadString error;
+    if (!context->getRuntime()->validateCallbackParameterOrder(parameters, error)) {
+        context->addError(error, tokens);
+
+        return false;
+    }
+
     return true;
 }
 
@@ -164,7 +173,7 @@ struct ParameterSyntax {
     Parameter parameter;
     bool contextualCallback = false;
     bool valueAlternative = false;
-    bool callbackMayEndCall = false;
+    std::vector<NomadIndex> callbackTailCounts;
 };
 
 bool parseArgumentSyntax(
@@ -1946,7 +1955,13 @@ std::unique_ptr<Expression> parseFunctionCallExpression(
     }
 
     auto expression = std::make_unique<FunctionCallExpression>(parent, line, column, functionName);
-    if (!parseCallableArguments(context, function, tokens, *targetFunction, expression->getArguments())) {
+    if (!parseCallableArguments(
+        context,
+        function,
+        tokens,
+        *targetFunction,
+        expression->getArguments()
+    )) {
         return nullptr;
     }
 
@@ -2059,7 +2074,9 @@ bool parseCallableArguments(
         syntax.push_back({parameter});
     }
 
-    return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmittedArguments);
+    return parseArgumentSyntax(
+        context, function, tokens, syntax, arguments, allowOmittedArguments
+    );
 }
 
 bool parseCallableArguments(
@@ -2094,7 +2111,7 @@ bool parseCallableArguments(
         const Parameter* first = nullptr;
         auto value = false;
         auto callback = false;
-        auto callbackMayEndCall = false;
+        std::vector<NomadIndex> callbackTailCounts;
         auto sameType = true;
         for (const auto* candidate : candidates) {
             if (index >= candidate->getParameterCount()) {
@@ -2111,8 +2128,15 @@ bool parseCallableArguments(
             const auto shape = runtime->getParameterShape(parameter.type);
             value = value || shape == ParameterShape::Value;
             callback = callback || (shape == ParameterShape::Callback && parameter.type->asCallback() != nullptr);
-            callbackMayEndCall = callbackMayEndCall ||
-                (shape == ParameterShape::Callback && index + 1 == candidate->getParameterCount());
+            if (
+                shape == ParameterShape::Callback &&
+                std::ranges::all_of(
+                    candidate->getParameters() | std::views::drop(index),
+                    [](const auto& trailing) { return trailing.type != nullptr && trailing.type->asCallback() != nullptr; }
+                )
+            ) {
+                callbackTailCounts.push_back(candidate->getParameterCount() - index);
+            }
             const auto firstShape = runtime->getParameterShape(first->type);
             if (shape != firstShape &&
                 ((shape != ParameterShape::Value && shape != ParameterShape::Callback) ||
@@ -2128,13 +2152,55 @@ bool parseCallableArguments(
             parameter.type = nullptr;
         }
 
-        syntax.push_back({std::move(parameter), callback, value, callbackMayEndCall});
+        syntax.push_back({std::move(parameter), callback, value, std::move(callbackTailCounts)});
     }
 
     return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmitted);
 }
 
 namespace {
+
+bool hasCallbackTail(const Tokenizer* tokens, const NomadIndex count) {
+    auto position = tokens->getTokenIndex();
+    for (auto index = NomadIndex{0}; index < count; ++index) {
+        if (position >= tokens->getTokenCount()) {
+            return false;
+        }
+
+        const auto& token = tokens->getTokenAt(position);
+        if (token == "fun" || token == "then") {
+            return token == "fun" || index + 1 == count;
+        }
+
+        if (tokens->getTokenTypeAt(position) == TokenType::Identifier) {
+            ++position;
+        } else if (token != "(") {
+            return false;
+        }
+
+        while (
+            position < tokens->getTokenCount() &&
+            (tokens->getTokenAt(position) == "(" || tokens->getTokenAt(position) == "[")
+        ) {
+            auto depth = NomadIndex{0};
+            do {
+                const auto& delimiter = tokens->getTokenAt(position++);
+                if (delimiter == "(" || delimiter == "[") {
+                    ++depth;
+                } else if (delimiter == ")" || delimiter == "]") {
+                    --depth;
+                }
+            } while (depth > 0 && position < tokens->getTokenCount());
+
+            if (depth != 0) {
+                return false;
+            }
+        }
+    }
+
+    return position == tokens->getTokenCount() ||
+        tokens->getTokenAt(position) == ")" || tokens->getTokenAt(position) == "]";
+}
 
 bool parseArgumentSyntax(
     CompilerContext* context,
@@ -2148,7 +2214,8 @@ bool parseArgumentSyntax(
     auto omitRemainingArguments = false;
 
     for (NomadIndex i = 0; i < syntax.size(); ++i) {
-        const auto& parameter = syntax[i].parameter;
+        const auto& parsing = syntax[i];
+        const auto& parameter = parsing.parameter;
         const auto parameterShape = runtime->getParameterShape(parameter.type);
 
         // Hidden source parameters are supplied by the compiler and consume no tokens.
@@ -2173,11 +2240,21 @@ bool parseArgumentSyntax(
 
         const auto argumentType = parameter.type;
 
-        if (syntax[i].contextualCallback) {
+        const auto callbackTail = std::ranges::any_of(parsing.callbackTailCounts, [&](const auto count) {
+            return hasCallbackTail(tokens, count);
+        });
+        if (
+            parsing.contextualCallback &&
+            parameter.type == nullptr &&
+            (!parsing.valueAlternative || tokens->is("fun") || tokens->is("then") || callbackTail)
+        ) {
             const auto line = tokens->getLineIndex();
             const auto column = tokens->getColumnIndex();
             if (tokens->is("fun") || tokens->is("then")) {
-                if (tokens->is("then") && !syntax[i].callbackMayEndCall) {
+                if (
+                    tokens->is("then") &&
+                    std::ranges::find(parsing.callbackTailCounts, NomadIndex{1}) == parsing.callbackTailCounts.end()
+                ) {
                     context->addError("`then` callback must be the last argument", tokens);
 
                     return false;
@@ -2190,56 +2267,30 @@ bool parseArgumentSyntax(
 
                 arguments->add(std::make_unique<InlineCallbackArgument>(line, column, id));
             } else if (!isCallbackValue(context, function, tokens)) {
-                const auto index = tokens->getTokenIndex();
-                const auto compoundValue = syntax[i].valueAlternative && index + 1 < tokens->getTokenCount() &&
-                    tokens->getTokenTypeAt(index + 1) == TokenType::Operator &&
-                    getBinaryOperator(tokens->getTokenAt(index + 1)) != BinaryOperator::Unknown;
-                if (compoundValue) {
-                    auto argument = parseExpressionArgument(context, nullptr, function, tokens);
-                    if (argument == nullptr) {
+                const auto name = tokens->currentToken().textValue;
+                const auto* target = runtime->getFunction(runtime->getFunctionId(
+                    context->getCompiler()->resolveDeclarationName(name, function)
+                ));
+                const auto canCallWithoutArguments = target != nullptr && std::ranges::all_of(
+                    target->getParameters(),
+                    [runtime](const auto& declared) {
+                        const auto shape = runtime->getParameterShape(declared.type);
+
+                        return shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
+                            shape == ParameterShape::SourceLine;
+                    }
+                );
+                std::unique_ptr<Argument> value;
+                if (canCallWithoutArguments) {
+                    value = parseExpressionArgument(context, nullptr, function, tokens);
+                    if (value == nullptr) {
                         return false;
                     }
-
-                    arguments->add(std::move(argument));
                 } else {
-                    const auto name = tokens->next().textValue;
-                    std::unique_ptr<Argument> value;
-                    std::vector<CallableId> named;
-                    runtime->getFunctionIds(context->getCompiler()->resolveDeclarationName(name, function), named);
-                    for (const auto id : named) {
-                        const auto* candidate = runtime->getFunction(id);
-                        const auto supplied = std::ranges::all_of(candidate->getParameters(), [&](const auto& parameter) {
-                            const auto shape = runtime->getParameterShape(parameter.type);
-
-                            return shape == ParameterShape::SourceFile ||
-                                shape == ParameterShape::SourceFunction || shape == ParameterShape::SourceLine;
-                        });
-                        if (!supplied) {
-                            continue;
-                        }
-
-                        auto expression = std::make_unique<FunctionCallExpression>(nullptr, line, column, name);
-                        if (!parseCallableArguments(
-                            context,
-                            function,
-                            tokens,
-                            candidate->getParameters(),
-                            expression->getArguments()
-                        )) {
-                            return false;
-                        }
-
-                        value = createExpressionArgument(
-                            line,
-                            column,
-                            nullptr,
-                            finishExpression(std::move(expression), *tokens, tokens->getCursor())
-                        );
-                        break;
-                    }
-
-                    arguments->add(std::make_unique<NamedCallableArgument>(line, column, name, std::move(value)));
+                    tokens->next();
                 }
+
+                arguments->add(std::make_unique<NamedCallableArgument>(line, column, name, std::move(value)));
             } else {
                 auto argument = parseExpressionArgument(context, nullptr, function, tokens);
                 if (argument == nullptr) {
@@ -2317,7 +2368,11 @@ bool parseArgumentSyntax(
         } else if (parameterShape == ParameterShape::Callback) {
             const auto* callbackType = argumentType->asCallback();
 
-            if (tokens->is("then") && i + 1 < syntax.size()) {
+            if (
+                tokens->is("then") &&
+                i + 1 < syntax.size() &&
+                std::ranges::find(parsing.callbackTailCounts, NomadIndex{1}) == parsing.callbackTailCounts.end()
+            ) {
                 context->addError("`then` callback must be the last argument", tokens);
 
                 return false;
@@ -2338,13 +2393,14 @@ bool parseArgumentSyntax(
 
             arguments->add(std::move(argument));
         } else {
-            auto argument = parseExpressionArgument(context, argumentType, function, tokens);
-
-            if (argument == nullptr) {
+            auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
+            if (expression == nullptr) {
                 return false;
             }
 
-            arguments->add(std::move(argument));
+            arguments->add(createExpressionArgument(
+                tokens->getLineIndex(), tokens->getColumnIndex(), argumentType, std::move(expression)
+            ));
         }
     }
 

@@ -40,10 +40,6 @@ bool Argument::bindParameter(CompilerContext*, ScriptCallableBase*, const Type* 
     return true;
 }
 
-bool Argument::bindCallbackParameters(CompilerContext*, ScriptCallableBase*, const FunctionType&) {
-    return true;
-}
-
 OverloadArgument Argument::getOverloadArgument(CompilerContext*, ScriptCallableBase*) {
     OverloadArgument argument;
     if (getType() != nullptr && getType()->asCallback() != nullptr) {
@@ -112,15 +108,15 @@ void ArgumentList::addExpressionArgument(
 {
     auto argument = createExpressionArgument(line, column, type, std::move(expression));
 
-    m_arguments.push_back(std::move(argument));
+    add(std::move(argument));
 }
 
 void ArgumentList::addPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId) {
-    m_arguments.emplace_back(createPredicateArgument(line, column, predicateFunctionId));
+    add(createPredicateArgument(line, column, predicateFunctionId));
 }
 
 void ArgumentList::addCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId) {
-    m_arguments.emplace_back(createCallbackArgument(line, column, type, functionId));
+    add(createCallbackArgument(line, column, type, functionId));
 }
 
 void ArgumentList::addDelegateCallbackArgument(
@@ -130,7 +126,7 @@ void ArgumentList::addDelegateCallbackArgument(
     DelegateId delegateId,
     std::unique_ptr<Argument> callback
 ) {
-    m_arguments.emplace_back(createDelegateCallbackArgument(line, column, type, delegateId, std::move(callback)));
+    add(createDelegateCallbackArgument(line, column, type, delegateId, std::move(callback)));
 }
 
 void ArgumentList::addDelegateDispatchArgument(
@@ -139,7 +135,7 @@ void ArgumentList::addDelegateDispatchArgument(
     const Type* type,
     const DelegateDefinition& delegateDefinition
 ) {
-    m_arguments.emplace_back(createDelegateDispatchArgument(line, column, type, delegateDefinition));
+    add(createDelegateDispatchArgument(line, column, type, delegateDefinition));
 }
 
 void ArgumentList::addFileNameArgument(
@@ -148,7 +144,7 @@ void ArgumentList::addFileNameArgument(
     const Type* type,
     NomadString fileName
 ) {
-    m_arguments.emplace_back(createFileNameArgument(line, column, type, std::move(fileName)));
+    add(createFileNameArgument(line, column, type, std::move(fileName)));
 }
 
 void ArgumentList::addLineNumberArgument(
@@ -156,7 +152,7 @@ void ArgumentList::addLineNumberArgument(
     NomadIndex column,
     const Type* type
 ) {
-    m_arguments.emplace_back(createLineNumberArgument(line,  column, type));
+    add(createLineNumberArgument(line, column, type));
 }
 
 void ArgumentList::add(std::unique_ptr<Argument>&& argument) {
@@ -165,7 +161,7 @@ void ArgumentList::add(std::unique_ptr<Argument>&& argument) {
 
 void ArgumentList::addAll(std::vector<std::unique_ptr<Argument>>&& arguments) {
     for (auto& argument : arguments) {
-        m_arguments.push_back(std::move(argument));
+        add(std::move(argument));
     }
 }
 
@@ -186,63 +182,47 @@ ResolveResult ArgumentList::resolveOverload(
     ScriptCallableBase* function,
     std::vector<CallableId> candidates
 ) const {
+    const auto* runtime = context->getRuntime();
+    for (auto index = NomadIndex{0}; index < m_arguments.size(); ++index) {
+        const Type* expected = nullptr;
+        auto first = true;
+        auto agrees = true;
+        for (const auto id : candidates) {
+            const auto* callable = runtime->getCallable(id);
+            if (callable == nullptr || callable->getParameterCount() != m_arguments.size()) {
+                continue;
+            }
+
+            const auto* type = callable->getParameters()[index].type;
+            if (first) {
+                expected = type;
+                first = false;
+            } else if (type != expected) {
+                agrees = false;
+            }
+        }
+
+        if (
+            agrees &&
+            expected != nullptr &&
+            expected->asCallback() != nullptr &&
+            !m_arguments[index]->bindParameter(context, function, expected)
+        ) {
+            ResolveResult result;
+            result.status = ResolveStatus::NoMatchingTypes;
+            result.candidates = std::move(candidates);
+
+            return result;
+        }
+    }
+
     std::vector<OverloadArgument> arguments;
     arguments.reserve(m_arguments.size());
     for (const auto& argument : m_arguments) {
         arguments.push_back(argument->getOverloadArgument(context, function));
     }
 
-    const auto* runtime = context->getRuntime();
-    auto resolution = runtime->resolveCallables(std::move(candidates), arguments);
-    if (resolution.isResolved()) {
-        return resolution;
-    }
-
-    for (auto index = NomadIndex{0}; index < m_arguments.size(); ++index) {
-        const FunctionType* parameterContext = nullptr;
-        for (const auto& match : resolution.viableMatches) {
-            const auto* type = runtime->getCallable(match.callableId)->getParameters()[index].type;
-            const auto* callback = type != nullptr ? type->asCallback() : nullptr;
-            if (
-                callback == nullptr ||
-                (parameterContext != nullptr && parameterContext->getParameterCount() != callback->getParameterCount())
-            ) {
-                parameterContext = nullptr;
-
-                break;
-            }
-
-            auto agreed = true;
-            for (auto parameter = NomadIndex{0}; parameter < callback->getParameterCount(); ++parameter) {
-                const auto* parameterType = callback->getParameterType(parameter);
-                if (
-                    parameterType == nullptr ||
-                    (parameterContext != nullptr && parameterContext->getParameterType(parameter) != parameterType)
-                ) {
-                    agreed = false;
-
-                    break;
-                }
-            }
-
-            if (!agreed) {
-                parameterContext = nullptr;
-
-                break;
-            }
-
-            parameterContext = callback;
-        }
-
-        if (
-            parameterContext != nullptr &&
-            !m_arguments[index]->bindCallbackParameters(context, function, *parameterContext)
-        ) {
-            return resolution;
-        }
-    }
-
-    return resolution;
+    return context->getRuntime()->resolveCallables(std::move(candidates), arguments);
 }
 
 bool ArgumentList::bindParameters(
@@ -250,12 +230,13 @@ bool ArgumentList::bindParameters(
     ScriptCallableBase* function,
     const Callable& callable
 ) const {
-    auto bound = true;
     for (auto index = NomadIndex{0}; index < m_arguments.size(); ++index) {
-        bound = m_arguments[index]->bindParameter(context, function, callable.getParameters()[index].type) && bound;
+        if (!m_arguments[index]->bindParameter(context, function, callable.getParameters()[index].type)) {
+            return false;
+        }
     }
 
-    return bound;
+    return true;
 }
 
 void ArgumentList::compile(Compiler* compiler, ScriptCallableBase* function) const {

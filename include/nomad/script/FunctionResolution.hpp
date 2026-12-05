@@ -5,7 +5,6 @@
 #include <nomad/Nomad.hpp>
 
 #include <optional>
-#include <span>
 #include <vector>
 
 namespace nomad {
@@ -25,19 +24,8 @@ enum class ResolveStatus {
 
 struct OverloadArgument {
     const Type* type = nullptr;
-    std::vector<CallableId> callables;
     std::optional<NomadIndex> callbackParameterCount;
-    const Type* callbackReturnType = nullptr;
     bool pending = false;
-};
-
-struct OverloadArgumentLayout {
-    std::span<const OverloadArgument> arguments;
-};
-
-struct OverloadMatch {
-    CallableId callableId;
-    NomadIndex argumentLayoutIndex = 0;
 };
 
 struct ResolveResult {
@@ -46,13 +34,8 @@ struct ResolveResult {
     CallableId id = CallableId{};
     // The callables that were considered; when Ambiguous, the ones that tied.
     std::vector<CallableId> candidates;
-    // Known types for one layout (selected, sole input, or shared by viable matches); empty across different layouts.
+    // Known argument types; null entries can be pending or compiler-supplied.
     std::vector<const Type*> argumentTypes;
-    // Valid only when resolved. Indexes the layouts supplied to the resolver.
-    std::optional<NomadIndex> argumentLayoutIndex;
-    NomadIndex argumentLayoutCount = 0;
-    // Winners when settled; all still-compatible pairs while argument types are pending.
-    std::vector<OverloadMatch> viableMatches;
 
     [[nodiscard]] bool isResolved() const { return status == ResolveStatus::Resolved; }
 };

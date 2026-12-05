@@ -2,12 +2,9 @@
 
 #include <nomad/compiler/NamedCallableArgument.hpp>
 
-#include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 
 #include <nomad/interpreter/InterpreterValue.hpp>
-
-#include <nomad/script/Runtime.hpp>
 
 namespace nomad {
 
@@ -26,13 +23,17 @@ OverloadArgument NamedCallableArgument::getOverloadArgument(
     CompilerContext* context,
     ScriptCallableBase* function
 ) {
-    OverloadArgument argument;
-    context->getRuntime()->getFunctionIds(
-        context->getCompiler()->resolveDeclarationName(m_name, function),
-        argument.callables
-    );
+    if (m_bound != nullptr) {
+        return m_bound->getOverloadArgument(context, function);
+    }
 
-    return argument;
+    if (m_value != nullptr) {
+        return m_value->getOverloadArgument(context, function);
+    }
+
+    reportError(context, function, "Callable '" + m_name + "' requires arguments");
+
+    return {.pending = true};
 }
 
 bool NamedCallableArgument::bindParameter(

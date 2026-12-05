@@ -24,8 +24,8 @@ OverloadArgument InlineCallbackArgument::getOverloadArgument(
 ) {
     const auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
     OverloadArgument argument;
+    argument.type = getType();
     argument.callbackParameterCount = callback->getParameterCount() - callback->getCaptureCount();
-    argument.callbackReturnType = callback->getReturnType();
 
     return argument;
 }
@@ -36,42 +36,36 @@ bool InlineCallbackArgument::bindParameter(
     const Type* type
 ) {
     const auto* expected = type != nullptr ? type->asCallback() : nullptr;
-    if (expected == nullptr) {
+    auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
+    if (
+        expected == nullptr ||
+        expected->getParameterCount() != callback->getParameterCount() - callback->getCaptureCount()
+    ) {
         reportError(context, function, "Inline callback does not match the selected parameter");
 
         return false;
     }
 
-    if (!bindCallbackParameters(context, function, *expected)) {
+    for (auto index = NomadIndex{0}; index < expected->getParameterCount(); ++index) {
+        callback->addParameter(
+            callback->getParameterName(toNomadId(index)),
+            expected->getParameterType(toNomadId(index)),
+            ""
+        );
+    }
+
+    NomadString error;
+    if (!context->getRuntime()->validateCallbackParameterOrder(
+        std::span<const Parameter>{callback->getParameters()}.first(expected->getParameterCount()), error
+    )) {
+        reportError(context, function, error);
+
         return false;
     }
 
     if (getType() != type) {
         setType(type);
         m_bound = createCallbackArgument(getLine(), getColumn(), type, m_functionId);
-    }
-
-    return true;
-}
-
-bool InlineCallbackArgument::bindCallbackParameters(
-    CompilerContext* context,
-    ScriptCallableBase* function,
-    const FunctionType& type
-) {
-    auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
-    if (type.getParameterCount() != callback->getParameterCount() - callback->getCaptureCount()) {
-        reportError(context, function, "Inline callback does not match the selected parameter");
-
-        return false;
-    }
-
-    for (auto index = NomadIndex{0}; index < type.getParameterCount(); ++index) {
-        callback->addParameter(
-            callback->getParameterName(toNomadId(index)),
-            type.getParameterType(toNomadId(index)),
-            ""
-        );
     }
 
     return true;

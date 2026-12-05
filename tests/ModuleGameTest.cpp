@@ -1255,8 +1255,8 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     object.setPositionInvalidated(caller, false);
     object.setVelocityInvalidated(caller, false);
     const auto callback = virtualMachine->createClosure(&runtime, arrivalId);
-    const generated::game::game_EntityArrival arrival(caller, callback);
-    object.invokeMoveTo(caller, 5.0f, 13.0f, 150.0f, arrival);
+    const generated::game::game_EntityCallback arrival(caller, callback);
+    object.invokeMoveToThen(caller, 5.0f, 13.0f, 150.0f, arrival);
     BOOST_TEST(object.getVelocityInvalidated(caller));
     BOOST_TEST(!object.getPositionInvalidated(caller));
     const auto completed = object.invokeAdvanceMovement(caller, 30.0f);
@@ -1424,17 +1424,17 @@ BOOST_AUTO_TEST_CASE(entity_public_move_to_overloads_use_typed_and_lexical_recei
 fun moveCoordinates target:game.Entity
     target.moveTo 1.0 2.0 60.0
 end
-fun moveCoordinatesWithArrival target:game.Entity operation:game.EntityArrival
-    target.moveTo 3.0 4.0 120.0 operation
+fun moveCoordinatesWithArrival target:game.Entity operation:game.EntityCallback
+    target.moveToThen 3.0 4.0 120.0 operation
 end
 fun movePoint target:game.Entity
     destination = new Point 5.0 6.0
     target.moveTo destination 0.0
     destination.x = 50.0
 end
-fun movePointWithArrival target:game.Entity operation:game.EntityArrival
+fun movePointWithArrival target:game.Entity operation:game.EntityCallback
     destination = new Point 7.0 8.0
-    target.moveTo destination (-60.0) operation
+    target.moveToThen destination (-60.0) operation
     destination.y = 80.0
 end
 )nomad");
@@ -1442,19 +1442,19 @@ end
 this.moveTo 2.0 3.0 60.0
 assert this.destination.x == 2.0
 assert this.destination.y == 3.0
-assert game.EntityArrival.isEmpty this.onArriveAtDestination
-this.moveTo 4.0 5.0 120.0 sourceMoveArrival
+assert game.EntityCallback.isEmpty this.onArriveAtDestination
+this.moveToThen 4.0 5.0 120.0 sourceMoveArrival
 assert this.destination.x == 4.0
 assert this.destination.y == 5.0
-assert !(game.EntityArrival.isEmpty this.onArriveAtDestination)
+assert !(game.EntityCallback.isEmpty this.onArriveAtDestination)
 destination = new Point 6.0 7.0
 this.moveTo destination 0.0
 assert this.destination.x == 6.0
 assert this.destination.y == 7.0
-assert game.EntityArrival.isEmpty this.onArriveAtDestination
+assert game.EntityCallback.isEmpty this.onArriveAtDestination
 destination.x = 8.0
 destination.y = 9.0
-this.moveTo destination 6000.0 fun
+this.moveToThen destination 6000.0 fun
     this.opacity = 0.5
     markEntryExecuted
 end
@@ -1567,7 +1567,7 @@ BOOST_AUTO_TEST_CASE(legacy_move_to_broadcasts_preserve_argument_evaluation_and_
         ""
     );
     const auto broadcast = compile("broadcastMovement", R"nomad(
-fun retainArrival operation:game.EntityArrival
+fun retainArrival operation:game.EntityCallback
     return operation
 end
 fun makeBroadcastArrival
@@ -1940,7 +1940,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_captures_are_released_on_replacement_and_det
     const auto factoryId = compile(
         "makeRetainedArrival",
         "params target:game.Entity\n"
-        "fun retain operation:game.EntityArrival\nreturn operation\nend\n"
+        "fun retain operation:game.EntityCallback\nreturn operation\nend\n"
         "return retain fun\ntarget.opacity = 0.25\nend"
     );
     runtime.initializeScripts();
@@ -2011,7 +2011,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_game_context_lexical_rece
     );
     const auto nextArrivalId = compile(
         "rearmedArrival",
-        "fun retainArrival operation:game.EntityArrival\nreturn operation\nend\n"
+        "fun retainArrival operation:game.EntityCallback\nreturn operation\nend\n"
         "recordRearmedArrival 2"
     );
     compileObjectScript(
@@ -2244,10 +2244,10 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
         auto& machine = geometry.getVirtualMachine();
         generated::game::game_Entity entityState(machine, first.getEntityObject());
         const auto destinationValue = entityState.getDestination(machine);
-        const generated::game::game_EntityArrival emptyArrival(machine);
+        const generated::game::game_EntityCallback emptyArrival(machine);
         entityState.invokeMoveTo(machine, 1.0f, 2.0f, 3.0f);
         entityState.invokeMoveTo(machine, destinationValue, 4.0f);
-        entityState.invokeMoveTo(machine, destinationValue, 5.0f, emptyArrival);
+        entityState.invokeMoveToThen(machine, destinationValue, 5.0f, emptyArrival);
         BOOST_TEST(constructions == 2);
         BOOST_TEST(pointConstructions == 6);
     }

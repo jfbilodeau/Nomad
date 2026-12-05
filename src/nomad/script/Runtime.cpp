@@ -29,7 +29,6 @@
 #include <nomad/system/String.hpp>
 
 #include <algorithm>
-#include <array>
 #include <utility>
 
 namespace nomad {
@@ -1498,8 +1497,21 @@ CallableId Runtime::registerScriptMethod(
         return CallableId::INVALID;
     }
 
+    NomadString callbackError;
+    if (!validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register script method '" + name + "': " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
     for (const auto* method : owner->getMethods()) {
         const auto hasSameName = method->getShortName() == name;
+        if (hasSameName && !validateCallbackOverload(method->getParameters(), parameters, callbackError)) {
+            log::error("Cannot register script method '" + name + "': " + callbackError);
+
+            return CallableId::INVALID;
+        }
+
         const auto hasSameSignature = hasSameName && haveSameParameterTypes(method->getParameters(), parameters);
 
         if (hasSameSignature) {
@@ -1580,7 +1592,20 @@ CallableId Runtime::registerScriptConstructor(
         return CallableId::INVALID;
     }
 
+    NomadString callbackError;
+    if (!validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register script constructor: " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
     for (const auto* constructor : owner->getConstructors()) {
+        if (!validateCallbackOverload(constructor->getParameters(), parameters, callbackError)) {
+            log::error("Cannot register script constructor: " + callbackError);
+
+            return CallableId::INVALID;
+        }
+
         const auto hasSameSignature = haveSameParameterTypes(constructor->getParameters(), parameters);
         if (hasSameSignature) {
             log::error("Cannot register script constructor: duplicate signature");
@@ -2121,25 +2146,9 @@ ResolveResult Runtime::resolveCallables(
     std::vector<CallableId> candidates,
     const std::vector<OverloadArgument>& arguments
 ) const {
-    const auto layouts = std::array{OverloadArgumentLayout{arguments}};
-
-    return resolveCallableLayouts(std::move(candidates), layouts);
-}
-
-ResolveResult Runtime::resolveCallableLayouts(
-    std::vector<CallableId> candidates,
-    const std::span<const OverloadArgumentLayout> layouts
-) const {
     ResolveResult result;
-    result.argumentLayoutCount = layouts.size();
-    const auto setArgumentTypes = [&](const NomadIndex layoutIndex) {
-        result.argumentTypes.clear();
-        for (const auto& argument : layouts[layoutIndex].arguments) {
-            result.argumentTypes.push_back(argument.type);
-        }
-    };
-    if (layouts.size() == 1) {
-        setArgumentTypes(0);
+    for (const auto& argument : arguments) {
+        result.argumentTypes.push_back(argument.type);
     }
 
     if (candidates.empty()) {
@@ -2158,203 +2167,76 @@ ResolveResult Runtime::resolveCallableLayouts(
         }
     }
 
-    std::vector<OverloadMatch> exactMatches;
-    std::vector<OverloadMatch> compatibleMatches;
-    std::vector<OverloadMatch> pendingMatches;
+    std::vector<CallableId> exactMatches;
+    std::vector<CallableId> compatibleMatches;
+    auto pendingMatch = false;
     auto hasArity = false;
 
-    for (auto layoutIndex = NomadIndex{0}; layoutIndex < layouts.size(); ++layoutIndex) {
-        const auto arguments = layouts[layoutIndex].arguments;
-        for (const auto candidateId : candidates) {
-            const auto* callable = getCallable(candidateId);
-            if (callable == nullptr) {
-                continue;
-            }
+    for (const auto candidateId : candidates) {
+        const auto* callable = getCallable(candidateId);
+        if (callable == nullptr || callable->getParameterCount() != arguments.size()) {
+            continue;
+        }
 
-            const auto& parameters = callable->getParameters();
-
-            if (parameters.size() != arguments.size()) {
-                continue;
-            }
-
-            hasArity = true;
-
-            auto isExact = true;
-            auto isCompatible = true;
-            auto isPending = false;
-
-            for (NomadIndex index = 0; index < arguments.size(); ++index) {
-                const auto& argument = arguments[index];
-                const auto* parameterType = parameters[index].type;
-                if (argument.pending) {
-                    isPending = true;
-                    continue;
-                }
-
-                if (argument.callbackParameterCount) {
-                    const auto* callback = parameterType != nullptr ? parameterType->asCallback() : nullptr;
-                    if (
-                        callback == nullptr ||
-                        callback->getParameterCount() != *argument.callbackParameterCount ||
-                        (argument.callbackReturnType != nullptr &&
-                            callback->getReturnType() != nullptr &&
-                            !callback->getReturnType()->sameType(argument.callbackReturnType))
-                    ) {
-                        isCompatible = false;
-                        break;
-                    }
-
-                    continue;
-                }
-
-                if (!argument.callables.empty()) {
-                    auto matches = false;
-                    auto pending = false;
-                    auto exact = false;
-                    const auto* callback = parameterType != nullptr ? parameterType->asCallback() : nullptr;
-                    for (const auto id : argument.callables) {
-                        const auto* named = getFunction(id);
-                        if (named == nullptr) {
-                            continue;
-                        }
-
-                        const auto* script = named->asScriptFunction();
-                        const auto count = named->getParameterCount() -
-                            (script != nullptr ? script->getCaptureCount() : NomadIndex{0});
-                        if (callback != nullptr) {
-                            if (script == nullptr || count != callback->getParameterCount()) {
-                                continue;
-                            }
-
-                            auto compatible = true;
-                            auto unresolved = false;
-                            for (auto parameter = NomadIndex{0}; parameter < count; ++parameter) {
-                                const auto* type = named->getParameters()[parameter].type;
-                                if (type == nullptr) {
-                                    unresolved = true;
-                                } else if (
-                                    callback->getParameterType(toNomadId(parameter)) == nullptr ||
-                                    !callback->getParameterType(toNomadId(parameter))->sameType(type)
-                                ) {
-                                    compatible = false;
-                                    break;
-                                }
-                            }
-
-                            const auto* returnType = named->getReturnType();
-                            unresolved = unresolved || returnType == nullptr || callback->getReturnType() == nullptr;
-                            if (compatible && returnType != nullptr) {
-                                compatible = callback->getReturnType() == nullptr ||
-                                    callback->getReturnType()->sameType(returnType);
-                            }
-
-                            if (compatible) {
-                                pending = pending || unresolved;
-                                matches = matches || !unresolved;
-                                exact = exact || !unresolved;
-                            }
-                        } else {
-                            const auto noExplicitArguments = std::ranges::all_of(
-                                named->getParameters(),
-                                [this](const auto& parameter) {
-                                    const auto shape = getParameterShape(parameter.type);
-
-                                    return shape == ParameterShape::SourceFile ||
-                                        shape == ParameterShape::SourceFunction ||
-                                        shape == ParameterShape::SourceLine;
-                                }
-                            );
-                            if (!noExplicitArguments) {
-                                continue;
-                            }
-
-                            const auto* type = named->getReturnType();
-                            if (type == nullptr) {
-                                pending = true;
-                            } else if (!type->isVoid() && parameterType != nullptr && parameterType->acceptsArgument(type)) {
-                                matches = true;
-                                exact = exact || parameterType == type;
-                            }
-                        }
-                    }
-
-                    if (!matches && !pending) {
-                        isCompatible = false;
-                        break;
-                    }
-
-                    isPending = isPending || pending;
-                    isExact = isExact && exact;
-                    continue;
-                }
-
-                const auto* argumentType = argument.type;
-
-                // The compiler supplies this argument, so it cannot tell the overloads apart.
-                if (argumentType == nullptr) {
-                    continue;
-                }
-
-                if (parameterType == argumentType) {
-                    continue;
-                }
-
-                isExact = false;
-
-                if (parameterType == nullptr || !parameterType->acceptsArgument(argumentType)) {
+        hasArity = true;
+        auto isExact = true;
+        auto isCompatible = true;
+        auto isPending = false;
+        for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
+            const auto& argument = arguments[index];
+            const auto* parameterType = callable->getParameters()[index].type;
+            if (argument.callbackParameterCount) {
+                const auto* callback = parameterType != nullptr ? parameterType->asCallback() : nullptr;
+                if (callback == nullptr || callback->getParameterCount() != *argument.callbackParameterCount) {
                     isCompatible = false;
 
                     break;
                 }
             }
 
-            if (!isCompatible) {
+            if (argument.pending) {
+                isPending = true;
+
                 continue;
             }
 
-            const auto match = OverloadMatch{candidateId, layoutIndex};
-            if (isPending) {
-                pendingMatches.push_back(match);
-            } else if (isExact) {
-                exactMatches.push_back(match);
-            } else {
-                compatibleMatches.push_back(match);
+            if (argument.type == nullptr || parameterType == argument.type) {
+                continue;
             }
+
+            isExact = false;
+            if (parameterType == nullptr || !parameterType->acceptsArgument(argument.type)) {
+                isCompatible = false;
+
+                break;
+            }
+        }
+
+        if (!isCompatible) {
+            continue;
+        }
+
+        if (isPending) {
+            pendingMatch = true;
+        } else if (isExact) {
+            exactMatches.push_back(candidateId);
+        } else {
+            compatibleMatches.push_back(candidateId);
         }
     }
 
     const auto& matches = exactMatches.empty() ? compatibleMatches : exactMatches;
 
-    if (!pendingMatches.empty()) {
+    if (pendingMatch) {
         result.status = ResolveStatus::UnresolvedArguments;
-        result.viableMatches = std::move(pendingMatches);
-        result.viableMatches.insert(result.viableMatches.end(), exactMatches.begin(), exactMatches.end());
-        result.viableMatches.insert(result.viableMatches.end(), compatibleMatches.begin(), compatibleMatches.end());
     } else if (matches.size() == 1) {
         result.status = ResolveStatus::Resolved;
-        result.id = matches.front().callableId;
-        result.argumentLayoutIndex = matches.front().argumentLayoutIndex;
-        result.viableMatches = matches;
+        result.id = matches.front();
     } else if (matches.size() > 1) {
         result.status = ResolveStatus::Ambiguous;
-        result.viableMatches = matches;
-        result.candidates.clear();
-        for (const auto& match : matches) {
-            if (std::ranges::find(result.candidates, match.callableId) == result.candidates.end()) {
-                result.candidates.push_back(match.callableId);
-            }
-        }
+        result.candidates = matches;
     } else {
         result.status = hasArity ? ResolveStatus::NoMatchingTypes : ResolveStatus::NoMatchingArity;
-    }
-
-    if (!result.viableMatches.empty()) {
-        const auto layoutIndex = result.viableMatches.front().argumentLayoutIndex;
-        if (std::ranges::all_of(result.viableMatches, [layoutIndex](const auto& match) {
-            return match.argumentLayoutIndex == layoutIndex;
-        })) {
-            setArgumentTypes(layoutIndex);
-        }
     }
 
     return result;
@@ -2368,6 +2250,65 @@ ResolveResult Runtime::resolveFunction(
     getFunctionIds(name, candidates);
 
     return resolveAmong(std::move(candidates), argumentTypes);
+}
+
+bool Runtime::validateCallbackParameterOrder(const std::span<const Parameter> parameters, NomadString& error) const {
+    auto hasCallback = false;
+    for (const auto& parameter : parameters) {
+        if (parameter.type != nullptr && parameter.type->asCallback() != nullptr) {
+            hasCallback = true;
+        } else if (hasCallback && parameter.type != nullptr) {
+            error = "Parameter '" + parameter.name + "' cannot follow callback parameters";
+
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool Runtime::validateCallbackOverload(
+    const std::vector<Parameter>& existing,
+    const std::vector<Parameter>& parameters,
+    NomadString& error
+) const {
+    if (!validateCallbackParameterOrder(existing, error) || !validateCallbackParameterOrder(parameters, error)) {
+        return false;
+    }
+
+    auto existingCallbackStart = existing.size();
+    auto callbackStart = parameters.size();
+    while (
+        existingCallbackStart > 0 &&
+        existing[existingCallbackStart - 1].type != nullptr &&
+        existing[existingCallbackStart - 1].type->asCallback() != nullptr
+    ) {
+        --existingCallbackStart;
+    }
+
+    while (
+        callbackStart > 0 &&
+        parameters[callbackStart - 1].type != nullptr &&
+        parameters[callbackStart - 1].type->asCallback() != nullptr
+    ) {
+        --callbackStart;
+    }
+
+    if (
+        existing.size() - existingCallbackStart != parameters.size() - callbackStart ||
+        !std::equal(
+            existing.begin() + existingCallbackStart,
+            existing.end(),
+            parameters.begin() + callbackStart,
+            [](const auto& previous, const auto& candidate) { return previous.type == candidate.type; }
+        )
+    ) {
+        error = "Overloads must have identical trailing callback parameters; use different callable names";
+
+        return false;
+    }
+
+    return true;
 }
 
 ResolveResult Runtime::resolveMethod(
@@ -2434,31 +2375,10 @@ NomadString Runtime::describeResolveFailure(const NomadString& name, const Resol
     case ResolveStatus::UnknownName:
         return "Unknown function '" + name + "'";
     case ResolveStatus::NoMatchingArity:
-        if (result.argumentLayoutCount == 0) {
-            return "No argument layout was supplied for '" + name + "'";
-        }
-
-        if (result.argumentLayoutCount > 1) {
-            return "No overload of '" + name + "' accepts any supplied argument layout";
-        }
-
         return "No overload of '" + name + "' accepts " + std::to_string(result.argumentTypes.size()) + " argument(s)";
     case ResolveStatus::NoMatchingTypes:
-        if (result.argumentLayoutCount > 1) {
-            return "No overload of '" + name + "' accepts argument types in any supplied layout";
-        }
-
         return "No overload of '" + name + "' accepts arguments (" + argumentList + ")";
     case ResolveStatus::Ambiguous:
-        if (
-            !result.viableMatches.empty() &&
-            std::ranges::any_of(result.viableMatches, [&](const auto& match) {
-                return match.argumentLayoutIndex != result.viableMatches.front().argumentLayoutIndex;
-            })
-        ) {
-            return "Ambiguous call to '" + name + "' with multiple argument layouts";
-        }
-
         return "Ambiguous call to '" + name + "' with arguments (" + argumentList + ")";
     case ResolveStatus::UnresolvedSignature:
         return "Native function '" + name + "' has an unresolved signature";
@@ -4465,6 +4385,13 @@ CallableId Runtime::registerScriptFunctionEntry(
     const bool publish,
     std::vector<Parameter> parameters
 ) {
+    NomadString callbackError;
+    if (!validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register script function '" + name + "': " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
     if (!canRegisterHubMember(name, true)) {
         log::error("Function registration failed for '" + name + "' due to hub name conflict.");
         return CallableId::INVALID;

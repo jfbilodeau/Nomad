@@ -30,12 +30,6 @@ public:
         ScriptCallableBase* function,
         const Type* type
     );
-    // Supplies callback parameter types without choosing the argument's delegate type.
-    [[nodiscard]] virtual bool bindCallbackParameters(
-        CompilerContext* context,
-        ScriptCallableBase* function,
-        const FunctionType& type
-    );
     [[nodiscard]] virtual OverloadArgument getOverloadArgument(
         CompilerContext* context,
         ScriptCallableBase* function

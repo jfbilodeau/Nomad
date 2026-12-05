@@ -30,6 +30,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -632,10 +633,11 @@ public:
         std::vector<CallableId> candidates,
         const std::vector<OverloadArgument>& arguments
     ) const;
-    // Layout spans are borrowed for this call. A match identifies a callable and an input layout index.
-    [[nodiscard]] ResolveResult resolveCallableLayouts(
-        std::vector<CallableId> candidates,
-        std::span<const OverloadArgumentLayout> layouts
+    [[nodiscard]] bool validateCallbackParameterOrder(std::span<const Parameter> parameters, NomadString& error) const;
+    [[nodiscard]] bool validateCallbackOverload(
+        const std::vector<Parameter>& existing,
+        const std::vector<Parameter>& parameters,
+        NomadString& error
     ) const;
     [[nodiscard]] ResolveResult resolveFunction(
         const NomadString& name,

@@ -6,6 +6,9 @@ Things the author wants to do.
 [ ] `$init` shows up in LSP
 
 # This iteration
+[ ] Remove `Compiler` dependency from Runtime
+[ ] Clean/speed up unit tests
+[ ] Clean up documentation
 [ ] Auto static methods (Auto `this` detection`)
 [ ] Support "external" implementation:
 ```nomad

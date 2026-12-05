@@ -444,6 +444,13 @@ bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* fu
         function->addParameter(parameterName, parameterType, "");
     }
 
+    NomadString error;
+    if (!context->getRuntime()->validateCallbackParameterOrder(function->getParameters(), error)) {
+        context->addError(error, tokens);
+
+        return false;
+    }
+
     return true;
 }
 
