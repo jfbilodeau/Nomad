@@ -8,7 +8,6 @@
 
 #include <nomad/compiler/Argument.hpp>
 #include <nomad/compiler/Expression.hpp>
-#include <nomad/compiler/ExpressionSyntaxGraph.hpp>
 #include <nomad/compiler/Identifier.hpp>
 
 #include <nomad/compiler/SyntaxTree.hpp>
@@ -87,12 +86,6 @@ std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBas
 [[nodiscard]] bool parseBlock(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const std::vector<NomadString>& endTokens, StatementList* statements);
 std::unique_ptr<StringLiteral> parseStringExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 std::unique_ptr<Expression> parseExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
-[[nodiscard]] ExpressionSyntaxId parseExpressionSyntax(
-    CompilerContext* context,
-    ScriptCallableBase* function,
-    Tokenizer* tokens,
-    ExpressionSyntaxGraph& graph
-);
 std::unique_ptr<Expression> parseRootExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Statement* statement);
 std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 std::unique_ptr<Statement> parseStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokenizer);

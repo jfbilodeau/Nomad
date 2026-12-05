@@ -16,7 +16,6 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CompositeMemberDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/DeferredType.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Expression.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/compiler/ExpressionSyntaxGraph.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FormatStringCompiler.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FunctionParameterTypeTarget.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FunctionReturnTypeTarget.cpp

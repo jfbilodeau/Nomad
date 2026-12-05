@@ -7,7 +7,6 @@
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
-#include <nomad/compiler/ExpressionSyntaxGraph.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
@@ -24,49 +23,25 @@
 
 using namespace nomad;
 
-BOOST_TEST_DONT_PRINT_LOG_VALUE(nomad::BinaryOperator)
-
-BOOST_AUTO_TEST_CASE(expression_syntax_preserves_grouping_signed_tokens_and_source_boundaries_until_lowering)
+BOOST_AUTO_TEST_CASE(expression_parser_preserves_grouping_signed_tokens_and_source_boundaries)
 {
     Runtime runtime;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "syntax.nomad", "\n  (1 + 2) * -3 ]", 1000000000);
     BOOST_REQUIRE(tokens.nextLine());
-    ExpressionSyntaxGraph graph(tokens);
-    const auto root = parser::parseExpressionSyntax(&context, nullptr, &tokens, graph);
-    BOOST_REQUIRE(root.isValid());
+    const auto expression = parser::parseExpression(&context, nullptr, &tokens);
+    BOOST_REQUIRE(expression != nullptr);
     BOOST_TEST(!context.hasError());
     BOOST_TEST(tokens.is("]"));
-    const auto& node = graph.getNode(root);
-    const auto* product = std::get_if<BinaryExpressionSyntax>(&node.value);
-    BOOST_REQUIRE(product != nullptr);
-    BOOST_TEST(product->operation == BinaryOperator::Star);
-    const auto* group = std::get_if<GroupExpressionSyntax>(&graph.getNode(product->left).value);
-    BOOST_REQUIRE(group != nullptr);
-    const auto* sum = std::get_if<BinaryExpressionSyntax>(&graph.getNode(group->expression).value);
-    BOOST_REQUIRE(sum != nullptr);
-    BOOST_TEST(sum->operation == BinaryOperator::Plus);
-    const auto* signedLiteral = std::get_if<IntegerExpressionSyntax>(&graph.getNode(product->right).value);
-    BOOST_REQUIRE(signedLiteral != nullptr);
-    BOOST_TEST(signedLiteral->value == -3);
-    const auto begin = tokens.getPosition(node.begin);
-    const auto end = tokens.getEndPosition(node.end);
-    BOOST_TEST(begin.line == 1000000001u);
-    BOOST_TEST(begin.column == 3u);
-    BOOST_TEST(end.line == begin.line);
-    BOOST_TEST(end.column == 15u);
-    const auto expression = graph.lower(root);
-    BOOST_REQUIRE(expression != nullptr);
     BOOST_TEST(expression->getType() == nullptr);
-    BOOST_TEST(expression->getEndLine() == end.line);
-    BOOST_TEST(expression->getEndColumn() == end.column);
+    BOOST_TEST(expression->getEndLine() == 1000000001u);
+    BOOST_TEST(expression->getEndColumn() == 15u);
     BOOST_REQUIRE(expression->resolve(&context, nullptr));
     BOOST_TEST(expression->getValue().getIntegerValue() == -9);
-    BOOST_CHECK_THROW(static_cast<void>(graph.lower(root)), NomadBug);
 }
 
-BOOST_AUTO_TEST_CASE(expression_syntax_capture_and_lowering_do_not_execute_nested_call_arguments)
+BOOST_AUTO_TEST_CASE(expression_parser_does_not_execute_nested_call_arguments)
 {
     Runtime runtime;
     std::vector<NomadInteger> calls;
@@ -93,28 +68,19 @@ BOOST_AUTO_TEST_CASE(expression_syntax_capture_and_lowering_do_not_execute_neste
     CompilerContext context(compiler.get(), {}, CompilerMode::Interpreter, &evaluation);
     Tokenizer tokens(&context, "syntax.nomad", "syntax.combine (syntax.record 1) (syntax.record 2)");
     BOOST_REQUIRE(tokens.nextLine());
-    ExpressionSyntaxGraph graph(tokens);
-    const auto root = parser::parseExpressionSyntax(&context, nullptr, &tokens, graph);
-    BOOST_REQUIRE(root.isValid());
+    const auto expression = parser::parseExpression(&context, nullptr, &tokens);
+    BOOST_REQUIRE(expression != nullptr);
     BOOST_TEST(calls.empty());
-    const auto* call = std::get_if<FunctionCallExpressionSyntax>(&graph.getNode(root).value);
+    const auto* call = dynamic_cast<const FunctionCallExpression*>(expression.get());
     BOOST_REQUIRE(call != nullptr);
-    BOOST_REQUIRE(call->arguments.size() == 2u);
-    for (const auto& argument : call->arguments) {
-        const auto* index = std::get_if<ExpressionSyntaxId>(&argument.value);
-        BOOST_REQUIRE(index != nullptr);
-        BOOST_TEST(std::holds_alternative<GroupExpressionSyntax>(graph.getNode(*index).value));
-    }
-
-    const auto expression = graph.lower(root);
-    BOOST_TEST(calls.empty());
+    BOOST_TEST(call->getArgumentCount() == 2u);
     BOOST_REQUIRE(expression->resolve(&context, nullptr));
     BOOST_TEST(calls.empty());
     BOOST_TEST(expression->evaluate(evaluation).getValue().getIntegerValue() == 12);
     BOOST_TEST(calls == std::vector<NomadInteger>({2, 1}), boost::test_tools::per_element());
 }
 
-BOOST_AUTO_TEST_CASE(expression_syntax_lowering_preserves_callback_and_format_preparation_identity)
+BOOST_AUTO_TEST_CASE(expression_parser_preserves_callback_and_format_preparation_identity)
 {
     CompilerOptions options;
     options.setAssertionsEnabled(false);

@@ -90,8 +90,6 @@ private:
 // Expressions
 ///////////////////////////////////////////////////////////////////////////////
 class Expression : public AstNode {
-    friend class ExpressionSyntaxGraph;
-
 public:
     Expression(const Expression* parent, NomadIndex line, NomadIndex column, const Type* type = nullptr);
     ~Expression() override;

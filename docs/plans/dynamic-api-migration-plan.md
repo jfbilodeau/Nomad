@@ -2952,11 +2952,12 @@ or registration-policy changes were made in this increment.
 The layout resolver is ready for parser integration; it does not itself fix
 the preserved unparenthesized-call regression.
 
-##### Expression-syntax design: proposed; implementation review required
+##### Expression-syntax graph design: superseded
 
-The user approved this design step, not a parser implementation. The proposal
-below refines the shared-syntax model above. No grammar, compiler, or game-source
-changes are made as part of writing it.
+The graph-first proposal below is historical. The later duplication review
+rejected mirroring the complete AST vocabulary for ordinary expressions.
+The approved replacement and its current implementation boundary are recorded
+under AST simplification below; do not reintroduce this graph as the next step.
 
 **Verified constraints**
 
@@ -3155,10 +3156,13 @@ for all three increments. The user subsequently approved the syntax-capture
 foundation below. Contextual alternatives and binding remain a later reviewed
 increment.
 
-##### Syntax capture/lowering foundation: implemented; review pending
+##### Syntax capture/lowering foundation: superseded
 
-The existing expression grammar now captures cursor-backed syntax records and
-immediately lowers its one current interpretation into the ordinary owning AST.
+The historical foundation described here was validated, then removed by the
+AST simplification below. It is not the current parsing path.
+
+That foundation captured cursor-backed syntax records and
+immediately lowered its one current interpretation into the ordinary owning AST.
 Functions, constructors, members, indexers, unary/binary expressions, explicit
 groups, and their argument expressions use the same capture path. Statement
 callers retain their existing ArgumentList API and lower the captured arguments
@@ -3209,12 +3213,59 @@ type-inference progress model, VM instruction, or movement-source change is
 enabled in this foundation. The known grouping regression remains visible.
 No language-guide update is needed for an implementation-only refactoring.
 
-Stop for review. The next increment enables contextual reference/invocation
-alternatives and shared continuations, feeds their layouts to the existing
-resolver, and integrates metadata-only inference/progress tracking before
-lowering the selected interpretation. That increment must make the preserved
-unparenthesized-call case pass without source workarounds and cover the
-operator-boundary and genuine-ambiguity cases in the reviewed design.
+The later review found that capturing every ordinary expression into a parallel
+record vocabulary and immediately converting it back did not justify the
+duplication. The AST already supports unresolved types. Different grouping
+choices, not type deferral alone, are the missing capability.
+
+##### AST simplification: graph removal implemented; review pending
+
+The user approved replacing the mirrored syntax layer with direct ordinary AST
+construction and a small temporary representation only for genuine grouping
+choices. Work proceeds in reviewable slices. The first slice removes the
+redundant representation without introducing another scaffold or changing
+current language behavior:
+
+- Removed ExpressionSyntaxGraph, its mirrored expression/argument records,
+  public capture entry point, universal lowering pass, and build-list entry.
+- The same expression grammar constructs the existing Expression and Argument
+  classes directly. No second expression grammar or type checker is added.
+- Removed the graph friendship from Expression. Format literals are constructed
+  under their normal AST parent and retain their addresses in the existing
+  preparation queue; no reparenting workaround is needed.
+- Retained tokenizer cursors and exact token end positions. A small shared
+  finalization function records source end spans on the existing AstNode.
+- Retained deferred inline-callback binding and the existing shared resolver.
+  NamedCallableArgument remains live for its current contextual behavior; it
+  is not renamed, wrapped, or kept as a compatibility shim. Remove it only when
+  localized grouping choices actually produce its existing expression/callback
+  argument alternatives directly.
+- Adapted the focused parser tests to verify observable AST behavior rather
+  than the deleted graph's private representation. Their grouping, signed
+  literal, source span, evaluation-order, callback registration, format
+  preparation, lexical receiver, hub initializer, and assertion-option checks
+  remain covered.
+
+Validation: the 819-case language group retains only its known catalog
+diagnostic assertion and the existing generic unparenthesized-call grouping
+regression. The 802-case remaining group retains only its six known
+logging/constructor-cleanup assertions. The adapted parser cases, Point/inline
+callback regression, and broadcast regression pass. ALL_BUILD, bindings,
+tooling, and whitespace validation pass.
+
+Stop for review after this slice. The next slice adds actual grouping choices
+only where competing interpretations exist, covering the whole enclosing
+expression when operator association changes. Own unambiguous AST subtrees
+once, reference them from alternative layouts, select using the existing shared
+resolver, and materialize only the selected call/operator connections. Do not
+recreate the full syntax graph, share mutable AST ownership, resolve competing
+AST copies, reparse per candidate, or introduce a second type checker.
+
+That next slice must fix the preserved unparenthesized-call regression and
+cover genuine ambiguity, operator boundaries, and once-only side effects
+without changing consuming sources. This graph-removal slice does not claim
+that the grouping feature is implemented. No movement source, VM/opcode,
+registration policy, or public language behavior is changed here.
 
 After the shared parser is validated, the following increment completes public
 movement validation: retain all four
