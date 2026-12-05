@@ -884,6 +884,13 @@ CallableId Runtime::registerNativeFunctionEntry(
         }
     }
 
+    NomadString callbackError;
+    if (!deferred && !validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register native function '" + name + "': " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
     auto pending = deferred;
     const auto overloads = m_functionIdsByName.find(name);
     if (overloads != m_functionIdsByName.end()) {
@@ -1051,9 +1058,13 @@ void Runtime::validateNativeFunctionSignatures() {
     }
 
     for (const auto* function : pending) {
+        NomadString error;
+        if (!validateCallbackParameterOrder(function->getParameters(), error)) {
+            throw NomadException("Cannot resolve native function '" + function->getQualifiedName() + "': " + error);
+        }
+
         const auto& lookupKey = getFunctionLookupKey(function->getId());
         if (getFunctionOverloadCount(lookupKey) > 1) {
-            NomadString error;
             if (
                 !canOverloadCallable(
                     lookupKey,
@@ -1705,6 +1716,12 @@ CallableId Runtime::registerNativeMethod(
 
     NomadString error;
 
+    if (!validateCallbackParameterOrder(parameters, error)) {
+        log::error("Cannot register native method '" + definition.name + "': " + error);
+
+        return CallableId::INVALID;
+    }
+
     if (!canRegisterNativeMember(owner, definition.name, MemberType::Method, parameters, error)) {
         log::error("Cannot register native method '" + definition.name + "': " + error);
 
@@ -1885,7 +1902,20 @@ CallableId Runtime::registerNativeConstructor(
         }
     }
 
+    NomadString error;
+    if (!validateCallbackParameterOrder(parameters, error)) {
+        log::error("Cannot register constructor '" + name + "': " + error);
+
+        return CallableId::INVALID;
+    }
+
     for (const auto* existing : owner->getConstructors()) {
+        if (!validateCallbackOverload(existing->getParameters(), parameters, error)) {
+            log::error("Cannot register constructor '" + name + "': " + error);
+
+            return CallableId::INVALID;
+        }
+
         if (existing->getParameterCount() != parameters.size()) {
             continue;
         }

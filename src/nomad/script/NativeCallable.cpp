@@ -145,6 +145,12 @@ void NativeFunction::completeSignatureResolution() {
         })) {
         throw NomadException("Cannot complete native function '" + getQualifiedName() + "': unresolved or invalid signature");
     }
+
+    NomadString error;
+    if (!getReturnType()->getRuntime()->validateCallbackParameterOrder(getParameters(), error)) {
+        throw NomadException("Cannot complete native function '" + getQualifiedName() + "': " + error);
+    }
+
     m_signatureResolved = true;
 }
 

@@ -1707,9 +1707,11 @@ For example, `entity.moveToThen x y speed (getDelegate a b c)` passes the return
 delegate. Without the parentheses, `getDelegate`, `a`, `b`, and `c` are separate
 outer arguments, and overload lookup rejects the call.
 
-In source declarations, callback-typed parameters must form a contiguous final
-block: value parameters come first, followed by one or more callbacks. A value
-parameter cannot follow a callback.
+In source declarations and native registrations, callback-typed parameters must
+form a contiguous final block: value parameters come first, followed by one or
+more callbacks. A value parameter cannot follow a callback. Native registrations
+reject known invalid signatures immediately; signatures using deferred types are
+checked after those types resolve, before they become callable.
 
 Method and constructor overloads on the same type may have different ordinary
 value prefixes, but must have identical callback tails: the same presence,
@@ -1718,6 +1720,8 @@ its parameter types from that shared delegate signature. Its body does not
 choose between different delegate return signatures. Use distinct method names
 for different callback tails, or separately named factories for constructors.
 The free-function and hub-function overload restrictions above are unchanged.
+Foreign and native constructor overloads follow the same callback-tail rule.
+Native methods retain their existing overload restrictions.
 
 ```nomad
 fun afterCreateScene

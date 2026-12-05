@@ -3607,6 +3607,53 @@ Next: review global native callback-suffix enforcement using the existing
 signature validator. Do not silently extend this increment to registration
 policy changes or native Game helper signatures.
 
+##### Native callback-suffix enforcement: implemented and validated
+
+The user approved applying the existing callback-order rule to all Runtime
+native function/hub-function, class/struct method, and constructor registration
+paths, including declaration-only registrations. Native constructor overloads
+also use the existing identical-tail rule, matching source constructors.
+
+Known invalid signatures are rejected with the existing logged error and
+invalid-ID contract before publication. Function signatures using compiler-owned
+deferred types are checked after their types resolve. Batch validation checks
+all pending signatures before any are marked complete; explicit
+NativeFunction::completeSignatureResolution also enforces callback order before
+making an individual function callable.
+
+The existing validators are reused without a second signature algorithm.
+Constructor tails compare presence, count, and types in order; ordinary value
+prefixes may differ. Free/hub and native method overload restrictions are
+unchanged. Predicates and expanded notification syntax are unchanged. There
+is no registration seal, VM guard, special opcode, or native Game helper
+signature change.
+
+Focused regressions cover invalid first/interleaved callbacks across immediate
+and declaration-only registrations, no publication on rejection, valid multiple
+trailing callbacks, class/struct constructor-tail consistency, deferred failures
+in executable and analysis compilation, batch completion atomicity, explicit
+completion rejection, and a deferred parameter following a known callback that
+resolves to another callback rather than being rejected prematurely.
+
+Validation complete:
+
+- ALL_BUILD, bindings, tooling, compiler exports, the LSP process test,
+  headless module/runtime integration, packaged graphical smoke, and refreshed
+  strict MkDocs checks pass.
+- The 839-case language group passes the changed cases and retains only its
+  known catalog assertion. The 803-case remaining group retains only its six
+  known logging/constructor-cleanup assertions.
+- Existing generated bindings remain current. No exported signatures, wrapper
+  interfaces, or grammar entries changed in this enforcement increment.
+
+No manual gameplay validation was performed.
+
+Stop for review after validation. The callback parsing, invocation, Scene
+ordering, and native registration prerequisites are then complete. Next return
+to the remaining dynamic-API/member migration inventory and agree on the next
+source-owned conversion; do not expand this increment into Scene state,
+camera/events, Entity/context migration, or the deferred lifecycle fixes.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

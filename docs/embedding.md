@@ -2894,15 +2894,18 @@ statements. Overloads may mix void and value returns. A statement discards any
 returned value; a value context rejects a selected void overload without falling
 back to another signature.
 
-Source callable declarations require callback parameters to form a contiguous
-final block. Source method and constructor registrations also require overloads
-on the same owner to have identical callback tails: presence, count, and types
-in the same order. Ordinary value prefixes may differ. These rules do not
-compare unrelated owners' methods.
+Source declarations and Runtime native function, hub-function, class/struct
+method, and constructor registrations require callback parameters to form a
+contiguous final block. Source method overloads and all constructor overloads on
+the same owner must also have identical callback tails: presence, count, and
+types in the same order. Ordinary value prefixes may differ. Native method
+overload restrictions are unchanged; these checks do not compare unrelated
+owners' methods.
 
-Put callback parameters last when exposing new C++ callables. Delegate invocation
-and Scene creation methods now use that order. Native registrations do not yet
-enforce the suffix rule globally.
+Known invalid native registrations are logged and return `CallableId::INVALID`
+before publishing the callable. Functions using compiler-owned deferred types
+are checked after resolution; a callback-order failure leaves the signature
+uncallable and produces a compilation diagnostic or explicit completion error.
 `validateCallbackParameterOrder(parameters, error)` and
 `validateCallbackOverload(existing, parameters, error)` allow hosts to check
 declared signatures before registration. They return false and describe the
@@ -4793,6 +4796,11 @@ Constructors of one type may differ in parameter count or types. Duplicate param
 signatures are rejected, even if their parameter names differ. Use an empty parameter
 list for a parameterless constructor.
 
+Callback parameters must be last, and every constructor overload of the same
+owner must have the same callback tail. Do not mix parameterless or value-only
+constructors with callback-taking constructors under that owner. Use named
+factories when different callback tails are needed.
+
 When a class creates a different kind of object, use
 `runtime.registerNativeClassConstructor(typeId, createdTypeId, definition)`.
 Different overloads of one class may then create different types. The created type must be a public
@@ -4861,9 +4869,8 @@ Calling an unresolved native function or obtaining its callback throws.
 
 Compilation resolves native signatures after script pre-parsing and the `parse`
 callbacks, before parsing function bodies. This also happens in analysis mode,
-without running callbacks or script initializers. Missing types, invalid types,
-duplicate overload signatures, and incompatible overload sets produce compilation
-diagnostics. Script-dependent signatures are not usable in earlier compiler
+without running callbacks or script initializers. Missing types, invalid types, nontrailing callback parameters, duplicate overload
+signatures, and incompatible overload sets produce compilation diagnostics. Script-dependent signatures are not usable in earlier compiler
 callbacks or compile-time expressions evaluated before this boundary.
 
 Resolution preserves callable IDs and does not republish declarations on later
@@ -4897,8 +4904,11 @@ invalid indices, non-deferred slots, and completed signatures, and leave the
 function uncallable. Use `Runtime::validateNativeFunctionSignatures()` after
 applying targets to validate all pending signatures and overload sets before
 marking them complete. `NativeFunction::completeSignatureResolution()` validates
-the individual signature; it is the final
-step used by runtime validation, not a substitute for overload-set validation.
+the individual signature, including callback order, before making it callable.
+It is the final step used by runtime validation, not a substitute for overload-set
+validation. A callback-order failure leaves all pending signatures incomplete
+during batch validation; direct completion also leaves the rejected function
+uncallable.
 
 `Compiler::deferType` reuses one placeholder per name in that compiler and rejects
 empty names. Resolution replaces signature pointers with canonical runtime types;

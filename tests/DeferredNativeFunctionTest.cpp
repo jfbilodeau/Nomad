@@ -241,6 +241,101 @@ BOOST_AUTO_TEST_CASE(public_resolution_apis_validate_slots_types_and_completion_
     BOOST_TEST(result.getValue().getIntegerValue() == 42);
 }
 
+BOOST_AUTO_TEST_CASE(deferred_callback_order_is_checked_before_any_pending_signatures_are_completed) {
+    for (const auto target : {CompilationTarget::Executable, CompilationTarget::Analysis}) {
+        Runtime runtime;
+        auto compiler = runtime.createCompiler();
+        const auto* action = compiler->deferType({"Action"});
+        const auto* integer = compiler->deferType({"int"});
+        const auto valid = runtime.registerNativeFunction(
+            "validDeferred",
+            [](VirtualMachine*) {},
+            {defParameter("value", integer, ""), defParameter("operation", action, "")},
+            runtime.getVoidType(),
+            ""
+        );
+        const auto invalid = runtime.registerNativeFunction(
+            "invalidDeferred",
+            [](VirtualMachine*) {},
+            {defParameter("operation", action, ""), defParameter("value", integer, "")},
+            runtime.getVoidType(),
+            ""
+        );
+        BOOST_REQUIRE(valid.isValid() && invalid.isValid());
+        const auto result = compileSources(
+            {{{"main", {"main.nomad", "delegate Action\nreturn 0"}}}, {}}, *compiler, target
+        );
+        BOOST_TEST(!result.succeeded());
+        BOOST_TEST(std::ranges::any_of(result.diagnostics, [](const auto& diagnostic) {
+            return diagnostic.message.find("invalidDeferred") != NomadString::npos &&
+                diagnostic.message.find("Parameter 'value' cannot follow callback parameters") != NomadString::npos;
+        }));
+        BOOST_TEST(!runtime.getNativeFunction(valid)->isSignatureResolved());
+        BOOST_TEST(!runtime.getNativeFunction(invalid)->isSignatureResolved());
+        BOOST_CHECK_THROW((void)runtime.getNativeFunction(valid)->getFn(), NomadException);
+        BOOST_CHECK_THROW((void)runtime.getNativeFunction(invalid)->getFn(), NomadException);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(explicit_native_signature_completion_cannot_bypass_callback_order_validation) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(runtime.registerDelegate("Action", {}, runtime.getVoidType()).isValid());
+    const auto id = runtime.registerNativeFunction(
+        "invalidOrder",
+        [](VirtualMachine*) {},
+        {
+            defParameter("operation", compiler->deferType({"Action"}), ""),
+            defParameter("value", runtime.getIntegerType(), "")
+        },
+        runtime.getVoidType(),
+        ""
+    );
+    BOOST_REQUIRE(id.isValid());
+    auto* function = runtime.getNativeFunction(id);
+    function->resolveParameterType(0, runtime.getTypeByName("Action"));
+    BOOST_CHECK_EXCEPTION(
+        function->completeSignatureResolution(),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()}.find("Parameter 'value' cannot follow callback parameters") != NomadString::npos;
+        }
+    );
+    BOOST_TEST(!function->isSignatureResolved());
+    BOOST_CHECK_THROW((void)function->getFn(), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(deferred_parameters_after_known_callbacks_can_resolve_to_more_callbacks) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(runtime.registerDelegate("Action", {}, runtime.getVoidType()).isValid());
+    const auto* action = runtime.getTypeByName("Action");
+    auto calls = 0;
+    const auto id = runtime.registerNativeFunction(
+        "acceptCallbacks",
+        [&](VirtualMachine*) { ++calls; },
+        {
+            defParameter("first", action, ""),
+            defParameter("second", compiler->deferType({"Action"}), "")
+        },
+        runtime.getVoidType(),
+        ""
+    );
+    BOOST_REQUIRE(id.isValid());
+    BOOST_TEST(!runtime.getNativeFunction(id)->isSignatureResolved());
+    compiler->resolveDeferredTypes();
+    BOOST_TEST(runtime.getNativeFunction(id)->isSignatureResolved());
+    VirtualMachine machine(&runtime);
+    const InterpreterValue arguments[]{
+        {action, RuntimeValue{}},
+        {action, RuntimeValue{}}
+    };
+    BOOST_TEST(calls == 0);
+    const auto result = Interpreter(machine).runFunction(id, arguments);
+    BOOST_TEST(result.getType()->isVoid());
+    BOOST_TEST(calls == 1);
+}
+
 BOOST_AUTO_TEST_CASE(generated_references_register_stable_ids_and_execute_the_script_native_cycle) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();

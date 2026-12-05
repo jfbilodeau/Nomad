@@ -2523,6 +2523,120 @@ BOOST_AUTO_TEST_CASE(source_member_registration_enforces_uniform_trailing_callba
     }
 }
 
+BOOST_AUTO_TEST_CASE(native_registration_rejects_nontrailing_callbacks_before_publication) {
+    Runtime runtime;
+    const auto* step = runtime.getCallbackType({runtime.getIntegerType()}, runtime.getVoidType());
+    const auto* notice = runtime.getCallbackType({}, runtime.getVoidType());
+    const auto classOwner = runtime.registerClass("ClassOwner", ClassMode::Closed);
+    const auto structOwner = runtime.registerStruct("StructOwner");
+    const auto hub = runtime.registerHub("nativeCallbacks", HubMode::Closed);
+    BOOST_REQUIRE(classOwner.isValid() && structOwner.isValid() && hub.isValid());
+    const auto callablesBefore = runtime.getCallableCount();
+    for (const auto& parameters : std::vector<std::vector<Parameter>>{
+        {defParameter("operation", step, ""), defParameter("value", runtime.getIntegerType(), "")},
+        {defParameter("operation", step, ""), defParameter("value", runtime.getIntegerType(), ""),
+            defParameter("completion", notice, "")}
+    }) {
+        BOOST_TEST(registerVoidNativeFunction(runtime, "rejectedFunction", parameters).isInvalid());
+        BOOST_TEST(runtime.declareNativeFunction(
+            "rejectedDeclaration", parameters, runtime.getVoidType(), ""
+        ).isInvalid());
+        BOOST_TEST(runtime.registerHubNativeFunction(
+            hub, "rejected", [](VirtualMachine*) {}, parameters, runtime.getVoidType(), ""
+        ).isInvalid());
+        NativeMethodDefinition method{
+            .name = "rejectedMethod",
+            .returnTypeId = runtime.getVoidType()->getId(),
+            .function = [](VirtualMachine*) {}
+        };
+        for (const auto& parameter : parameters) {
+            method.parameters.push_back({parameter.type->getId(), parameter.name, ""});
+        }
+
+        const NativeConstructorDefinition constructor{
+            .parameters = method.parameters,
+            .function = [](VirtualMachine*) {}
+        };
+        BOOST_TEST(runtime.registerNativeClassMethod(classOwner, method).isInvalid());
+        BOOST_TEST(runtime.registerNativeStructMethod(structOwner, method).isInvalid());
+        BOOST_TEST(runtime.declareNativeMethod(classOwner, method).isInvalid());
+        BOOST_TEST(runtime.declareNativeMethod(structOwner, method).isInvalid());
+        BOOST_TEST(runtime.registerNativeClassConstructor(classOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.registerNativeStructConstructor(structOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.declareNativeConstructor(classOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.declareNativeConstructor(structOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.getCallableCount() == callablesBefore);
+    }
+
+    BOOST_TEST(!runtime.functionExists("rejectedFunction"));
+    BOOST_TEST(!runtime.functionExists("nativeCallbacks.rejected"));
+    BOOST_TEST(!runtime.getNativeMemberId(runtime.getTypeByName("ClassOwner"), "rejectedMethod").has_value());
+    const auto parameters = std::vector{
+        defParameter("value", runtime.getIntegerType(), ""),
+        defParameter("operation", step, ""),
+        defParameter("completion", notice, "")
+    };
+    BOOST_REQUIRE(registerVoidNativeFunction(runtime, "acceptedFunction", parameters).isValid());
+    BOOST_REQUIRE(runtime.registerHubNativeFunction(
+        hub, "accepted", [](VirtualMachine*) {}, parameters, runtime.getVoidType(), ""
+    ).isValid());
+    const NativeMethodDefinition method{
+        .name = "acceptedMethod",
+        .parameters = {
+            {runtime.getIntegerType()->getId(), "value", ""},
+            {step->getId(), "operation", ""},
+            {notice->getId(), "completion", ""}
+        },
+        .returnTypeId = runtime.getVoidType()->getId(),
+        .function = [](VirtualMachine*) {}
+    };
+    BOOST_REQUIRE(runtime.registerNativeClassMethod(classOwner, method).isValid());
+    BOOST_REQUIRE(runtime.registerNativeStructMethod(structOwner, method).isValid());
+    const NativeConstructorDefinition constructor{
+        .parameters = method.parameters,
+        .function = [](VirtualMachine*) {}
+    };
+    BOOST_REQUIRE(runtime.registerNativeClassConstructor(classOwner, constructor).isValid());
+    BOOST_REQUIRE(runtime.registerNativeStructConstructor(structOwner, constructor).isValid());
+}
+
+BOOST_AUTO_TEST_CASE(native_constructor_overloads_require_uniform_callback_tails) {
+    Runtime runtime;
+    const auto* step = runtime.getCallbackType({runtime.getIntegerType()}, runtime.getVoidType());
+    const auto* notice = runtime.getCallbackType({}, runtime.getVoidType());
+    const auto classOwner = runtime.registerClass("ClassOwner", ClassMode::Closed);
+    const auto structOwner = runtime.registerStruct("StructOwner");
+    const NativeConstructorDefinition first{
+        .parameters = {{runtime.getIntegerType()->getId(), "value", ""}, {step->getId(), "operation", ""}},
+        .function = [](VirtualMachine*) {}
+    };
+    const NativeConstructorDefinition second{
+        .parameters = {
+            {runtime.getIntegerType()->getId(), "first", ""},
+            {runtime.getIntegerType()->getId(), "second", ""},
+            {step->getId(), "operation", ""}
+        },
+        .function = [](VirtualMachine*) {}
+    };
+    BOOST_REQUIRE(runtime.registerNativeClassConstructor(classOwner, first).isValid());
+    BOOST_REQUIRE(runtime.registerNativeStructConstructor(structOwner, first).isValid());
+    BOOST_REQUIRE(runtime.declareNativeConstructor(classOwner, second).isValid());
+    BOOST_REQUIRE(runtime.declareNativeConstructor(structOwner, second).isValid());
+    const auto callablesBefore = runtime.getCallableCount();
+    for (auto constructor : std::vector<NativeConstructorDefinition>{
+        {.parameters = {{runtime.getFloatType()->getId(), "value", ""}}},
+        {.parameters = {{runtime.getFloatType()->getId(), "value", ""}, {notice->getId(), "completion", ""}}},
+        {.parameters = {{step->getId(), "operation", ""}, {notice->getId(), "completion", ""}}}
+    }) {
+        constructor.function = [](VirtualMachine*) {};
+        BOOST_TEST(runtime.registerNativeClassConstructor(classOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.registerNativeStructConstructor(structOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.declareNativeConstructor(classOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.declareNativeConstructor(structOwner, constructor).isInvalid());
+        BOOST_TEST(runtime.getCallableCount() == callablesBefore);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(resolve_method_is_scoped_to_the_class_type)
 {
     Runtime runtime;
