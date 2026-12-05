@@ -1019,7 +1019,7 @@ void writeDelegateWrapper(
     const auto name = typeIdentifier(type.name);
     const auto contractName = "delegateContract" + std::to_string(index);
     auto invocationParameters = type.parameters;
-    invocationParameters.insert(invocationParameters.begin(), {"callback", type.name});
+    invocationParameters.push_back({"callback", type.name});
     const BindingWrapperHub contract{
         type.name, {}, {{"empty", type.name}}, {},
         {{"isEmpty", {{"callback", type.name}}, BOOLEAN_TYPE_NAME},
@@ -1062,8 +1062,7 @@ void writeDelegateWrapper(
             source,
             model,
             type.parameters,
-            "getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1))",
-            1
+            "getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1))"
         );
     }
 

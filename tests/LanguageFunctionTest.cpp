@@ -123,7 +123,7 @@ BOOST_AUTO_TEST_CASE(callback_parameters_and_captures_keep_lexical_precedence_ov
         "fun captured first:int second:int\n"
         "return keep fun value\nreturn first + second + value\nend\nend\n"
         "fun named\nreturn keep fun second\nreturn second + 1\nend\nend\n"
-        "return (Unary.invoke (captured 3 4) 5) + (Unary.invoke (named) 6)\n"
+        "return (Unary.invoke 5 (captured 3 4)) + (Unary.invoke 6 (named))\n"
     );
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));

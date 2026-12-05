@@ -205,7 +205,7 @@ BOOST_AUTO_TEST_CASE(delegate_values_forward_return_and_remain_callable_after_th
         "class Holder\ninit operation:Measure\nthis.operation = operation\nend\nend\n"
         "operation = make 17\ncopy = forward operation\nassert sameDelegate operation copy\n"
         "holder = new Holder copy\n"
-        "assert (Measure.invoke holder.operation 25) == 42\n"
+        "assert (Measure.invoke 25 holder.operation) == 42\n"
         "test.store holder.operation\nreturn 0"
     );
     const auto compiled = fixture.compile();
@@ -224,7 +224,7 @@ BOOST_AUTO_TEST_CASE(delegate_values_forward_return_and_remain_callable_after_th
     receiver.setObjectValue(store.closure.get());
     const InterpreterValue value(type, receiver);
     const InterpreterValue argument(fixture.getRuntime().getIntegerType(), RuntimeValue{NomadInteger{26}});
-    const std::array arguments{value, argument};
+    const std::array arguments{argument, value};
     const auto invoked = Interpreter(fixture.getVirtualMachine()).runFunction(
         runtime.getFunctionId("Measure.invoke"), arguments
     );
@@ -254,15 +254,120 @@ BOOST_AUTO_TEST_CASE(delegate_invoke_supports_struct_empty_owned_results_and_nes
         "value.number = value.number + 1\nvalue.text = $\"{value.text}:{suffix}\"\nreturn value\nend\n"
         "empty = keepEmpty fun value\nreturn value\nend\n"
         "text = keepText fun value\nreturn $\"[{value}]\"\nend\n"
-        "original = new Payload\nfirst = Transform.invoke transform original\nsecond = Transform.invoke transform first\n"
-        "copy = PassEmpty.invoke empty (new Empty)\n"
+        "original = new Payload\nfirst = Transform.invoke original transform\nsecond = Transform.invoke first transform\n"
+        "copy = PassEmpty.invoke (new Empty) empty\n"
         "assert original.number == 7\nassert second.number == 9\n"
-        "return Decorate.invoke text (Decorate.invoke text second.text)"
+        "return Decorate.invoke (Decorate.invoke second.text text) text"
     );
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.text == "[[value:saved:saved]]");
     BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(delegate_invocation_accepts_named_fun_and_then_targets_after_values) {
+    for (const auto* callback : {
+        "increment",
+        "fun value\nreturn value + 1\nend",
+        "then value\nreturn value + 1"
+    }) {
+        const auto outcome = runSource(
+            "delegate Measure value:int return int\n"
+            "fun increment value:int\nreturn value + 1\nend\n"
+            "return Measure.invoke 41 " + NomadString{callback}
+        );
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 42);
+    }
+
+    BOOST_TEST(!compileErrors(
+        "delegate Measure value:int return int\nreturn Measure.invoke Measure.empty 41"
+    ).empty());
+}
+
+BOOST_AUTO_TEST_CASE(delegate_invocation_evaluates_the_target_before_value_arguments_and_invokes_it_once) {
+    LanguageTestFixture fixture;
+    std::vector<NomadInteger> evaluations;
+    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+        "record", [&](const NomadInteger marker) { evaluations.push_back(marker); }, {{"marker", ""}}, ""
+    ).isValid());
+    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+        "readValue",
+        [&] {
+            evaluations.push_back(2);
+
+            return NomadInteger{41};
+        },
+        {},
+        ""
+    ).isValid());
+    fixture.addFunction("main",
+        "delegate Measure value:int return int\n"
+        "fun keep operation:Measure\nreturn operation\nend\n"
+        "fun make offset:int\nrecord 1\n"
+        "return keep fun value\nrecord 3\nreturn value + offset\nend\nend\n"
+        "return Measure.invoke readValue (make 1)"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    BOOST_TEST(evaluations.empty());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_TEST(evaluations == std::vector<NomadInteger>({1, 2, 3}), boost::test_tools::per_element());
+}
+
+BOOST_AUTO_TEST_CASE(recursive_delegate_invocation_distinguishes_the_target_from_same_typed_arguments) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    std::vector<NomadInteger> invocations;
+    std::vector<ClosureRef> delegates;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "record", [&](const NomadInteger marker) { invocations.push_back(marker); }, {{"marker", ""}}, ""
+    ).isValid());
+    fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Completed) {
+            return;
+        }
+
+        runtime.bindNativeFunction(runtime.getFunctionId("saveRecursive"), [&](VirtualMachine* machine) {
+            delegates.emplace_back(machine->getParameter(0).asObject<Closure>());
+        });
+        runtime.bindNativeFunction(runtime.getFunctionId("sameDelegate"), [](VirtualMachine* machine) {
+            machine->setBooleanResult(
+                machine->getParameter(0).getObjectValue() == machine->getParameter(1).getObjectValue()
+            );
+        });
+    });
+    fixture.addFunction("main",
+        "delegate Recursive next:Recursive return Recursive\n"
+        "foreign fun saveRecursive operation:Recursive\n"
+        "foreign fun sameDelegate first:Recursive second:Recursive return bool\n"
+        "fun keep operation:Recursive\nreturn operation\nend\n"
+        "fun make marker:int\n"
+        "return keep fun next\nrecord marker\nreturn next\nend\nend\n"
+        "first = make 1\nsecond = make 2\nsaveRecursive first\nsaveRecursive second\n"
+        "returned = Recursive.invoke second first\nassert sameDelegate returned second\nreturn 42"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_REQUIRE(delegates.size() == 2u);
+    BOOST_TEST(invocations == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
+    const auto* type = runtime.getTypeByName("Recursive");
+    RuntimeValue argument;
+    argument.setObjectValue(delegates[1].get());
+    RuntimeValue target;
+    target.setObjectValue(delegates[0].get());
+    const std::array arguments{InterpreterValue(type, argument), InterpreterValue(type, target)};
+    const auto result = Interpreter(fixture.getVirtualMachine()).runFunction(
+        runtime.getFunctionId("Recursive.invoke"), arguments
+    );
+    BOOST_TEST(result.getValue().getObjectValue() == delegates[1].get());
+    BOOST_TEST(invocations == std::vector<NomadInteger>({1, 1}), boost::test_tools::per_element());
 }
 
 BOOST_AUTO_TEST_CASE(native_returned_delegate_values_use_a_compatible_delegate_namespace) {
@@ -292,7 +397,7 @@ BOOST_AUTO_TEST_CASE(native_returned_delegate_values_use_a_compatible_delegate_n
     fixture.addFunction(
         "main",
         "delegate Measure value:int return int\n"
-        "fun increment value:int\nreturn value + 1\nend\nreturn Measure.invoke (provideDelegate) 41"
+        "fun increment value:int\nreturn value + 1\nend\nreturn Measure.invoke 41 (provideDelegate)"
     );
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
@@ -393,7 +498,7 @@ BOOST_AUTO_TEST_CASE(delegate_invoke_propagates_errors_and_releases_owned_call_s
     const InterpreterValue argument(runtime.getStringType(), argumentValue);
     const auto invocation = runtime.getFunctionId("TextOperation.invoke");
     BOOST_REQUIRE(invocation.isValid());
-    const std::array arguments{callback, argument};
+    const std::array arguments{argument, callback};
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = NomadObject::getLiveObjectCount();
     const auto argumentReferences = argumentValue.getObjectValue()->getReferenceCount();
@@ -445,9 +550,9 @@ BOOST_AUTO_TEST_CASE(delegate_defaults_are_unbound_and_ordinary_invoke_methods_a
 BOOST_AUTO_TEST_CASE(delegate_forwarding_and_invoke_reject_incompatible_signatures) {
     for (const auto* source : {
         "delegate Operation value:int return int\n"
-        "fun apply operation:Operation\nreturn Operation.invoke operation \"wrong\"\nend",
+        "fun apply operation:Operation\nreturn Operation.invoke \"wrong\" operation\nend",
         "delegate First value:int return int\ndelegate Second value:float return int\n"
-        "fun apply operation:Second\nreturn First.invoke operation 1\nend",
+        "fun apply operation:Second\nreturn First.invoke 1 operation\nend",
         "delegate First value:int return int\ndelegate Second value:float return int\n"
         "return First.isEmpty Second.empty",
         "delegate Action\nfun apply operation:Action\noperation.invoke\nend",
@@ -509,7 +614,7 @@ BOOST_AUTO_TEST_CASE(delegate_namespaces_share_empty_values_without_retaining_cl
         "operation = api.Measure.empty\n"
         "assert api.Measure.isEmpty operation\n"
         "assert (references captured) == before + 1\n"
-        "assert (api.Equivalent.invoke copy 25) == 42\n"
+        "assert (api.Equivalent.invoke 25 copy) == 42\n"
         "copy = api.Measure.empty\n"
         "assert api.Measure.isEmpty copy\n"
         "assert (references captured) == before\nreturn 0"

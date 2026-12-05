@@ -85,8 +85,8 @@ InterpreterValue CallbackTypeWrapper::invoke(
 
     std::vector<InterpreterValue> invocationArguments;
     invocationArguments.reserve(arguments.size() + 1);
-    invocationArguments.push_back(getValue());
     invocationArguments.insert(invocationArguments.end(), arguments.begin(), arguments.end());
+    invocationArguments.push_back(getValue());
 
     return Interpreter(machine).runFunction(m_adapter->getFunctionId(1), invocationArguments);
 }

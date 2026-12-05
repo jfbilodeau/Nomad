@@ -23,6 +23,7 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <array>
 #include <optional>
 #include <type_traits>
 #include <vector>
@@ -345,6 +346,40 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
 
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(generated_recursive_delegate_wrappers_keep_the_receiver_as_the_invocation_target) {
+    Runtime runtime;
+    std::vector<NomadInteger> invocations;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordInvocation",
+        [&](const NomadInteger marker) { invocations.push_back(marker); },
+        {{"marker", ""}},
+        ""
+    ).isValid());
+    compileForeignFixture(runtime,
+        "fun retainRecursive operation:foreignApi.Recursive\nreturn operation\nend\n"
+        "fun makeRecursive marker:int\n"
+        "return retainRecursive fun next\nrecordInvocation marker\nreturn next\nend\nend\n"
+        "return 0"
+    );
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    const auto function = runtime.getScriptFunctionId("makeRecursive");
+    BOOST_REQUIRE(function.isValid());
+    const auto make = [&](const NomadInteger marker) {
+        const std::array arguments{
+            InterpreterValue(runtime.getIntegerType(), RuntimeValue{marker})
+        };
+
+        return foreignApi_Recursive(machine, interpreter.runFunction(function, arguments));
+    };
+    const auto first = make(1);
+    const auto second = make(2);
+    BOOST_TEST(invocations.empty());
+    const auto result = first.invoke(machine, second);
+    BOOST_TEST(invocations == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
+    BOOST_TEST(result.getClosure().get() == second.getClosure().get());
 }
 
 BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_reject_wrong_runtimes_or_signatures) {

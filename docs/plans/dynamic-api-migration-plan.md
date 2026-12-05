@@ -1491,7 +1491,7 @@ ownership and removal behavior, then select the first constructor/state migratio
 #### Ordinary game-object ownership review
 
 Status: the delegate API increment below is implemented. MyDelegate.empty,
-MyDelegate.isEmpty callback, and MyDelegate.invoke callback <params> are ordinary
+MyDelegate.isEmpty callback, and MyDelegate.invoke <params> callback are ordinary
 delegate-namespace members; source instance invocation is removed without an
 alias. Downward lifecycle ownership, ordinary detached data, warning/no-op parent
 actions, and a Game-owned inactive placeholder scene that does not own detached
@@ -1560,7 +1560,7 @@ from structurally compatible delegate types. Do not implement it only as pointer
 equality with the receiving delegate type's own singleton. A noncapturing or
 empty-bodied real callback is still a bound callback.
 
-Expose MyDelegate.invoke callback <params> as an ordinary type-level callable,
+Expose MyDelegate.invoke <params> callback as an ordinary type-level callable,
 with the delegate value as its first explicit argument. Preserve the declared
 parameter and return types, capture sharing, typed result cleanup, and actual
 caller VM. Migrate Nomad callers, tests, and documentation, then remove the source
@@ -3513,17 +3513,55 @@ Validation complete:
 No manual gameplay validation was performed.
 Stop for review before changing delegate invocation order.
 
-The proposed invocation order remains `Delegate.invoke arguments... callback`,
-with parameterless invocation unchanged. This keeps the existing ordinary
-delegate namespace rather than restoring source instance members. Generated
-C++ `callback.invoke(machine, arguments...)` signatures can remain unchanged;
-their shared wrapper, generated contracts, and native call-frame offsets would
-need coordinated updates. No new VM instruction or separate invocation path
-is proposed. This ordering change is not implemented or approved by the
-callback-boundary decision alone.
+##### Delegate invocation order: implemented and validated
 
-After the parser increment and a separate invocation-order decision, review
-Scene creator callback ordering before enabling global native enforcement.
+The user separately approved callback-last namespace invocation:
+`Delegate.invoke arguments... callback`. Parameterless invocation is unchanged.
+The generated C++ `callback.invoke(machine, arguments...)` interface remains
+unchanged; its shared wrapper assembles the declared arguments before the target.
+The former source/low-level-host order is removed without a compatibility alias.
+
+The existing native invocation bridge remains the only execution path. It
+locates the target after the full physical width of the declared inputs, using
+their current parameter stack widths rather than a logical argument count or
+a registration-time struct-size snapshot. The existing InterpreterCallFrame
+copies arguments from offset zero. Capture ownership, borrowed scalar-result
+transfer, struct destinations, empty values, nested reentry, and failure cleanup
+remain unchanged. No new syntax, parser special case, VM instruction, or retained
+execution context was introduced.
+
+Generated delegate contracts use the same target-last ordering, and primitive/
+enum argument metadata starts at parameter zero. Game, foreign-fixture, and
+wrapper-fixture outputs were regenerated; retained log bindings are unchanged.
+Dependent source and low-level host calls use the new order.
+
+Focused regressions cover named/`fun`/`then` targets, ordinary right-to-left
+factory/value evaluation and once-only callback execution, rejection of the old
+order, and recursive delegates whose target and input have the same type.
+The recursive cases check actual invocation identity in source, low-level host
+calls, and generated C++ wrappers, rather than relying on successful compilation.
+Existing scalar/string/struct/empty/higher-order and failure-cleanup cases remain
+part of validation.
+
+Validation complete:
+
+- ALL_BUILD, bindings, tooling, compiler exports, the LSP process test, and
+  headless module/runtime integration pass.
+- The 834-case language group retains only its known catalog diagnostic
+  assertion. The 802-case remaining group retains only its six known
+  logging/constructor-cleanup assertions. All new invocation and existing
+  scalar/string/struct/empty/higher-order, capture, reentry, and cleanup cases
+  pass.
+- Retained bindings are current. The editor grammar is regenerated and matches
+  a second generation byte-for-byte. Refreshed strict MkDocs validation passes.
+
+No manual gameplay validation was performed. Stop for review after this
+increment. Scene creator ordering and global native registration enforcement
+remain separate, unapproved changes.
+
+Next: review moving Scene creator value inputs before their initializer and
+completion callbacks; then enable global native suffix enforcement once all
+known ordering violations have been resolved.
 
 ## Language: properties and private declarations
 

@@ -68,7 +68,7 @@ hub adapters
         end
 
         fun inspect value:int
-            return adapters.Inspect.invoke this.operation value
+            return adapters.Inspect.invoke value this.operation
         end
     end
 

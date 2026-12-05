@@ -130,10 +130,10 @@ BOOST_AUTO_TEST_CASE(overloaded_members_bind_callbacks_at_each_signatures_argume
 {
     const NomadString coordinates =
         "fun apply first:int second:int operation:Step\n"
-        "return Step.invoke operation (first + second)\nend\n";
+        "return Step.invoke (first + second) operation\nend\n";
     const NomadString point =
         "fun apply point:Point operation:Step\n"
-        "return Step.invoke operation point.value\nend\n";
+        "return Step.invoke point.value operation\nend\n";
     for (const auto* declaration : {"class", "struct"}) {
         for (const auto reversed : {false, true}) {
             LanguageTestFixture fixture;
@@ -171,8 +171,8 @@ BOOST_AUTO_TEST_CASE(shared_callback_parameters_support_pending_value_types_and_
     fixture.addFunction("a",
         "delegate NumberStep value:int return int\n"
         "class Receiver\nincrement = 2\n"
-        "fun apply marker:int operation:NumberStep\nreturn NumberStep.invoke operation marker\nend\n"
-        "fun apply marker:string operation:NumberStep\nreturn NumberStep.invoke operation 100\nend\n"
+        "fun apply marker:int operation:NumberStep\nreturn NumberStep.invoke marker operation\nend\n"
+        "fun apply marker:string operation:NumberStep\nreturn NumberStep.invoke 100 operation\nend\n"
         "fun calculate\n"
         "return this.apply (inferred) fun number\nreturn number + this.increment\nend\n"
         "end\nend\n"
@@ -252,8 +252,8 @@ BOOST_AUTO_TEST_CASE(overlapping_value_and_callback_positions_use_bare_callable_
             "struct Point\nvalue = 41\nend\n"
             "class Receiver\n"
             "fun apply first:int second:int operation:Step\n"
-            "return Step.invoke operation (first + second)\nend\n"
-            "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+            "return Step.invoke (first + second) operation\nend\n"
+            "fun apply point:Point operation:Step\nreturn Step.invoke point.value operation\nend\nend\n"
             "fun increment value:int\nreturn value + 1\nend\n"
             "receiver = new Receiver\nreturn receiver.apply " + NomadString{arguments}
         );
@@ -334,13 +334,13 @@ BOOST_AUTO_TEST_CASE(overloaded_methods_and_constructors_share_multiple_trailing
                 "delegate Notice\n" +
                 NomadString{declaration} + " Receiver\n"
                 "init value:int operation:Step notice:Notice\n"
-                "this.value = Step.invoke operation value\nNotice.invoke notice\nend\n"
+                "this.value = Step.invoke value operation\nNotice.invoke notice\nend\n"
                 "init first:int second:int operation:Step notice:Notice\n"
-                "this.value = Step.invoke operation (first + second)\nNotice.invoke notice\nend\n"
+                "this.value = Step.invoke (first + second) operation\nNotice.invoke notice\nend\n"
                 "fun apply value:int operation:Step notice:Notice\n"
-                "Notice.invoke notice\nreturn Step.invoke operation value\nend\n"
+                "Notice.invoke notice\nreturn Step.invoke value operation\nend\n"
                 "fun apply first:int second:int operation:Step notice:Notice\n"
-                "Notice.invoke notice\nreturn Step.invoke operation (first + second)\nend\nend\n"
+                "Notice.invoke notice\nreturn Step.invoke (first + second) operation\nend\nend\n"
                 "fun increment value:int\nreturn value + 1\nend\n"
                 "fun completed\nrecord\nend\n"
                 "receiver = new Receiver 20 (increment 20) increment completed\n"
@@ -361,7 +361,7 @@ BOOST_AUTO_TEST_CASE(callback_arguments_do_not_implicitly_bind_supplied_function
         LanguageTestFixture fixture;
         fixture.addFunction("main",
             "delegate Step input:int return int\n"
-            "class Receiver\nfun apply operation:Step\nreturn Step.invoke operation 41\nend\nend\n"
+            "class Receiver\nfun apply operation:Step\nreturn Step.invoke 41 operation\nend\nend\n"
             "fun increment value:int\nreturn value + 1\nend\n"
             "receiver = new Receiver\nreturn receiver.apply " + NomadString{argument}
         );
@@ -391,9 +391,9 @@ BOOST_AUTO_TEST_CASE(deferred_callback_binding_excludes_hidden_captures_from_par
         "delegate Notice\n"
         "delegate Operation input:int notice:Notice return int\n"
         "class Receiver\n"
-        "fun apply value:int operation:Operation\nreturn Operation.invoke operation value Notice.empty\nend\n"
+        "fun apply value:int operation:Operation\nreturn Operation.invoke value Notice.empty operation\nend\n"
         "fun apply first:int second:int operation:Operation\n"
-        "return Operation.invoke operation (first + second) Notice.empty\nend\nend\n"
+        "return Operation.invoke (first + second) Notice.empty operation\nend\nend\n"
         "offset = 1\nreceiver = new Receiver\n"
         "return receiver.apply 20 fun input notice\nreturn input + offset\nend"
     );
@@ -427,8 +427,8 @@ BOOST_AUTO_TEST_CASE(overloaded_members_evaluate_nested_value_calls_once_with_tr
             "delegate Step value:int return int\n"
             "struct Point\nvalue = 41\nend\n"
             "class Receiver\n"
-            "fun apply first:int second:int operation:Step\nreturn Step.invoke operation (first + second)\nend\n"
-            "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+            "fun apply first:int second:int operation:Step\nreturn Step.invoke (first + second) operation\nend\n"
+            "fun apply point:Point operation:Step\nreturn Step.invoke point.value operation\nend\nend\n"
             "fun increment value:int\nreturn value + 1\nend\n"
             "receiver = new Receiver\nreturn receiver.apply (inferred) (" + nested + "(record 18)) increment"
         );
@@ -461,7 +461,7 @@ BOOST_AUTO_TEST_CASE(overloaded_members_reject_incomplete_value_calls_and_regist
         fixture.addFunction("main",
             "delegate Step value:int return int\n"
             "class Receiver\n"
-            "fun selectThen value:int operation:Step\nreturn Step.invoke operation value\nend\n"
+            "fun selectThen value:int operation:Step\nreturn Step.invoke value operation\nend\n"
             "fun only value:int\nreturn value\nend\nend\n"
             "receiver = new Receiver\nreturn " + NomadString{invocation}
         );
@@ -475,8 +475,8 @@ BOOST_AUTO_TEST_CASE(overloaded_members_reject_incomplete_value_calls_and_regist
         "delegate Step value:int return int\n"
         "struct Point\nvalue = 41\nend\n"
         "class Receiver\n"
-        "fun apply first:int second:int operation:Step\nreturn Step.invoke operation (first + second)\nend\n"
-        "fun apply point:Point operation:Step\nreturn Step.invoke operation point.value\nend\nend\n"
+        "fun apply first:int second:int operation:Step\nreturn Step.invoke (first + second) operation\nend\n"
+        "fun apply point:Point operation:Step\nreturn Step.invoke point.value operation\nend\nend\n"
         "fun increment value:int\nreturn value + 1\nend\n"
         "receiver = new Receiver\nreturn receiver.apply 20 (increment 20) fun arrived\nreturn arrived + 1\nend"
     );
@@ -526,9 +526,9 @@ BOOST_AUTO_TEST_CASE(callback_arguments_accept_dotted_closure_values_and_parenth
                 "prop callback this.operation\n"
                 "fun getDelegate first:int second:int third:int\nmarkFactory\nreturn this.operation\nend\nend\n" +
                 NomadString{declaration} + " Receiver\n"
-                "fun apply value:int operation:Step\nreturn Step.invoke operation value\nend\n"
+                "fun apply value:int operation:Step\nreturn Step.invoke value operation\nend\n"
                 "fun apply first:int second:int operation:Step\n"
-                "return Step.invoke operation (first + second)\nend\nend\n"
+                "return Step.invoke (first + second) operation\nend\nend\n"
                 "source = new Source increment\nreceiver = new Receiver\n"
                 "return receiver.apply 41 " + callback
             );
@@ -562,13 +562,13 @@ BOOST_AUTO_TEST_CASE(bare_callback_factory_arguments_fail_outer_call_overload_lo
                 "fun retain operation:Step\nreturn operation\nend\n"
                 "fun getDelegate first:int second:int third:int\n"
                 "markFactory\nreturn retain fun value\nreturn value + 1\nend\nend\n"
-                "fun apply value:int operation:Step\nreturn Step.invoke operation value\nend\n"
-                "hub examples\nfun apply value:int operation:Step\nreturn Step.invoke operation value\nend\nend\n"
+                "fun apply value:int operation:Step\nreturn Step.invoke value operation\nend\n"
+                "hub examples\nfun apply value:int operation:Step\nreturn Step.invoke value operation\nend\nend\n"
                 "class Receiver\n"
-                "init value:int operation:Step\nthis.value = Step.invoke operation value\nend\n"
-                "fun apply value:int operation:Step\nreturn Step.invoke operation value\nend\n"
+                "init value:int operation:Step\nthis.value = Step.invoke value operation\nend\n"
+                "fun apply value:int operation:Step\nreturn Step.invoke value operation\nend\n"
                 "fun apply first:int second:int operation:Step\n"
-                "return Step.invoke operation (first + second)\nend\nend\n"
+                "return Step.invoke (first + second) operation\nend\nend\n"
                 "receiver = new Receiver 0 Step.empty\n" +
                 NomadString(expression ? "return (" : NomadStringView{invocation}.starts_with("new ") ? "result = " : "") +
                 invocation + (expression ? ")" : "")
@@ -590,7 +590,7 @@ BOOST_AUTO_TEST_CASE(callback_expression_types_and_bare_parameterless_factory_na
             "fun retain operation:Step\nreturn operation\nend\n"
             "fun getDelegate\nreturn retain fun value\nreturn value + 1\nend\nend\n"
             "class Source\nnumber = 41\nend\n"
-            "class Receiver\nfun apply value:int operation:Step\nreturn Step.invoke operation value\nend\nend\n"
+            "class Receiver\nfun apply value:int operation:Step\nreturn Step.invoke value operation\nend\nend\n"
             "receiver = new Receiver\nsource = new Source\nreturn receiver.apply 41 " + NomadString{callback}
         );
         if (NomadStringView{callback} == "(getDelegate)") {
@@ -613,7 +613,7 @@ BOOST_AUTO_TEST_CASE(callback_boundaries_preserve_nested_calls_in_ordinary_value
         "fun total first:int second:int\nreturn first + second\nend\n"
         "class Receiver\n"
         "fun calculateWithStep first:int second:int operation:Step\n"
-        "return Step.invoke operation (first + second)\nend\nend\n"
+        "return Step.invoke (first + second) operation\nend\nend\n"
         "receiver = new Receiver\n"
         "assert (receiver.calculateWithStep increment 20 20 increment) == 42\n"
         "return total receiver.calculateWithStep 40 1 increment 0"

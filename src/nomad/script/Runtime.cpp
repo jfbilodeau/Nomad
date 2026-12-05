@@ -3748,29 +3748,31 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
             throw NomadException("Failed to register delegate emptiness test");
         }
 
-        std::vector<Parameter> parameters{defParameter("callback", type, "")};
+        std::vector<Parameter> parameters;
         for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
             const auto* parameterType = type->getParameterType(index);
             parameters.push_back(defParameter("argument" + toString(index + 1), parameterType, ""));
         }
 
+        parameters.push_back(defParameter("callback", type, ""));
+
         const auto* returnType = type->getReturnType();
-        auto invocation = [returnType](VirtualMachine* machine) {
-            const auto* closure = machine->getParameter(0).asObject<Closure>();
+        auto invocation = [type, returnType](VirtualMachine* machine) {
+            auto argumentSlots = NomadIndex{0};
+            for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
+                argumentSlots += type->getParameterType(index)->getParameterStackValueCount();
+            }
+
+            const auto* closure = machine->getParameter(argumentSlots).asObject<Closure>();
             if (closure == nullptr || closure->isEmpty()) {
                 machine->fault("Cannot invoke an empty delegate");
             }
 
-            const auto* function = closure->getFunction();
-            const auto explicitCount = function->getParameterCount() - closure->getCaptureCount();
-            const auto argumentSlots = closure->getCaptureCount() == 0
-                ? function->getParameterStorageSize()
-                : function->getParameterOffset(toNomadId(explicitCount));
             auto* destination = returnType->isStruct() && returnType->getSize() != 0
                 ? machine->getParameter(argumentSlots + 1).getStorageAddress() : nullptr;
             RuntimeValue result;
             {
-                InterpreterCallFrame frame(*machine, *closure, 1);
+                InterpreterCallFrame frame(*machine, *closure, 0);
                 machine->executeClosure(*closure);
                 if (returnType->isStruct()) {
                     returnType->copyValue(frame.getResult(), destination);

@@ -1628,7 +1628,8 @@ signatures are compatible.
 A delegate value is opaque: assign it, return it, store it in a member, or forward
 it to a compatible callback parameter. Each delegate declaration provides a
 namespace with `empty`, `isEmpty`, and `invoke`. Invoke a value by passing it as
-the first argument to the delegate's typed `invoke` function:
+the final argument to the delegate's typed `invoke` function, after its declared
+arguments:
 
 ```nomad
 delegate Measure value:int return int
@@ -1645,7 +1646,7 @@ end
 
 operation = make 17
 copy = operation
-assert (Measure.invoke copy 25) == 42
+assert (Measure.invoke 25 copy) == 42
 ```
 
 Copies retain the same closure rather than recapturing its surroundings.
@@ -1654,6 +1655,16 @@ supports scalar, reference, struct, and empty-struct arguments, with those
 result types or void.
 Struct arguments and captured structs retain their usual value-copy semantics;
 contained class references remain shared.
+
+The former callback-first invocation order is removed. Keep the target delegate
+last even when the declared arguments are themselves delegates. If an argument
+and target have the same delegate type, reversing them can still compile but
+invokes the wrong value.
+
+Invocation uses ordinary right-to-left argument evaluation: the target closure
+is created or read before the declared value arguments. A parenthesized or
+dotted factory may run to produce the closure; its callback body runs only when
+`invoke` executes.
 
 Use `Measure.empty` to clear a variable or field. Each delegate type has one
 preallocated empty value per runtime; assignment releases the previous reference
@@ -1708,9 +1719,8 @@ choose between different delegate return signatures. Use distinct method names
 for different callback tails, or separately named factories for constructors.
 The free-function and hub-function overload restrictions above are unchanged.
 
-Some existing native APIs retain their legacy ordering, including delegate
-`invoke` methods with arguments and Scene creation methods. The source
-declaration rules do not reorder those calls.
+Existing native Scene creation methods retain their legacy callback ordering.
+The source declaration rules do not reorder those calls.
 
 ```nomad
 fun afterCreateScene

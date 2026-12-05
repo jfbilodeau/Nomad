@@ -442,12 +442,17 @@ compiled script function registered in that runtime. Incompatible values throw
 can be stored, passed, and returned without becoming valid call targets.
 
 Call `operation.invoke(machine, arguments...)` for typed arguments and a
-typed result. Nomad source uses `MyDelegate.invoke operation arguments...`;
+typed result. Nomad source uses `MyDelegate.invoke arguments... operation`;
 the C++ wrapper uses the same type-level callable on the supplied VM and
 supports void results, strings with embedded nulls, enums, object references,
 complete/empty structs, and other named delegates. The VM must belong
 to the wrapper's runtime; unbound invocation fails explicitly. Callback
 exceptions propagate without changing the saved captures.
+
+Low-level host calls to a delegate's `invoke` function also pass its declared
+arguments first and the target delegate last. The generated C++ method signature
+is unchanged. For recursive signatures where an argument has the same delegate
+type as the target, type checking cannot detect a reversed target.
 
 Delegate wrappers do not retain an interpreter or VM. Their runtime-owned
 metadata must outlive the delegate wrapper. Object/struct results retain no
@@ -2895,9 +2900,9 @@ on the same owner to have identical callback tails: presence, count, and types
 in the same order. Ordinary value prefixes may differ. These rules do not
 compare unrelated owners' methods.
 
-Put callback parameters last when exposing new C++ callables. Existing native
-delegate invocation and Scene creation APIs still retain their legacy ordering;
-native registrations do not yet enforce the suffix rule globally.
+Put callback parameters last when exposing new C++ callables. Delegate invocation
+now uses that order. Existing native Scene creation APIs still retain their
+legacy ordering; native registrations do not yet enforce the suffix rule globally.
 `validateCallbackParameterOrder(parameters, error)` and
 `validateCallbackOverload(existing, parameters, error)` allow hosts to check
 declared signatures before registration. They return false and describe the

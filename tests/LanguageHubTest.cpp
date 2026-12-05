@@ -1700,11 +1700,11 @@ end
     fixture.addFunction("main", R"nomad(
 assert first.calls == 0
 assert second.calls == 0
-firstOperation = Factory.invoke first.factory 2
-secondOperation = Factory.invoke second.factory 3
+firstOperation = Factory.invoke 2 first.factory
+secondOperation = Factory.invoke 3 second.factory
 assert first.calls == 1
 assert second.calls == 1
-return $"{Measure.invoke firstOperation 1}/{Measure.invoke secondOperation 2}"
+return $"{Measure.invoke 1 firstOperation}/{Measure.invoke 2 secondOperation}"
 )nomad");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto outcome = fixture.execute("main");

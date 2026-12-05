@@ -1684,7 +1684,7 @@ const nomad::BindingHub& delegateContract0() {
         },
         {
             {"isEmpty", {"PhysicsCollisionHandler"}, "bool"},
-            {"invoke", {"PhysicsCollisionHandler", "PhysicsCollision"}, "void"},
+            {"invoke", {"PhysicsCollision", "PhysicsCollisionHandler"}, "void"},
         },
         {
         }

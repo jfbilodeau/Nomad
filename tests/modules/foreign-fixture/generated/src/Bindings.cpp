@@ -1268,7 +1268,7 @@ const nomad::BindingHub& delegateContract1() {
         },
         {
             {"isEmpty", {"foreignApi.DataTransform"}, "bool"},
-            {"invoke", {"foreignApi.DataTransform", "foreignApi.Data"}, "foreignApi.Data"},
+            {"invoke", {"foreignApi.Data", "foreignApi.DataTransform"}, "foreignApi.Data"},
         },
         {
         }
@@ -1336,7 +1336,7 @@ const nomad::BindingHub& delegateContract2() {
         },
         {
             {"isEmpty", {"foreignApi.EmptyTransform"}, "bool"},
-            {"invoke", {"foreignApi.EmptyTransform", "foreignApi.Empty"}, "foreignApi.Empty"},
+            {"invoke", {"foreignApi.Empty", "foreignApi.EmptyTransform"}, "foreignApi.Empty"},
         },
         {
         }
@@ -1404,7 +1404,7 @@ const nomad::BindingHub& delegateContract3() {
         },
         {
             {"isEmpty", {"foreignApi.Equivalent"}, "bool"},
-            {"invoke", {"foreignApi.Equivalent", "int"}, "int"},
+            {"invoke", {"int", "foreignApi.Equivalent"}, "int"},
         },
         {
         }
@@ -1449,7 +1449,7 @@ nomad::NomadInteger foreignApi_Equivalent::invoke(
 ) const {
     const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{renamedArgument})
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{renamedArgument})
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(machine, arguments);
 
@@ -1470,7 +1470,7 @@ const nomad::BindingHub& delegateContract4() {
         },
         {
             {"isEmpty", {"foreignApi.HigherOrder"}, "bool"},
-            {"invoke", {"foreignApi.HigherOrder", "foreignApi.Measure"}, "foreignApi.Measure"},
+            {"invoke", {"foreignApi.Measure", "foreignApi.HigherOrder"}, "foreignApi.Measure"},
         },
         {
         }
@@ -1538,7 +1538,7 @@ const nomad::BindingHub& delegateContract5() {
         },
         {
             {"isEmpty", {"foreignApi.Measure"}, "bool"},
-            {"invoke", {"foreignApi.Measure", "int"}, "int"},
+            {"invoke", {"int", "foreignApi.Measure"}, "int"},
         },
         {
         }
@@ -1583,7 +1583,7 @@ nomad::NomadInteger foreignApi_Measure::invoke(
 ) const {
     const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{valueArgument})
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(machine, arguments);
 
@@ -1672,7 +1672,7 @@ const nomad::BindingHub& delegateContract7() {
         },
         {
             {"isEmpty", {"foreignApi.TextTransform"}, "bool"},
-            {"invoke", {"foreignApi.TextTransform", "string"}, "string"},
+            {"invoke", {"string", "foreignApi.TextTransform"}, "string"},
         },
         {
         }
@@ -1717,7 +1717,7 @@ nomad::NomadString foreignApi_TextTransform::invoke(
 ) const {
     const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
-        nomad::makeBindingStringValue(*callable->getParameters()[1].type, valueArgument)
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, valueArgument)
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(machine, arguments);
 

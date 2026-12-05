@@ -1672,7 +1672,7 @@ const nomad::BindingHub& delegateContract0() {
         },
         {
             {"isEmpty", {"adapters.Inspect"}, "bool"},
-            {"invoke", {"adapters.Inspect", "int"}, "int"},
+            {"invoke", {"int", "adapters.Inspect"}, "int"},
         },
         {
         }
@@ -1717,7 +1717,7 @@ nomad::NomadInteger adapters_Inspect::invoke(
 ) const {
     const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{valueArgument})
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
     };
     const auto result = nomad::CallbackTypeWrapper::invoke(machine, arguments);
 

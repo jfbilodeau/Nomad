@@ -122,8 +122,8 @@ BOOST_AUTO_TEST_CASE(expression_parser_preserves_callback_and_format_preparation
         "class Counter\nvalue = 40\n"
         "fun describe\nreturn retain fun syntaxAmount\n"
         "assert false\nreturn $\"sum={this.value + syntaxAmount}\"\nend\nend\nend\n"
-        "fun hubText\nreturn Describe.invoke syntax.description 7\nend\n"
-        "operation = (new Counter).describe\nreturn Describe.invoke operation 2"
+        "fun hubText\nreturn Describe.invoke 7 syntax.description\nend\n"
+        "operation = (new Counter).describe\nreturn Describe.invoke 2 operation"
     );
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
