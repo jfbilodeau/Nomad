@@ -71,14 +71,18 @@ entity properties or automatically write geometry values back to engine objects.
 ## Entity movement
 
 Typed `game.Entity` references and lexical entity `this` receivers expose four
-`moveTo` overloads:
+movement methods:
 
 | Call | Destination and arrival callback |
 | --- | --- |
 | `entity.moveTo x y speed` | Coordinates, without a callback. |
-| `entity.moveTo x y speed callback` | Coordinates and a `game.EntityArrival` delegate. |
+| `entity.moveToThen x y speed callback` | Coordinates and a `game.EntityCallback` delegate. |
 | `entity.moveTo destination speed` | A `Point`, without a callback. |
-| `entity.moveTo destination speed callback` | A `Point` and a `game.EntityArrival` delegate. |
+| `entity.moveToThen destination speed callback` | A `Point` and a `game.EntityCallback` delegate. |
+
+`game.EntityCallback` is a reusable parameterless delegate. It replaces the
+former `game.EntityArrival` name. Callback-taking movement uses `moveToThen`;
+`moveTo` no longer has callback-taking overloads.
 
 Coordinates and speed are floats; speed is measured in pixels per second.
 Point arguments supply a coordinate snapshot: changing the original Point later
@@ -87,7 +91,7 @@ does not retarget the movement. Zero and negative speeds remain accepted.
 ```nomad
 fun travel entity:game.Entity
     destination = new Point 100.0 200.0
-    entity.moveTo destination 60.0 fun
+    entity.moveToThen destination 60.0 fun
         print "Arrived"
     end
 end
@@ -106,7 +110,7 @@ calls still broadcast: arguments and the callback are evaluated once and shared
 across the selection. An empty selection still evaluates the arguments but
 moves nothing. Bare legacy `this` and `other` values remain integer IDs, not
 typed entity references. Lexical entity `this` uses the ordinary methods above;
-there is no class `moveToThen` alias.
+`moveToThen` is an ordinary class method, not a context-call alias.
 
 ## Body types
 

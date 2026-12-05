@@ -1824,10 +1824,10 @@ BOOST_AUTO_TEST_CASE(source_overloads_select_named_callbacks_and_parameterless_r
         "delegate Unary value:int return int\n"
         "fun transform value:float\nreturn value * 2.0\nend\n"
         "fun transform value:int\nreturn value * 3\nend\n"
-        "fun apply operation:Unary value:int\nreturn Unary.invoke operation value\nend\n"
+        "fun apply value:int operation:Unary\nreturn Unary.invoke operation value\nend\n"
         "fun result value:int\nreturn new Result\nend\n"
         "fun result\nreturn new Result\nend\n"
-        "return (apply transform 7) + result.value\n"
+        "return (apply 7 transform) + result.value\n"
     );
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());

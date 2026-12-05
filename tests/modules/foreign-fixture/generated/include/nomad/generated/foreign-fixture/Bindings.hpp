@@ -125,8 +125,8 @@ public:
     );
     [[nodiscard]] nomad::NomadInteger invokeApply(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument,
-        nomad::NomadInteger valueArgument
+        nomad::NomadInteger valueArgument,
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
     );
     void invokeClear(
         nomad::VirtualMachine& machine,
@@ -194,9 +194,6 @@ public:
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
-    [[nodiscard]] static foreignApi_DelegateHolder create(
-        nomad::VirtualMachine& machine
-    );
     [[nodiscard]] static foreignApi_DelegateHolder create(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
@@ -597,7 +594,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&, const ::nomad::generated::foreign_fixture::foreignApi_Measure&, nomad::NomadInteger>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&, nomad::NomadInteger, const ::nomad::generated::foreign_fixture::foreignApi_Measure&>
     static void bindApply(
         nomad::Runtime& runtime,
         Function function
@@ -607,13 +604,13 @@ public:
         const auto id = adapter.getMethodBinding(2).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[1].type, machine->getParameter(callable->getParameterOffset(1)));
             auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_Measure(
                 *machine,
                 operationArgumentValue
             );
-            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>(), operationArgument, valueArgument);
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument, operationArgument);
             machine->setIntegerResult(returnValue);
         });
     }

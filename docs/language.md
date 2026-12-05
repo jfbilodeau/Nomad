@@ -1676,12 +1676,25 @@ A callback argument accepts an existing compatible delegate value, a named
 function, an inline `fun ... end`, or a `then` continuation. Inline callbacks capture surrounding variables and
 parameters when created.
 
-For method and constructor overloads, an inline callback can infer its parameters
-from the remaining delegate signatures when they all require the same parameter
-types. Its body can then establish which delegate signature matches, even when
-those signatures require different return types. If the required parameter
-types still differ, the compiler does not guess from declaration order.
+A named callback supplies only the function name, without arguments.
+`increment 1` is an ordinary function call, not an implicit closure or a
+partially bound callback.
+
+In source declarations, callback-typed parameters must form a contiguous final
+block: value parameters come first, followed by one or more callbacks. A value
+parameter cannot follow a callback.
+
+Method and constructor overloads on the same type may have different ordinary
+value prefixes, but must have identical callback tails: the same presence,
+count, and types of callbacks, in the same order. An inline callback receives
+its parameter types from that shared delegate signature. Its body does not
+choose between different delegate return signatures. Use distinct method names
+for different callback tails, or separately named factories for constructors.
 The free-function and hub-function overload restrictions above are unchanged.
+
+Some existing native APIs retain their legacy ordering, including delegate
+`invoke` methods with arguments and Scene creation methods. The source
+declaration rules do not reorder those calls.
 
 ```nomad
 fun afterCreateScene
@@ -1704,8 +1717,8 @@ scene.z = 100
 print "scene created!"
 ```
 
-It may declare callback parameters, such as `then x y`, and applies only to
-callback arguments. Use it at the root of a script or function body, not directly
+It may declare callback parameters, such as `then x y`, and must be the final
+callback argument. Use it at the root of a script or function body, not directly
 inside an `if` or loop. An explicit `fun ... end` inside a block establishes a
 new function body and may use `then` at its own root.
 

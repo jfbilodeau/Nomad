@@ -165,15 +165,14 @@ BOOST_AUTO_TEST_CASE(overloaded_members_bind_callbacks_at_each_signatures_argume
     }
 }
 
-BOOST_AUTO_TEST_CASE(callback_parameter_inference_waits_for_the_other_arguments_and_preserves_receiver_capture)
+BOOST_AUTO_TEST_CASE(shared_callback_parameters_support_pending_value_types_and_receiver_capture)
 {
     LanguageTestFixture fixture;
     fixture.addFunction("a",
         "delegate NumberStep value:int return int\n"
-        "delegate TextStep value:string return int\n"
         "class Receiver\nincrement = 2\n"
         "fun apply marker:int operation:NumberStep\nreturn NumberStep.invoke operation marker\nend\n"
-        "fun apply marker:string operation:TextStep\nreturn TextStep.invoke operation marker\nend\n"
+        "fun apply marker:string operation:NumberStep\nreturn NumberStep.invoke operation 100\nend\n"
         "fun calculate\n"
         "return this.apply (inferred) fun number\nreturn number + this.increment\nend\n"
         "end\nend\n"
@@ -345,60 +344,57 @@ BOOST_AUTO_TEST_CASE(overloaded_methods_and_constructors_share_multiple_trailing
             BOOST_TEST(completions == 0);
             const auto outcome = fixture.execute("main");
             BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            if (NomadStringView{argument}.find("then") == NomadStringView::npos) {
-                BOOST_TEST(outcome.integerValue == 42);
-            }
-
-            BOOST_AUTO_TEST_CASE(callback_arguments_do_not_implicitly_bind_supplied_function_arguments) {
-                for (const auto* argument : {"increment 1", "(increment 1)", "1"}) {
-                    LanguageTestFixture fixture;
-                    fixture.addFunction("main",
-                        "delegate Step input:int return int\n"
-                        "class Receiver\nfun apply operation:Step\nreturn Step.invoke operation 41\nend\nend\n"
-                        "fun increment value:int\nreturn value + 1\nend\n"
-                        "receiver = new Receiver\nreturn receiver.apply " + NomadString{argument}
-                    );
-                    BOOST_TEST(!fixture.compile());
-                    BOOST_TEST(!fixture.getDiagnostics().empty());
-                }
-            }
-
-            BOOST_AUTO_TEST_CASE(inline_callback_headers_follow_the_source_parameter_order_rule) {
-                LanguageTestFixture fixture;
-                auto& runtime = fixture.getRuntime();
-                const auto* notice = runtime.getTypeManager().getCallbackType({}, runtime.getVoidType());
-                const auto* operation = runtime.getTypeManager().getCallbackType(
-                    {notice, runtime.getIntegerType()}, runtime.getVoidType()
-                );
-                BOOST_REQUIRE(runtime.registerNativeFunction(
-                    "consume", [](VirtualMachine*) {}, {defParameter("operation", operation, "")}, runtime.getVoidType(), ""
-                ).isValid());
-                fixture.addFunction("main", "consume fun notice value\nend");
-                BOOST_TEST(!fixture.compile());
-                BOOST_TEST(fixture.hasError("cannot follow callback parameters"));
-            }
-
-            BOOST_AUTO_TEST_CASE(deferred_callback_binding_excludes_hidden_captures_from_parameter_order_validation) {
-                LanguageTestFixture fixture;
-                fixture.addFunction("main",
-                    "delegate Notice\n"
-                    "delegate Operation input:int notice:Notice return int\n"
-                    "class Receiver\n"
-                    "fun apply value:int operation:Operation\nreturn Operation.invoke operation value Notice.empty\nend\n"
-                    "fun apply first:int second:int operation:Operation\n"
-                    "return Operation.invoke operation (first + second) Notice.empty\nend\nend\n"
-                    "offset = 1\nreceiver = new Receiver\n"
-                    "return receiver.apply 20 fun input notice\nreturn input + offset\nend"
-                );
-                BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-                const auto outcome = fixture.execute("main");
-                BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-                BOOST_TEST(outcome.integerValue == 21);
-            }
-
+            BOOST_TEST(outcome.integerValue == 42);
             BOOST_TEST(completions == 2);
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(callback_arguments_do_not_implicitly_bind_supplied_function_arguments) {
+    for (const auto* argument : {"increment 1", "(increment 1)", "1"}) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main",
+            "delegate Step input:int return int\n"
+            "class Receiver\nfun apply operation:Step\nreturn Step.invoke operation 41\nend\nend\n"
+            "fun increment value:int\nreturn value + 1\nend\n"
+            "receiver = new Receiver\nreturn receiver.apply " + NomadString{argument}
+        );
+        BOOST_TEST(!fixture.compile());
+        BOOST_TEST(!fixture.getDiagnostics().empty());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(inline_callback_headers_follow_the_source_parameter_order_rule) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    const auto* notice = runtime.getTypeManager().getCallbackType({}, runtime.getVoidType());
+    const auto* operation = runtime.getTypeManager().getCallbackType(
+        {notice, runtime.getIntegerType()}, runtime.getVoidType()
+    );
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "consume", [](VirtualMachine*) {}, {defParameter("operation", operation, "")}, runtime.getVoidType(), ""
+    ).isValid());
+    fixture.addFunction("main", "consume fun notice value\nend");
+    BOOST_TEST(!fixture.compile());
+    BOOST_TEST(fixture.hasError("cannot follow callback parameters"));
+}
+
+BOOST_AUTO_TEST_CASE(deferred_callback_binding_excludes_hidden_captures_from_parameter_order_validation) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Notice\n"
+        "delegate Operation input:int notice:Notice return int\n"
+        "class Receiver\n"
+        "fun apply value:int operation:Operation\nreturn Operation.invoke operation value Notice.empty\nend\n"
+        "fun apply first:int second:int operation:Operation\n"
+        "return Operation.invoke operation (first + second) Notice.empty\nend\nend\n"
+        "offset = 1\nreceiver = new Receiver\n"
+        "return receiver.apply 20 fun input notice\nreturn input + offset\nend"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 21);
 }
 
 BOOST_AUTO_TEST_CASE(overloaded_members_evaluate_nested_value_calls_once_with_trailing_callbacks)

@@ -83,7 +83,7 @@ void bindForeignFixture(Runtime& runtime, VirtualMachine& machine, NomadInteger&
     });
     foreignApi_CounterForeignBindings::bindApply<Receiver>(
         runtime,
-        [&machine](Receiver&, const foreignApi_Measure& operation, const NomadInteger value) {
+        [&machine](Receiver&, const NomadInteger value, const foreignApi_Measure& operation) {
             return operation.invoke(machine, value);
         }
     );
@@ -313,7 +313,7 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
         holder.setCallback(machine, hub.invokeMakeMeasure(machine, 5));
         BOOST_TEST(holder.getCallback(machine).invoke(machine, 4) == 9);
         auto counter = foreignApi_Counter::invokeMake(machine, 0);
-        BOOST_TEST(counter.invokeApply(machine, *retained, 3) == 20);
+        BOOST_TEST(counter.invokeApply(machine, 3, *retained) == 20);
         const auto text = NomadString("pre\0fix", 7);
         auto transformText = hub.invokeEchoTextDelegate(machine, hub.invokeMakeText(machine, text));
         BOOST_TEST(transformText.invoke(machine, NomadString("a\0b", 3)) == NomadString("a\0b", 3));
@@ -359,7 +359,7 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
     const auto echoed = hub.invokeEchoDelegate(machine, unbound);
     BOOST_TEST(echoed.getClosure().get() == nullptr);
     BOOST_CHECK_THROW(static_cast<void>(echoed.invoke(machine, 1)), NomadException);
-    auto holder = foreignApi_DelegateHolder::create(machine);
+    auto holder = foreignApi_DelegateHolder::create(machine, unbound);
     BOOST_TEST(holder.getOperation(machine).getClosure().get() == nullptr);
     RuntimeValue emptyValue;
     runtime.getConstantValue(runtime.getConstantId("foreignApi.Measure.empty"), emptyValue);

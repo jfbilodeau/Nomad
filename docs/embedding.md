@@ -2863,22 +2863,18 @@ owner-local unpublished declarations and descriptors from other runtimes are
 excluded, even when their numeric IDs collide.
 The selected ID or pointer can be retained without repeating name resolution.
 For an explicit candidate list, `resolveCallables(candidateIds, arguments)`
-accepts `OverloadArgument` descriptors.
-`resolveCallableLayouts(candidateIds, layouts)` accepts alternative
-`OverloadArgumentLayout` views over descriptor sequences. The views and their
-argument storage only need to remain alive until the call returns.
-Exact matches outrank compatible matches across all layouts; layout or candidate
-order does not break ties. Equally ranked layouts remain ambiguous even when
-they select the same callable.
+accepts `OverloadArgument` descriptors containing known types, a `pending` flag,
+and an optional known callback parameter count. Set `pending` for an argument
+whose type is still unresolved. A null type without that flag does not
+distinguish overloads; a known callback count still constrains callback arity.
+Exact matches outrank compatible matches, and candidate order does not break
+ties.
 
-On success, `ResolveResult::id` and `argumentLayoutIndex` identify the callable
-and zero-based input layout. A still-viable pending interpretation returns
-`UnresolvedArguments` without selecting a layout. `viableMatches` exposes the
-still-compatible callable/layout pairs while types are pending, or the winners
-once ranking has settled. `argumentTypes` describes the selected layout, sole
-input layout, or layout shared by viable matches; it is empty when viable
-matches span multiple layouts. A layout with no arguments is distinct from
-supplying no layouts at all.
+On success, `ResolveResult::id` identifies the selected callable. A compatible
+candidate with pending argument types returns `UnresolvedArguments` without
+selecting an ID. `argumentTypes` contains the known input types, with null
+entries where a type was not supplied. The former layout resolver and
+callable/layout result metadata are removed.
 
 Function overloads are selected by parameter count and types, independently of
 their implementation. Different parameter counts require all parameters to be
@@ -2892,6 +2888,20 @@ Native and script functions use the same call syntax in expressions and
 statements. Overloads may mix void and value returns. A statement discards any
 returned value; a value context rejects a selected void overload without falling
 back to another signature.
+
+Source callable declarations require callback parameters to form a contiguous
+final block. Source method and constructor registrations also require overloads
+on the same owner to have identical callback tails: presence, count, and types
+in the same order. Ordinary value prefixes may differ. These rules do not
+compare unrelated owners' methods.
+
+Put callback parameters last when exposing new C++ callables. Existing native
+delegate invocation and Scene creation APIs still retain their legacy ordering;
+native registrations do not yet enforce the suffix rule globally.
+`validateCallbackParameterOrder(parameters, error)` and
+`validateCallbackOverload(existing, parameters, error)` allow hosts to check
+declared signatures before registration. They return false and describe the
+rejection in `error`; exclude hidden captures from the declared parameter view.
 
 Functions, methods, and constructors share the `CallableId` type. Callable IDs
 do not implicitly convert to integers or other ID categories.
@@ -3577,22 +3587,25 @@ cancellation.
 Move-to setup and steering execute Nomad methods through the host VM.
 `Entity::update` keeps the inactive-request gate and runs steering after the
 existing update systems/callbacks. Arrival callbacks are stored as
-`game.EntityArrival` delegates. Completion clears the active movement before
+`game.EntityCallback` delegates. Completion clears the active movement before
 dispatch but retains the callback and its captures until replacement or entity
 destruction. A callback can start a new movement without the previous completion
 overwriting it.
 
 Native `Entity::moveTo` overloads accept an optional `ClosureRef`; the callable-ID
 overloads are removed. Create a closure with `machine.createClosure(runtime, id)`
-when starting from a compiled function ID. The existing Nomad `moveTo` and
-`moveToThen` entry points are unchanged. Frame scheduling and dispatch still use
+when starting from a compiled function ID. The legacy context `moveTo` and
+`moveToThen` entry points retain their coordinate forms. Frame scheduling and dispatch still use
 the arriving entity's game VM, scene/entity context, and cleared `other`
 selection, while preserving the callback's lexical captures. Callback failures
 propagate without automatically retrying the completed request.
 
-The generated `invokeMoveTo(machine, ...)` overloads expose the public source
-methods: supply coordinates or a generated Point, a speed, and optionally a
-`game_EntityArrival` value. The former private `beginMoveTo` method and generated
+The generated `invokeMoveTo(machine, ...)` overloads accept coordinates or a
+generated Point and a speed, without a callback.
+`invokeMoveToThen(machine, ...)` accepts the same destinations and speed followed
+by a `game_EntityCallback` value. The reusable source delegate is named
+`game.EntityCallback`; the former `game.EntityArrival` name is removed.
+The former private `beginMoveTo` method and generated
 `invokeBeginMoveTo` API are removed. Native movement forwarders use the same
 source implementation. See [entity movement](nomad-game.md#entity-movement) for
 typed and legacy context calls.

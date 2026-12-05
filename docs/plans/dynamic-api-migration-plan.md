@@ -3313,7 +3313,7 @@ layout resolver, and make the preserved grouping regression pass without source
 workarounds. This increment does not change parsing, recreate the graph, or
 claim that the grouping migration is complete.
 
-##### Trailing callbacks and overload ambiguity: inventory; review required
+##### Trailing callbacks and overload ambiguity: historical inventory
 
 The user clarified that a call or parameter expression is not implicitly a
 closure. A callback argument must use an existing callable, an explicit `fun`,
@@ -3392,6 +3392,65 @@ After the shared parser is validated, the following increment completes public
 movement validation: retain all four
 methods, validate typed/lexical receivers and once-only broadcasts, regenerate
 and check bindings/grammar, and run the actual runtime/package consumers.
+
+##### Entity callback split and trailing signatures: current approved increment
+
+The earlier general-grouping and return-dependent callback-overload drafts are
+superseded by the agreed trailing-callback rule.
+
+Approved API:
+
+- `moveTo x y speed` and `moveTo destination speed` remain callback-free.
+- `moveToThen x y speed callback` and `moveToThen destination speed callback`
+  share the same terminal `game.EntityCallback` signature.
+- `game.EntityCallback` replaces `game.EntityArrival` without a compatibility
+  alias. Existing speed, movement, arrival, capture-retention, and context
+  behavior remain unchanged.
+- Native C++ `Entity::moveTo` still accepts its optional `ClosureRef` and
+  forwards through the generated `invokeMoveToThen` binding.
+
+Source declarations require callbacks to form a contiguous suffix. Same-owner
+source method and constructor overloads must agree on the presence, count,
+types, and order of that suffix; ordinary value prefixes may differ. Named
+callbacks do not bind supplied arguments or imply currying.
+
+ArgumentChoices, AST extraction/grouping APIs, incomplete-call parsing, and the
+layout resolver/result metadata have been removed. Ordinary AST construction
+and the shared callable resolver remain. Callback parameter binding is retained
+for inferred receivers and pending value types; callback bodies are registered
+once, and hidden captures do not count as declared parameters.
+
+The build-blocking misplaced tests have been moved to namespace scope. Older
+fixtures using prohibited signatures now use the agreed source declarations:
+callback-last free functions, uniform constructor tails, and shared callback
+signatures with different ordinary value prefixes.
+
+The foreign binding fixture now uses a single delegate-holder constructor;
+default construction passes an explicit unbound delegate, preserving the null
+stored value. Its callback-taking foreign method also puts the value input
+before the callback. Native binders, generated wrappers, and consuming C++ tests
+were updated together.
+
+Validation complete:
+
+- ALL_BUILD passes.
+- The 827-case language group passes the changed cases and retains only its
+  known catalog diagnostic assertion. The 802-case remaining group retains only
+  its six known logging/constructor-cleanup assertions; movement, callback
+  retention, typed/lexical receiver, and broadcast regressions pass.
+- Binding and tooling CTests, compiler exports, headless module/runtime
+  integration, and package integration pass.
+- Game and foreign-fixture bindings are current. The editor grammar is
+  regenerated and matches a second generation byte-for-byte.
+- Regenerated documentation staging and strict MkDocs validation pass.
+
+No manual gameplay validation was performed. Stop for review after this
+increment; the seven known baseline assertions remain out of scope.
+
+Next, after this increment is validated and reviewed: discuss generated delegate
+invocation ordering, then Scene creator callback ordering. These existing native
+APIs are deliberately unchanged. Global native registration enforcement must
+wait until those individual cases are resolved.
 
 ## Language: properties and private declarations
 

@@ -43,9 +43,6 @@ hub foreignApi
             this.operation = operation
         end
 
-        init
-        end
-
         prop callback this.operation
         set this.operation = value
     end
@@ -58,7 +55,7 @@ hub foreignApi
 
         foreign fun advance amount:int return int
         foreign fun append suffix:string return string
-        foreign fun apply operation:foreignApi.Measure value:int return int
+        foreign fun apply value:int operation:foreignApi.Measure return int
         private foreign fun reset amount:int
 
         fun make initial:int

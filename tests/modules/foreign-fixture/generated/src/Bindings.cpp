@@ -157,7 +157,7 @@ const nomad::BindingType& typeContract1() {
         {
             {"advance", {"int"}, "int"},
             {"append", {"string"}, "string"},
-            {"apply", {"foreignApi.Measure", "int"}, "int"},
+            {"apply", {"int", "foreignApi.Measure"}, "int"},
             {"clear", {"int"}, "void"},
             {"make", {"int"}, "foreignApi.Counter"},
             {"replace", {"int"}, "void"},
@@ -289,15 +289,15 @@ nomad::NomadString foreignApi_Counter::invokeAppend(
 
 nomad::NomadInteger foreignApi_Counter::invokeApply(
     nomad::VirtualMachine& machine,
-    const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument,
-    nomad::NomadInteger valueArgument
+    nomad::NomadInteger valueArgument,
+    const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
     const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
-        operationArgument.nomad::CallbackTypeWrapper::getValue(),
-        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{valueArgument})
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument}),
+        operationArgument.nomad::CallbackTypeWrapper::getValue()
     };
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
@@ -561,7 +561,6 @@ const nomad::BindingType& typeContract3() {
         {
         },
         {
-            {},
             {"foreignApi.Measure"},
         },
         {
@@ -593,16 +592,6 @@ nomad::InterpreterValue foreignApi_DelegateHolder::toValue(nomad::VirtualMachine
 }
 
 foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
-    nomad::VirtualMachine& machine
-) {
-    const auto& adapter = bind(*machine.getRuntime());
-    const nomad::Interpreter interpreter(machine);
-    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
-
-    return foreignApi_DelegateHolder(machine, value.getValue().getObjectValue());
-}
-
-foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
 ) {
@@ -611,7 +600,7 @@ foreignApi_DelegateHolder foreignApi_DelegateHolder::create(
     const std::array<nomad::InterpreterValue, 1> arguments{
         operationArgument.nomad::CallbackTypeWrapper::getValue()
     };
-    const auto value = interpreter.construct(adapter.getConstructorId(1), arguments);
+    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
 
     return foreignApi_DelegateHolder(machine, value.getValue().getObjectValue());
 }
@@ -1749,7 +1738,7 @@ const nomad::BindingType& foreignTypeContract1() {
         {
             {"advance", {"int"}, "int"},
             {"append", {"string"}, "string"},
-            {"apply", {"foreignApi.Measure", "int"}, "int"},
+            {"apply", {"int", "foreignApi.Measure"}, "int"},
             {"reset", {"int"}, "void"},
         },
         {

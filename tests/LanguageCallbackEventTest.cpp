@@ -419,7 +419,7 @@ BOOST_AUTO_TEST_CASE(delegate_defaults_are_unbound_and_ordinary_invoke_methods_a
     fixture.addFunction(
         "main",
         "delegate Action\n"
-        "class Holder\ninit operation:Action\nthis.operation = operation\nend\ninit\nend\nend\n"
+        "class Holder\ninit value:int\nthis.operation = Action.empty\nend\ninit\nend\nend\n"
         "fun invokeUnbound operation:Action\nAction.invoke operation\nend\n"
         "holder = new Holder\nassert Action.isEmpty holder.operation\nreturn holder.operation"
     );
