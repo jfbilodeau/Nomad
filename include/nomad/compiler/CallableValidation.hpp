@@ -37,5 +37,6 @@ enum class MemberType;
     const std::vector<Parameter>& parameters,
     NomadString& error
 );
+void completeNativeFunctionSignatures(Runtime& runtime);
 
 } // namespace nomad

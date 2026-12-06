@@ -3742,6 +3742,76 @@ Stop for review after validation. Next separate compiler-phase deferred
 validation orchestration from registration/completion state; do not expand this
 increment into that orchestration or the remaining dynamic-API migration.
 
+##### Deferred native signature orchestration: implemented and validated
+
+The next approved increment removes the mixed Runtime native-function signature
+validation/completion method. The existing CallableValidation header/source pair
+now exposes `completeNativeFunctionSignatures(Runtime&)` in `nomad`; its name
+makes the existing completion side effect explicit. Compiler deferred-type
+resolution and explicit host callers use this same operation without creating
+another Compiler or a second validation algorithm.
+
+The compiler utility enumerates native functions through existing Runtime
+catalog IDs, checks every pending signature's canonical types, then validates
+callback ordering and overload sets before completing any pending signature.
+The existing NativeFunction state transition remains responsible for individual
+completion. Runtime retains catalog storage, IDs, registration, and mutable
+descriptor lookup. Diagnostic wording, phase ordering, declaration publication,
+binding readiness, and executable/analysis compilation behavior are unchanged.
+Native-property completion and implementation-binding checks are unchanged.
+There is no Runtime forwarding shim, new completion state, or registration seal.
+
+Focused host regressions verify that a later unresolved signature leaves an
+earlier ready signature uncallable, that source functions are skipped during
+native enumeration, that successful completion runs no callbacks, and that
+completed functions execute normally. Existing overload-conflict coverage also
+exercises explicit batch completion after compiler validation fails.
+
+ALL_BUILD, bindings, the new host regression, compiler exports, and refreshed
+strict MkDocs checks pass. The 840-case language group retains only its known
+catalog assertion. Compiler-export completion was confirmed in the current
+CTest log after the test tool disconnected.
+
+The resumed LSP process and headless module/runtime checks pass. The interrupted
+LSP run left its generated fixture directory behind; removing only that inspected
+fixture allowed the fresh-directory test to run unchanged. The remaining-unit
+and tooling groups and manual gameplay validation were not rerun for this
+targeted orchestration change.
+No Nomad callable signatures or generated binding/grammar entries changed.
+
+Stop for review after validation. Next return to the remaining dynamic-API/member
+migration inventory and agree on the next source-owned conversion; do not begin
+Scene state/camera/events, Entity/context migration, or lifecycle cleanup here.
+
+##### Remaining migration inventory: reviewed; next conversion proposed
+
+This current snapshot supersedes the initial inventory above. The compiler
+utility separation does not retire the dynamic-variable registry: real game
+registrations and context consumers still use it.
+
+| Family | Current remaining boundary |
+| --- | --- |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns presentation, pause, geometry/vector, movement, and arrival state. Name/identity, layer, body configuration/resources, sprite/animation/text state, and other callback registrations remain native. |
+| Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
+| Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
+| Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
+
+The next proposed source-owned slice is Entity naming alone:
+
+- Store the name in the existing source Entity, with generated bindings reading
+  and writing that same storage. Do not add another state object or name cache.
+- Preserve the `<entity{id}>` default, subsequent naming, by-name selection,
+  animation-name fallback, diagnostics, and debugger display.
+- Keep ID allocation, layer membership, Scene ownership, removal, resources, and
+  other callbacks unchanged. Existing engine and legacy name consumers must use
+  the same source value; context-prefix retirement remains separate.
+- Before implementation, review how the source constructor receives its default
+  name and the C++ string-borrowing contract: `Entity::getName()` currently returns
+  `const NomadString&`.
+
+No engine API or behavior changes are implemented by this inventory review.
+Stop for scope approval before the naming conversion or a different family.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

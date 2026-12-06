@@ -1029,55 +1029,6 @@ NativeFunction* Runtime::getNativeFunction(const CallableId id) {
     return static_cast<NativeFunction*>(m_callables[toNomadIndex(id.id)]);
 }
 
-void Runtime::validateNativeFunctionSignatures() {
-    std::vector<NativeFunction*> pending;
-    for (const auto& function : m_functions) {
-        auto* native = getNativeFunction(function->getId());
-        if (native != nullptr && !native->isSignatureResolved()) {
-            if (
-                !ownsType(native->getReturnType()) ||
-                std::ranges::any_of(
-                    native->getParameters(),
-                    [this](const auto& parameter) {
-
-                        return !ownsType(parameter.type);
-                    }
-                )
-            ) {
-                throw NomadException("Native function '" + native->getQualifiedName() + "' has an unresolved signature");
-            }
-
-            pending.push_back(native);
-        }
-    }
-
-    for (const auto* function : pending) {
-        NomadString error;
-        if (!validateCallbackParameterOrder(function->getParameters(), error)) {
-            throw NomadException("Cannot resolve native function '" + function->getQualifiedName() + "': " + error);
-        }
-
-        const auto& lookupKey = getFunctionLookupKey(function->getId());
-        if (getFunctionOverloadCount(lookupKey) > 1) {
-            if (
-                !canOverloadCallable(
-                    *this,
-                    lookupKey,
-                    function->getParameters(),
-                    error,
-                    function->getId()
-                )
-            ) {
-                throw NomadException("Cannot resolve native function '" + function->getQualifiedName() + "': " + error);
-            }
-        }
-    }
-
-    for (auto* function : pending) {
-        function->completeSignatureResolution();
-    }
-}
-
 CallableId Runtime::addCallableToTable(const NomadString& lookupKey, std::unique_ptr<Function> function) {
     const auto id = getNextCallableId();
     if (function == nullptr || id.isInvalid() || function->getId() != id) {

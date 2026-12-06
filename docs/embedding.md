@@ -4922,11 +4922,16 @@ descriptor as `const NativeFunction*`. Both return null for a non-native/invalid
 `resolveParameterType(index, type)` and `resolveReturnType(type)` assign only
 matching canonical types belonging to that function's runtime. They reject
 invalid indices, non-deferred slots, and completed signatures, and leave the
-function uncallable. Use `Runtime::validateNativeFunctionSignatures()` after
-applying targets to validate all pending signatures and overload sets before
-marking them complete. `NativeFunction::completeSignatureResolution()` validates
+function uncallable. Include `<nomad/compiler/CallableValidation.hpp>` and call
+`nomad::completeNativeFunctionSignatures(runtime)` after applying targets.
+It checks all pending types, callback ordering, and overload sets before marking
+any pending function complete. Failures throw without logging or making pending
+callbacks usable; successful completion does not execute callbacks. This free
+function replaces `Runtime::validateNativeFunctionSignatures()` and does not
+require an active Compiler.
+`NativeFunction::completeSignatureResolution()` validates
 the individual signature, including callback order, before making it callable.
-It is the final step used by runtime validation, not a substitute for overload-set
+It is the final step used by batch completion, not a substitute for overload-set
 validation. A callback-order failure leaves all pending signatures incomplete
 during batch validation; direct completion also leaves the rejected function
 uncallable.

@@ -272,7 +272,7 @@ void Compiler::resolveDeferredTypes() {
     for (auto index = NomadIndex{0}; index < m_deferredTypeTargets.size(); ++index) {
         m_deferredTypeTargets[index]->resolve(resolvedTypes[index]);
     }
-    m_runtime->validateNativeFunctionSignatures();
+    completeNativeFunctionSignatures(*m_runtime);
     m_runtime->validateNativePropertyTypes();
     m_deferredTypeTargets.clear();
 }

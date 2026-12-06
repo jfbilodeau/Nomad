@@ -566,7 +566,6 @@ public:
     [[nodiscard]] NativeFunction* getNativeFunction(CallableId functionId);
     [[nodiscard]] const NativeFunction* getNativeFunction(const NomadString& name) const;
     [[nodiscard]] std::vector<const NativeFunction*> getNativeFunctions() const;
-    void validateNativeFunctionSignatures();
 
     [[nodiscard]] CallableId getFirstNativeFunctionId() const;
     [[nodiscard]] CallableId getNextNativeFunctionId(CallableId currentId) const;

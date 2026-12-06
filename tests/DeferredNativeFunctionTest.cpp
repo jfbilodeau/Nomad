@@ -2,6 +2,7 @@
 
 #include <nomad/generated/log/Bindings.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -219,7 +220,7 @@ BOOST_AUTO_TEST_CASE(public_resolution_apis_validate_slots_types_and_completion_
     BOOST_CHECK_THROW(function->resolveReturnType(foreign.getIntegerType()), NomadException);
     BOOST_CHECK_THROW(function->resolveReturnType(runtime.getFloatType()), NomadException);
     BOOST_CHECK_THROW(function->completeSignatureResolution(), NomadException);
-    BOOST_CHECK_THROW(runtime.validateNativeFunctionSignatures(), NomadException);
+    BOOST_CHECK_THROW(completeNativeFunctionSignatures(runtime), NomadException);
     BOOST_TEST(function->getParameters()[0].type == placeholder);
     BOOST_TEST(function->getReturnType() == placeholder);
     function->resolveParameterType(0, runtime.getIntegerType());
@@ -227,7 +228,7 @@ BOOST_AUTO_TEST_CASE(public_resolution_apis_validate_slots_types_and_completion_
     function->resolveReturnType(runtime.getIntegerType());
     BOOST_TEST(!function->isSignatureResolved());
     BOOST_CHECK_THROW((void)function->getFn(), NomadException);
-    runtime.validateNativeFunctionSignatures();
+    completeNativeFunctionSignatures(runtime);
     BOOST_TEST(function->isSignatureResolved());
     BOOST_TEST(function->getReturnType() == runtime.getIntegerType());
     BOOST_TEST(function->getParameters()[0].type == runtime.getIntegerType());
@@ -240,6 +241,61 @@ BOOST_AUTO_TEST_CASE(public_resolution_apis_validate_slots_types_and_completion_
     };
     const auto result = Interpreter{machine}.runFunction(id, arguments);
     BOOST_TEST(result.getValue().getIntegerValue() == 42);
+}
+
+BOOST_AUTO_TEST_CASE(batch_completion_checks_all_pending_types_before_making_any_function_callable) {
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    const auto* integer = compiler->deferType({"int"});
+    auto calls = 0;
+    const auto firstId = runtime.registerNativeFunction(
+        "firstPending",
+        [&](VirtualMachine*) { ++calls; },
+        {defParameter("value", integer, "")},
+        runtime.getVoidType(),
+        ""
+    );
+    BOOST_REQUIRE(firstId.isValid());
+    BOOST_REQUIRE(runtime.registerScriptFunction("sourceBetween", "source.nomad", "").isValid());
+    const auto secondId = runtime.registerNativeFunction(
+        "secondPending",
+        [&](VirtualMachine*) { ++calls; },
+        {defParameter("value", integer, "")},
+        runtime.getVoidType(),
+        ""
+    );
+    BOOST_REQUIRE(secondId.isValid());
+    auto* first = runtime.getNativeFunction(firstId);
+    auto* second = runtime.getNativeFunction(secondId);
+    first->resolveParameterType(0, runtime.getIntegerType());
+
+    BOOST_CHECK_EXCEPTION(
+        completeNativeFunctionSignatures(runtime),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()} == "Native function 'secondPending' has an unresolved signature";
+        }
+    );
+    BOOST_TEST(!first->isSignatureResolved());
+    BOOST_TEST(!second->isSignatureResolved());
+    BOOST_CHECK_THROW((void)first->getFn(), NomadException);
+    BOOST_CHECK_THROW((void)second->getFn(), NomadException);
+
+    second->resolveParameterType(0, runtime.getIntegerType());
+    completeNativeFunctionSignatures(runtime);
+    BOOST_TEST(first->isSignatureResolved());
+    BOOST_TEST(second->isSignatureResolved());
+    BOOST_TEST(calls == 0);
+
+    VirtualMachine machine(&runtime);
+    const InterpreterValue arguments[]{
+        {runtime.getIntegerType(), RuntimeValue{NomadInteger{42}}}
+    };
+    const auto firstResult = Interpreter{machine}.runFunction(firstId, arguments);
+    const auto secondResult = Interpreter{machine}.runFunction(secondId, arguments);
+    BOOST_TEST(firstResult.getType()->isVoid());
+    BOOST_TEST(secondResult.getType()->isVoid());
+    BOOST_TEST(calls == 2);
 }
 
 BOOST_AUTO_TEST_CASE(deferred_callback_order_is_checked_before_any_pending_signatures_are_completed) {
@@ -569,6 +625,13 @@ BOOST_AUTO_TEST_CASE(overload_conflicts_are_reported_after_type_resolution) {
     BOOST_TEST(std::ranges::any_of(result.diagnostics, [](const auto& diagnostic) {
         return diagnostic.message.find("same parameter types") != NomadString::npos;
     }));
+    BOOST_CHECK_EXCEPTION(
+        completeNativeFunctionSignatures(runtime),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()}.find("same parameter types") != NomadString::npos;
+        }
+    );
     BOOST_TEST(!runtime.getNativeFunction(firstId)->isSignatureResolved());
     BOOST_TEST(!runtime.getNativeFunction(secondId)->isSignatureResolved());
     BOOST_CHECK_THROW((void)runtime.getNativeFunction(firstId)->getFn(), NomadException);

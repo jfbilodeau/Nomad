@@ -209,4 +209,57 @@ bool canRegisterMemberSignature(
     return true;
 }
 
+void completeNativeFunctionSignatures(Runtime& runtime) {
+    const auto& typeManager = runtime.getTypeManager();
+    std::vector<NativeFunction*> pending;
+    for (
+        auto id = runtime.getFirstNativeFunctionId();
+        id != CallableId::INVALID;
+        id = runtime.getNextNativeFunctionId(id)
+    ) {
+        auto* function = runtime.getNativeFunction(id);
+        if (!function->isSignatureResolved()) {
+            if (
+                !typeManager.ownsType(function->getReturnType()) ||
+                std::ranges::any_of(
+                    function->getParameters(),
+                    [&typeManager](const auto& parameter) {
+                        return !typeManager.ownsType(parameter.type);
+                    }
+                )
+            ) {
+                throw NomadException("Native function '" + function->getQualifiedName() + "' has an unresolved signature");
+            }
+
+            pending.push_back(function);
+        }
+    }
+
+    for (const auto* function : pending) {
+        NomadString error;
+        if (!validateCallbackParameterOrder(function->getParameters(), error)) {
+            throw NomadException("Cannot resolve native function '" + function->getQualifiedName() + "': " + error);
+        }
+
+        const auto& lookupKey = runtime.getFunctionLookupKey(function->getId());
+        if (runtime.getFunctionOverloadCount(lookupKey) > 1) {
+            if (
+                !canOverloadCallable(
+                    runtime,
+                    lookupKey,
+                    function->getParameters(),
+                    error,
+                    function->getId()
+                )
+            ) {
+                throw NomadException("Cannot resolve native function '" + function->getQualifiedName() + "': " + error);
+            }
+        }
+    }
+
+    for (auto* function : pending) {
+        function->completeSignatureResolution();
+    }
+}
+
 } // namespace nomad
