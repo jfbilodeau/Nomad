@@ -210,6 +210,8 @@ fun initializeEntity
     assert this.body.width == 0.0
     assert this.body.height == 0.0
     assert this.radius == 0.0
+    assert this.sprite.x == 0.0
+    assert this.sprite.y == 0.0
     assert this.visible
     assert this.opacity == 1.0
     assert this.z == 0.0
@@ -239,6 +241,11 @@ fun initializeEntity
     assert this.radius == 3.0
     this.body.none
     assert this.body.shape == 1
+    this.setSpriteAnchor 12.0 8.0
+    assert other.sprite.x == 12.0
+    assert other.sprite.y == 8.0
+    assert this.x == 1.0
+    assert this.y == 2.0
     this.visible = false
     this.opacity = 0.25
     this.z = 3.5

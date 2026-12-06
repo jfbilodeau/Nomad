@@ -3624,11 +3624,19 @@ geometry bindings require the exact stored-field layout; regenerate them after
 adding, reordering, or changing geometry fields.
 
 `Entity::getPosition()`, `getSize()`, `getPreviousPosition()`, `getVelocity()`,
-and `getDestination()` return independent `PointF` snapshots, not live views or
+`getDestination()`, and `getSpriteAnchor()` return independent `PointF` snapshots, not live views or
 mutable aliases. Position retains its existing anchor/body-coordinate meaning;
 these values are not sprite or collision bounding boxes. Existing coordinate
 setter, movement-destination, and size behavior is unchanged. Rebuild native C++
 consumers for these constructor and accessor changes.
+
+Entity's source `spriteX` and `spriteY` fields are initially zero and share their
+values with native anchor accessors, rendering, and legacy context APIs. Source
+`setSpriteAnchor` accepts two floats or a Point; generated calls use
+`invokeSetSpriteAnchor(machine, ...)`. Anchor changes do not move the entity,
+change its destination, or replace native sprite/animation resources. The C++
+`getSpriteAnchor()` now returns an owning value instead of a borrowed reference.
+There is no extra Point construction per Entity.
 
 The generated `game_Entity` handle exposes the same stored `rectangle`,
 `previousPosition`, `velocity`, and `destination` values. Struct getters return
@@ -3702,7 +3710,7 @@ project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
 `game.Entity`. Source name, filter, body configuration, presentation, geometry/vector,
-pause, and speed state is shared with native accessors and existing legacy contexts. Other engine
+pause, speed, and sprite-anchor state is shared with native accessors and existing legacy contexts. Other engine
 state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their
 engine members and factory binding have been migrated.

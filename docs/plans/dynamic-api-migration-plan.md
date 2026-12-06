@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body resources, sprite/animation/text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite resources, animation/text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -3945,6 +3945,43 @@ Stop for review after validation. Next review the smallest sprite/animation
 state slice, preserving native resource lookup, playback/callback timing, and
 removal semantics. Keep parent/Scene/layer ownership and remaining context/
 selection migration separate.
+
+##### Source Entity sprite anchors: implemented and validated
+
+Review selected an anchor-only slice rather than changing native sprite lookup
+or animation state. The user approved two source float fields, initially zero,
+ordinary coordinate/Point setSpriteAnchor overloads, and an owning C++ PointF
+snapshot return. Scalar storage avoids an additional Point construction per
+Entity.
+
+The native sprite-anchor member is removed. Native setters/getters, generated
+bindings, typed source references, rendering, and legacy anchor/centering/
+repositioning entry points share the source coordinates. Anchor changes preserve
+position, movement destination, unclamped values, and sprite/animation identity.
+Rendering still subtracts the offsets. Native lookup, resources, playback,
+callbacks, physics, layer/Scene/selection/removal contracts are unchanged.
+Existing centering/repositioning code remains on its native path in this slice.
+There is no new compiler/VM behavior, resource API, alias, or state cache.
+
+Focused tests cover source/native/generated/legacy sharing across caller VMs,
+independent receivers, broadcast writes, source overloads without a Game,
+Point input-copy semantics, owning snapshots after changes, unchanged entity
+coordinates/destinations, centering, and retained native sprite identity.
+The runtime fixture checks shared defaults and anchor updates during real startup.
+
+ALL_BUILD, bindings, tooling, compiler exports, the LSP process test, headless
+module/runtime integration, packaged graphical smoke, and refreshed strict
+MkDocs checks pass. The 809-case remaining-unit group passes the changed cases
+and retains only its six known logging/constructor-cleanup assertions, with
+unchanged cleanup counts. Generated game bindings are current, and regenerated
+grammar output matches a second generation byte-for-byte.
+The full language group and manual gameplay validation were not rerun for this
+anchor-only slice. Entity construction still uses one Rectangle and three Points.
+
+Stop for review after validation. Next review animation playback controls
+separately from resource lookup and callback storage, preserving frame countdown,
+repeat/reverse behavior, and completion timing. Keep Scene/layer/parent ownership
+and remaining context/selection migration separate.
 
 ## Language: properties and private declarations
 

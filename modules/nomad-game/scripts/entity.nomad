@@ -9,6 +9,8 @@ open hub game
         paused = false
         sensorMask = 0
         speed = 0.0
+        spriteX = 0.0
+        spriteY = 0.0
         visible = true
         z = 0.0
 
@@ -29,6 +31,15 @@ open hub game
             this.velocity = new Point
             this.destination = new Point
             this.name = $"<entity{id}>"
+        end
+
+        fun setSpriteAnchor x:float y:float
+            this.spriteX = x
+            this.spriteY = y
+        end
+
+        fun setSpriteAnchor anchor:Point
+            this.setSpriteAnchor anchor.x anchor.y
         end
 
         fun setNoBody

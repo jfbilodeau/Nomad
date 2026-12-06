@@ -351,6 +351,8 @@ Entity references also expose writable stored fields:
 | `paused` | `bool` | `false` |
 | `sensorMask` | `int` | `0` |
 | `speed` | `float` | `0.0` |
+| `spriteX` | `float` | `0.0` |
+| `spriteY` | `float` | `0.0` |
 | `visible` | `bool` | `true` |
 | `z` | `float` | `0.0` |
 | `rectangle` | `Rectangle` | The supplied position and zero width/height |
@@ -387,6 +389,18 @@ Legacy `this.*` and `other.*` APIs retain their existing context and selection
 behavior. Project directory configuration and factory invocation for object
 scripts are not connected yet. This increment does not add native `position`,
 `size`, or bounding-box properties.
+
+### Sprite anchors
+
+`target.spriteX` and `target.spriteY` are writable sprite-anchor offsets.
+`target.setSpriteAnchor x y` sets both, and `target.setSpriteAnchor point` accepts
+a Point value. These source members share the same values as native accessors
+and legacy `this.sprite.x`/`other.sprite.x` and Y access.
+
+Rendering subtracts the offsets from the entity position. Setting an anchor
+does not move the entity, change its movement destination, or alter its sprite
+or animation. Values are not clamped. Existing legacy centering and repositioning
+methods keep their current behavior; sprite resources and playback remain native.
 
 ### Body filters
 

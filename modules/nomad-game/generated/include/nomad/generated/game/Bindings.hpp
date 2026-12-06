@@ -504,6 +504,20 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadFloat getSpriteX(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSpriteX(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getSpriteY(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSpriteY(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
     [[nodiscard]] ::nomad::generated::game::Point getVelocity(
         nomad::VirtualMachine& machine
     ) const;
@@ -634,6 +648,15 @@ public:
         ::nomad::generated::game::body bodyTypeArgument,
         nomad::NomadFloat widthArgument,
         nomad::NomadFloat heightArgument
+    );
+    void invokeSetSpriteAnchor(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Point& anchorArgument
+    );
+    void invokeSetSpriteAnchor(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
     );
     void invokeSetVelocity(
         nomad::VirtualMachine& machine,

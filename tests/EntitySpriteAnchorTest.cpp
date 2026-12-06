@@ -6,6 +6,7 @@
 #include <TestSystemFunctions.hpp>
 
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameExecutionContext.hpp>
 #include <nomad/game/Scene.hpp>
@@ -59,6 +60,58 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     BOOST_TEST(entity.getY() == 75.0f);
     BOOST_TEST(entity.getSpriteX() == 12.0f);
     BOOST_TEST(entity.getSpriteY() == 8.0f);
+    const auto& snapshot = entity.getSpriteAnchor();
+    entity.setSpriteAnchor(PointF{-5.0f, 3.0f});
+    BOOST_TEST(snapshot.getX() == 12.0f);
+    BOOST_TEST(snapshot.getY() == 8.0f);
+    generated::game::game_Entity alias(*machine, entity.getEntityObject());
+    BOOST_TEST(alias.getSpriteX(*machine) == -5.0f);
+    BOOST_TEST(alias.getSpriteY(*machine) == 3.0f);
+    Entity other(scene, game->getEntityVariables(), 2, 20.0f, 30.0f, 1);
+    game->getCurrentContext()->reset(nullptr, &other);
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    interpreter.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    BOOST_REQUIRE(interpreter.getInterpreter().execute("target.setSpriteAnchor (-7.0) 4.0", interpreter));
+    BOOST_TEST(entity.getSpriteX() == -7.0f);
+    BOOST_TEST(entity.getSpriteY() == 4.0f);
+    BOOST_TEST(other.getSpriteX() == 0.0f);
+    BOOST_TEST(other.getSpriteY() == 0.0f);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &other);
+    BOOST_REQUIRE(interpreter.getInterpreter().execute("target.spriteX = 9.0", interpreter));
+    BOOST_TEST(alias.getSpriteX(*machine) == 9.0f);
+    BOOST_TEST(alias.getSpriteY(*machine) == 4.0f);
+    game->getCurrentContext()->addOtherEntity(&entity);
+    game->getCurrentContext()->addOtherEntity(&other);
+    BOOST_REQUIRE(interpreter.getInterpreter().execute("other.sprite.y = -2.0", interpreter));
+    BOOST_TEST(alias.getSpriteY(*machine) == -2.0f);
+    BOOST_TEST(other.getSpriteY() == -2.0f);
+    BOOST_TEST(entity.getX() == 100.0f);
+    BOOST_TEST(entity.getY() == 75.0f);
+    BOOST_TEST(entity.getDestination().getX() == 0.0f);
+    BOOST_TEST(entity.getDestination().getY() == 0.0f);
+}
+
+BOOST_AUTO_TEST_CASE(source_anchor_overloads_work_without_native_game_resources) {
+    Runtime runtime;
+    compileSystemFunctions(runtime);
+    compileGameGeometry(runtime);
+    compileGameEntity(runtime);
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    auto entity = generated::game::game_Entity::create(machine, 7, 11.0f, 13.0f);
+    BOOST_TEST(entity.getSpriteX(machine) == 0.0f);
+    BOOST_TEST(entity.getSpriteY(machine) == 0.0f);
+    entity.invokeSetSpriteAnchor(machine, 2.0f, 3.0f);
+    BOOST_TEST(entity.getSpriteX(machine) == 2.0f);
+    BOOST_TEST(entity.getSpriteY(machine) == 3.0f);
+    auto anchor = generated::game::Point::create(machine, -4.0f, 8.0f);
+    entity.invokeSetSpriteAnchor(machine, anchor);
+    anchor.setX(99.0f);
+    BOOST_TEST(entity.getSpriteX(machine) == -4.0f);
+    BOOST_TEST(entity.getSpriteY(machine) == 8.0f);
+    BOOST_TEST(entity.getX(machine) == 11.0f);
+    BOOST_TEST(entity.getY(machine) == 13.0f);
 }
 
 BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
@@ -96,6 +149,10 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     BOOST_TEST(entity.getY() == 75.0f);
     BOOST_TEST(entity.getSpriteX() == 16.0f);
     BOOST_TEST(entity.getSpriteY() == 9.0f);
+    const generated::game::game_Entity alias(*machine, entity.getEntityObject());
+    BOOST_TEST(alias.getSpriteX(*machine) == 16.0f);
+    BOOST_TEST(alias.getSpriteY(*machine) == 9.0f);
+    BOOST_TEST(entity.getSprite() == &sprite);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

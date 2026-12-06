@@ -1152,31 +1152,43 @@ const Sprite* Entity::getSprite() const {
 }
 
 void Entity::setSpriteX(NomadFloat x) {
-    m_spriteAnchor.setX(x);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setSpriteX(machine, x);
 }
 
 NomadFloat Entity::getSpriteX() const {
-    return m_spriteAnchor.getX();
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getSpriteX(machine);
 }
 
 void Entity::setSpriteY(NomadFloat y) {
-    m_spriteAnchor.setY(y);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setSpriteY(machine, y);
 }
 
 NomadFloat Entity::getSpriteY() const {
-    return m_spriteAnchor.getY();
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getSpriteY(machine);
 }
 
 void Entity::setSpriteAnchor(const PointF& anchor) {
-    m_spriteAnchor = anchor;
+    setSpriteAnchor(anchor.getX(), anchor.getY());
 }
 
 void Entity::setSpriteAnchor(NomadFloat x, NomadFloat y) {
-    m_spriteAnchor.set(x, y);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeSetSpriteAnchor(machine, x, y);
 }
 
-const PointF& Entity::getSpriteAnchor() const {
-    return m_spriteAnchor;
+PointF Entity::getSpriteAnchor() const {
+    return {getSpriteX(), getSpriteY()};
 }
 
 void Entity::setAnimation(const Animation* animation) {

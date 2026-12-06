@@ -229,7 +229,7 @@ public:
 
     void setSpriteAnchor(const PointF& anchor);
     void setSpriteAnchor(NomadFloat x, NomadFloat y);
-    [[nodiscard]] const PointF& getSpriteAnchor() const;
+    [[nodiscard]] PointF getSpriteAnchor() const;
 
     void setAnimation(const Animation* animation);
     [[nodiscard]] const Animation* getAnimation() const;
@@ -358,7 +358,6 @@ private: // Data members
     bool m_inCamera = false;
 
     // Visuals
-    PointF m_spriteAnchor;  // Sprite image anchor point
     const Sprite* m_sprite = nullptr;
     const Animation* m_animation = nullptr;
     NomadInteger m_currentFrame = 0;
