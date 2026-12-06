@@ -78,12 +78,12 @@ BOOST_AUTO_TEST_CASE(fixed_type_getters_preserve_per_runtime_identity_through_re
     constexpr auto getters = std::array{
         &Runtime::getVoidType, &Runtime::getBooleanType, &Runtime::getIntegerType, &Runtime::getFloatType,
         &Runtime::getStringType, &Runtime::getFileNameType, &Runtime::getFunctionNameType,
-        &Runtime::getLineNumberType, &Runtime::getNotificationCallbackArgumentType, &Runtime::getDelegateDispatchType
+        &Runtime::getLineNumberType, &Runtime::getDelegateCallbackType, &Runtime::getDelegateDispatchType
     };
     const auto names = std::array{
         VOID_TYPE_NAME, BOOLEAN_TYPE_NAME, INTEGER_TYPE_NAME, FLOAT_TYPE_NAME, STRING_TYPE_NAME,
         FILE_NAME_TYPE_NAME, FUNCTION_NAME_TYPE_NAME, FUNCTION_LINE_NUMBER_TYPE_NAME,
-        NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME, DELEGATE_DISPATCH_TYPE_NAME
+        DELEGATE_CALLBACK_TYPE_NAME, DELEGATE_DISPATCH_TYPE_NAME
     };
     Runtime firstRuntime;
     Runtime secondRuntime;

@@ -32,7 +32,7 @@ void EventRegistrationManager::registerUserEvent(const NomadString &name, Closur
     m_registrations.emplace_back(SystemEvent::User, std::move(closure), name);
     if (returnType != nullptr && !returnType->isVoid()) {
         log::warning(
-            "Notification handler for '" + name + "' returns '" +
+            "Delegate callback for '" + name + "' returns '" +
             returnType->getTypeName() + "'; its result will be ignored"
         );
     }

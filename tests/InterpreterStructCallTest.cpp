@@ -1043,7 +1043,7 @@ BOOST_AUTO_TEST_CASE(raw_host_calls_reject_unexpanded_event_parameters_and_relea
     const RuntimeValueGuard textOwner(*runtime.getStringType(), &text);
     RuntimeValue receiver{NomadString{"borrowed expanded-call receiver"}};
     const RuntimeValueGuard receiverOwner(*runtime.getStringType(), &receiver);
-    for (const auto* type : {runtime.getDelegateDispatchType(), runtime.getNotificationCallbackArgumentType()}) {
+    for (const auto* type : {runtime.getDelegateDispatchType(), runtime.getDelegateCallbackType()}) {
         const auto functionId = runtime.registerScriptFunction(
             "expandedHost" + type->getTypeName(), "expanded-host.nomad", ""
         );

@@ -76,12 +76,12 @@ void Game::initSceneFunctions() {
         {
             defParameter(
                 "event",
-                m_runtime->getNotificationCallbackArgumentType(),
+                m_runtime->getDelegateCallbackType(),
                 NomadParamDoc("The event to set the callback for")
             )
         },
         m_runtime->getVoidType(),
-        NomadDoc("Sets the notification callback for this scene. Non-void results are discarded, with one warning when registered.")
+        NomadDoc("Registers a delegate callback for this scene. Non-void results are discarded, with one warning when registered.")
     );
 
     m_runtime->registerNativeFunction(

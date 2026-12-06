@@ -1173,7 +1173,7 @@ registration order, ending at `ConstantId::INVALID`. Hub constant members also
 contain a `ConstantId`. Constant IDs do not implicitly convert to integers or
 other ID categories.
 
-### Delegate notification IDs
+### Delegate IDs
 
 Include `<nomad/script/Delegate.hpp>` for `DelegateId`, `DelegateDefinition`, and
 `DelegateDispatch`. `Runtime::registerDelegate(name, parameters, returnType)` returns a `DelegateId`,
@@ -1188,13 +1188,14 @@ Omitting `returnType` declares a void signature. `DelegateDefinition::callbackTy
 borrows the named `FunctionType` signature; `getReturnType()` exposes its result.
 `Runtime::getTypeByName(name)` resolves that callback signature for parameter
 annotations. Signature compatibility compares parameter types/order and return
-type; the declaration's separate DelegateId keeps notification identities distinct.
+type; the declaration's separate DelegateId keeps registration and dispatch
+identities distinct.
 
 `TypeManager::createDelegate(name, parameters, returnType)` creates a catalog-only
-notification, named callback signature, and DelegateType without publishing hub
+delegate declaration, named callback signature, and DelegateType without publishing hub
 members. Names are opaque strings;
 duplicate names return `DelegateId::INVALID` without logging. Use
-`Runtime::registerDelegate` for public declarations: catalog-only notifications are not
+`Runtime::registerDelegate` for public declarations: catalog-only delegates are not
 adopted when hubs are registered later, and public registration still rejects
 names already present in the catalog.
 
@@ -1267,19 +1268,18 @@ receive the original descriptor object. Descriptors do not contain
 captures or provide invoke/empty members. Unbound property access raises the
 existing missing-instance error. Descriptor references must not outlive Runtime.
 
-The native notification-registration pseudo-parameter is available through
-`Runtime::getNotificationCallbackArgumentType()`, under the internal
-`$NotificationCallbackArgument` name.
-It retains its event-ID-plus-callback argument behavior. Bare source `delegate`
+The native delegate-callback registration pseudo-parameter is available through
+`Runtime::getDelegateCallbackType()`, under the internal `$DelegateCallback` name.
+It retains its delegate-ID-plus-callback argument behavior. Bare source `delegate`
 now means signature metadata, not that expanded native argument shape.
 Typed callback namespace invocation and empty-value APIs are unchanged.
 
-Notification registration and dispatch receive the notification identity in the
+Delegate registration and dispatch receive the delegate identity in the
 first slot: construct `DelegateId{machine->getIdParameter(0)}` before lookup or
 dispatch. A registration parameter additionally supplies a borrowed `Closure*`
 in slot 1. Retain it with
 `ClosureRef(machine->getParameter(1).asObject<Closure>())` when storing a handler.
-The notification ID remains distinct from the callback reference.
+The delegate ID remains distinct from the callback reference.
 
 ### Keyword IDs
 
@@ -4593,7 +4593,7 @@ The raw-result overload remains limited to scalar/reference/void results.
 Both overloads retain scalar/reference explicit arguments. Use typed interpreter
 calls for aggregate explicit arguments or for retrieving struct results.
 
-Game notification registration uses the declared delegate's full signature.
+Game callback registration uses the declared delegate's full signature.
 `Entity::registerEvent` and named user-event registration warn once per
 registration/replacement when a handler returns a non-void value. Dispatch still
 executes the handler, discards the result through its type, and does not repeat

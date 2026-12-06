@@ -96,7 +96,7 @@ void registerCallbackNativeFunctions(Runtime& runtime, CallbackStore& store) {
             store.closure = ClosureRef(virtualMachine->getParameter(1).asObject<Closure>());
         },
         {
-            defParameter("event", runtime.getNotificationCallbackArgumentType(), NomadParamDoc("Event to handle")),
+            defParameter("event", runtime.getDelegateCallbackType(), NomadParamDoc("Event to handle")),
         },
         runtime.getVoidType(),
         NomadDoc("Register an event handler")

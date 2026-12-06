@@ -204,7 +204,7 @@ ParameterShape TypeManager::getParameterShape(const Type* type) const {
         return ParameterShape::EventDispatch;
     }
 
-    if (type == getTypeByName(NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME)) {
+    if (type == getTypeByName(DELEGATE_CALLBACK_TYPE_NAME)) {
         return ParameterShape::EventCallback;
     }
 

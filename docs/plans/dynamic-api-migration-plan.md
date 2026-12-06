@@ -4149,7 +4149,7 @@ Step 3 reviewed direction, not yet implemented:
   describes its executable target. Typed callback compatibility and invocation
   remain checked. Existing named-delegate namespace helpers are not removed by
   introducing the metadata-only generic descriptor.
-- The notification-callback pseudo-parameter retains its separate internal
+- The delegate-callback pseudo-parameter retains its separate internal
   identity and expanded argument behavior. Generic signature
   descriptors must not overwrite or impersonate that registration.
 - Callable metadata supports ordinary filtering by short/qualified name,
@@ -4177,7 +4177,7 @@ Agreed prerequisite sequence:
 
 1. Metadata-only generic-delegate type and typed signature selectors, with
    signature metadata separate from closure/function metadata and no generic
-   invoke/empty members. Preserve ordinary typed closure and notification behavior.
+   invoke/empty members. Preserve ordinary typed closure, registration, and dispatch behavior.
 2. Foreign callable template inference and getFunctions with typed Array<T>
    results, using existing catalog and collection mechanisms.
 3. Loop-based source filtering and the Nomad-first test POC on the regular
@@ -4188,7 +4188,7 @@ Agreed prerequisite sequence:
 
 Implement one reviewable prerequisite at a time. Do not silently extend these
 decisions into dynamic invocation, new opcodes, general reflection, collection
-semantics, or changes to ordinary assertion/notification behavior.
+semantics, or changes to ordinary assertion, callback registration, or dispatch behavior.
 
 ##### Delegate signature foundation: implemented and validated
 
@@ -4212,7 +4212,7 @@ TypeManager owns the declaration and its descriptor, retaining stable IDs and
 metadata. Runtime owns constant caching and property registration. Signature
 objects retain no VM or Interpreter. A public source-type spelling allows the
 internal generic type to be named without exposing dollar-prefixed source
-identifiers. The expanded native notification parameter retains its separate
+identifiers. The expanded native delegate-callback parameter retains its separate
 $DelegateCallback identity and existing argument behavior.
 
 Selector types are not mistaken for source classes by binding generation.
@@ -4224,7 +4224,7 @@ constant IDs are obtained only on value-loading paths.
 Focused source/host tests cover concrete and erased parameters/returns,
 compatible and incompatible selectors, source fields, typed defaults,
 canonical values across catalog growth, immutable metadata, callback separation,
-unbound access, and interpreter use. Existing callback/notification and allocation
+unbound access, and interpreter use. Existing callback registration/dispatch and allocation
 regressions remain applicable.
 
 ALL_BUILD, bindings, tooling, value cleanup, compiler exports, the LSP process,
@@ -4235,17 +4235,22 @@ known logging assertions; stored-game coverage (11) retains the four known
 constructor-cleanup assertions with unchanged relative counts. No baseline
 expectations were suppressed or changed.
 
-##### Delegate signature boundary cleanup: approved and implementing
+The regenerated grammar matches a second generation byte-for-byte. Editor
+hover/signature help uses the public delegate spelling, not $GenericDelegate.
+Other game shards, full packaging/distribution, and manual gameplay were not
+rerun for this foundation slice.
 
-The user approved clarifying the legacy notification API, keeping signatures
+##### Delegate signature boundary cleanup: implemented and validated
+
+The user approved clarifying the legacy delegate-callback API, keeping signatures
 entirely separate from constants, and declaring public signature metadata in
 the system module's Nomad sources.
 
-- Rename the two-slot notification-registration type to
-  NotificationCallbackArgumentType, with internal name
-  $NotificationCallbackArgument and getNotificationCallbackArgumentType.
-  Rename its compiler argument/factory APIs and native users consistently.
-  Preserve notification IDs, closures, stack layout, and dispatch behavior.
+- Keep the two-slot delegate-callback registration type separate from signature
+  descriptors. The original DelegateCallbackType, $DelegateCallback, and
+  getDelegateCallbackType names are restored after terminology review.
+  Compiler argument/factory APIs and native users use the same vocabulary.
+  Preserve DelegateIds, closures, stack layout, and dispatch behavior.
 - Remove the signature ConstantId/cache API and all constant-backed signature
   expression, interpreter, and formatting paths. Runtime.getDelegateSignature
   returns the declaration's canonical strong descriptor reference.
@@ -4268,13 +4273,85 @@ the system module's Nomad sources.
   architecture. Do not implement getFunctions-specific resolution or new syntax
   without agreement.
 
-The regenerated grammar matches a second generation byte-for-byte. Editor
-hover/signature help uses the public delegate spelling, not $GenericDelegate.
-Other game shards, full packaging/distribution, and manual gameplay were not
-rerun for this foundation slice.
+The runtime smoke exposed an initialization ownership bug: the new default-load
+path used DelegateType.initValue while the result register still contained an
+untyped previous value. Initialization now retains the descriptor without using
+typed replacement, and the existing type-default instruction clears its unowned
+result slot before calling initValue. Typed assignment semantics remain unchanged.
+Focused regression assertions preserve a previously stored object and scalar
+across named-signature loading.
 
-Stop after validating this increment. Next implement reusable foreign callable
-template inference, then system.getFunctions with Array<T> results. Function/
+ALL_BUILD passes. A headless regular-game-runtime smoke verifies erased and typed
+selectors, source fields, qualified signature names, all three metadata getters,
+direct and expression formatting, existing constants, typed invocation/empty
+callbacks, entity callback payloads, and scheduled scene callbacks.
+Bare descriptor defaults remain unbound and property access reports the existing
+missing-instance fault with a failing process exit.
+
+An explicitly module-free project compile-check accepts core signature values
+and formatting, and rejects signature metadata access with a diagnostic.
+Existing generated game bindings are current. The final built SDK reproduces the
+regenerated editor grammar byte-for-byte; refreshed strict MkDocs validation
+passes. Unit tests were updated and compiled but deliberately not executed.
+Other gameplay, full packaging/distribution, and cross-platform validation were
+not rerun for this cleanup.
+
+##### Delegate/callback terminology: restored, validation pending
+
+The user rejected introducing notification as a separate Nomad term. Restore
+DelegateCallbackArgument, createDelegateCallbackArgument,
+addDelegateCallbackArgument, DelegateCallbackType, DELEGATE_CALLBACK_TYPE_NAME,
+Runtime.getDelegateCallbackType, and the internal $DelegateCallback name.
+Keep the expanded registration argument distinct from bare delegate signature
+descriptors without inventing another language concept or compatibility aliases.
+
+Affected language and embedding documentation, native API descriptions, and
+return-value warnings now use delegate/callback terminology. Updated test call
+sites retain their existing coverage. Protocol notifications and physics
+collision terminology are unrelated and unchanged.
+
+Validate ALL_BUILD and a focused regular-runtime callback/descriptor smoke check.
+Unit suites remain deferred for this iteration. The approved foreign-template
+design below is unchanged and remains the next separate reviewable increment.
+
+##### Next prerequisite: foreign callable templates, design agreed
+
+Current foreign headers resolve parameter and return annotations to concrete
+types. Native TypeReference carries only a name, and existing constructor
+templates support flat parameter substitution rather than nested callable
+parameter/return patterns. Reuse these registration and specialization
+mechanisms where possible, without adding getFunctions-specific compiler logic.
+
+Agreed next increment:
+
+1. Retain structured type patterns and callable-local type variables for foreign
+   free/hub function declarations. Ordinary registered types retain their meaning.
+   Return annotations reuse variables introduced in parameter annotations.
+2. Infer variables from arguments, including delegate<T>, then resolve concrete
+   parameters and nested returns such as Array<T> through the existing type
+   families. Cache ordinary concrete callable specializations and preserve the
+   existing overload, callback-order, and ownership rules.
+3. Use a native specialization factory receiving resolved types and producing
+   an ordinary native callback. It can capture the compiler-selected return
+   array type without adding VM execution-context state or instructions.
+   Do not derive that type solely from the runtime descriptor: a compatible
+   descriptor's declaration can differ from its static typed selector.
+4. Add system.getFunctions only after the reusable foreign-template foundation
+   is validated. Source generic bodies, queryFunctions, callable-target metadata,
+   and the test runner remain subsequent increments.
+
+The user selected any otherwise unresolved unqualified type name for implicit
+callable-local variables, rather than restricting names to single-uppercase T/U.
+Ordinary registered types retain their meaning. This intentionally favors
+flexibility even though an ordinary unknown-type typo can become a generic
+parameter. Qualified unknown names and normal identifier rules are unchanged.
+
+The user approved specialization factories for native binding, rather than
+supplying callable metadata through new VM execution-context state.
+Template implementation has not started; this is the next reviewable increment.
+
+Stop for review after this validated cleanup. Next implement reusable foreign
+callable template inference, then system.getFunctions with Array<T> results. Function/
 closure source metadata, test-module execution, caller-info annotations, and
 generic Nomad function bodies remain subsequent reviewed work. No new VM opcode
 or separate test runtime is introduced.

@@ -1512,7 +1512,7 @@ void Entity::registerEvent(DelegateId eventId, ClosureRef closure) {
     const auto* returnType = function->getReturnType();
     if (returnType != nullptr && !returnType->isVoid()) {
         log::warning(
-            "Notification handler '" + function->getQualifiedName() + "' returns '" +
+            "Delegate callback '" + function->getQualifiedName() + "' returns '" +
             returnType->getTypeName() + "'; its result will be ignored"
         );
     }

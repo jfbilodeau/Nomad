@@ -2345,10 +2345,10 @@ bool parseArgumentSyntax(
                 return false;
             }
 
-            arguments->add(createNotificationCallbackArgument(
+            arguments->add(createDelegateCallbackArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
-                context->getRuntime()->getNotificationCallbackArgumentType(),
+                context->getRuntime()->getDelegateCallbackType(),
                 eventId,
                 std::move(callback)
             ));

@@ -1593,13 +1593,13 @@ same-named public functions or functions private to another file.
 
 ## Callbacks and Events
 
-Nomad supports named delegate signatures and event notifications. A delegate name
-identifies both a callback value type and a distinct notification. Delegate values
-retain their captured state; foreign functions and the embedding engine decide
-when registered notification handlers run.
+Nomad supports named delegate signatures and callback registration and dispatch.
+A delegate name identifies a signature and provides the identity used to register
+or trigger matching callbacks. Callbacks retain their captured state; foreign
+functions and the embedding engine decide when registered handlers run.
 
 The `delegate` declaration replaces `event`, with no compatibility alias.
-Registering callbacks and dispatching notifications use foreign functions supplied
+Registering and dispatching callbacks use foreign functions supplied
 by the embedding engine; `on` and `trigger` are not standalone Nomad statements.
 For example, the game engine provides `this.on` and `this.trigger`.
 
@@ -1622,8 +1622,8 @@ later or in another source file.
 
 Compatible callbacks have the same parameter types/order and return type.
 Parameter names document the signature and need not match the implementation.
-Each delegate still identifies a distinct notification, even when two delegate
-signatures are compatible.
+Each delegate retains a distinct identity for registration and dispatch, even
+when two delegate signatures are compatible.
 
 ### Signature descriptors
 
@@ -1796,21 +1796,21 @@ callback argument. Use it at the root of a script or function body, not directly
 inside an `if` or loop. An explicit `fun ... end` inside a block establishes a
 new function body and may use `then` at its own root.
 
-### Declaring a notification
+### Delegate handler return values
 
 ```nomad
 delegate bespokeEvent x:int y:float z:string
 ```
 
-Notifications may declare a return type. In the game engine, `this.on` still
+Delegates may declare a return type. In the game engine, `this.on` still
 executes return-valued handlers normally, but ignores their results and warns
 once each time a handler is registered or replaced. Dispatch does not repeat the
 warning. Results are not collected or combined, and handler errors propagate.
 
-The handler must match the notification's complete delegate signature, including
+The handler must match the complete delegate signature, including
 its return type. Void, scalar, reference, struct, and empty-struct results are
-released normally after notification execution. Calling the same delegate value
-directly through `invoke` still returns its result.
+released normally after handler execution. Invoking a callback through its
+delegate namespace still returns the result.
 
 ### Registering an entity callback handler
 
@@ -1833,12 +1833,12 @@ this.on bespokeEvent handleBespokeEvent
 ### Triggering an entity event
 
 ```nomad
-this.trigger bespokeEvent 10 20.0 "notification"
+this.trigger bespokeEvent 10 20.0 "message"
 ```
 
 Notes:
 
-- Events are global names. Multiple handlers can register for the same event and the engine defines the dispatch order and lifetime semantics.
+- Delegate names follow script and hub naming rules. Multiple handlers can register for the same delegate and the engine defines the dispatch order and lifetime semantics.
 - Event callback and dispatch foreign functions use the delegate declaration to determine their parameter types.
 - Foreign function names are host-defined. Other contexts may expose different event registration and dispatch foreign functions.
 - The embedding engine decides callback invocation context and lifetime.

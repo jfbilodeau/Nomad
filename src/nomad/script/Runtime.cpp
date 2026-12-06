@@ -66,7 +66,7 @@ Runtime::Runtime():
         registerType(std::make_unique<FileNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionLineNumberType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<NotificationCallbackArgumentType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
+        registerType(std::make_unique<DelegateCallbackType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<DelegateDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<DelegateType>(this, m_typeManager.reserveTypeId())).isInvalid()
     ) {
@@ -78,7 +78,7 @@ Runtime::Runtime():
     m_integerType = getTypeByName(INTEGER_TYPE_NAME);
     m_floatType = getTypeByName(FLOAT_TYPE_NAME);
     m_stringType = getTypeByName(STRING_TYPE_NAME);
-    m_notificationCallbackArgumentType = getTypeByName(NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME);
+    m_delegateCallbackType = getTypeByName(DELEGATE_CALLBACK_TYPE_NAME);
     m_delegateDispatchType = getTypeByName(DELEGATE_DISPATCH_TYPE_NAME);
     m_fileNameType = getTypeByName(FILE_NAME_TYPE_NAME);
     m_functionNameType = getTypeByName(FUNCTION_NAME_TYPE_NAME);
@@ -91,7 +91,7 @@ Runtime::Runtime():
         m_integerType == nullptr ||
         m_floatType == nullptr ||
         m_stringType == nullptr ||
-        m_notificationCallbackArgumentType == nullptr ||
+        m_delegateCallbackType == nullptr ||
         m_delegateDispatchType == nullptr ||
         m_fileNameType == nullptr ||
         m_functionNameType == nullptr ||
@@ -232,7 +232,7 @@ Runtime::Runtime():
     registerKeyword("then", NomadDoc("Uses the remainder of a script or function root as a callback body"));
     registerKeyword("const", NomadDoc("Declares a constant"));
     registerKeyword("enum", NomadDoc("Declares an enum"));
-    registerKeyword("delegate", NomadDoc("Declares a named callback signature and notification"));
+    registerKeyword("delegate", NomadDoc("Declares a named delegate signature"));
 
     registerConstant("false", RuntimeValue(NOMAD_FALSE), getBooleanType());
     registerConstant("true", RuntimeValue(NOMAD_TRUE), getBooleanType());
@@ -3113,8 +3113,8 @@ const Type* Runtime::getFunctionType() const {
     return getTypeByName(FUNCTION_TYPE_NAME);
 }
 
-const Type* Runtime::getNotificationCallbackArgumentType() const {
-    return m_notificationCallbackArgumentType;
+const Type* Runtime::getDelegateCallbackType() const {
+    return m_delegateCallbackType;
 }
 
 const Type* Runtime::getDelegateDispatchType() const {

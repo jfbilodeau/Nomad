@@ -478,7 +478,7 @@ public:
     [[nodiscard]] const Type* getFloatType() const;
     [[nodiscard]] const Type* getStringType() const;
     [[nodiscard]] const Type* getFunctionType() const;
-    [[nodiscard]] const Type* getNotificationCallbackArgumentType() const;
+    [[nodiscard]] const Type* getDelegateCallbackType() const;
     [[nodiscard]] const Type* getDelegateDispatchType() const;
     [[nodiscard]] const Type* getFileNameType() const;
     [[nodiscard]] const Type* getFunctionNameType() const;
@@ -954,7 +954,7 @@ private:
     const Type* m_integerType = nullptr;
     const Type* m_floatType = nullptr;
     const Type* m_stringType = nullptr;
-    const Type* m_notificationCallbackArgumentType = nullptr;
+    const Type* m_delegateCallbackType = nullptr;
     const Type* m_delegateDispatchType = nullptr;
     const Type* m_fileNameType = nullptr;
     const Type* m_functionNameType = nullptr;

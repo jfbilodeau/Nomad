@@ -337,16 +337,16 @@ const FunctionType* FunctionType::asCallback() const {
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackType
-void NotificationCallbackArgumentType::initValue(RuntimeValue* value) const {
+// DelegateCallbackType
+void DelegateCallbackType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }
 
-NomadString NotificationCallbackArgumentType::getTypeName() const {
-    return NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME;
+NomadString DelegateCallbackType::getTypeName() const {
+    return DELEGATE_CALLBACK_TYPE_NAME;
 }
 
-NomadIndex NotificationCallbackArgumentType::getParameterStackValueCount() const {
+NomadIndex DelegateCallbackType::getParameterStackValueCount() const {
     if (getRuntime()->getType(getId()) != this) {
 
         return getSize();
@@ -355,23 +355,23 @@ NomadIndex NotificationCallbackArgumentType::getParameterStackValueCount() const
     return 2;
 }
 
-void NotificationCallbackArgumentType::emitFreeStackValue(OpCodeEmitter& emitter, const NomadIndex offset) const {
+void DelegateCallbackType::emitFreeStackValue(OpCodeEmitter& emitter, const NomadIndex offset) const {
     if (getRuntime()->getType(getId()) == this) {
         emitter.addOpCode(op_object_free_stack);
         emitter.addIndex(offset + 1);
     }
 }
 
-void NotificationCallbackArgumentType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
+void DelegateCallbackType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIdValue(sourceValue->getIdValue());
 }
 
-void NotificationCallbackArgumentType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = std::format("{}({})", NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME, value->getIdValue());
+void DelegateCallbackType::toString(const RuntimeValue* value, NomadString& string) const {
+    string = std::format("{}({})", DELEGATE_CALLBACK_TYPE_NAME, value->getIdValue());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventDispatchType
+// DelegateDispatchType
 void DelegateDispatchType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }

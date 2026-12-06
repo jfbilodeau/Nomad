@@ -67,7 +67,7 @@ std::unique_ptr<Argument> createExpressionArgument(
 );
 std::unique_ptr<Argument> createPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
 std::unique_ptr<Argument> createCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-std::unique_ptr<Argument> createNotificationCallbackArgument(
+std::unique_ptr<Argument> createDelegateCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
