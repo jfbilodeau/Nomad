@@ -30,7 +30,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <span>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -309,12 +308,6 @@ public:
     [[nodiscard]] bool canRegisterTypeName(const NomadString& name) const;
     void publishTypeHub(const Type& type);
     void publishTypeFamilyHub(const NomadString& name, NomadIndex argumentCount);
-    [[nodiscard]] bool canRegisterMemberSignature(
-        const NomadString& name,
-        MemberType type,
-        const std::vector<Parameter>& parameters,
-        NomadString& error
-    ) const;
     [[nodiscard]] std::optional<const Type*> getType(TypeId id) const;
     [[nodiscard]] const Type* getTypeByName(const NomadString& name) const;
     void getTypes(std::vector<const Type*>& types) const;
@@ -592,8 +585,6 @@ public:
     // Registration/inspection index key, including file-private and generated declaration scopes.
     [[nodiscard]] const NomadString& getFunctionLookupKey(CallableId id) const;
     [[nodiscard]] NomadIndex getFunctionOverloadCount(const NomadString& name) const;
-    // Checks a published free function's parameter signature against its scope's other signatures.
-    [[nodiscard]] bool validateFunctionOverload(CallableId id, NomadString& error) const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
     // The ID the next published callable receives; invalid when the callable table is full.
     [[nodiscard]] CallableId getNextCallableId() const;
@@ -633,12 +624,6 @@ public:
         std::vector<CallableId> candidates,
         const std::vector<OverloadArgument>& arguments
     ) const;
-    [[nodiscard]] bool validateCallbackParameterOrder(std::span<const Parameter> parameters, NomadString& error) const;
-    [[nodiscard]] bool validateCallbackOverload(
-        const std::vector<Parameter>& existing,
-        const std::vector<Parameter>& parameters,
-        NomadString& error
-    ) const;
     [[nodiscard]] ResolveResult resolveFunction(
         const NomadString& name,
         const std::vector<const Type*>& argumentTypes
@@ -653,9 +638,6 @@ public:
         const Type* classType,
         const std::vector<const Type*>& argumentTypes
     ) const;
-    // Describes why `result` is not resolved, e.g. "No overload of 'add' accepts arguments (string)".
-    [[nodiscard]] NomadString describeResolveFailure(const NomadString& name, const ResolveResult& result) const;
-
     // Keywords
     KeywordId registerKeyword(const NomadString& keyword, NomadDocArg);
     [[nodiscard]] KeywordId getKeywordId(const NomadString& keyword) const;
@@ -918,12 +900,6 @@ private:
     );
     CallableId addCallableToTable(const NomadString& lookupKey, std::unique_ptr<Function> function);
     void appendNativeMember(const NomadString& name, MemberReference member);
-    [[nodiscard]] bool canOverloadCallable(
-        const NomadString& name,
-        const std::vector<Parameter>& parameters,
-        NomadString& error,
-        CallableId excludedId = {}
-    ) const;
     [[nodiscard]] ResolveResult resolveAmong(
         std::vector<CallableId> candidates,
         const std::vector<const Type*>& argumentTypes

@@ -5,6 +5,7 @@
 #include <nomad/compiler/Argument.hpp>
 #include <nomad/compiler/CallNode.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/CompilerDiagnostic.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -349,7 +350,7 @@ const Function* resolveFunctionCallArguments(
                 return nullptr;
             }
 
-            error = runtime->describeResolveFailure(name, resolution);
+            error = describeResolveFailure(name, resolution);
 
             return nullptr;
         }
@@ -361,7 +362,7 @@ const Function* resolveFunctionCallArguments(
     const auto selected = arguments->resolveOverload(context, function, std::move(candidates));
 
     if (!selected.isResolved()) {
-        error = runtime->describeResolveFailure(name, selected);
+        error = describeResolveFailure(name, selected);
         return nullptr;
     }
     const auto* selectedFunction = runtime->getFunction(selected.id);

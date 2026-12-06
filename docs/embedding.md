@@ -2086,7 +2086,7 @@ by default. Properties also provide `getSetterVisibility()` and
 always private.
 
 Include `<nomad/compiler/AccessPolicy.hpp>` for
-`compiler::canAccessMember(runtime, member, declaringType, assignment, sourceName)`.
+`nomad::canAccessMember(runtime, member, declaringType, assignment, sourceName)`.
 It queries language visibility without reading or writing a value and takes a
 `const Runtime&`. `declaringType` defaults to
 `nullptr`, meaning an external caller; `assignment` defaults to `false` and
@@ -2096,7 +2096,7 @@ return `false`. The optional `sourceName` grants access to file-private owner
 types only in their declaring source. Presence of a getter/setter is a separate
 contract.
 
-`compiler::canAccessConstructor(runtime, id, declaringType, sourceName)` applies
+`nomad::canAccessConstructor(runtime, id, declaringType, sourceName)` applies
 the same lexical/source access rules to a selected constructor. Invalid
 constructor IDs return `false`; overload selection is a separate operation.
 The former Runtime query methods are removed.
@@ -2881,6 +2881,12 @@ selecting an ID. `argumentTypes` contains the known input types, with null
 entries where a type was not supplied. The former layout resolver and
 callable/layout result metadata are removed.
 
+Include `<nomad/compiler/CompilerDiagnostic.hpp>` and call the free function
+`nomad::describeResolveFailure(name, result)` to format a resolution failure.
+It returns an empty string for a resolved result. The former
+`Runtime::describeResolveFailure` method is removed; resolution still returns
+the same structured `ResolveResult`.
+
 Function overloads are selected by parameter count and types, independently of
 their implementation. Different parameter counts require all parameters to be
 ordinary values. Overloads with compiler-supplied source parameters
@@ -2906,10 +2912,15 @@ Known invalid native registrations are logged and return `CallableId::INVALID`
 before publishing the callable. Functions using compiler-owned deferred types
 are checked after resolution; a callback-order failure leaves the signature
 uncallable and produces a compilation diagnostic or explicit completion error.
-`validateCallbackParameterOrder(parameters, error)` and
-`validateCallbackOverload(existing, parameters, error)` allow hosts to check
-declared signatures before registration. They return false and describe the
-rejection in `error`; exclude hidden captures from the declared parameter view.
+Include `<nomad/compiler/CallableValidation.hpp>` and use
+`nomad::validateCallbackParameterOrder(parameters, error)` or
+`nomad::validateCallbackOverload(existing, parameters, error)` to check
+declared signatures before registration. These free functions replace the
+former Runtime methods and do not require an active Compiler. They return false
+and describe the rejection in `error`; exclude hidden captures from the declared
+parameter view.
+`nomad::haveSameParameterTypes(first, second)` compares parameter counts and
+exact type identities, ignoring parameter names and documentation.
 
 Functions, methods, and constructors share the `CallableId` type. Callable IDs
 do not implicitly convert to integers or other ID categories.
@@ -2935,9 +2946,16 @@ same-name signatures. Parameter-signature conflicts are checked during compilati
 `Compiler::createFunction` accepts an ordinary parameter vector; an omitted or
 empty vector supplies no initial parameters. Source-file entry registration still
 reports name collisions immediately.
-`validateFunctionOverload(id, error)` checks a registered free function's parameter
-signature against its scope's other signatures without logging. An invalid or non-function ID throws
-`NomadException`. These checks do not change callable-ID execution.
+Include `<nomad/compiler/CallableValidation.hpp>` and use
+`nomad::validateFunctionOverload(runtime, id, error)` to check a registered free
+function's parameter signature against its scope's other signatures. An invalid
+or non-function ID throws `NomadException`.
+`nomad::canOverloadCallable(runtime, name, parameters, error, excludedId)` checks
+whether a proposed signature can join a free-function overload set. Pass the
+Runtime lookup key; the optional `excludedId` omits an already registered
+signature. Both functions borrow a const Runtime, return false with a rejection
+description in `error`, and neither log nor register or complete callables.
+They replace the former Runtime methods and do not require an active Compiler.
 
 `Runtime::registerNativeClassProperty` returns a `PropertyId`;
 `Runtime::registerNativeClassMethod` and `registerNativeStructMethod` return
@@ -4582,10 +4600,13 @@ a registered manager-owned family into hub indexes. Missing families, mismatched
 arity, duplicate publication, and namespace collisions throw `NomadException`.
 Public families declared before their hub are included when that hub is created;
 catalog-only families are not adopted.
-`Runtime::canRegisterMemberSignature` checks a proposed member against the
-shared parser signature without registering it; an incompatible proposal
-returns false and an error description. Ordinary hosts should use Runtime's
-public family registration APIs.
+Include `<nomad/compiler/CallableValidation.hpp>` and use
+`nomad::canRegisterMemberSignature(runtime, name, type, parameters, error)` to
+check a proposed member against the shared parser signature without registering
+it. The function borrows a const Runtime; an incompatible proposal returns false
+and an error description without logging or creating a specialization. It
+replaces the former Runtime method. Ordinary hosts should use Runtime's public
+family registration APIs.
 
 Requesting a specialization creates a descriptor, not an object. The compiler resolves parameterized
 annotations in script parameters, function parameters, and delegate declarations

@@ -4,6 +4,7 @@
 
 #include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/CallNode.hpp>
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/CompilerException.hpp>
@@ -668,7 +669,7 @@ bool Compiler::checkMemberAccess(
     const NomadIndex column,
     const bool assignment
 ) const {
-    if (compiler::canAccessMember(
+    if (canAccessMember(
         *m_runtime,
         member, 
         getDeclaringType(function),
@@ -2893,7 +2894,7 @@ void Compiler::validateFunctionOverloads(CompilerContext* context) const {
         }
 
         NomadString error;
-        if (!m_runtime->validateFunctionOverload(function->getId(), error)) {
+        if (!validateFunctionOverload(*m_runtime, function->getId(), error)) {
             context->addError(
                 "Cannot overload function '" + function->getQualifiedName() + "': " + error,
                 function->getPath(),

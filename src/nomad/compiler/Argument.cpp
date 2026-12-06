@@ -4,6 +4,7 @@
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/CompilerDiagnostic.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -36,7 +37,7 @@ CallableId resolveCallbackFunction(
 
         const auto resolution = runtime->resolveFunction(registeredName, types);
         if (!resolution.isResolved()) {
-            report(runtime->describeResolveFailure(name, resolution));
+            report(describeResolveFailure(name, resolution));
 
             return CallableId::INVALID;
         }

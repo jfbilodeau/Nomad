@@ -9,8 +9,6 @@ namespace nomad {
 class Runtime;
 class Type;
 
-namespace compiler {
-
 // Language visibility only; private access requires the lexical declaring type, not a receiver's type.
 [[nodiscard]] bool canAccessMember(
     const Runtime& runtime,
@@ -25,7 +23,5 @@ namespace compiler {
     const Type* declaringType = nullptr,
     const NomadString& sourceName = {}
 );
-
-} // namespace compiler
 
 } // namespace nomad

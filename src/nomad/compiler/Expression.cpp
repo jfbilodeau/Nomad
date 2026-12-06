@@ -7,6 +7,7 @@
 #include <nomad/compiler/CallNode.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/CompilerDiagnostic.hpp>
 #include <nomad/compiler/FormatStringCompiler.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/SyntaxTree.hpp>
@@ -1118,7 +1119,7 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
 
         const auto resolution = m_arguments.resolveOverload(context, function, std::move(candidates));
         if (resolution.status != ResolveStatus::Resolved) {
-            reportError(context, function, runtime->describeResolveFailure(m_qualifiedName, resolution));
+            reportError(context, function, describeResolveFailure(m_qualifiedName, resolution));
             return;
         }
 
@@ -1734,7 +1735,7 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
 
     const auto resolution = m_arguments.resolveOverload(context, function, std::move(candidates));
     if (resolution.status != ResolveStatus::Resolved) {
-        reportError(context, function, runtime->describeResolveFailure(m_constructorName, resolution));
+        reportError(context, function, describeResolveFailure(m_constructorName, resolution));
         return;
     }
     const auto* selected = runtime->getConstructor(resolution.id);
@@ -1743,7 +1744,7 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
         return;
     }
 
-    if (!compiler::canAccessConstructor(
+    if (!canAccessConstructor(
         *runtime,
         selected->getId(),
         context->getCompiler()->getDeclaringType(function),

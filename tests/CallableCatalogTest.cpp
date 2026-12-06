@@ -10,6 +10,8 @@
 #include <nomad/Location.hpp>
 
 #include <nomad/compiler/CallNode.hpp>
+#include <nomad/compiler/CallableValidation.hpp>
+#include <nomad/compiler/CompilerDiagnostic.hpp>
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
@@ -1427,6 +1429,21 @@ BOOST_AUTO_TEST_CASE(native_functions_can_be_overloaded_on_parameter_type)
     runtime.getFunctionIds("test.convert", functionIds);
     BOOST_TEST(functionIds == std::vector<CallableId>({fromFloat, fromString}));
 
+    const auto& catalog = std::as_const(runtime);
+    NomadString error;
+    BOOST_TEST(validateFunctionOverload(catalog, fromFloat, error));
+    BOOST_TEST(validateFunctionOverload(catalog, fromString, error));
+    BOOST_CHECK_THROW(validateFunctionOverload(catalog, CallableId::INVALID, error), NomadException);
+    BOOST_TEST(canOverloadCallable(
+        catalog,
+        "test.convert",
+        {defParameter("value", runtime.getIntegerType(), "")},
+        error
+    ));
+    const auto& floatParameters = catalog.getFunction(fromFloat)->getParameters();
+    BOOST_TEST(!canOverloadCallable(catalog, "test.convert", floatParameters, error));
+    BOOST_TEST(canOverloadCallable(catalog, "test.convert", floatParameters, error, fromFloat));
+
     for (auto index = NomadIndex{0}; index < 128; ++index) {
         BOOST_REQUIRE(registerVoidNativeFunction(runtime, "test.growth" + std::to_string(index)).isValid());
     }
@@ -1499,7 +1516,7 @@ BOOST_AUTO_TEST_CASE(overload_resolution_reports_when_nothing_matches)
     const auto selected = runtime.resolveFunction("test.convert", {runtime.getBooleanType()});
 
     BOOST_TEST(!selected.isResolved());
-    BOOST_TEST(!runtime.describeResolveFailure("test.convert", selected).empty());
+    BOOST_TEST(!describeResolveFailure("test.convert", selected).empty());
 }
 
 BOOST_AUTO_TEST_CASE(overloads_can_have_different_parameter_counts)
@@ -2443,7 +2460,7 @@ BOOST_AUTO_TEST_CASE(resolve_function_reports_each_failure_status)
     const auto resolved = runtime.resolveFunction("test.convert", {runtime.getFloatType()});
     BOOST_TEST(resolved.status == ResolveStatus::Resolved);
     BOOST_TEST(resolved.candidates.size() == 1u);
-    BOOST_TEST(runtime.describeResolveFailure("test.convert", resolved).empty());
+    BOOST_TEST(describeResolveFailure("test.convert", resolved).empty());
 }
 
 BOOST_AUTO_TEST_CASE(resolve_function_picks_between_overloads)
@@ -2468,7 +2485,7 @@ BOOST_AUTO_TEST_CASE(resolve_function_picks_between_overloads)
     const auto wildcard = runtime.resolveFunction("test.convert", {nullptr});
     BOOST_TEST(wildcard.status == ResolveStatus::Ambiguous);
     BOOST_TEST(wildcard.candidates.size() == 2u);
-    BOOST_TEST(runtime.describeResolveFailure("test.convert", wildcard).find("Ambiguous") != NomadString::npos);
+    BOOST_TEST(describeResolveFailure("test.convert", wildcard).find("Ambiguous") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(resolve_callables_preserves_known_callback_constraints_while_types_are_pending)

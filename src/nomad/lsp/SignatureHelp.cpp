@@ -89,7 +89,7 @@ std::vector<const Callable*> findCallables(
         const auto* composite = type ? type->asCompositeType() : nullptr;
         if (composite == nullptr) return {};
         for (const auto* constructor : composite->getConstructors()) {
-            if (compiler::canAccessConstructor(
+            if (canAccessConstructor(
                 runtime,
                 constructor->getId(),
                 declaringType,
@@ -120,7 +120,7 @@ std::vector<const Callable*> findCallables(
                     method == nullptr ||
                     method->getClassType() != receiver ||
                     method->getShortName() != member ||
-                    !compiler::canAccessMember(
+                    !canAccessMember(
                         runtime,
                         method->getId(),
                         declaringType,

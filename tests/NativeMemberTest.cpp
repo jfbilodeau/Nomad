@@ -2,6 +2,8 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
+
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -952,6 +954,24 @@ BOOST_AUTO_TEST_CASE(member_templates_validate_against_existing_concrete_members
         .function = methodFunction(),
         .documentation = ""
     }).isValid());
+    const auto& catalog = std::as_const(runtime);
+    NomadString error;
+    BOOST_TEST(!canRegisterMemberSignature(catalog, "existingMethod", MemberType::Property, {}, error));
+    BOOST_TEST(!canRegisterMemberSignature(
+        catalog,
+        "existingMethod",
+        MemberType::Method,
+        {defParameter("value", runtime.getLineNumberType(), "")},
+        error
+    ));
+    BOOST_TEST(canRegisterMemberSignature(
+        catalog,
+        "existingMethod",
+        MemberType::Method,
+        {defParameter("value", nullptr, "")},
+        error
+    ));
+    BOOST_TEST(!runtime.getTypeManager().getMemberTemplateSignature("Family", "existingMethod").has_value());
     BOOST_TEST(!runtime.registerMemberTemplate("Family", "existingMethod", MemberType::Property));
     BOOST_TEST(!runtime.registerMemberTemplate("Family", "existingMethod", MemberType::Method));
     BOOST_TEST(!runtime.registerMemberTemplate("Family", "existingMethod", MemberType::Method, {

@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/InlineCallbackArgument.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 
 #include <nomad/script/Runtime.hpp>
@@ -55,7 +56,7 @@ bool InlineCallbackArgument::bindParameter(
     }
 
     NomadString error;
-    if (!context->getRuntime()->validateCallbackParameterOrder(
+    if (!validateCallbackParameterOrder(
         std::span<const Parameter>{callback->getParameters()}.first(expected->getParameterCount()), error
     )) {
         reportError(context, function, error);

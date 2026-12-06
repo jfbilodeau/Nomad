@@ -1,0 +1,41 @@
+// Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
+
+#pragma once
+
+#include <nomad/script/Callable.hpp>
+
+#include <span>
+#include <vector>
+
+namespace nomad {
+
+class Runtime;
+enum class MemberType;
+
+[[nodiscard]] bool haveSameParameterTypes(
+    const std::vector<Parameter>& first,
+    const std::vector<Parameter>& second
+);
+[[nodiscard]] bool validateCallbackParameterOrder(std::span<const Parameter> parameters, NomadString& error);
+[[nodiscard]] bool validateCallbackOverload(
+    const std::vector<Parameter>& existing,
+    const std::vector<Parameter>& parameters,
+    NomadString& error
+);
+[[nodiscard]] bool canOverloadCallable(
+    const Runtime& runtime,
+    const NomadString& name,
+    const std::vector<Parameter>& parameters,
+    NomadString& error,
+    CallableId excludedId = {}
+);
+[[nodiscard]] bool validateFunctionOverload(const Runtime& runtime, CallableId id, NomadString& error);
+[[nodiscard]] bool canRegisterMemberSignature(
+    const Runtime& runtime,
+    const NomadString& name,
+    MemberType type,
+    const std::vector<Parameter>& parameters,
+    NomadString& error
+);
+
+} // namespace nomad

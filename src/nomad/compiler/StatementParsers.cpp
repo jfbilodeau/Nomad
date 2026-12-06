@@ -4,6 +4,7 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -445,7 +446,7 @@ bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* fu
     }
 
     NomadString error;
-    if (!context->getRuntime()->validateCallbackParameterOrder(function->getParameters(), error)) {
+    if (!validateCallbackParameterOrder(function->getParameters(), error)) {
         context->addError(error, tokens);
 
         return false;

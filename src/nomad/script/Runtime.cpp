@@ -2,6 +2,7 @@
 
 #include <nomad/script/Runtime.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 
 #include <nomad/interpreter/InterpreterCallFrame.hpp>
@@ -32,14 +33,6 @@
 #include <utility>
 
 namespace nomad {
-
-namespace {
-
-bool haveSameParameterTypes(const std::vector<Parameter>& first, const std::vector<Parameter>& second) {
-    return std::ranges::equal(first, second, {}, &Parameter::type, &Parameter::type);
-}
-
-} // namespace
 
 Runtime::Runtime():
     m_typeManager(*this),
@@ -905,6 +898,7 @@ CallableId Runtime::registerNativeFunctionEntry(
         if (
             NomadString error;
             !canOverloadCallable(
+                *this,
                 name,
                 parameters,
                 error
@@ -1067,6 +1061,7 @@ void Runtime::validateNativeFunctionSignatures() {
         if (getFunctionOverloadCount(lookupKey) > 1) {
             if (
                 !canOverloadCallable(
+                    *this,
                     lookupKey,
                     function->getParameters(),
                     error,
@@ -2282,65 +2277,6 @@ ResolveResult Runtime::resolveFunction(
     return resolveAmong(std::move(candidates), argumentTypes);
 }
 
-bool Runtime::validateCallbackParameterOrder(const std::span<const Parameter> parameters, NomadString& error) const {
-    auto hasCallback = false;
-    for (const auto& parameter : parameters) {
-        if (parameter.type != nullptr && parameter.type->asCallback() != nullptr) {
-            hasCallback = true;
-        } else if (hasCallback && parameter.type != nullptr) {
-            error = "Parameter '" + parameter.name + "' cannot follow callback parameters";
-
-            return false;
-        }
-    }
-
-    return true;
-}
-
-bool Runtime::validateCallbackOverload(
-    const std::vector<Parameter>& existing,
-    const std::vector<Parameter>& parameters,
-    NomadString& error
-) const {
-    if (!validateCallbackParameterOrder(existing, error) || !validateCallbackParameterOrder(parameters, error)) {
-        return false;
-    }
-
-    auto existingCallbackStart = existing.size();
-    auto callbackStart = parameters.size();
-    while (
-        existingCallbackStart > 0 &&
-        existing[existingCallbackStart - 1].type != nullptr &&
-        existing[existingCallbackStart - 1].type->asCallback() != nullptr
-    ) {
-        --existingCallbackStart;
-    }
-
-    while (
-        callbackStart > 0 &&
-        parameters[callbackStart - 1].type != nullptr &&
-        parameters[callbackStart - 1].type->asCallback() != nullptr
-    ) {
-        --callbackStart;
-    }
-
-    if (
-        existing.size() - existingCallbackStart != parameters.size() - callbackStart ||
-        !std::equal(
-            existing.begin() + existingCallbackStart,
-            existing.end(),
-            parameters.begin() + callbackStart,
-            [](const auto& previous, const auto& candidate) { return previous.type == candidate.type; }
-        )
-    ) {
-        error = "Overloads must have identical trailing callback parameters; use different callable names";
-
-        return false;
-    }
-
-    return true;
-}
-
 ResolveResult Runtime::resolveMethod(
     const Type* classType,
     const NomadString& name,
@@ -2384,41 +2320,6 @@ ResolveResult Runtime::resolveConstructor(
     return resolveAmong(std::move(candidates), argumentTypes);
 }
 
-NomadString Runtime::describeResolveFailure(const NomadString& name, const ResolveResult& result) const {
-    NomadString argumentList;
-
-    for (const auto* argumentType : result.argumentTypes) {
-        if (argumentType == nullptr) {
-            continue;
-        }
-
-        if (!argumentList.empty()) {
-            argumentList += ", ";
-        }
-
-        argumentList += getTypeDisplayName(argumentType);
-    }
-
-    switch (result.status) {
-    case ResolveStatus::Resolved:
-        return {};
-    case ResolveStatus::UnknownName:
-        return "Unknown function '" + name + "'";
-    case ResolveStatus::NoMatchingArity:
-        return "No overload of '" + name + "' accepts " + std::to_string(result.argumentTypes.size()) + " argument(s)";
-    case ResolveStatus::NoMatchingTypes:
-        return "No overload of '" + name + "' accepts arguments (" + argumentList + ")";
-    case ResolveStatus::Ambiguous:
-        return "Ambiguous call to '" + name + "' with arguments (" + argumentList + ")";
-    case ResolveStatus::UnresolvedSignature:
-        return "Native function '" + name + "' has an unresolved signature";
-    case ResolveStatus::UnresolvedArguments:
-        return "Cannot determine argument types for '" + name + "'";
-    }
-
-    return {};
-}
-
 bool Runtime::functionExists(const NomadString& name) const {
 
     return getFunctionId(name).isValid();
@@ -2445,95 +2346,9 @@ NomadIndex Runtime::getFunctionOverloadCount(const NomadString& name) const {
     return functions == m_functionIdsByName.end() ? 0 : functions->second.size();
 }
 
-bool Runtime::validateFunctionOverload(const CallableId id, NomadString& error) const {
-    const auto* function = getFunction(id);
-    if (function == nullptr) {
-        throw NomadException("Cannot validate function overload: invalid function ID");
-    }
-
-    const auto& name = getFunctionLookupKey(id);
-    if (getFunctionOverloadCount(name) < 2) {
-        return true;
-    }
-
-    return canOverloadCallable(
-        name,
-        function->getParameters(),
-        error,
-        id
-    );
-}
-
 ParameterShape Runtime::getParameterShape(const Type* type) const {
 
     return m_typeManager.getParameterShape(type);
-}
-
-bool Runtime::canOverloadCallable(
-    const NomadString& name,
-    const std::vector<Parameter>& parameters,
-    NomadString& error,
-    const CallableId excludedId
-) const {
-    const auto parameterCount = parameters.size();
-
-    for (NomadIndex index = 0; index < parameterCount; ++index) {
-        if (!isOverloadableShape(getParameterShape(parameters[index].type))) {
-            error = "parameter '" + parameters[index].name + "' cannot take part in overloading";
-
-            return false;
-        }
-    }
-
-    const auto overloads = m_functionIdsByName.find(name);
-    if (overloads == m_functionIdsByName.end()) {
-
-        return true;
-    }
-
-    for (const auto id : overloads->second) {
-        if (id == excludedId) {
-            continue;
-        }
-
-        const auto* existingFunction = getFunction(id);
-        if (existingFunction->getParameterCount() != parameterCount) {
-            const auto ordinaryValues = [this](const auto& parameter) {
-                return getParameterShape(parameter.type) == ParameterShape::Value;
-            };
-            if (!std::ranges::all_of(parameters, ordinaryValues) ||
-                !std::ranges::all_of(existingFunction->getParameters(), ordinaryValues)) {
-                error = "overloads with different parameter counts require ordinary value parameters";
-                return false;
-            }
-        }
-
-        for (NomadIndex index = 0; index < std::min(parameterCount, existingFunction->getParameterCount()); ++index) {
-            const auto* candidateType = parameters[index].type;
-            const auto* existingType = existingFunction->getParameters()[index].type;
-            const auto candidateShape = getParameterShape(candidateType);
-
-            if (candidateShape != getParameterShape(existingType)) {
-                error = "overloads must agree on the kind of every parameter";
-
-                return false;
-            }
-
-            if (candidateShape != ParameterShape::Value && candidateType != existingType) {
-                error = "overloads must agree on the type of compiler-supplied parameters";
-
-                return false;
-            }
-        }
-
-        if (haveSameParameterTypes(parameters, existingFunction->getParameters())) {
-            error = "an overload with the same parameter types is already registered";
-
-            return false;
-        }
-    }
-
-    return true;
 }
 
 TypeId Runtime::registerClass(
@@ -2854,7 +2669,7 @@ bool Runtime::canRegisterNativeMember(const Type* classType, const NomadString& 
         return false;
     }
 
-    return canRegisterMemberSignature(name, type, parameters, error);
+    return canRegisterMemberSignature(*this, name, type, parameters, error);
 }
 
 bool Runtime::registerMemberTemplate(
@@ -2904,7 +2719,7 @@ bool Runtime::registerMemberTemplate(
     }
 
     NomadString error;
-    if (!canRegisterMemberSignature(name, type, parserParameters, error)) {
+    if (!canRegisterMemberSignature(*this, name, type, parserParameters, error)) {
         log::error("Cannot register member template '" + name + "': " + error);
 
         return false;
@@ -2922,46 +2737,6 @@ bool Runtime::registerMemberTemplate(
     );
     if (!inserted && familyIndex < entry->second.familyIndex) {
         entry->second = {familyIndex, family};
-    }
-
-    return true;
-}
-
-bool Runtime::canRegisterMemberSignature(
-    const NomadString& name,
-    const MemberType type,
-    const std::vector<Parameter>& parameters,
-    NomadString& error
-) const {
-    if (type != MemberType::Property && type != MemberType::Method) {
-        error = "member must be a property or method";
-        return false;
-    }
-    if (type == MemberType::Property && !parameters.empty()) {
-        error = "properties cannot take parameters";
-        return false;
-    }
-    if (const auto existing = getMemberSignature(name)) {
-        const auto& existingParameters = existing->parameters;
-        if (existingParameters.size() != parameters.size()) {
-            error = "members sharing a name must take the same number of parameters";
-            return false;
-        }
-
-        for (NomadIndex index = 0; index < parameters.size(); ++index) {
-            const auto candidateShape = getParameterShape(parameters[index].type);
-            const auto existingShape = getParameterShape(existingParameters[index].type);
-
-            if (candidateShape != existingShape) {
-                error = "members sharing a name must agree on the kind of every parameter";
-                return false;
-            }
-
-            if (candidateShape != ParameterShape::Value && parameters[index].type != existingParameters[index].type) {
-                error = "members sharing a name must agree on parser-dependent parameter types";
-                return false;
-            }
-        }
     }
 
     return true;
@@ -3113,7 +2888,7 @@ void Runtime::catalogNativeProperty(const PropertyId id) {
     }
 
     NomadString error;
-    if (!canRegisterMemberSignature(property->getName(), MemberType::Property, {}, error)) {
+    if (!canRegisterMemberSignature(*this, property->getName(), MemberType::Property, {}, error)) {
         throw NomadException("Cannot catalog native property '" + property->getName() + "': " + error);
     }
 
@@ -3140,7 +2915,15 @@ void Runtime::catalogNativeMethod(const CallableId id) {
     }
 
     NomadString error;
-    if (!canRegisterMemberSignature(method->getShortName(), MemberType::Method, method->getParameters(), error)) {
+    if (
+        !canRegisterMemberSignature(
+            *this,
+            method->getShortName(),
+            MemberType::Method,
+            method->getParameters(),
+            error
+        )
+    ) {
         throw NomadException("Cannot catalog native method '" + method->getShortName() + "': " + error);
     }
 

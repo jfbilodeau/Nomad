@@ -52,7 +52,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
     members.reserve(memberIds.size());
 
     for (const auto memberId : memberIds) {
-        if (!compiler::canAccessMember(*runtime, memberId)) continue;
+        if (!canAccessMember(*runtime, memberId)) continue;
         switch (runtime->getMemberType(memberId)) {
         case MemberType::Property: {
             if (const auto info = runtime->getNativePropertyInfo(memberId)) {
@@ -83,13 +83,13 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
             const auto* composite = type->asCompositeType();
             if (composite == nullptr || type->isInternal()) continue;
             for (const auto* variable : composite->getVariables()) {
-                if (!compiler::canAccessMember(*runtime, variable->getId())) continue;
+                if (!canAccessMember(*runtime, variable->getId())) continue;
                 members.emplace_back(variable->getId(), MemberType::Variable, type, variable->getName());
             }
             for (const auto* property : composite->getProperties()) {
                 if (
                     property->asNativeProperty() != nullptr ||
-                    !compiler::canAccessMember(*runtime, property->getId())
+                    !canAccessMember(*runtime, property->getId())
                 ) {
                     continue;
                 }
@@ -103,7 +103,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
                 if (
                     method->asScriptMethod() == nullptr ||
                     method->getShortName().find('$') != NomadString::npos ||
-                    !compiler::canAccessMember(*runtime, method->getId())
+                    !canAccessMember(*runtime, method->getId())
                 ) {
                     continue;
                 }
@@ -620,7 +620,7 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
             const auto native = property->asNativeProperty() != nullptr;
             NomadString access = "read/write";
             if (!native) {
-                access = property->hasSetterMethod() && compiler::canAccessMember(*runtime, member.id, nullptr, true) ?
+                access = property->hasSetterMethod() && canAccessMember(*runtime, member.id, nullptr, true) ?
                     "read/write" : "read-only";
             }
 
@@ -631,7 +631,7 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                 }
                 const auto canRead = static_cast<bool>(info->getFn) || info->getterMethodId.isValid();
                 const auto canWrite = (static_cast<bool>(info->setFn) || info->setterMethodId.isValid()) &&
-                    compiler::canAccessMember(*runtime, member.id, nullptr, true);
+                    canAccessMember(*runtime, member.id, nullptr, true);
                 access = canRead ? (canWrite ? "read/write" : "read-only") : "write-only";
             }
 

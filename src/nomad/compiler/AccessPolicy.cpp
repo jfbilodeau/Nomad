@@ -6,7 +6,7 @@
 
 #include <variant>
 
-namespace nomad::compiler {
+namespace nomad {
 
 bool canAccessMember(
     const Runtime& runtime,
@@ -65,4 +65,4 @@ bool canAccessConstructor(
     );
 }
 
-} // namespace nomad::compiler
+} // namespace nomad

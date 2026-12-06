@@ -2,6 +2,8 @@
 
 #include <nomad/modules/HubAdapter.hpp>
 
+#include <nomad/compiler/CompilerDiagnostic.hpp>
+
 #include <nomad/modules/AdapterResolution.hpp>
 
 #include <nomad/script/Hub.hpp>
@@ -103,7 +105,7 @@ HubAdapter::HubAdapter(Runtime& runtime, BindingHub contract):
         const auto resolved = runtime.resolveFunction(name, parameters);
 
         if (!resolved.isResolved()) {
-            hubAdapterError(runtime.describeResolveFailure(name, resolved));
+            hubAdapterError(describeResolveFailure(name, resolved));
         }
 
         const auto* callable = runtime.getFunction(resolved.id);

@@ -5,6 +5,7 @@
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/CompilerDiagnostic.hpp>
 #include <nomad/compiler/FunctionParameterTypeTarget.hpp>
 #include <nomad/compiler/FunctionReturnTypeTarget.hpp>
 
@@ -368,7 +369,7 @@ BOOST_AUTO_TEST_CASE(generated_references_register_stable_ids_and_execute_the_sc
     BOOST_CHECK_THROW((void)declaration->getFn(), NomadException);
     const auto unresolved = runtime.resolveFunction("updateConfiguration", {nullptr, nullptr, nullptr});
     BOOST_CHECK(unresolved.status == ResolveStatus::UnresolvedSignature);
-    BOOST_TEST(runtime.describeResolveFailure("updateConfiguration", unresolved).find("unresolved") != NomadString::npos);
+    BOOST_TEST(describeResolveFailure("updateConfiguration", unresolved).find("unresolved") != NomadString::npos);
     VirtualMachine machine(&runtime);
     const Interpreter interpreter(machine);
     BOOST_CHECK_EXCEPTION(static_cast<void>(interpreter.runFunction(id, {})), std::invalid_argument,

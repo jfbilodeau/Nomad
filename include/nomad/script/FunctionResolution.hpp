@@ -4,6 +4,8 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/Callable.hpp>
+
 #include <optional>
 #include <vector>
 

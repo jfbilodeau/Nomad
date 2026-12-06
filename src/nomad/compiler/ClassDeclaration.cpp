@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/ClassDeclaration.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/ClassFieldInitializerStatement.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -204,7 +205,7 @@ bool registerClassMemberSignatures(
 
         const auto validateCallbackSignature = [&](const Callable* existing) {
             NomadString error;
-            if (runtime->validateCallbackOverload(existing->getParameters(), member->getParameters(), error)) {
+            if (validateCallbackOverload(existing->getParameters(), member->getParameters(), error)) {
                 return true;
             }
 

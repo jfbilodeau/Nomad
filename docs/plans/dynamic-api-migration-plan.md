@@ -3654,6 +3654,94 @@ to the remaining dynamic-API/member migration inventory and agree on the next
 source-owned conversion; do not expand this increment into Scene state,
 camera/events, Entity/context migration, or the deferred lifecycle fixes.
 
+##### Compiler-layer validation utilities: implemented and validated
+
+The user requested that language-validation rules and diagnostic wording not
+belong to Runtime. The approved first increment relocates the stateless helpers
+without changing semantics:
+
+- `validateCallbackParameterOrder` and
+  `validateCallbackOverload` are free functions declared in
+  include/nomad/compiler/CallableValidation.hpp and implemented in the matching
+  compiler source file.
+- `describeResolveFailure` is a free function in the existing CompilerDiagnostic
+  header/source pair.
+- The three former Runtime methods are removed without forwarding shims.
+  Compiler, native registration/completion, adapters, engine/system, and test
+  callers use the shared functions directly.
+
+Validation timing, callback restrictions, constructor-tail matching, diagnostic
+wording, structured resolution results, and completion state are unchanged.
+The shared helpers require neither Runtime state nor an active Compiler.
+FunctionResolution.hpp now includes the CallableId declaration it uses; the
+formatter's standalone include exposed that missing dependency during compilation.
+
+Existing callback, overload, diagnostic, native/deferred, binding, and game tests
+cover the relocation. The 839-case language group retains only its known catalog
+assertion; the 803-case remaining group retains only its six known logging/
+constructor-cleanup assertions. ALL_BUILD, bindings, tooling, compiler exports,
+the LSP process test, headless module/runtime integration, and refreshed strict
+MkDocs checks pass. Existing generated binding outputs remain current.
+No manual gameplay validation was performed.
+
+Stop for review after this increment. Next move the catalog-dependent
+overload/parser-shape policy out of Runtime, then separate compiler-phase
+validation orchestration from registration/completion state. Runtime catalog
+storage, IDs, lookup, and matching remain unchanged; contextual registration
+errors and these remaining policy methods are not claimed relocated by this
+first slice.
+
+##### Compiler subnamespace removal: implemented and validated
+
+The user explicitly requested removing the compiler subnamespace, including
+the earlier AccessPolicy functions. Access-policy and callback-validation
+declarations and definitions now use the parent `nomad` namespace directly.
+Compiler, registration, LSP, binding-generation, and documentation callers use
+the same functions without namespace aliases. Public host API references are
+updated. The compiler directory remains unchanged.
+
+A workspace search finds no remaining subnamespace declarations or qualified
+calls. Validation and visibility behavior are unchanged. The 839-case language
+group retains only its known catalog assertion; bindings and tooling pass.
+ALL_BUILD, compiler exports, the LSP process test, headless module/runtime
+integration, and refreshed strict MkDocs checks pass. The remaining-unit suite
+and manual gameplay validation were not rerun for this namespace-only change.
+
+This increment preserves the earlier worktree changes. Catalog-dependent policy
+relocation and deferred-validation orchestration remain separate future work.
+
+##### Catalog-dependent callable validation: implemented and validated
+
+The next approved increment moves `canOverloadCallable`,
+`validateFunctionOverload`, and `canRegisterMemberSignature` into the existing
+CallableValidation header/source pair. They remain ordinary free functions in
+`nomad`, borrowing a const Runtime through its existing catalog queries.
+The shared parameter-type comparison moves alongside them rather than being
+duplicated. The former Runtime methods are removed without forwarding shims.
+
+Native registration, deferred signature validation, source overload checking,
+member-template registration, and native member cataloging use the same rules.
+Function lookup keys, excluded callable IDs, registration order, parameter
+shapes, exact signature comparisons, rejection wording, and validation timing
+are preserved. Runtime still owns catalog storage, IDs, publication, completion,
+and structured resolution; no new catalog API or registration state is added.
+
+Focused additions to existing tests exercise the const catalog-backed free
+functions, excluded-ID handling, invalid function IDs, and member preflight
+without template publication. Existing source/private overload, native/deferred,
+template, binding, and runtime coverage remains applicable.
+
+ALL_BUILD, bindings, tooling, compiler exports, the LSP process test, headless
+module/runtime integration, and refreshed strict MkDocs checks pass. The
+839-case language group retains only its known catalog assertion; the 803-case
+remaining group retains only its six known logging/constructor-cleanup
+assertions. The changed cases pass. No manual gameplay validation was performed.
+No Nomad callable signatures or generated binding/grammar entries changed.
+
+Stop for review after validation. Next separate compiler-phase deferred
+validation orchestration from registration/completion state; do not expand this
+increment into that orchestration or the remaining dynamic-API migration.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

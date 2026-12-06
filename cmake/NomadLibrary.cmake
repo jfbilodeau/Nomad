@@ -5,6 +5,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/AccessPolicy.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Argument.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CallNode.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/CallableValidation.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/ClassDeclaration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/ClassFieldInitializerStatement.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Compilation.cpp

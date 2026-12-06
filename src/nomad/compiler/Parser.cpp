@@ -3,6 +3,7 @@
 #include <nomad/compiler/Parser.hpp>
 
 #include <nomad/compiler/Argument.hpp>
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Expression.hpp>
@@ -135,7 +136,7 @@ bool parseParameters(
     }
 
     NomadString error;
-    if (!context->getRuntime()->validateCallbackParameterOrder(parameters, error)) {
+    if (!validateCallbackParameterOrder(parameters, error)) {
         context->addError(error, tokens);
 
         return false;

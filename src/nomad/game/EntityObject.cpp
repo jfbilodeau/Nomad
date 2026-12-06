@@ -2,6 +2,8 @@
 
 #include <nomad/game/EntityObject.hpp>
 
+#include <nomad/compiler/CompilerDiagnostic.hpp>
+
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/Scene.hpp>
@@ -33,7 +35,7 @@ EntityObject::EntityObject(Entity& entity, const NomadFloat x, const NomadFloat 
     const auto* coordinateType = game->getRuntime()->getFloatType();
     const auto constructor = game->getRuntime()->resolveConstructor(classType, {coordinateType, coordinateType});
     if (!constructor.isResolved()) {
-        throw NomadException(game->getRuntime()->describeResolveFailure("game.Entity", constructor));
+        throw NomadException(describeResolveFailure("game.Entity", constructor));
     }
 
     const std::array arguments{

@@ -243,7 +243,7 @@ ApiAnalysis analyzeApiSymbols(
         const auto* composite = type->asCompositeType();
         if (composite == nullptr || type->isInternal() || !visibleType) continue;
         for (const auto* variable : composite->getVariables()) {
-            if (!compiler::canAccessMember(*runtime, variable->getId(), declaringType, false, uri)) continue;
+            if (!canAccessMember(*runtime, variable->getId(), declaringType, false, uri)) continue;
             const auto* valueType = variable->getValueType();
             const auto value = valueType ? valueType->getTypeName() : "unknown";
             symbols.push_back({variable->getName(), CompletionItemKind::Variable,
@@ -253,7 +253,7 @@ ApiAnalysis analyzeApiSymbols(
         for (const auto* property : composite->getProperties()) {
             if (
                 property->asNativeProperty() != nullptr ||
-                !compiler::canAccessMember(*runtime, property->getId(), declaringType, false, uri)
+                !canAccessMember(*runtime, property->getId(), declaringType, false, uri)
             ) {
                 continue;
             }
@@ -268,7 +268,7 @@ ApiAnalysis analyzeApiSymbols(
             if (
                 method->asScriptMethod() == nullptr || 
                 method->getShortName().find('$') != NomadString::npos ||
-                !compiler::canAccessMember(*runtime, method->getId(), declaringType, false, uri)
+                !canAccessMember(*runtime, method->getId(), declaringType, false, uri)
             ) {
                 continue;
             }
@@ -328,7 +328,7 @@ ApiAnalysis analyzeApiSymbols(
     std::vector<MemberReference> members;
     runtime->getNativeMembers(members);
     for (const auto id : members) {
-        if (!compiler::canAccessMember(*runtime, id, declaringType, false, uri)) continue;
+        if (!canAccessMember(*runtime, id, declaringType, false, uri)) continue;
         if (runtime->getMemberType(id) == MemberType::Property) {
             const auto info = runtime->getNativePropertyInfo(id);
             if (!info) {

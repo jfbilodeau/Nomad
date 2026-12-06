@@ -2,6 +2,8 @@
 
 #include <nomad/modules/TypeAdapter.hpp>
 
+#include <nomad/compiler/CompilerDiagnostic.hpp>
+
 #include <nomad/modules/AdapterResolution.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
@@ -234,7 +236,7 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
         const auto parameters = adapter::resolveParameters(runtime, expected.parameters);
         const auto method = runtime.resolveMethod(m_type, expected.name, parameters);
         if (!method.isResolved()) {
-            adapterError(runtime.describeResolveFailure(m_contract.name + "." + expected.name, method));
+            adapterError(describeResolveFailure(m_contract.name + "." + expected.name, method));
         }
 
         const auto* callable = runtime.getMethod(method.id);
@@ -250,7 +252,7 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
         const auto parameters = adapter::resolveParameters(runtime, expected);
         const auto constructor = runtime.resolveConstructor(m_type, parameters);
         if (!constructor.isResolved()) {
-            adapterError(runtime.describeResolveFailure(m_contract.name, constructor));
+            adapterError(describeResolveFailure(m_contract.name, constructor));
         }
 
         const auto* callable = runtime.getConstructor(constructor.id);

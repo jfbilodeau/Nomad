@@ -638,7 +638,7 @@ void appendWrapperHubs(
                         });
                     }
 
-                    if (compiler::canAccessMember(runtime, *propertyId)) {
+                    if (canAccessMember(runtime, *propertyId)) {
                         description.properties.push_back({
                             name, property->getValueType()->getTypeName(),
                             property->hasGetterCallable(),

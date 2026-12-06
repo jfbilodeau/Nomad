@@ -2,6 +2,8 @@
 
 #include <nomad/system/SystemFunctions.hpp>
 
+#include <nomad/compiler/CompilerDiagnostic.hpp>
+
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -331,7 +333,7 @@ void registerSystemHubFunctions(Runtime* runtime) {
         const auto qualifiedName = "math." + name;
         const auto resolution = runtime->resolveFunction(qualifiedName, argumentTypes);
         if (!resolution.isResolved()) {
-            throw NomadException(runtime->describeResolveFailure(qualifiedName, resolution));
+            throw NomadException(describeResolveFailure(qualifiedName, resolution));
         }
 
         const auto* declaration = runtime->getNativeFunction(resolution.id);

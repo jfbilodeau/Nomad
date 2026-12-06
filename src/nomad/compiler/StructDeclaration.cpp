@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/StructDeclaration.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/NativeDeclaration.hpp>
@@ -200,7 +201,7 @@ bool registerStructMemberSignatures(
 
         const auto validateCallbackSignature = [&](const Callable* existing) {
             NomadString error;
-            if (runtime->validateCallbackOverload(existing->getParameters(), member->getParameters(), error)) {
+            if (validateCallbackOverload(existing->getParameters(), member->getParameters(), error)) {
                 return true;
             }
 

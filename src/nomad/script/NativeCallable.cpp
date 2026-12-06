@@ -2,6 +2,7 @@
 
 #include <nomad/script/NativeCallable.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/DeferredType.hpp>
 
 #include <nomad/script/Runtime.hpp>
@@ -147,7 +148,7 @@ void NativeFunction::completeSignatureResolution() {
     }
 
     NomadString error;
-    if (!getReturnType()->getRuntime()->validateCallbackParameterOrder(getParameters(), error)) {
+    if (!validateCallbackParameterOrder(getParameters(), error)) {
         throw NomadException("Cannot complete native function '" + getQualifiedName() + "': " + error);
     }
 
