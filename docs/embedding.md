@@ -315,7 +315,9 @@ runtime.bindNativeFunctionTemplate(
         }
 
         return [array](nomad::VirtualMachine* machine) {
-            machine->getResult().setObjectValue(array->createObject(0));
+            nomad::RuntimeValue result;
+            array->initValue(&result);
+            machine->setResult(result);
         };
     }
 );

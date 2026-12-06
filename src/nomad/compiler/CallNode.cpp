@@ -184,7 +184,26 @@ ResolveResult ArgumentList::resolveOverload(
     ScriptCallableBase* function,
     std::vector<CallableId> candidates
 ) const {
-    const auto* runtime = context->getRuntime();
+    auto* runtime = context->getRuntime();
+    std::vector<std::pair<CallableId, std::vector<Parameter>>> inferredParameters;
+    if (std::ranges::any_of(candidates, [runtime](const auto id) {
+        return runtime->getNativeFunctionTemplate(id) != nullptr;
+    })) {
+        std::vector<OverloadArgument> initialArguments;
+        for (const auto& argument : m_arguments) {
+            initialArguments.push_back(argument->getOverloadArgument(context, function));
+        }
+
+        for (const auto id : candidates) {
+            if (const auto* declaration = runtime->getNativeFunctionTemplate(id)) {
+                auto inference = inferNativeFunctionTemplate(*runtime, *declaration, initialArguments);
+                if (inference.isResolved()) {
+                    inferredParameters.emplace_back(id, std::move(inference.parameters));
+                }
+            }
+        }
+    }
+
     for (auto index = NomadIndex{0}; index < m_arguments.size(); ++index) {
         const Type* expected = nullptr;
         auto first = true;
@@ -195,7 +214,9 @@ ResolveResult ArgumentList::resolveOverload(
                 continue;
             }
 
-            const auto* type = callable->getParameters()[index].type;
+            const auto inferred = std::ranges::find(inferredParameters, id, [](const auto& entry) { return entry.first; });
+            const auto* type = inferred != inferredParameters.end() ?
+                inferred->second[index].type : callable->getParameters()[index].type;
             if (first) {
                 expected = type;
                 first = false;

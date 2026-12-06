@@ -751,7 +751,9 @@ BOOST_AUTO_TEST_CASE(foreign_templates_substitute_nested_returns_from_static_sig
         selectedTypes.push_back(array->getElementType());
 
         return [array](VirtualMachine* machine) {
-            machine->getResult().setObjectValue(array->createObject(0));
+            RuntimeValue result;
+            array->initValue(&result);
+            machine->setResult(result);
         };
     };
     runtime.bindNativeFunctionTemplate(runtime.getFunctionId("empty"), factory);
@@ -807,7 +809,7 @@ BOOST_AUTO_TEST_CASE(foreign_template_errors_preserve_registered_types_and_rejec
             "Conflicting type arguments"
         },
         {
-            "class Item\nend\nforeign fun take value:Item\nreturn take 1",
+            "class Item\nend\nforeign fun take value:Item return int\nreturn take 1",
             "Argument type mismatch"
         },
         {
@@ -878,6 +880,10 @@ BOOST_AUTO_TEST_CASE(foreign_template_binding_failures_are_explicit_and_do_not_p
     const auto id = runtime.getFunctionId("echo");
     const auto* declaration = runtime.getNativeFunctionTemplate(id);
     BOOST_REQUIRE(declaration != nullptr);
+    BOOST_CHECK_THROW(
+        (void)Interpreter(fixture.getVirtualMachine()).runFunction(id, {}),
+        std::invalid_argument
+    );
     BOOST_CHECK_THROW(runtime.validateNativeBindings(), NomadException);
     BOOST_CHECK_THROW(runtime.bindNativeFunctionTemplate(CallableId::INVALID, {}), NomadException);
     BOOST_CHECK_THROW(runtime.bindNativeFunctionTemplate(id, {}), NomadException);

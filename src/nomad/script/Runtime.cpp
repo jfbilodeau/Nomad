@@ -3424,20 +3424,21 @@ std::vector<const NativeFunction*> Runtime::getNativeFunctions() const {
 
 CallableId Runtime::getFirstNativeFunctionId() const {
     for (const auto* callable : m_callables) {
-        if (callable->getSource() == CallableSource::Native && callable->getType() == CallableType::Function) {
+        if (getNativeFunction(callable->getId()) != nullptr) {
             return callable->getId();
         }
     }
+
     return CallableId::INVALID;
 }
 
 CallableId Runtime::getNextNativeFunctionId(const CallableId currentId) const {
     for (auto index = toNomadIndex(currentId.id) + 1; index < m_callables.size(); ++index) {
-        if (m_callables[index]->getSource() == CallableSource::Native &&
-            m_callables[index]->getType() == CallableType::Function) {
+        if (getNativeFunction(m_callables[index]->getId()) != nullptr) {
             return CallableId{toNomadId(index)};
         }
     }
+
     return CallableId::INVALID;
 }
 

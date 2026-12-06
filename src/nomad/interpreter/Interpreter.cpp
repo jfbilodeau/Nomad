@@ -291,6 +291,11 @@ InterpreterValue Interpreter::runFunction(
         throw std::invalid_argument("Function invocation requires a callable without a receiver");
     }
 
+    if (machine.getRuntime()->getNativeFunctionTemplate(functionId) != nullptr) {
+        throw std::invalid_argument("Foreign function template '" + callable->getQualifiedName() +
+            "' requires inferred type arguments before invocation");
+    }
+
     const auto* native = machine.getRuntime()->getNativeFunction(functionId);
     if (native != nullptr && !native->isSignatureResolved()) {
         throw std::invalid_argument("Function '" + callable->getQualifiedName() + "' has an unresolved signature");

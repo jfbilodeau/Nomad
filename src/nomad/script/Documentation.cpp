@@ -781,6 +781,12 @@ void generateKeywords(Runtime* runtime, std::ostream& out) {
         out << nativeFunction->getQualifiedName() << "\n";
     }
 
+    for (const auto* function : runtime->getNativeFunctionTemplates()) {
+        if (runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))) {
+            out << function->getQualifiedName() << "\n";
+        }
+    }
+
     out << "--- NativeMembers ---\n";
 
     for (const auto& name : getNativeMemberNames(runtime)) {
@@ -1044,6 +1050,12 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     functionNames.reserve(nativeFunctions.size());
     for (const auto* nativeFunction : nativeFunctions) {
         functionNames.push_back(nativeFunction->getQualifiedName());
+    }
+
+    for (const auto* function : runtime->getNativeFunctionTemplates()) {
+        if (runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))) {
+            functionNames.push_back(function->getQualifiedName());
+        }
     }
 
     std::vector<const ScriptFunction*> scriptFunctions;
