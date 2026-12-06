@@ -108,11 +108,11 @@ void Entity::update(const Scene* scene) {
         m_frameCount--;
 
         if (m_frameCount <= 0) {
-            if (m_animationReverse) {
+            if (getAnimationReverse()) {
                 m_currentFrame--;
 
                 if (m_currentFrame <= 0) {
-                    if (m_animationRepeat) {
+                    if (getAnimationRepeat()) {
                         m_currentFrame = static_cast<NomadInteger>(m_animation->getFrameCount()) - 1;
                     } else {
                         // Don't repeat, so set to first frame
@@ -129,7 +129,7 @@ void Entity::update(const Scene* scene) {
                 m_currentFrame++;
 
                 if (m_currentFrame >= static_cast<NomadInteger>(m_animation->getFrameCount())) {
-                    if (m_animationRepeat) {
+                    if (getAnimationRepeat()) {
                         m_currentFrame = 0;
                     } else {
                         // Don't repeat, so set to last frame
@@ -146,7 +146,7 @@ void Entity::update(const Scene* scene) {
 
             // Update sprite if the animation has not been stopped
             if (m_animation) {
-                m_frameCount = m_animationDuration;
+                m_frameCount = getAnimationDuration();
 
                 m_sprite = m_animation->getFrame(static_cast<NomadIndex>(m_currentFrame));
             }
@@ -1204,7 +1204,7 @@ void Entity::setAnimation(const Animation* animation) {
         return;
     }
 
-    if (m_animationReverse) {
+    if (getAnimationReverse()) {
         m_sprite = m_animation->getLastFrame();
     } else {
         m_sprite = m_animation->getFrame(0);
@@ -1255,39 +1255,42 @@ const NomadString& Entity::getAnimationDirection() const {
 }
 
 void Entity::setAnimationDuration(NomadInteger speed) {
-    if (speed == m_animationDuration) {
-        return;
-    }
-
-    m_animationDuration = speed;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationDuration(machine, speed);
 }
 
 NomadInteger Entity::getAnimationDuration() const {
-    return m_animationDuration;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getAnimationDuration(machine);
 }
 
 void Entity::setAnimationRepeat(bool repeat) {
-    if (repeat == m_animationRepeat) {
-        return;
-    }
-
-    m_animationRepeat = repeat;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationRepeat(machine, repeat);
 }
 
 bool Entity::getAnimationRepeat() const {
-    return m_animationRepeat;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getAnimationRepeat(machine);
 }
 
 void Entity::setAnimationReverse(bool reverse) {
-    if (reverse == m_animationReverse) {
-        return;
-    }
-
-    m_animationReverse = reverse;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationReverse(machine, reverse);
 }
 
 bool Entity::getAnimationReverse() const {
-    return m_animationReverse;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getAnimationReverse(machine);
 }
 
 void Entity::setOnAnimationEnd(const CallableId callableId) {
@@ -1312,9 +1315,9 @@ void Entity::playAnimation(
     const CallableId onAnimationEnd
     ) {
     m_animationVariant = variant;
-    m_animationDuration = duration;
-    m_animationRepeat = repeat;
-    m_animationReverse = reverse;
+    setAnimationDuration(duration);
+    setAnimationRepeat(repeat);
+    setAnimationReverse(reverse);
     m_onAnimationEnd = onAnimationEnd;
     m_onAnimationEndClosure.reset();
 
@@ -1329,9 +1332,9 @@ void Entity::playAnimation(
     ClosureRef onAnimationEnd
     ) {
     m_animationVariant = variant;
-    m_animationDuration = duration;
-    m_animationRepeat = repeat;
-    m_animationReverse = reverse;
+    setAnimationDuration(duration);
+    setAnimationRepeat(repeat);
+    setAnimationReverse(reverse);
     m_onAnimationEnd = CallableId::INVALID;
     m_onAnimationEndClosure = std::move(onAnimationEnd);
 

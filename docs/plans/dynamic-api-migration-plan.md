@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite resources, animation/text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation controls, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite resources, other animation/text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -3982,6 +3982,46 @@ Stop for review after validation. Next review animation playback controls
 separately from resource lookup and callback storage, preserving frame countdown,
 repeat/reverse behavior, and completion timing. Keep Scene/layer/parent ownership
 and remaining context/selection migration separate.
+
+##### Source Entity animation controls: implemented and validated
+
+The user approved moving only duration/repeat/reverse control values into
+ordinary source fields: animationDuration is 1, animationRepeat is true, and
+animationReverse is false by default. Native copies are removed. Native
+setters/getters, generated bindings, typed source references, legacy contexts,
+and both native playAnimation overloads share the same values.
+
+Frame-loop reads remain at their existing points. Duration changes do not reset
+the current countdown, and callback changes are read on the reload after
+completion dispatch. Repeat/reverse decisions still occur at frame advancement.
+Control writes do not start/restart playback, dirty resource lookup, or clamp
+durations. Zero/negative durations retain their existing behavior.
+
+Resource names/lookup/dirty flags, frame counters, callback registration/storage/
+dispatch, native playback, and Scene/layer/removal contracts are unchanged.
+There is no new source playAnimation API, playback algorithm, compiler/VM rule,
+resource class, or state cache.
+
+Focused tests cover source/native/generated/legacy sharing, independent
+receivers and caller VMs, playAnimation parameter writes, plain source storage,
+actual Sprite frame identity, unchanged active countdowns, repeat/reverse
+completion, callback-driven duration reload, and zero/negative playback.
+The runtime fixture checks shared defaults and legacy updates during startup.
+
+ALL_BUILD, bindings, tooling, compiler exports, the LSP process test, headless
+module/runtime integration, packaged graphical smoke, and refreshed strict
+MkDocs checks pass. The 811-case remaining-unit group passes the changed cases
+and retains only its six known logging/constructor-cleanup assertions, with
+unchanged cleanup counts. Generated game bindings are current, and regenerated
+grammar output matches a second generation byte-for-byte.
+The full language group and manual gameplay validation were not rerun for this
+storage-only slice. No playback algorithm, callback, resource, compiler, or VM
+behavior was changed.
+
+Stop for review after validation. Next review animation name/variant/direction
+and deferred lookup invalidation, including source string ownership. Keep frame
+countdown, resource selection, completion callbacks, and lifecycle cutovers
+separate.
 
 ## Language: properties and private declarations
 

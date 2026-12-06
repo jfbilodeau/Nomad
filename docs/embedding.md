@@ -3638,6 +3638,17 @@ change its destination, or replace native sprite/animation resources. The C++
 `getSpriteAnchor()` now returns an owning value instead of a borrowed reference.
 There is no extra Point construction per Entity.
 
+Entity's `animationDuration`, `animationRepeat`, and `animationReverse` are
+source-owned fields, initially `1`, `true`, and `false`. Native setters/getters,
+generated accessors, typed source references, legacy contexts, and both native
+`playAnimation` overloads share those values.
+
+Control writes do not reset the active frame countdown, restart an animation,
+or request resource lookup. Duration changes apply when the countdown next
+reloads, including changes made by a completion callback before that reload.
+Zero/negative durations remain allowed. Frame counters, resource lookup,
+callback storage/dispatch, and native playback behavior are unchanged.
+
 The generated `game_Entity` handle exposes the same stored `rectangle`,
 `previousPosition`, `velocity`, and `destination` values. Struct getters return
 independent inline values; use their generated setters to write a changed value
@@ -3710,7 +3721,7 @@ project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
 `game.Entity`. Source name, filter, body configuration, presentation, geometry/vector,
-pause, speed, and sprite-anchor state is shared with native accessors and existing legacy contexts. Other engine
+pause, speed, sprite-anchor, and animation-control state is shared with native accessors and existing legacy contexts. Other engine
 state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their
 engine members and factory binding have been migrated.

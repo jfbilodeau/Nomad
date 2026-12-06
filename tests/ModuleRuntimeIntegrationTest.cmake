@@ -202,6 +202,9 @@ if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsBody has been destroy
 endif()
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
 fun initializeEntity
+    assert this.animation.speed == 1
+    assert this.animation.repeat
+    assert this.animation.reverse == false
     assert this.name == "initializeEntity"
     assert this.mask == 0
     assert this.collisionMask == 0
@@ -225,6 +228,12 @@ fun initializeEntity
     select.byName "runtime-source-name"
     assert select.count == 1
     assert other.name == "runtime-source-name"
+    this.animation.speed = -2
+    this.animation.repeat = false
+    this.animation.reverse = true
+    assert other.animation.speed == -2
+    assert other.animation.repeat == false
+    assert other.animation.reverse
     this.mask = 1
     this.collisionMask = 2
     this.sensorMask = 4

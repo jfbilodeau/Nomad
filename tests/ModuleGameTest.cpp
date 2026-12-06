@@ -13,6 +13,9 @@
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/SceneObject.hpp>
 
+#include <nomad/game/resource/Animation.hpp>
+#include <nomad/game/resource/ResourceManager.hpp>
+#include <nomad/game/resource/Sprite.hpp>
 #include <nomad/game/resource/SpritePacker.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
@@ -1406,6 +1409,158 @@ BOOST_AUTO_TEST_CASE(entity_source_body_methods_preserve_rebuild_and_validation_
     BOOST_TEST(!alias.getBodyInvalidated(*virtualMachine));
 }
 
+BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_native_and_legacy_storage) {
+    auto game = createGame();
+    compile(
+        "animationControls",
+        "fun setPlaybackControls entity:game.Entity\n"
+        "entity.animationDuration = 3\n"
+        "entity.animationRepeat = false\n"
+        "entity.animationReverse = true\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    BOOST_TEST(first.getAnimationDuration() == 1);
+    BOOST_TEST(first.getAnimationRepeat());
+    BOOST_TEST(!first.getAnimationReverse());
+    game->getCurrentContext()->reset(&scene, &second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first.getEntityObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("setPlaybackControls"), {receiver});
+    BOOST_TEST(first.getAnimationDuration() == 3);
+    BOOST_TEST(!first.getAnimationRepeat());
+    BOOST_TEST(first.getAnimationReverse());
+    BOOST_TEST(second.getAnimationDuration() == 1);
+    BOOST_TEST(second.getAnimationRepeat());
+    BOOST_TEST(!second.getAnimationReverse());
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, first.getEntityObject());
+    first.setAnimationDuration(-2);
+    first.setAnimationRepeat(true);
+    first.setAnimationReverse(false);
+    BOOST_TEST(alias.getAnimationDuration(caller) == -2);
+    BOOST_TEST(alias.getAnimationRepeat(caller));
+    BOOST_TEST(!alias.getAnimationReverse(caller));
+    alias.setAnimationDuration(caller, 0);
+    BOOST_TEST(first.getAnimationDuration() == 0);
+    first.playAnimation("idle", 7, false, true);
+    BOOST_TEST(alias.getAnimationDuration(caller) == 7);
+    BOOST_TEST(!alias.getAnimationRepeat(caller));
+    BOOST_TEST(alias.getAnimationReverse(caller));
+    BOOST_TEST(first.getAnimation() == nullptr);
+
+    game->getCurrentContext()->addOtherEntity(&first);
+    game->getCurrentContext()->addOtherEntity(&second);
+    const Interpreter interpreter(*virtualMachine);
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("other.animation.speed = 5", context));
+    BOOST_REQUIRE(interpreter.execute("other.animation.repeat = true", context));
+    BOOST_REQUIRE(interpreter.execute("other.animation.reverse = false", context));
+    BOOST_TEST(first.getAnimationDuration() == 5);
+    BOOST_TEST(second.getAnimationDuration() == 5);
+    BOOST_TEST(first.getAnimationRepeat());
+    BOOST_TEST(second.getAnimationRepeat());
+    BOOST_TEST(!first.getAnimationReverse());
+    BOOST_TEST(!second.getAnimationReverse());
+}
+
+BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_callback_reload) {
+    auto game = createGame();
+    auto completions = 0;
+    Entity* animatedEntity = nullptr;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordAnimationCompletion",
+        [&](VirtualMachine*) {
+            ++completions;
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == animatedEntity);
+            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile(
+        "animationTiming",
+        "fun beginAnimation target:game.Entity\n"
+        "this.playAnimationAndThen \"idle\" 2 true false fun\n"
+        "target.animationDuration = 3\nrecordAnimationCompletion\nend\nend"
+    );
+    runtime.initializeScripts();
+    Sprite firstFrame("clock0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite secondFrame("clock1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite thirdFrame("clock2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    auto* animations = game->getResources()->getAnimations();
+    (void)animations->registerAnimation("clock", "idle", "south", {&firstFrame, &secondFrame, &thirdFrame});
+    const auto* animation = animations->getAnimation("clock", "idle", "south");
+    BOOST_REQUIRE(animation != nullptr);
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    animatedEntity = &entity;
+    entity.setAnimationName("clock");
+    game->getCurrentContext()->reset(&scene, &entity);
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("beginAnimation"), {receiver});
+    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    BOOST_TEST(alias.getAnimationDuration(*virtualMachine) == 2);
+    BOOST_TEST(completions == 0);
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == animation);
+    BOOST_TEST(entity.getSprite() == &secondFrame);
+    alias.setAnimationDuration(*virtualMachine, 4);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &secondFrame);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &thirdFrame);
+    alias.setAnimationDuration(*virtualMachine, 0);
+    for (auto index = 0; index < 3; ++index) {
+        entity.update(&scene);
+        BOOST_TEST(entity.getSprite() == &thirdFrame);
+        BOOST_TEST(completions == 0);
+    }
+
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &firstFrame);
+    BOOST_TEST(entity.getAnimation() == animation);
+    BOOST_TEST(completions == 1);
+    BOOST_TEST(alias.getAnimationDuration(*virtualMachine) == 3);
+    for (auto index = 0; index < 2; ++index) {
+        entity.update(&scene);
+        BOOST_TEST(entity.getSprite() == &firstFrame);
+    }
+
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &secondFrame);
+    alias.setAnimationReverse(*virtualMachine, true);
+    alias.setAnimationRepeat(*virtualMachine, false);
+    for (auto index = 0; index < 2; ++index) {
+        entity.update(&scene);
+        BOOST_TEST(entity.getSprite() == &secondFrame);
+    }
+
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == nullptr);
+    BOOST_TEST(entity.getSprite() == &firstFrame);
+    BOOST_TEST(completions == 2);
+    entity.update(&scene);
+    BOOST_TEST(completions == 2);
+    entity.playAnimation("idle", 0, true, false);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &secondFrame);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &thirdFrame);
+    entity.setAnimationDuration(-1);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &firstFrame);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &secondFrame);
+    BOOST_TEST(completions == 2);
+}
+
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     Runtime sourceRuntime;
     compileSystemFunctions(sourceRuntime);
@@ -1525,6 +1680,12 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("y").getValue().getFloatValue() == 9.0f);
     BOOST_TEST(receiver->getMemberValue("previousPosition.x").getValue().getFloatValue() == 7.0f);
     generated::game::game_Entity object(*virtualMachine, value.getValue().getObjectValue());
+    object.setAnimationDuration(*virtualMachine, -1);
+    object.setAnimationRepeat(*virtualMachine, false);
+    object.setAnimationReverse(*virtualMachine, true);
+    BOOST_TEST(receiver->getMemberValue("animationDuration").getValue().getIntegerValue() == -1);
+    BOOST_TEST(!receiver->getMemberValue("animationRepeat").getValue().getBooleanValue());
+    BOOST_TEST(receiver->getMemberValue("animationReverse").getValue().getBooleanValue());
     BOOST_TEST(object.getMask(*virtualMachine) == 0);
     BOOST_TEST(object.getCollisionMask(*virtualMachine) == 0);
     BOOST_TEST(object.getSensorMask(*virtualMachine) == 0);

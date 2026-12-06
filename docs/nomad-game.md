@@ -344,6 +344,9 @@ Entity references also expose writable stored fields:
 
 | Field | Type | Initial value |
 | --- | --- | --- |
+| `animationDuration` | `int` | `1` |
+| `animationRepeat` | `bool` | `true` |
+| `animationReverse` | `bool` | `false` |
 | `collisionMask` | `int` | `0` |
 | `mask` | `int` | `0` |
 | `name` | `string` | The initializer's qualified function name for scene-factory creation |
@@ -401,6 +404,24 @@ Rendering subtracts the offsets from the entity position. Setting an anchor
 does not move the entity, change its movement destination, or alter its sprite
 or animation. Values are not clamped. Existing legacy centering and repositioning
 methods keep their current behavior; sprite resources and playback remain native.
+
+### Animation controls
+
+`target.animationDuration` is the update-count duration used when the animation
+frame countdown next reloads. Changing it does not reset an active countdown.
+Zero and negative values remain allowed; after such a duration is loaded,
+playback advances on each update.
+
+`target.animationRepeat` and `target.animationReverse` control repeating and
+reverse playback at the existing frame-advance boundary. Writes to these fields
+do not start/restart an animation, replace resources, or request another lookup.
+Native setters and legacy `animation.speed`, `animation.repeat`, and
+`animation.reverse` access use the same values.
+
+Existing play-animation calls set these controls while retaining their resource
+lookup and callback behavior. Callback changes to the duration are visible to
+the countdown reload after that callback returns. Playback, completion dispatch,
+and animation resource ownership remain native.
 
 ### Body filters
 

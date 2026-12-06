@@ -357,6 +357,27 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
+    [[nodiscard]] nomad::NomadInteger getAnimationDuration(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDuration(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getAnimationRepeat(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationRepeat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getAnimationReverse(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationReverse(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
     [[nodiscard]] nomad::NomadFloat getBodyHeightValue(
         nomad::VirtualMachine& machine
     ) const;

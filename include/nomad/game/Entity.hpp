@@ -367,9 +367,6 @@ private: // Data members
     NomadString m_animationName;
     NomadString m_animationVariant = "idle";
     NomadString m_animationDirection = "south";
-    NomadInteger m_animationDuration = 1;
-    NomadBoolean m_animationRepeat = true;
-    NomadBoolean m_animationReverse = false;
     CallableId m_onAnimationEnd = CallableId::INVALID;
     ClosureRef m_onAnimationEndClosure;
     bool m_animationDirty = false;
