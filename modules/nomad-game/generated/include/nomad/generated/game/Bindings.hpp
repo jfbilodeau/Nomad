@@ -334,6 +334,7 @@ public:
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
     [[nodiscard]] static game_Entity create(
         nomad::VirtualMachine& machine,
+        nomad::NomadInteger idArgument,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
@@ -350,6 +351,13 @@ public:
     void setMovingToDestination(
         nomad::VirtualMachine& machine,
         nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
     );
     [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnArriveAtDestination(
         nomad::VirtualMachine& machine

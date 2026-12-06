@@ -1122,6 +1122,74 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
     BOOST_TEST(second.getOpacity() == 0.75f);
 }
 
+BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
+    auto game = createGame();
+    compile(
+        "renameEntity",
+        "fun renameEntity entity:game.Entity\n"
+        "entity.name = \"source-name\"\nreturn entity.name\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    scene.addEntity(std::make_unique<Entity>(
+        scene,
+        game->getEntityVariables(),
+        1,
+        7.0f,
+        9.0f,
+        0
+    ));
+    scene.addEntity(std::make_unique<Entity>(
+        scene,
+        game->getEntityVariables(),
+        2,
+        11.0f,
+        13.0f,
+        0
+    ));
+    auto* first = scene.getEntityById(1);
+    auto* second = scene.getEntityById(2);
+    BOOST_REQUIRE(first != nullptr && second != nullptr);
+    BOOST_TEST(first->getName() == "<entity1>");
+    BOOST_TEST(second->getName() == "<entity2>");
+    game->getCurrentContext()->reset(&scene, second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first->getEntityObject());
+    const InterpreterValue reference(runtime.getTypeByName("game.Entity"), receiver);
+    const Interpreter interpreter(*virtualMachine);
+    const auto renamed = interpreter.runFunction(
+        runtime.getScriptFunctionId("renameEntity"),
+        {&reference, 1}
+    );
+    BOOST_TEST(renamed.getValue().getStringValue() == "source-name");
+    BOOST_TEST(first->getName() == "source-name");
+    BOOST_TEST(second->getName() == "<entity2>");
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == second);
+
+    generated::game::game_Entity alias(*virtualMachine, first->getEntityObject());
+    const auto nameSnapshot = first->getName();
+    first->setName("native-name");
+    BOOST_TEST(alias.getName(*virtualMachine) == "native-name");
+    BOOST_TEST(nameSnapshot == "source-name");
+    alias.setName(*virtualMachine, "generated-name");
+    BOOST_TEST(first->getName() == "generated-name");
+
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("select.byName \"generated-name\"", context));
+    BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == first);
+    game->getCurrentContext()->addOtherEntity(second);
+    BOOST_REQUIRE(interpreter.execute("other.name = \"broadcast\"", context));
+    BOOST_TEST(alias.getName(*virtualMachine) == "broadcast");
+    BOOST_TEST(second->getName() == "broadcast");
+    BOOST_REQUIRE(interpreter.execute("this.name = \"current-name\"", context));
+    BOOST_TEST(first->getName() == "broadcast");
+    BOOST_TEST(second->getName() == "current-name");
+    first->setName("");
+    BOOST_TEST(alias.getName(*virtualMachine).empty());
+    BOOST_TEST(first->getId() == 1);
+    BOOST_TEST(second->getId() == 2);
+}
+
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     Runtime sourceRuntime;
     compileSystemFunctions(sourceRuntime);
@@ -1157,6 +1225,9 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     const auto speed = source.find("speed = 0.0");
     BOOST_REQUIRE(speed != NomadString::npos);
     source.replace(speed, NomadStringView{"speed = 0.0"}.size(), "speed = -2.5");
+    const auto defaultName = source.find("$\"<entity{id}>\"");
+    BOOST_REQUIRE(defaultName != NomadString::npos);
+    source.replace(defaultName, NomadStringView{"$\"<entity{id}>\""}.size(), "$\"source-{id}\"");
     const auto constructor = source.find("private init");
     BOOST_REQUIRE(constructor != NomadString::npos);
     const auto headerEnd = source.find('\n', constructor);
@@ -1179,6 +1250,8 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
         Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
         Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
         BOOST_TEST(constructions == 2);
+        BOOST_TEST(first.getName() == "source-1");
+        BOOST_TEST(second.getName() == "source-2");
         BOOST_TEST(first.getOpacity() == 0.4f);
         BOOST_TEST(second.getOpacity() == 0.4f);
         BOOST_TEST(first.isPaused());
@@ -1212,7 +1285,7 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     compileObjectScript(
         "game.Entity",
         "entities.internalConstruction",
-        "fun createState\nreturn new game.Entity 7.0 9.0\nend"
+        "fun createState\nreturn new game.Entity 73 7.0 9.0\nend"
     );
     runtime.initializeScripts();
     const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
@@ -1222,6 +1295,7 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     const auto value = interpreter.runFunction(constructor.id, {});
     BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
     const auto receiver = interpreter.createObjectReceiver(*type, value.getValue().getObjectValue());
+    BOOST_TEST(receiver->getMemberValue("name").getValue().getStringValue() == "<entity73>");
     BOOST_TEST(receiver->getMemberValue("opacity").getValue().getFloatValue() == 1.0f);
     const auto* property = type->getProperty("x");
     BOOST_REQUIRE(property != nullptr);
@@ -2570,7 +2644,7 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     BOOST_TEST(second->getX() == 11.0f);
     BOOST_TEST(runtime.getDynamicVariableId("this.x").isValid());
     BOOST_TEST(runtime.getDynamicVariableId("other.x").isValid());
-    BOOST_TEST(!interpreter.execute("new game.Entity 0.0 0.0", context));
+    BOOST_TEST(!interpreter.execute("new game.Entity 1 0.0 0.0", context));
     BOOST_TEST(context.hasError());
 }
 
@@ -2596,6 +2670,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
         0
     ));
     const auto objectsWithSecond = NomadObject::getLiveObjectCount();
+    const auto stringsWithSecond = RuntimeValue::getLiveStringCount();
     scene->addEntity(std::make_unique<Entity>(
         *scene,
         game->getEntityVariables(),
@@ -2619,10 +2694,12 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     auto secondReceiver = interpreter.createObjectReceiver(*type, second->getEntityObject());
     (void)interpreter.runObjectMethod(firstReference, initializer, {});
     BOOST_TEST(firstReceiver->getMemberValue("label").getValue().getStringValue() == "entity-42");
+    const auto nameSnapshot = first->getName();
     scene->removeEntity(first);
     BOOST_TEST(scene->getEntityById(1) == nullptr);
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsWithSecond + 1);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsWithSecond);
+    BOOST_TEST(nameSnapshot == "<entity1>");
     const auto reportsRemovedEntity = [](const NomadException& error) {
 
         return NomadString(error.what()).find("Entity is no longer available") != NomadString::npos;
@@ -2639,6 +2716,9 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     };
     BOOST_CHECK_EXCEPTION(
         (void)firstReceiver->getMemberValue("counter"), NomadException, reportsMissingStorage
+    );
+    BOOST_CHECK_EXCEPTION(
+        (void)firstReceiver->getMemberValue("name"), NomadException, reportsMissingStorage
     );
     const InterpreterValue replacement(runtime.getIntegerType(), RuntimeValue{NomadInteger{1}});
     BOOST_CHECK_EXCEPTION(

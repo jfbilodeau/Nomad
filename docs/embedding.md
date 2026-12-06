@@ -3566,10 +3566,20 @@ resources without requiring a Game or execution VM. The module bootstrap calls
 this same entry point after compilation. This function does not create types,
 initialize scripts, or own application services.
 
-The private Entity constructor takes `x:float y:float` and initializes ordinary
-field storage, including its Rectangle and three Point values. Geometry properties
-also work on plain class-internal constructor storage. Class-internal construction
-does not create scene membership or native resources.
+The private Entity constructor takes `id:int x:float y:float` and initializes
+ordinary field storage, including its name, Rectangle, and three Point values.
+The ID supplies the default name, such as `<entity1>`; ID allocation and ownership
+remain native. Generated `game_Entity::create(machine, id, x, y)` accepts the same
+inputs. Name and geometry access also work on plain class-internal constructor
+storage. Class-internal construction does not create scene membership or native
+resources.
+
+`Entity::getName()` returns an owning `NomadString` value, not a borrowed
+reference. A returned name remains valid after renaming or removing the entity.
+`Entity::setName`, generated name accessors, typed source members, and legacy
+`this.name`/`other.name` consumers share the same source field. Naming, by-name
+selection, animation-name fallback, diagnostics, and debugger display use that
+value; there is no parallel native name store.
 
 `Runtime::getScriptBindings()` provides the shared binding cache; Game no longer
 owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
@@ -3661,7 +3671,7 @@ Object-script file bodies must still be invoked explicitly by the host; the game
 project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
-`game.Entity`. Stored presentation, geometry/vector, pause, and speed fields are
+`game.Entity`. Stored name, presentation, geometry/vector, pause, and speed fields are
 shared with their native accessors and existing legacy contexts. Other engine
 state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their

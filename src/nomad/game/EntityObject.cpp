@@ -32,13 +32,18 @@ EntityObject::EntityObject(Entity& entity, const NomadFloat x, const NomadFloat 
         throw NomadException("Entity field storage requires the registered game.Entity class");
     }
 
+    const auto* idType = game->getRuntime()->getIntegerType();
     const auto* coordinateType = game->getRuntime()->getFloatType();
-    const auto constructor = game->getRuntime()->resolveConstructor(classType, {coordinateType, coordinateType});
+    const auto constructor = game->getRuntime()->resolveConstructor(
+        classType,
+        {idType, coordinateType, coordinateType}
+    );
     if (!constructor.isResolved()) {
         throw NomadException(describeResolveFailure("game.Entity", constructor));
     }
 
     const std::array arguments{
+        InterpreterValue(idType, RuntimeValue{static_cast<NomadInteger>(entity.getId())}),
         InterpreterValue(coordinateType, RuntimeValue{x}),
         InterpreterValue(coordinateType, RuntimeValue{y})
     };

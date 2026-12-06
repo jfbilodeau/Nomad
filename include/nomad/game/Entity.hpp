@@ -62,7 +62,7 @@ public:
     [[nodiscard]] EntityObject* getEntityObject() const;
 
     void setName(const NomadString& name);
-    [[nodiscard]] const NomadString& getName() const;
+    [[nodiscard]] NomadString getName() const;
 
     void setFunctionName(const NomadString& functionName);
     [[nodiscard]] const NomadString& getFunctionName() const;
@@ -340,7 +340,6 @@ private: // Functions
 
 private: // Data members
     NomadId m_id = NOMAD_INVALID_ID;
-    NomadString m_name;
     Scene* m_scene;
     EntityObjectRef m_entityObject;
     NomadString m_functionName;

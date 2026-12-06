@@ -344,6 +344,7 @@ Entity references also expose writable stored fields:
 
 | Field | Type | Initial value |
 | --- | --- | --- |
+| `name` | `string` | `<entity1>` for entity ID 1 |
 | `opacity` | `float` | `1.0` |
 | `paused` | `bool` | `false` |
 | `speed` | `float` | `0.0` |
@@ -359,6 +360,10 @@ These are the same values used by rendering, native C++ accessors, and the legac
 entities do not. Opacity and draw-order assignments retain their existing
 unrestricted values. Public entity construction remains scene-factory-only:
 the `game.Entity` constructor is private.
+
+The source constructor sets the name from the assigned entity ID. Assigning
+`target.name` changes the same value used by legacy naming, by-name selection,
+animation-name fallback, and the debugger; empty names remain allowed.
 
 Assigning `x` or `y` also sets the corresponding movement-destination coordinate,
 matching the legacy coordinate setters, and schedules the position for physics

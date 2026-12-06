@@ -50,7 +50,6 @@ Entity::Entity(
     m_layer(layer),
     m_variables(variableMap)
 {
-    m_name = "<entity" + toString(id) + ">";
 }
 
 Entity::~Entity() {
@@ -89,7 +88,7 @@ void Entity::update(const Scene* scene) {
         m_animationDirty = false;
 
         auto animation = game->getResources()->getAnimations()->getAnimation(
-            m_animationName.empty() ? m_name : m_animationName,
+            m_animationName.empty() ? getName() : m_animationName,
             m_animationVariant,
             m_animationDirection
             );
@@ -225,7 +224,7 @@ void Entity::render(Canvas* canvas) {
                 "Invalid text alignment " +
                 toString(static_cast<int>(m_textAlignment)) +
                 " for entity '" +
-                m_name +
+                getName() +
                 "'"
                 );
             return;
@@ -263,11 +262,16 @@ EntityObject* Entity::getEntityObject() const {
 }
 
 void Entity::setName(const NomadString& name) {
-    m_name = name;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setName(machine, name);
 }
 
-const NomadString& Entity::getName() const {
-    return m_name;
+NomadString Entity::getName() const {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getName(machine);
 }
 
 void Entity::setFunctionName(const NomadString& functionName) {
@@ -1548,7 +1552,7 @@ void Entity::generateTextTexture(Canvas* canvas) {
     }
 
     if (m_textFont == nullptr) {
-        log::warning("No font set for entity '" + m_name + "'");
+        log::warning("No font set for entity '" + getName() + "'");
     } else {
         const auto* font = m_textFont.get();
 

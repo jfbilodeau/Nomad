@@ -2,6 +2,7 @@ open hub game
     delegate EntityCallback
 
     class Entity
+        name = ""
         opacity = 1.0
         paused = false
         speed = 0.0
@@ -13,7 +14,8 @@ open hub game
         private positionInvalidated = true
         private velocityInvalidated = true
 
-        private init x:float y:float
+        private init id:int x:float y:float
+            this.name = $"<entity{id}>"
             this.rectangle = new Rectangle x y 0.0 0.0
             this.previousPosition = new Point this.rectangle.x this.rectangle.y
             this.velocity = new Point

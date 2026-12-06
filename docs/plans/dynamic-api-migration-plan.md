@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns presentation, pause, geometry/vector, movement, and arrival state. Name/identity, layer, body configuration/resources, sprite/animation/text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body configuration/resources, sprite/animation/text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -3811,6 +3811,37 @@ The next proposed source-owned slice is Entity naming alone:
 
 No engine API or behavior changes are implemented by this inventory review.
 Stop for scope approval before the naming conversion or a different family.
+
+##### Source Entity naming: implemented; validation in progress
+
+The user approved passing the native ID to the private source constructor solely
+for default-name formatting and returning C++ names as owning values rather
+than retaining a native cache.
+
+Entity now owns its name in the existing source class. Its private constructor
+takes `id:int x:float y:float` and formats `<entity{id}>` using the ordinary format
+string expression. EntityObject resolves that signature and supplies the existing
+native ID; no source ID field or second allocation path is added.
+
+The native name member and formatting are removed. Native setters/getters,
+selection and lookup, animation fallback, diagnostics, and debugger display use
+the source value through existing generated bindings. C++ `Entity::getName`
+returns `NomadString` by value. Existing legacy name entry points still forward
+to the same storage; no new alias, compiler rule, VM instruction, or setter
+restriction is introduced. IDs, layers, Scene/removal ownership, resources,
+other callbacks, and native function-name metadata are unchanged.
+
+Focused coverage verifies per-ID defaults, altered source-constructor formatting,
+plain source storage, typed/native/generated/legacy aliases, by-name selection,
+broadcast writes, owning snapshots after rename/removal, and name-field cleanup.
+Private-constructor call fixtures use the reviewed ID input. The removal test
+tracks the surviving second entity's owned strings rather than assuming it has
+no strings.
+
+Stop for review after validation. Next review the Entity body/filter
+configuration boundary for source-owned state, preserving native physics
+invalidation and resource lifetime. Do not combine that review with layer,
+Scene, selection, or parent/removal migration.
 
 ## Language: properties and private declarations
 
