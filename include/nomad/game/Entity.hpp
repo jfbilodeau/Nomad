@@ -354,9 +354,6 @@ private: // Data members
     NomadFloat m_bodyWidth = 0;
     NomadFloat m_bodyHeight = 0;
     NomadFloat m_bodyRadius = 0;
-    NomadInteger m_mask = 0;
-    NomadInteger m_collisionMask = 0;
-    NomadInteger m_sensorMask = 0;
     NomadBoolean m_bodyInvalidated = true;
 
     PhysicsBodyRef m_physicsBody;

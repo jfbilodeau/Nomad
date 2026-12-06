@@ -1190,6 +1190,123 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     BOOST_TEST(second->getId() == 2);
 }
 
+BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_legacy_storage) {
+    auto game = createGame();
+    compile(
+        "filterStorage",
+        "fun setFilters entity:game.Entity\n"
+        "entity.mask = 1\nentity.collisionMask = 2\nentity.sensorMask = 4\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    BOOST_TEST(first.getMask() == 0);
+    BOOST_TEST(first.getCollisionMask() == 0);
+    BOOST_TEST(first.getSensorMask() == 0);
+    game->getCurrentContext()->reset(&scene, &second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first.getEntityObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("setFilters"), {receiver});
+    BOOST_TEST(first.getMask() == 1);
+    BOOST_TEST(first.getCollisionMask() == 2);
+    BOOST_TEST(first.getSensorMask() == 4);
+    BOOST_TEST(second.getMask() == 0);
+    BOOST_TEST(second.getCollisionMask() == 0);
+    BOOST_TEST(second.getSensorMask() == 0);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, first.getEntityObject());
+    first.setMask(-1);
+    first.setCollisionMask(8);
+    first.setSensorMask(16);
+    BOOST_TEST(alias.getMask(caller) == -1);
+    BOOST_TEST(alias.getCollisionMask(caller) == 8);
+    BOOST_TEST(alias.getSensorMask(caller) == 16);
+    alias.setCollisionMask(caller, -2);
+    BOOST_TEST(first.getCollisionMask() == -2);
+
+    game->getCurrentContext()->addOtherEntity(&first);
+    game->getCurrentContext()->addOtherEntity(&second);
+    const Interpreter interpreter(*virtualMachine);
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("other.mask = 64", context));
+    BOOST_REQUIRE(interpreter.execute("other.collisionMask = 128", context));
+    BOOST_REQUIRE(interpreter.execute("other.sensorMask = 256", context));
+    BOOST_TEST(first.getMask() == 64);
+    BOOST_TEST(second.getMask() == 64);
+    BOOST_TEST(first.getCollisionMask() == 128);
+    BOOST_TEST(second.getCollisionMask() == 128);
+    BOOST_TEST(first.getSensorMask() == 256);
+    BOOST_TEST(second.getSensorMask() == 256);
+    BOOST_REQUIRE(interpreter.execute("this.sensorMask = 0", context));
+    BOOST_TEST(first.getSensorMask() == 256);
+    BOOST_TEST(second.getSensorMask() == 0);
+    BOOST_REQUIRE(interpreter.execute("other.sensorMask", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 256);
+}
+
+BOOST_AUTO_TEST_CASE(entity_filter_changes_wait_for_body_rebuild_and_preserve_shape_filters) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    entity.setRectangleBody(BodyType::Dynamic, 2.0f, 3.0f);
+    entity.setMask(1);
+    entity.setCollisionMask(2);
+    entity.setSensorMask(4);
+    entity.beforeSimulationUpdate(world);
+    const auto original = PhysicsBodyRef(entity.getPhysicsBody());
+    b2ShapeId shapes[2]{};
+    BOOST_REQUIRE(b2Body_GetShapes(original->getBodyId(), shapes, 2) == 2);
+    BOOST_TEST(b2Shape_IsSensor(shapes[0]) != b2Shape_IsSensor(shapes[1]));
+    for (const auto shape : shapes) {
+        const auto filter = b2Shape_GetFilter(shape);
+        BOOST_TEST(filter.categoryBits == 1U);
+        BOOST_TEST(filter.maskBits == (b2Shape_IsSensor(shape) ? 4U : 2U));
+    }
+
+    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    alias.setMask(*virtualMachine, 8);
+    entity.setCollisionMask(16);
+    alias.setSensorMask(*virtualMachine, 0);
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(entity.getPhysicsBody() == original.get());
+    BOOST_TEST(original->getValid());
+    for (const auto shape : shapes) {
+        const auto filter = b2Shape_GetFilter(shape);
+        BOOST_TEST(filter.categoryBits == 1U);
+        BOOST_TEST(filter.maskBits == (b2Shape_IsSensor(shape) ? 4U : 2U));
+    }
+
+    entity.invalidatePhysicsBody();
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(!original->getValid());
+    BOOST_TEST(entity.getPhysicsBody() != original.get());
+    BOOST_REQUIRE(b2Body_GetShapes(entity.getPhysicsBody()->getBodyId(), shapes, 2) == 1);
+    BOOST_TEST(!b2Shape_IsSensor(shapes[0]));
+    const auto rebuiltFilter = b2Shape_GetFilter(shapes[0]);
+    BOOST_TEST(rebuiltFilter.categoryBits == 8U);
+    BOOST_TEST(rebuiltFilter.maskBits == 16U);
+
+    alias.setMask(*virtualMachine, -2);
+    alias.setCollisionMask(*virtualMachine, -1);
+    entity.invalidatePhysicsBody();
+    entity.beforeSimulationUpdate(world);
+    BOOST_REQUIRE(b2Body_GetShapes(entity.getPhysicsBody()->getBodyId(), shapes, 2) == 1);
+    const auto negativeFilter = b2Shape_GetFilter(shapes[0]);
+    BOOST_TEST(negativeFilter.categoryBits == static_cast<std::uint64_t>(-2));
+    BOOST_TEST(negativeFilter.maskBits == std::numeric_limits<std::uint64_t>::max());
+
+    alias.setCollisionMask(*virtualMachine, 0);
+    entity.invalidatePhysicsBody();
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(entity.getPhysicsBody()->getValid());
+    BOOST_TEST(b2Body_GetShapeCount(entity.getPhysicsBody()->getBodyId()) == 0);
+}
+
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     Runtime sourceRuntime;
     compileSystemFunctions(sourceRuntime);
@@ -1308,6 +1425,15 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("y").getValue().getFloatValue() == 9.0f);
     BOOST_TEST(receiver->getMemberValue("previousPosition.x").getValue().getFloatValue() == 7.0f);
     generated::game::game_Entity object(*virtualMachine, value.getValue().getObjectValue());
+    BOOST_TEST(object.getMask(*virtualMachine) == 0);
+    BOOST_TEST(object.getCollisionMask(*virtualMachine) == 0);
+    BOOST_TEST(object.getSensorMask(*virtualMachine) == 0);
+    object.setMask(*virtualMachine, -1);
+    object.setCollisionMask(*virtualMachine, 8);
+    object.setSensorMask(*virtualMachine, 16);
+    BOOST_TEST(receiver->getMemberValue("mask").getValue().getIntegerValue() == -1);
+    BOOST_TEST(receiver->getMemberValue("collisionMask").getValue().getIntegerValue() == 8);
+    BOOST_TEST(receiver->getMemberValue("sensorMask").getValue().getIntegerValue() == 16);
     object.invokePause(*virtualMachine);
     object.setSpeed(*virtualMachine, -3.0f);
     BOOST_TEST(receiver->getMemberValue("paused").getValue().getBooleanValue());

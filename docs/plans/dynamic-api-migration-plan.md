@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body configuration/resources, sprite/animation/text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, other body configuration/resources, sprite/animation/text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -3856,6 +3856,46 @@ Stop for review after validation. Next review the Entity body/filter
 configuration boundary for source-owned state, preserving native physics
 invalidation and resource lifetime. Do not combine that review with layer,
 Scene, selection, or parent/removal migration.
+
+##### Source Entity filter values: implemented and validated
+
+Review confirmed that the existing mask setters only store values; they do not
+invalidate or rebuild a body. The user approved preserving that behavior and
+moving only `mask`, `collisionMask`, and `sensorMask` into ordinary source integer
+fields, each initially zero.
+
+Native mask members are removed. Native setters/getters, generated bindings,
+typed source references, legacy context access, and body generation share the
+source values. Body generation preserves category/filter bit patterns and skips
+solid or sensor shapes whose corresponding filter mask is zero. No computed
+property, automatic invalidation, new restrictions, compiler/VM behavior, or
+parallel state store is introduced.
+
+Body shape/type/dimensions, invalidation flags, resource creation/destruction,
+layer changes, Scene/selection/removal contracts, and other callbacks stay native
+and unchanged. This is filter storage only, not a body-resource or lifecycle
+cutover.
+
+Focused regressions cover typed/native/generated/legacy sharing, independent
+instances, plain source storage, negative values, broadcast writes and first-
+selected reads. Actual Box2D tests verify solid/sensor filter output, no body
+rebuild on mask changes, application after explicit invalidation, retained-body
+invalidation, negative bit patterns, and zero-filter shape omission. The existing
+runtime fixture also checks shared defaults and writes through real game startup.
+
+ALL_BUILD, bindings, tooling, compiler exports, the LSP process test, headless
+module/runtime integration, packaged graphical smoke, and refreshed strict
+MkDocs checks pass. The 806-case remaining-unit group passes the changed cases
+and retains only its six known logging/constructor-cleanup assertions, with
+unchanged cleanup counts. Generated game bindings are current; regenerated
+grammar output matches a second generation byte-for-byte.
+The full language group and manual gameplay validation were not rerun for this
+filter-storage slice.
+
+Stop for review after validation. Next review the remaining body shape/type/
+dimensions and invalidation boundary before source-owned configuration methods.
+Reuse the existing PhysicsBody resource API; do not introduce another resource
+class or combine the next slice with layer/Scene/parent/removal migration.
 
 ## Language: properties and private declarations
 

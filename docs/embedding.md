@@ -3583,6 +3583,18 @@ reference. A returned name remains valid after renaming or removing the entity.
 selection, animation-name fallback, diagnostics, and debugger display use that
 value; there is no parallel native name store.
 
+Entity's `mask`, `collisionMask`, and `sensorMask` are source-owned integer
+fields, initially zero. Native setters/getters, generated accessors, typed
+source members, and legacy contexts share those values. Body generation uses
+`mask` as the category and the other two masks for solid/sensor shapes; a zero
+filter mask omits that shape. Integer bit patterns, including negative values,
+are preserved.
+
+Mask assignments alone do not invalidate or rebuild a body. Changes apply at a
+later body creation/rebuild, including one requested through the unchanged
+`Entity::invalidatePhysicsBody()` host API. Body shape/type/dimensions,
+invalidation flags, and resource ownership remain unchanged.
+
 `Runtime::getScriptBindings()` provides the shared binding cache; Game no longer
 owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
 and `getInterpreter()` borrow the host-provided execution VM and its facade.
@@ -3673,7 +3685,7 @@ Object-script file bodies must still be invoked explicitly by the host; the game
 project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
-`game.Entity`. Stored name, presentation, geometry/vector, pause, and speed fields are
+`game.Entity`. Stored name, filter, presentation, geometry/vector, pause, and speed fields are
 shared with their native accessors and existing legacy contexts. Other engine
 state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their

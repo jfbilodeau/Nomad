@@ -684,28 +684,42 @@ NomadFloat Entity::getSpeed() const {
 }
 
 void Entity::setMask(const NomadInteger mask) {
-    //    m_mask = mask;
-    m_mask = mask;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setMask(machine, mask);
 }
 
 NomadInteger Entity::getMask() const {
-    return m_mask;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getMask(machine);
 }
 
 void Entity::setCollisionMask(const NomadInteger collisionMask) {
-    m_collisionMask = collisionMask;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setCollisionMask(machine, collisionMask);
 }
 
 [[nodiscard]] NomadInteger Entity::getCollisionMask() const {
-    return m_collisionMask;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getCollisionMask(machine);
 }
 
 void Entity::setSensorMask(const NomadInteger sensorMask) {
-    m_sensorMask = sensorMask;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setSensorMask(machine, sensorMask);
 }
 
 NomadInteger Entity::getSensorMask() const {
-    return m_sensorMask;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getSensorMask(machine);
 }
 
 void Entity::setNoBody() {
@@ -1570,16 +1584,19 @@ void Entity::generateTextTexture(Canvas* canvas) {
 
 void Entity::generateBody(const PhysicsWorldRef& world) {
     auto body = PhysicsBodyRef::adopt(new PhysicsBody(world, m_bodyType));
+    const auto category = getMask();
+    const auto collisionMask = getCollisionMask();
+    const auto sensorMask = getSensorMask();
     for (const auto sensor : {false, true}) {
-        const auto mask = sensor ? m_sensorMask : m_collisionMask;
+        const auto mask = sensor ? sensorMask : collisionMask;
         if (mask == 0) {
             continue;
         }
 
         if (m_bodyShape == BodyShape::Rectangle) {
-            (void)body->addRectangle({0.0f, 0.0f, m_bodyWidth, m_bodyHeight}, m_mask, mask, sensor);
+            (void)body->addRectangle({0.0f, 0.0f, m_bodyWidth, m_bodyHeight}, category, mask, sensor);
         } else if (m_bodyShape == BodyShape::Circle) {
-            (void)body->addCircle({0.0f, 0.0f}, m_bodyRadius, m_mask, mask, sensor);
+            (void)body->addCircle({0.0f, 0.0f}, m_bodyRadius, category, mask, sensor);
         } else {
             throw NomadException("Invalid entity body shape");
         }

@@ -2,9 +2,12 @@ open hub game
     delegate EntityCallback
 
     class Entity
+        collisionMask = 0
+        mask = 0
         name = ""
         opacity = 1.0
         paused = false
+        sensorMask = 0
         speed = 0.0
         visible = true
         z = 0.0

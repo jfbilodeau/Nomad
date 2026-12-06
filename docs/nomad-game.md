@@ -344,9 +344,12 @@ Entity references also expose writable stored fields:
 
 | Field | Type | Initial value |
 | --- | --- | --- |
+| `collisionMask` | `int` | `0` |
+| `mask` | `int` | `0` |
 | `name` | `string` | The initializer's qualified function name for scene-factory creation |
 | `opacity` | `float` | `1.0` |
 | `paused` | `bool` | `false` |
+| `sensorMask` | `int` | `0` |
 | `speed` | `float` | `0.0` |
 | `visible` | `bool` | `true` |
 | `z` | `float` | `0.0` |
@@ -384,6 +387,20 @@ Legacy `this.*` and `other.*` APIs retain their existing context and selection
 behavior. Project directory configuration and factory invocation for object
 scripts are not connected yet. This increment does not add native `position`,
 `size`, or bounding-box properties.
+
+### Body filters
+
+`target.mask` supplies the category bit pattern for the entity's shapes.
+`target.collisionMask` supplies the solid-shape filter; `target.sensorMask`
+supplies the sensor-shape filter. A zero collision or sensor mask omits that
+corresponding shape when the body is built. Integer bit patterns, including
+negative values, are preserved.
+
+These are ordinary stored fields. Assignments through source references, native
+C++ setters, generated bindings, or legacy contexts do not invalidate or rebuild
+an existing body. New values apply at the next body creation/rebuild, such as
+after an existing body-configuration or layer change. Body resources, shape/type
+configuration, rebuild timing, and removal behavior are unchanged.
 
 ### Pause and speed controls
 

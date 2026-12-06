@@ -338,12 +338,26 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
+    [[nodiscard]] nomad::NomadInteger getCollisionMask(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setCollisionMask(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] ::nomad::generated::game::Point getDestination(
         nomad::VirtualMachine& machine
     ) const;
     void setDestination(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Point& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getMask(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setMask(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
     );
     [[nodiscard]] nomad::NomadBoolean getMovingToDestination(
         nomad::VirtualMachine& machine
@@ -400,6 +414,13 @@ public:
     void setRectangle(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Rectangle& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getSensorMask(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSensorMask(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
     );
     [[nodiscard]] nomad::NomadFloat getSpeed(
         nomad::VirtualMachine& machine

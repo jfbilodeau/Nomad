@@ -203,6 +203,9 @@ endif()
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
 fun initializeEntity
     assert this.name == "initializeEntity"
+    assert this.mask == 0
+    assert this.collisionMask == 0
+    assert this.sensorMask == 0
     assert this.visible
     assert this.opacity == 1.0
     assert this.z == 0.0
@@ -216,6 +219,12 @@ fun initializeEntity
     select.byName "runtime-source-name"
     assert select.count == 1
     assert other.name == "runtime-source-name"
+    this.mask = 1
+    this.collisionMask = 2
+    this.sensorMask = 4
+    assert other.mask == 1
+    assert other.collisionMask == 2
+    assert other.sensorMask == 4
     this.visible = false
     this.opacity = 0.25
     this.z = 3.5
