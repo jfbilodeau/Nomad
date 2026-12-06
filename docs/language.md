@@ -1527,6 +1527,43 @@ implementations. Application modules bind them after compilation, before script
 initialization or entry execution. Missing implementations stop startup with an
 error. See [foreign binding APIs](embedding.md#source-declared-foreign-bindings).
 
+### Foreign function templates
+
+Foreign free functions and hub functions can infer type parameters from their
+arguments:
+
+```nomad
+foreign fun echo value:Element return Element
+foreign fun empty signature:delegate<Callback> return Array1<Callback>
+```
+
+An otherwise unresolved, unqualified name in a parameter annotation introduces
+a callable-local type parameter. Any such name is allowed, not just `T`.
+Registered types keep their existing meaning; unknown qualified names and
+unknown parameterized type families remain errors. Return annotations reuse
+type parameters introduced in parameter annotations.
+
+No `<T>` list follows the function name. Calls infer the types from argument
+values, including nested registered families such as `delegate<T>`,
+`Array1<T>`, and `List<T>`. Repeated occurrences must agree. A typed signature
+selector supplies its static callback type; erasing it to bare `delegate`
+removes the information needed to infer `T`.
+
+Inferred callback parameters still form a contiguous final block. An untyped
+inline callback cannot determine its generic signature alone; another argument,
+such as a typed signature selector, must supply that information.
+
+The existing overload rules apply: exact matches are preferred over compatible
+matches, and equally matching generic and concrete declarations are ambiguous.
+Foreign methods, properties, constructors, and ordinary Nomad function bodies
+do not introduce implicit type parameters in this increment.
+
+The C++ host binds a specialization factory, not a separate implementation for
+every call. Missing factories stop startup like missing ordinary foreign
+implementations. `Array1<T>` is the existing one-dimensional array annotation;
+`Array<T>` remains the constructor facade whose dimension is selected by the
+number of size arguments.
+
 Foreign functions are callable entities provided by the runtime/engine and invoked like functions.
 
 ```nomad

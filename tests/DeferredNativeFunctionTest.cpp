@@ -18,6 +18,7 @@
 
 #include <nomad/modules/ScriptBindings.hpp>
 
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -759,7 +760,7 @@ BOOST_AUTO_TEST_CASE(foreign_templates_substitute_nested_returns_from_static_sig
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.returnTypeName == "Array1<Query>");
     BOOST_TEST(selectedTypes.size() == 3U);
-    BOOST_TEST(std::ranges::find(selectedTypes, runtime.getTypeByName("Query")) != selectedTypes.end());
+    BOOST_CHECK(std::ranges::find(selectedTypes, runtime.getTypeByName("Query")) != selectedTypes.end());
     BOOST_TEST(runtime.getNativeFunctionTemplate(runtime.getFunctionId("empty"))->getSpecializations().size() == 2U);
     BOOST_TEST(outcome.leakedStrings == 0);
 }

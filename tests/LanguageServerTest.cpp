@@ -452,6 +452,34 @@ BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_
     BOOST_TEST(json::serialize(replies.at(14).at("result")).find("signature:delegate") != NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(foreign_template_signature_help_preserves_type_parameter_names) {
+    TestDirectory directory("nomad_lsp_foreign_templates");
+    const auto uri = uriFor(directory.getPath() / "templates.nomad");
+    const NomadString source =
+        "foreign fun echo value:Element return Element\n"
+        "number = echo 1\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "echo value", 2) +
+        symbolRequest(11, "textDocument/signatureHelp", uri, source, "echo 1", 6) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) {
+            replies.emplace(message.at("id").as_int64(), message);
+        }
+    }
+
+    const auto hover = json::serialize(replies.at(10).at("result"));
+    const auto signature = json::serialize(replies.at(11).at("result"));
+    BOOST_TEST(hover.find("value:Element") != NomadString::npos);
+    BOOST_TEST(signature.find("echo value:Element -> Element") != NomadString::npos);
+    BOOST_TEST(signature.find("value:unknown") == NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_headers)
 {
     TestDirectory directory("nomad_lsp_contextual_init");

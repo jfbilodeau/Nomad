@@ -38,7 +38,8 @@ bool parseTypePatternName(
     const NomadIndex depth,
     TypePattern& pattern,
     std::vector<NomadString>* typeParameters,
-    const bool introduceParameters
+    const bool introduceParameters,
+    NomadString name = {}
 ) {
     if (depth >= 64) {
         context->addError("Type nesting exceeds the maximum depth of 64", tokens);
@@ -46,8 +47,7 @@ bool parseTypePatternName(
         return false;
     }
 
-    NomadString name;
-    if (!tokens->nextIdentifier(name)) {
+    if (name.empty() && !tokens->nextIdentifier(name)) {
         return false;
     }
 
@@ -166,15 +166,24 @@ bool parseTypePatternName(
     return true;
 }
 
-} // namespace
-
-const Type* parseType(CompilerContext* context, Tokenizer* tokens) {
+const Type* parseTypeName(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    const NomadIndex depth,
+    NomadString name = {}
+) {
     TypePattern pattern;
-    if (!parseTypePatternName(context, tokens, 0, pattern, nullptr, false)) {
+    if (!parseTypePatternName(context, tokens, depth, pattern, nullptr, false, std::move(name))) {
         return nullptr;
     }
 
     return pattern.getConcreteType();
+}
+
+} // namespace
+
+const Type* parseType(CompilerContext* context, Tokenizer* tokens) {
+    return parseTypeName(context, tokens, 0);
 }
 
 bool parseTypePattern(

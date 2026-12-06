@@ -4318,7 +4318,7 @@ Unit tests were updated and compiled but not executed for this iteration.
 The approved foreign-template design below is unchanged and remains the next
 separate reviewable increment.
 
-##### Next prerequisite: foreign callable templates, design agreed
+##### Foreign callable template foundation: implemented, validation pending
 
 Current foreign headers resolve parameter and return annotations to concrete
 types. Native TypeReference carries only a name, and existing constructor
@@ -4352,10 +4352,36 @@ parameter. Qualified unknown names and normal identifier rules are unchanged.
 
 The user approved specialization factories for native binding, rather than
 supplying callable metadata through new VM execution-context state.
-Template implementation has not started; this is the next reviewable increment.
+The foreign free/hub template foundation now retains structured TypePatterns and
+callable-local type parameter indices in dedicated NativeFunctionTemplate
+metadata. Type variables are not registered as Runtime value types.
+Compiler-owned inference uses registered family identity and existing type
+arguments, substitutes nested patterns, and selects an ordinary native callable.
+Template and ordinary candidates share the same overload-matching implementation;
+factories run only for selected specializations, not speculative overloads.
 
-Stop for review after this validated cleanup. Next implement reusable foreign
-callable template inference, then system.getFunctions with Array<T> results. Function/
+Runtime owns template declarations, factories, and cached concrete callable IDs.
+Factories can be bound after compilation and can replace existing implementations.
+Descriptors, callback objects, VM state, and existing call instructions remain
+unchanged. Signature spelling is retained in editor help and exported docs.
+Unsupported generated binding wrappers fail explicitly rather than dereferencing
+unresolved types.
+
+Focused tests cover generic scalar/reference results, repeated-variable conflicts,
+registered and qualified type names, nested Array1 results, static selector
+identity versus runtime descriptor identity, trailing named/inline callbacks,
+overload ambiguity, cache reuse, and invalid or empty factory bindings.
+Build and focused validation are in progress.
+
+One existing collection distinction needs review before system.getFunctions:
+Array<T> is currently a rank-selecting constructor facade, while value annotations
+use Array1<T>, Array2<T>, or Array3<T>. This foundation uses existing families and
+does not add an Array annotation alias or change array rank semantics. Decide
+whether getFunctions returns Array1<T> or whether a separate Array annotation
+design is wanted before implementing that declaration.
+
+Stop for review after validating this foundation. Next implement system.getFunctions
+with the agreed one-dimensional result annotation. Function/
 closure source metadata, test-module execution, caller-info annotations, and
 generic Nomad function bodies remain subsequent reviewed work. No new VM opcode
 or separate test runtime is introduced.

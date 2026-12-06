@@ -275,6 +275,74 @@ the supplied typed storage for struct construction. Host code must supply
 compatible receiver/storage pairing and initialize any required Nomad fields;
 foreign declarations do not unify native and script allocation paths.
 
+### Foreign function template bindings
+
+Source foreign free/hub function templates have their own
+`NativeFunctionTemplate` metadata in the Runtime callable catalog. Their
+declaration IDs are not executable native functions.
+`Runtime::getNativeFunctionTemplate(id)` borrows that metadata; ordinary
+`getNativeFunction(id)` returns null for a template declaration. Parameter and
+return spelling is available through `Callable::getParameterTypeName(index)` and
+`getReturnTypeName()`, including generic patterns.
+
+Bind the source declaration using
+`Runtime::bindNativeFunctionTemplate(id, factory)`. The factory receives the
+inferred type arguments, concrete parameters, and concrete return type, and
+returns an ordinary `NativeFunctionFn`. It may capture the supplied type pointers,
+which belong to the Runtime; do not retain references to the supplied vectors.
+The generated callback receives the caller's VM through the existing native-call
+contract. It must obey the ordinary result ownership and aggregate-storage rules.
+
+For a source declaration such as:
+
+```nomad
+foreign fun empty signature:delegate<Callback> return Array1<Callback>
+```
+
+a host with the collections module can bind:
+
+```cpp
+runtime.bindNativeFunctionTemplate(
+    runtime.getFunctionId("empty"),
+    [](
+        const std::vector<const nomad::Type*>&,
+        const std::vector<nomad::Parameter>&,
+        const nomad::Type* returnType
+    ) -> nomad::NativeFunctionFn {
+        const auto* array = dynamic_cast<const nomad::Array1Type*>(returnType);
+        if (array == nullptr) {
+            throw nomad::NomadException("Expected an Array1 specialization");
+        }
+
+        return [array](nomad::VirtualMachine* machine) {
+            machine->getResult().setObjectValue(array->createObject(0));
+        };
+    }
+);
+```
+
+Include `<nomad/collections/Array1Type.hpp>` and
+`<nomad/collections/Array1dObject.hpp>` alongside the Runtime/VM headers.
+Concrete specializations are shared across VMs in the Runtime and reused for the
+same inferred type arguments. Binding after compilation populates already
+created specializations. Replacing a factory updates those implementations
+without freezing declarations.
+
+Invalid IDs, empty factories, and factories returning empty callbacks raise
+`NomadException`. Binding prepares existing implementations before replacing the
+factory; a failing replacement does not publish an empty implementation.
+Startup validation requires factories even for unused template declarations.
+Source-only compilation and analysis do not require or execute implementations.
+
+Readonly `Runtime::resolveFunction`/`resolveCallables` do not instantiate
+templates; use the compiler or Interpreter source-call path for inference.
+`Runtime::specializeNativeFunctionTemplate` registers a validated concrete
+signature and returns its ordinary native callable ID.
+
+Generated C++ implementation-binding wrappers do not yet support foreign
+function templates; generation reports an explicit error rather than emitting
+an incomplete wrapper. Bind these declarations through the factory API.
+
 ### Generated implementation-binding helpers
 
 `generate-bindings` emits a separate `<Type>ForeignBindings` class for foreign

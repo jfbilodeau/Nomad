@@ -139,19 +139,19 @@ const Type* TypeManager::getTypeByName(const NomadString& name) const {
     return type.has_value() ? *type : nullptr;
 }
 
+std::optional<NomadString> TypeManager::getParameterizedTypeName(const Type* type) const {
+    for (const auto& specialization : m_typeSpecializations) {
+        if (specialization.type == type) {
+            return specialization.name;
+        }
+    }
+
+    return std::nullopt;
+}
+
 std::vector<const Type*> TypeManager::getTypeArguments(const Type* type) const {
     if (type == nullptr) {
         return {};
-    }
-
-    std::optional<NomadString> TypeManager::getParameterizedTypeName(const Type* type) const {
-        for (const auto& specialization : m_typeSpecializations) {
-            if (specialization.type == type) {
-                return specialization.name;
-            }
-        }
-
-        return std::nullopt;
     }
 
     if (const auto* callback = type->asCallback()) {
