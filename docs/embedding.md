@@ -3512,7 +3512,7 @@ the entity has been removed. Entities cannot be constructed with `new game.Entit
 Native C++ entity construction takes a `Scene&` belonging to an initialized
 `Game`. The Game and scene must outlive the entity; sceneless entities and scenes
 without a Game are not supported. The Game's runtime must provide compiled
-`Point`, `Rectangle`, and `game.Entity` declarations matching the generated
+`Point`, `Rectangle`, `body`, `BodyShape`, and `game.Entity` declarations matching the generated
 interfaces. The game module compiles these scripts automatically. Standalone C++
 Game hosts compile them before script initialization or entity construction;
 Entity geometry needs no native implementation binding. Creating a Game still
@@ -3594,6 +3594,22 @@ Mask assignments alone do not invalidate or rebuild a body. Changes apply at a
 later body creation/rebuild, including one requested through the unchanged
 `Entity::invalidatePhysicsBody()` host API. Body shape/type/dimensions,
 invalidation flags, and resource ownership remain unchanged.
+
+Entity body configuration and its private rebuild flag are source-owned.
+The source `setNoBody`, `setCircleBody`, and `setRectangleBody` methods are also
+used by the existing C++ setters and legacy entry points. Read-only source
+properties expose `bodyShape`, `bodyType`, `bodyWidth`, `bodyHeight`, and
+`bodyRadius`; the native getters read those same values. `BodyShape` is declared
+alongside `body` in `body.nomad`, preserving native shape values `1`, `2`, and `3`
+for None, Rectangle, and Circle. Standalone hosts compile these declarations
+with Entity; no native body bindings are needed for source-only configuration.
+
+Selecting no body again is a no-op. Circle/rectangle methods always request a
+rebuild, preserve unused dimensions, and do not validate dimensions early.
+Native PhysicsBody creation, validation, replacement, and destruction still run
+at the existing synchronization boundary. A failed build leaves the rebuild
+request pending. Layer changes, scene/removal ownership, mask-write timing, and
+native hit-testing formulas are unchanged.
 
 `Runtime::getScriptBindings()` provides the shared binding cache; Game no longer
 owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
@@ -3685,8 +3701,8 @@ Object-script file bodies must still be invoked explicitly by the host; the game
 project directory configuration do not yet enable them automatically. Existing
 `scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
-`game.Entity`. Stored name, filter, presentation, geometry/vector, pause, and speed fields are
-shared with their native accessors and existing legacy contexts. Other engine
+`game.Entity`. Source name, filter, body configuration, presentation, geometry/vector,
+pause, and speed state is shared with native accessors and existing legacy contexts. Other engine
 state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their
 engine members and factory binding have been migrated.

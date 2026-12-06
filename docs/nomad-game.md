@@ -402,6 +402,31 @@ an existing body. New values apply at the next body creation/rebuild, such as
 after an existing body-configuration or layer change. Body resources, shape/type
 configuration, rebuild timing, and removal behavior are unchanged.
 
+### Body configuration
+
+Typed Entity references provide ordinary source methods:
+
+| Method | Effect |
+| --- | --- |
+| `target.setNoBody` | Selects no body and schedules removal at the next physics synchronization. Already selecting no body is a no-op. |
+| `target.setCircleBody type radius` | Stores circle configuration and schedules a rebuild, even when the values are unchanged. |
+| `target.setRectangleBody type width height` | Stores rectangle configuration and schedules a rebuild, even when the values are unchanged. |
+
+Use the existing `body.static`, `body.dynamic`, or `body.kinematic` enum values
+for `type`. The read-only `bodyType` property reports the selected type.
+The read-only `bodyShape` property uses the source `BodyShape` enum:
+`BodyShape.None` is `1`, `BodyShape.Rectangle` is `2`, and `BodyShape.Circle` is `3`.
+`bodyWidth`, `bodyHeight`, and `bodyRadius` are read-only floats, initially zero.
+The initial shape/type are `BodyShape.None` and `body.static`.
+
+Configuration changes are visible immediately, but native body creation,
+replacement, and removal remain deferred until physics synchronization.
+Setters store dimensions without checking them; the existing native shape API
+validates dimensions when a corresponding shape is actually built. A circle
+radius of zero is accepted. Changing shape does not clear unused dimensions or
+the previously selected type. Existing legacy body APIs use this same state
+and preserve their integer shape values.
+
 ### Pause and speed controls
 
 Use `target.pause` and `target.unpause` to change the entity's paused state and

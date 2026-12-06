@@ -21,7 +21,7 @@ inline SourceBatch loadGameEntitySources() {
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
     std::erase_if(sources.sources, [](const ScriptSource& source) {
-        return source.scriptName != "$game.entity";
+        return source.scriptName != "$game.body" && source.scriptName != "$game.entity";
     });
 
     return sources;

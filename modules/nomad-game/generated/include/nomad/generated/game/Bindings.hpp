@@ -34,6 +34,25 @@ class game_Entity;
 class PhysicsCollisionHandler;
 class game_EntityCallback;
 
+enum class BodyShape : nomad::NomadInteger {
+    None = 1LL,
+    Rectangle = 2LL,
+    Circle = 3LL,
+};
+
+[[nodiscard]] constexpr nomad::NomadInteger BodyShapeToInteger(BodyShape value) noexcept {
+    return static_cast<nomad::NomadInteger>(value);
+}
+
+[[nodiscard]] constexpr BodyShape BodyShapeFromInteger(nomad::NomadInteger value) noexcept {
+    return static_cast<BodyShape>(value);
+}
+
+class BodyShapeBinding final {
+public:
+    [[nodiscard]] static nomad::TypeReference typeReference();
+};
+
 enum class PhysicsCollisionKind : nomad::NomadInteger {
     SensorBegin = 1LL,
     SensorEnd = 2LL,
@@ -338,6 +357,62 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
+    [[nodiscard]] nomad::NomadFloat getBodyHeightValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyHeightValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getBodyInvalidated(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyInvalidated(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getBodyRadiusValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyRadiusValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::BodyShape getBodyShapeValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyShapeValue(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::BodyShape valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getBodyShapeValueAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyShapeValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::body getBodyTypeValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyTypeValue(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::body valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getBodyTypeValueAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyTypeValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getBodyWidthValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyWidthValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
     [[nodiscard]] nomad::NomadInteger getCollisionMask(
         nomad::VirtualMachine& machine
     ) const;
@@ -457,6 +532,27 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadFloat getBodyHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getBodyRadius(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] ::nomad::generated::game::BodyShape getBodyShape(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getBodyShapeAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] ::nomad::generated::game::body getBodyType(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getBodyTypeAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getBodyWidth(
+        nomad::VirtualMachine& machine
+    ) const;
     [[nodiscard]] nomad::NomadFloat getHeight(
         nomad::VirtualMachine& machine
     ) const;
@@ -524,6 +620,20 @@ public:
     );
     void invokePause(
         nomad::VirtualMachine& machine
+    );
+    void invokeSetCircleBody(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::body bodyTypeArgument,
+        nomad::NomadFloat radiusArgument
+    );
+    void invokeSetNoBody(
+        nomad::VirtualMachine& machine
+    );
+    void invokeSetRectangleBody(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::body bodyTypeArgument,
+        nomad::NomadFloat widthArgument,
+        nomad::NomadFloat heightArgument
     );
     void invokeSetVelocity(
         nomad::VirtualMachine& machine,
@@ -899,6 +1009,7 @@ public:
 };
 
 struct DeferredTypes {
+    const nomad::Type* bodyShape;
     const nomad::Type* physicsCollisionKind;
     const nomad::Type* body;
     const nomad::Type* physicsBody;

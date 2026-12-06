@@ -329,6 +329,8 @@ public:
 
 private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
+    [[nodiscard]] bool getBodyInvalidated() const;
+    void setBodyInvalidated(bool invalidated);
     [[nodiscard]] bool getMovingToDestination() const;
     [[nodiscard]] bool getPositionInvalidated() const;
     void setPositionInvalidated(bool invalidated);
@@ -348,13 +350,7 @@ private: // Data members
     NomadInteger m_layer = 0;
 
     // Mask, body and collision
-    BodyShape m_bodyShape = BodyShape::None;
-    BodyType m_bodyType = BodyType::Static;
     NomadBoolean m_sensor = false;
-    NomadFloat m_bodyWidth = 0;
-    NomadFloat m_bodyHeight = 0;
-    NomadFloat m_bodyRadius = 0;
-    NomadBoolean m_bodyInvalidated = true;
 
     PhysicsBodyRef m_physicsBody;
 

@@ -723,30 +723,30 @@ NomadInteger Entity::getSensorMask() const {
 }
 
 void Entity::setNoBody() {
-    if (m_bodyShape == BodyShape::None) {
-        return;
-    }
-
-    invalidatePhysicsBody();
-
-    m_bodyShape = BodyShape::None;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeSetNoBody(machine);
 }
 
 void Entity::setCircleBody(const BodyType bodyType, const NomadFloat radius) {
-    invalidatePhysicsBody();
-
-    m_bodyShape = BodyShape::Circle;
-    m_bodyType = bodyType;
-    m_bodyRadius = radius;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeSetCircleBody(
+        machine,
+        static_cast<generated::game::body>(bodyType),
+        radius
+    );
 }
 
 void Entity::setRectangleBody(const BodyType bodyType, const NomadFloat width, const NomadFloat height) {
-    invalidatePhysicsBody();
-
-    m_bodyShape = BodyShape::Rectangle;
-    m_bodyType = bodyType;
-    m_bodyWidth = width;
-    m_bodyHeight = height;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeSetRectangleBody(
+        machine,
+        static_cast<generated::game::body>(bodyType),
+        width,
+        height
+    );
 }
 
 void Entity::destroyBody() {
@@ -761,40 +761,58 @@ PhysicsBody* Entity::getPhysicsBody() const {
 }
 
 BodyType Entity::getBodyType() const {
-    return m_bodyType;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return static_cast<BodyType>(object.getBodyType(machine));
 }
 
 BodyShape Entity::getBodyShape() const {
-    return m_bodyShape;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return static_cast<BodyShape>(object.getBodyShape(machine));
 }
 
 NomadFloat Entity::getBodyWidth() const {
-    return m_bodyWidth;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getBodyWidth(machine);
 }
 
 NomadFloat Entity::getBodyHeight() const {
-    return m_bodyHeight;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getBodyHeight(machine);
 }
 
 NomadFloat Entity::getBodyRadius() const {
-    return m_bodyRadius;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getBodyRadius(machine);
 }
 
 bool Entity::isTouching(const RectangleF& rectangle) const {
-    if (m_bodyShape == BodyShape::Rectangle) {
+    const auto bodyShape = getBodyShape();
+    if (bodyShape == BodyShape::Rectangle) {
+        const auto bodyWidth = getBodyWidth();
+        const auto bodyHeight = getBodyHeight();
         const auto entity_rectangle = RectangleF(
-            getX() - m_bodyWidth / 2,
-            getY() - m_bodyHeight / 2,
-            m_bodyWidth,
-            m_bodyHeight
+            getX() - bodyWidth / 2,
+            getY() - bodyHeight / 2,
+            bodyWidth,
+            bodyHeight
             );
 
         return rectangleRectangleIntersect(entity_rectangle, rectangle);
-    } else if (m_bodyShape == BodyShape::Circle) {
+    } else if (bodyShape == BodyShape::Circle) {
         const auto entity_circle = CircleF(
             getX(),
             getY(),
-            m_bodyRadius
+            getBodyRadius()
             );
 
         return circleRectangleIntersect(entity_circle, rectangle);
@@ -804,20 +822,23 @@ bool Entity::isTouching(const RectangleF& rectangle) const {
 }
 
 bool Entity::isTouching(const CircleF& circle) const {
-    if (m_bodyShape == BodyShape::Rectangle) {
+    const auto bodyShape = getBodyShape();
+    if (bodyShape == BodyShape::Rectangle) {
+        const auto bodyWidth = getBodyWidth();
+        const auto bodyHeight = getBodyHeight();
         const auto entity_rectangle = RectangleF(
-            getX() - m_bodyWidth / 2,
-            getY() - m_bodyHeight / 2,
-            m_bodyWidth,
-            m_bodyHeight
+            getX() - bodyWidth / 2,
+            getY() - bodyHeight / 2,
+            bodyWidth,
+            bodyHeight
             );
 
         return circleRectangleIntersect(circle, entity_rectangle);
-    } else if (m_bodyShape == BodyShape::Circle) {
+    } else if (bodyShape == BodyShape::Circle) {
         const auto entity_circle = CircleF(
             getX(),
             getY(),
-            m_bodyRadius
+            getBodyRadius()
             );
 
         return circleCircleIntersect(entity_circle, circle);
@@ -863,28 +884,29 @@ RectangleF& Entity::getBoundingBox(RectangleF &boundingBox) const {
         boundingBox = sprite->getFrame().toRectangleF();
     }
 
-    switch (m_bodyShape) {
+    const auto bodyShape = getBodyShape();
+    switch (bodyShape) {
     case BodyShape::None:
         // Ignore
         break;
     case BodyShape::Rectangle:
         boundingBox = boundingBox.unionRect({
-            getX() - m_bodyWidth / 2,
-            getY() - m_bodyHeight / 2,
-            m_bodyWidth,
-            m_bodyHeight
+            getX() - getBodyWidth() / 2,
+            getY() - getBodyHeight() / 2,
+            getBodyWidth(),
+            getBodyHeight()
         });
         break;
     case BodyShape::Circle:
         boundingBox = boundingBox.unionRect({
-            getX() - m_bodyWidth / 2,
-            getY() - m_bodyHeight / 2,
-            m_bodyRadius,
-            m_bodyRadius
+            getX() - getBodyWidth() / 2,
+            getY() - getBodyHeight() / 2,
+            getBodyRadius(),
+            getBodyRadius()
         });
         break;
     default:
-        log::error("Invalid body shape: " + toString(static_cast<int>(m_bodyShape)));
+        log::error("Invalid body shape: " + toString(static_cast<int>(bodyShape)));
     }
 
     return boundingBox;
@@ -1024,15 +1046,28 @@ bool Entity::isInCamera() const {
     return m_inCamera;
 }
 
+bool Entity::getBodyInvalidated() const {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getBodyInvalidated(machine);
+}
+
+void Entity::setBodyInvalidated(const bool invalidated) {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setBodyInvalidated(machine, invalidated);
+}
+
 void Entity::invalidatePhysicsBody() {
-    m_bodyInvalidated = true;
+    setBodyInvalidated(true);
 }
 
 void Entity::beforeSimulationUpdate(const PhysicsWorldRef& world) {
-    if (m_bodyInvalidated) {
+    if (getBodyInvalidated()) {
         destroyBody();
 
-        if (m_bodyShape != BodyShape::None) {
+        if (getBodyShape() != BodyShape::None) {
             generateBody(world);
 
             // Re-initialize position and velocity
@@ -1040,7 +1075,7 @@ void Entity::beforeSimulationUpdate(const PhysicsWorldRef& world) {
             setVelocityInvalidated(true);
         }
 
-        m_bodyInvalidated = false;
+        setBodyInvalidated(false);
     }
 
     if (m_physicsBody != nullptr) {
@@ -1583,7 +1618,8 @@ void Entity::generateTextTexture(Canvas* canvas) {
 }
 
 void Entity::generateBody(const PhysicsWorldRef& world) {
-    auto body = PhysicsBodyRef::adopt(new PhysicsBody(world, m_bodyType));
+    auto body = PhysicsBodyRef::adopt(new PhysicsBody(world, getBodyType()));
+    const auto bodyShape = getBodyShape();
     const auto category = getMask();
     const auto collisionMask = getCollisionMask();
     const auto sensorMask = getSensorMask();
@@ -1593,10 +1629,15 @@ void Entity::generateBody(const PhysicsWorldRef& world) {
             continue;
         }
 
-        if (m_bodyShape == BodyShape::Rectangle) {
-            (void)body->addRectangle({0.0f, 0.0f, m_bodyWidth, m_bodyHeight}, category, mask, sensor);
-        } else if (m_bodyShape == BodyShape::Circle) {
-            (void)body->addCircle({0.0f, 0.0f}, m_bodyRadius, category, mask, sensor);
+        if (bodyShape == BodyShape::Rectangle) {
+            (void)body->addRectangle(
+                {0.0f, 0.0f, getBodyWidth(), getBodyHeight()},
+                category,
+                mask,
+                sensor
+            );
+        } else if (bodyShape == BodyShape::Circle) {
+            (void)body->addCircle({0.0f, 0.0f}, getBodyRadius(), category, mask, sensor);
         } else {
             throw NomadException("Invalid entity body shape");
         }

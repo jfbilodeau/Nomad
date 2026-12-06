@@ -206,6 +206,10 @@ fun initializeEntity
     assert this.mask == 0
     assert this.collisionMask == 0
     assert this.sensorMask == 0
+    assert this.body.shape == 1
+    assert this.body.width == 0.0
+    assert this.body.height == 0.0
+    assert this.radius == 0.0
     assert this.visible
     assert this.opacity == 1.0
     assert this.z == 0.0
@@ -225,6 +229,16 @@ fun initializeEntity
     assert other.mask == 1
     assert other.collisionMask == 2
     assert other.sensorMask == 4
+    this.body.circle body.dynamic 3.0
+    assert this.body.shape == 3
+    assert this.radius == 3.0
+    this.body.rectangle body.kinematic 4.0 5.0
+    assert this.body.shape == 2
+    assert this.body.width == 4.0
+    assert this.body.height == 5.0
+    assert this.radius == 3.0
+    this.body.none
+    assert this.body.shape == 1
     this.visible = false
     this.opacity = 0.25
     this.z = 3.5

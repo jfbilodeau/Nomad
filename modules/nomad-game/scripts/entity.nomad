@@ -12,6 +12,12 @@ open hub game
         visible = true
         z = 0.0
 
+        private bodyHeightValue = 0.0
+        private bodyInvalidated = true
+        private bodyRadiusValue = 0.0
+        private bodyShapeValue = BodyShape.None
+        private bodyTypeValue = body.static
+        private bodyWidthValue = 0.0
         private movingToDestination = false
         private onArriveAtDestination = game.EntityCallback.empty
         private positionInvalidated = true
@@ -23,6 +29,30 @@ open hub game
             this.velocity = new Point
             this.destination = new Point
             this.name = $"<entity{id}>"
+        end
+
+        fun setNoBody
+            if this.bodyShapeValue == BodyShape.None
+                return
+            end
+
+            this.bodyInvalidated = true
+            this.bodyShapeValue = BodyShape.None
+        end
+
+        fun setCircleBody bodyType:body radius:float
+            this.bodyInvalidated = true
+            this.bodyShapeValue = BodyShape.Circle
+            this.bodyTypeValue = bodyType
+            this.bodyRadiusValue = radius
+        end
+
+        fun setRectangleBody bodyType:body width:float height:float
+            this.bodyInvalidated = true
+            this.bodyShapeValue = BodyShape.Rectangle
+            this.bodyTypeValue = bodyType
+            this.bodyWidthValue = width
+            this.bodyHeightValue = height
         end
 
         fun moveTo x:float y:float speed:float
@@ -112,6 +142,26 @@ open hub game
         fun unpause
             this.paused = false
             this.velocityInvalidated = true
+        end
+
+        prop bodyHeight
+            return this.bodyHeightValue
+        end
+
+        prop bodyRadius
+            return this.bodyRadiusValue
+        end
+
+        prop bodyShape
+            return this.bodyShapeValue
+        end
+
+        prop bodyType
+            return this.bodyTypeValue
+        end
+
+        prop bodyWidth
+            return this.bodyWidthValue
         end
 
         prop height

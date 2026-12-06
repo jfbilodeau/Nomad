@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, other body configuration/resources, sprite/animation/text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body resources, sprite/animation/text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -3896,6 +3896,55 @@ Stop for review after validation. Next review the remaining body shape/type/
 dimensions and invalidation boundary before source-owned configuration methods.
 Reuse the existing PhysicsBody resource API; do not introduce another resource
 class or combine the next slice with layer/Scene/parent/removal migration.
+
+##### Source Entity body configuration: implemented and validated
+
+The user approved source-owned body shape/type/dimensions and the rebuild flag,
+ordinary configuration methods and read-only body properties, and a source
+BodyShape enum alongside the existing body enum. BodyShape preserves the native
+None/Rectangle/Circle values 1/2/3.
+
+The existing source Entity now owns configuration defaults and implements
+setNoBody, setCircleBody, and setRectangleBody. Native setters forward through
+generated methods; native getters, hit testing, bounding boxes, and resource
+generation read the same source properties. The native copies of the migrated
+state are removed. Invalidation is stored in the source flag while the native
+engine retains PhysicsBody creation/destruction and synchronization.
+
+Selecting None again remains a no-op; circle and rectangle requests always
+invalidate, even with identical values. Unused dimensions/type are retained.
+Dimension validation still occurs only when the native shape is built; zero
+circle radius remains valid. Failed builds leave the source rebuild request
+pending. Mask writes still do not invalidate bodies. Native geometry formulas,
+layer changes, scene/selection/removal ownership, and other callbacks are unchanged.
+
+The explicit standalone Entity fixture now loads body.nomad with entity.nomad,
+using the same existing source-root loader. Tests needing an absent or
+incompatible body enum construct a Game before loading Entity declarations.
+The modified-source fixture identifies the Entity source by name rather than
+assuming it is the only source. No automatic Runtime source loading, compiler/
+VM behavior, resource class, or second state store is introduced.
+
+Focused coverage exercises source/native/generated/legacy configuration,
+independent receivers, plain source storage, read-only properties, cached
+dimensions, None no-ops, repeated requests, native replacement/destruction,
+delayed validation, zero-radius acceptance, and failed-build retry state.
+The real runtime fixture verifies legacy shape values and configuration changes.
+
+ALL_BUILD, bindings, tooling, compiler exports, the LSP process test, headless
+module/runtime integration, packaged graphical smoke, and refreshed strict
+MkDocs checks pass. The 808-case remaining-unit group passes the changed cases
+and retains only its six known logging/constructor-cleanup assertions, with
+unchanged cleanup counts. Generated game bindings are current, and regenerated
+grammar output matches a second generation byte-for-byte.
+The full language group and manual gameplay validation were not rerun for this
+source-configuration slice. No Runtime/Compiler/VM or resource-ownership changes
+were made.
+
+Stop for review after validation. Next review the smallest sprite/animation
+state slice, preserving native resource lookup, playback/callback timing, and
+removal semantics. Keep parent/Scene/layer ownership and remaining context/
+selection migration separate.
 
 ## Language: properties and private declarations
 

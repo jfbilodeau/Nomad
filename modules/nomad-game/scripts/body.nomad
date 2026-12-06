@@ -3,3 +3,9 @@ enum body
     dynamic
     kinematic
 end
+
+enum BodyShape
+    None
+    Rectangle
+    Circle
+end

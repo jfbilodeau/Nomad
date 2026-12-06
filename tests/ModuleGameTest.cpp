@@ -126,25 +126,13 @@ struct ModuleGameFixture {
 BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
 
 BOOST_AUTO_TEST_CASE(script_body_enum_preserves_receiver_and_broadcast_body_configuration) {
-    auto game = createGame();
+    auto game = Game::createForRuntime(&runtime, options, true);
+    game->setVirtualMachine(*virtualMachine);
     BOOST_TEST(runtime.getTypeByName("body") == nullptr);
     BOOST_TEST(runtime.getNativeFunction("this.body.circle") == nullptr);
     BOOST_TEST(runtime.getNativeFunction("other.body.rectangle") == nullptr);
     BOOST_CHECK_THROW(game->registerBodyFunctions(), GameException);
-    auto compiler = runtime.createCompiler();
-    CompilerContext context(compiler.get());
-    auto bodySources = loadSourceRoots(std::vector{
-        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
-    });
-    std::erase_if(bodySources.sources, [](const ScriptSource& source) {
-        return source.scriptName != "$game.body";
-    });
-    compiler->registerSources(&context, bodySources);
-    const auto compiled = compiler->compileFunctions(&context);
-    BOOST_REQUIRE_MESSAGE(
-        compiled,
-        (context.getFirstError().has_value() ? formatDiagnostic(*context.getFirstError()) : "Compilation failed")
-    );
+    compileGameEntity(runtime);
     game->registerBodyFunctions();
     const auto configure = compile(
         "configureBodies",
@@ -176,7 +164,8 @@ BOOST_AUTO_TEST_CASE(script_body_enum_preserves_receiver_and_broadcast_body_conf
 }
 
 BOOST_AUTO_TEST_CASE(incompatible_body_enum_fails_before_registering_legacy_functions) {
-    auto game = createGame();
+    auto game = Game::createForRuntime(&runtime, options, true);
+    game->setVirtualMachine(*virtualMachine);
     compile("incompatibleBody", "enum body\nstatic\nkinematic\ndynamic\nend");
     BOOST_CHECK_EXCEPTION(
         game->registerBodyFunctions(),
@@ -1307,6 +1296,116 @@ BOOST_AUTO_TEST_CASE(entity_filter_changes_wait_for_body_rebuild_and_preserve_sh
     BOOST_TEST(b2Body_GetShapeCount(entity.getPhysicsBody()->getBodyId()) == 0);
 }
 
+BOOST_AUTO_TEST_CASE(entity_body_configuration_shares_source_native_and_generated_state) {
+    auto game = createGame();
+    compile(
+        "bodyConfiguration",
+        "fun configureSourceBody entity:game.Entity\n"
+        "entity.setRectangleBody body.dynamic 4.0 6.0\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    BOOST_CHECK(first.getBodyShape() == BodyShape::None);
+    BOOST_CHECK(first.getBodyType() == BodyType::Static);
+    game->getCurrentContext()->reset(&scene, &second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first.getEntityObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("configureSourceBody"), {receiver});
+    BOOST_CHECK(first.getBodyShape() == BodyShape::Rectangle);
+    BOOST_CHECK(first.getBodyType() == BodyType::Dynamic);
+    BOOST_TEST(first.getBodyWidth() == 4.0f);
+    BOOST_TEST(first.getBodyHeight() == 6.0f);
+    BOOST_CHECK(second.getBodyShape() == BodyShape::None);
+    BOOST_CHECK(second.getBodyType() == BodyType::Static);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, first.getEntityObject());
+    BOOST_CHECK(alias.getBodyShape(caller) == generated::game::BodyShape::Rectangle);
+    alias.invokeSetCircleBody(caller, generated::game::body::kinematic, 3.0f);
+    BOOST_CHECK(first.getBodyShape() == BodyShape::Circle);
+    BOOST_CHECK(first.getBodyType() == BodyType::Kinematic);
+    BOOST_TEST(first.getBodyRadius() == 3.0f);
+    BOOST_TEST(first.getBodyWidth() == 4.0f);
+    BOOST_TEST(first.getBodyHeight() == 6.0f);
+    first.setRectangleBody(BodyType::Static, -2.0f, 0.0f);
+    BOOST_CHECK(alias.getBodyShape(caller) == generated::game::BodyShape::Rectangle);
+    BOOST_CHECK(alias.getBodyType(caller) == generated::game::body::static_);
+    BOOST_TEST(alias.getBodyWidth(caller) == -2.0f);
+    BOOST_TEST(alias.getBodyHeight(caller) == 0.0f);
+    BOOST_TEST(alias.getBodyRadius(caller) == 3.0f);
+    first.setNoBody();
+    BOOST_CHECK(alias.getBodyShape(caller) == generated::game::BodyShape::None);
+    BOOST_TEST(alias.getBodyWidth(caller) == -2.0f);
+    BOOST_TEST(alias.getBodyRadius(caller) == 3.0f);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    first.beforeSimulationUpdate(world);
+    BOOST_TEST(!alias.getBodyInvalidated(caller));
+    alias.invokeSetNoBody(caller);
+    BOOST_TEST(!alias.getBodyInvalidated(caller));
+    first.setNoBody();
+    BOOST_TEST(!alias.getBodyInvalidated(caller));
+
+    const Interpreter interpreter(*virtualMachine);
+    InterpreterContext context(interpreter);
+    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    BOOST_TEST(!interpreter.execute("target.bodyWidth = 1.0", context));
+    BOOST_TEST(context.hasError());
+}
+
+BOOST_AUTO_TEST_CASE(entity_source_body_methods_preserve_rebuild_and_validation_timing) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    entity.setMask(1);
+    entity.setCollisionMask(-1);
+    alias.invokeSetRectangleBody(*virtualMachine, generated::game::body::dynamic, 2.0f, 3.0f);
+    BOOST_TEST(entity.getPhysicsBody() == nullptr);
+    entity.beforeSimulationUpdate(world);
+    const auto original = PhysicsBodyRef(entity.getPhysicsBody());
+    alias.invokeSetRectangleBody(*virtualMachine, generated::game::body::dynamic, 2.0f, 3.0f);
+    BOOST_TEST(original->getValid());
+    BOOST_TEST(entity.getPhysicsBody() == original.get());
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(!original->getValid());
+    const auto replacement = PhysicsBodyRef(entity.getPhysicsBody());
+    BOOST_TEST(replacement->getValid());
+    BOOST_TEST(!alias.getBodyInvalidated(*virtualMachine));
+
+    alias.invokeSetCircleBody(*virtualMachine, generated::game::body::static_, -1.0f);
+    BOOST_TEST(entity.getBodyRadius() == -1.0f);
+    BOOST_TEST(replacement->getValid());
+    BOOST_CHECK_EXCEPTION(
+        entity.beforeSimulationUpdate(world),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()} ==
+                "PhysicsBody circle requires a finite center and nonnegative finite radius";
+        }
+    );
+    BOOST_TEST(!replacement->getValid());
+    BOOST_TEST(entity.getPhysicsBody() == nullptr);
+    BOOST_TEST(alias.getBodyInvalidated(*virtualMachine));
+    alias.invokeSetCircleBody(*virtualMachine, generated::game::body::static_, 0.0f);
+    entity.beforeSimulationUpdate(world);
+    const auto circle = PhysicsBodyRef(entity.getPhysicsBody());
+    BOOST_TEST(circle->getValid());
+    BOOST_TEST(b2Body_GetShapeCount(circle->getBodyId()) == 1);
+    BOOST_TEST(b2Body_GetType(circle->getBodyId()) == b2_staticBody);
+    BOOST_TEST(!alias.getBodyInvalidated(*virtualMachine));
+    alias.invokeSetNoBody(*virtualMachine);
+    BOOST_TEST(circle->getValid());
+    entity.beforeSimulationUpdate(world);
+    BOOST_TEST(!circle->getValid());
+    BOOST_TEST(entity.getPhysicsBody() == nullptr);
+    BOOST_TEST(!alias.getBodyInvalidated(*virtualMachine));
+}
+
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     Runtime sourceRuntime;
     compileSystemFunctions(sourceRuntime);
@@ -1331,8 +1430,9 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
         ""
     );
     auto sources = loadGameEntitySources();
-    BOOST_REQUIRE(sources.sources.size() == 1U);
-    auto& source = sources.sources.front().source.text;
+    const auto entitySource = std::ranges::find(sources.sources, "$game.entity", &ScriptSource::scriptName);
+    BOOST_REQUIRE(entitySource != sources.sources.end());
+    auto& source = entitySource->source.text;
     const auto opacity = source.find("opacity = 1.0");
     BOOST_REQUIRE(opacity != NomadString::npos);
     source.replace(opacity, NomadStringView{"opacity = 1.0"}.size(), "opacity = 0.4");
@@ -1434,6 +1534,17 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("mask").getValue().getIntegerValue() == -1);
     BOOST_TEST(receiver->getMemberValue("collisionMask").getValue().getIntegerValue() == 8);
     BOOST_TEST(receiver->getMemberValue("sensorMask").getValue().getIntegerValue() == 16);
+    object.invokeSetRectangleBody(*virtualMachine, generated::game::body::dynamic, -4.0f, 0.0f);
+    BOOST_CHECK(object.getBodyShape(*virtualMachine) == generated::game::BodyShape::Rectangle);
+    BOOST_CHECK(object.getBodyType(*virtualMachine) == generated::game::body::dynamic);
+    BOOST_TEST(object.getBodyWidth(*virtualMachine) == -4.0f);
+    BOOST_TEST(object.getBodyHeight(*virtualMachine) == 0.0f);
+    object.invokeSetCircleBody(*virtualMachine, generated::game::body::kinematic, 2.0f);
+    BOOST_CHECK(object.getBodyShape(*virtualMachine) == generated::game::BodyShape::Circle);
+    BOOST_TEST(object.getBodyRadius(*virtualMachine) == 2.0f);
+    BOOST_TEST(object.getBodyWidth(*virtualMachine) == -4.0f);
+    object.invokeSetNoBody(*virtualMachine);
+    BOOST_CHECK(object.getBodyShape(*virtualMachine) == generated::game::BodyShape::None);
     object.invokePause(*virtualMachine);
     object.setSpeed(*virtualMachine, -3.0f);
     BOOST_TEST(receiver->getMemberValue("paused").getValue().getBooleanValue());
