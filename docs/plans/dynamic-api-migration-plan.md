@@ -4023,7 +4023,7 @@ and deferred lookup invalidation, including source string ownership. Keep frame
 countdown, resource selection, completion callbacks, and lifecycle cutovers
 separate.
 
-##### Unit-test performance: steps 1 and 2 approved; implementation starting
+##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user
 approved updating this plan and implementing scheduling/sharding and fixture/
@@ -4071,6 +4071,68 @@ construct fresh runtimes and compile the full system module.
 Validate steps 1 and 2 together, record coverage and timing evidence, then stop
 for the step-3 discussion. Do not resume animation lookup or other game-state
 migration implicitly.
+
+Steps 1 and 2 implementation:
+
+- Four disjoint game process shards now separate source-state, stored-object,
+  other callbacks/services, and startup/support cases. The remaining group is
+  still the catch-all. Each shard writes its own detailed XML report.
+- Every configure preset has a matching unit-only test preset with four workers.
+  The default workspace test task selects that preset and submits the unit set
+  together. The full-test task remains available; packaging/distribution
+  serialization is unchanged.
+- Nine pure physics-resource cases no longer construct the game fixture.
+  Common game system/init/geometry setup now compiles in one pass.
+- LanguageTestFixture registers native primitives without loading system source
+  files. SystemLanguageTestFixture explicitly loads those files where needed.
+  A geometry-constructor regression that depends on math uses that specialized
+  fixture; its original failure/cleanup expectations are retained.
+- The three operator tables now compile once per table instead of creating 112
+  fresh compile/run instances. All literal and parameter/value-path rows remain.
+  Repeated control-flow inputs also reuse their compiled function.
+- The duplicate string-getter runtime check is removed, with its static type
+  contract and broader per-runtime identity coverage retained.
+
+Validation:
+
+- Exact XML-report comparison against the pre-change inventory verifies 1,977
+  distinct retained Boost cases, each executed by exactly one shard. There are
+  no missing or additional cases; only the approved duplicate was removed.
+- The SDK-driven unit runs retain the same seven assertions in three known
+  regression cases. No baseline expectation was changed or suppressed.
+- ALL_BUILD, value-cleanup, source staging, exports, LSP, module/runtime,
+  distribution, graphical package smoke, and strict regenerated documentation
+  pass. Package integration timed out once at its existing 60-second limit and
+  passed on an unchanged targeted retry.
+- The user also ran MSVC and GCC, reporting all tests passing with MSVC and the
+  same three regression cases failing with GCC. GCC was substantially faster.
+  Comparable aggregate elapsed times were not supplied.
+- This SDK's generic CMake testing tool dispatches groups in separate
+  invocations, even without selectors. It cannot launch workspace tasks in this
+  session. Consequently the new aggregate task's concurrency and total-time
+  improvement have not been measured here; the four-worker presets, task mapping,
+  disjoint filters, and case coverage are verified.
+
+Step 3 proposal, not implementation:
+
+- Keep the test module under tests, with a thin native adapter/runner and no
+  production CLI, language syntax, or module-loader changes.
+- Discover ordinary parameterless test functions by a test-name convention in
+  dedicated suite hubs, using existing callable metadata. Use ordinary assertions
+  with assertions enabled for the runner.
+- Compile and initialize once per suite/cohort. Give each test its own locals/
+  test object; use separate cohorts for tests requiring fresh declarations or
+  mutable global initialization. A fresh VM is not a Runtime reset.
+- Report each test's name, source location, result, and execution time. Catch
+  expected script assertion faults at the runner boundary, continue to the next
+  case, and return a failing status when any case fails.
+- Pilot valid operator and control-flow behavior first. Retain deliberate
+  compiler errors, folded/opcode inspection, native ABI/lifetime/failure injection,
+  and editor/process tests in C++. Compare equivalent coverage and timing before
+  removing the superseded C++ behavior cases.
+
+The pilot's naming/discovery, isolation, and reporting contract requires review
+before step 3 starts.
 
 ## Language: properties and private declarations
 

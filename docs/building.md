@@ -60,6 +60,8 @@ not parallelize those groups. Packaging and distribution tests remain serial.
 Each unit group writes its own detailed `nomad_test_<group>-report.xml` in the
 build's tests directory; assertion errors remain visible in the test output.
 Binding assertion details also use `bindings-test-results.xml`.
+Check the failed-test summary and detailed reports: a completed VS Code task
+alone does not establish that every test passed.
 
 The workspace CTest integration builds the required targets before testing.
 Live-string allocation assertions require a Debug build.

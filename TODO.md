@@ -7,6 +7,7 @@ Things the author wants to do.
 
 # This iteration
 [ ] Remove `Compiler` dependency from Runtime
+[ ] Add `init this.name:string this.value:int`...
 [ ] Clean/speed up unit tests
 [ ] Clean up documentation
 [ ] Auto static methods (Auto `this` detection`)
