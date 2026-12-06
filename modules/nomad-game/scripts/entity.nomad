@@ -15,11 +15,11 @@ open hub game
         private velocityInvalidated = true
 
         private init id:int x:float y:float
-            this.name = $"<entity{id}>"
             this.rectangle = new Rectangle x y 0.0 0.0
             this.previousPosition = new Point this.rectangle.x this.rectangle.y
             this.velocity = new Point
             this.destination = new Point
+            this.name = $"<entity{id}>"
         end
 
         fun moveTo x:float y:float speed:float

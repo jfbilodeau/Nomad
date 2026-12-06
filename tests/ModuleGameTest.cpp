@@ -1125,7 +1125,7 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
 BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     auto game = createGame();
     compile(
-        "renameEntity",
+        "entityNaming",
         "fun renameEntity entity:game.Entity\n"
         "entity.name = \"source-name\"\nreturn entity.name\nend"
     );

@@ -344,7 +344,7 @@ Entity references also expose writable stored fields:
 
 | Field | Type | Initial value |
 | --- | --- | --- |
-| `name` | `string` | `<entity1>` for entity ID 1 |
+| `name` | `string` | The initializer's qualified function name for scene-factory creation |
 | `opacity` | `float` | `1.0` |
 | `paused` | `bool` | `false` |
 | `speed` | `float` | `0.0` |
@@ -361,7 +361,9 @@ entities do not. Opacity and draw-order assignments retain their existing
 unrestricted values. Public entity construction remains scene-factory-only:
 the `game.Entity` constructor is private.
 
-The source constructor sets the name from the assigned entity ID. Assigning
+The source constructor first sets the name from the assigned entity ID, such as
+`<entity1>`. Scene factories then assign the initializer's qualified function
+name before running it, matching their existing naming behavior. Assigning
 `target.name` changes the same value used by legacy naming, by-name selection,
 animation-name fallback, and the debugger; empty names remain allowed.
 

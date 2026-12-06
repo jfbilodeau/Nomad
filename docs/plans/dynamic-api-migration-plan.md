@@ -3812,7 +3812,7 @@ The next proposed source-owned slice is Entity naming alone:
 No engine API or behavior changes are implemented by this inventory review.
 Stop for scope approval before the naming conversion or a different family.
 
-##### Source Entity naming: implemented; validation in progress
+##### Source Entity naming: implemented and validated
 
 The user approved passing the native ID to the private source constructor solely
 for default-name formatting and returning C++ names as owning values rather
@@ -3822,6 +3822,8 @@ Entity now owns its name in the existing source class. Its private constructor
 takes `id:int x:float y:float` and formats `<entity{id}>` using the ordinary format
 string expression. EntityObject resolves that signature and supplies the existing
 native ID; no source ID field or second allocation path is added.
+Formatting follows geometry construction, matching the former native order and
+avoiding an additional name allocation when geometry construction fails.
 
 The native name member and formatting are removed. Native setters/getters,
 selection and lookup, animation fallback, diagnostics, and debugger display use
@@ -3830,6 +3832,9 @@ returns `NomadString` by value. Existing legacy name entry points still forward
 to the same storage; no new alias, compiler rule, VM instruction, or setter
 restriction is introduced. IDs, layers, Scene/removal ownership, resources,
 other callbacks, and native function-name metadata are unchanged.
+Scene factories still replace the constructor default with the initializer's
+qualified function name before invocation; the real runtime fixture verifies
+that existing naming contract, subsequent renaming, and by-name selection.
 
 Focused coverage verifies per-ID defaults, altered source-constructor formatting,
 plain source storage, typed/native/generated/legacy aliases, by-name selection,
@@ -3837,6 +3842,15 @@ broadcast writes, owning snapshots after rename/removal, and name-field cleanup.
 Private-constructor call fixtures use the reviewed ID input. The removal test
 tracks the surviving second entity's owned strings rather than assuming it has
 no strings.
+
+ALL_BUILD, bindings, tooling, compiler exports, the LSP process test, headless
+module/runtime integration, packaged graphical smoke, and refreshed strict
+MkDocs checks pass. The 804-case remaining-unit group passes the changed cases
+and retains only its six known logging/constructor-cleanup assertions, with
+unchanged constructor-failure counts. Generated game bindings are current, and
+regenerated grammar output matches a second generation byte-for-byte.
+The full language group and manual gameplay validation were not rerun for this
+source-state slice. No compiler, VM, ID, layer, or removal changes were made.
 
 Stop for review after validation. Next review the Entity body/filter
 configuration boundary for source-owned state, preserving native physics

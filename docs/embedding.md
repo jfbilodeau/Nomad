@@ -3573,6 +3573,8 @@ remain native. Generated `game_Entity::create(machine, id, x, y)` accepts the sa
 inputs. Name and geometry access also work on plain class-internal constructor
 storage. Class-internal construction does not create scene membership or native
 resources.
+Scene factories replace the default name with the initializer's qualified
+function name before invoking it, preserving their existing naming behavior.
 
 `Entity::getName()` returns an owning `NomadString` value, not a borrowed
 reference. A returned name remains valid after renaming or removing the entity.
