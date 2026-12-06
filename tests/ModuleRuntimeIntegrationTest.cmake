@@ -201,6 +201,34 @@ if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsBody has been destroy
     message(FATAL_ERROR "Expected a destroyed-body diagnostic: ${PHYSICS_OUTPUT}${PHYSICS_ERROR}")
 endif()
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+delegate Query value:int return int
+hub metadataProbe
+    calls = 0
+end
+fun increment value:int
+    metadataProbe.calls = metadataProbe.calls + 1
+    return value + 1
+end
+fun selectSignature signature:delegate<Query>
+    return signature
+end
+fun eraseSignature signature:delegate
+    return signature
+end
+signature = eraseSignature (selectSignature Query)
+assert Query.name == "Query"
+assert signature.name == "Query"
+assert signature.parameterCount == 1
+assert signature.returnTypeName == "int"
+assert metadataProbe.calls == 0
+assert (Query.invoke 41 increment) == 42
+assert metadataProbe.calls == 1
+print "DELEGATE_SIGNATURE_COMPLETE"
+system.exit
+]=])
+nomadRunTestCommand("Inspect signatures without invoking callbacks on the regular runtime"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "DELEGATE_SIGNATURE_COMPLETE")
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
 fun initializeEntity
     assert this.animation.speed == 1
     assert this.animation.repeat

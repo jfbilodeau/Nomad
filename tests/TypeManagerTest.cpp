@@ -10,6 +10,7 @@
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/TypeManager.hpp>
@@ -164,6 +165,7 @@ BOOST_AUTO_TEST_CASE(catalog_only_events_keep_opaque_names_without_hub_publicati
         BOOST_TEST(declaration->parameters.front().typeId == runtime.getIntegerType()->getId());
         BOOST_TEST(declaration->parameters.front().typeName == "int");
         RuntimeValue value;
+        const RuntimeValueGuard valueOwner(*type, &value);
         type->initValue(&value);
         NomadString text;
         type->toString(&value, text);

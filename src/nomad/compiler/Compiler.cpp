@@ -598,6 +598,7 @@ void Compiler::getIdentifierDefinition(const NomadString& sourceName, const Scri
     if (delegateId.isValid()) {
         definition.identifierType = IdentifierType::Delegate;
         definition.delegateId = delegateId;
+        definition.valueType = m_runtime->getDelegateSignatureType(delegateId);
 
         return;
     }

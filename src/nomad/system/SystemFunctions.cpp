@@ -4,6 +4,9 @@
 
 #include <nomad/compiler/CompilerDiagnostic.hpp>
 
+#include <nomad/modules/ForeignBinding.hpp>
+
+#include <nomad/script/DelegateSignatureObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -308,9 +311,54 @@ void registerConversions(Runtime* runtime) {
     }
 }
 
+void bindDelegateSignatureMetadata(Runtime& runtime) {
+    const auto* type = runtime.getTypeByName(NomadString{DELEGATE_SIGNATURE_TYPE_NAME});
+    const auto* owner = type != nullptr ? type->asClassType() : nullptr;
+    if (owner == nullptr) {
+        throw NomadException("System module requires the source system.DelegateSignature declaration");
+    }
+
+    const auto requireGetter = [&](const NomadString& name, const Type* returnType) {
+        const auto* property = owner->getProperty(name);
+        if (
+            property == nullptr ||
+            property->getValueType() != returnType ||
+            !property->hasGetterMethod() ||
+            property->hasSetterMethod()
+        ) {
+            throw NomadException("System module requires a read-only foreign property for system.DelegateSignature." + name);
+        }
+
+        const auto& getter = binding::requireForeignMethod(runtime, property->getGetterMethodId(), *owner);
+        if (getter.getParameterCount() != 0 || getter.getReturnType() != returnType) {
+            throw NomadException("System module has an incompatible getter for system.DelegateSignature." + name);
+        }
+
+        return getter.getId();
+    };
+    const auto requireSignature = [](VirtualMachine* machine) -> const DelegateSignatureObject& {
+        const auto* signature = dynamic_cast<const DelegateSignatureObject*>(machine->getThis());
+        if (signature == nullptr) {
+            throw NomadException("Cannot inspect an unbound or invalid delegate signature");
+        }
+
+        return *signature;
+    };
+    runtime.bindNativeMethod(requireGetter("name", runtime.getStringType()), [requireSignature](VirtualMachine* machine) {
+        machine->setStringResult(requireSignature(machine).getName());
+    });
+    runtime.bindNativeMethod(requireGetter("parameterCount", runtime.getIntegerType()), [requireSignature](VirtualMachine* machine) {
+        machine->setIntegerResult(static_cast<NomadInteger>(requireSignature(machine).getParameterCount()));
+    });
+    runtime.bindNativeMethod(requireGetter("returnTypeName", runtime.getStringType()), [requireSignature](VirtualMachine* machine) {
+        machine->setStringResult(requireSignature(machine).getReturnTypeName());
+    });
+}
+
 } // namespace
 
 void registerSystemHubFunctions(Runtime* runtime) {
+    bindDelegateSignatureMetadata(*runtime);
     const auto hubId = runtime->getHubId("math");
     if (hubId.isInvalid()) {
         throw NomadException("System module requires a script-declared math hub");

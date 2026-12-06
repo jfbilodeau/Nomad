@@ -1225,8 +1225,9 @@ hub insertion subsequently throws, so later rebuilding can still adopt it.
 
 For independently mutable or longer-lived metadata, explicitly copy the
 definition after checking the pointer: `DelegateDefinition snapshot = *definition;`.
-The snapshot owns its name/parameter metadata, but its IDs and callbackType still
-belong to the issuing runtime. Do not retain the callbackType past that Runtime.
+The snapshot owns its name/parameter metadata, but its IDs, callbackType,
+signatureType, and signature descriptor still belong to the issuing runtime.
+Do not retain those views or use the descriptor past that Runtime.
 
 `getFirstDelegateId` and `getNextDelegateId` enumerate declarations in registration
 order, ending at `DelegateId::INVALID`. IDs belong to the runtime that issued them
@@ -1234,6 +1235,44 @@ and remain stable as more events are registered. Event definitions, hub event
 members, and dispatch requests use `DelegateId`; scene, layer, and entity IDs are
 separate identities. Event IDs do not implicitly convert to integers or other ID
 categories.
+
+### Delegate signature descriptors
+
+Source `delegate` values are immutable signature descriptors, not Closure
+objects. `delegate<T>` selects a concrete declared signature while ordinary
+`T` parameters continue to accept executable callbacks. Source names such as
+`Measure` can be passed or returned as signature values.
+
+`Runtime::getGenericDelegateType()` borrows the metadata-only descriptor type.
+Its canonical runtime name is `$GenericDelegate`; its source spelling is
+`delegate`. `Type::getSourceTypeName()` reports the public annotation spelling,
+which equals `getTypeName()` for ordinary types. Type lookup recognizes both
+canonical and public spellings.
+
+`Runtime::getDelegateSignatureType(id)` borrows the concrete selector type.
+`Runtime::getDelegateSignature(id)` returns a strong
+`DelegateSignatureObjectRef` to the canonical signature value. Signature values
+are separate from Runtime constants. Invalid or incomplete declarations throw
+NomadException without a success-shaped result.
+Both kinds use ordinary object-value copying and release; descriptor objects
+have the `DelegateSignatureObjectRef` strong-reference alias.
+
+Each declaration owns one descriptor referencing its stable catalog metadata.
+`DelegateType::initValue` selects that descriptor for a typed selector and
+initializes bare delegate storage as unbound. Load the system module's source
+declarations and bind its foreign members to expose the read-only name,
+parameterCount, and returnTypeName properties. Class/member lookup on descriptor
+types uses the source `system.DelegateSignature` declaration; property getters
+receive the original descriptor object. Descriptors do not contain
+captures or provide invoke/empty members. Unbound property access raises the
+existing missing-instance error. Descriptor references must not outlive Runtime.
+
+The native notification-registration pseudo-parameter is available through
+`Runtime::getNotificationCallbackArgumentType()`, under the internal
+`$NotificationCallbackArgument` name.
+It retains its event-ID-plus-callback argument behavior. Bare source `delegate`
+now means signature metadata, not that expanded native argument shape.
+Typed callback namespace invocation and empty-value APIs are unchanged.
 
 Notification registration and dispatch receive the notification identity in the
 first slot: construct `DelegateId{machine->getIdParameter(0)}` before lookup or

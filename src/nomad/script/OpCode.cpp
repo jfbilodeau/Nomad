@@ -237,7 +237,10 @@ void op_code_load_default_r(VirtualMachine* interpreter) {
     if (!type || (*type)->isVoid()) {
         interpreter->fault("Invalid type for default value");
     }
-    (*type)->initValue(&interpreter->getResult());
+
+    auto& result = interpreter->getResult();
+    result = RuntimeValue{};
+    (*type)->initValue(&result);
 }
 
 void op_call_script_function(VirtualMachine* interpreter) {

@@ -38,6 +38,23 @@ Runtime::Runtime():
     m_typeManager(*this),
     m_scriptBindings(std::make_unique<ScriptBindings>(*this))
 {
+    if (!m_typeManager.registerParameterizedType(
+        "delegate",
+        1,
+        [](Runtime* runtime, const TypeId id, const std::vector<const Type*>& arguments) {
+            const auto* callback = arguments[0]->asCallback();
+            const auto* declaration = callback != nullptr ?
+                runtime->getDelegateDefinition(runtime->getDelegateId(callback->getTypeName())) : nullptr;
+            if (declaration == nullptr || declaration->callbackType != callback) {
+                throw NomadException("delegate<T> requires a declared delegate signature");
+            }
+
+            return std::make_unique<DelegateType>(runtime, id, declaration);
+        }
+    )) {
+        throw NomadException("Failed to register delegate signature selectors");
+    }
+
     // Types
     if (
         registerType(std::make_unique<VoidType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
@@ -49,8 +66,9 @@ Runtime::Runtime():
         registerType(std::make_unique<FileNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionLineNumberType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<DelegateCallbackType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<DelegateDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid()
+        registerType(std::make_unique<NotificationCallbackArgumentType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
+        registerType(std::make_unique<DelegateDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
+        registerType(std::make_unique<DelegateType>(this, m_typeManager.reserveTypeId())).isInvalid()
     ) {
         throw NomadException("Failed to register built-in types");
     }
@@ -60,11 +78,12 @@ Runtime::Runtime():
     m_integerType = getTypeByName(INTEGER_TYPE_NAME);
     m_floatType = getTypeByName(FLOAT_TYPE_NAME);
     m_stringType = getTypeByName(STRING_TYPE_NAME);
-    m_delegateCallbackType = getTypeByName(DELEGATE_CALLBACK_TYPE_NAME);
+    m_notificationCallbackArgumentType = getTypeByName(NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME);
     m_delegateDispatchType = getTypeByName(DELEGATE_DISPATCH_TYPE_NAME);
     m_fileNameType = getTypeByName(FILE_NAME_TYPE_NAME);
     m_functionNameType = getTypeByName(FUNCTION_NAME_TYPE_NAME);
     m_lineNumberType = getTypeByName(FUNCTION_LINE_NUMBER_TYPE_NAME);
+    m_genericDelegateType = getTypeByName(GENERIC_DELEGATE_TYPE_NAME)->asDelegate();
     
     if (
         m_voidType == nullptr ||
@@ -72,11 +91,12 @@ Runtime::Runtime():
         m_integerType == nullptr ||
         m_floatType == nullptr ||
         m_stringType == nullptr ||
-        m_delegateCallbackType == nullptr ||
+        m_notificationCallbackArgumentType == nullptr ||
         m_delegateDispatchType == nullptr ||
         m_fileNameType == nullptr ||
         m_functionNameType == nullptr ||
-        m_lineNumberType == nullptr
+        m_lineNumberType == nullptr ||
+        m_genericDelegateType == nullptr
     ) {
         throw NomadException("Failed to resolve built-in type views");
     }
@@ -2240,7 +2260,7 @@ ResolveResult Runtime::resolveMethod(
             // Owner-local declarations need not be published in this runtime's callable table.
             if (
                 method->getShortName() == name &&
-                method->getClassType() == classType &&
+                method->getClassType() == owner &&
                 getMethod(method->getId()) == method
             ) {
                 candidates.push_back(method->getId());
@@ -3093,8 +3113,8 @@ const Type* Runtime::getFunctionType() const {
     return getTypeByName(FUNCTION_TYPE_NAME);
 }
 
-const Type* Runtime::getDelegateCallbackType() const {
-    return m_delegateCallbackType;
+const Type* Runtime::getNotificationCallbackArgumentType() const {
+    return m_notificationCallbackArgumentType;
 }
 
 const Type* Runtime::getDelegateDispatchType() const {
@@ -3618,6 +3638,28 @@ DelegateId Runtime::declareDelegate(const NomadString& name) {
     registerHubMember(name, id);
 
     return id;
+}
+
+const DelegateType* Runtime::getGenericDelegateType() const {
+    return m_genericDelegateType;
+}
+
+const DelegateType* Runtime::getDelegateSignatureType(const DelegateId id) const {
+    const auto* declaration = getDelegateDefinition(id);
+    if (declaration == nullptr || declaration->signatureType == nullptr) {
+        throw NomadException("Cannot get delegate signature type: invalid delegate ID");
+    }
+
+    return declaration->signatureType;
+}
+
+DelegateSignatureObjectRef Runtime::getDelegateSignature(const DelegateId id) const {
+    const auto* declaration = getDelegateDefinition(id);
+    if (declaration == nullptr || declaration->signatureType == nullptr) {
+        throw NomadException("Cannot get delegate signature value: invalid delegate ID");
+    }
+
+    return declaration->signature;
 }
 
 bool Runtime::resolveDelegateSignature(

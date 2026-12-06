@@ -120,14 +120,14 @@ void ArgumentList::addCallbackArgument(NomadIndex line, NomadIndex column, const
     add(createCallbackArgument(line, column, type, functionId));
 }
 
-void ArgumentList::addDelegateCallbackArgument(
+void ArgumentList::addNotificationCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
     DelegateId delegateId,
     std::unique_ptr<Argument> callback
 ) {
-    add(createDelegateCallbackArgument(line, column, type, delegateId, std::move(callback)));
+    add(createNotificationCallbackArgument(line, column, type, delegateId, std::move(callback)));
 }
 
 void ArgumentList::addDelegateDispatchArgument(

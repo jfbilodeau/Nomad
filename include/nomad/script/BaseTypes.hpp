@@ -164,8 +164,8 @@ private:
     const Type* m_returnType;
 };
 
-const NomadString DELEGATE_CALLBACK_TYPE_NAME = "delegate";
-class DelegateCallbackType final : public ValueType {
+const NomadString NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME = "$NotificationCallbackArgument";
+class NotificationCallbackArgumentType final : public ValueType {
 public:
     using ValueType::ValueType;
     void initValue(RuntimeValue* value) const override;

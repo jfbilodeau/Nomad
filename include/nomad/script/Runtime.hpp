@@ -478,7 +478,7 @@ public:
     [[nodiscard]] const Type* getFloatType() const;
     [[nodiscard]] const Type* getStringType() const;
     [[nodiscard]] const Type* getFunctionType() const;
-    [[nodiscard]] const Type* getDelegateCallbackType() const;
+    [[nodiscard]] const Type* getNotificationCallbackArgumentType() const;
     [[nodiscard]] const Type* getDelegateDispatchType() const;
     [[nodiscard]] const Type* getFileNameType() const;
     [[nodiscard]] const Type* getFunctionNameType() const;
@@ -685,6 +685,9 @@ public:
     // Borrows read-only metadata until Runtime destruction, including across delegate registration.
     // Invalid or unregistered IDs return nullptr without logging.
     [[nodiscard]] const DelegateDefinition* getDelegateDefinition(DelegateId id) const;
+    [[nodiscard]] const DelegateType* getGenericDelegateType() const;
+    [[nodiscard]] const DelegateType* getDelegateSignatureType(DelegateId id) const;
+    [[nodiscard]] DelegateSignatureObjectRef getDelegateSignature(DelegateId id) const;
     [[nodiscard]] DelegateId getFirstDelegateId() const;
     [[nodiscard]] DelegateId getNextDelegateId(DelegateId currentId) const;
 
@@ -951,11 +954,12 @@ private:
     const Type* m_integerType = nullptr;
     const Type* m_floatType = nullptr;
     const Type* m_stringType = nullptr;
-    const Type* m_delegateCallbackType = nullptr;
+    const Type* m_notificationCallbackArgumentType = nullptr;
     const Type* m_delegateDispatchType = nullptr;
     const Type* m_fileNameType = nullptr;
     const Type* m_functionNameType = nullptr;
     const Type* m_lineNumberType = nullptr;
+    const DelegateType* m_genericDelegateType = nullptr;
     std::vector<const Type*> m_hubTypes;
     std::vector<TypeFamilyNamespace> m_hubTypeFamilies;
     std::vector<DelegateId> m_hubDelegates;

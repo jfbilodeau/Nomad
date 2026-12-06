@@ -23,7 +23,7 @@ public:
     void addExpressionArgument(NomadIndex line, NomadIndex column, const Type* type, std::unique_ptr<Expression> expression);
     void addPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
     void addCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-    void addDelegateCallbackArgument(
+    void addNotificationCallbackArgument(
         NomadIndex line,
         NomadIndex column,
         const Type* type,

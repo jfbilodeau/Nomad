@@ -755,6 +755,7 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     for (const auto* type : types) {
         if (
             dependencyTypes.contains(type->getTypeName()) ||
+            type->asDelegate() != nullptr ||
             type->isInternal() ||
             runtime.getInaccessibleType(type) != nullptr
         ) {

@@ -41,7 +41,7 @@ std::vector<const Parameter*> visibleParameters(const Runtime& runtime, const Ca
 }
 
 NomadString typeName(const Type* type) {
-    return type ? type->getRuntime()->getDeclarationName(type->getTypeName()) : "unknown";
+    return type ? type->getRuntime()->getDeclarationName(type->getSourceTypeName()) : "unknown";
 }
 
 NomadString callableLabel(const Runtime& runtime, const Callable& callable) {

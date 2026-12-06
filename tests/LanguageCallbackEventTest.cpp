@@ -96,7 +96,7 @@ void registerCallbackNativeFunctions(Runtime& runtime, CallbackStore& store) {
             store.closure = ClosureRef(virtualMachine->getParameter(1).asObject<Closure>());
         },
         {
-            defParameter("event", runtime.getDelegateCallbackType(), NomadParamDoc("Event to handle")),
+            defParameter("event", runtime.getNotificationCallbackArgumentType(), NomadParamDoc("Event to handle")),
         },
         runtime.getVoidType(),
         NomadDoc("Register an event handler")
@@ -2147,6 +2147,118 @@ BOOST_AUTO_TEST_CASE(delegate_signatures_are_named_types_with_independent_notifi
     const auto* member = hub->getMember("Changed");
     BOOST_REQUIRE(member != nullptr);
     BOOST_TEST(std::get<DelegateId>(*member) == runtime.getDelegateId("signals.Changed"));
+}
+
+BOOST_AUTO_TEST_CASE(signature_selectors_are_values_distinct_from_callback_objects) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Measure value:int return float\n"
+        "delegate Equivalent renamed:int return float\n"
+        "assert Measure.name == \"Measure\"\n"
+        "fun erase signature:delegate\nreturn signature\nend\n"
+        "fun select signature:delegate<Measure>\nreturn signature\nend\n"
+        "class Holder\nsignature = Measure\nend\n"
+        "holder = new Holder\n"
+        "assert holder.signature.name == \"Measure\"\n"
+        "assert holder.signature.parameterCount == 1\n"
+        "assert holder.signature.returnTypeName == \"float\"\n"
+        "previousResult = 42\n"
+        "signature = erase (select Equivalent)\n"
+        "assert previousResult == 42\n"
+        "assert holder.signature.name == \"Measure\"\n"
+        "assert signature.name == \"Equivalent\"\n"
+        "assert signature.parameterCount == 1\n"
+        "assert signature.returnTypeName == \"float\"\n"
+        "return $\"{signature.name}:{signature.parameterCount}:{signature.returnTypeName}\"\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.text == "Equivalent:1:float");
+}
+
+BOOST_AUTO_TEST_CASE(signature_metadata_is_read_only_and_does_not_invoke_callbacks) {
+    for (const auto* source : {
+        "delegate Measure value:int return float\n"
+        "fun take signature:delegate<Measure>\nend\n"
+        "delegate Other value:string return float\ntake Other",
+        "delegate Measure\nsignature = Measure\nsignature.name = \"changed\"",
+        "delegate Measure\nsignature = Measure\nreturn signature.empty",
+        "delegate Measure\nsignature = Measure\nsignature.invoke",
+        "delegate Measure\nfun take signature:delegate\nend\ntake Measure.empty",
+        "fun take signature:delegate<int>\nend"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            SystemLanguageTestFixture fixture;
+            fixture.addFunction("main", source);
+            BOOST_TEST(!fixture.compile());
+        }
+    }
+
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", "params signature:delegate\nreturn signature.name");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto unbound = fixture.execute("main", {RuntimeValue{}});
+    BOOST_REQUIRE_MESSAGE(unbound.compiled, unbound.diagnostics);
+    BOOST_REQUIRE(unbound.fault.has_value());
+    BOOST_TEST(unbound.fault->find("no instance") != NomadString::npos, *unbound.fault);
+}
+
+BOOST_AUTO_TEST_CASE(signature_descriptor_defaults_and_host_values_share_canonical_metadata) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", "return 0");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto id = runtime.registerDelegate(
+        "inspect.Measure",
+        {{"value", runtime.getIntegerType()->getId(), "int"}},
+        runtime.getFloatType()
+    );
+    BOOST_REQUIRE(id.isValid());
+    const auto* selector = runtime.getDelegateSignatureType(id);
+    const auto* generic = runtime.getGenericDelegateType();
+    BOOST_TEST(runtime.getTypeByName("$GenericDelegate") == generic);
+    BOOST_TEST(runtime.getTypeByName("delegate") == generic);
+    BOOST_TEST(selector != generic);
+    BOOST_TEST(selector->asCallback() == nullptr);
+    BOOST_TEST(generic->asCallback() == nullptr);
+    BOOST_TEST(generic->acceptsArgument(selector));
+    BOOST_TEST(!generic->acceptsArgument(runtime.getTypeByName("inspect.Measure")));
+    BOOST_TEST(selector->getConstructors().empty());
+    BOOST_TEST(generic->getMethod("invoke") == nullptr);
+    BOOST_TEST(generic->getProperty("empty") == nullptr);
+    const auto canonical = runtime.getDelegateSignature(id);
+    BOOST_TEST(runtime.getDelegateSignature(id).get() == canonical.get());
+    RuntimeValue signature;
+    const RuntimeValueGuard signatureOwner(*selector, &signature);
+    selector->initValue(&signature);
+    BOOST_TEST(signature.getObjectValue() == canonical.get());
+    BOOST_TEST(runtime.getConstantId("$delegateSignature" + std::to_string(id.id)).isInvalid());
+    const auto* object = signature.asObject<DelegateSignatureObject>();
+    BOOST_TEST(object->getName() == "inspect.Measure");
+    BOOST_TEST(object->getParameterCount() == 1U);
+    BOOST_TEST(object->getReturnTypeName() == "float");
+    const auto callback = ClosureRef::adopt(new Closure(*runtime.getTypeByName("inspect.Measure")->asCallback()));
+    RuntimeValue callbackValue;
+    callbackValue.setObjectValue(callback.get());
+    NomadString text;
+    BOOST_CHECK_THROW(generic->toString(&callbackValue, text), NomadException);
+    for (auto index = 0; index < 32; ++index) {
+        BOOST_REQUIRE(runtime.registerDelegate("extra" + std::to_string(index), {}).isValid());
+    }
+
+    BOOST_TEST(object->getDeclaration().id == id);
+    BOOST_TEST(signature.getObjectValue() == runtime.getDelegateDefinition(id)->signature.get());
+    BOOST_CHECK_THROW((void)runtime.getDelegateSignature(DelegateId::INVALID), NomadException);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("inspect.Measure", context));
+    BOOST_TEST(context.getResult()->getValue().getObjectValue() == signature.getObjectValue());
+    BOOST_REQUIRE(interpreter.execute("selected = inspect.Measure", context));
+    BOOST_REQUIRE(interpreter.execute("selected.name", context));
+    BOOST_TEST(context.getResult()->getValue().getStringValue() == "inspect.Measure");
 }
 
 BOOST_AUTO_TEST_CASE(named_delegates_reuse_callback_arguments_return_checks_and_captures) {

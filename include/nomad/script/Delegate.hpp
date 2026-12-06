@@ -4,8 +4,9 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/ClassType.hpp>
+#include <nomad/script/DelegateSignatureObject.hpp>
 #include <nomad/script/RuntimeValue.hpp>
-#include <nomad/script/ValueType.hpp>
 
 #include <vector>
 
@@ -13,6 +14,7 @@ namespace nomad {
 
 // Forward declarations
 class FunctionType;
+class DelegateType;
 class Type;
 
 DeclareId(DelegateId);
@@ -29,21 +31,31 @@ struct DelegateDefinition {
     std::vector<DelegateParameter> parameters;
     NomadString doc;
     const FunctionType* callbackType = nullptr;
+    const DelegateType* signatureType = nullptr;
+    DelegateSignatureObjectRef signature;
 };
 
 const NomadString DELEGATE_TYPE_NAME = "delegate";
-class DelegateType final : public ValueType {
+const NomadString GENERIC_DELEGATE_TYPE_NAME = "$GenericDelegate";
+
+class DelegateType final : public ClassType {
 public:
-    void initValue(RuntimeValue* value) const override;
+    DelegateType(Runtime* runtime, TypeId id);
     DelegateType(Runtime* runtime, TypeId id, const DelegateDefinition* declaration);
 
-    [[nodiscard]] NomadString getTypeName() const override;
+    void initValue(RuntimeValue* value) const override;
+    [[nodiscard]] NomadString getSourceTypeName() const override;
+    [[nodiscard]] const ClassType* asClassType() const override;
+    [[nodiscard]] const CompositeType* asCompositeType() const override;
     [[nodiscard]] const DelegateType* asDelegate() const override;
-    void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
-    [[nodiscard]] bool sameType(const Type* other) const override;
+    [[nodiscard]] bool acceptsArgument(const Type* argumentType) const override;
+    void emitInitResult(OpCodeEmitter& emitter) const override;
+    void emitInitIntermediate(OpCodeEmitter& emitter) const override;
+    void emitInitFunctionVariable(OpCodeEmitter& emitter, NomadIndex offset) const override;
 
     [[nodiscard]] const NomadString& getDelegateName() const;
+    [[nodiscard]] const DelegateDefinition* getDeclaration() const;
 
 private:
     const DelegateDefinition* m_delegate;

@@ -76,7 +76,7 @@ void Game::initSceneFunctions() {
         {
             defParameter(
                 "event",
-                m_runtime->getDelegateCallbackType(),
+                m_runtime->getNotificationCallbackArgumentType(),
                 NomadParamDoc("The event to set the callback for")
             )
         },

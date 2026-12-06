@@ -602,7 +602,7 @@ BOOST_AUTO_TEST_CASE(parameter_stack_widths_preserve_existing_argument_shapes)
             BOOST_TEST(parameter.getStackValueCount() == 1U);
         }
     }
-    const auto eventCallback = defParameter("handler", runtime.getDelegateCallbackType(), "");
+    const auto eventCallback = defParameter("handler", runtime.getNotificationCallbackArgumentType(), "");
     BOOST_TEST(eventCallback.type->getSize() == 1U);
     BOOST_TEST(eventCallback.getStackValueCount() == 2U);
     const auto unresolved = defParameter("unresolved", nullptr, "");
@@ -621,14 +621,14 @@ BOOST_AUTO_TEST_CASE(event_parameter_widths_require_exact_registration_in_the_ow
     Runtime runtime;
     Runtime other;
     for (auto* owner : {&runtime, &other}) {
-        const auto* callback = owner->getDelegateCallbackType();
+        const auto* callback = owner->getNotificationCallbackArgumentType();
         const auto* dispatch = owner->getDelegateDispatchType();
         BOOST_TEST(callback->getParameterStackValueCount() == 2U);
         BOOST_TEST(dispatch->getParameterStackValueCount() == 1U);
         BOOST_TEST(defParameter("handler", callback, "").getStackValueCount() == 2U);
         const auto hole = owner->getTypeManager().reserveTypeId();
         for (const auto id : {callback->getId(), dispatch->getId(), hole, TypeId::INVALID}) {
-            const DelegateCallbackType unpublishedCallback(owner, id);
+            const NotificationCallbackArgumentType unpublishedCallback(owner, id);
             const DelegateDispatchType unpublishedDispatch(owner, id);
             for (const auto* type : std::vector<const Type*>{&unpublishedCallback, &unpublishedDispatch}) {
                 BOOST_TEST(type->getParameterStackValueCount() == 1U);
@@ -639,7 +639,7 @@ BOOST_AUTO_TEST_CASE(event_parameter_widths_require_exact_registration_in_the_ow
 
     TypeManager separateCatalog(runtime);
     const auto callbackId = separateCatalog.registerType(
-        std::make_unique<DelegateCallbackType>(&runtime, separateCatalog.reserveTypeId())
+        std::make_unique<NotificationCallbackArgumentType>(&runtime, separateCatalog.reserveTypeId())
     );
     const auto dispatchId = separateCatalog.registerType(
         std::make_unique<DelegateDispatchType>(&runtime, separateCatalog.reserveTypeId())
@@ -667,7 +667,7 @@ BOOST_AUTO_TEST_CASE(parameter_layout_preserves_logical_positions_across_callabl
         defParameter("empty", emptyType, ""),
         defParameter("point", pointType, ""),
         defParameter("text", runtime.getStringType(), ""),
-        defParameter("handler", runtime.getDelegateCallbackType(), ""),
+        defParameter("handler", runtime.getNotificationCallbackArgumentType(), ""),
         defParameter("lastEmpty", emptyType, ""),
         defParameter("number", runtime.getIntegerType(), "")
     };
@@ -710,7 +710,7 @@ BOOST_AUTO_TEST_CASE(hidden_call_layout_excludes_descriptors_from_explicit_param
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     const std::vector<Parameter> parameters{
         defParameter("point", point, ""),
-        defParameter("handler", runtime.getDelegateCallbackType(), ""),
+        defParameter("handler", runtime.getNotificationCallbackArgumentType(), ""),
         defParameter("empty", empty, ""),
         defParameter("number", runtime.getIntegerType(), "")
     };
@@ -888,7 +888,7 @@ BOOST_AUTO_TEST_CASE(event_dispatch_layout_is_indeterminate_without_changing_the
     Runtime runtime;
     const auto id = registerVoidNativeFunction(runtime, "dispatchLayout", {
         defParameter("value", runtime.getIntegerType(), ""),
-        defParameter("handler", runtime.getDelegateCallbackType(), ""),
+        defParameter("handler", runtime.getNotificationCallbackArgumentType(), ""),
         defParameter("event", runtime.getDelegateDispatchType(), ""),
         defParameter("following", runtime.getIntegerType(), "")
     });

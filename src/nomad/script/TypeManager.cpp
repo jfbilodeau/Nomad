@@ -113,6 +113,13 @@ TypeId TypeManager::getTypeId(const NomadString& name) const {
             return TypeId{toNomadId(index)};
         }
     }
+
+    for (auto index = NomadIndex{0}; index < m_types.size(); ++index) {
+        if (m_types[index] != nullptr && m_types[index]->getSourceTypeName() == name) {
+            return TypeId{toNomadId(index)};
+        }
+    }
+
     return TypeId::INVALID;
 }
 
@@ -197,7 +204,7 @@ ParameterShape TypeManager::getParameterShape(const Type* type) const {
         return ParameterShape::EventDispatch;
     }
 
-    if (type == getTypeByName(DELEGATE_CALLBACK_TYPE_NAME)) {
+    if (type == getTypeByName(NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME)) {
         return ParameterShape::EventCallback;
     }
 
@@ -909,6 +916,8 @@ DelegateId TypeManager::createDelegateEntry(
     const auto id = DelegateId{toNomadId(m_delegates.size())};
     auto declaration = std::make_unique<DelegateDefinition>(id, name, parameters);
     declaration->callbackType = callbackType;
+    declaration->signature = DelegateSignatureObjectRef::adopt(new DelegateSignatureObject(*declaration));
+    m_typeSpecializations.reserve(m_typeSpecializations.size() + 1);
     m_delegates.push_back(std::move(declaration));
 
     if (registerType(std::move(signature)).isInvalid()) {
@@ -917,19 +926,19 @@ DelegateId TypeManager::createDelegateEntry(
         return DelegateId::INVALID;
     }
 
+    auto selector = std::make_unique<DelegateType>(&m_runtime, eventTypeId, m_delegates.back().get());
+    const auto* signatureType = selector.get();
+    TypeSpecialization specialization{"delegate", {callbackType}, signatureType};
     if (
-        registerType(
-            std::make_unique<DelegateType>(
-                &m_runtime,
-                eventTypeId,
-                m_delegates.back().get()
-            )
-        ).isInvalid()
+        registerType(std::move(selector)).isInvalid()
     ) {
         m_delegates.pop_back();
 
         return DelegateId::INVALID;
     }
+
+    m_delegates.back()->signatureType = signatureType;
+    m_typeSpecializations.push_back(std::move(specialization));
 
     return id;
 }

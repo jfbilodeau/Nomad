@@ -102,13 +102,13 @@ ApiSymbol createMethodSymbol(const Method& method) {
     }
 
     for (const auto& parameter : method.getParameters()) {
-        const auto typeName = parameter.type ? runtime->getDeclarationName(parameter.type->getTypeName()) : "unknown";
+        const auto typeName = parameter.type ? runtime->getDeclarationName(parameter.type->getSourceTypeName()) : "unknown";
         signature += " " + parameter.name + ":" + typeName;
         if (!parameter.doc.empty()) documentation += "\n\n- `" + parameter.name + "`: " + parameter.doc;
     }
     auto overloadKey = signature;
     const auto* returnType = method.getReturnType();
-    signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getTypeName()) : "unknown");
+    signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getSourceTypeName()) : "unknown");
     return {method.getShortName(), CompletionItemKind::Method, std::move(signature),
         std::move(documentation), "", receiver, std::move(overloadKey), method.getReceiverType() == nullptr};
 }
@@ -215,7 +215,7 @@ ApiAnalysis analyzeApiSymbols(
     for (const auto* type : types) {
         const auto visibleType = runtime->getInaccessibleType(type, uri) == nullptr &&
             isVisibleDeclaration(type->getTypeName());
-        const auto typeName = runtime->getDeclarationName(type->getTypeName());
+        const auto typeName = runtime->getDeclarationName(type->getSourceTypeName());
         const auto* declaration = runtime->getDelegateDefinition(runtime->getDelegateId(type->getTypeName()));
 
         if (visibleType && declaration != nullptr && declaration->callbackType == type) {
@@ -228,7 +228,7 @@ ApiAnalysis analyzeApiSymbols(
             const auto* returnType = declaration->callbackType->getReturnType();
             
             if (returnType != nullptr && !returnType->isVoid()) {
-                signature += " return " + returnType->getTypeName();
+                signature += " return " + returnType->getSourceTypeName();
             }
 
             symbols.push_back({typeName, CompletionItemKind::Function, signature, declaration->doc, type->getTypeName()});
@@ -379,11 +379,11 @@ ApiAnalysis analyzeApiSymbols(
                 " " + 
                 function->getParameterName(parameterId) +
                  ":" +
-                runtime->getDeclarationName(function->getParameterType(parameterId)->getTypeName());
+                runtime->getDeclarationName(function->getParameterType(parameterId)->getSourceTypeName());
         }
 
         const auto* returnType = function->getReturnType();
-        signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getTypeName()) : "unknown");
+        signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getSourceTypeName()) : "unknown");
         symbols.push_back({
             name, 
             CompletionItemKind::Function,

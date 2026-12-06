@@ -810,7 +810,9 @@ Nomad provides the following built‑in types:
 
 Scripts and the embedding engine may also define strongly typed enumerations. See [Enumerations](#enums).
 
-Types whose names start with `$` (for example `$file`) are internal to the runtime and cannot be named in Nomad code.
+Runtime names starting with `$` (for example `$file`) cannot be written directly
+in Nomad code. A type may expose a public source spelling; `delegate` is the
+source spelling of the internal generic signature-descriptor type.
 
 ### Parameterized type annotations
 
@@ -1623,9 +1625,54 @@ Parameter names document the signature and need not match the implementation.
 Each delegate still identifies a distinct notification, even when two delegate
 signatures are compatible.
 
-### Delegate values and invocation
+### Signature descriptors
 
-A delegate value is opaque: assign it, return it, store it in a member, or forward
+A delegate describes a signature; a callback is an executable object containing
+a function and its captures. Using a declared delegate name as a value selects
+its signature, not a callback to invoke:
+
+```nomad
+delegate Measure value:int return float
+
+fun describe signature:delegate
+    return $"{signature.name}: {signature.parameterCount} -> {signature.returnTypeName}"
+end
+
+signature = Measure
+assert signature.name == "Measure"
+assert signature.parameterCount == 1
+assert signature.returnTypeName == "float"
+description = describe signature
+```
+
+Bare `delegate` parameters and return values accept any signature descriptor.
+`delegate<Measure>` is a typed selector for signatures compatible with Measure;
+it is not a callback type. For example:
+
+```nomad
+fun keepSignature signature:delegate<Measure>
+    return signature
+end
+```
+
+The [system module](nomad-system.md#delegate-signatures) supplies the read-only
+`name`, `parameterCount`, and `returnTypeName` properties shown above. Select
+`system` directly or select `game`, which loads it automatically. Signature
+values themselves do not require that module. These properties describe the
+declaration, not a particular executable function.
+Copies share immutable signature metadata. A default typed selector selects its
+declared signature; a default bare descriptor is unbound, and reading its
+properties raises a runtime error. Descriptors have no `invoke` or `empty`
+members and cannot be passed as executable callbacks.
+
+An ordinary `Measure` parameter still accepts a compatible callback object, not
+a signature descriptor. Concrete selectors require a declared callback type;
+`delegate<int>` is invalid. Callable templates and implicit type variables are
+not provided by this selector syntax.
+
+### Callback values and invocation
+
+A callback value is opaque: assign it, return it, store it in a member, or forward
 it to a compatible callback parameter. Each delegate declaration provides a
 namespace with `empty`, `isEmpty`, and `invoke`. Invoke a value by passing it as
 the final argument to the delegate's typed `invoke` function, after its declared
@@ -1666,7 +1713,7 @@ is created or read before the declared value arguments. A parenthesized or
 dotted factory may run to produce the closure; its callback body runs only when
 `invoke` executes.
 
-Use `Measure.empty` to clear a variable or field. Each delegate type has one
+Use `Measure.empty` to clear a callback variable or field. Each delegate type has one
 preallocated empty value per runtime; assignment releases the previous reference
 without changing other aliases or explicitly destroying captured objects.
 `Measure.isEmpty operation` tests for an empty value, including a default-unbound
@@ -1675,7 +1722,7 @@ statements is not an empty value.
 
 Invoking an empty or default-unbound value raises a runtime error, including for
 delegates returning a value. A bare name never implicitly invokes a callback.
-For a delegate without parameters, write `Action.invoke operation`. Delegate
+For a delegate without parameters, write `Action.invoke operation`. Callback
 values have no instance members; the former `operation.invoke` form is removed.
 
 Generated C++ bindings preserve named delegate values through copyable typed

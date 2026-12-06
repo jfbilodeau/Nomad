@@ -89,7 +89,7 @@ bool preParseDelegateStatement(
             return false;
         }
 
-        definitions.push_back({parameter.name, parameter.type->getId(), parameter.type->getTypeName()});
+        definitions.push_back({parameter.name, parameter.type->getId(), parameter.type->getSourceTypeName()});
     }
 
     if (!runtime->resolveDelegateSignature(runtime->getDelegateId(name), definitions, returnType)) {

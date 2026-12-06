@@ -144,11 +144,11 @@ private:
 };
 
 ///////////////////////////////////////////////////////////////////////////////
-// DelegateCallbackArgument
+// NotificationCallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
-class DelegateCallbackArgument : public Argument {
+class NotificationCallbackArgument : public Argument {
 public:
-    DelegateCallbackArgument(
+    NotificationCallbackArgument(
         NomadIndex line,
         NomadIndex column,
         const Type* type,
@@ -436,9 +436,9 @@ InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// DelegateCallbackArgument
+// NotificationCallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
-DelegateCallbackArgument::DelegateCallbackArgument(
+NotificationCallbackArgument::NotificationCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
@@ -451,18 +451,18 @@ DelegateCallbackArgument::DelegateCallbackArgument(
 {
 }
 
-void DelegateCallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
+void NotificationCallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
     static_cast<void>(m_callback->resolve(context, function));
 }
 
-void DelegateCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* function) {
+void NotificationCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* function) {
     m_callback->generateCode(compiler, function);
     compiler->addOpCode(OpCodes::op_id_push_v);
     compiler->addIndex(toNomadIndex(m_delegateId.id));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// DelegateCallbackArgument
+// DelegateDispatchArgument
 ///////////////////////////////////////////////////////////////////////////////
 DelegateDispatchArgument::DelegateDispatchArgument(
     const NomadIndex line,
@@ -581,14 +581,14 @@ std::unique_ptr<Argument> createCallbackArgument(
     return std::make_unique<CallbackArgument>(line, column, type, functionId);
 }
 
-std::unique_ptr<Argument> createDelegateCallbackArgument(
+std::unique_ptr<Argument> createNotificationCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
     DelegateId delegateId,
     std::unique_ptr<Argument> callback
 ) {
-    return std::make_unique<DelegateCallbackArgument>(line, column, type, delegateId, std::move(callback));
+    return std::make_unique<NotificationCallbackArgument>(line, column, type, delegateId, std::move(callback));
 }
 
 std::unique_ptr<Argument> createDelegateDispatchArgument(

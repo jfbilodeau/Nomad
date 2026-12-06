@@ -162,7 +162,7 @@ BEGIN_ENTITY_FUNCTION(on)
 
         END_ENTITY_BLOCK()
     }, {
-        defParameter("event", m_runtime->getDelegateCallbackType(), NomadParamDoc("The event to register for.")),
+        defParameter("event", m_runtime->getNotificationCallbackArgumentType(), NomadParamDoc("The event to register for.")),
     },
     m_runtime->getVoidType(),
     NomadDoc("Registers a notification handler for this entity. Non-void results are discarded, with one warning when registered.")

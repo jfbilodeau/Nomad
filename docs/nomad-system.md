@@ -98,3 +98,27 @@ system.exit
 
 This module supplies APIs only. Running an application requires a separate
 runnable module, which owns its entry point and determines when execution ends.
+
+## Delegate signatures
+
+The system module provides read-only signature metadata through
+`system.DelegateSignature`. Both bare `delegate` values and typed
+`delegate<Signature>` selectors expose these properties:
+
+| Property | Behavior |
+| --- | --- |
+| `name:string` | Qualified name of the declared signature. |
+| `parameterCount:int` | Number of declared parameters. |
+| `returnTypeName:string` | Source name of the return type. |
+
+```nomad
+delegate Measure value:int return float
+signature = Measure
+print $"{signature.name}: {signature.parameterCount} -> {signature.returnTypeName}"
+```
+
+These values describe signatures, not executable callbacks. They do not expose
+`invoke` or `empty` members. `system.DelegateSignature` cannot be directly
+constructed. Reading metadata from an unbound signature raises a runtime error.
+See [Callbacks and Events](language.md#callbacks-and-events) for declarations
+and invocation.

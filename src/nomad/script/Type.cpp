@@ -18,6 +18,10 @@ Type::Type(Runtime* runtime, const TypeId id, NomadString documentation):
     }
 }
 
+NomadString Type::getSourceTypeName() const {
+    return getTypeName();
+}
+
 NomadIndex Type::getParameterStackValueCount() const {
     return getSize();
 }
@@ -422,7 +426,7 @@ bool Type::acceptsArgument(const Type* argumentType) const {
 }
 
 bool Type::isInternal() const {
-    return getTypeName().starts_with(FUNCTION_INTERNAL_NAME_PREFIX);
+    return getSourceTypeName().starts_with(FUNCTION_INTERNAL_NAME_PREFIX);
 }
 
 NomadString Type::toString(const RuntimeValue* value) const {
@@ -499,7 +503,7 @@ NomadString getTypeDisplayName(const Type* type) {
     }
 
     const auto prefix = type->asEnum() == nullptr ? NomadString{} : NomadString{"enum "};
-    return prefix + type->getTypeName();
+    return prefix + type->getSourceTypeName();
 }
 
 } // namespace nomad

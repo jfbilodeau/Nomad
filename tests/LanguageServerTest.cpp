@@ -420,11 +420,14 @@ BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_
     const auto uri = uriFor(directory.getPath() / "delegates.nomad");
     const NomadString source =
         "delegate Measure x:float y:float return float\n"
-        "foreign fun evaluate operation:Measure return float\n";
+        "foreign fun evaluate operation:Measure return float\n"
+        "fun inspect signature:delegate\nreturn 0\nend\ninspect Measure\n";
     std::istringstream input(start() + frame(openDocument(uri, source)) +
         symbolRequest(10, "textDocument/hover", uri, source, "Measure x", 2) +
         symbolRequest(11, "textDocument/hover", uri, source, "operation:Measure", 12) +
         symbolRequest(12, "textDocument/signatureHelp", uri, source, "delegate Measure", 16) +
+        symbolRequest(13, "textDocument/hover", uri, source, "fun inspect", 5) +
+        symbolRequest(14, "textDocument/signatureHelp", uri, source, "inspect Measure", 8) +
         finish());
     std::ostringstream output;
     std::ostringstream errors;
@@ -443,6 +446,10 @@ BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_
     }
 
     BOOST_TEST(replies.at(12).at("result").is_null());
+    const auto signatureHover = json::serialize(replies.at(13).at("result"));
+    BOOST_TEST(signatureHover.find("inspect signature:delegate") != NomadString::npos);
+    BOOST_TEST(signatureHover.find("$GenericDelegate") == NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(14).at("result")).find("signature:delegate") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_headers)

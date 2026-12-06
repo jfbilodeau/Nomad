@@ -2241,10 +2241,6 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
             reportError(context, function, "Cannot use native function as identifier: " + m_identifier);
             return;
 
-        case IdentifierType::Delegate:
-            reportError(context, function, "Cannot use event as identifier: " + m_identifier);
-            return;
-
         case IdentifierType::Keyword:
             reportError(context, function, "Cannot use keyword as identifier: " + m_identifier);
             return;
@@ -2261,6 +2257,7 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
     if (context->getMode() != CompilerMode::Script &&
         m_identifierDefinition.identifierType != IdentifierType::FunctionVariable &&
         m_identifierDefinition.identifierType != IdentifierType::Constant &&
+        m_identifierDefinition.identifierType != IdentifierType::Delegate &&
         m_identifierDefinition.identifierType != IdentifierType::DynamicVariable &&
         m_identifierDefinition.identifierType != IdentifierType::ContextVariable &&
         m_identifierDefinition.identifierType != IdentifierType::Receiver &&
@@ -2284,9 +2281,16 @@ void IdentifierExpression::onResolve(CompilerContext* context, ScriptCallableBas
         return;
     }
 
+    if (m_identifierDefinition.identifierType == IdentifierType::Delegate) {
+        setType(m_identifierDefinition.valueType);
+
+        return;
+    }
+
     if (m_identifierDefinition.identifierType == IdentifierType::Constant) {
         RuntimeValue constantValue;
-        context->getRuntime()->getConstantValue(m_identifierDefinition.constantId, constantValue);
+        auto* runtime = context->getRuntime();
+        runtime->getConstantValue(m_identifierDefinition.constantId, constantValue);
         const auto* type = m_identifierDefinition.valueType;
         if (type->needsFree() && !type->isString()) {
             setType(type);
@@ -2342,6 +2346,16 @@ void IdentifierExpression::onCompile(Compiler* compiler, ScriptCallableBase* fun
             break;
         case IdentifierType::Constant:
             compiler->addLoadConstant(m_identifierDefinition.constantId, target);
+            break;
+
+        case IdentifierType::Delegate:
+            getType()->emitInitResult(*compiler);
+            if (target == ExpressionTarget::Intermediate) {
+                getType()->emitMoveResultToIntermediate(*compiler);
+            } else if (target == ExpressionTarget::Stack) {
+                getType()->emitMoveResultToStack(*compiler);
+            }
+
             break;
 
         case IdentifierType::FunctionVariable:
@@ -2511,6 +2525,13 @@ InterpreterValue IdentifierExpression::onEvaluate(InterpreterContext& context) c
     case IdentifierType::Constant: {
         RuntimeValue value;
         context.getRuntime()->getConstantValue(m_identifierDefinition.constantId, value);
+        return InterpreterValue(getType(), value);
+    }
+    case IdentifierType::Delegate: {
+        const auto signature = context.getRuntime()->getDelegateSignature(m_identifierDefinition.delegateId);
+        RuntimeValue value;
+        value.setObjectValue(signature.get());
+
         return InterpreterValue(getType(), value);
     }
     case IdentifierType::Parameter:

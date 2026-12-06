@@ -338,15 +338,15 @@ const FunctionType* FunctionType::asCallback() const {
 
 ///////////////////////////////////////////////////////////////////////////////
 // EventCallbackType
-void DelegateCallbackType::initValue(RuntimeValue* value) const {
+void NotificationCallbackArgumentType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }
 
-NomadString DelegateCallbackType::getTypeName() const {
-    return DELEGATE_CALLBACK_TYPE_NAME;
+NomadString NotificationCallbackArgumentType::getTypeName() const {
+    return NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME;
 }
 
-NomadIndex DelegateCallbackType::getParameterStackValueCount() const {
+NomadIndex NotificationCallbackArgumentType::getParameterStackValueCount() const {
     if (getRuntime()->getType(getId()) != this) {
 
         return getSize();
@@ -355,19 +355,19 @@ NomadIndex DelegateCallbackType::getParameterStackValueCount() const {
     return 2;
 }
 
-void DelegateCallbackType::emitFreeStackValue(OpCodeEmitter& emitter, const NomadIndex offset) const {
+void NotificationCallbackArgumentType::emitFreeStackValue(OpCodeEmitter& emitter, const NomadIndex offset) const {
     if (getRuntime()->getType(getId()) == this) {
         emitter.addOpCode(op_object_free_stack);
         emitter.addIndex(offset + 1);
     }
 }
 
-void DelegateCallbackType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
+void NotificationCallbackArgumentType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIdValue(sourceValue->getIdValue());
 }
 
-void DelegateCallbackType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = std::format("{}({})", DELEGATE_CALLBACK_TYPE_NAME, value->getIdValue());
+void NotificationCallbackArgumentType::toString(const RuntimeValue* value, NomadString& string) const {
+    string = std::format("{}({})", NOTIFICATION_CALLBACK_ARGUMENT_TYPE_NAME, value->getIdValue());
 }
 
 ///////////////////////////////////////////////////////////////////////////////

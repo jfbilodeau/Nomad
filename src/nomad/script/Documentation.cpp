@@ -24,7 +24,7 @@ namespace nomad {
 namespace {
 
 NomadString getDocumentedTypeName(const Runtime*, const Type* type) {
-    return type ? type->getTypeName() : "unknown";
+    return type ? type->getSourceTypeName() : "unknown";
 }
 
 NomadString getCallableSignature(const Runtime* runtime, const Callable& callable) {
@@ -1059,7 +1059,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     typeNames.reserve(types.size());
     for (const auto* type : types) {
         if (!type->isInternal() && runtime->getInaccessibleType(type) == nullptr) {
-            typeNames.push_back(type->getTypeName());
+            typeNames.push_back(type->getSourceTypeName());
         }
     }
 

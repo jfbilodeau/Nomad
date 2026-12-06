@@ -83,7 +83,7 @@ const Type* parseTypeName(
         }
         return type;
     }
-    if (argumentCount) {
+    if (argumentCount && runtime->getTypeByName(name) == nullptr) {
         context->addError("Type arguments required for parameterized type '" + name + "'", tokens);
         return nullptr;
     }
@@ -2345,10 +2345,10 @@ bool parseArgumentSyntax(
                 return false;
             }
 
-            arguments->add(createDelegateCallbackArgument(
+            arguments->add(createNotificationCallbackArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
-                context->getRuntime()->getDelegateCallbackType(),
+                context->getRuntime()->getNotificationCallbackArgumentType(),
                 eventId,
                 std::move(callback)
             ));

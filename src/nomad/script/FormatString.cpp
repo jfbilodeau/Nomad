@@ -66,6 +66,18 @@ void FormatString::addExpression(const Type* valueType, const CallableId functio
     });
 }
 
+void FormatString::addDelegateSignature(const Type* valueType, const DelegateId delegateId) {
+    m_segments.push_back({
+        SegmentType::DelegateSignature,
+        IdentifierType::Delegate,
+        valueType,
+        NOMAD_INVALID_ID,
+        CallableId{},
+        "",
+        delegateId
+    });
+}
+
 NomadString FormatString::format(VirtualMachine* machine) const {
     NomadString string;
 
@@ -168,6 +180,14 @@ NomadString FormatString::format(VirtualMachine* machine) const {
             }
             case SegmentType::Expression: {
                 appendFunction(segment);
+                break;
+            }
+            case SegmentType::DelegateSignature: {
+                const auto signature = machine->getRuntime()->getDelegateSignature(segment.delegateId);
+                RuntimeValue value;
+                value.setObjectValue(signature.get());
+                string += segment.valueType->toString(&value);
+
                 break;
             }
             default:
