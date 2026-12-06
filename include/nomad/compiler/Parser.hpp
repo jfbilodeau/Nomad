@@ -48,6 +48,13 @@ using StatementBlockFn = bool (*)(const Tokenizer*);
 namespace parser {
 
 [[nodiscard]] const Type* parseType(CompilerContext* context, Tokenizer* tokens);
+[[nodiscard]] bool parseTypePattern(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    TypePattern& pattern,
+    std::vector<NomadString>& typeParameters,
+    bool introduceParameters
+);
 [[nodiscard]] bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,

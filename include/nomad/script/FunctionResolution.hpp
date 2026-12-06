@@ -38,6 +38,7 @@ struct ResolveResult {
     std::vector<CallableId> candidates;
     // Known argument types; null entries can be pending or compiler-supplied.
     std::vector<const Type*> argumentTypes;
+    NomadString error;
 
     [[nodiscard]] bool isResolved() const { return status == ResolveStatus::Resolved; }
 };

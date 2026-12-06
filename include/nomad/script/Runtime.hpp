@@ -18,6 +18,7 @@
 #include <nomad/script/IteratorObject.hpp>
 #include <nomad/script/Member.hpp>
 #include <nomad/script/NativeCallable.hpp>
+#include <nomad/script/NativeFunctionTemplate.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/OpCode.hpp>
 #include <nomad/script/Reference.hpp>
@@ -520,6 +521,22 @@ public:
         const Location& location = Location()
     );
     void bindNativeFunction(CallableId id, NativeFunctionFn function);
+    [[nodiscard]] CallableId declareNativeFunctionTemplate(
+        const NomadString& name,
+        const std::vector<Parameter>& parameters,
+        NativeFunctionTemplateSignature signature,
+        const NomadString& documentation = {},
+        const Location& location = Location()
+    );
+    [[nodiscard]] const NativeFunctionTemplate* getNativeFunctionTemplate(CallableId id) const;
+    [[nodiscard]] std::vector<const NativeFunctionTemplate*> getNativeFunctionTemplates() const;
+    void bindNativeFunctionTemplate(CallableId id, NativeFunctionTemplateFactory factory);
+    [[nodiscard]] CallableId specializeNativeFunctionTemplate(
+        CallableId id,
+        const std::vector<const Type*>& typeArguments,
+        const std::vector<Parameter>& parameters,
+        const Type* returnType
+    );
     void validateNativeBindings() const;
     template<detail::TypedNativeFunction Function>
     [[nodiscard]] CallableId registerNativeFunction(

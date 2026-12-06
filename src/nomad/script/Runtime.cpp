@@ -4,6 +4,7 @@
 
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/FunctionTemplate.hpp>
 
 #include <nomad/interpreter/InterpreterCallFrame.hpp>
 
@@ -982,6 +983,153 @@ void Runtime::bindNativeFunction(const CallableId id, NativeFunctionFn function)
     native->setFn(std::move(function));
 }
 
+CallableId Runtime::declareNativeFunctionTemplate(
+    const NomadString& name,
+    const std::vector<Parameter>& parameters,
+    NativeFunctionTemplateSignature signature,
+    const NomadString& documentation,
+    const Location& location
+) {
+    NomadString error;
+    if (
+        name.empty() ||
+        !canRegisterHubMember(name, true) ||
+        !validateNativeFunctionTemplate(*this, parameters, signature, error) ||
+        (
+            functionExists(name) &&
+            !canOverloadCallable(*this, name, parameters, error, CallableId::INVALID, &signature)
+        )
+    ) {
+        log::error("Cannot declare foreign function template '" + name + "': " +
+            (error.empty() ? "invalid or conflicting name" : error));
+
+        return CallableId::INVALID;
+    }
+
+    auto function = std::make_unique<NativeFunctionTemplate>(
+        getNextCallableId(), name, parameters, std::move(signature), documentation, location
+    );
+    function->setDeclaringHub(getHub(getHubId(getContainingHub(name))));
+    const auto id = addCallableToTable(name, std::move(function));
+    if (id.isValid() && name.find('$') == NomadString::npos) {
+        registerHubMember(name, HubFunctions{{id}});
+    }
+
+    return id;
+}
+
+const NativeFunctionTemplate* Runtime::getNativeFunctionTemplate(const CallableId id) const {
+    const auto* function = getFunction(id);
+
+    return function != nullptr ? function->asNativeFunctionTemplate() : nullptr;
+}
+
+std::vector<const NativeFunctionTemplate*> Runtime::getNativeFunctionTemplates() const {
+    std::vector<const NativeFunctionTemplate*> templates;
+    for (const auto& function : m_functions) {
+        if (const auto* declaration = function->asNativeFunctionTemplate()) {
+            templates.push_back(declaration);
+        }
+    }
+
+    return templates;
+}
+
+void Runtime::bindNativeFunctionTemplate(const CallableId id, NativeFunctionTemplateFactory factory) {
+    const auto* declaration = getNativeFunctionTemplate(id);
+    if (declaration == nullptr || !factory) {
+        throw NomadException("Cannot bind foreign function template: invalid ID or empty factory");
+    }
+
+    std::vector<std::pair<CallableId, NativeFunctionFn>> implementations;
+    const auto specializations = declaration->getSpecializations();
+    for (const auto& specialization : specializations) {
+        const auto* function = getNativeFunction(specialization.id);
+        auto implementation = factory(specialization.typeArguments, function->getParameters(), function->getReturnType());
+        if (!implementation) {
+            throw NomadException("Foreign function template '" + declaration->getQualifiedName() +
+                "' produced an empty implementation");
+        }
+
+        implementations.emplace_back(specialization.id, std::move(implementation));
+    }
+
+    auto* functionTemplate = static_cast<NativeFunctionTemplate*>(m_callables[toNomadIndex(id.id)]);
+    functionTemplate->setFactory(std::move(factory));
+    for (auto& [specialization, implementation] : implementations) {
+        bindNativeFunction(specialization, std::move(implementation));
+    }
+}
+
+CallableId Runtime::specializeNativeFunctionTemplate(
+    const CallableId id,
+    const std::vector<const Type*>& typeArguments,
+    const std::vector<Parameter>& parameters,
+    const Type* returnType
+) {
+    const auto* declaration = getNativeFunctionTemplate(id);
+    if (declaration == nullptr) {
+        throw NomadException("Cannot specialize foreign function template: invalid callable ID");
+    }
+
+    std::vector<OverloadArgument> arguments;
+    for (const auto& parameter : parameters) {
+        OverloadArgument argument;
+        argument.type = parameter.type;
+        arguments.push_back(std::move(argument));
+    }
+
+    const auto inference = inferNativeFunctionTemplate(*this, *declaration, arguments);
+    if (
+        !inference.isResolved() ||
+        inference.typeArguments != typeArguments ||
+        inference.returnType != returnType ||
+        !haveSameParameterTypes(inference.parameters, parameters)
+    ) {
+        throw NomadException("Cannot specialize foreign function '" + declaration->getQualifiedName() +
+            "': invalid resolved signature" + (inference.error.empty() ? "" : ": " + inference.error));
+    }
+
+    const auto cached = declaration->getSpecialization(typeArguments);
+    if (cached.isValid()) {
+        return cached;
+    }
+
+    NativeFunctionFn implementation;
+    const auto factory = declaration->getFactory();
+    if (factory) {
+        implementation = factory(typeArguments, parameters, returnType);
+        if (!implementation) {
+            throw NomadException("Foreign function template '" + declaration->getQualifiedName() +
+                "' produced an empty implementation");
+        }
+    }
+
+    auto* functionTemplate = static_cast<NativeFunctionTemplate*>(m_callables[toNomadIndex(id.id)]);
+    NativeFunctionSpecialization specialization{typeArguments, CallableId::INVALID};
+    functionTemplate->prepareSpecializationStorage();
+    const auto name = "$foreignTemplate" + std::to_string(id.id) + "$" +
+        std::to_string(functionTemplate->getSpecializations().size());
+    specialization.id = declareNativeFunction(name, parameters, returnType, declaration->getDoc());
+    if (specialization.id.isInvalid()) {
+        throw NomadException("Cannot register specialization of foreign function '" + declaration->getQualifiedName() + "'");
+    }
+
+    setCallableDeclarationSource(
+        specialization.id, declaration->getFullName(), declaration->getSourceIdentity(), declaration->getQualifiedName()
+    );
+    setCallableVisibility(specialization.id, declaration->getVisibility());
+    getNativeFunction(specialization.id)->setDeclaringHub(declaration->getDeclaringHub());
+    if (implementation) {
+        bindNativeFunction(specialization.id, std::move(implementation));
+    }
+
+    const auto specializationId = specialization.id;
+    functionTemplate->addSpecialization(std::move(specialization));
+
+    return specializationId;
+}
+
 void Runtime::setCallableVisibility(const CallableId id, const MemberVisibility visibility) {
     if (getCallable(id) == nullptr) {
         throw NomadException("Cannot set callable visibility: invalid callable ID");
@@ -1022,7 +1170,12 @@ void Runtime::bindNativeConstructor(const CallableId id, NativeFunctionFn functi
 
 void Runtime::validateNativeBindings() const {
     for (const auto* callable : m_callables) {
-        if (const auto* function = getNativeFunction(callable->getId())) {
+        if (const auto* declaration = getNativeFunctionTemplate(callable->getId())) {
+            if (!declaration->hasFactory()) {
+                throw NomadException("Foreign function template '" + declaration->getQualifiedName() +
+                    "' has no bound specialization factory");
+            }
+        } else if (const auto* function = getNativeFunction(callable->getId())) {
             if (!function->hasImplementation()) {
                 throw NomadException("Native function '" + function->getQualifiedName() + "' has no bound implementation");
             }
@@ -2142,97 +2295,20 @@ ResolveResult Runtime::resolveCallables(
     std::vector<CallableId> candidates,
     const std::vector<OverloadArgument>& arguments
 ) const {
-    ResolveResult result;
-    for (const auto& argument : arguments) {
-        result.argumentTypes.push_back(argument.type);
-    }
-
-    if (candidates.empty()) {
-        result.status = ResolveStatus::UnknownName;
-
-        return result;
-    }
-
-    result.candidates = candidates;
-
-    for (const auto candidateId : candidates) {
-        const auto* native = getNativeFunction(candidateId);
-        if (native != nullptr && !native->isSignatureResolved()) {
-            result.status = ResolveStatus::UnresolvedSignature;
-            return result;
+    std::vector<const Callable*> callables;
+    for (const auto id : candidates) {
+        if (const auto* callable = getCallable(id)) {
+            callables.push_back(callable);
         }
     }
 
-    std::vector<CallableId> exactMatches;
-    std::vector<CallableId> compatibleMatches;
-    auto pendingMatch = false;
-    auto hasArity = false;
-
-    for (const auto candidateId : candidates) {
-        const auto* callable = getCallable(candidateId);
-        if (callable == nullptr || callable->getParameterCount() != arguments.size()) {
-            continue;
-        }
-
-        hasArity = true;
-        auto isExact = true;
-        auto isCompatible = true;
-        auto isPending = false;
-        for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
-            const auto& argument = arguments[index];
-            const auto* parameterType = callable->getParameters()[index].type;
-            if (argument.callbackParameterCount) {
-                const auto* callback = parameterType != nullptr ? parameterType->asCallback() : nullptr;
-                if (callback == nullptr || callback->getParameterCount() != *argument.callbackParameterCount) {
-                    isCompatible = false;
-
-                    break;
-                }
-            }
-
-            if (argument.pending) {
-                isPending = true;
-
-                continue;
-            }
-
-            if (argument.type == nullptr || parameterType == argument.type) {
-                continue;
-            }
-
-            isExact = false;
-            if (parameterType == nullptr || !parameterType->acceptsArgument(argument.type)) {
-                isCompatible = false;
-
-                break;
-            }
-        }
-
-        if (!isCompatible) {
-            continue;
-        }
-
-        if (isPending) {
-            pendingMatch = true;
-        } else if (isExact) {
-            exactMatches.push_back(candidateId);
-        } else {
-            compatibleMatches.push_back(candidateId);
-        }
+    auto result = resolveCallableCandidates(callables, arguments);
+    if (result.status == ResolveStatus::UnknownName && !candidates.empty()) {
+        result.status = ResolveStatus::NoMatchingArity;
     }
 
-    const auto& matches = exactMatches.empty() ? compatibleMatches : exactMatches;
-
-    if (pendingMatch) {
-        result.status = ResolveStatus::UnresolvedArguments;
-    } else if (matches.size() == 1) {
-        result.status = ResolveStatus::Resolved;
-        result.id = matches.front();
-    } else if (matches.size() > 1) {
-        result.status = ResolveStatus::Ambiguous;
-        result.candidates = matches;
-    } else {
-        result.status = hasArity ? ResolveStatus::NoMatchingTypes : ResolveStatus::NoMatchingArity;
+    if (result.status != ResolveStatus::Ambiguous) {
+        result.candidates = std::move(candidates);
     }
 
     return result;

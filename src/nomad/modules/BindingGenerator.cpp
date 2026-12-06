@@ -355,6 +355,13 @@ std::vector<ModuleManifest> dependencyManifests(
 }
 
 BindingCallable describeCallable(const Callable& callable, NomadString name) {
+    if (
+        callable.getType() == CallableType::Function &&
+        static_cast<const Function&>(callable).asNativeFunctionTemplate() != nullptr
+    ) {
+        generatorError("Foreign function templates require specialization factories; generated bindings are not supported yet");
+    }
+
     BindingCallable result{
         std::move(name), {}, callable.getReturnType()->getTypeName(),
         callable.getReceiverType() == nullptr

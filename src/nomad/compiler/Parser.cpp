@@ -32,81 +32,159 @@ namespace parser {
 
 namespace {
 
-const Type* parseTypeName(
+bool parseTypePatternName(
     CompilerContext* context,
     Tokenizer* tokens,
     const NomadIndex depth,
-    NomadString name = {}
+    TypePattern& pattern,
+    std::vector<NomadString>* typeParameters,
+    const bool introduceParameters
 ) {
     if (depth >= 64) {
         context->addError("Type nesting exceeds the maximum depth of 64", tokens);
-        return nullptr;
+
+        return false;
     }
-    if (name.empty() && !tokens->nextIdentifier(name)) {
-        return nullptr;
+
+    NomadString name;
+    if (!tokens->nextIdentifier(name)) {
+        return false;
     }
+
     auto* runtime = context->getRuntime();
     const auto argumentCount = runtime->getTypeManager().getParameterizedTypeArgumentCount(name);
     if (tokens->is("<")) {
         tokens->next();
         if (!argumentCount) {
             context->addError("Unknown parameterized type '" + name + "'", tokens);
-            return nullptr;
+
+            return false;
         }
+
         std::vector<const Type*> arguments;
+        auto concrete = true;
         while (!tokens->is(">")) {
             if (tokens->endOfLine()) {
                 context->addError("Expected '>' to close type arguments for '" + name + "'", tokens);
-                return nullptr;
+
+                return false;
             }
-            const auto* argument = parseTypeName(context, tokens, depth + 1);
-            if (argument == nullptr) {
-                return nullptr;
+
+            TypePattern argumentPattern;
+            if (!parseTypePatternName(
+                context, tokens, depth + 1, argumentPattern, typeParameters, introduceParameters
+            )) {
+                return false;
             }
-            if (argument->isVoid() || argument->isInternal() || argument->isStruct()) {
+
+            const auto* argument = argumentPattern.getConcreteType();
+            if (argument != nullptr && (argument->isVoid() || argument->isInternal() || argument->isStruct())) {
                 context->addError("Invalid type argument '" + argument->getTypeName() + "' for '" + name + "'", tokens);
-                return nullptr;
+
+                return false;
             }
+
+            concrete = concrete && argument != nullptr;
             arguments.push_back(argument);
+            pattern.arguments.push_back(std::move(argumentPattern));
         }
+
         tokens->next();
         if (arguments.size() != *argumentCount) {
             context->addError(
                 "Parameterized type '" + name + "' expects " + std::to_string(*argumentCount) +
                 " type arguments, got " + std::to_string(arguments.size()), tokens
             );
-            return nullptr;
+
+            return false;
         }
+
+        if (!concrete) {
+            pattern.type = std::move(name);
+
+            return true;
+        }
+
         const auto* type = runtime->getTypeManager().getParameterizedType(name, arguments);
         if (type == nullptr) {
             context->addError("Cannot resolve parameterized type '" + name + "'", tokens);
+
+            return false;
         }
-        return type;
+
+        pattern.type = type;
+        pattern.arguments.clear();
+
+        return true;
     }
+
     if (argumentCount && runtime->getTypeByName(name) == nullptr) {
         context->addError("Type arguments required for parameterized type '" + name + "'", tokens);
-        return nullptr;
+
+        return false;
     }
+
     const auto sourceName = context->getSourceName().empty() ? tokens->getSourceName() : context->getSourceName();
     const auto registeredName = runtime->resolveDeclarationName(name, sourceName);
     const auto* type = runtime->getTypeByName(registeredName);
     if (type == nullptr) {
+        if (
+            typeParameters != nullptr &&
+            name.find('.') == NomadString::npos &&
+            runtime->getKeywordId(name).isInvalid()
+        ) {
+            const auto parameter = std::ranges::find(*typeParameters, name);
+            if (parameter != typeParameters->end()) {
+                pattern.type = TypeParameterIndex{static_cast<NomadIndex>(parameter - typeParameters->begin())};
+
+                return true;
+            }
+
+            if (introduceParameters) {
+                pattern.type = TypeParameterIndex{typeParameters->size()};
+                typeParameters->push_back(std::move(name));
+
+                return true;
+            }
+        }
+
         context->addError("Unknown type '" + name + "' for parameter", tokens);
+
+        return false;
     } else if (type->isInternal()) {
         context->addError("Internal type '" + name + "' cannot be used for parameter", tokens);
-        return nullptr;
+
+        return false;
     } else if (const auto* inaccessible = runtime->getInaccessibleType(type, sourceName)) {
         context->addError("Cannot access private type '" + runtime->getDeclarationName(inaccessible->getTypeName()) + "'", tokens);
 
-        return nullptr;
+        return false;
     }
-    return type;
+
+    pattern.type = type;
+
+    return true;
 }
 
 } // namespace
 
 const Type* parseType(CompilerContext* context, Tokenizer* tokens) {
-    return parseTypeName(context, tokens, 0);
+    TypePattern pattern;
+    if (!parseTypePatternName(context, tokens, 0, pattern, nullptr, false)) {
+        return nullptr;
+    }
+
+    return pattern.getConcreteType();
+}
+
+bool parseTypePattern(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    TypePattern& pattern,
+    std::vector<NomadString>& typeParameters,
+    const bool introduceParameters
+) {
+    return parseTypePatternName(context, tokens, 0, pattern, &typeParameters, introduceParameters);
 }
 
 bool parseParameters(
@@ -175,6 +253,7 @@ struct ParameterSyntax {
     bool contextualCallback = false;
     bool valueAlternative = false;
     bool callbackMayEndCall = false;
+    bool genericValue = false;
 };
 
 bool isArgumentStart(const Tokenizer* tokens);
@@ -2163,7 +2242,10 @@ bool parseCallableArguments(
     ArgumentList* arguments,
     const bool allowOmittedArguments
 ) {
-    if (candidates.size() == 1) {
+    if (
+        candidates.size() == 1 &&
+        context->getRuntime()->getNativeFunctionTemplate(candidates.front()->getId()) == nullptr
+    ) {
         return parseCallableArguments(
             context,
             function,
@@ -2188,6 +2270,7 @@ bool parseCallableArguments(
         auto value = false;
         auto callback = false;
         auto callbackMayEndCall = false;
+        auto genericValue = false;
         auto sameType = true;
         for (const auto* candidate : candidates) {
             if (index >= candidate->getParameterCount()) {
@@ -2195,6 +2278,10 @@ bool parseCallableArguments(
             }
 
             const auto& parameter = candidate->getParameters()[index];
+            const auto* declaration = runtime->getNativeFunctionTemplate(candidate->getId());
+            const auto variable = declaration != nullptr &&
+                std::holds_alternative<TypeParameterIndex>(declaration->getSignature().parameters[index].type);
+            genericValue = genericValue || variable;
             if (first == nullptr) {
                 first = &parameter;
             } else {
@@ -2205,7 +2292,7 @@ bool parseCallableArguments(
             value = value || shape == ParameterShape::Value;
             callback = callback || (shape == ParameterShape::Callback && parameter.type->asCallback() != nullptr);
             callbackMayEndCall = callbackMayEndCall ||
-                (shape == ParameterShape::Callback && index + 1 == candidate->getParameterCount());
+                ((shape == ParameterShape::Callback || variable) && index + 1 == candidate->getParameterCount());
             const auto firstShape = runtime->getParameterShape(first->type);
             if (shape != firstShape &&
                 ((shape != ParameterShape::Value && shape != ParameterShape::Callback) ||
@@ -2221,7 +2308,7 @@ bool parseCallableArguments(
             parameter.type = nullptr;
         }
 
-        syntax.push_back({std::move(parameter), callback, value, callbackMayEndCall});
+        syntax.push_back({std::move(parameter), callback, value, callbackMayEndCall, genericValue});
     }
 
     return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmitted);
@@ -2267,11 +2354,16 @@ bool parseArgumentSyntax(
 
         const auto argumentType = parameter.type;
 
+        const auto genericCallback = parsing.genericValue &&
+            (tokens->is("fun") || tokens->is("then") || !isCallbackValue(context, function, tokens));
         if (
-            parsing.contextualCallback &&
-            (!parsing.valueAlternative || tokens->is("fun") || tokens->is("then") ||
-                tokens->is("(") || !isCallbackValue(context, function, tokens) ||
-                (tokens->is(TokenType::Identifier) && tokens->currentToken().textValue.find('.') != NomadString::npos))
+            genericCallback ||
+            (
+                parsing.contextualCallback &&
+                (!parsing.valueAlternative || tokens->is("fun") || tokens->is("then") ||
+                    tokens->is("(") || !isCallbackValue(context, function, tokens) ||
+                    (tokens->is(TokenType::Identifier) && tokens->currentToken().textValue.find('.') != NomadString::npos))
+            )
         ) {
             if (tokens->is("then") && !parsing.callbackMayEndCall) {
                 context->addError("`then` callback must be the last argument", tokens);

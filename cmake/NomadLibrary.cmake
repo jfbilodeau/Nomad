@@ -20,6 +20,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FormatStringCompiler.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FunctionParameterTypeTarget.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/FunctionReturnTypeTarget.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/FunctionTemplate.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/HubPropertyAssignmentStatement.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/InlineCallbackArgument.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/LoopStatement.cpp
@@ -86,6 +87,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/script/Instructions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/IteratorObject.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/NativeCallable.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/script/NativeFunctionTemplate.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/NativeFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/NativeMembers.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/NativeProperty.cpp
@@ -110,6 +112,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/script/StructType.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/Type.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/TypeManager.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/script/TypePattern.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/ValueType.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/Variable.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/VariableContext.cpp

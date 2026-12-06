@@ -2,6 +2,10 @@
 
 #include <nomad/generated/log/Bindings.hpp>
 
+#include <nomad/collections/Array1Type.hpp>
+#include <nomad/collections/Array1dObject.hpp>
+#include <nomad/collections/RegisterArrayType.hpp>
+
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
@@ -19,6 +23,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <BindingTestFixture.hpp>
+#include <LanguageTestFixture.hpp>
 
 #include <boost/test/unit_test.hpp>
 
@@ -657,6 +662,248 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected_without_publishing_a_call
     for (const auto* name : {"nullParameter", "nullReturn", "missingCallback", "foreignParameter", "foreignReturn"}) {
         BOOST_TEST(runtime.getNativeFunctionId(name).isInvalid());
     }
+}
+
+BOOST_AUTO_TEST_CASE(foreign_templates_infer_unqualified_type_variables_and_reuse_specializations) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "foreign fun echo value:Value return Value\n"
+        "foreign fun second first:Item second:Item return Item\n"
+        "number = echo 40\n"
+        "assert (echo \"first\") == \"first\"\n"
+        "assert (echo \"second\") == \"second\"\n"
+        "assert (second 1 2) == 2\n"
+        "return echo (number + 2)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto echoId = runtime.getFunctionId("echo");
+    const auto secondId = runtime.getFunctionId("second");
+    const auto* echo = runtime.getNativeFunctionTemplate(echoId);
+    BOOST_REQUIRE(echo != nullptr);
+    BOOST_TEST(runtime.getNativeFunction(echoId) == nullptr);
+    BOOST_TEST(echo->getSpecializations().size() == 2U);
+    BOOST_TEST(echo->getParameterTypeName(0) == "Value");
+    BOOST_TEST(echo->getReturnTypeName() == "Value");
+    auto factories = 0;
+    const auto bindCopy = [&factories](const NomadIndex index) {
+        return [&factories, index](
+            const std::vector<const Type*>& typeArguments,
+            const std::vector<Parameter>& parameters,
+            const Type* returnType
+        ) -> NativeFunctionFn {
+            BOOST_REQUIRE(typeArguments.size() == 1U);
+            BOOST_TEST(parameters[index].type == typeArguments[0]);
+            BOOST_TEST(returnType == typeArguments[0]);
+            ++factories;
+
+            return [index, returnType](VirtualMachine* machine) {
+                RuntimeValue result;
+                returnType->copyValue(&machine->getParameter(index), &result);
+                machine->setResult(result);
+            };
+        };
+    };
+    runtime.bindNativeFunctionTemplate(echoId, bindCopy(0));
+    runtime.bindNativeFunctionTemplate(secondId, bindCopy(1));
+    const auto nativeId = echo->getSpecialization({runtime.getIntegerType()});
+    BOOST_REQUIRE(nativeId.isValid());
+    BOOST_TEST(runtime.getNativeFunction(nativeId)->getReturnType() == runtime.getIntegerType());
+    const auto first = fixture.execute("main");
+    const auto second = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!first.fault, first.fault.value_or(""));
+    BOOST_REQUIRE_MESSAGE(!second.fault, second.fault.value_or(""));
+    BOOST_TEST(first.integerValue == 42);
+    BOOST_TEST(second.integerValue == 42);
+    BOOST_TEST(factories == 3);
+    BOOST_TEST(echo->getSpecialization({runtime.getIntegerType()}) == nativeId);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_templates_substitute_nested_returns_from_static_signature_selectors) {
+    SystemLanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    registerArrayType(&runtime);
+    fixture.addFunction("main",
+        "delegate Query value:int return int\n"
+        "delegate Equivalent renamed:int return int\n"
+        "foreign fun empty signature:delegate<Callback> return Array1<Callback>\n"
+        "foreign fun nested value:Value return Array1<Array1<Value>>\n"
+        "fun select signature:delegate<Query>\nreturn signature\nend\n"
+        "first = empty Query\n"
+        "second = empty Equivalent\n"
+        "third = nested 7\n"
+        "assert first.count == 0\nassert second.count == 0\nassert third.count == 0\n"
+        "return empty (select Equivalent)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    std::vector<const Type*> selectedTypes;
+    const NativeFunctionTemplateFactory factory = [&selectedTypes](
+        const std::vector<const Type*>&,
+        const std::vector<Parameter>&,
+        const Type* returnType
+    ) -> NativeFunctionFn {
+        const auto* array = dynamic_cast<const Array1Type*>(returnType);
+        if (array == nullptr) {
+            throw NomadException("Expected a one-dimensional array specialization");
+        }
+
+        selectedTypes.push_back(array->getElementType());
+
+        return [array](VirtualMachine* machine) {
+            machine->getResult().setObjectValue(array->createObject(0));
+        };
+    };
+    runtime.bindNativeFunctionTemplate(runtime.getFunctionId("empty"), factory);
+    runtime.bindNativeFunctionTemplate(runtime.getFunctionId("nested"), factory);
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.returnTypeName == "Array1<Query>");
+    BOOST_TEST(selectedTypes.size() == 3U);
+    BOOST_TEST(std::ranges::find(selectedTypes, runtime.getTypeByName("Query")) != selectedTypes.end());
+    BOOST_TEST(runtime.getNativeFunctionTemplate(runtime.getFunctionId("empty"))->getSpecializations().size() == 2U);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_templates_infer_trailing_callback_types_without_changing_invocation) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Query value:int return int\n"
+        "foreign fun apply signature:delegate<Callback> value:int callback:Callback return int\n"
+        "fun increment value:int\nreturn value + 1\nend\n"
+        "first = apply Query 40 increment\n"
+        "second = apply Query 40 fun value\nreturn value + 2\nend\n"
+        "assert first == 41\n"
+        "return second\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    runtime.bindNativeFunctionTemplate(runtime.getFunctionId("apply"), [](
+        const std::vector<const Type*>& typeArguments,
+        const std::vector<Parameter>& parameters,
+        const Type* returnType
+    ) -> NativeFunctionFn {
+        BOOST_TEST(parameters[2].type == typeArguments[0]);
+        BOOST_TEST(returnType == parameters[1].type);
+
+        return [](VirtualMachine* machine) {
+            RuntimeValue result;
+            machine->executeFunction(
+                machine->getParameter(2).asObject<Closure>(), {machine->getParameter(1)}, result
+            );
+            machine->setIntegerResult(result.getIntegerValue());
+        };
+    });
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_TEST(runtime.getNativeFunctionTemplate(runtime.getFunctionId("apply"))->getSpecializations().size() == 1U);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_template_errors_preserve_registered_types_and_reject_conflicting_bindings) {
+    for (const auto& [source, diagnostic] : std::vector<std::pair<NomadString, NomadString>>{
+        {
+            "foreign fun same first:Item second:Item return Item\nreturn same 1 \"wrong\"",
+            "Conflicting type arguments"
+        },
+        {
+            "class Item\nend\nforeign fun take value:Item\nreturn take 1",
+            "Argument type mismatch"
+        },
+        {
+            "foreign fun take value:Missing.Type",
+            "Unknown type 'Missing.Type'"
+        },
+        {
+            "foreign fun take value:Missing<Item>",
+            "Unknown parameterized type 'Missing'"
+        },
+        {
+            "foreign fun take value:Item return Other",
+            "Unknown type 'Other'"
+        },
+        {
+            "fun ordinary value:Item\nreturn value\nend",
+            "Unknown type 'Item'"
+        },
+        {
+            "delegate Query\nforeign fun wrong callback:Callback value:Value\n"
+            "wrong Query.empty 1",
+            "cannot follow callback parameters"
+        }
+    }) {
+        LanguageTestFixture fixture;
+        fixture.addFunction("main", source);
+        BOOST_TEST_CONTEXT(source) {
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(fixture.hasError(diagnostic), fixture.getDiagnostics());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(ambiguous_generic_and_concrete_overloads_do_not_execute_specialization_factories) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    const auto id = runtime.declareNativeFunctionTemplate(
+        "choose", {defParameter("value", nullptr, "")},
+        {{"Item"}, {{TypeParameterIndex{0}}}, {TypeParameterIndex{0}}}
+    );
+    BOOST_REQUIRE(id.isValid());
+    auto factories = 0;
+    runtime.bindNativeFunctionTemplate(id, [&factories](
+        const std::vector<const Type*>&,
+        const std::vector<Parameter>&,
+        const Type*
+    ) -> NativeFunctionFn {
+        ++factories;
+
+        return [](VirtualMachine*) {};
+    });
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "choose", [](VirtualMachine*) {}, {defParameter("value", runtime.getIntegerType(), "")},
+        runtime.getIntegerType(), ""
+    ).isValid());
+    fixture.addFunction("main", "return choose 42");
+    BOOST_TEST(!fixture.compile());
+    BOOST_TEST(fixture.hasError("Ambiguous call"), fixture.getDiagnostics());
+    BOOST_TEST(factories == 0);
+    BOOST_TEST(runtime.getNativeFunctionTemplate(id)->getSpecializations().empty());
+}
+
+BOOST_AUTO_TEST_CASE(foreign_template_binding_failures_are_explicit_and_do_not_publish_empty_factories) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main", "foreign fun echo value:Item return Item\nreturn echo 42");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto id = runtime.getFunctionId("echo");
+    const auto* declaration = runtime.getNativeFunctionTemplate(id);
+    BOOST_REQUIRE(declaration != nullptr);
+    BOOST_CHECK_THROW(runtime.validateNativeBindings(), NomadException);
+    BOOST_CHECK_THROW(runtime.bindNativeFunctionTemplate(CallableId::INVALID, {}), NomadException);
+    BOOST_CHECK_THROW(runtime.bindNativeFunctionTemplate(id, {}), NomadException);
+    BOOST_CHECK_THROW(runtime.bindNativeFunctionTemplate(id, [](
+        const std::vector<const Type*>&,
+        const std::vector<Parameter>&,
+        const Type*
+    ) { return NativeFunctionFn{}; }), NomadException);
+    BOOST_TEST(!declaration->hasFactory());
+    const auto nativeId = declaration->getSpecialization({runtime.getIntegerType()});
+    BOOST_TEST(!runtime.getNativeFunction(nativeId)->hasImplementation());
+    runtime.bindNativeFunctionTemplate(id, [](
+        const std::vector<const Type*>&,
+        const std::vector<Parameter>&,
+        const Type*
+    ) -> NativeFunctionFn {
+        return [](VirtualMachine* machine) { machine->setIntegerResult(machine->getIntegerParameter(0)); };
+    });
+    BOOST_CHECK_NO_THROW(runtime.validateNativeBindings());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    Runtime other;
+    BOOST_CHECK_THROW(runtime.specializeNativeFunctionTemplate(
+        id, {other.getIntegerType()}, {defParameter("value", runtime.getIntegerType(), "")}, runtime.getIntegerType()
+    ), NomadException);
+    BOOST_TEST(declaration->getSpecializations().size() == 1U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

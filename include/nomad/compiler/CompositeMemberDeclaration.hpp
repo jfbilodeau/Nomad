@@ -6,6 +6,9 @@
 #include <nomad/compiler/Tokenizer.hpp>
 
 #include <nomad/script/Member.hpp>
+#include <nomad/script/NativeFunctionTemplate.hpp>
+
+#include <optional>
 
 namespace nomad {
 
@@ -59,6 +62,8 @@ public:
     [[nodiscard]] bool isNative() const;
     [[nodiscard]] const Type* getDeclaredType() const;
     void setNative(const Type* declaredType);
+    [[nodiscard]] const NativeFunctionTemplateSignature* getFunctionTemplateSignature() const;
+    void setFunctionTemplateSignature(NativeFunctionTemplateSignature signature);
 
 private:
     CompositeMemberKind m_kind;
@@ -75,6 +80,7 @@ private:
     NomadIndex m_getterEndLine = NOMAD_INVALID_INDEX;
     bool m_native = false;
     const Type* m_declaredType = nullptr;
+    std::optional<NativeFunctionTemplateSignature> m_functionTemplateSignature;
 };
 
 std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(

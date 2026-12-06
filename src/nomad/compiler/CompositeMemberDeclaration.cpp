@@ -475,6 +475,14 @@ const std::vector<Parameter>& CompositeMemberDeclaration::getParameters() const 
     return m_parameters;
 }
 
+const NativeFunctionTemplateSignature* CompositeMemberDeclaration::getFunctionTemplateSignature() const {
+    return m_functionTemplateSignature ? &*m_functionTemplateSignature : nullptr;
+}
+
+void CompositeMemberDeclaration::setFunctionTemplateSignature(NativeFunctionTemplateSignature signature) {
+    m_functionTemplateSignature = std::move(signature);
+}
+
 bool CompositeMemberDeclaration::conflictsWith(const CompositeMemberDeclaration& other) const {
     if (m_name != other.m_name) {
 

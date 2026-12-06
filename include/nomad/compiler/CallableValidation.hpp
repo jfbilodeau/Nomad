@@ -10,6 +10,7 @@
 namespace nomad {
 
 class Runtime;
+struct NativeFunctionTemplateSignature;
 enum class MemberType;
 
 [[nodiscard]] bool haveSameParameterTypes(
@@ -27,7 +28,8 @@ enum class MemberType;
     const NomadString& name,
     const std::vector<Parameter>& parameters,
     NomadString& error,
-    CallableId excludedId = {}
+    CallableId excludedId = {},
+    const NativeFunctionTemplateSignature* signature = nullptr
 );
 [[nodiscard]] bool validateFunctionOverload(const Runtime& runtime, CallableId id, NomadString& error);
 [[nodiscard]] bool canRegisterMemberSignature(

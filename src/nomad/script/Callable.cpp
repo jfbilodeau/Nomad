@@ -53,6 +53,18 @@ NomadString Parameter::getTypeName() const {
     if (type != nullptr) {
         return type->getTypeName();
     }
+
+    NomadString Callable::getParameterTypeName(const NomadIndex index) const {
+        const auto* type = getParameters().at(index).type;
+
+        return type != nullptr ? type->getSourceTypeName() : "unknown";
+    }
+
+    NomadString Callable::getReturnTypeName() const {
+        const auto* type = getReturnType();
+
+        return type != nullptr ? type->getSourceTypeName() : "unknown";
+    }
     return "unknown";
 }
 
@@ -324,6 +336,10 @@ Function::Function(
 }
 
 const NativeFunction* Function::asNativeFunction() const {
+    return nullptr;
+}
+
+const NativeFunctionTemplate* Function::asNativeFunctionTemplate() const {
     return nullptr;
 }
 

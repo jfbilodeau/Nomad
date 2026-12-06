@@ -4296,7 +4296,7 @@ passes. Unit tests were updated and compiled but deliberately not executed.
 Other gameplay, full packaging/distribution, and cross-platform validation were
 not rerun for this cleanup.
 
-##### Delegate/callback terminology: restored, validation pending
+##### Delegate/callback terminology: restored and validated
 
 The user rejected introducing notification as a separate Nomad term. Restore
 DelegateCallbackArgument, createDelegateCallbackArgument,
@@ -4310,9 +4310,13 @@ return-value warnings now use delegate/callback terminology. Updated test call
 sites retain their existing coverage. Protocol notifications and physics
 collision terminology are unrelated and unchanged.
 
-Validate ALL_BUILD and a focused regular-runtime callback/descriptor smoke check.
-Unit suites remain deferred for this iteration. The approved foreign-template
-design below is unchanged and remains the next separate reviewable increment.
+ALL_BUILD passes. A headless regular-runtime smoke verifies signature descriptors,
+typed callback invocation, an entity callback payload, and a scheduled scene
+callback. Return-valued registrations produce exactly two delegate callback
+warnings; dispatch does not repeat them. Refreshed strict MkDocs validation passes.
+Unit tests were updated and compiled but not executed for this iteration.
+The approved foreign-template design below is unchanged and remains the next
+separate reviewable increment.
 
 ##### Next prerequisite: foreign callable templates, design agreed
 

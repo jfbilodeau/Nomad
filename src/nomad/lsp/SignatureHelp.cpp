@@ -49,11 +49,19 @@ NomadString callableLabel(const Runtime& runtime, const Callable& callable) {
     if (callable.getType() == CallableType::Constructor) {
         label = "new " + runtime.getDeclarationName(callable.getClassType()->getTypeName());
     }
-    for (const auto* parameter : visibleParameters(runtime, callable)) {
-        label += " " + parameter->name + ":" + typeName(parameter->type);
+    for (auto index = NomadIndex{0}; index < callable.getParameterCount(); ++index) {
+        const auto& parameter = callable.getParameters()[index];
+        if (isSourceParameter(runtime, parameter.type)) {
+            continue;
+        }
+
+        label += " " + parameter.name + ":" + runtime.getDeclarationName(callable.getParameterTypeName(index));
     }
+
     const auto* constructor = runtime.getConstructor(callable.getId());
-    return label + " -> " + typeName(constructor ? constructor->getConstructedType() : callable.getReturnType());
+
+    return label + " -> " + (constructor ? typeName(constructor->getConstructedType()) :
+        runtime.getDeclarationName(callable.getReturnTypeName()));
 }
 
 std::vector<const Callable*> findCallables(
@@ -169,8 +177,9 @@ json::value describeSignatures(
 
         for (auto index = std::size_t{0}; index < parameters.size(); ++index) {
             const auto* parameter = parameters[index];
+            const auto parameterIndex = static_cast<NomadIndex>(parameter - callable->getParameters().data());
             parameterInformation.push_back(json::object{
-                {"label", parameter->name + ":" + typeName(parameter->type)},
+                {"label", parameter->name + ":" + runtime.getDeclarationName(callable->getParameterTypeName(parameterIndex))},
                 {"documentation", {{"kind", "markdown"}, {"value", parameter->doc}}}
             });
 

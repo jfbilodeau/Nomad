@@ -139,6 +139,7 @@ public:
     [[nodiscard]] std::optional<const Type*> getType(TypeId id) const;
     [[nodiscard]] const Type* getTypeByName(const NomadString& name) const;
     [[nodiscard]] std::vector<const Type*> getTypeArguments(const Type* type) const;
+    [[nodiscard]] std::optional<NomadString> getParameterizedTypeName(const Type* type) const;
     void getTypes(std::vector<const Type*>& types) const;
     [[nodiscard]] NomadIndex getTypeCount() const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;

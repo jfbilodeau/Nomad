@@ -32,6 +32,10 @@ NomadString formatDiagnostic(const CompilerDiagnostic& diagnostic) {
 }
 
 NomadString describeResolveFailure(const NomadString& name, const ResolveResult& result) {
+    if (!result.error.empty()) {
+        return result.error;
+    }
+
     NomadString argumentList;
 
     for (const auto* argumentType : result.argumentTypes) {

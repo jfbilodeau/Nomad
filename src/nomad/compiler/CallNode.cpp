@@ -6,6 +6,7 @@
 #include <nomad/compiler/CallNode.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/CompilerDiagnostic.hpp>
+#include <nomad/compiler/FunctionTemplate.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -223,7 +224,7 @@ ResolveResult ArgumentList::resolveOverload(
         arguments.push_back(argument->getOverloadArgument(context, function));
     }
 
-    return context->getRuntime()->resolveCallables(std::move(candidates), arguments);
+    return resolveFunctionTemplates(*context->getRuntime(), candidates, arguments);
 }
 
 bool ArgumentList::bindParameters(
@@ -328,8 +329,12 @@ const Function* resolveFunctionCallArguments(
 ) {
     const auto* runtime = context->getRuntime();
     const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
-    if (runtime->getFunctionOverloadCount(registeredName) <= 1) {
-        const auto* selected = runtime->getFunction(runtime->getFunctionId(registeredName));
+    const auto* first = runtime->getFunction(runtime->getFunctionId(registeredName));
+    if (
+        runtime->getFunctionOverloadCount(registeredName) <= 1 &&
+        (first == nullptr || first->asNativeFunctionTemplate() == nullptr)
+    ) {
+        const auto* selected = first;
         if (selected == nullptr) {
             error = "Unknown function '" + name + "'";
 

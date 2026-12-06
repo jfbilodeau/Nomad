@@ -405,6 +405,8 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         NomadString doc;
         std::vector<Parameter> parameters;
         const Type* returnType = nullptr;
+        std::vector<NomadString> parameterTypeNames = {};
+        NomadString returnTypeName = {};
     };
 
     std::vector<FunctionInfo> functions;
@@ -430,6 +432,21 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
     }
 
     std::vector<const ScriptFunction*> scriptFunctions;
+    for (const auto* function : runtime->getNativeFunctionTemplates()) {
+        if (!runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))) {
+            continue;
+        }
+
+        FunctionInfo information{
+            function->getQualifiedName(), FunctionType::Native, function->getDoc(), function->getParameters()
+        };
+        for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
+            information.parameterTypeNames.push_back(function->getParameterTypeName(index));
+        }
+
+        information.returnTypeName = function->getReturnTypeName();
+        functions.push_back(std::move(information));
+    }
 
     runtime->getScriptFunctions(scriptFunctions);
 
@@ -480,8 +497,10 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             out << "parameters:" << std::endl;
             out << std::endl;
 
-            for (const auto& parameter: function.parameters) {
-                const auto parameterTypeName = parameter.type->getTypeName();
+            for (auto index = NomadIndex{0}; index < function.parameters.size(); ++index) {
+                const auto& parameter = function.parameters[index];
+                const auto parameterTypeName = function.parameterTypeNames.empty() ?
+                    parameter.type->getTypeName() : function.parameterTypeNames[index];
 
                 out << "- `" << parameter.name << ":" << parameterTypeName << "`";
 
@@ -495,9 +514,8 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
 
         out << std::endl;
 
-        const auto returnTypeName = function.returnType
-            ? function.returnType->getTypeName()
-            : runtime->getVoidType()->getTypeName();
+        const auto returnTypeName = !function.returnTypeName.empty() ? function.returnTypeName :
+            (function.returnType ? function.returnType->getTypeName() : runtime->getVoidType()->getTypeName());
 
         out << "`returns " << returnTypeName << "`" << std::endl;
 

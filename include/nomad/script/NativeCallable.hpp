@@ -34,7 +34,7 @@ public:
     [[nodiscard]] bool hasImplementation() const noexcept;
     void setFn(NativeFunctionFn fn);
     [[nodiscard]] bool isSignatureResolved() const;
-    [[nodiscard]] NomadString getReturnTypeName() const;
+    [[nodiscard]] NomadString getReturnTypeName() const override;
     void resolveParameterType(NomadIndex index, const Type* type);
     void resolveReturnType(const Type* type);
     void completeSignatureResolution();

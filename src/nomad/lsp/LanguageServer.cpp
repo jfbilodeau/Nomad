@@ -296,6 +296,28 @@ ApiAnalysis analyzeApiSymbols(
         symbols.push_back({function->getQualifiedName(), CompletionItemKind::Function,
             std::move(signature), std::move(documentation)});
     }
+    for (const auto* function : runtime->getNativeFunctionTemplates()) {
+        if (!isVisibleDeclaration(runtime->getFunctionLookupKey(function->getId()))) {
+            continue;
+        }
+
+        auto signature = function->getQualifiedName();
+        for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
+            const auto& parameter = function->getParameters()[index];
+            const auto shape = runtime->getParameterShape(parameter.type);
+            if (shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
+                shape == ParameterShape::SourceLine) {
+                continue;
+            }
+
+            signature += " " + parameter.name + ":" + function->getParameterTypeName(index);
+        }
+
+        signature += " -> " + function->getReturnTypeName();
+        symbols.push_back({function->getQualifiedName(), CompletionItemKind::Function,
+            std::move(signature), function->getDoc()});
+    }
+
     for (auto id = runtime->getFirstConstantId(); id.isValid();
         id = runtime->getNextConstantId(id)) {
         const auto& registeredName = runtime->getConstantName(id);

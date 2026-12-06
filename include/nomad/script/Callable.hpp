@@ -18,6 +18,7 @@ enum class MemberVisibility;
 
 class NativeConstructor;
 class NativeFunction;
+class NativeFunctionTemplate;
 class NativeMethod;
 class ScriptConstructor;
 class ScriptCallableBase;
@@ -42,6 +43,8 @@ Parameter defParameter(const NomadString& name, const Type* type, NomadDocArg);
 
 struct TypeParameterIndex {
     NomadIndex index;
+
+    [[nodiscard]] bool operator==(const TypeParameterIndex&) const = default;
 };
 
 struct TemplateParameter {
@@ -96,6 +99,7 @@ public:
     [[nodiscard]] CallableSource getSource() const;
     [[nodiscard]] const std::vector<Parameter>& getParameters() const;
     [[nodiscard]] NomadIndex getParameterCount() const;
+    [[nodiscard]] virtual NomadString getParameterTypeName(NomadIndex index) const;
     [[nodiscard]] NomadIndex getParameterOffset(NomadId parameterId) const;
     [[nodiscard]] NomadIndex getParameterStorageSize() const;
     // Compiler metadata only; explicit parameter layout excludes hidden storage pointers.
@@ -104,6 +108,7 @@ public:
     [[nodiscard]] CallStorageLayout getCallStorageLayout(NomadIndex argumentSlotCount) const;
     // The type of the value the callable yields; void when it yields nothing.
     [[nodiscard]] const Type* getReturnType() const;
+    [[nodiscard]] virtual NomadString getReturnTypeName() const;
     // Method: the declaring type. Constructor: the declaring class, which may differ from the constructed type
     // for native factories (e.g. `Array` creating `Array1<int>`). Null for functions.
     [[nodiscard]] const Type* getClassType() const;
@@ -155,6 +160,7 @@ private:
 class Function : public Callable {
 public:
     [[nodiscard]] virtual const NativeFunction* asNativeFunction() const;
+    [[nodiscard]] virtual const NativeFunctionTemplate* asNativeFunctionTemplate() const;
     [[nodiscard]] virtual ScriptFunction* asScriptFunction();
     [[nodiscard]] virtual const ScriptFunction* asScriptFunction() const;
 

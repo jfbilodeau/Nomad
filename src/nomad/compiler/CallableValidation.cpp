@@ -78,7 +78,8 @@ bool canOverloadCallable(
     const NomadString& name,
     const std::vector<Parameter>& parameters,
     NomadString& error,
-    const CallableId excludedId
+    const CallableId excludedId,
+    const NativeFunctionTemplateSignature* signature
 ) {
     const auto parameterCount = parameters.size();
 
@@ -131,7 +132,11 @@ bool canOverloadCallable(
             }
         }
 
-        if (haveSameParameterTypes(parameters, existingFunction->getParameters())) {
+        const auto* existingTemplate = existingFunction->asNativeFunctionTemplate();
+        const auto sameTypes = signature != nullptr && existingTemplate != nullptr ?
+            signature->parameters == existingTemplate->getSignature().parameters :
+            haveSameParameterTypes(parameters, existingFunction->getParameters());
+        if (sameTypes) {
             error = "an overload with the same parameter types is already registered";
 
             return false;

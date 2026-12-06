@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/NativeDeclaration.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/CompositeMemberDeclaration.hpp>
@@ -10,12 +11,56 @@
 
 #include <nomad/script/Runtime.hpp>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
 namespace nomad {
 
 namespace {
+
+bool parseFunctionTemplateParameters(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    std::vector<Parameter>& parameters,
+    NativeFunctionTemplateSignature& signature
+) {
+    while (!tokens->endOfLine() && !tokens->is("return")) {
+        NomadString name;
+        if (!tokens->nextIdentifier(name) || !tokens->expect(":")) {
+            return false;
+        }
+
+        if (context->getRuntime()->getKeywordId(name).isValid()) {
+            context->addError("Parameter name '" + name + "' is a reserved keyword", tokens);
+
+            return false;
+        }
+
+        if (std::ranges::any_of(parameters, [&name](const auto& parameter) { return parameter.name == name; })) {
+            context->addError("Parameter '" + name + "' is already defined", tokens);
+
+            return false;
+        }
+
+        TypePattern pattern;
+        if (!parser::parseTypePattern(context, tokens, pattern, signature.typeParameters, true)) {
+            return false;
+        }
+
+        parameters.push_back(defParameter(name, pattern.getConcreteType(), ""));
+        signature.parameters.push_back(std::move(pattern));
+    }
+
+    NomadString error;
+    if (!validateCallbackParameterOrder(parameters, error)) {
+        context->addError(error, tokens);
+
+        return false;
+    }
+
+    return true;
+}
 
 std::vector<ParameterDefinition> parameterDefinitions(const std::vector<Parameter>& parameters) {
     std::vector<ParameterDefinition> definitions;
@@ -54,6 +99,29 @@ bool checkPublicNativeTypes(
 
         return true;
     };
+    const auto checkPattern = [&](const auto& self, const TypePattern& pattern) -> bool {
+        if (const auto* type = pattern.getConcreteType(); type != nullptr && !check(type)) {
+            return false;
+        }
+
+        for (const auto& argument : pattern.arguments) {
+            if (!self(self, argument)) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+    if (const auto* signature = member.getFunctionTemplateSignature()) {
+        for (const auto& parameter : signature->parameters) {
+            if (!checkPattern(checkPattern, parameter)) {
+                return false;
+            }
+        }
+
+        return checkPattern(checkPattern, signature->returnType);
+    }
+
     for (const auto& parameter : member.getParameters()) {
         if (!check(parameter.type)) {
             return false;
@@ -140,6 +208,10 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
 
     std::vector<Parameter> parameters;
     const auto* declaredType = context->getRuntime()->getVoidType();
+    NativeFunctionTemplateSignature signature;
+    signature.returnType.type = declaredType;
+    const auto allowTemplate = kind == CompositeMemberKind::Method && ownerDescription == "Function" &&
+        context->getCompiler()->getObjectScriptClass(function) == nullptr;
     if (kind == CompositeMemberKind::Property) {
         if (!tokens->expect(":")) {
             return nullptr;
@@ -158,7 +230,10 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
             }
         }
     } else if (resolveParameters) {
-        if (!parser::parseParameters(context, tokens, parameters, "return")) {
+        const auto parsed = allowTemplate ?
+            parseFunctionTemplateParameters(context, tokens, parameters, signature) :
+            parser::parseParameters(context, tokens, parameters, "return");
+        if (!parsed) {
             return nullptr;
         }
 
@@ -170,9 +245,17 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
             }
 
             tokens->next();
-            declaredType = parser::parseType(context, tokens);
-            if (declaredType == nullptr) {
-                return nullptr;
+            if (allowTemplate) {
+                if (!parser::parseTypePattern(context, tokens, signature.returnType, signature.typeParameters, false)) {
+                    return nullptr;
+                }
+
+                declaredType = signature.returnType.getConcreteType();
+            } else {
+                declaredType = parser::parseType(context, tokens);
+                if (declaredType == nullptr) {
+                    return nullptr;
+                }
             }
         }
     } else {
@@ -189,6 +272,10 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
         line, column, kind, std::move(name), std::move(parameters), std::vector<CompositeMemberSourceLine>{}
     );
     member->setNative(declaredType);
+    if (!signature.typeParameters.empty()) {
+        member->setFunctionTemplateSignature(std::move(signature));
+    }
+
     member->setVisibility(visibility);
     member->setSetterVisibility(visibility);
     if (kind == CompositeMemberKind::Property) {
@@ -254,6 +341,8 @@ bool registerNativeMember(
                     .documentation = ""
                 }
             );
+        } else if (const auto* signature = member.getFunctionTemplateSignature()) {
+            id = runtime->declareNativeFunctionTemplate(name, member.getParameters(), *signature);
         } else {
             id = runtime->declareNativeFunction(name, member.getParameters(), member.getDeclaredType());
         }
@@ -430,8 +519,24 @@ std::unique_ptr<Statement> parseNativeStatement(
         types.push_back(parameter.type);
     }
 
-    const auto resolved = owner != nullptr ? context->getRuntime()->resolveMethod(owner, name, types) :
-        context->getRuntime()->resolveFunction(name, types);
+    ResolveResult resolved;
+    if (const auto* signature = member->getFunctionTemplateSignature()) {
+        std::vector<CallableId> candidates;
+        context->getRuntime()->getFunctionIds(name, candidates);
+        for (const auto id : candidates) {
+            const auto* declaration = context->getRuntime()->getNativeFunctionTemplate(id);
+            if (declaration != nullptr && declaration->getSignature() == *signature) {
+                resolved.status = ResolveStatus::Resolved;
+                resolved.id = id;
+
+                break;
+            }
+        }
+    } else {
+        resolved = owner != nullptr ? context->getRuntime()->resolveMethod(owner, name, types) :
+            context->getRuntime()->resolveFunction(name, types);
+    }
+
     if (!resolved.isResolved()) {
         context->addError("Foreign function '" + name + "' has no registered signature", tokens);
 

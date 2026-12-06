@@ -144,6 +144,16 @@ std::vector<const Type*> TypeManager::getTypeArguments(const Type* type) const {
         return {};
     }
 
+    std::optional<NomadString> TypeManager::getParameterizedTypeName(const Type* type) const {
+        for (const auto& specialization : m_typeSpecializations) {
+            if (specialization.type == type) {
+                return specialization.name;
+            }
+        }
+
+        return std::nullopt;
+    }
+
     if (const auto* callback = type->asCallback()) {
         std::vector<const Type*> arguments;
         for (auto index = NomadIndex{0}; index < callback->getParameterCount(); ++index) {
