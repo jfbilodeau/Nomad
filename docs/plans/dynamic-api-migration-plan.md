@@ -4023,6 +4023,55 @@ and deferred lookup invalidation, including source string ownership. Keep frame
 countdown, resource selection, completion callbacks, and lifecycle cutovers
 separate.
 
+##### Unit-test performance: steps 1 and 2 approved; implementation starting
+
+The source-state migration is paused while improving test turnaround. The user
+approved updating this plan and implementing scheduling/sharding and fixture/
+compilation reductions before discussing the dedicated Nomad test module.
+
+The audit used existing timings rather than rerunning the full suite. One
+remaining-unit run spent about 302 of 406 seconds in 73 game-module cases and
+48 seconds in 14 startup cases. Selected-group runs were launched separately
+despite the existing four-worker preset. Language data tables also repeatedly
+construct fresh runtimes and compile the full system module.
+
+1. Scheduling and process sharding:
+   - Add unit-only presets and a workspace CMake task that submits the unit set
+     in one invocation, preserving the existing four-worker limit.
+   - Split the large game portion into disjoint state, stored-object, callback/
+     service, and startup/support shards. The remaining group stays the catch-all
+     for other cases, including new tests.
+   - Keep separate processes, independent shard reports, and the existing serial
+     packaging/distribution checks. Do not introduce threaded execution of cases
+     sharing SDL, Runtime state, or global lifetime counters.
+   - Verify the exact test partition and observed concurrent scheduling. The
+     external selected-test tool is not reimplemented inside the repository.
+2. Fixture and compilation reductions:
+   - Remove game-fixture preparation from pure physics-resource cases.
+   - Compile the common game fixture's system/init/geometry sources in one pass,
+     without changing their source-loading or execution contracts.
+   - Keep the normal language fixture lightweight; use an explicit specialized
+     fixture for full system-module tests.
+   - Batch the integer/float/comparison data tables and repeated control-flow
+     inputs, preserving all rows and folded/VM/interpreter distinctions.
+   - Remove the proven duplicate string-getter runtime check while retaining its
+     compile-time contract and broader identity regression.
+   - Preserve failure, ownership, legacy-context, and baseline regression coverage;
+     do not suppress known failures to improve the reported runtime.
+3. Dedicated Nomad test-module discussion:
+   - Start with a test-only module and thin ordinary C++ runner, compiling valid
+     behavioral suites once per isolated cohort.
+   - Use existing functions, assertions, source loading, and invocation APIs.
+     No new syntax, opcodes, reflection, or module-loader architecture is approved.
+   - Keep deliberate compiler rejection, metadata/opcode inspection, host ABI,
+     ownership/failure injection, editor, and process cases in C++.
+   - Agree discovery, reporting, isolation, and pilot coverage before implementing
+     this step. A fresh VM alone does not reset shared Runtime/hub state.
+
+Validate steps 1 and 2 together, record coverage and timing evidence, then stop
+for the step-3 discussion. Do not resume animation lookup or other game-state
+migration implicitly.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

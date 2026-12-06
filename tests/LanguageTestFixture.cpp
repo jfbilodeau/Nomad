@@ -13,10 +13,15 @@ LanguageTestFixture::LanguageTestFixture(const CompilerOptions& options) :
     m_virtualMachine(m_runtime.createVirtualMachine()),
     m_compiler(m_runtime.createCompiler()),
     m_context(std::make_unique<CompilerContext>(m_compiler.get(), options)) {
-    configureSystemCompiler(*m_compiler);
+    registerSystemPrimitives(&m_runtime);
 }
 
 LanguageTestFixture::~LanguageTestFixture() = default;
+
+SystemLanguageTestFixture::SystemLanguageTestFixture(const CompilerOptions& options) :
+    LanguageTestFixture(options) {
+    configureSystemSources(getCompiler());
+}
 
 Runtime& LanguageTestFixture::getRuntime() {
     return m_runtime;

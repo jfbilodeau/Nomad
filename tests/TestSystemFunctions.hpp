@@ -15,9 +15,8 @@
 
 namespace nomad::test {
 
-inline void configureSystemCompiler(Compiler& compiler) {
+inline void configureSystemSources(Compiler& compiler) {
     auto* runtime = compiler.getRuntime();
-    registerSystemPrimitives(runtime);
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
     compiler.registerSourceRoots(getModuleScriptRoots(modules));
     compiler.registerPhaseHook([runtime, bound = false](CompilerContext*, const CompilationPhase phase) mutable {
@@ -26,6 +25,11 @@ inline void configureSystemCompiler(Compiler& compiler) {
             bound = true;
         }
     });
+}
+
+inline void configureSystemCompiler(Compiler& compiler) {
+    registerSystemPrimitives(compiler.getRuntime());
+    configureSystemSources(compiler);
 }
 
 inline void compileSystemFunctions(Runtime& runtime) {

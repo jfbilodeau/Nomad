@@ -194,24 +194,33 @@ add_test(NAME nomad_value_cleanup_contract
         -P "${CMAKE_CURRENT_SOURCE_DIR}/ValueCleanupProcessTest.cmake")
 set_tests_properties(nomad_value_cleanup_contract PROPERTIES LABELS unit TIMEOUT 60)
 
-# Filters select top-level suites. The remaining test catches all other suites and root-level cases,
-# including newly added tests, so splitting the runner cannot silently omit coverage.
+# The remaining filter catches unassigned suites and root-level cases, including new tests.
 set(NOMAD_TEST_AUDIO_FILTER "audio")
 set(NOMAD_TEST_LANGUAGE_FILTER "language_*,native_*,array_objects,object_construction,callable_*,function_resolution")
 set(NOMAD_TEST_BINDING_FILTER "binding_generator,script_bindings")
 set(NOMAD_TEST_TOOLING_FILTER "compilation,project_*,sprite_*,audio_discovery,module_host,module_manifest,source_overlays")
+set(NOMAD_TEST_GAME_STATE_FILTER "module_game/entity_*,plain_entity_*")
+set(NOMAD_TEST_GAME_STORAGE_FILTER "module_game/native_entity_*,native_scene_*")
+set(NOMAD_TEST_GAME_CALLBACKS_FILTER
+    "module_game:!${NOMAD_TEST_GAME_STATE_FILTER}:!${NOMAD_TEST_GAME_STORAGE_FILTER}")
+set(NOMAD_TEST_GAME_STARTUP_FILTER
+    "game_startup,entity_text,entity_sprite_anchor,packed_sprite_registration,debug_draw")
 set(NOMAD_TEST_REMAINING_FILTER
-    "!${NOMAD_TEST_AUDIO_FILTER}:!${NOMAD_TEST_LANGUAGE_FILTER}:!${NOMAD_TEST_TOOLING_FILTER}:!${NOMAD_TEST_BINDING_FILTER}")
+    "!${NOMAD_TEST_AUDIO_FILTER}:!${NOMAD_TEST_LANGUAGE_FILTER}:!${NOMAD_TEST_TOOLING_FILTER}:!${NOMAD_TEST_BINDING_FILTER}:!module_game:!${NOMAD_TEST_GAME_STARTUP_FILTER}")
 
 add_test(NAME nomad_test_bindings
     COMMAND nomad_test "--run_test=${NOMAD_TEST_BINDING_FILTER}"
-        --log_level=error --log_format=XML --log_sink=bindings-test-results.xml --color_output=no)
+        --log_level=error --log_format=XML --log_sink=bindings-test-results.xml
+        --report_format=XML --report_level=detailed --report_sink=nomad_test_bindings-report.xml
+        --color_output=no)
 set_tests_properties(nomad_test_bindings PROPERTIES LABELS unit)
 
-foreach(GROUP IN ITEMS audio language tooling remaining)
+foreach(GROUP IN ITEMS audio language tooling remaining game_state game_storage game_callbacks game_startup)
     string(TOUPPER "${GROUP}" GROUP_UPPER)
     add_test(NAME nomad_test_${GROUP}
-        COMMAND nomad_test "--run_test=${NOMAD_TEST_${GROUP_UPPER}_FILTER}" --log_level=test_suite --color_output=no)
+        COMMAND nomad_test "--run_test=${NOMAD_TEST_${GROUP_UPPER}_FILTER}"
+            --log_level=error --report_format=XML --report_level=detailed
+            "--report_sink=nomad_test_${GROUP}-report.xml" --color_output=no)
     set_tests_properties(nomad_test_${GROUP} PROPERTIES LABELS unit)
 endforeach()
 

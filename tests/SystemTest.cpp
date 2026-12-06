@@ -124,7 +124,7 @@ BOOST_AUTO_TEST_CASE(system_math_reads_ordinary_module_files_and_honors_source_o
 }
 
 BOOST_AUTO_TEST_CASE(common_functions_are_callable_with_float_and_integer_overloads) {
-    nomad::test::LanguageTestFixture fixture;
+    nomad::test::SystemLanguageTestFixture fixture;
     fixture.addFunction("commonMath", R"nomad(
 assert (math.absolute (-7)) == 7
 assert (math.absolute (-7.5)) == 7.5
@@ -170,7 +170,7 @@ return math.hypotenuse 3.0 4.0
 }
 
 BOOST_AUTO_TEST_CASE(float_domains_and_vector_length_follow_numeric_contracts) {
-    nomad::test::LanguageTestFixture fixture;
+    nomad::test::SystemLanguageTestFixture fixture;
     fixture.addFunction("mathDomains", R"nomad(
 fun negativeRoot
     return math.squareRoot (-1.0)
@@ -283,7 +283,7 @@ end
 }
 
 BOOST_AUTO_TEST_CASE(unrepresentable_integer_magnitudes_and_reversed_bounds_report_errors) {
-    nomad::test::LanguageTestFixture fixture;
+    nomad::test::SystemLanguageTestFixture fixture;
     fixture.addFunction("mathErrors", R"nomad(
 fun integerMagnitude value:int
     return math.absolute value
@@ -311,7 +311,7 @@ end
 }
 
 BOOST_AUTO_TEST_CASE(source_integer_bounds_preserve_extreme_values_without_arithmetic_overflow) {
-    nomad::test::LanguageTestFixture fixture;
+    nomad::test::SystemLanguageTestFixture fixture;
     fixture.addFunction("integerEdges",
         "params value:int minimum:int maximum:int\n"
         "assert (math.minimum minimum maximum) == minimum\n"

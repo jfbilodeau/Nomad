@@ -1305,12 +1305,16 @@ BOOST_AUTO_TEST_CASE(format_string_bare_members_reject_invalid_receivers_and_pre
              "return $\"{missing.toUpper}\"",
              "name = \"nomad\"\nreturn $\"{name.unknownMember}\"",
              "name = \"nomad\"\nreturn $\"{name.contains}\"",
-             "return $\"{math.floor}\"",
          }) {
         BOOST_TEST_CONTEXT(source) {
             BOOST_TEST(!compileErrors(source).empty());
         }
     }
+
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", "return $\"{math.floor}\"");
+    BOOST_TEST(!fixture.compile());
+    BOOST_TEST(fixture.getRuntime().getFunctionId("math.floor").isValid());
 }
 
 BOOST_AUTO_TEST_CASE(format_string_direct_lookup_does_not_create_expression_functions)
@@ -1649,11 +1653,18 @@ BOOST_AUTO_TEST_CASE(invalid_nativeFunction_calls_are_rejected)
 
 BOOST_AUTO_TEST_CASE(predefined_nativeFunctions_are_available)
 {
-    const auto floor = runExpression("math.floor 2.75");
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("floor", "return math.floor 2.75");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto floor = fixture.execute("floor");
     BOOST_REQUIRE_MESSAGE(floor.compiled, floor.diagnostics);
     BOOST_TEST(floor.floatValue == 2.0f);
 
-    const auto printed = runSource("print \"language test\"");
+    LanguageTestFixture primitives;
+    primitives.addFunction("printed", "print \"language test\"");
+    BOOST_REQUIRE_MESSAGE(primitives.compile(), primitives.getDiagnostics());
+    BOOST_TEST(primitives.getRuntime().getFunctionId("math.floor").isInvalid());
+    const auto printed = primitives.execute("printed");
     BOOST_REQUIRE_MESSAGE(printed.compiled, printed.diagnostics);
     BOOST_TEST(!printed.fault.has_value());
 }

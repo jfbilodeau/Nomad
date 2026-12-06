@@ -796,8 +796,11 @@ BOOST_AUTO_TEST_CASE(if_executes_body_only_when_true)
         "end\n"
         "return result";
 
-    BOOST_TEST(runWithInteger(source, 11).integerValue == 1);
-    BOOST_TEST(runWithInteger(source, 10).integerValue == 0);
+    LanguageTestFixture fixture;
+    fixture.addFunction("main", source);
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    BOOST_TEST(fixture.execute("main", {RuntimeValue{NomadInteger{11}}}).integerValue == 1);
+    BOOST_TEST(fixture.execute("main", {RuntimeValue{NomadInteger{10}}}).integerValue == 0);
 }
 
 BOOST_AUTO_TEST_CASE(if_else)
@@ -811,10 +814,13 @@ BOOST_AUTO_TEST_CASE(if_else)
         "end\n"
         "return result";
 
-    const auto zero = runWithInteger(source, 0);
+    LanguageTestFixture fixture;
+    fixture.addFunction("main", source);
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto zero = fixture.execute("main", {RuntimeValue{NomadInteger{0}}});
     BOOST_REQUIRE_MESSAGE(zero.compiled, zero.diagnostics);
     BOOST_TEST(zero.text == "zero");
-    BOOST_TEST(runWithInteger(source, 5).text == "other");
+    BOOST_TEST(fixture.execute("main", {RuntimeValue{NomadInteger{5}}}).text == "other");
 }
 
 BOOST_AUTO_TEST_CASE(else_if_chain_selects_first_matching_branch)
@@ -1200,7 +1206,7 @@ BOOST_AUTO_TEST_CASE(disabled_assertions_apply_to_module_sources_and_nested_call
 {
     CompilerOptions options;
     options.setAssertionsEnabled(false);
-    LanguageTestFixture fixture(options);
+    SystemLanguageTestFixture fixture(options);
     fixture.addFunction("main",
         "delegate Action\n"
         "fun keep operation:Action\nreturn operation\nend\n"

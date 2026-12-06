@@ -40,17 +40,26 @@ command. Reuse the same preset and build directory for incremental builds.
 
 ## Running tests
 
-Use the matching CTest preset. To select a unit-test group:
+Use **CMake: run unit tests** in VS Code to run the unit set together with the
+unit-only preset matching the active configure preset. It is the default test
+task. Each platform/configuration also has a `-unit` test preset, such as
+`windows-debug-unit` or `linux-debug-unit`, which can be selected in CMake Tools.
+Use **CMake: run tests** with the regular preset for the full test set.
 
-```console
-ctest --preset windows-debug -R "^nomad_test_language$"
-ctest --preset linux-debug -L unit
-```
+The unit groups are `nomad_test_bindings`, `nomad_test_audio`,
+`nomad_test_language`, `nomad_test_tooling`, `nomad_test_remaining`,
+`nomad_test_game_state`, `nomad_test_game_storage`, `nomad_test_game_callbacks`,
+and `nomad_test_game_startup`. The remaining group catches other suites and new
+root-level cases. Game groups partition source-state, stored-object, other game
+callbacks/services, and startup/support tests without duplicating cases.
+The `unit` label also selects the separate value-cleanup contract test.
 
-The unit groups are `nomad_test_audio`, `nomad_test_language`,
-`nomad_test_tooling`, and `nomad_test_remaining`. The `unit` label selects all
-four without the separate integration tests. Test presets allow up to four
-concurrent processes; packaging and distribution tests remain serial.
+Unit presets submit the complete unit set in one invocation, allowing up to four
+concurrent processes. Selecting individual groups in separate invocations does
+not parallelize those groups. Packaging and distribution tests remain serial.
+Each unit group writes its own detailed `nomad_test_<group>-report.xml` in the
+build's tests directory; assertion errors remain visible in the test output.
+Binding assertion details also use `bindings-test-results.xml`.
 
 The workspace CTest integration builds the required targets before testing.
 Live-string allocation assertions require a Debug build.
@@ -60,7 +69,11 @@ For module tests, `ModuleTestFixture` owns one host and its test directory.
 ends it explicitly. Borrowed host/runtime/compiler/VM views expire at either
 operation. Only one application/analysis module session can be active per
 process. Tests requiring simultaneous independent module sessions need separate
-processes, while language-only tests keep using `LanguageTestFixture`.
+processes. Language-only tests use the lightweight `LanguageTestFixture`;
+`SystemLanguageTestFixture` explicitly loads the system module when a test needs
+its source APIs. Data-table tests compile their functions together and then
+execute each input separately, without sharing a Runtime between independent
+test cases.
 
 For a local language-server build, use the `nomad-lsp` target and follow the
 [extension instructions](https://github.com/jfbilodeau/Nomad/blob/main/editor/README.md).

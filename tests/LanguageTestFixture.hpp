@@ -30,7 +30,7 @@ struct FunctionOutcome {
     NomadInteger leakedStrings = 0;
 };
 
-// Compiles and executes Nomad source code against a fresh runtime. One instance per test.
+// Fresh language runtime with native primitives, without loading the system module.
 class LanguageTestFixture {
 public:
     explicit LanguageTestFixture(const CompilerOptions& options = {});
@@ -60,6 +60,11 @@ private:
     std::unique_ptr<Compiler> m_compiler;
     std::unique_ptr<CompilerContext> m_context;
     bool m_compiled = false;
+};
+
+class SystemLanguageTestFixture final : public LanguageTestFixture {
+public:
+    explicit SystemLanguageTestFixture(const CompilerOptions& options = {});
 };
 
 // Compiles `source` as a function named `main` and executes it.

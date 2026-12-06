@@ -42,6 +42,7 @@ static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getNativePr
     std::optional<NativePropertyInfo>>);
 static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getNativeIndexerInfo(IndexerId{})),
     const NativeIndexerInfo*>);
+static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getStringType()), const Type*>);
 static_assert(std::is_same_v<
     decltype(std::declval<const Runtime&>().getNativeMemberId(nullptr, NomadString{})),
     std::optional<MemberReference>
@@ -988,19 +989,6 @@ BOOST_AUTO_TEST_CASE(member_templates_validate_against_existing_concrete_members
         .documentation = ""
     }).isValid());
     BOOST_REQUIRE(runtime.registerMemberTemplate("Family", "zeroArguments", MemberType::Property));
-}
-
-BOOST_AUTO_TEST_CASE(string_type_getter_returns_catalog_type_view) {
-    static_assert(std::is_same_v<
-        decltype(std::declval<const Runtime&>().getStringType()),
-        const Type*
-    >);
-
-    Runtime runtime;
-    const auto* stringType = runtime.getStringType();
-
-    BOOST_REQUIRE(stringType != nullptr);
-    BOOST_TEST(stringType == runtime.getTypeByName(STRING_TYPE_NAME));
 }
 
 BOOST_AUTO_TEST_CASE(registers_read_only_write_only_and_read_write_properties) {

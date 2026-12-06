@@ -81,7 +81,6 @@ struct ModuleGameFixture {
         options.resourcePath = directory.getPath().string();
         options.audio.directories = std::vector<NomadPath>{};
         options.sprites.directories = std::vector<NomadPath>{};
-        compileSystemFunctions(runtime);
         runtime.registerNativeFunction(
             "markEntryExecuted",
             [this](VirtualMachine*) {
@@ -91,8 +90,15 @@ struct ModuleGameFixture {
             runtime.getVoidType(),
             NomadDoc("")
         );
-        compile("init", "markEntryExecuted\n");
-        compileGameGeometry(runtime);
+        auto compiler = runtime.createCompiler();
+        configureSystemCompiler(*compiler);
+        auto sources = loadGameGeometrySources();
+        sources.sources.push_back({"init", {"init.nomad", "markEntryExecuted\n"}});
+        CompilerContext context(compiler.get());
+        compiler->registerSources(&context, sources);
+        const auto compiled = compiler->compileFunctions(&context);
+        const auto error = context.getFirstError();
+        BOOST_REQUIRE_MESSAGE(compiled, (error ? formatDiagnostic(*error) : "Game fixture compilation failed"));
     }
 
     CallableId compile(const NomadString& name, const NomadString& source) {
@@ -180,6 +186,10 @@ BOOST_AUTO_TEST_CASE(incompatible_body_enum_fails_before_registering_legacy_func
     BOOST_TEST(runtime.getNativeFunction("this.body.circle") == nullptr);
     BOOST_TEST(runtime.getNativeFunction("other.body.rectangle") == nullptr);
 }
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(physics_resources)
 
 BOOST_AUTO_TEST_CASE(physics_world_steps_match_existing_box2d_substeps) {
     PhysicsWorld actual(0.0f, 10.0f);
@@ -447,6 +457,10 @@ BOOST_AUTO_TEST_CASE(collision_snapshot_groups_preserve_sensor_and_opt_in_contac
     BOOST_TEST(b2Shape_IsValid(fixedShape));
 }
 
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
+
 BOOST_AUTO_TEST_CASE(scene_sensor_callbacks_resolve_entities_without_native_user_data) {
     auto game = createGame();
     std::vector<NomadInteger> observed;
@@ -527,6 +541,10 @@ BOOST_AUTO_TEST_CASE(scene_layer_changes_recreate_body_resources_in_the_destinat
     scene.update(game.get());
 }
 
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(physics_resources)
+
 BOOST_AUTO_TEST_CASE(physics_world_destruction_invalidates_bodies_despite_retained_references) {
     auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
     auto retained = world;
@@ -568,6 +586,10 @@ BOOST_AUTO_TEST_CASE(physics_world_rejects_nonfinite_gravity_and_invalid_timeste
     BOOST_CHECK_NO_THROW(world.step(0.0f));
     BOOST_TEST(world.getValid());
 }
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
 
 BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_when_registered) {
     auto game = createGame();
@@ -2600,7 +2622,7 @@ BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_sto
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_and_failure_cleanup) {
-    LanguageTestFixture geometry;
+    SystemLanguageTestFixture geometry;
     auto& geometryRuntime = geometry.getRuntime();
     auto constructions = 0;
     auto failRectangleConstruction = false;

@@ -292,11 +292,24 @@ BOOST_AUTO_TEST_CASE(integer_binary_operators)
         {1LL << 40, "+", 1, (1LL << 40) + 1},
     };
 
-    for (const auto& testCase: cases) {
+    LanguageTestFixture fixture;
+    for (auto index = NomadIndex{0}; index < cases.size(); ++index) {
+        const auto& testCase = cases[index];
+        const auto expression = "(" + literal(testCase.lhs) + ") " + testCase.op + " (" + literal(testCase.rhs) + ")";
+        fixture.addFunction("integerFolded" + std::to_string(index), "return " + expression);
+        fixture.addFunction(
+            "integerRuntime" + std::to_string(index),
+            "params lhs:int rhs:int\nreturn lhs " + testCase.op + " rhs"
+        );
+    }
+
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    for (auto index = NomadIndex{0}; index < cases.size(); ++index) {
+        const auto& testCase = cases[index];
         const auto expression = "(" + literal(testCase.lhs) + ") " + testCase.op + " (" + literal(testCase.rhs) + ")";
 
         BOOST_TEST_CONTEXT("folded: " << expression) {
-            const auto outcome = runExpression(expression);
+            const auto outcome = fixture.execute("integerFolded" + std::to_string(index));
 
             BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
             BOOST_TEST(outcome.returnTypeName == "int");
@@ -304,11 +317,9 @@ BOOST_AUTO_TEST_CASE(integer_binary_operators)
         }
 
         BOOST_TEST_CONTEXT("runtime: " << expression) {
-            const auto outcome = runWithParameters(
-                "int",
-                testCase.op,
-                RuntimeValue(testCase.lhs),
-                RuntimeValue(testCase.rhs)
+            const auto outcome = fixture.execute(
+                "integerRuntime" + std::to_string(index),
+                {RuntimeValue(testCase.lhs), RuntimeValue(testCase.rhs)}
             );
 
             BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
@@ -329,11 +340,24 @@ BOOST_AUTO_TEST_CASE(float_binary_operators)
         {1.0f, "/", 4.0f, 0.25f},
     };
 
-    for (const auto& testCase: cases) {
+    LanguageTestFixture fixture;
+    for (auto index = NomadIndex{0}; index < cases.size(); ++index) {
+        const auto& testCase = cases[index];
+        const auto expression = "(" + literal(testCase.lhs) + ") " + testCase.op + " (" + literal(testCase.rhs) + ")";
+        fixture.addFunction("floatFolded" + std::to_string(index), "return " + expression);
+        fixture.addFunction(
+            "floatRuntime" + std::to_string(index),
+            "params lhs:float rhs:float\nreturn lhs " + testCase.op + " rhs"
+        );
+    }
+
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    for (auto index = NomadIndex{0}; index < cases.size(); ++index) {
+        const auto& testCase = cases[index];
         const auto expression = "(" + literal(testCase.lhs) + ") " + testCase.op + " (" + literal(testCase.rhs) + ")";
 
         BOOST_TEST_CONTEXT("folded: " << expression) {
-            const auto outcome = runExpression(expression);
+            const auto outcome = fixture.execute("floatFolded" + std::to_string(index));
 
             BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
             BOOST_TEST(outcome.returnTypeName == "float");
@@ -341,11 +365,9 @@ BOOST_AUTO_TEST_CASE(float_binary_operators)
         }
 
         BOOST_TEST_CONTEXT("runtime: " << expression) {
-            const auto outcome = runWithParameters(
-                "float",
-                testCase.op,
-                RuntimeValue(testCase.lhs),
-                RuntimeValue(testCase.rhs)
+            const auto outcome = fixture.execute(
+                "floatRuntime" + std::to_string(index),
+                {RuntimeValue(testCase.lhs), RuntimeValue(testCase.rhs)}
             );
 
             BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
@@ -394,19 +416,30 @@ BOOST_AUTO_TEST_CASE(comparison_operators)
         {"\"Abc\"", "!=", "\"abc\"", true},
     };
 
-    for (const auto& testCase: cases) {
+    LanguageTestFixture fixture;
+    for (auto index = NomadIndex{0}; index < cases.size(); ++index) {
+        const auto& testCase = cases[index];
+        const auto expression = testCase.lhs + " " + testCase.op + " " + testCase.rhs;
+        fixture.addFunction("comparisonFolded" + std::to_string(index), "return " + expression);
+        fixture.addFunction(
+            "comparisonRuntime" + std::to_string(index),
+            "lhs = " + testCase.lhs + "\nrhs = " + testCase.rhs + "\nreturn lhs " + testCase.op + " rhs"
+        );
+    }
+
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    for (auto index = NomadIndex{0}; index < cases.size(); ++index) {
+        const auto& testCase = cases[index];
         const auto expression = testCase.lhs + " " + testCase.op + " " + testCase.rhs;
 
         BOOST_TEST_CONTEXT(expression) {
-            const auto folded = runExpression(expression);
+            const auto folded = fixture.execute("comparisonFolded" + std::to_string(index));
 
             BOOST_REQUIRE_MESSAGE(folded.compiled, folded.diagnostics);
             BOOST_TEST(folded.returnTypeName == "bool");
             BOOST_TEST(folded.booleanValue == testCase.expected);
 
-            const auto runtime = runSource(
-                "lhs = " + testCase.lhs + "\nrhs = " + testCase.rhs + "\nreturn lhs " + testCase.op + " rhs"
-            );
+            const auto runtime = fixture.execute("comparisonRuntime" + std::to_string(index));
 
             BOOST_REQUIRE_MESSAGE(runtime.compiled, runtime.diagnostics);
             BOOST_TEST(runtime.booleanValue == testCase.expected);
