@@ -4618,8 +4618,56 @@ Terminology refinement: closure names the executable object, while callback is
 its role. Use system.Closure and CLOSURE_METADATA_TYPE_NAME for its metadata.
 Callback invocation and parameter terminology are unchanged. Move the inline
 getters in ScriptCallableBase to its existing implementation file without
-changing their behavior. Build and smoke validation for this refinement is
-pending; unit tests remain deferred.
+changing their behavior. ALL_BUILD passed, including compiling the regressions.
+Regular runtime and relocated package smoke checks passed for closure metadata,
+captured parameters/locals, discovery, filtering, and invocation. The old
+metadata type is unavailable; the renamed class remains private to construction
+and does not introduce erased callback conversion. LSP, binding freshness,
+deterministic grammar exports, and refreshed strict MkDocs passed. The header
+contains no inline get* bodies. Unit tests were not run.
+
+##### Caller-information annotations: implemented and validated
+
+The next approved foundation is ordinary source parameters annotated with
+filename or linenumber, before implementing the Nomad-first test module:
+
+- Keep value types as ordinary string/int and retain caller-information
+  annotations independently in Parameter metadata. Reuse source argument
+  parsing, evaluation, and existing VM operations.
+- User selected basename-only filename, automatic compiler-supplied arguments
+  that consume no tokens, and concrete declarations only in this increment.
+  Line numbers retain existing 1-based behavior.
+- Cover concrete free/hub functions, methods, constructors, params headers, and
+  foreign declarations/templates. Existing same-named registered types retain
+  their meaning. Delegate-signature support remains deferred explicitly.
+- Preserve existing native $file/$function/$line behavior and source overload
+  rules. New annotations must not change native $file to basename-only.
+- Keep source annotation spellings in metadata/tooling while body values use
+  the ordinary string/integer operators and members.
+- Build and smoke validation only; compile focused regression tests without
+  running unit tests. Stop for review after this foundation.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling focused regressions. Unit tests were
+  not run.
+- Module-free and foreign/template source compile checks passed using explicit
+  script roots and configured project checks.
+- Regular headless runtime and relocated package smoke checks passed for exact
+  basenames and 1-based lines, primitive string/integer operations, forwarding,
+  file-entry params, methods, constructors, hub calls, and same-arity overloads.
+- Registered types named filename/linenumber retained their ordinary meaning.
+  Delegate annotations, explicit caller-info arguments, incompatible overload
+  kinds, and differing-count implicit-parameter overloads produced diagnostics.
+- Legacy native logging retained full diagnostic source paths.
+- LSP preserved annotation spellings in hover, omitted implicit arguments from
+  call signature help, and exposed ordinary string members in function bodies.
+- Existing game/log bindings remained current, grammar exports matched, and
+  refreshed strict MkDocs passed.
+
+Stop for review. Next, address overloads with differing visible argument counts
+and implicit caller information, then implement the source test registry,
+nonfatal expect, source selection, and regular-runtime test command.
 
 ## Language: properties and private declarations
 

@@ -44,11 +44,18 @@ bool parseFunctionTemplateParameters(
         }
 
         TypePattern pattern;
-        if (!parser::parseTypePattern(context, tokens, pattern, signature.typeParameters, true)) {
-            return false;
+        auto parameter = defParameter(name, nullptr, "");
+        if (parser::tryParseCallerInformation(context, tokens, parameter)) {
+            pattern.type = parameter.type;
+        } else {
+            if (!parser::parseTypePattern(context, tokens, pattern, signature.typeParameters, true)) {
+                return false;
+            }
+
+            parameter.type = pattern.getConcreteType();
         }
 
-        parameters.push_back(defParameter(name, pattern.getConcreteType(), ""));
+        parameters.push_back(std::move(parameter));
         signature.parameters.push_back(std::move(pattern));
     }
 
@@ -65,7 +72,12 @@ bool parseFunctionTemplateParameters(
 std::vector<ParameterDefinition> parameterDefinitions(const std::vector<Parameter>& parameters) {
     std::vector<ParameterDefinition> definitions;
     for (const auto& parameter : parameters) {
-        definitions.push_back({parameter.type->getId(), parameter.name, parameter.doc});
+        definitions.push_back({
+            parameter.type->getId(),
+            parameter.name,
+            parameter.doc,
+            parameter.callerInformation
+        });
     }
 
     return definitions;

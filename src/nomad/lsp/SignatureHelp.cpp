@@ -26,8 +26,8 @@ namespace {
 
 namespace json = boost::json;
 
-bool isSourceParameter(const Runtime& runtime, const Type* type) {
-    const auto shape = runtime.getParameterShape(type);
+bool isSourceParameter(const Runtime& runtime, const Parameter& parameter) {
+    const auto shape = runtime.getParameterShape(parameter);
     return shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
         shape == ParameterShape::SourceLine;
 }
@@ -35,7 +35,7 @@ bool isSourceParameter(const Runtime& runtime, const Type* type) {
 std::vector<const Parameter*> visibleParameters(const Runtime& runtime, const Callable& callable) {
     std::vector<const Parameter*> parameters;
     for (const auto& parameter : callable.getParameters()) {
-        if (!isSourceParameter(runtime, parameter.type)) parameters.push_back(&parameter);
+        if (!isSourceParameter(runtime, parameter)) parameters.push_back(&parameter);
     }
     return parameters;
 }
@@ -51,7 +51,7 @@ NomadString callableLabel(const Runtime& runtime, const Callable& callable) {
     }
     for (auto index = NomadIndex{0}; index < callable.getParameterCount(); ++index) {
         const auto& parameter = callable.getParameters()[index];
-        if (isSourceParameter(runtime, parameter.type)) {
+        if (isSourceParameter(runtime, parameter)) {
             continue;
         }
 
@@ -335,7 +335,7 @@ json::value createSignatureHelp(
         // Reject them before parsing even an enclosing expression.
         for (const auto* callable : callables) {
             for (const auto* parameter : visibleParameters(runtime, *callable)) {
-                if (runtime.getParameterShape(parameter->type) != ParameterShape::Value) return nullptr;
+                if (runtime.getParameterShape(*parameter) != ParameterShape::Value) return nullptr;
             }
         }
         callSites.emplace_back(tokens.getColumnIndex(), std::move(callables));

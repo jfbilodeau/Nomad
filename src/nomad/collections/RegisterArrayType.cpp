@@ -331,7 +331,12 @@ void registerArrayType(Runtime* runtime) {
                 std::vector<ParameterDefinition> parameters;
                 parameters.reserve(constructor->getParameters().size());
                 for (const auto& parameter : constructor->getParameters()) {
-                    parameters.push_back({parameter.type->getId(), parameter.name, parameter.doc});
+                    parameters.push_back({
+                        parameter.type->getId(),
+                        parameter.name,
+                        parameter.doc,
+                        parameter.callerInformation
+                    });
                 }
                 if (runtime->registerNativeClassConstructor(id, constructor->getReturnType()->getId(), {
                     .parameters = std::move(parameters),

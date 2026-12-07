@@ -486,6 +486,34 @@ BOOST_AUTO_TEST_CASE(closure_metadata_completion_keeps_named_delegate_declaratio
     BOOST_TEST(!names.contains("parameterCount"));
 }
 
+BOOST_AUTO_TEST_CASE(caller_information_annotations_keep_signature_help_arguments_implicit) {
+    TestDirectory directory("nomad_lsp_caller_information");
+    const auto uri = uriFor(directory.getPath() / "locations.nomad");
+    const NomadString source =
+        "fun inspect value:int file:filename line:linenumber\nreturn file.length + line + value\nend\n"
+        "inspect 7\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "fun inspect", 6) +
+        symbolRequest(11, "textDocument/signatureHelp", uri, source, "inspect 7", 9) +
+        symbolRequest(12, "textDocument/hover", uri, source, "file.length", 7) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) replies.emplace(message.at("id").as_int64(), message);
+    }
+
+    const auto hover = json::serialize(replies.at(10).at("result"));
+    BOOST_TEST(hover.find("file:filename line:linenumber") != NomadString::npos);
+    const auto& signatures = replies.at(11).at("result").as_object().at("signatures").as_array();
+    BOOST_REQUIRE_EQUAL(signatures.size(), 1U);
+    BOOST_TEST(signatures.front().as_object().at("label").as_string() == "inspect value:int -> int");
+    BOOST_TEST(json::serialize(replies.at(12).at("result")).find("string.length:int") != NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(foreign_template_signature_help_preserves_type_parameter_names) {
     TestDirectory directory("nomad_lsp_foreign_templates");
     const auto uri = uriFor(directory.getPath() / "templates.nomad");

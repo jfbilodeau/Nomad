@@ -427,4 +427,67 @@ BOOST_AUTO_TEST_CASE(function_return_type_must_be_consistent)
     BOOST_TEST(!errors.empty());
 }
 
+BOOST_AUTO_TEST_CASE(caller_information_annotations_preserve_value_types_and_call_site_location) {
+    LanguageTestFixture fixture;
+    fixture.addSources({{{
+        "main",
+        {"diagnostics/source-label",
+            "fun inspect file:filename line:linenumber\n"
+            "assert file.toUpper == \"CALLER.NOMAD\"\n"
+            "return line + file.length\n"
+            "end\n"
+            "return inspect\n"},
+        {},
+        NomadPath{"nested"} / "caller.nomad"
+    }}, {}});
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 17);
+    auto& runtime = fixture.getRuntime();
+    const auto* function = runtime.getScriptFunction(runtime.getScriptFunctionId("inspect"));
+    BOOST_TEST(function->getParameterType(0) == runtime.getStringType());
+    BOOST_TEST(function->getParameterType(1) == runtime.getIntegerType());
+    BOOST_TEST(function->getParameterTypeName(0) == "filename");
+    BOOST_TEST(function->getParameterTypeName(1) == "linenumber");
+}
+
+BOOST_AUTO_TEST_CASE(caller_information_annotations_work_in_entry_and_member_headers) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("entry", "params file:filename line:linenumber\nreturn file.length + line\n");
+    fixture.addFunction("main",
+        "class Record\nfile = \"\"\nline = 0\n"
+        "init file:filename line:linenumber\nthis.file = file\nthis.line = line\nend\n"
+        "fun inspect file:filename line:linenumber\n"
+        "assert file == \"main.nomad\"\nassert line > this.line\nreturn file.length + line\nend\nend\n"
+        "record = new Record\nassert record.file == \"main.nomad\"\nassert record.line > 0\n"
+        "assert (record.inspect) > 10\nreturn entry\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue > 10);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(caller_information_annotations_keep_registered_types_and_concrete_scope) {
+    const auto outcome = runSource(
+        "class filename\nvalue = 40\nend\nclass linenumber\nvalue = 2\nend\n"
+        "fun add file:filename line:linenumber\nreturn file.value + line.value\nend\n"
+        "return add (new filename) (new linenumber)\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    for (const auto* source : {
+        "delegate Query file:filename",
+        "fun inspect file:filename\nend\ninspect \"manual.nomad\"",
+        "fun inspect file:filename\nend\nfun inspect file:string\nend"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            BOOST_TEST(!compileErrors(source).empty());
+        }
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

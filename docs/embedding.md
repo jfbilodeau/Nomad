@@ -3275,6 +3275,22 @@ callbacks, type references, and conflicting declarations are logged and return
 `CallableId::INVALID` without adding a function. Referenced types must belong to
 the receiving runtime; hidden source parameter types are supported.
 
+Source `filename` and `linenumber` annotations use ordinary string/integer
+parameter types and retain `CallerInformation::FileName` or
+`CallerInformation::LineNumber` in `Parameter::callerInformation`.
+`Parameter::getSourceTypeName()` and `Callable::getParameterTypeName()` preserve
+the annotation spelling. `Runtime::getParameterShape(const Parameter&)` includes
+that annotation; the type-only overload continues to classify raw value types
+and legacy hidden native parameters.
+
+`defParameter` accepts an optional final `CallerInformation` value.
+`ParameterDefinition` retains the same field for native methods and constructors.
+Parsed source calls supply basename/1-based line arguments without consuming
+tokens. Direct host invocations still supply every physical parameter value.
+The existing native `$file`, `$function`, and `$line` types keep their behavior,
+including `$file` retaining the diagnostic source name rather than a basename.
+See [Caller information](language.md#caller-information).
+
 `registerNativeFunction`, including its typed overload, registers an ordinary
 module/free function. A qualified name such as `"log.info"` does not make it a
 hub member, and registering a hub later does not adopt it. To expose an existing

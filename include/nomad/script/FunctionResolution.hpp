@@ -56,9 +56,9 @@ struct ConstructorInferenceResult {
 // overload of a name must agree on the shape of each parameter.
 enum class ParameterShape {
     Value = 1,      // An ordinary value argument, parsed as an expression independently of the expected type.
-    SourceFile,     // Hidden `$file`; supplied by the compiler and consumes no tokens.
+    SourceFile,     // Caller filename or hidden `$file`; supplied without consuming tokens.
     SourceFunction, // Hidden `$function`; supplied by the compiler and consumes no tokens.
-    SourceLine,     // Hidden `$line`; supplied by the compiler and consumes no tokens.
+    SourceLine,     // Caller line number or hidden `$line`; supplied without consuming tokens.
     EventDispatch,
     EventCallback,
     // Also covers predicates: the predicate type is a callback type, and the parser treats it as one.

@@ -602,6 +602,7 @@ public:
     [[nodiscard]] const NomadString& getFunctionLookupKey(CallableId id) const;
     [[nodiscard]] NomadIndex getFunctionOverloadCount(const NomadString& name) const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
+    [[nodiscard]] ParameterShape getParameterShape(const Parameter& parameter) const;
     // The ID the next published callable receives; invalid when the callable table is full.
     [[nodiscard]] CallableId getNextCallableId() const;
     [[nodiscard]] CallableId registerMethod(

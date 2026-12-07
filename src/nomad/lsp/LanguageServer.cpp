@@ -102,7 +102,7 @@ ApiSymbol createMethodSymbol(const Method& method) {
     }
 
     for (const auto& parameter : method.getParameters()) {
-        const auto typeName = parameter.type ? runtime->getDeclarationName(parameter.type->getSourceTypeName()) : "unknown";
+        const auto typeName = runtime->getDeclarationName(parameter.getSourceTypeName());
         signature += " " + parameter.name + ":" + typeName;
         if (!parameter.doc.empty()) documentation += "\n\n- `" + parameter.name + "`: " + parameter.doc;
     }
@@ -280,7 +280,7 @@ ApiAnalysis analyzeApiSymbols(
         auto documentation = function->getDoc();
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
             const auto& parameter = function->getParameters()[index];
-            const auto shape = runtime->getParameterShape(parameter.type);
+            const auto shape = runtime->getParameterShape(parameter);
             if (shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
                 shape == ParameterShape::SourceLine) continue;
             const auto typeName = function->getParameterTypeName(index);
@@ -301,7 +301,7 @@ ApiAnalysis analyzeApiSymbols(
         auto signature = function->getQualifiedName();
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
             const auto& parameter = function->getParameters()[index];
-            const auto shape = runtime->getParameterShape(parameter.type);
+            const auto shape = runtime->getParameterShape(parameter);
             if (shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
                 shape == ParameterShape::SourceLine) {
                 continue;
@@ -401,7 +401,7 @@ ApiAnalysis analyzeApiSymbols(
                 " " + 
                 function->getParameterName(parameterId) +
                  ":" +
-                runtime->getDeclarationName(function->getParameterType(parameterId)->getSourceTypeName());
+                runtime->getDeclarationName(function->getParameterTypeName(index));
         }
 
         const auto* returnType = function->getReturnType();

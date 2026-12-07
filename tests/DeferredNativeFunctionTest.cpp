@@ -945,4 +945,35 @@ BOOST_AUTO_TEST_CASE(foreign_template_binding_failures_are_explicit_and_do_not_p
     BOOST_TEST(declaration->getSpecializations().size() == 1U);
 }
 
+BOOST_AUTO_TEST_CASE(foreign_templates_preserve_automatic_caller_information_annotations) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "foreign fun echo value:Value file:filename line:linenumber return Value\n"
+        "return echo 42\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    runtime.bindNativeFunctionTemplate(runtime.getFunctionId("echo"), [&runtime](
+        const std::vector<const Type*>& typeArguments,
+        const std::vector<Parameter>& parameters,
+        const Type* returnType
+    ) -> NativeFunctionFn {
+        BOOST_TEST(typeArguments.size() == 1U);
+        BOOST_TEST(returnType == runtime.getIntegerType());
+        BOOST_TEST(parameters[1].type == runtime.getStringType());
+        BOOST_TEST(parameters[2].type == runtime.getIntegerType());
+        BOOST_TEST(parameters[1].getSourceTypeName() == "filename");
+        BOOST_TEST(parameters[2].getSourceTypeName() == "linenumber");
+
+        return [](VirtualMachine* machine) {
+            BOOST_TEST(machine->getStringParameter(1)->getString() == "main.nomad");
+            BOOST_TEST(machine->getIntegerParameter(2) == 2);
+            machine->setIntegerResult(machine->getIntegerParameter(0));
+        };
+    });
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

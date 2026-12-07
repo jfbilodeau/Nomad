@@ -84,7 +84,7 @@ bool canOverloadCallable(
     const auto parameterCount = parameters.size();
 
     for (NomadIndex index = 0; index < parameterCount; ++index) {
-        if (!isOverloadableShape(runtime.getParameterShape(parameters[index].type))) {
+        if (!isOverloadableShape(runtime.getParameterShape(parameters[index]))) {
             error = "parameter '" + parameters[index].name + "' cannot take part in overloading";
 
             return false;
@@ -102,7 +102,7 @@ bool canOverloadCallable(
         const auto* existingFunction = runtime.getFunction(id);
         if (existingFunction->getParameterCount() != parameterCount) {
             const auto ordinaryValues = [&runtime](const auto& parameter) {
-                return runtime.getParameterShape(parameter.type) == ParameterShape::Value;
+                return runtime.getParameterShape(parameter) == ParameterShape::Value;
             };
             if (
                 !std::ranges::all_of(parameters, ordinaryValues) ||
@@ -117,9 +117,9 @@ bool canOverloadCallable(
         for (NomadIndex index = 0; index < std::min(parameterCount, existingFunction->getParameterCount()); ++index) {
             const auto* candidateType = parameters[index].type;
             const auto* existingType = existingFunction->getParameters()[index].type;
-            const auto candidateShape = runtime.getParameterShape(candidateType);
+            const auto candidateShape = runtime.getParameterShape(parameters[index]);
 
-            if (candidateShape != runtime.getParameterShape(existingType)) {
+            if (candidateShape != runtime.getParameterShape(existingFunction->getParameters()[index])) {
                 error = "overloads must agree on the kind of every parameter";
 
                 return false;
@@ -194,8 +194,8 @@ bool canRegisterMemberSignature(
         }
 
         for (NomadIndex index = 0; index < parameters.size(); ++index) {
-            const auto candidateShape = runtime.getParameterShape(parameters[index].type);
-            const auto existingShape = runtime.getParameterShape(existingParameters[index].type);
+            const auto candidateShape = runtime.getParameterShape(parameters[index]);
+            const auto existingShape = runtime.getParameterShape(existingParameters[index]);
 
             if (candidateShape != existingShape) {
                 error = "members sharing a name must agree on the kind of every parameter";

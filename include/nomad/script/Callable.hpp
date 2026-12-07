@@ -29,17 +29,30 @@ class Type;
 class Hub;
 struct Location;
 
+enum class CallerInformation {
+    None = 1,
+    FileName,
+    LineNumber
+};
+
 struct Parameter {
     NomadString name;
     const Type* type;
     NomadDocField;
+    CallerInformation callerInformation = CallerInformation::None;
 
     [[nodiscard]] NomadString getTypeName() const;
+    [[nodiscard]] NomadString getSourceTypeName() const;
     // Signature-only width; delegate dispatch requires the expanded call-site arguments.
     [[nodiscard]] NomadIndex getStackValueCount() const;
 };
 
-Parameter defParameter(const NomadString& name, const Type* type, NomadDocArg);
+Parameter defParameter(
+    const NomadString& name,
+    const Type* type,
+    NomadDocArg,
+    CallerInformation callerInformation = CallerInformation::None
+);
 
 struct TypeParameterIndex {
     NomadIndex index;

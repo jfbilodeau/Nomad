@@ -50,9 +50,7 @@ const ScriptCallableBase* Callable::asScriptCallable() const {
 }
 
 NomadString Callable::getParameterTypeName(const NomadIndex index) const {
-    const auto* type = getParameters().at(index).type;
-
-    return type != nullptr ? type->getSourceTypeName() : "unknown";
+    return getParameters().at(index).getSourceTypeName();
 }
 
 NomadString Callable::getReturnTypeName() const {
@@ -67,6 +65,19 @@ NomadString Parameter::getTypeName() const {
     }
 
     return "unknown";
+}
+
+NomadString Parameter::getSourceTypeName() const {
+    switch (callerInformation) {
+    case CallerInformation::None:
+        return type != nullptr ? type->getSourceTypeName() : "unknown";
+    case CallerInformation::FileName:
+        return "filename";
+    case CallerInformation::LineNumber:
+        return "linenumber";
+    }
+
+    throw NomadBug("Invalid caller-information annotation");
 }
 
 NomadIndex Parameter::getStackValueCount() const {
@@ -84,11 +95,28 @@ NomadIndex Parameter::getStackValueCount() const {
     return type->getParameterStackValueCount();
 }
 
-Parameter defParameter(const NomadString& name, const Type* type, const NomadString& doc) {
+Parameter defParameter(
+    const NomadString& name,
+    const Type* type,
+    const NomadString& doc,
+    const CallerInformation callerInformation
+) {
+    if (
+        callerInformation != CallerInformation::None &&
+        (
+            type == nullptr ||
+            (callerInformation == CallerInformation::FileName && type != type->getRuntime()->getStringType()) ||
+            (callerInformation == CallerInformation::LineNumber && type != type->getRuntime()->getIntegerType())
+        )
+    ) {
+        throw NomadException("Caller-information parameter '" + name + "' requires its ordinary string or int value type");
+    }
+
     return {
         name,
         type,
-        doc
+        doc,
+        callerInformation
     };
 }
 

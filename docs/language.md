@@ -1518,6 +1518,39 @@ end
 
 ---
 
+### Caller information
+
+Concrete function, method, constructor, and `params` headers may annotate
+parameters with `filename` or `linenumber`:
+
+```nomad
+fun describe message:string file:filename line:linenumber
+    return $"{file}:{line + 1}: {message}"
+end
+
+description = describe "example"
+```
+
+The compiler supplies these arguments automatically; do not pass explicit values
+for them. `filename` supplies the calling source's basename, including its
+extension. `linenumber` supplies the 1-based calling line. No module is required.
+Inside the function they are ordinary `string` and `int` values: string members,
+integer arithmetic, assignment, forwarding to ordinary parameters, and return
+type inference work normally.
+
+The annotation remains part of parameter metadata; it is not a separate runtime
+value type. The names are contextual parameter annotations, not general type
+aliases. An already registered type with either name retains its usual meaning.
+Foreign declarations, including foreign callable templates, support the same
+annotations.
+
+Delegate signatures do not support caller-information annotations in this
+increment. The existing overload rules are unchanged: overloads containing
+compiler-supplied parameters must agree on parameter count and kinds.
+Caller information identifies the immediate call; forward the supplied values
+to ordinary `string`/`int` parameters when a reporting helper needs the original
+location.
+
 ### Calling a function
 
 Using the functions declared above:

@@ -48,6 +48,14 @@ bool preParseDelegateStatement(
         return false;
     }
 
+    for (const auto& parameter : parameters) {
+        if (parameter.callerInformation != CallerInformation::None) {
+            context->addError("Caller-information annotations require a concrete callable, not a delegate signature", tokens);
+
+            return false;
+        }
+    }
+
     const auto* returnType = runtime->getVoidType();
     if (tokens->is("return")) {
         tokens->next();

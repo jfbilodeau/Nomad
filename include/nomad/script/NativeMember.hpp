@@ -27,6 +27,7 @@ struct ParameterDefinition {
     TypeId typeId;
     NomadString name;
     NomadString documentation;
+    CallerInformation callerInformation = CallerInformation::None;
 };
 
 struct NativeMethodDefinition {

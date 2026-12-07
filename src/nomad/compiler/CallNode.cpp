@@ -363,7 +363,7 @@ const Function* resolveFunctionCallArguments(
         }
 
         const auto hasExpandedArguments = std::ranges::any_of(selected->getParameters(), [runtime](const auto& parameter) {
-            const auto shape = runtime->getParameterShape(parameter.type);
+            const auto shape = runtime->getParameterShape(parameter);
 
             return shape == ParameterShape::EventDispatch || shape == ParameterShape::EventCallback;
         });

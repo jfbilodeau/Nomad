@@ -281,6 +281,12 @@ emptySnapshot = empty.toReadOnly
 assert emptySnapshot.shape[0] == 2
 assert emptySnapshot.shape[1] == 0
 assert emptySnapshot.shape[2] == 3
+fun callerLocation file:filename line:linenumber
+    assert file == "main.nomad"
+    assert line > 0
+    return file.length + line
+end
+assert (callerLocation) > 10
 print "DELEGATE_SIGNATURE_COMPLETE"
 system.exit
 ]=])

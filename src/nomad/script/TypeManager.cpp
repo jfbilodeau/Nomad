@@ -225,6 +225,19 @@ ParameterShape TypeManager::getParameterShape(const Type* type) const {
     return ParameterShape::Value;
 }
 
+ParameterShape TypeManager::getParameterShape(const Parameter& parameter) const {
+    switch (parameter.callerInformation) {
+    case CallerInformation::None:
+        return getParameterShape(parameter.type);
+    case CallerInformation::FileName:
+        return ParameterShape::SourceFile;
+    case CallerInformation::LineNumber:
+        return ParameterShape::SourceLine;
+    }
+
+    throw NomadBug("Invalid caller-information annotation");
+}
+
 bool TypeManager::ownsType(const Type* type) const {
     const auto belongsToRuntime = type != nullptr && type->getRuntime() == &m_runtime;
     if (!belongsToRuntime) {
