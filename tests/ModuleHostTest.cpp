@@ -2479,11 +2479,11 @@ BOOST_AUTO_TEST_CASE(collections_maps_contains_and_key_snapshots_do_not_change_t
     BOOST_TEST(documentation.str().find("- `key:string`") != NomadString::npos);
     BOOST_TEST(documentation.str().find("`returns bool`") != NomadString::npos);
     BOOST_TEST(documentation.str().find("#### `keys` (*method*)") != NomadString::npos);
-    BOOST_TEST(documentation.str().find("`returns Array1<string>`") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("`returns string[]`") != NomadString::npos);
     BOOST_TEST(documentation.str().find("#### `values` (*method*)") != NomadString::npos);
-    BOOST_TEST(documentation.str().find("`returns Array1<int>`") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("`returns int[]`") != NomadString::npos);
     BOOST_TEST(documentation.str().find("#### `entries` (*method*)") != NomadString::npos);
-    BOOST_TEST(documentation.str().find("`returns Array1<KeyValue<string int>>`") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("`returns KeyValue<string int>[]`") != NomadString::npos);
     const auto* mapType = runtime.getTypeManager().getParameterizedType("Map", {runtime.getStringType(), runtime.getIntegerType()});
     for (const auto* name : {"keys", "values", "entries"}) {
         const auto memberId = runtime.getNativeMemberId(mapType, name);

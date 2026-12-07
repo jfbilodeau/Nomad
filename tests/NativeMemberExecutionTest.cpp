@@ -20,6 +20,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 
@@ -891,6 +892,15 @@ BOOST_AUTO_TEST_CASE(indexers_support_object_valued_keys_and_literal_delimiters)
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* type = registerTestObject(runtime);
+    BOOST_REQUIRE(runtime.registerNativeClassConstructor(type->getId(), {
+        .parameters = {{runtime.getStringType()->getId(), "text", ""}},
+        .function = [](VirtualMachine* machine) {
+            auto object = std::make_unique<TestObject>();
+            object->value = static_cast<NomadInteger>(machine->getStringParameter(0)->getLength());
+            machine->getResult().setObjectValue(object.release());
+        },
+        .documentation = ""
+    }).isValid());
     BOOST_REQUIRE(runtime.registerNativeClassIndexer(type->getId(), {
         .valueTypeId = runtime.getIntegerType()->getId(),
         .indexTypes = {runtime.getStringType()->getId()},
@@ -904,7 +914,10 @@ BOOST_AUTO_TEST_CASE(indexers_support_object_valued_keys_and_literal_delimiters)
         },
         .documentation = ""
     }).isValid());
-    const auto id = compileFunction(runtime, "value = new TestObject\nvalue[\"]\"] = 9\nreturn value[\"[\"]");
+    const auto id = compileFunction(runtime,
+        "literal = new TestObject \"[\"\nassert literal.value == 1\n"
+        "value = new TestObject\nvalue[\"]\"] = 9\nreturn value[\"[\"]"
+    );
     const auto before = NomadObject::getLiveObjectCount();
     RuntimeValue result;
     virtualMachine->executeFunction(id, {}, result);
@@ -914,6 +927,9 @@ BOOST_AUTO_TEST_CASE(indexers_support_object_valued_keys_and_literal_delimiters)
         auto machine = runtime.createVirtualMachine();
         const Interpreter contextEvaluator(*machine);
         InterpreterContext context(contextEvaluator);
+        BOOST_REQUIRE(context.getInterpreter().execute("literal = new TestObject \"[\"", context));
+        BOOST_REQUIRE(context.getInterpreter().execute("literal.value == 1", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
         BOOST_REQUIRE(context.getInterpreter().execute("value = new TestObject", context));
         BOOST_REQUIRE(context.getInterpreter().execute("value[\"]\"] = 10", context));
         BOOST_REQUIRE(context.getInterpreter().execute("value[\"=\"]", context));

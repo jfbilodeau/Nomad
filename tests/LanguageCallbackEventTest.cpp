@@ -2680,15 +2680,21 @@ BOOST_AUTO_TEST_CASE(function_discovery_returns_typed_empty_results_and_rejects_
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.returnTypeName == "Array1<Missing>");
     auto& runtime = fixture.getRuntime();
-    const auto unbound = fixture.execute("discover", {RuntimeValue{}});
-    BOOST_REQUIRE(unbound.fault);
-    BOOST_TEST(unbound.fault->find("bound delegate signature") != NomadString::npos);
+    const auto expectFault = [&runtime](const RuntimeValue& signature, const NomadString& expected) {
+        auto machine = runtime.createVirtualMachine();
+        BOOST_CHECK_EXCEPTION(
+            machine->executeFunction(runtime.getScriptFunctionId("discover"), {signature}),
+            NomadException,
+            [&expected](const NomadException& error) {
+                return NomadString{error.what()}.find(expected) != NomadString::npos;
+            }
+        );
+    };
+    expectFault(RuntimeValue{}, "bound delegate signature");
     const auto incompatible = runtime.getDelegateSignature(runtime.getDelegateId("Other"));
     RuntimeValue incompatibleValue;
     incompatibleValue.setObjectValue(incompatible.get());
-    const auto mismatch = fixture.execute("discover", {incompatibleValue});
-    BOOST_REQUIRE(mismatch.fault);
-    BOOST_TEST(mismatch.fault->find("incompatible") != NomadString::npos);
+    expectFault(incompatibleValue, "incompatible");
     Runtime other;
     const auto otherId = other.registerDelegate("Foreign", {
         {"value", other.getIntegerType()->getId(), "int"}
@@ -2696,9 +2702,7 @@ BOOST_AUTO_TEST_CASE(function_discovery_returns_typed_empty_results_and_rejects_
     const auto foreign = other.getDelegateSignature(otherId);
     RuntimeValue foreignValue;
     foreignValue.setObjectValue(foreign.get());
-    const auto wrongRuntime = fixture.execute("discover", {foreignValue});
-    BOOST_REQUIRE(wrongRuntime.fault);
-    BOOST_TEST(wrongRuntime.fault->find("another runtime") != NomadString::npos);
+    expectFault(foreignValue, "another runtime");
 }
 
 BOOST_AUTO_TEST_CASE(invalid_event_usage_is_rejected)

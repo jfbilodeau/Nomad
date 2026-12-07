@@ -143,7 +143,9 @@ endforeach()
 set(PROJECT "${NOMAD_TEST_ROOT}/game")
 run_success("${SDK}/nomad${SUFFIX}" init "${PROJECT}")
 run_success("${SDK}/nomad${SUFFIX}" check "${PROJECT}")
-run_success("${SDK}/nomad${SUFFIX}" package "${PROJECT}")
+nomadRunTestCommand("Extracted SDK project packaging" TIMEOUT 120
+    COMMAND "${SDK}/nomad${SUFFIX}" package "${PROJECT}"
+    WORKING_DIRECTORY "${NOMAD_TEST_ROOT}")
 run_success("${SDK}/nomad-runtime${SUFFIX}" --help)
 run_success("${BUNDLE}/${RUNTIME_NAME}" --help)
 run_success("${RUNTIME}/${RUNTIME_NAME}" --help)

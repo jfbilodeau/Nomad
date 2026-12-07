@@ -1489,7 +1489,10 @@ bool parseBracketExpressions(
         return false;
     }
 
-    while (!tokens->endOfLine() && !tokens->is("]")) {
+    while (
+        !tokens->endOfLine() &&
+        !(tokens->is(TokenType::Operator) && tokens->is("]"))
+    ) {
         auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
         if (expression == nullptr) {
             return false;
@@ -1498,7 +1501,7 @@ bool parseBracketExpressions(
         expressions.push_back(std::move(expression));
     }
 
-    if (!tokens->is("]")) {
+    if (!tokens->is(TokenType::Operator) || !tokens->is("]")) {
         context->addError("Expected ']' after " + NomadString{description}, tokens);
 
         return false;
@@ -1607,7 +1610,7 @@ std::unique_ptr<Expression> parseConstructorExpression(
     }
     const auto* classType = runtime->getTypeByName(constructorName);
     ArgumentList arguments;
-    const auto arrayConstruction = tokens->is("[");
+    const auto arrayConstruction = tokens->is(TokenType::Operator) && tokens->is("[");
     if (arrayConstruction) {
         if (classType == nullptr) {
             context->addError("Unknown array element type '" + constructorName + "'", tokens);

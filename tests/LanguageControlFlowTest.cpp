@@ -603,9 +603,9 @@ BOOST_AUTO_TEST_CASE(iterable_for_checks_source_and_binding)
     LanguageTestFixture fixture;
     fixture.addFunction("main", "for value in range 3 1 0\nend");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_CHECK_EXCEPTION((void)fixture.execute("main"), NomadException, [](const NomadException& error) {
-        return NomadString(error.what()).find("Range step must not be zero") != NomadString::npos;
-    });
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE(outcome.fault);
+    BOOST_TEST(outcome.fault->find("Range step must not be zero") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(iterable_for_supports_format_placeholders)

@@ -48,7 +48,7 @@ nomadRunTestCommand("Reject missing project path argument"
 nomadRunTestCommand("Reject option in place of project path"
     EXPECT_FAILURE COMMAND "${RUNTIME}" --project-path --debug
     WORKING_DIRECTORY "${NOMAD_TEST_ROOT}")
-nomadRunTestCommand("Package system-only application" COMMAND "${NOMAD_CLI}" package "${PROJECT}")
+nomadRunTestCommand("Package system-only application" TIMEOUT 120 COMMAND "${NOMAD_CLI}" package "${PROJECT}")
 file(GLOB ARCHIVES "${PROJECT}/dist/*.zip")
 list(LENGTH ARCHIVES COUNT)
 if(NOT COUNT EQUAL 1)
@@ -85,7 +85,8 @@ file(WRITE "${PROJECT}/nomad.toml" "${CONFIGURATION}")
 nomadRunTestCommand("Check application with collections module" COMMAND "${NOMAD_CLI}" check "${PROJECT}")
 nomadRunTestCommand("Reject running API-only collections modules" COMMAND "${NOMAD_CLI}" run "${PROJECT}"
     EXPECT_FAILURE)
-nomadRunTestCommand("Package application with collections module" COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force)
+nomadRunTestCommand("Package application with collections module" TIMEOUT 120
+    COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force)
 file(GLOB ARCHIVES "${PROJECT}/dist/*.zip")
 list(LENGTH ARCHIVES COUNT)
 if(NOT COUNT EQUAL 1)
@@ -437,7 +438,7 @@ nomadRunTestCommand("Forward application arguments through project manager"
 nomadRunTestCommand("Direct runtime arguments stop at separator"
     COMMAND "${RUNTIME}" --project-path "${PROJECT}" -- ${APPLICATION_ARGUMENTS}
     WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" OUTPUT_MATCH "OS_MODULE_COMPLETE")
-nomadRunTestCommand("Package OS application"
+nomadRunTestCommand("Package OS application" TIMEOUT 120
     COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force --assertions)
 file(GLOB ARCHIVES "${PROJECT}/dist/*.zip")
 list(GET ARCHIVES 0 ARCHIVE)
@@ -485,7 +486,7 @@ file(WRITE "${LOG_PROJECT}/res/scripts/main.nomad"
 nomadRunTestCommand("Check independent log module" COMMAND "${NOMAD_CLI}" check "${LOG_PROJECT}")
 nomadRunTestCommand("Preview independent log package"
     COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}" --dry-run)
-nomadRunTestCommand("Package independent log module" COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}")
+nomadRunTestCommand("Package independent log module" TIMEOUT 120 COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}")
 if(EXISTS "${LOG_PROJECT}/runtime-logs")
     message(FATAL_ERROR "Log checking or packaging activated file sinks")
 endif()
@@ -515,7 +516,7 @@ file(READ "${LOG_PROJECT}/runtime-logs/integration.log" LOG_OUTPUT)
 if(NOT LOG_OUTPUT MATCHES "\\[DEBUG\\] debug" OR NOT LOG_OUTPUT MATCHES "\\[CRITICAL\\] critical")
     message(FATAL_ERROR "Development launch did not write configured log output: ${LOG_OUTPUT}")
 endif()
-nomadRunTestCommand("Package game with configured logging"
+nomadRunTestCommand("Package game with configured logging" TIMEOUT 120
     COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}" --force)
 set(LOG_GAME_EXTRACTED "${NOMAD_TEST_ROOT}/log-game-extracted")
 file(ARCHIVE_EXTRACT INPUT "${LOG_ARCHIVE}" DESTINATION "${LOG_GAME_EXTRACTED}")
@@ -644,7 +645,7 @@ nomadRunTestCommand("Assertion-looking application arguments remain opaque"
     COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" -- --assertions --no-assertions
     OUTPUT_MATCH "ASSERTION_OMITTED")
 file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}")
-nomadRunTestCommand("Package with default assertion settings"
+nomadRunTestCommand("Package with default assertion settings" TIMEOUT 120
     COMMAND "${ASSERTION_CLI}" package "${ASSERTION_PROJECT}")
 file(GLOB ASSERTION_ARCHIVES "${ASSERTION_PROJECT}/dist/*.zip")
 list(GET ASSERTION_ARCHIVES 0 ASSERTION_ARCHIVE)
@@ -665,7 +666,7 @@ if(NOT ASSERTION_SOURCE_HASH STREQUAL ASSERTION_PACKAGED_HASH
     message(FATAL_ERROR "Packaging changed application or module source text")
 endif()
 file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}\n[compiler]\nassertions = false\n")
-nomadRunTestCommand("Package assertion override enables checks"
+nomadRunTestCommand("Package assertion override enables checks" TIMEOUT 120
     COMMAND "${ASSERTION_CLI}" package "${ASSERTION_PROJECT}" --assertions --force)
 set(ASSERTION_ENABLED_EXTRACTED "${NOMAD_TEST_ROOT}/assertion-enabled-extracted")
 file(ARCHIVE_EXTRACT INPUT "${ASSERTION_ARCHIVE}" DESTINATION "${ASSERTION_ENABLED_EXTRACTED}")
@@ -682,7 +683,7 @@ nomadRunTestCommand("Preview module-script package"
 if(EXISTS "${SCRIPT_PROJECT}/dist" OR SCRIPT_PREVIEW MATCHES "MODULE_DEFAULT_INITIALIZED|MODULE_FILE_BODY_EXECUTED")
     message(FATAL_ERROR "Module-script dry run wrote output or executed module code")
 endif()
-nomadRunTestCommand("Package module-script application"
+nomadRunTestCommand("Package module-script application" TIMEOUT 120
     COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}" --assertions
     OUTPUT_VARIABLE SCRIPT_PACKAGE_OUTPUT)
 if(SCRIPT_PACKAGE_OUTPUT MATCHES "MODULE_DEFAULT_INITIALIZED|MODULE_FILE_BODY_EXECUTED")

@@ -51,7 +51,7 @@ public:
     [[nodiscard]] const CompilerDiagnostic* findError(const NomadString& messageFragment) const;
     [[nodiscard]] bool hasError(const NomadString& messageFragment) const;
 
-    // Executes a compiled function. VM faults are captured in `FunctionOutcome::fault`.
+    // Executes a compiled function. Nomad execution errors are captured in `FunctionOutcome::fault`.
     [[nodiscard]] FunctionOutcome execute(const NomadString& functionName, const std::vector<RuntimeValue>& arguments = {});
 
 private:

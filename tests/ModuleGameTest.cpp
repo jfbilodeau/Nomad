@@ -38,6 +38,7 @@
 #include <TestGameGeometry.hpp>
 
 #include <boost/scope_exit.hpp>
+#include <boost/test/data/test_case.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <box2d/box2d.h>
@@ -2621,7 +2622,12 @@ BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_sto
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
 }
 
-BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_and_failure_cleanup) {
+BOOST_DATA_TEST_CASE_F(
+    ModuleGameFixture,
+    native_entity_geometry_storage_honors_nomad_construction_and_fatal_errors,
+    boost::unit_test::data::make({0, 1, 2, 3, 4}),
+    failedConstruction
+) {
     SystemLanguageTestFixture geometry;
     auto& geometryRuntime = geometry.getRuntime();
     auto constructions = 0;
@@ -2680,6 +2686,25 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
     compileGameEntity(geometryRuntime);
     geometryRuntime.initializeScripts();
     Scene scene(game.get(), 1);
+    if (failedConstruction != 0) {
+        failRectangleConstruction = failedConstruction == 4;
+        failingPointConstruction = failRectangleConstruction ? 0 : failedConstruction;
+        const auto* expectedFailure = failRectangleConstruction ?
+            "Expected Rectangle construction failure" : "Expected Point construction failure";
+        BOOST_CHECK_EXCEPTION(
+            static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
+            NomadException,
+            [expectedFailure](const NomadException& error) {
+                return NomadString{error.what()} == expectedFailure;
+            }
+        );
+        BOOST_TEST(constructions == 1);
+        BOOST_TEST(pointConstructions == failingPointConstruction);
+
+        // Fatal errors leave bytecode temporaries behind; this scenario must not reuse its VM.
+        return;
+    }
+
     const auto objectsBefore = NomadObject::getLiveObjectCount();
     {
         Entity first(scene, game->getEntityVariables(), 1, 2.0f, 3.0f, 0);
@@ -2746,27 +2771,6 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_storage_honors_nomad_construction_an
         BOOST_TEST(pointConstructions == 6);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
-    for (auto point = 1; point <= 3; ++point) {
-        failingPointConstruction = pointConstructions + point;
-        BOOST_CHECK_EXCEPTION(
-            static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
-            NomadException,
-            [](const NomadException& error) {
-                return NomadString{error.what()} == "Expected Point construction failure";
-            }
-        );
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
-    }
-
-    failRectangleConstruction = true;
-    BOOST_CHECK_EXCEPTION(
-        static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
-        NomadException,
-        [](const NomadException& error) {
-            return NomadString{error.what()} == "Expected Rectangle construction failure";
-        }
-    );
     BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
 }
 

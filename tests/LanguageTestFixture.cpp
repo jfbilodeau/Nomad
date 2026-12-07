@@ -110,8 +110,9 @@ FunctionOutcome LanguageTestFixture::execute(const NomadString& functionName, co
     try {
         m_runtime.initializeScripts();
         m_virtualMachine->executeFunction(functionId, arguments, result);
-    } catch (const VirtualMachineException& exception) {
+    } catch (const NomadException& exception) {
         outcome.fault = exception.what();
+        outcome.leakedStrings = RuntimeValue::getLiveStringCount() - liveStringsBefore;
 
         return outcome;
     }

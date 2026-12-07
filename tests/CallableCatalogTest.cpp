@@ -595,7 +595,7 @@ BOOST_AUTO_TEST_CASE(parameter_stack_widths_preserve_existing_argument_shapes)
                 [](const auto& error) {
 
                     return NomadString{error.what()} ==
-                        "Parameter 'value' has a call-site-dependent event-dispatch layout";
+                        "Parameter 'value' has a call-site-dependent delegate-dispatch layout";
                 }
             );
         } else {

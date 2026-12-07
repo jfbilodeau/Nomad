@@ -136,9 +136,10 @@ reject_path("${OUTPUT_DIR}" "Package output after dry run")
 reject_path("${PROJECT_DIR}/dist.tmp" "Package staging directory after dry run")
 reject_path("${PROJECT_DIR}/dist.backup" "Package backup directory after dry run")
 
-run_success(
+nomadRunTestCommand(
     "Project packaging"
-    "${NOMAD_CLI}" package "${PROJECT_DIR}"
+    TIMEOUT 120
+    COMMAND "${NOMAD_CLI}" package "${PROJECT_DIR}"
 )
 
 file(GLOB ARCHIVES "${OUTPUT_DIR}/package-game-*-0.1.0.zip")
@@ -227,9 +228,10 @@ run_success(
     "Isolated tooling release package validation"
     "${ISOLATED_TOOLS}/${CLI_FILENAME}" check "${PACKAGE_DIR}"
 )
-run_success(
+nomadRunTestCommand(
     "Isolated packaged runtime startup"
-    "${CMAKE_COMMAND}"
+    TIMEOUT 120
+    COMMAND "${CMAKE_COMMAND}"
     "-DNOMAD_PACKAGE_ARCHIVE=${PACKAGE_ARCHIVE}"
     "-DNOMAD_PACKAGE_DIRECTORY=${NOMAD_TEST_ROOT}/isolated"
     -P "${CMAKE_CURRENT_LIST_DIR}/PackageSmokeTest.cmake"
@@ -249,9 +251,10 @@ file(TIMESTAMP "${PROJECT_DIR}/res/keep.txt" CHANGED_TIMESTAMP "%s")
 if(ORIGINAL_TIMESTAMP STREQUAL CHANGED_TIMESTAMP)
     message(FATAL_ERROR "Source timestamp did not change before reproducibility check")
 endif()
-run_success(
+nomadRunTestCommand(
     "Forced package replacement"
-    "${NOMAD_CLI}" package "${PROJECT_DIR}" --force
+    TIMEOUT 120
+    COMMAND "${NOMAD_CLI}" package "${PROJECT_DIR}" --force
 )
 file(SHA256 "${PACKAGE_ARCHIVE}" REPEATED_CHECKSUM)
 if(NOT FIRST_CHECKSUM STREQUAL REPEATED_CHECKSUM)
