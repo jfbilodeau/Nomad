@@ -484,7 +484,7 @@ IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const 
 
     const auto* callable = m_runtime->getFunction(m_runtime->getFunctionId(name));
 
-    if (callable != nullptr && callable->asNativeFunction() != nullptr) {
+    if (callable != nullptr && callable->getSource() == CallableSource::Native) {
         return IdentifierType::NativeFunction;
     }
 
@@ -580,7 +580,7 @@ void Compiler::getIdentifierDefinition(const NomadString& sourceName, const Scri
     const auto* callable = m_runtime->getFunction(m_runtime->getFunctionId(name));
 
     if (callable != nullptr) {
-        if (callable->asNativeFunction() != nullptr) {
+        if (callable->getSource() == CallableSource::Native) {
             definition.identifierType = IdentifierType::NativeFunction;
             definition.nativeFunctionId = callable->getId();
         } else {

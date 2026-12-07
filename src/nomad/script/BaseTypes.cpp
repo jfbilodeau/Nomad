@@ -273,6 +273,28 @@ bool FunctionType::isSignatureResolved() const {
     return m_returnType != nullptr;
 }
 
+bool FunctionType::matchesSignature(
+    const std::span<const Type* const> parameterTypes,
+    const Type* returnType
+) const {
+    if (
+        !isSignatureResolved() ||
+        returnType == nullptr ||
+        parameterTypes.size() != m_parameterTypes.size() ||
+        !m_returnType->sameType(returnType)
+    ) {
+        return false;
+    }
+
+    for (auto index = NomadIndex{0}; index < parameterTypes.size(); ++index) {
+        if (parameterTypes[index] == nullptr || !m_parameterTypes[index]->sameType(parameterTypes[index])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 void FunctionType::resolveSignature(
     std::vector<const Type*> parameterTypes,
     const Type* returnType

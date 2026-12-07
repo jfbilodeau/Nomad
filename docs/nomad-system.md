@@ -1,7 +1,7 @@
 # System module
 
 Select `system` in `nomad.toml` for math functions, conversions,
-and orderly application shutdown:
+callable discovery, and orderly application shutdown:
 
 ```toml
 [nomad]
@@ -9,7 +9,8 @@ modules = ["system"]
 ```
 
 This module does not open a game
-window. It is also loaded automatically when a project selects `game`.
+window. It loads the collections module automatically and is itself loaded when
+a project selects `game`.
 See [Runtime modules](modules.md) for module setup and startup behavior.
 
 The `math` hub is closed: its functions are declared by the system module and
@@ -122,3 +123,43 @@ These values describe signatures, not executable callbacks. They do not expose
 constructed. Reading metadata from an unbound signature raises a runtime error.
 See [Callbacks and Events](language.md#callbacks-and-events) for declarations
 and invocation.
+
+## Function discovery
+
+`system.getFunctions signature:delegate<T> return Array1<T>` returns a snapshot
+of compiled, capture-free Nomad functions with matching parameter and return
+types. Parameter names do not affect matching.
+
+```nomad
+class Sample
+    value = 0
+end
+
+delegate Evaluate sample:Sample return int
+
+fun readSample sample:Sample
+    return sample.value
+end
+
+for callback in system.getFunctions Evaluate
+    result = Evaluate.invoke (new Sample) callback
+    print $"{result}"
+end
+```
+
+Discovery does not run the functions, load files, or compile source. It includes
+matching file-entry bodies and hub functions throughout the current Runtime.
+It does not filter by names, modules, files, or source visibility. Native
+functions, methods, constructors, uncompiled declarations, and callbacks needing
+captured values are excluded.
+
+Results use catalog registration order. An empty result is a valid zero-length
+`Array1<T>`. Later compilation can change a subsequent query's membership without
+changing an earlier array. Returned callbacks use normal closure ownership and
+can be invoked on another VM in the same Runtime. Like other callbacks, they
+must not outlive their Runtime.
+
+The result keeps the statically selected callback type even when the argument
+contains another compatible signature descriptor. A bare `delegate` cannot
+supply the type argument. Unbound, incompatible, and foreign-Runtime signature
+values raise an error.

@@ -1,5 +1,7 @@
 # Declare the `system` hub
 open hub system
+    foreign fun getFunctions signature:delegate<T> return Array1<T>
+
     class DelegateSignature
         private init
         end

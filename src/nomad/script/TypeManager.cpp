@@ -1033,20 +1033,7 @@ const Type* TypeManager::getCallbackType(
 ) {
     for (const auto& type : m_types) {
         const auto* callback = type != nullptr ? type->asCallback() : nullptr;
-        const auto hasMatchingReturnType = callback != nullptr && callback->isSignatureResolved() &&
-            callback->getReturnType()->sameType(returnType);
-        const auto hasMatchingArity = hasMatchingReturnType && callback->getParameterCount() == parameterTypes.size();
-        if (!hasMatchingArity) {
-            continue;
-        }
-        auto matches = true;
-        for (auto index = NomadIndex{0}; index < parameterTypes.size(); ++index) {
-            if (!callback->getParameterType(index)->sameType(parameterTypes[index])) {
-                matches = false;
-                break;
-            }
-        }
-        if (matches) {
+        if (callback != nullptr && callback->matchesSignature(parameterTypes, returnType)) {
             return type.get();
         }
     }

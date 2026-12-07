@@ -4134,7 +4134,7 @@ Step 3 reviewed direction, not yet implemented:
   and assertions keep their existing behavior.
 - Generalize enumeration into the system hub rather than adding a test-specific
   discovery function. The proposed foreign getFunctions accepts a delegate<T>
-  signature descriptor and returns Array<T>. It queries compiled metadata; file
+  signature descriptor and returns Array1<T>. It queries compiled metadata; file
   discovery and compilation remain in normal startup.
 - Delegates represent signatures; closures/callbacks are executable objects.
   Bare delegate is a type-erased signature descriptor, backed by its own
@@ -4142,7 +4142,7 @@ Step 3 reviewed direction, not yet implemented:
   not invoke or empty members. Do not register it as an ordinary parameterless
   void callback or fabricate a Closure to represent a signature.
 - delegate<T> is a typed signature selector. Passing TestScript selects that
-  declared signature; the returned Array<TestScript> contains executable closure
+  declared signature; the returned Array1<TestScript> contains executable closure
   objects of the matching callback type, not signature descriptors. Existing
   closure storage, captures, and ownership remain unchanged.
 - Signature metadata describes the declared delegate; closure/function metadata
@@ -4318,7 +4318,7 @@ Unit tests were updated and compiled but not executed for this iteration.
 The approved foreign-template design below is unchanged and remains the next
 separate reviewable increment.
 
-##### Foreign callable template foundation: implemented, validation pending
+##### Foreign callable template foundation: implemented and validated
 
 Current foreign headers resolve parameter and return annotations to concrete
 types. Native TypeReference carries only a name, and existing constructor
@@ -4371,14 +4371,57 @@ Focused tests cover generic scalar/reference results, repeated-variable conflict
 registered and qualified type names, nested Array1 results, static selector
 identity versus runtime descriptor identity, trailing named/inline callbacks,
 overload ambiguity, cache reuse, and invalid or empty factory bindings.
-Build and focused validation are in progress.
+Template declarations are excluded from executable-native traversal, and
+hub-qualified calls use the existing native-function identifier path.
 
-One existing collection distinction needs review before system.getFunctions:
+ALL_BUILD passes. All seven new regression cases pass; the language shard runs
+849 cases and retains only its existing CallableCatalog diagnostic-wording
+assertion. Bindings, tooling, compiler exports, and regular module-runtime
+integration pass. The LSP process test passed on an isolated retry after a timeout.
+Existing generated game bindings remain current, and refreshed strict MkDocs
+validation passes. External compiler checks accept hub template calls and export
+the expected generic parameter/return spelling. Default engine grammar remains
+byte-for-byte current; TextMate intentionally exports module declarations rather
+than application sources. Full game shards, distribution, and cross-platform
+validation were not run for this foundation.
+
+The collection distinction was reviewed before system.getFunctions:
 Array<T> is currently a rank-selecting constructor facade, while value annotations
 use Array1<T>, Array2<T>, or Array3<T>. This foundation uses existing families and
-does not add an Array annotation alias or change array rank semantics. Decide
-whether getFunctions returns Array1<T> or whether a separate Array annotation
-design is wanted before implementing that declaration.
+does not add an Array annotation alias or change array rank semantics.
+The user selected Array1<T> for the discovery result.
+
+##### system.getFunctions: implemented, validation pending
+
+The user approved returning Array1<T>, making system depend on collections, and
+limiting this increment to compiled, capture-free Nomad functions. Native
+functions, methods, constructors, and reconstructing captured callback instances
+require separate review and are not implemented.
+
+- Declare foreign fun getFunctions signature:delegate<T> return Array1<T> in
+  system.nomad. Bind it through the reusable native specialization factory.
+  Keep the statically selected callback type for the array even when a compatible
+  descriptor has a different declaration name.
+- Query the current script-function catalog by complete parameter/return
+  signature, reusing shared FunctionType signature matching and normal closure
+  construction. Do not execute, discover files, compile sources, filter by
+  metadata, or create new Runtime/VM instances.
+- Include matching file entries and hub functions in registration order.
+  Exclude uncompiled or captured functions; do not impose a new visibility or
+  name restriction. Return a typed empty array when no functions match.
+- Keep earlier result membership stable across later compilation and preserve
+  normal callback ownership across VMs belonging to the same Runtime.
+- Add the collections dependency in the system manifest and native target,
+  adapt the lightweight system-source fixture, and verify dependency packaging.
+  No graphical or logging dependency is introduced.
+- Focused tests cover matching, exclusions, no implicit execution/registration,
+  typed/compatible selectors, empty results, invalid descriptor values,
+  later compilation, and cross-VM invocation. Extend the regular-runtime
+  integration check with actual discovered callback execution.
+
+Build, focused tests, exports, packaging coverage, and related documentation
+validation are pending. Callable-target metadata/filtering and the Nomad-first
+test module, caller-info annotations, and test CLI remain follow-up increments.
 
 Stop for review after validating this foundation. Next implement system.getFunctions
 with the agreed one-dimensional result annotation. Function/

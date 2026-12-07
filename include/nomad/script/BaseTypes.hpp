@@ -5,6 +5,7 @@
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/ValueType.hpp>
 
+#include <span>
 #include <vector>
 
 namespace nomad {
@@ -151,6 +152,10 @@ public:
     [[nodiscard]] const Type* getParameterType(NomadIndex index) const;
     [[nodiscard]] const Type* getReturnType() const;
     [[nodiscard]] bool isSignatureResolved() const;
+    [[nodiscard]] bool matchesSignature(
+        std::span<const Type* const> parameterTypes,
+        const Type* returnType
+    ) const;
     void resolveSignature(
         std::vector<const Type*> parameterTypes,
         const Type* returnType

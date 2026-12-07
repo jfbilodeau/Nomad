@@ -1548,6 +1548,7 @@ values, including nested registered families such as `delegate<T>`,
 `Array1<T>`, and `List<T>`. Repeated occurrences must agree. A typed signature
 selector supplies its static callback type; erasing it to bare `delegate`
 removes the information needed to infer `T`.
+Load the collections module to use its array, list, and map type families.
 
 Inferred callback parameters still form a contiguous final block. An untyped
 inline callback cannot determine its generic signature alone; another argument,

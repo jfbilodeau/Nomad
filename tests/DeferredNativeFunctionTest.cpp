@@ -669,17 +669,17 @@ BOOST_AUTO_TEST_CASE(foreign_templates_infer_unqualified_type_variables_and_reus
     LanguageTestFixture fixture;
     fixture.addFunction("main",
         "foreign fun echo value:Value return Value\n"
-        "foreign fun second first:Item second:Item return Item\n"
+        "hub choices\nforeign fun second first:Item second:Item return Item\nend\n"
         "number = echo 40\n"
         "assert (echo \"first\") == \"first\"\n"
         "assert (echo \"second\") == \"second\"\n"
-        "assert (second 1 2) == 2\n"
+        "assert (choices.second 1 2) == 2\n"
         "return echo (number + 2)\n"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     auto& runtime = fixture.getRuntime();
     const auto echoId = runtime.getFunctionId("echo");
-    const auto secondId = runtime.getFunctionId("second");
+    const auto secondId = runtime.getFunctionId("choices.second");
     const auto* echo = runtime.getNativeFunctionTemplate(echoId);
     BOOST_REQUIRE(echo != nullptr);
     BOOST_TEST(runtime.getNativeFunction(echoId) == nullptr);
@@ -723,7 +723,6 @@ BOOST_AUTO_TEST_CASE(foreign_templates_infer_unqualified_type_variables_and_reus
 BOOST_AUTO_TEST_CASE(foreign_templates_substitute_nested_returns_from_static_signature_selectors) {
     SystemLanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
-    registerArrayType(&runtime);
     fixture.addFunction("main",
         "delegate Query value:int return int\n"
         "delegate Equivalent renamed:int return int\n"

@@ -3,6 +3,8 @@
 #include <EventRegistrationCopyType.hpp>
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/compiler/Compiler.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
@@ -2462,6 +2464,157 @@ BOOST_AUTO_TEST_CASE(event_dispatch_passes_typed_arguments)
     BOOST_REQUIRE(store.dispatchedIntegers.size() == 2u);
     BOOST_TEST(store.dispatchedIntegers[0] == 4);
     BOOST_TEST(store.dispatchedIntegers[1] == 20);
+}
+
+BOOST_AUTO_TEST_CASE(function_discovery_matches_complete_signatures_without_executing_or_reconstructing_captures) {
+    SystemLanguageTestFixture fixture;
+    ClosureRef captured;
+    auto nativeCalls = 0;
+    fixture.addFunction("main",
+        "class Payload\nvalue = 0\ninit value:int\nthis.value = value\nend\nend\n"
+        "delegate Query value:Payload return int\n"
+        "delegate Equivalent renamed:Payload return int\n"
+        "hub probe\ncalls = 0\nend\n"
+        "foreign fun keep callback:Query\n"
+        "foreign fun nativeMatch value:Payload return int\n"
+        "fun double value:Payload\nprobe.calls = probe.calls + 1\nreturn value.value * 2\nend\n"
+        "hub matching\n"
+        "fun triple argument:Payload\nprobe.calls = probe.calls + 1\nreturn argument.value * 3\nend\n"
+        "end\n"
+        "fun wrongArgument value:int\nreturn value\nend\n"
+        "fun wrongReturn value:Payload\nreturn \"wrong\"\nend\n"
+        "class Methods\n"
+        "offset = 1\n"
+        "fun bound value:Payload\nreturn this.offset + value.value\nend\n"
+        "fun receiverless value:Payload\nreturn value.value + 100\nend\n"
+        "end\n"
+        "fun capture offset:int\n"
+        "keep fun value\nreturn value.value + offset\nend\n"
+        "end\n"
+        "fun select signature:delegate<Query>\nreturn signature\nend\n"
+        "capture 5\n"
+        "first = system.getFunctions Query\n"
+        "second = system.getFunctions (select Equivalent)\n"
+        "assert first.count == 3\nassert second.count == 3\n"
+        "assert probe.calls == 0\n"
+        "total = 0\n"
+        "for callback in first\ntotal = total + (Query.invoke (new Payload 10) callback)\nend\n"
+        "assert probe.calls == 3\n"
+        "return total\n"
+    );
+    fixture.addFunction("fileEntry",
+        "params argument:Payload\nprobe.calls = probe.calls + 1\nreturn argument.value * 4\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    runtime.bindNativeFunction(runtime.getFunctionId("keep"), [&captured](VirtualMachine* machine) {
+        captured = ClosureRef(machine->getParameter(0).asObject<Closure>());
+    });
+    runtime.bindNativeFunction(runtime.getFunctionId("nativeMatch"), [&nativeCalls](VirtualMachine* machine) {
+        ++nativeCalls;
+        machine->setIntegerResult(1000);
+    });
+    const auto typesBefore = runtime.getTypeManager().getTypeCount();
+    const auto callablesBefore = runtime.getCallableCount();
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 90);
+    BOOST_TEST(outcome.leakedStrings == 0);
+    BOOST_TEST(nativeCalls == 0);
+    BOOST_REQUIRE(captured != nullptr);
+    BOOST_TEST(captured->getCaptureCount() == 1U);
+    BOOST_TEST(runtime.getTypeManager().getTypeCount() == typesBefore);
+    BOOST_TEST(runtime.getCallableCount() == callablesBefore);
+}
+
+BOOST_AUTO_TEST_CASE(function_discovery_snapshots_survive_the_producing_vm_and_reflect_later_compilation) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Payload\nvalue = 0\ninit value:int\nthis.value = value\nend\nend\n"
+        "delegate Query value:Payload return int\n"
+        "fun initial argument:Payload\nreturn argument.value * 2\nend\n"
+        "fun snapshot\nreturn system.getFunctions Query\nend\n"
+        "fun makePayload\nreturn new Payload 7\nend\n"
+        "return 0\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    runtime.initializeScripts();
+    const auto snapshotId = runtime.getScriptFunctionId("snapshot");
+    auto first = [&]() {
+        auto machine = runtime.createVirtualMachine();
+
+        return Interpreter(*machine).runFunction(snapshotId, {});
+    }();
+    const auto* firstArray = first.getValue().asObject<Array1dObject>();
+    BOOST_TEST(firstArray->getCount() == 1U);
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    compiler->registerSources(&context, {{{"later", {"later.nomad",
+        "params value:Payload\nreturn value.value * 3\n"
+    }}}, {}});
+    BOOST_REQUIRE_MESSAGE(
+        compiler->compileFunctions(&context),
+        (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : "")
+    );
+    const auto pendingId = runtime.registerScriptFunction("pending", "pending.nomad", "");
+    auto* pending = runtime.getScriptFunction(pendingId);
+    BOOST_REQUIRE(pending != nullptr);
+    pending->addParameter("value", runtime.getTypeByName("Payload"), "");
+    pending->setReturnType(runtime.getIntegerType());
+    auto machine = runtime.createVirtualMachine();
+    const Interpreter interpreter(*machine);
+    const auto second = interpreter.runFunction(snapshotId, {});
+    const auto* secondArray = second.getValue().asObject<Array1dObject>();
+    BOOST_TEST(firstArray->getCount() == 1U);
+    BOOST_TEST(secondArray->getCount() == 2U);
+    BOOST_TEST(firstArray != secondArray);
+    const auto argument = interpreter.runFunction(runtime.getScriptFunctionId("makePayload"), {});
+    const std::array arguments{argument};
+    RuntimeValue value;
+    const auto* callbackType = runtime.getTypeByName("Query");
+    const RuntimeValueGuard guard(*callbackType, &value);
+    firstArray->getValue(0, value);
+    const auto result = interpreter.runFunction(*value.asObject<Closure>(), arguments);
+    BOOST_TEST(result.getValue().getIntegerValue() == 14);
+}
+
+BOOST_AUTO_TEST_CASE(function_discovery_returns_typed_empty_results_and_rejects_invalid_signature_values) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Payload\nend\n"
+        "delegate Missing value:Payload return bool\n"
+        "delegate Other value:int return int\n"
+        "fun discover signature:delegate<Missing>\nreturn system.getFunctions signature\nend\n"
+        "callbacks = system.getFunctions Missing\n"
+        "assert callbacks.count == 0\n"
+        "for callback in callbacks\nassert false\nend\n"
+        "return callbacks\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.returnTypeName == "Array1<Missing>");
+    auto& runtime = fixture.getRuntime();
+    const auto unbound = fixture.execute("discover", {RuntimeValue{}});
+    BOOST_REQUIRE(unbound.fault);
+    BOOST_TEST(unbound.fault->find("bound delegate signature") != NomadString::npos);
+    const auto incompatible = runtime.getDelegateSignature(runtime.getDelegateId("Other"));
+    RuntimeValue incompatibleValue;
+    incompatibleValue.setObjectValue(incompatible.get());
+    const auto mismatch = fixture.execute("discover", {incompatibleValue});
+    BOOST_REQUIRE(mismatch.fault);
+    BOOST_TEST(mismatch.fault->find("incompatible") != NomadString::npos);
+    Runtime other;
+    const auto otherId = other.registerDelegate("Foreign", {
+        {"value", other.getIntegerType()->getId(), "int"}
+    }, other.getIntegerType());
+    const auto foreign = other.getDelegateSignature(otherId);
+    RuntimeValue foreignValue;
+    foreignValue.setObjectValue(foreign.get());
+    const auto wrongRuntime = fixture.execute("discover", {foreignValue});
+    BOOST_REQUIRE(wrongRuntime.fault);
+    BOOST_TEST(wrongRuntime.fault->find("another runtime") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(invalid_event_usage_is_rejected)

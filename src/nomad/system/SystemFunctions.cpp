@@ -2,12 +2,17 @@
 
 #include <nomad/system/SystemFunctions.hpp>
 
+#include <nomad/collections/Array1Type.hpp>
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/compiler/CompilerDiagnostic.hpp>
 
 #include <nomad/modules/ForeignBinding.hpp>
 
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/DelegateSignatureObject.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Float.hpp>
@@ -311,6 +316,86 @@ void registerConversions(Runtime* runtime) {
     }
 }
 
+void bindFunctionDiscovery(Runtime& runtime) {
+    const auto id = runtime.getFunctionId("system.getFunctions");
+    const auto* declaration = runtime.getNativeFunctionTemplate(id);
+    const TypePattern selector{NomadString{"delegate"}, {{TypeParameterIndex{0}}}};
+    const TypePattern result{NomadString{"Array1"}, {{TypeParameterIndex{0}}}};
+    if (
+        declaration == nullptr ||
+        declaration->getParameterCount() != 1 ||
+        declaration->getSignature().typeParameters.size() != 1 ||
+        declaration->getSignature().parameters.front() != selector ||
+        declaration->getSignature().returnType != result
+    ) {
+        throw NomadException("System module requires foreign system.getFunctions signature:delegate<T> return Array1<T>");
+    }
+
+    runtime.bindNativeFunctionTemplate(id, [](
+        const std::vector<const Type*>& typeArguments,
+        const std::vector<Parameter>&,
+        const Type* returnType
+    ) -> NativeFunctionFn {
+        const auto* signature = typeArguments.front()->asCallback();
+        const auto* arrayType = dynamic_cast<const Array1Type*>(returnType);
+        if (signature == nullptr || arrayType == nullptr || arrayType->getElementType() != typeArguments.front()) {
+            throw NomadException("System function discovery requires a delegate signature and matching Array1 result");
+        }
+
+        return [signature, arrayType](VirtualMachine* machine) {
+            auto* owningRuntime = machine->getRuntime();
+            const auto* descriptor = dynamic_cast<const DelegateSignatureObject*>(machine->getParameter(0).getObjectValue());
+            if (descriptor == nullptr) {
+                throw NomadException("Function discovery requires a bound delegate signature");
+            }
+
+            const auto* selected = descriptor->getDeclaration().callbackType;
+            if (selected == nullptr || selected->getRuntime() != owningRuntime || !signature->sameType(selected)) {
+                throw NomadException("Function discovery signature belongs to another runtime or is incompatible");
+            }
+
+            std::vector<const ScriptFunction*> functions;
+            std::as_const(*owningRuntime).getScriptFunctions(functions);
+            std::vector<const ScriptFunction*> matches;
+            for (const auto* function : functions) {
+                if (!function->isCompiled() || function->getCaptureCount() != 0) {
+                    continue;
+                }
+
+                std::vector<const Type*> parameters;
+                parameters.reserve(function->getParameterCount());
+                for (const auto& parameter : function->getParameters()) {
+                    parameters.push_back(parameter.type);
+                }
+
+                if (signature->matchesSignature(parameters, function->getReturnType())) {
+                    matches.push_back(function);
+                }
+            }
+
+            if (matches.empty()) {
+                arrayType->initValue(&machine->getResult());
+
+                return;
+            }
+
+            if (!std::in_range<NomadInteger>(matches.size())) {
+                throw NomadException("Function discovery exceeds the maximum Array1 size");
+            }
+
+            auto array = Array1dObjectRef::adopt(arrayType->createObject(static_cast<NomadInteger>(matches.size())));
+            for (auto index = NomadIndex{0}; index < matches.size(); ++index) {
+                const auto closure = machine->createClosure(owningRuntime, matches[index]->getId());
+                RuntimeValue value;
+                value.setObjectValue(closure.get());
+                array->setValue(static_cast<NomadInteger>(index), value);
+            }
+
+            machine->getResult().setObjectValue(array.detach());
+        };
+    });
+}
+
 void bindDelegateSignatureMetadata(Runtime& runtime) {
     const auto* type = runtime.getTypeByName(NomadString{DELEGATE_SIGNATURE_TYPE_NAME});
     const auto* owner = type != nullptr ? type->asClassType() : nullptr;
@@ -358,6 +443,7 @@ void bindDelegateSignatureMetadata(Runtime& runtime) {
 } // namespace
 
 void registerSystemHubFunctions(Runtime* runtime) {
+    bindFunctionDiscovery(*runtime);
     bindDelegateSignatureMetadata(*runtime);
     const auto hubId = runtime->getHubId("math");
     if (hubId.isInvalid()) {
