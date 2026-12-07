@@ -163,3 +163,49 @@ The result keeps the statically selected callback type even when the argument
 contains another compatible signature descriptor. A bare `delegate` cannot
 supply the type argument. Unbound, incompatible, and foreign-Runtime signature
 values raise an error.
+
+## Callback target metadata
+
+With the system module loaded, typed executable callbacks expose read-only
+target metadata declared by `system.Callback`:
+
+| Property | Behavior |
+| --- | --- |
+| `name:string` | Short name of the executable target. |
+| `qualifiedName:string` | Qualified target name, including any enclosing hub. |
+| `module:string` | Owning source module; `""` for application or unowned sources. This is not the hub name. |
+| `fileName:string` | Source filename, including its extension. |
+| `sourcePath:string` | Path relative to the owning script root, with `/` separators. |
+| `isScriptEntry:bool` | `true` for a source file's entry body; `false` for helpers and nested callbacks. |
+
+Use ordinary Nomad conditions to filter discovery results without executing
+matching helpers accidentally:
+
+```nomad
+delegate RegistrationScript
+
+for callback in system.getFunctions RegistrationScript
+    if callback.module == "" and callback.isScriptEntry
+        if callback.sourcePath == "tests/registration.nomad"
+            RegistrationScript.invoke callback
+        end
+    end
+end
+```
+
+Paths are relative to the configured script root, not the project directory.
+For example, `res/scripts/tests/registration.nomad` under a `res/scripts` root
+has source path `tests/registration.nomad`. Module-owned files are relative to
+that module's scripts root. When a host supplies source directly without a
+relative path, `sourcePath` retains its supplied source label.
+
+Reading these properties does not invoke the target or copy its captured
+values. Captured callbacks expose the same target metadata, although discovery
+still excludes callbacks that require captures. Metadata belongs to the target,
+not the signature: `Query.name` on a signature descriptor describes the declared
+signature, while a callback's `name` describes the actual function.
+
+Reading target metadata from an unbound callback raises a runtime error.
+`system.Callback` cannot be directly constructed and is not an erased callback
+parameter type; invocation and parameter annotations retain their existing
+typed callback rules.

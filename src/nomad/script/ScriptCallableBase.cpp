@@ -9,10 +9,16 @@ namespace nomad {
 
 ScriptCallableBase::ScriptCallableBase(NomadString path, NomadString source):
     m_path(std::move(path)),
-    m_source(std::move(source))
+    m_source(std::move(source)),
+    m_relativeSourcePath(m_path)
 {}
 
 ScriptCallableBase::~ScriptCallableBase() = default;
+
+void ScriptCallableBase::setSourceProvenance(NomadString module, NomadString relativePath) {
+    m_sourceModule = std::move(module);
+    m_relativeSourcePath = std::move(relativePath);
+}
 
 bool ScriptCallableBase::isCompiled() const noexcept {
     return 

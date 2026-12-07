@@ -2527,6 +2527,89 @@ BOOST_AUTO_TEST_CASE(function_discovery_matches_complete_signatures_without_exec
     BOOST_TEST(runtime.getCallableCount() == callablesBefore);
 }
 
+BOOST_AUTO_TEST_CASE(callback_target_metadata_filters_file_entries_without_confusing_hubs_and_modules) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Payload\nvalue = 0\ninit value:int\nthis.value = value\nend\nend\n"
+        "delegate Query value:Payload return int\n"
+        "hub probe\ncalls = 0\nend\n"
+        "hub fixtureModule\nfun read value:Payload\nreturn value.value + 100\nend\nend\n"
+        "entries = 0\nhelpers = 0\napplicationHelpers = 0\ntotal = 0\n"
+        "for callback in system.getFunctions Query\n"
+        "if callback.module == \"fixtureModule\"\n"
+        "assert callback.fileName == \"registration.nomad\"\n"
+        "if callback.isScriptEntry\n"
+        "assert callback.name == \"registration\"\n"
+        "assert callback.sourcePath == \"first/registration.nomad\" or callback.sourcePath == \"second/registration.nomad\"\n"
+        "entries = entries + 1\ntotal = total + (Query.invoke (new Payload 10) callback)\n"
+        "else\nhelpers = helpers + 1\nend\n"
+        "else\n"
+        "assert callback.module == \"\"\nassert callback.name == \"read\"\n"
+        "assert callback.qualifiedName == \"fixtureModule.read\"\nassert callback.isScriptEntry == false\n"
+        "assert callback.fileName == \"main.nomad\"\nassert callback.sourcePath == \"main.nomad\"\n"
+        "applicationHelpers = applicationHelpers + 1\n"
+        "end\nend\n"
+        "assert entries == 2\nassert helpers == 2\nassert applicationHelpers == 1\n"
+        "assert probe.calls == 2\nreturn total\n"
+    );
+    fixture.addSources({{
+        {"$fixtureModule.first.registration", {"first-source",
+            "params value:Payload\nfun firstHelper value:Payload\nreturn value.value + 1000\nend\n"
+            "probe.calls = probe.calls + 1\nreturn value.value + 1\n"},
+            "fixtureModule", NomadPath{"first"} / "registration.nomad"},
+        {"$fixtureModule.second.registration", {"second-source",
+            "params value:Payload\nfun secondHelper value:Payload\nreturn value.value + 2000\nend\n"
+            "probe.calls = probe.calls + 1\nreturn value.value + 2\n"},
+            "fixtureModule", NomadPath{"second"} / "registration.nomad"}
+    }, {}});
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 23);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(callback_metadata_reads_captured_targets_without_invoking_them) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Query value:int return int\n"
+        "fun describe callback:Query\n"
+        "assert callback.module == \"\"\nassert callback.fileName == \"main.nomad\"\n"
+        "assert callback.sourcePath == \"main.nomad\"\nassert callback.isScriptEntry == false\n"
+        "assert callback.name != \"\"\nassert callback.qualifiedName != \"\"\nreturn callback.sourcePath\nend\n"
+        "offset = 42\nreturn describe fun value\nassert false\nreturn value + offset\nend\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.text == "main.nomad");
+}
+
+BOOST_AUTO_TEST_CASE(callback_metadata_is_read_only_distinct_from_signatures_and_rejects_empty_targets) {
+    for (const auto* source : {
+        "delegate Query\nfun inspect callback:Query\ncallback.name = \"changed\"\nend",
+        "delegate Query\nsignature = Query\nreturn signature.isScriptEntry",
+        "delegate Query\nfun inspect callback:Query\nreturn callback.parameterCount\nend",
+        "return new system.Callback"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            SystemLanguageTestFixture fixture;
+            fixture.addFunction("main", source);
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(!fixture.getDiagnostics().empty());
+        }
+    }
+
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Query\nfun inspect callback:Query\nreturn callback.name\nend\nreturn inspect Query.empty\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE(outcome.fault);
+    BOOST_TEST(outcome.fault->find("unbound or invalid callback") != NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(function_discovery_snapshots_survive_the_producing_vm_and_reflect_later_compilation) {
     SystemLanguageTestFixture fixture;
     fixture.addFunction("main",

@@ -29,6 +29,7 @@
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/StructType.hpp>
 
+#include <nomad/system/Path.hpp>
 #include <nomad/system/String.hpp>
 
 #include <algorithm>
@@ -37,6 +38,10 @@
 namespace nomad {
 
 namespace {
+
+NomadString getRelativeSourcePath(const ScriptSource& script) {
+    return script.relativePath.empty() ? script.source.sourceName : pathToGenericUtf8(script.relativePath);
+}
 
 const ScriptCallableBase* findParameterScope(
     const Runtime& runtime,
@@ -2516,6 +2521,7 @@ void Compiler::registerScript(CompilerContext* context, const ScriptSource& scri
         return;
     }
     m_scripts.back().functionId = functionId;
+    m_runtime->getScriptCallable(functionId)->setScriptEntry(true);
 }
 
 void Compiler::registerObjectScript(CompilerContext* context, const NomadId scriptId) {
@@ -2550,7 +2556,10 @@ void Compiler::registerObjectScript(CompilerContext* context, const NomadId scri
     }
 
     file.functionId = id;
-    m_runtime->getScriptCallable(id)->setDeclarationSource(script.source.sourceName, script.source.getIdentity());
+    auto* function = m_runtime->getScriptCallable(id);
+    function->setDeclarationSource(script.source.sourceName, script.source.getIdentity());
+    function->setSourceProvenance(script.owner, getRelativeSourcePath(script));
+    function->setScriptEntry(true);
     m_functions.push_back({scriptId, {}, m_runtime->getScriptCallable(id), CompilationCallableTarget::Function});
 }
 
@@ -2564,7 +2573,8 @@ CallableId Compiler::createFunction(
     if (context == nullptr || context->getCompiler() != this) {
         throw NomadBug("Function creation requires this compiler's context");
     }
-    const auto& source = getScript(scriptId).source;
+    const auto& script = getScript(scriptId);
+    const auto& source = script.source;
     const auto functionId = m_runtime->registerScriptFunction(
         functionName,
         source.sourceName,
@@ -2584,6 +2594,7 @@ CallableId Compiler::createFunction(
         source.getIdentity(),
         m_runtime->getDeclarationName(functionName)
     );
+    function->setSourceProvenance(script.owner, getRelativeSourcePath(script));
 
     m_functions.emplace_back(FunctionCompilation {
         scriptId,
@@ -2615,8 +2626,10 @@ void Compiler::registerMemberCompilation(
         reportInternalError("Invalid script member compilation");
     }
     const auto scriptId = getScriptId(sourceFunctionId);
-    const auto& source = getScript(scriptId).source;
+    const auto& script = getScript(scriptId);
+    const auto& source = script.source;
     member->setDeclarationSource(source.sourceName, source.getIdentity());
+    member->setSourceProvenance(script.owner, getRelativeSourcePath(script));
     m_functions.push_back({scriptId, {}, member, kind});
 }
 

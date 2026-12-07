@@ -232,11 +232,7 @@ ApiAnalysis analyzeApiSymbols(
             }
 
             symbols.push_back({typeName, CompletionItemKind::Function, signature, declaration->doc, type->getTypeName()});
-
-            continue;
-        }
-
-        if (!type->isInternal() && visibleType) {
+        } else if (!type->isInternal() && visibleType) {
             symbols.push_back({typeName, type->isStruct() ? CompletionItemKind::Struct : CompletionItemKind::Class,
                 typeName, type->getDocumentation(), type->getTypeName()});
         }

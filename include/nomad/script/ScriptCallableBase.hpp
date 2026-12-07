@@ -59,6 +59,11 @@ public:
 
     [[nodiscard]] const NomadString& getPath() const { return m_path; }
     [[nodiscard]] const NomadString& getSourceCode() const { return m_source; }
+    [[nodiscard]] const NomadString& getSourceModule() const { return m_sourceModule; }
+    [[nodiscard]] const NomadString& getRelativeSourcePath() const { return m_relativeSourcePath; }
+    void setSourceProvenance(NomadString module, NomadString relativePath);
+    [[nodiscard]] bool isScriptEntry() const { return m_scriptEntry; }
+    void setScriptEntry(const bool scriptEntry) { m_scriptEntry = scriptEntry; }
     [[nodiscard]] const NomadString& getHub() const { return m_hub; }
     void setHub(NomadString hub) { m_hub = std::move(hub); }
 
@@ -314,6 +319,9 @@ private:
 
     NomadString m_path;
     NomadString m_source;
+    NomadString m_sourceModule;
+    NomadString m_relativeSourcePath;
+    bool m_scriptEntry = false;
     NomadString m_hub;
     NomadIndex m_sourceStartLine = NOMAD_INVALID_INDEX;
     NomadIndex m_sourceEndLine = NOMAD_INVALID_INDEX;

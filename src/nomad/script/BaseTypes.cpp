@@ -354,6 +354,16 @@ bool FunctionType::sameType(const Type* other) const {
     return matches(matches, this, other);
 }
 
+const ClassType* FunctionType::asClassType() const {
+    const auto* declaration = getRuntime()->getTypeByName(NomadString{CALLBACK_METADATA_TYPE_NAME});
+
+    return declaration != nullptr ? declaration->asClassType() : ClassType::asClassType();
+}
+
+const CompositeType* FunctionType::asCompositeType() const {
+    return asClassType();
+}
+
 const FunctionType* FunctionType::asCallback() const {
     return this;
 }

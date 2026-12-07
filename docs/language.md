@@ -1785,8 +1785,8 @@ not provided by this selector syntax.
 
 ### Callback values and invocation
 
-A callback value is opaque: assign it, return it, store it in a member, or forward
-it to a compatible callback parameter. Each delegate declaration provides a
+A callback value can be assigned, returned, stored in a member, or forwarded
+to a compatible callback parameter. Each delegate declaration provides a
 namespace with `empty`, `isEmpty`, and `invoke`. Invoke a value by passing it as
 the final argument to the delegate's typed `invoke` function, after its declared
 arguments:
@@ -1836,7 +1836,16 @@ statements is not an empty value.
 Invoking an empty or default-unbound value raises a runtime error, including for
 delegates returning a value. A bare name never implicitly invokes a callback.
 For a delegate without parameters, write `Action.invoke operation`. Callback
-values have no instance members; the former `operation.invoke` form is removed.
+values have no instance `invoke` member; the former `operation.invoke` form is removed.
+
+With the system module loaded, callbacks expose read-only target metadata:
+`name`, `qualifiedName`, `module`, `fileName`, `sourcePath`, and `isScriptEntry`.
+These describe the executable target, not its declared delegate signature.
+`sourcePath` is relative to the owning script root; `module` is empty for
+application sources and does not come from the enclosing hub. Reading metadata
+does not execute the callback. Reading it from an unbound value raises an error.
+See [Callback target metadata](nomad-system.md#callback-target-metadata) for
+ordinary source-filtering examples.
 
 Generated C++ bindings preserve named delegate values through copyable typed
 wrappers. See [generated delegate wrappers](embedding.md#generated-delegate-wrappers).

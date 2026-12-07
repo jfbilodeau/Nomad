@@ -3510,6 +3510,22 @@ when loaded from a root. Module sources use `$owner.relative.file` script names;
 their diagnostic source names remain paths or editor document names.
 `SourceBatch` holds script sources and any diagnostics from loading them.
 
+Runtime-owned script callables retain their source provenance after compilation.
+`ScriptCallableBase::getSourceModule()` returns the supplied owner, and
+`getRelativeSourcePath()` returns its script-root-relative path with `/`
+separators. Direct snapshots without `relativePath` retain `sourceName` as their
+source path. `getPath()` remains the original diagnostic source name.
+`isScriptEntry()` distinguishes a file's entry body from its helpers and nested
+callbacks. Application sources have an empty source module; a hub does not set
+module ownership.
+
+Host-created script callables default to an empty module, their supplied source
+label, and non-entry status. Hosts can supply explicit provenance with
+`setSourceProvenance(module, relativePath)` and `setScriptEntry(bool)`.
+The system module exposes these values through typed callback target
+[metadata](nomad-system.md#callback-target-metadata); callbacks retain their
+existing Runtime lifetime requirement.
+
 ```cpp
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>

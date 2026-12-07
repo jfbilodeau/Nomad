@@ -161,6 +161,8 @@ public:
         const Type* returnType
     );
 
+    [[nodiscard]] const ClassType* asClassType() const override;
+    [[nodiscard]] const CompositeType* asCompositeType() const override;
     [[nodiscard]] const FunctionType* asCallback() const override;
 
 private:

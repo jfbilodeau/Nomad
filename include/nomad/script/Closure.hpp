@@ -18,6 +18,8 @@ class FunctionType;
 class ScriptFunction;
 class Type;
 
+inline constexpr NomadStringView CALLBACK_METADATA_TYPE_NAME = "system.Callback";
+
 // A closure references function and type metadata owned by its Runtime and must not outlive that Runtime.
 class Closure : public NomadObject {
 public:

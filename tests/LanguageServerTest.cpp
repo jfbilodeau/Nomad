@@ -452,6 +452,42 @@ BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_
     BOOST_TEST(json::serialize(replies.at(14).at("result")).find("signature:delegate") != NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(callback_metadata_completion_keeps_named_delegate_declarations_and_target_properties_distinct) {
+    TestDirectory directory("nomad_lsp_callback_metadata");
+    const auto uri = uriFor(directory.getPath() / "callbacks.nomad");
+    const NomadString source =
+        "open hub system\nclass Callback\nforeign prop name:string\nforeign prop sourcePath:string\n"
+        "foreign prop isScriptEntry:bool\nend\nend\n"
+        "delegate Query value:int return int\n"
+        "fun inspect callback:Query\nreturn callback.sourcePath\nend\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "Query value", 2) +
+        symbolRequest(11, "textDocument/hover", uri, source, "callback.sourcePath", 12) +
+        symbolRequest(12, "textDocument/completion", uri, source, "callback.sourcePath", 9) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) replies.emplace(message.at("id").as_int64(), message);
+    }
+
+    BOOST_TEST(json::serialize(replies.at(10).at("result")).find(
+        "delegate Query value:int return int") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(11).at("result")).find(".sourcePath:string") != NomadString::npos);
+    std::set<NomadString> names;
+    for (const auto& item : replies.at(12).at("result").as_object().at("items").as_array()) {
+        names.emplace(item.as_object().at("label").as_string());
+    }
+
+    BOOST_TEST(names.contains("name"));
+    BOOST_TEST(names.contains("sourcePath"));
+    BOOST_TEST(names.contains("isScriptEntry"));
+    BOOST_TEST(!names.contains("parameterCount"));
+}
+
 BOOST_AUTO_TEST_CASE(foreign_template_signature_help_preserves_type_parameter_names) {
     TestDirectory directory("nomad_lsp_foreign_templates");
     const auto uri = uriFor(directory.getPath() / "templates.nomad");

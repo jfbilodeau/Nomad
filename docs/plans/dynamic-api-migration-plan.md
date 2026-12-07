@@ -4570,6 +4570,32 @@ documentation checks passed. All mutable/read-only ranks reject length,
 count remains read-only, and string length is unchanged. Regression tests
 compiled but were not executed.
 
+##### Callback-target metadata: implementation in progress
+
+The next approved reviewable prerequisite exposes target metadata for ordinary
+Nomad filtering of system.getFunctions results:
+
+- Add source-owned system.Callback read-only properties: name, qualifiedName,
+  module, fileName, sourcePath, and isScriptEntry. These describe executable
+  Closure targets, not delegate signature descriptors.
+- Reuse the existing source metadata/member projection and foreign getter
+  binding paths. Preserve typed callback compatibility, captures, invocation,
+  ownership, and module-free callback behavior. No new VM instructions or
+  metadata wrapper objects.
+- Retain source provenance and explicit file-entry identity with Runtime-owned
+  script callable metadata, including helpers and nested callbacks.
+- User selected script-root-relative sourcePath and an empty module string for
+  application/unowned code. Use source ownership, never hub names, as module
+  identity. Direct host snapshots without a relative path retain their label.
+- Empty callback metadata raises an error. No generic erased callback view,
+  native filtering API, generic source bodies, or test runner in this increment.
+- Update focused regression sources and user documentation. Build and smoke
+  validation only; unit tests remain deferred. Stop for review afterward.
+
+Validation is pending. The next separate increment remains the Nomad-first
+test POC, including caller information, nonfatal expect, source selection, and
+the regular-runtime test command.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
