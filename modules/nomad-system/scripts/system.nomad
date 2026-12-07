@@ -11,7 +11,7 @@ open hub system
         foreign prop returnTypeName:string
     end
 
-    class Callback
+    class Closure
         private init
         end
 

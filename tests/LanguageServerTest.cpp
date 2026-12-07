@@ -452,12 +452,10 @@ BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_
     BOOST_TEST(json::serialize(replies.at(14).at("result")).find("signature:delegate") != NomadString::npos);
 }
 
-BOOST_AUTO_TEST_CASE(callback_metadata_completion_keeps_named_delegate_declarations_and_target_properties_distinct) {
-    TestDirectory directory("nomad_lsp_callback_metadata");
+BOOST_AUTO_TEST_CASE(closure_metadata_completion_keeps_named_delegate_declarations_and_target_properties_distinct) {
+    TestDirectory directory("nomad_lsp_closure_metadata");
     const auto uri = uriFor(directory.getPath() / "callbacks.nomad");
     const NomadString source =
-        "open hub system\nclass Callback\nforeign prop name:string\nforeign prop sourcePath:string\n"
-        "foreign prop isScriptEntry:bool\nend\nend\n"
         "delegate Query value:int return int\n"
         "fun inspect callback:Query\nreturn callback.sourcePath\nend\n";
     std::istringstream input(start() + frame(openDocument(uri, source)) +

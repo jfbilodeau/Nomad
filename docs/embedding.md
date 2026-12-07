@@ -3522,8 +3522,8 @@ module ownership.
 Host-created script callables default to an empty module, their supplied source
 label, and non-entry status. Hosts can supply explicit provenance with
 `setSourceProvenance(module, relativePath)` and `setScriptEntry(bool)`.
-The system module exposes these values through typed callback target
-[metadata](nomad-system.md#callback-target-metadata); callbacks retain their
+The system module exposes these values through typed closure target
+[metadata](nomad-system.md#closure-target-metadata); closures retain their
 existing Runtime lifetime requirement.
 
 ```cpp

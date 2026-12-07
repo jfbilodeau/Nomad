@@ -3568,14 +3568,19 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
 
     auto constructors = type->getConstructors();
     if (constructors.empty()) {
-        const auto id = registerNativeClassConstructor(type->getId(), {
-            .parameters = {{getTypeByName(ID_TYPE_NAME)->getId(), "$function", ""}},
-            .function = [](VirtualMachine* machine) {
-                auto closure = machine->createClosure(machine->getRuntime(), machine->getCallableIdParameter(0));
-                machine->getResult().setObjectValue(closure.detach());
+        const auto id = registerNativeConstructor(
+            m_typeManager.getMutableClassType(type),
+            type,
+            {
+                .parameters = {{getTypeByName(ID_TYPE_NAME)->getId(), "$function", ""}},
+                .function = [](VirtualMachine* machine) {
+                    auto closure = machine->createClosure(machine->getRuntime(), machine->getCallableIdParameter(0));
+                    machine->getResult().setObjectValue(closure.detach());
+                },
+                .documentation = ""
             },
-            .documentation = ""
-        });
+            Location{}
+        );
         if (id.isInvalid()) {
             throw NomadException("Failed to register callback construction");
         }

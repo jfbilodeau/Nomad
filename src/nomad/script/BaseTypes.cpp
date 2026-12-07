@@ -355,7 +355,7 @@ bool FunctionType::sameType(const Type* other) const {
 }
 
 const ClassType* FunctionType::asClassType() const {
-    const auto* declaration = getRuntime()->getTypeByName(NomadString{CALLBACK_METADATA_TYPE_NAME});
+    const auto* declaration = getRuntime()->getTypeByName(NomadString{CLOSURE_METADATA_TYPE_NAME});
 
     return declaration != nullptr ? declaration->asClassType() : ClassType::asClassType();
 }

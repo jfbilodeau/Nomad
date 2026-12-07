@@ -1740,9 +1740,9 @@ when two delegate signatures are compatible.
 
 ### Signature descriptors
 
-A delegate describes a signature; a callback is an executable object containing
-a function and its captures. Using a declared delegate name as a value selects
-its signature, not a callback to invoke:
+A delegate describes a signature; a closure is an executable object containing
+a function and its captures. A callback is a role a closure can serve. Using a
+declared delegate name as a value selects its signature, not a closure to invoke:
 
 ```nomad
 delegate Measure value:int return float
@@ -1838,13 +1838,13 @@ delegates returning a value. A bare name never implicitly invokes a callback.
 For a delegate without parameters, write `Action.invoke operation`. Callback
 values have no instance `invoke` member; the former `operation.invoke` form is removed.
 
-With the system module loaded, callbacks expose read-only target metadata:
+With the system module loaded, closures expose read-only target metadata:
 `name`, `qualifiedName`, `module`, `fileName`, `sourcePath`, and `isScriptEntry`.
 These describe the executable target, not its declared delegate signature.
 `sourcePath` is relative to the owning script root; `module` is empty for
 application sources and does not come from the enclosing hub. Reading metadata
 does not execute the callback. Reading it from an unbound value raises an error.
-See [Callback target metadata](nomad-system.md#callback-target-metadata) for
+See [Closure target metadata](nomad-system.md#closure-target-metadata) for
 ordinary source-filtering examples.
 
 Generated C++ bindings preserve named delegate values through copyable typed

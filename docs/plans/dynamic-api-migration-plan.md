@@ -4570,12 +4570,12 @@ documentation checks passed. All mutable/read-only ranks reject length,
 count remains read-only, and string length is unchanged. Regression tests
 compiled but were not executed.
 
-##### Callback-target metadata: implementation in progress
+##### Closure-target metadata: implemented and validated
 
 The next approved reviewable prerequisite exposes target metadata for ordinary
 Nomad filtering of system.getFunctions results:
 
-- Add source-owned system.Callback read-only properties: name, qualifiedName,
+- Add source-owned system.Closure read-only properties: name, qualifiedName,
   module, fileName, sourcePath, and isScriptEntry. These describe executable
   Closure targets, not delegate signature descriptors.
 - Reuse the existing source metadata/member projection and foreign getter
@@ -4587,14 +4587,39 @@ Nomad filtering of system.getFunctions results:
 - User selected script-root-relative sourcePath and an empty module string for
   application/unowned code. Use source ownership, never hub names, as module
   identity. Direct host snapshots without a relative path retain their label.
-- Empty callback metadata raises an error. No generic erased callback view,
+- Empty closure metadata raises an error. No generic erased callback view,
   native filtering API, generic source bodies, or test runner in this increment.
 - Update focused regression sources and user documentation. Build and smoke
   validation only; unit tests remain deferred. Stop for review afterward.
 
-Validation is pending. The next separate increment remains the Nomad-first
-test POC, including caller information, nonfatal expect, source selection, and
-the regular-runtime test command.
+Validation completed:
+
+- ALL_BUILD passed, including compiling the focused regressions. Unit tests
+  were not executed.
+- Module-free typed callbacks still compile. Source-only game/log bindings
+  remain current.
+- Regular headless runtime and relocated package smoke checks passed for all
+  six properties, same-basename source paths, file-entry/helper filtering,
+  application versus module ownership, and captured callback invocation.
+- Empty closure metadata raises an explicit runtime error. Metadata remains
+  read-only, signatures do not expose target properties, callbacks do not
+  expose signature properties, and no erased callback conversion was added.
+- Callback construction remains attached to each concrete callback type,
+  independently of the shared source metadata class.
+- LSP retains named delegate declaration hover while exposing the six callback
+  target properties without signature-only members.
+- Grammar exports match on repeated generation. Refreshed strict MkDocs passed.
+
+Stop for review. The next separate increment remains the Nomad-first test POC,
+including caller information, nonfatal expect, source selection, and the
+regular-runtime test command.
+
+Terminology refinement: closure names the executable object, while callback is
+its role. Use system.Closure and CLOSURE_METADATA_TYPE_NAME for its metadata.
+Callback invocation and parameter terminology are unchanged. Move the inline
+getters in ScriptCallableBase to its existing implementation file without
+changing their behavior. Build and smoke validation for this refinement is
+pending; unit tests remain deferred.
 
 ## Language: properties and private declarations
 

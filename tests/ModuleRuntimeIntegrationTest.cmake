@@ -247,6 +247,10 @@ assert callbacks.count == 2
 assert metadataProbe.calls == 1
 total = 0
 for callback in callbacks
+    assert callback.module == ""
+    assert callback.fileName == "main.nomad"
+    assert callback.sourcePath == "main.nomad"
+    assert callback.isScriptEntry == false
     total = total + (DiscoveryQuery.invoke (new DiscoveryValue 7) callback)
 end
 assert total == 17

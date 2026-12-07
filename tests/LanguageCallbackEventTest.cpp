@@ -2527,7 +2527,7 @@ BOOST_AUTO_TEST_CASE(function_discovery_matches_complete_signatures_without_exec
     BOOST_TEST(runtime.getCallableCount() == callablesBefore);
 }
 
-BOOST_AUTO_TEST_CASE(callback_target_metadata_filters_file_entries_without_confusing_hubs_and_modules) {
+BOOST_AUTO_TEST_CASE(closure_target_metadata_filters_file_entries_without_confusing_hubs_and_modules) {
     SystemLanguageTestFixture fixture;
     fixture.addFunction("main",
         "class Payload\nvalue = 0\ninit value:int\nthis.value = value\nend\nend\n"
@@ -2540,7 +2540,7 @@ BOOST_AUTO_TEST_CASE(callback_target_metadata_filters_file_entries_without_confu
         "assert callback.fileName == \"registration.nomad\"\n"
         "if callback.isScriptEntry\n"
         "assert callback.name == \"registration\"\n"
-        "assert callback.sourcePath == \"first/registration.nomad\" or callback.sourcePath == \"second/registration.nomad\"\n"
+        "assert callback.sourcePath == \"first/registration.nomad\" || callback.sourcePath == \"second/registration.nomad\"\n"
         "entries = entries + 1\ntotal = total + (Query.invoke (new Payload 10) callback)\n"
         "else\nhelpers = helpers + 1\nend\n"
         "else\n"
@@ -2569,7 +2569,7 @@ BOOST_AUTO_TEST_CASE(callback_target_metadata_filters_file_entries_without_confu
     BOOST_TEST(outcome.leakedStrings == 0);
 }
 
-BOOST_AUTO_TEST_CASE(callback_metadata_reads_captured_targets_without_invoking_them) {
+BOOST_AUTO_TEST_CASE(closure_metadata_reads_captured_targets_without_invoking_them) {
     SystemLanguageTestFixture fixture;
     fixture.addFunction("main",
         "delegate Query value:int return int\n"
@@ -2585,12 +2585,13 @@ BOOST_AUTO_TEST_CASE(callback_metadata_reads_captured_targets_without_invoking_t
     BOOST_TEST(outcome.text == "main.nomad");
 }
 
-BOOST_AUTO_TEST_CASE(callback_metadata_is_read_only_distinct_from_signatures_and_rejects_empty_targets) {
+BOOST_AUTO_TEST_CASE(closure_metadata_is_read_only_distinct_from_signatures_and_rejects_empty_targets) {
     for (const auto* source : {
         "delegate Query\nfun inspect callback:Query\ncallback.name = \"changed\"\nend",
         "delegate Query\nsignature = Query\nreturn signature.isScriptEntry",
         "delegate Query\nfun inspect callback:Query\nreturn callback.parameterCount\nend",
-        "return new system.Callback"
+        "delegate Query\nfun inspect callback:system.Closure\nend\ninspect Query.empty",
+        "return new system.Closure"
     }) {
         BOOST_TEST_CONTEXT(source) {
             SystemLanguageTestFixture fixture;
@@ -2607,7 +2608,7 @@ BOOST_AUTO_TEST_CASE(callback_metadata_is_read_only_distinct_from_signatures_and
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE(outcome.fault);
-    BOOST_TEST(outcome.fault->find("unbound or invalid callback") != NomadString::npos);
+    BOOST_TEST(outcome.fault->find("unbound or invalid closure") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(function_discovery_snapshots_survive_the_producing_vm_and_reflect_later_compilation) {

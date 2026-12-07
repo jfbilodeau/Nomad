@@ -456,20 +456,20 @@ void bindDelegateSignatureMetadata(Runtime& runtime) {
     );
 }
 
-void bindCallbackMetadata(Runtime& runtime) {
-    const auto* type = runtime.getTypeByName(NomadString{CALLBACK_METADATA_TYPE_NAME});
+void bindClosureMetadata(Runtime& runtime) {
+    const auto* type = runtime.getTypeByName(NomadString{CLOSURE_METADATA_TYPE_NAME});
     const auto* owner = type != nullptr ? type->asClassType() : nullptr;
     if (owner == nullptr) {
-        throw NomadException("System module requires the source system.Callback declaration");
+        throw NomadException("System module requires the source system.Closure declaration");
     }
 
     const auto requireFunction = [](VirtualMachine* machine) -> const ScriptFunction& {
-        const auto* callback = dynamic_cast<const Closure*>(machine->getThis());
-        if (callback == nullptr || callback->isEmpty()) {
-            throw NomadException("Cannot inspect an unbound or invalid callback");
+        const auto* closure = dynamic_cast<const Closure*>(machine->getThis());
+        if (closure == nullptr || closure->isEmpty()) {
+            throw NomadException("Cannot inspect an unbound or invalid closure");
         }
 
-        return *callback->getFunction();
+        return *closure->getFunction();
     };
     runtime.bindNativeMethod(
         requireMetadataGetter(runtime, *owner, "name", runtime.getStringType()),
@@ -515,7 +515,7 @@ void bindCallbackMetadata(Runtime& runtime) {
 void registerSystemHubFunctions(Runtime* runtime) {
     bindFunctionDiscovery(*runtime);
     bindDelegateSignatureMetadata(*runtime);
-    bindCallbackMetadata(*runtime);
+    bindClosureMetadata(*runtime);
     const auto hubId = runtime->getHubId("math");
     if (hubId.isInvalid()) {
         throw NomadException("System module requires a script-declared math hub");
