@@ -204,14 +204,19 @@ entries releases the map's references without invalidating values held elsewhere
 Arrays are available even when `nomad.modules` is empty.
 
 Construct arrays with one `int` size per dimension. The result type is
-`Array1<T>`, `Array2<T>`, or `Array3<T>`, according to the number of sizes:
+`T[]`, `T[* *]`, or `T[* * *]`, according to the number of sizes:
 
 ```nomad
-line = new Array<int> 10
-grid = new Array<string> 3 4
-volume = new Array<float> 2 3 4
+line = new int[10]
+grid = new string[3 4]
+volume = new float[2 3 4]
 total = grid.count # 12
 ```
+
+In annotations, `T[*]` is equivalent to `T[]`. Stars mark rank, not dimension
+sizes. The existing `Array1<T>`, `Array2<T>`, `Array3<T>`, and
+`new Array<T> size ...` spellings remain supported. See
+[Arrays](language.md#arrays) for parameter annotations.
 
 Every explicit dimension must be positive. Zero, negative dimensions, and
 element-count overflow produce runtime errors, not compile-time errors.

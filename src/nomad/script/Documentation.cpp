@@ -500,7 +500,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             for (auto index = NomadIndex{0}; index < function.parameters.size(); ++index) {
                 const auto& parameter = function.parameters[index];
                 const auto parameterTypeName = function.parameterTypeNames.empty() ?
-                    parameter.type->getTypeName() : function.parameterTypeNames[index];
+                    parameter.type->getSourceTypeName() : function.parameterTypeNames[index];
 
                 out << "- `" << parameter.name << ":" << parameterTypeName << "`";
 
@@ -515,7 +515,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         out << std::endl;
 
         const auto returnTypeName = !function.returnTypeName.empty() ? function.returnTypeName :
-            (function.returnType ? function.returnType->getTypeName() : runtime->getVoidType()->getTypeName());
+            (function.returnType ? function.returnType->getSourceTypeName() : runtime->getVoidType()->getTypeName());
 
         out << "`returns " << returnTypeName << "`" << std::endl;
 
@@ -1090,12 +1090,14 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     for (const auto* type : types) {
         if (!type->isInternal() && runtime->getInaccessibleType(type) == nullptr) {
             typeNames.push_back(type->getSourceTypeName());
+            typeNames.push_back(type->getTypeName());
         }
     }
 
-    repository["types"] = createPatternRepositoryEntry(
-        createMatchPattern("storage.type.nomad", createWordPattern(typeNames))
-    );
+    repository["types"] = {{"patterns", boost::json::array{
+        createMatchPattern("storage.type.nomad", createWordPattern(typeNames)),
+        createMatchPattern("storage.type.array.nomad", R"(\[(?:\s*\*(?:\s+\*){0,2})?\s*\])")
+    }}};
 
     root["repository"] = std::move(repository);
     root["foldingStartMarker"] = "\\b(class|struct|fun|hub|if|else|enum|prop)\\b|^\\s*init\\b";

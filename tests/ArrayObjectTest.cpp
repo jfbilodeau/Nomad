@@ -546,6 +546,30 @@ BOOST_AUTO_TEST_CASE(arrays_are_available_without_registering_the_collections_mo
     BOOST_TEST(outcome.leakedStrings == 0);
 }
 
+BOOST_AUTO_TEST_CASE(array_dimension_expressions_execute_once_in_existing_argument_order) {
+    nomad::test::LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "hub probe\norder = 0\nend\n"
+        "fun dimension value:int\nprobe.order = probe.order * 10 + value\nreturn value\nend\n"
+        "grid = new int[dimension 2 dimension 3]\n"
+        "assert probe.order == 32\nassert grid.count == 6\n"
+        "grid[1 2] = 42\nreturn grid[1 2]\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+}
+
+BOOST_AUTO_TEST_CASE(array_bracket_construction_preserves_runtime_dimension_validation) {
+    for (const auto* source : {"return new int[0]", "return new int[(-1)]"}) {
+        const auto outcome = nomad::test::runSource(source);
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE(outcome.fault);
+        BOOST_TEST(outcome.fault->find("must be greater than zero") != NomadString::npos);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(empty_caches_do_not_access_destroyed_element_descriptors) {
     Runtime runtime;
     const auto before = NomadObject::getLiveObjectCount();

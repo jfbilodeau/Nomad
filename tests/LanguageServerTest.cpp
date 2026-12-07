@@ -480,6 +480,35 @@ BOOST_AUTO_TEST_CASE(foreign_template_signature_help_preserves_type_parameter_na
     BOOST_TEST(signature.find("value:unknown") == NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(array_annotations_use_rank_spelling_in_signature_help) {
+    TestDirectory directory("nomad_lsp_array_annotations");
+    const auto uri = uriFor(directory.getPath() / "arrays.nomad");
+    const NomadString source =
+        "foreign fun process values:int[* *] return int[]\n"
+        "grid = new int[2 3]\nprocess grid\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/signatureHelp", uri, source, "process grid", 12) +
+        symbolRequest(11, "textDocument/signatureHelp", uri, source, "new int[2 3]", 10) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) replies.emplace(message.at("id").as_int64(), message);
+    }
+
+    const auto signature = json::serialize(replies.at(10).at("result"));
+    BOOST_TEST(signature.find("process values:int[* *] -> int[]") != NomadString::npos);
+    const auto& constructor = replies.at(11).at("result").as_object();
+    const auto& signatures = constructor.at("signatures").as_array();
+    BOOST_REQUIRE_EQUAL(signatures.size(), 3U);
+    const auto& selected = signatures[constructor.at("activeSignature").as_int64()].as_object();
+    BOOST_TEST(selected.at("label").as_string() == "new Array2<int> size1:int size2:int -> int[* *]");
+    BOOST_TEST(constructor.at("activeParameter").as_int64() == 1);
+}
+
 BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_headers)
 {
     TestDirectory directory("nomad_lsp_contextual_init");

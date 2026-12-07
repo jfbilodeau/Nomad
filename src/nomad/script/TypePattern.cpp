@@ -2,6 +2,8 @@
 
 #include <nomad/script/TypePattern.hpp>
 
+#include <nomad/collections/ArrayType.hpp>
+
 #include <nomad/script/Type.hpp>
 
 namespace nomad {
@@ -29,7 +31,16 @@ NomadString TypePattern::getTypeName(const std::span<const NomadString> typePara
         return typeParameters[parameter->index];
     }
 
-    auto name = std::get<NomadString>(type) + "<";
+    const auto& family = std::get<NomadString>(type);
+    if (arguments.size() == 1) {
+        for (auto rank = NomadIndex{1}; rank <= 3; ++rank) {
+            if (family == "Array" + std::to_string(rank)) {
+                return getArraySourceTypeName(arguments.front().getTypeName(typeParameters), rank);
+            }
+        }
+    }
+
+    auto name = family + "<";
     for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
         if (index != 0) {
             name += " ";

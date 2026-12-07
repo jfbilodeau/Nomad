@@ -92,18 +92,40 @@ std::vector<const Callable*> findCallables(
                 runtime.getTypeManager().getParameterizedConstructorName(constructorName, arguments);
             type = runtime.getTypeManager().getTypeByName(specializedName);
         } else {
-            type = parser::parseType(&context, &tokens);
+            type = parser::parseTypeBase(&context, &tokens);
         }
-        const auto* composite = type ? type->asCompositeType() : nullptr;
-        if (composite == nullptr) return {};
-        for (const auto* constructor : composite->getConstructors()) {
-            if (canAccessConstructor(
-                runtime,
-                constructor->getId(),
-                declaringType,
-                context.getSourceName()
-            )) {
-                callables.push_back(constructor);
+
+        if (type != nullptr && tokens.is("[")) {
+            if (type->isVoid() || type->isInternal() || type->isStruct()) {
+                return {};
+            }
+
+            tokens.next();
+            for (auto rank = NomadIndex{1}; rank <= 3; ++rank) {
+                const auto* arrayType = runtime.getTypeManager().getParameterizedType(
+                    "Array" + std::to_string(rank), {type}
+                );
+                if (arrayType == nullptr) {
+                    return {};
+                }
+
+                for (const auto* constructor : arrayType->asCompositeType()->getConstructors()) {
+                    callables.push_back(constructor);
+                }
+            }
+
+        } else {
+            const auto* composite = type ? type->asCompositeType() : nullptr;
+            if (composite == nullptr) return {};
+            for (const auto* constructor : composite->getConstructors()) {
+                if (canAccessConstructor(
+                    runtime,
+                    constructor->getId(),
+                    declaringType,
+                    context.getSourceName()
+                )) {
+                    callables.push_back(constructor);
+                }
             }
         }
 

@@ -296,7 +296,7 @@ contract. It must obey the ordinary result ownership and aggregate-storage rules
 For a source declaration such as:
 
 ```nomad
-foreign fun empty signature:delegate<Callback> return Array1<Callback>
+foreign fun empty signature:delegate<Callback> return Callback[]
 ```
 
 a host using the fundamental language runtime can bind:
@@ -327,6 +327,10 @@ Include `<nomad/collections/Array1Type.hpp>` and
 `<nomad/collections/Array1dObject.hpp>` alongside the Runtime/VM headers.
 Array types are registered automatically by Runtime and are supplied by
 `Nomad::Language`; no collections module is required for this binding.
+The source array spellings normalize to the existing native descriptors:
+`T[]` and `T[*]` use `Array1<T>`, and two/three stars use `Array2<T>`/`Array3<T>`.
+`Type::getTypeName()` preserves those native names; `getSourceTypeName()` reports
+the bracket spelling for mutable arrays. No additional storage type is created.
 Concrete specializations are shared across VMs in the Runtime and reused for the
 same inferred type arguments. Binding after compilation populates already
 created specializations. Replacing a factory updates those implementations

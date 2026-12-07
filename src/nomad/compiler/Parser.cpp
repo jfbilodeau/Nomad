@@ -35,6 +35,49 @@ namespace {
 bool parseTypePatternName(
     CompilerContext* context,
     Tokenizer* tokens,
+    NomadIndex depth,
+    TypePattern& pattern,
+    std::vector<NomadString>* typeParameters,
+    bool introduceParameters,
+    NomadString name = {}
+);
+
+bool resolveTypePatternFamily(CompilerContext* context, Tokenizer* tokens, TypePattern& pattern) {
+    const auto& name = std::get<NomadString>(pattern.type);
+    std::vector<const Type*> arguments;
+    auto concrete = true;
+    for (const auto& argumentPattern : pattern.arguments) {
+        const auto* argument = argumentPattern.getConcreteType();
+        if (argument != nullptr && (argument->isVoid() || argument->isInternal() || argument->isStruct())) {
+            context->addError("Invalid type argument '" + argument->getTypeName() + "' for '" + name + "'", tokens);
+
+            return false;
+        }
+
+        concrete = concrete && argument != nullptr;
+        arguments.push_back(argument);
+    }
+
+    if (!concrete) {
+        return true;
+    }
+
+    const auto* type = context->getRuntime()->getTypeManager().getParameterizedType(name, arguments);
+    if (type == nullptr) {
+        context->addError("Cannot resolve parameterized type '" + name + "'", tokens);
+
+        return false;
+    }
+
+    pattern.type = type;
+    pattern.arguments.clear();
+
+    return true;
+}
+
+bool parseTypePatternBase(
+    CompilerContext* context,
+    Tokenizer* tokens,
     const NomadIndex depth,
     TypePattern& pattern,
     std::vector<NomadString>* typeParameters,
@@ -61,8 +104,7 @@ bool parseTypePatternName(
             return false;
         }
 
-        std::vector<const Type*> arguments;
-        auto concrete = true;
+        pattern.type = name;
         while (!tokens->is(">")) {
             if (tokens->endOfLine()) {
                 context->addError("Expected '>' to close type arguments for '" + name + "'", tokens);
@@ -77,45 +119,20 @@ bool parseTypePatternName(
                 return false;
             }
 
-            const auto* argument = argumentPattern.getConcreteType();
-            if (argument != nullptr && (argument->isVoid() || argument->isInternal() || argument->isStruct())) {
-                context->addError("Invalid type argument '" + argument->getTypeName() + "' for '" + name + "'", tokens);
-
-                return false;
-            }
-
-            concrete = concrete && argument != nullptr;
-            arguments.push_back(argument);
             pattern.arguments.push_back(std::move(argumentPattern));
         }
 
         tokens->next();
-        if (arguments.size() != *argumentCount) {
+        if (pattern.arguments.size() != *argumentCount) {
             context->addError(
                 "Parameterized type '" + name + "' expects " + std::to_string(*argumentCount) +
-                " type arguments, got " + std::to_string(arguments.size()), tokens
+                " type arguments, got " + std::to_string(pattern.arguments.size()), tokens
             );
 
             return false;
         }
 
-        if (!concrete) {
-            pattern.type = std::move(name);
-
-            return true;
-        }
-
-        const auto* type = runtime->getTypeManager().getParameterizedType(name, arguments);
-        if (type == nullptr) {
-            context->addError("Cannot resolve parameterized type '" + name + "'", tokens);
-
-            return false;
-        }
-
-        pattern.type = type;
-        pattern.arguments.clear();
-
-        return true;
+        return resolveTypePatternFamily(context, tokens, pattern);
     }
 
     if (argumentCount && runtime->getTypeByName(name) == nullptr) {
@@ -166,6 +183,60 @@ bool parseTypePatternName(
     return true;
 }
 
+bool parseTypePatternName(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    const NomadIndex depth,
+    TypePattern& pattern,
+    std::vector<NomadString>* typeParameters,
+    const bool introduceParameters,
+    NomadString name
+) {
+    if (!parseTypePatternBase(
+        context,
+        tokens,
+        depth,
+        pattern,
+        typeParameters,
+        introduceParameters,
+        std::move(name)
+    )) {
+        return false;
+    }
+
+    auto suffixDepth = depth;
+    while (tokens->is("[")) {
+        if (++suffixDepth >= 64) {
+            context->addError("Type nesting exceeds the maximum depth of 64", tokens);
+
+            return false;
+        }
+
+        tokens->next();
+        auto rank = NomadIndex{0};
+        while (tokens->is("*")) {
+            ++rank;
+            tokens->next();
+        }
+
+        if (!tokens->is("]") || rank > 3) {
+            context->addError("Array annotations require '[]' or one to three '*' dimension markers", tokens);
+
+            return false;
+        }
+
+        tokens->next();
+        TypePattern array{NomadString{"Array"} + std::to_string(rank == 0 ? 1 : rank), {}};
+        array.arguments.push_back(std::move(pattern));
+        pattern = std::move(array);
+        if (!resolveTypePatternFamily(context, tokens, pattern)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 const Type* parseTypeName(
     CompilerContext* context,
     Tokenizer* tokens,
@@ -184,6 +255,23 @@ const Type* parseTypeName(
 
 const Type* parseType(CompilerContext* context, Tokenizer* tokens) {
     return parseTypeName(context, tokens, 0);
+}
+
+const Type* parseTypeBase(CompilerContext* context, Tokenizer* tokens, NomadString name) {
+    TypePattern pattern;
+    if (!parseTypePatternBase(
+        context,
+        tokens,
+        0,
+        pattern,
+        nullptr,
+        false,
+        std::move(name)
+    )) {
+        return nullptr;
+    }
+
+    return pattern.getConcreteType();
 }
 
 bool parseTypePattern(
@@ -1388,6 +1476,37 @@ bool isArgumentStart(const Tokenizer* tokens) {
            getUnaryOperator(tokens->currentToken().textValue) != UnaryOperator::Unknown;
 }
 
+bool parseBracketExpressions(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    std::vector<std::unique_ptr<Expression>>& expressions,
+    const NomadStringView description
+) {
+    if (!tokens->expect("[")) {
+        return false;
+    }
+
+    while (!tokens->endOfLine() && !tokens->is("]")) {
+        auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
+        if (expression == nullptr) {
+            return false;
+        }
+
+        expressions.push_back(std::move(expression));
+    }
+
+    if (!tokens->is("]")) {
+        context->addError("Expected ']' after " + NomadString{description}, tokens);
+
+        return false;
+    }
+
+    tokens->next();
+
+    return true;
+}
+
 std::unique_ptr<Expression> parseConstructorExpression(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -1470,10 +1589,11 @@ std::unique_ptr<Expression> parseConstructorExpression(
                 tokens->getCursor()
             );
         }
-        const auto* type = parseTypeName(context, tokens, 0, constructorName);
+        const auto* type = parseTypeBase(context, tokens, constructorName);
         if (type == nullptr) {
             return nullptr;
         }
+
         constructorName = type->getTypeName();
     } else {
         NomadString sourceName;
@@ -1483,8 +1603,50 @@ std::unique_ptr<Expression> parseConstructorExpression(
 
         constructorName = context->getCompiler()->resolveDeclarationName(constructorName, function);
     }
-    std::vector<const Callable*> candidates;
     const auto* classType = runtime->getTypeByName(constructorName);
+    ArgumentList arguments;
+    const auto arrayConstruction = tokens->is("[");
+    if (arrayConstruction) {
+        if (classType == nullptr) {
+            context->addError("Unknown array element type '" + constructorName + "'", tokens);
+
+            return nullptr;
+        }
+
+        std::vector<std::unique_ptr<Expression>> dimensions;
+        if (!parseBracketExpressions(context, function, tokens, dimensions, "array dimensions")) {
+            return nullptr;
+        }
+
+        if (dimensions.empty() || dimensions.size() > 3) {
+            context->addError("Array construction requires one to three dimension expressions", tokens);
+
+            return nullptr;
+        }
+
+        TypePattern pattern{
+            NomadString{"Array"} + std::to_string(dimensions.size()),
+            {{classType}}
+        };
+        if (!resolveTypePatternFamily(context, tokens, pattern)) {
+            return nullptr;
+        }
+
+        classType = pattern.getConcreteType();
+        constructorName = classType->getTypeName();
+        for (auto& dimension : dimensions) {
+            const auto dimensionLine = dimension->getLine();
+            const auto dimensionColumn = dimension->getColumn();
+            arguments.addExpressionArgument(
+                dimensionLine,
+                dimensionColumn,
+                runtime->getIntegerType(),
+                std::move(dimension)
+            );
+        }
+    }
+
+    std::vector<const Callable*> candidates;
     if (const auto* composite = classType != nullptr ? classType->asCompositeType() : nullptr) {
         for (const auto* constructor : composite->getConstructors()) {
             candidates.push_back(constructor);
@@ -1495,8 +1657,7 @@ std::unique_ptr<Expression> parseConstructorExpression(
         return nullptr;
     }
 
-    ArgumentList arguments;
-    if (!parseCallableArguments(context, function, tokens, candidates, &arguments, true)) {
+    if (!arrayConstruction && !parseCallableArguments(context, function, tokens, candidates, &arguments, true)) {
         return nullptr;
     }
 
@@ -1547,25 +1708,17 @@ std::unique_ptr<Expression> parsePostfixExpression(
         if (tokens->is("[")) {
             const auto line = tokens->getLineIndex();
             const auto column = tokens->getColumnIndex();
-            tokens->next();
-            if (tokens->is(TokenType::Operator) && tokens->is("]")) {
-                context->addError("Indexer requires at least one index", tokens);
-                return nullptr;
-            }
             std::vector<std::unique_ptr<Expression>> indexes;
-            while (!tokens->endOfLine() && (!tokens->is(TokenType::Operator) || !tokens->is("]"))) {
-                auto index = parseLogicalAndExpression(context, function, tokens, nullptr);
-                if (index == nullptr) {
-                    return nullptr;
-                }
-
-                indexes.push_back(std::move(index));
-            }
-            if (!tokens->is(TokenType::Operator) || !tokens->is("]")) {
-                context->addError("Expected ']' after index expressions", tokens);
+            if (!parseBracketExpressions(context, function, tokens, indexes, "index expressions")) {
                 return nullptr;
             }
-            tokens->next();
+
+            if (indexes.empty()) {
+                context->addError("Indexer requires at least one index", tokens);
+
+                return nullptr;
+            }
+
             expression = finishExpression(
                 std::make_unique<IndexerExpression>(
                     parent,

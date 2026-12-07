@@ -4476,8 +4476,49 @@ loading dependency DLLs or creating an alternative runtime. Callable-target
 metadata, filtering, and the Nomad-first test module, caller-info annotations,
 and test CLI remain later increments.
 
-Stop for review after validating core promotion before implementing the selected
-array syntax. No separate test runtime is introduced.
+##### Intrinsic array syntax: implemented and validated
+
+The user approved the next reviewable increment:
+
+- Accept T[] and T[*] as equivalent one-dimensional annotations, and T[* *] /
+  T[* * *] as rectangular rank-two/rank-three annotations. Lower these through
+  existing Array1/Array2/Array3 families, including generic type patterns and
+  nested generic arguments. Keep native type names and existing spellings.
+- Parse new T[size ...] through the existing rank-specific constructors.
+  Share bracket-expression parsing with indexed access; retain existing VM call
+  operations, one-time/right-to-left argument evaluation, positive dimension
+  requirements, default initialization, bounds behavior, and ownership.
+- Use bracket rank spelling in source metadata and editor help. Keep read-only
+  array annotations unchanged; do not add a new mutability syntax.
+- Declare system.getFunctions with return T[], retaining its existing
+  Array1<T> result type and specialization factory contract.
+- Add focused regression sources for annotation equivalence, runtime behavior,
+  generic substitution, invalid markers/types/ranks, and editor help.
+  Build and smoke validation only; the user will run unit tests separately.
+
+Validation completed:
+
+- ALL_BUILD passed; focused regression tests were compiled but not executed.
+- Module-free compilation accepted rank annotations, legacy spellings,
+  generic array parameter/return inference, and nested generic returns.
+- Regular headless runtime and standalone package smoke checks passed for
+  ranks one/two/three, defaults, reference aliases, read-only snapshots,
+  nested/reference elements, bounds behavior, and one-time/right-to-left
+  dimension evaluation.
+- system.getFunctions discovered and invoked callbacks with array parameters
+  and array returns; signature metadata reports the new source spelling.
+- Nine invalid annotation/type/rank cases produced the expected diagnostics.
+  Zero, negative, and overflowing sizes compiled and failed at runtime.
+- Array hover and incomplete constructor signature help passed over LSP;
+  ordinary and legacy array constructor help remained available.
+- Repeated grammar exports matched and highlighted the approved suffixes.
+  Existing game/log bindings remained current; refreshed strict MkDocs passed.
+- A system-only array/discovery project compiled and packaged without
+  collections, game, log, or graphical binaries.
+
+Length and shape APIs, explicit empty dimensions, broader array ranks, and
+eventual Nomad implementations remain separate decisions. No new VM opcode or
+separate test runtime is introduced. Stop for review after this syntax increment.
 
 ## Language: properties and private declarations
 

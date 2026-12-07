@@ -126,7 +126,7 @@ and invocation.
 
 ## Function discovery
 
-`system.getFunctions signature:delegate<T> return Array1<T>` returns a snapshot
+`system.getFunctions signature:delegate<T> return T[]` returns a snapshot
 of compiled, capture-free Nomad functions with matching parameter and return
 types. Parameter names do not affect matching.
 
@@ -154,7 +154,7 @@ functions, methods, constructors, uncompiled declarations, and callbacks needing
 captured values are excluded.
 
 Results use catalog registration order. An empty result is a valid zero-length
-`Array1<T>`. Later compilation can change a subsequent query's membership without
+`T[]` (`Array1<T>`). Later compilation can change a subsequent query's membership without
 changing an earlier array. Returned callbacks use normal closure ownership and
 can be invoked on another VM in the same Runtime. Like other callbacks, they
 must not outlive their Runtime.

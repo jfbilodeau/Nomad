@@ -725,8 +725,8 @@ BOOST_AUTO_TEST_CASE(foreign_templates_substitute_nested_returns_from_static_sig
     fixture.addFunction("main",
         "delegate Query value:int return int\n"
         "delegate Equivalent renamed:int return int\n"
-        "foreign fun empty signature:delegate<Callback> return Array1<Callback>\n"
-        "foreign fun nested value:Value return Array1<Array1<Value>>\n"
+        "foreign fun empty signature:delegate<Callback> return Callback[*]\n"
+        "foreign fun nested value:Value return Array1<Value[]>\n"
         "fun select signature:delegate<Query>\nreturn signature\nend\n"
         "first = empty Query\n"
         "second = empty Equivalent\n"
@@ -798,6 +798,40 @@ BOOST_AUTO_TEST_CASE(foreign_templates_infer_trailing_callback_types_without_cha
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 42);
     BOOST_TEST(runtime.getNativeFunctionTemplate(runtime.getFunctionId("apply"))->getSpecializations().size() == 1U);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_templates_infer_array_elements_through_starred_rank_annotations) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "foreign fun echo values:Element[* *] return Element[* *]\n"
+        "foreign fun one values:Element[*] return Element[]\n"
+        "grid = new int[2 3]\ngrid[1 2] = 42\n"
+        "values = new string[2]\nvalues[1] = \"array\"\n"
+        "assert (one values)[1] == \"array\"\n"
+        "return (echo grid)[1 2]\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const NativeFunctionTemplateFactory factory = [](
+        const std::vector<const Type*>&,
+        const std::vector<Parameter>& parameters,
+        const Type* returnType
+    ) -> NativeFunctionFn {
+        BOOST_TEST(parameters[0].type == returnType);
+
+        return [returnType](VirtualMachine* machine) {
+            RuntimeValue result;
+            returnType->copyValue(&machine->getParameter(0), &result);
+            machine->setResult(result);
+        };
+    };
+    runtime.bindNativeFunctionTemplate(runtime.getFunctionId("echo"), factory);
+    runtime.bindNativeFunctionTemplate(runtime.getFunctionId("one"), factory);
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_TEST(runtime.getNativeFunctionTemplate(runtime.getFunctionId("echo"))->getReturnTypeName() == "Element[* *]");
+    BOOST_TEST(runtime.getNativeFunctionTemplate(runtime.getFunctionId("one"))->getReturnTypeName() == "Element[]");
 }
 
 BOOST_AUTO_TEST_CASE(foreign_template_errors_preserve_registered_types_and_reject_conflicting_bindings) {

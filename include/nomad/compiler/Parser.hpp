@@ -48,6 +48,7 @@ using StatementBlockFn = bool (*)(const Tokenizer*);
 namespace parser {
 
 [[nodiscard]] const Type* parseType(CompilerContext* context, Tokenizer* tokens);
+[[nodiscard]] const Type* parseTypeBase(CompilerContext* context, Tokenizer* tokens, NomadString name = {});
 [[nodiscard]] bool parseTypePattern(
     CompilerContext* context,
     Tokenizer* tokens,

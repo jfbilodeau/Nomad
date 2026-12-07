@@ -969,6 +969,59 @@ context variable if it does not already exist.
 
 ---
 
+## Arrays
+
+Fixed-size arrays are built into the language runtime and require no module.
+Array annotations put the rank after the element type:
+
+| Annotation | Meaning | Existing equivalent |
+| --- | --- | --- |
+| `T[]` or `T[*]` | One-dimensional array | `Array1<T>` |
+| `T[* *]` | Rectangular two-dimensional array | `Array2<T>` |
+| `T[* * *]` | Rectangular three-dimensional array | `Array3<T>` |
+
+The stars mark dimensions, not sizes. The two one-dimensional spellings denote
+the same type; diagnostics and metadata use `T[]`.
+
+```nomad
+fun sum values:int[]
+    total = 0
+    for value in values
+        total = total + value
+    end
+    return total
+end
+
+fun readCell grid:string[* *]
+    return grid[1 2]
+end
+
+numbers = new int[10]
+grid = new string[3 4]
+volume = new float[2 3 4]
+numbers[0] = 42
+grid[1 2] = "array"
+```
+
+Construction supplies one `int` size expression per dimension between brackets.
+Each is evaluated once, in the existing right-to-left argument order. All sizes
+must be positive; zero, negative, and overflowing sizes keep their runtime
+errors. Sizes are not part of the annotated type, so `int[10]` is not an annotation.
+`new int[]` has no sizes and is not a construction expression.
+
+Array annotations also work inside generic type arguments and foreign return
+annotations, including generic patterns such as `T[* *]`.
+Existing `Array1<T>`, `Array2<T>`, `Array3<T>`, and `new Array<T> size ...`
+spellings remain available. Arrays keep their existing defaults, reference
+semantics, indexing, `count`, and read-only snapshot behavior. See
+[Fixed-size arrays](nomad-collections.md#fixed-size-arrays).
+
+After `new`, a sized bracket constructs an array of the preceding type.
+Parenthesize an ordinary constructor expression before indexing its result:
+`(new Indexable)[0]`.
+
+---
+
 ## Variables and variable kinds
 
 Variables in compiled code are implicitly declared through assignment. The assigned value determines the variable type and that type is then fixed for that variable.
@@ -1534,7 +1587,7 @@ arguments:
 
 ```nomad
 foreign fun echo value:Element return Element
-foreign fun empty signature:delegate<Callback> return Array1<Callback>
+foreign fun empty signature:delegate<Callback> return Callback[]
 ```
 
 An otherwise unresolved, unqualified name in a parameter annotation introduces
@@ -1545,7 +1598,7 @@ type parameters introduced in parameter annotations.
 
 No `<T>` list follows the function name. Calls infer the types from argument
 values, including nested registered families such as `delegate<T>`,
-`Array1<T>`, and `List<T>`. Repeated occurrences must agree. A typed signature
+`T[]`, `T[* *]`, and `List<T>`. Repeated occurrences must agree. A typed signature
 selector supplies its static callback type; erasing it to bare `delegate`
 removes the information needed to infer `T`.
 Array type families are built into the language runtime. Load the collections
@@ -1562,7 +1615,7 @@ do not introduce implicit type parameters in this increment.
 
 The C++ host binds a specialization factory, not a separate implementation for
 every call. Missing factories stop startup like missing ordinary foreign
-implementations. `Array1<T>` is the existing one-dimensional array annotation;
+implementations. `T[]` and `Array1<T>` denote the same one-dimensional type;
 `Array<T>` remains the constructor facade whose dimension is selected by the
 number of size arguments.
 

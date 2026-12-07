@@ -7,6 +7,7 @@
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/EnumType.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -605,6 +606,59 @@ BOOST_AUTO_TEST_CASE(interpreter_context_variables_keep_their_type)
     BOOST_REQUIRE(interpreter.getInterpreter().execute("global.interpreterTyped = 10", interpreter));
     BOOST_TEST(!interpreter.getInterpreter().execute("global.interpreterTyped = \"text\"", interpreter));
     BOOST_TEST(interpreter.hasError());
+}
+
+BOOST_AUTO_TEST_CASE(array_rank_annotations_and_construction_reuse_existing_array_types) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "fun sum values:int[]\n"
+        "total = 0\nfor value in values\ntotal = total + value\nend\nreturn total\nend\n"
+        "fun starred values:int[*]\nreturn sum values\nend\n"
+        "fun gridValue values:string[* *]\nreturn values[1 2]\nend\n"
+        "fun volumeValue values:float[* * *]\nreturn values[1 2 3]\nend\n"
+        "numbers = new int[3]\nnumbers[1] = 42\n"
+        "grid = new string[2 3]\ngrid[1 2] = \"array\"\n"
+        "volume = new float[2 3 4]\nvolume[1 2 3] = 1.5\n"
+        "legacy = new Array<int> 2\nlegacy[0] = 7\n"
+        "assert (sum legacy) == 7\n"
+        "assert (gridValue grid) == \"array\"\nassert (volumeValue volume) == 1.5\n"
+        "return starred numbers\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    auto& runtime = fixture.getRuntime();
+    const auto* first = runtime.getScriptFunction(runtime.getScriptFunctionId("sum"))->getParameterType(0);
+    const auto* equivalent = runtime.getScriptFunction(runtime.getScriptFunctionId("starred"))->getParameterType(0);
+    BOOST_TEST(first == equivalent);
+    BOOST_TEST(first == runtime.getTypeByName("Array1<int>"));
+    BOOST_TEST(first->getSourceTypeName() == "int[]");
+    BOOST_TEST(runtime.getScriptFunction(runtime.getScriptFunctionId("gridValue"))->getParameterType(0)->getSourceTypeName() ==
+        "string[* *]");
+}
+
+BOOST_AUTO_TEST_CASE(array_rank_syntax_rejects_invalid_markers_dimensions_and_element_types) {
+    for (const auto& [source, diagnostic] : std::vector<std::pair<NomadString, NomadString>>{
+        {"fun use values:int[2]\nend", "Array annotations require"},
+        {"fun use values:int[* * * *]\nend", "Array annotations require"},
+        {"values = new int[]", "one to three dimension expressions"},
+        {"values = new int[1 2 3 4]", "one to three dimension expressions"},
+        {"values = new int[1.5]", "No overload"},
+        {
+            "fun accept values:int[* *]\nreturn values.count\nend\n"
+            "values = new int[3]\naccept values",
+            "Expected int[* *] but got int[]"
+        },
+        {"values = new int[1", "Expected ']'"},
+        {"struct Point\nend\nvalues = new Point[2]", "Invalid type argument 'Point'"},
+        {"foreign fun use values:int[]\nforeign fun use values:int[*]", "Cannot declare foreign callable 'use'"}
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            const auto errors = compileErrors(source);
+            BOOST_TEST(errors.find(diagnostic) != NomadString::npos, errors);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

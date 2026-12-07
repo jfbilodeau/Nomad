@@ -72,7 +72,7 @@ void NativeFunction::setFn(NativeFunctionFn fn) {
 
 NomadString NativeFunction::getReturnTypeName() const {
     if (getReturnType() != nullptr) {
-        return getReturnType()->getTypeName();
+        return getReturnType()->getSourceTypeName();
     }
     return "unknown";
 }

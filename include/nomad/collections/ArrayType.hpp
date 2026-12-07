@@ -7,6 +7,8 @@
 
 namespace nomad {
 
+[[nodiscard]] NomadString getArraySourceTypeName(NomadStringView elementTypeName, NomadIndex dimensionCount);
+
 class ArrayObject;
 
 using ArrayObjectRef = Reference<ArrayObject>;
@@ -18,6 +20,7 @@ public:
     ~ArrayType() override;
 
     void initValue(RuntimeValue* value) const override;
+    [[nodiscard]] NomadString getSourceTypeName() const override;
     [[nodiscard]] const Type* getElementType() const;
     [[nodiscard]] NomadIndex getDimensionCount() const;
 

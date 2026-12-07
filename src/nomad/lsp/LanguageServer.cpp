@@ -282,11 +282,12 @@ ApiAnalysis analyzeApiSymbols(
         if (!isVisibleDeclaration(lookupKey) || lookupKey.find('$') != NomadString::npos) continue;
         auto signature = function->getQualifiedName();
         auto documentation = function->getDoc();
-        for (const auto& parameter : function->getParameters()) {
+        for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
+            const auto& parameter = function->getParameters()[index];
             const auto shape = runtime->getParameterShape(parameter.type);
             if (shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
                 shape == ParameterShape::SourceLine) continue;
-            const auto typeName = parameter.getTypeName();
+            const auto typeName = function->getParameterTypeName(index);
             signature += " " + parameter.name + ":" + typeName;
             if (!parameter.doc.empty()) {
                 documentation += "\n\n- `" + parameter.name + "`: " + parameter.doc;

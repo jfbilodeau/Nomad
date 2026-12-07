@@ -251,6 +251,19 @@ for callback in callbacks
 end
 assert total == 17
 assert metadataProbe.calls == 3
+fun sumArray values:int[*]
+    total = 0
+    for value in values
+        total = total + value
+    end
+    return total
+end
+values = new int[3]
+values[1] = 42
+assert (sumArray values) == 42
+grid = new string[2 3]
+grid[1 2] = "array"
+assert grid[1 2] == "array"
 print "DELEGATE_SIGNATURE_COMPLETE"
 system.exit
 ]=])

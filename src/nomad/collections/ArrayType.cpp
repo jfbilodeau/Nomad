@@ -6,6 +6,25 @@
 
 namespace nomad {
 
+NomadString getArraySourceTypeName(const NomadStringView elementTypeName, const NomadIndex dimensionCount) {
+    if (dimensionCount < 1 || dimensionCount > 3) {
+        throw NomadException("Invalid array rank for source type name");
+    }
+
+    auto name = NomadString{elementTypeName} + "[";
+    if (dimensionCount > 1) {
+        for (auto dimension = NomadIndex{0}; dimension < dimensionCount; ++dimension) {
+            if (dimension != 0) {
+                name += " ";
+            }
+
+            name += "*";
+        }
+    }
+
+    return name + "]";
+}
+
 ArrayType::ArrayType(
     Runtime* runtime,
     TypeId id,
@@ -32,6 +51,10 @@ ArrayType::ArrayType(
 }
 
 ArrayType::~ArrayType() = default;
+
+NomadString ArrayType::getSourceTypeName() const {
+    return getArraySourceTypeName(getElementType()->getSourceTypeName(), m_dimensionCount);
+}
 
 void ArrayType::initValue(RuntimeValue* value) const {
     if (m_emptyArray == nullptr) {
