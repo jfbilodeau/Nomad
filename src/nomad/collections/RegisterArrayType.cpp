@@ -53,21 +53,18 @@ void registerArrayFamily(
             const auto* type = runtime->getType(id).value();
             registerMembers(type, writable);
             const auto* classType = static_cast<const ArrayType*>(type);
-            const auto elementCountGetter = [](VirtualMachine* machine, RuntimeValue& result) {
-                const auto* array = machine->getThisAs<ArrayObject>();
-                result.setIntegerValue(static_cast<NomadInteger>(array->getCount()));
-            };
-            for (const auto* propertyName : {"count", "length"}) {
-                const auto propertyId = runtime->registerNativeClassProperty(id, {
-                    .valueType = runtime->getIntegerType(),
-                    .name = propertyName,
-                    .getter = elementCountGetter,
-                    .setter = {},
-                    .documentation = NomadDoc("The total number of elements, equal to the product of the dimensions.")
-                });
-                if (propertyId.isInvalid()) {
-                    throw NomadException("Failed to register Array." + NomadString{propertyName});
-                }
+            const auto countId = runtime->registerNativeClassProperty(id, {
+                .valueType = runtime->getIntegerType(),
+                .name = "count",
+                .getter = [](VirtualMachine* machine, RuntimeValue& result) {
+                    const auto* array = machine->getThisAs<ArrayObject>();
+                    result.setIntegerValue(static_cast<NomadInteger>(array->getCount()));
+                },
+                .setter = {},
+                .documentation = NomadDoc("The total number of elements, equal to the product of the dimensions.")
+            });
+            if (countId.isInvalid()) {
+                throw NomadException("Failed to register Array.count");
             }
 
             const auto* shapeType = resolveArrayType(runtime, "Array1", runtime->getIntegerType());

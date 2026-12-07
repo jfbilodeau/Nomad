@@ -46,8 +46,8 @@ one-dimensional arrays support iteration. Read-only maps retain `contains`,
 `keys`, `values`, and `entries`; the latter three return independent, writable
 array snapshots just as they do on mutable maps. Object values in those arrays
 still share references.
-Read-only arrays also retain `length` and `shape`; the latter returns a fresh,
-mutable dimension snapshot.
+Read-only arrays also retain `shape`, which returns a fresh, mutable dimension
+snapshot.
 
 Indexed writes and mutating methods are unavailable. There are no script
 constructors for read-only collections and no implicit conversion between
@@ -212,7 +212,7 @@ Construct arrays with one `int` size per dimension. The result type is
 line = new int[10]
 grid = new string[3 4]
 volume = new float[2 3 4]
-total = grid.length # 12
+total = grid.count # 12
 dimensions = volume.shape # [2 3 4]
 ```
 
@@ -228,15 +228,15 @@ compile-time errors.
 Elements start with their type's default value: zero, `false`, empty strings,
 distinct empty lists, or shared empty arrays. Internal empty-array defaults have
 zero in every dimension.
-The read-only `length` property gives the total element count, equal to the
-product of all dimensions. `count` remains available with the same value.
+The read-only `count` property gives the total element count, equal to the
+product of all dimensions.
 The read-only `shape` property creates a new mutable `int[]` containing all
 dimension sizes. Editing it changes neither the array nor subsequent snapshots.
 These properties are also available on read-only arrays.
 
 ```nomad
 empty = new int[2 0 3]
-assert empty.length == 0
+assert empty.count == 0
 dimensions = empty.shape # [2 0 3]
 dimensions[0] = 99
 assert empty.shape[0] == 2

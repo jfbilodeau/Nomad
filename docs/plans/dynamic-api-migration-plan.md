@@ -4520,12 +4520,12 @@ At completion of the syntax increment, length/shape and explicit zero-sized
 dimensions remained separate decisions. No new VM opcode or separate test
 runtime was introduced.
 
-##### Array length, shape, and zero-sized dimensions: implemented and validated
+##### Array count, shape, and zero-sized dimensions: implemented and validated
 
 The user approved the next reviewable increment:
 
-- length equals the product of all dimension sizes. Reuse the existing total
-  element-count calculation; retain count.
+- count equals the product of all dimension sizes. Reuse the existing total
+  element-count calculation.
 - shape returns a fresh mutable int[] containing the dimensions, including for
   read-only arrays. Editing the returned array does not resize the source.
 - Allow zero-sized dimensions and preserve the full shape of empty arrays and
@@ -4546,14 +4546,14 @@ Validation completed:
 - ALL_BUILD passed; focused regression sources compiled but unit tests were not
   executed.
 - Module-free compilation and read-only-first array registration passed.
-- Regular headless runtime and standalone package checks passed for lengths,
+- Regular headless runtime and standalone package checks passed for counts,
   fresh mutable dimension snapshots, empty arrays in all ranks, preserved
   read-only shapes, empty iteration, bounds behavior, defaults, discovery
   results, legacy construction, and one-time dimension evaluation.
 - Large zero-product shapes retained their dimensions without allocation
   overflow. Negative dimensions, including after zero axes, and nonzero
   element-count overflow still failed at runtime.
-- Assignments to length/shape were rejected on mutable and read-only arrays.
+- Assignments to count/shape were rejected on mutable and read-only arrays.
 - LSP hover displayed source array spellings; direct and chained completion
   passed with canonical lookup metadata preserved.
 - Existing game/log bindings remained current, repeated grammar exports
@@ -4561,6 +4561,14 @@ Validation completed:
 
 Stop for review after this increment. Broader ranks and eventual Nomad
 implementations remain later decisions.
+
+Follow-up correction: use count as the sole array element-count property.
+Remove the duplicate length property rather than retaining an alias, update
+dependent examples and tests, and leave string length unchanged.
+The build and focused runtime/compiler, editor, grammar, and strict
+documentation checks passed. All mutable/read-only ranks reject length,
+count remains read-only, and string length is unchanged. Regression tests
+compiled but were not executed.
 
 ## Language: properties and private declarations
 

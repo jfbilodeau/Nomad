@@ -1011,15 +1011,15 @@ overflow produce runtime errors. Sizes are not part of the annotated type, so
 `int[10]` is not an annotation.
 `new int[]` has no sizes and is not a construction expression.
 
-The read-only `length` property is the total element count: the product of all
-dimension sizes. The existing `count` property reports the same value.
+The read-only `count` property is the total element count: the product of all
+dimension sizes.
 `shape` returns a new mutable `int[]` containing one size per dimension,
 including for read-only arrays. Editing this snapshot does not resize the array.
 
 ```nomad
 dimensions = new int[1 2 3].shape # [1 2 3]
 empty = new int[2 0 3]
-assert empty.length == 0
+assert empty.count == 0
 sizes = empty.shape # [2 0 3]
 sizes[0] = 99
 assert empty.shape[0] == 2

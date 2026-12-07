@@ -613,19 +613,19 @@ BOOST_AUTO_TEST_CASE(array_bracket_construction_preserves_runtime_dimension_vali
     }
 }
 
-BOOST_AUTO_TEST_CASE(array_length_and_shape_use_existing_sizes_and_return_detached_arrays) {
+BOOST_AUTO_TEST_CASE(array_count_and_shape_use_existing_sizes_and_return_detached_arrays) {
     const auto outcome = nomad::test::runSource(
-        "fun inspect values:ReadOnlyArray1<int>\nreturn values.length + values.shape[0]\nend\n"
+        "fun inspect values:ReadOnlyArray1<int>\nreturn values.count + values.shape[0]\nend\n"
         "line = new int[3]\ngrid = new string[2 4]\nvolume = new float[1 2 3]\n"
-        "assert line.length == 3\nassert grid.length == 8\nassert volume.length == 6\n"
-        "assert volume.length == volume.count\nassert (inspect line.toReadOnly) == 6\n"
+        "assert line.count == 3\nassert grid.count == 8\nassert volume.count == 6\n"
+        "assert (inspect line.toReadOnly) == 6\n"
         "first = volume.shape\nsecond = volume.shape\n"
-        "assert first.length == 3\nassert first[0] == 1\nassert first[1] == 2\nassert first[2] == 3\n"
+        "assert first.count == 3\nassert first[0] == 1\nassert first[1] == 2\nassert first[2] == 3\n"
         "first[0] = 99\nassert second[0] == 1\nassert volume.shape[0] == 1\n"
         "snapshot = grid.toReadOnly\nsnapshotShape = snapshot.shape\nsnapshotShape[1] = 99\n"
-        "assert snapshot.length == 8\nassert snapshot.shape[1] == 4\nassert grid.shape[1] == 4\n"
+        "assert snapshot.count == 8\nassert snapshot.shape[1] == 4\nassert grid.shape[1] == 4\n"
         "inlineShape = new int[1 2 3].shape\nassert inlineShape[1] == 2\n"
-        "return volume.length\n"
+        "return volume.count\n"
     );
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
@@ -635,15 +635,15 @@ BOOST_AUTO_TEST_CASE(array_length_and_shape_use_existing_sizes_and_return_detach
 BOOST_AUTO_TEST_CASE(empty_array_shapes_survive_snapshots_and_iteration) {
     const auto outcome = nomad::test::runSource(
         "line = new int[0]\ngrid = new string[2 0]\nvolume = new int[2 0 3]\n"
-        "assert line.length == 0\nassert line.shape[0] == 0\n"
+        "assert line.count == 0\nassert line.shape[0] == 0\n"
         "iterations = 0\nfor value in line\niterations = iterations + 1\nend\nassert iterations == 0\n"
         "gridSnapshot = grid.toReadOnly\nassert gridSnapshot.shape[0] == 2\nassert gridSnapshot.shape[1] == 0\n"
         "snapshot = volume.toReadOnly\nsizes = snapshot.shape\n"
-        "assert sizes.length == 3\nassert sizes[0] == 2\nassert sizes[1] == 0\nassert sizes[2] == 3\n"
-        "assert volume.length == 0\nassert snapshot.length == 0\n"
+        "assert sizes.count == 3\nassert sizes[0] == 2\nassert sizes[1] == 0\nassert sizes[2] == 3\n"
+        "assert volume.count == 0\nassert snapshot.count == 0\n"
         "volume[1 0 2] = 42\nassert volume[1 0 2] == 0\n"
         "grid[1 0] = \"ignored\"\nassert grid[1 0] == \"\"\n"
-        "return snapshot.length\n"
+        "return snapshot.count\n"
     );
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
