@@ -2,6 +2,30 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/Location.cpp
     ${NOMAD_SOURCE_DIR}/nomad/Nomad.cpp
 
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/Array1Type.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/Array1dObject.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/Array2Type.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/Array2dObject.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/Array3Type.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/Array3dObject.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/ArrayIterator.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/ArrayObject.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/ArrayType.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/ReadOnlyArrayType.hpp
+    ${NOMAD_INCLUDE_DIR}/nomad/collections/RegisterArrayType.hpp
+
+    ${NOMAD_SOURCE_DIR}/nomad/collections/Array1Type.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/Array1dObject.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/Array2Type.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/Array2dObject.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/Array3Type.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/Array3dObject.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/ArrayIterator.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/ArrayObject.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/ArrayType.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/ReadOnlyArrayType.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/collections/RegisterArrayType.cpp
+
     ${NOMAD_SOURCE_DIR}/nomad/compiler/AccessPolicy.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Argument.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CallNode.cpp

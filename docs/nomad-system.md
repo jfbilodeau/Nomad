@@ -9,8 +9,8 @@ modules = ["system"]
 ```
 
 This module does not open a game
-window. It loads the collections module automatically and is itself loaded when
-a project selects `game`.
+window. It is loaded automatically when a project selects `game`, but does not
+load the collections or log modules.
 See [Runtime modules](modules.md) for module setup and startup behavior.
 
 The `math` hub is closed: its functions are declared by the system module and

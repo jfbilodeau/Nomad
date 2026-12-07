@@ -58,7 +58,7 @@ list(GET ARCHIVES 0 ARCHIVE)
 set(EXTRACTED "${NOMAD_TEST_ROOT}/extracted")
 file(ARCHIVE_EXTRACT INPUT "${ARCHIVE}" DESTINATION "${EXTRACTED}")
 if(NOT EXISTS "${EXTRACTED}/modules/system/${NOMAD_SYSTEM_LIBRARY}"
-    OR NOT EXISTS "${EXTRACTED}/modules/collections/${NOMAD_COLLECTIONS_LIBRARY}"
+    OR EXISTS "${EXTRACTED}/modules/collections"
     OR EXISTS "${EXTRACTED}/modules/game"
     OR EXISTS "${EXTRACTED}/modules/log" OR EXISTS "${EXTRACTED}/${NOMAD_SYSTEM_LIBRARY}")
     message(FATAL_ERROR "System application did not include exactly the required Nomad modules")

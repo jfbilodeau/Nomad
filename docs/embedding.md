@@ -299,7 +299,7 @@ For a source declaration such as:
 foreign fun empty signature:delegate<Callback> return Array1<Callback>
 ```
 
-a host with the collections module can bind:
+a host using the fundamental language runtime can bind:
 
 ```cpp
 runtime.bindNativeFunctionTemplate(
@@ -325,6 +325,8 @@ runtime.bindNativeFunctionTemplate(
 
 Include `<nomad/collections/Array1Type.hpp>` and
 `<nomad/collections/Array1dObject.hpp>` alongside the Runtime/VM headers.
+Array types are registered automatically by Runtime and are supplied by
+`Nomad::Language`; no collections module is required for this binding.
 Concrete specializations are shared across VMs in the Runtime and reused for the
 same inferred type arguments. Binding after compilation populates already
 created specializations. Replacing a factory updates those implementations

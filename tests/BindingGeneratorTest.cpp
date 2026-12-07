@@ -627,4 +627,30 @@ BOOST_AUTO_TEST_CASE(dependency_hub_extensions_generate_only_selected_members_wi
     BOOST_TEST(outputs[0].content.find("getCount") == NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(imported_foreign_templates_are_metadata_not_generated_bindings) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['dependency']\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
+        "schema = 1\n[module]\nname = 'dependency'\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
+        "open hub shared\nforeign fun callbacks signature:delegate<T> return Array1<T>\nend\n");
+    fixture.setScript("open hub shared\nfun read\nreturn 42\nend\nend\n");
+    auto options = fixture.getOptions();
+    options.sdkDirectory = fixture.getDirectory() / "sdk";
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.hubs.size() == 1U);
+    BOOST_REQUIRE(model.hubs.front().functions.size() == 1U);
+    BOOST_TEST(model.hubs.front().functions.front().name == "read");
+    BOOST_CHECK(model.hubs.front().foreignFunctions.empty());
+    fixture.setScript("open hub shared\nforeign fun own value:T return T\nend\n");
+    BOOST_CHECK_EXCEPTION(
+        static_cast<void>(analyzeModuleBindings(options)),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()}.find("specialization factories") != NomadString::npos;
+        }
+    );
+}
+
 BOOST_AUTO_TEST_SUITE_END()

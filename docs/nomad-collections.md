@@ -1,7 +1,6 @@
 # Collections module
 
-Select `collections` in `nomad.toml` to use typed lists, fixed-size
-arrays, maps, and key/value pairs:
+Select `collections` in `nomad.toml` to use typed lists, maps, and key/value pairs:
 
 ```toml
 [nomad]
@@ -11,6 +10,10 @@ modules = ["collections"]
 Add other modules to the same list when needed; for example, use
 `["game", "collections"]` in a game. See [Runtime modules](modules.md) for setup
 and [C++ embedding](embedding.md) for host integration.
+
+Fixed-size arrays and read-only array snapshots are part of the fundamental
+language runtime and need no module. Their APIs are documented below alongside
+the other containers.
 
 ## Read-only collections
 
@@ -197,6 +200,8 @@ shared references, not deep copies. Empty maps produce empty arrays. Removing
 entries releases the map's references without invalidating values held elsewhere.
 
 ## Fixed-size arrays
+
+Arrays are available even when `nomad.modules` is empty.
 
 Construct arrays with one `int` size per dimension. The result type is
 `Array1<T>`, `Array2<T>`, or `Array3<T>`, according to the number of sizes:

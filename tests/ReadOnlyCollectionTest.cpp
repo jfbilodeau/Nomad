@@ -1,7 +1,6 @@
 #include <nomad/collections/Array1dObject.hpp>
 #include <nomad/collections/ListObject.hpp>
 #include <nomad/collections/MapObject.hpp>
-#include <nomad/collections/RegisterArrayType.hpp>
 #include <nomad/collections/RegisterKeyValueType.hpp>
 #include <nomad/collections/RegisterListType.hpp>
 #include <nomad/collections/RegisterMapType.hpp>
@@ -23,7 +22,6 @@ using namespace nomad;
 namespace {
 
 void registerCollections(Runtime& runtime) {
-    registerArrayType(&runtime);
     registerKeyValueType(&runtime);
     registerListType(&runtime);
     registerMapType(&runtime);

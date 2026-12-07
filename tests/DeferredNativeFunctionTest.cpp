@@ -4,7 +4,6 @@
 
 #include <nomad/collections/Array1Type.hpp>
 #include <nomad/collections/Array1dObject.hpp>
-#include <nomad/collections/RegisterArrayType.hpp>
 
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compilation.hpp>

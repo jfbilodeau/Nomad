@@ -16,16 +16,16 @@ The SDK provides:
 
 | Module | Features |
 | --- | --- |
-| [collections](nomad-collections.md) | Typed lists, fixed-size 1D/2D/3D arrays, and string-keyed maps with indexed access. |
+| [collections](nomad-collections.md) | Typed lists, key/value pairs, and string-keyed maps with indexed access. |
 | [log](nomad-log.md) | Structured logging through the open `log` hub. |
-| [system](nomad-system.md) | Math functions, conversions, callable discovery, and orderly shutdown. Requires `collections`. |
+| [system](nomad-system.md) | Math functions, conversions, callable discovery, and orderly shutdown. |
 | [game](nomad-game.md) | Windows, input, graphics, audio, scenes, entities, and game resources. Requires `system`. |
 | [os](nomad-os.md) | Startup arguments, environment, platform and architecture enums, and paths through the `os` hub. Requires `collections`. |
 
 Dependencies are selected automatically. Listing only `game` also
-loads `system` and `collections`. A system-only project can select `["system"]`
+loads `system`. A system-only project can select `["system"]`
 without opening a game window. An empty list selects only the fundamental
-language runtime, including built-in strings and `print`.
+language runtime, including built-in strings, fixed-size arrays, and `print`.
 
 `log` is independent of the other modules. Select it explicitly for structured
 logging; neither `system` nor `game` loads it automatically.

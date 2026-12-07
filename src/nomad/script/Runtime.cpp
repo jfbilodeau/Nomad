@@ -2,6 +2,8 @@
 
 #include <nomad/script/Runtime.hpp>
 
+#include <nomad/collections/RegisterArrayType.hpp>
+
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/FunctionTemplate.hpp>
@@ -154,6 +156,7 @@ Runtime::Runtime():
         throw NomadException("Failed to register iterator type");
     }
 
+    registerArrayType(this);
     registerRangeType(this);
 
     // Register instructions

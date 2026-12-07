@@ -4419,15 +4419,65 @@ require separate review and are not implemented.
   later compilation, and cross-VM invocation. Extend the regular-runtime
   integration check with actual discovered callback execution.
 
-Build, focused tests, exports, packaging coverage, and related documentation
-validation are pending. Callable-target metadata/filtering and the Nomad-first
-test module, caller-info annotations, and test CLI remain follow-up increments.
+ALL_BUILD, a focused regular-runtime discovery smoke, and strict documentation
+validation passed. Unit execution is deferred at the user's request.
+This step was paused when source-only binding generation could not resolve
+native array-family metadata from the collections dependency.
+No dependency-DLL loading or Analysis-host workaround was approved or added.
 
-Stop for review after validating this foundation. Next implement system.getFunctions
-with the agreed one-dimensional result annotation. Function/
-closure source metadata, test-module execution, caller-info annotations, and
-generic Nomad function bodies remain subsequent reviewed work. No new VM opcode
-or separate test runtime is introduced.
+##### Intrinsic arrays: core promotion implemented and smoke-validated
+
+The user approved making arrays part of the fundamental language runtime.
+Implement one reviewable increment at a time: core availability first, then
+construction/annotation syntax after review.
+
+- Compile the existing one-, two-, and three-dimensional mutable/read-only
+  arrays and iterator into Nomad::Language and register their families during
+  Runtime construction. Keep existing storage, constructors, indexers, defaults,
+  bounds behavior, reference ownership, and one-dimensional iteration unchanged.
+  Do not add another array implementation.
+- Keep existing collection header/source paths; this is a library ownership
+  change, not a physical file reorganization.
+- Remove duplicate array registration from the collections module and host
+  fixtures. Lists, maps, and key/value pairs remain in collections.
+- Remove system's manifest and native-library dependency on collections.
+  Source-only binding analysis can now resolve native array families without
+  loading dependency DLLs.
+- Dependency hub snapshots retain generic foreign signatures as metadata,
+  rather than attempting to generate their bindings. Generating a wrapper for
+  a selected generic foreign declaration remains explicitly unsupported.
+- Validate the build and module-free/system/runtime/export smoke paths only.
+  Add focused regression cases for core availability and imported template
+  metadata, but leave unit execution to the user's GCC checks.
+
+The user selected star-based rank notation for the subsequent syntax increment:
+T[] and T[*] denote the same rank-one type; T[* *] and T[* * *] denote rectangular
+rank-two/rank-three types. Proposed construction is new T[size ...].
+Neither spelling is implemented by this core-promotion increment.
+Length/shape API details, zero-sized explicit dimensions, and eventual source
+implementation remain separate decisions. No new VM instruction is introduced.
+
+ALL_BUILD passes. A module-free project compile-check accepts construction,
+indexing, iteration, read-only snapshots, nested arrays, and object-valued arrays.
+The same operations pass on the regular game runtime and in a standalone package
+that contains game/system but no collections module. A system-only project with
+arrays and function discovery compiles and packages without collections, game,
+log, SDL, or Box2D dependencies.
+
+The existing function-discovery runtime smoke still passes. Source-only game
+bindings are current, including imported generic-signature metadata; selected
+generic foreign wrapper generation still rejects explicitly. Editor grammar is
+regenerated and matches a second generation byte-for-byte. Refreshed strict
+MkDocs validation passes. Regression sources compile, but unit tests were
+deliberately not run; GCC and broader gameplay checks remain with the user.
+
+The earlier function-discovery binding-generation blocker is resolved without
+loading dependency DLLs or creating an alternative runtime. Callable-target
+metadata, filtering, and the Nomad-first test module, caller-info annotations,
+and test CLI remain later increments.
+
+Stop for review after validating core promotion before implementing the selected
+array syntax. No separate test runtime is introduced.
 
 ## Language: properties and private declarations
 

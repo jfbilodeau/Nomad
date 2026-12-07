@@ -2,8 +2,6 @@
 
 #include <LanguageTestFixture.hpp>
 
-#include <nomad/collections/RegisterArrayType.hpp>
-
 #include <nomad/interpreter/Interpreter.hpp>
 #include <nomad/interpreter/InterpreterReceiver.hpp>
 
@@ -177,7 +175,6 @@ BOOST_AUTO_TEST_CASE(post_parse_receiver_scan_includes_statement_and_expression_
         BOOST_TEST_CONTEXT(body) {
             LanguageTestFixture fixture;
             auto& runtime = fixture.getRuntime();
-            registerArrayType(&runtime);
             fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
                 if (phase != CompilationPhase::Resolve) {
                     return;
@@ -820,7 +817,6 @@ BOOST_AUTO_TEST_CASE(public_apis_cannot_expose_private_types_nested_in_parameter
     }) {
         BOOST_TEST_CONTEXT(body) {
             LanguageTestFixture fixture;
-            registerArrayType(&fixture.getRuntime());
             fixture.addFunction("main", NomadString{"private class Secret\nend\n"} + body + "return 0\n");
             BOOST_TEST(!fixture.compile());
             BOOST_TEST(fixture.hasError("exposes private type 'Secret'"), fixture.getDiagnostics());

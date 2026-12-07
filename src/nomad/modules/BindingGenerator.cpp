@@ -355,19 +355,20 @@ std::vector<ModuleManifest> dependencyManifests(
 }
 
 BindingCallable describeCallable(const Callable& callable, NomadString name) {
-    if (
-        callable.getType() == CallableType::Function &&
-        static_cast<const Function&>(callable).asNativeFunctionTemplate() != nullptr
-    ) {
-        generatorError("Foreign function templates require specialization factories; generated bindings are not supported yet");
-    }
+    const auto* functionTemplate = callable.getType() == CallableType::Function ?
+        static_cast<const Function&>(callable).asNativeFunctionTemplate() : nullptr;
 
     BindingCallable result{
-        std::move(name), {}, callable.getReturnType()->getTypeName(),
+        std::move(name), {}, functionTemplate != nullptr ?
+            functionTemplate->getReturnTypeName() : callable.getReturnType()->getTypeName(),
         callable.getReceiverType() == nullptr
     };
-    for (const auto& parameter : callable.getParameters()) {
-        result.parameters.push_back({parameter.name, parameter.type->getTypeName()});
+    for (auto index = NomadIndex{0}; index < callable.getParameterCount(); ++index) {
+        const auto& parameter = callable.getParameters()[index];
+        result.parameters.push_back({
+            parameter.name,
+            functionTemplate != nullptr ? functionTemplate->getParameterTypeName(index) : parameter.type->getTypeName()
+        });
     }
 
     return result;
@@ -609,6 +610,10 @@ void appendWrapperHubs(
                             })
                         ) {
                             continue;
+                        }
+
+                        if (function->asNativeFunctionTemplate() != nullptr) {
+                            generatorError("Foreign function templates require specialization factories; generated bindings are not supported yet");
                         }
 
                         declaration.name = name;

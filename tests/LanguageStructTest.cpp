@@ -2,7 +2,6 @@
 
 #include <LanguageTestFixture.hpp>
 
-#include <nomad/collections/RegisterArrayType.hpp>
 #include <nomad/collections/RegisterKeyValueType.hpp>
 #include <nomad/collections/RegisterListType.hpp>
 #include <nomad/collections/RegisterMapType.hpp>
@@ -1171,7 +1170,6 @@ BOOST_AUTO_TEST_CASE(symbols_precede_cross_file_signatures_and_analysis_does_not
 
 BOOST_AUTO_TEST_CASE(fields_methods_overloads_and_nested_layouts_resolve_after_inference) {
     Runtime runtime;
-    registerArrayType(&runtime);
     auto compiler = runtime.createCompiler();
     const auto result = compileSources({{{"main", {"members.nomad",
         "struct Outer\n"
@@ -1388,7 +1386,6 @@ BOOST_AUTO_TEST_CASE(struct_generic_arguments_are_rejected_before_specialization
     }) {
         BOOST_TEST_CONTEXT(source) {
             Runtime runtime;
-            registerArrayType(&runtime);
             registerKeyValueType(&runtime);
             registerListType(&runtime);
             registerMapType(&runtime);

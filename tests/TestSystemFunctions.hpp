@@ -2,8 +2,6 @@
 
 #pragma once
 
-#include <nomad/collections/RegisterArrayType.hpp>
-
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
@@ -19,10 +17,6 @@ namespace nomad::test {
 
 inline void configureSystemSources(Compiler& compiler) {
     auto* runtime = compiler.getRuntime();
-    if (!runtime->getTypeManager().getParameterizedTypeArgumentCount("Array1")) {
-        registerArrayType(runtime);
-    }
-
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
     compiler.registerSourceRoots(getModuleScriptRoots(modules));
     compiler.registerPhaseHook([runtime, bound = false](CompilerContext*, const CompilationPhase phase) mutable {
