@@ -4713,7 +4713,7 @@ Validation completed:
 
 Stop for review. The next overload/expect/test-module steps are unchanged.
 
-##### Source-type name unification: implementation in progress
+##### Source-type name unification: implemented and validated
 
 The user requested dropping the duplicate internal $file/$line type names:
 
@@ -4735,7 +4735,23 @@ The user requested dropping the duplicate internal $file/$line type names:
   Array<T> is a constructor facade, not another name for one array type.
 - Build and focused smoke validation only; unit tests remain unexecuted.
 
-Validation is pending. Stop for review after this cleanup.
+Validation completed:
+
+- ALL_BUILD passed, including compiling affected regression sources. Unit tests
+  were not run.
+- No $file/$line type names or CALLER_* duplicate source-name constants remain
+  in production code. Foreign-declaration regressions check that source and
+  native getter descriptors agree and the removed names do not resolve.
+- Module-free foreign/template/member and entry-parameter compilation passed.
+- Regular headless runtime and relocated package smoke checks passed for
+  basenames, exact 1-based lines, primitive operations, mutation/capture, member
+  and entry calls, and all visible script-log severities.
+- Native log signature help exposes only message:string. Source signature help
+  and hover retain declared source names while omitting automatic arguments.
+- Existing module bindings remained current, repeated grammar exports matched,
+  and refreshed strict MkDocs passed.
+
+Stop for review after this cleanup.
 
 ## Language: properties and private declarations
 

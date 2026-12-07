@@ -1416,7 +1416,7 @@ BOOST_AUTO_TEST_CASE(indexer_registration_validates_types_and_accessors) {
     }).isInvalid());
     BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), {
         .valueTypeId = runtime.getIntegerType()->getId(),
-        .indexTypes = {runtime.getFileNameType()->getId()},
+        .indexTypes = {runtime.getFunctionNameType()->getId()},
         .getter = getter,
         .setter = {},
         .documentation = ""
@@ -1480,7 +1480,7 @@ BOOST_AUTO_TEST_CASE(two_dimensional_indexers_validate_metadata_and_coexist_with
     }).isInvalid());
     for (const auto invalid : {
         TypeId::INVALID, runtime.getVoidType()->getId(),
-        runtime.getFileNameType()->getId(), TypeId{NOMAD_ID_MAX}
+        runtime.getFunctionNameType()->getId(), TypeId{NOMAD_ID_MAX}
     }) {
         BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), {
             .valueTypeId = integer->getId(),
