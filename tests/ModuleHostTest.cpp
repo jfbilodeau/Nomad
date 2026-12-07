@@ -1415,7 +1415,7 @@ BOOST_AUTO_TEST_CASE(collection_loops_run_in_compiler_and_interpreter) {
         "        total = total + nested\n"
         "    end\n"
         "end\n"
-        "array = new Array<int> 2\n"
+        "array = new int[2]\n"
         "array[0] = 10\narray[1] = 20\n"
         "for value in array\n"
         "    total = total + value\n"
@@ -1577,7 +1577,7 @@ BOOST_AUTO_TEST_CASE(collection_loops_reject_non_iterables) {
     for (const auto* source : {
         "for value in 42\nend",
         "map = new Map<string int>\nfor value in map\nend",
-        "array = new Array<int int> 2 2\nfor value in array\nend"
+        "array = new int[2 2]\nfor value in array\nend"
     }) {
         auto compiler = runtime.createCompiler();
         CompilerContext compilation(compiler.get());
@@ -1711,7 +1711,7 @@ BOOST_AUTO_TEST_CASE(collections_key_values_construct_read_and_share_references)
         "nested = new KeyValue<string KeyValue<int bool>> \"nested\" flags",
         "assert nested.value.key == 123",
         "assert nested.value.value",
-        "pairs = new Array<KeyValue<string List<int>>> 2",
+        "pairs = new KeyValue<string List<int>>[2]",
         "assert pairs[0].key == \"\"",
         "assert pairs[0].value.count == 0",
         "pairs[0].value.append 42",
@@ -1790,7 +1790,7 @@ BOOST_AUTO_TEST_CASE(collections_key_values_infer_constructor_types) {
         "nested = new KeyValue \"outer\" (new KeyValue 123 true)",
         "assert nested.value.key == 123",
         "assert nested.value.value",
-        "pairs = new Array<KeyValue<string int>> 1",
+        "pairs = new KeyValue<string int>[1]",
         "pairs[0] = new KeyValue \"score\" 100",
         "assert pairs[0].value == 100",
         "explicitEntry = new KeyValue<string int> \"explicit\" 7",
@@ -1869,7 +1869,7 @@ BOOST_AUTO_TEST_CASE(collections_key_values_reject_invalid_construction_and_prop
         "entry = new KeyValue \"key\" 1 2",
         "entry = new KeyValue \"key\" 1\nentry.key = \"other\"",
         "entry = new KeyValue \"key\" 1\nentry.value = 2",
-        "pairs = new Array<KeyValue<string int>> 1\npairs[0] = new KeyValue 1 \"key\"",
+        "pairs = new KeyValue<string int>[1]\npairs[0] = new KeyValue 1 \"key\"",
         "entry = new KeyValue<string int> \"key\" 1\nentry.key = \"other\"",
         "entry = new KeyValue<string int> \"key\" 1\nentry.value = 2",
         "entry = new KeyValue<string int> \"key\" 1\nentry[0]",
@@ -2022,7 +2022,7 @@ BOOST_AUTO_TEST_CASE(array_dimension_values_fail_at_runtime_not_compilation) {
     }
 }
 
-BOOST_AUTO_TEST_CASE(array_constructor_overloads_return_rank_specific_types) {
+BOOST_AUTO_TEST_CASE(native_array_dimensions_select_rank_specific_types) {
     TestDirectory directory("nomad_host_array_overloads");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"collections"});
     auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
@@ -2042,9 +2042,9 @@ BOOST_AUTO_TEST_CASE(array_constructor_overloads_return_rank_specific_types) {
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{
         "main", {"main.nomad",
-            "line = new Array<int> (size 2)\n"
-            "grid = new Array<int> (size 3) (size 4)\n"
-            "volume = new Array<int> (size 5) (size 6) (size 7)\n"
+            "line = new int[(size 2)]\n"
+            "grid = new int[(size 3) (size 4)]\n"
+            "volume = new int[(size 5) (size 6) (size 7)]\n"
             "assert (lineCount line) == 2\n"
             "assert (gridCount grid) == 12\n"
             "assert (volumeCount volume) == 210\n"
@@ -2064,16 +2064,13 @@ BOOST_AUTO_TEST_CASE(array_constructor_overloads_return_rank_specific_types) {
     BOOST_TEST(result.asObject<Array2dObject>()->getCount() == 12u);
     result.freeObjectValue();
     BOOST_TEST(calls == "243765");
-    const auto constructorCount = runtime.getConstructors().size();
-    BOOST_TEST(runtime.getTypeManager().getParameterizedConstructorName("Array", {runtime.getIntegerType()}) == "Array<int>");
-    BOOST_TEST(runtime.getConstructors().size() == constructorCount);
     {
         VirtualMachine machine(&runtime);
         const Interpreter evaluationEvaluator(machine);
         InterpreterContext evaluation(evaluationEvaluator);
         for (const auto& [source, rank] : std::vector<std::pair<NomadString, NomadIndex>>{
-            {"new Array<int> 2", 1}, {"new Array<int> 3 4", 2}, {"new Array<int> 5 6 7", 3},
-            {"new Array<int> 0", 1}, {"new Array<int> 1 0", 2}, {"new Array<int> 1 2 0", 3}
+            {"new int[2]", 1}, {"new int[3 4]", 2}, {"new int[5 6 7]", 3},
+            {"new int[0]", 1}, {"new int[1 0]", 2}, {"new int[1 2 0]", 3}
         }) {
             BOOST_REQUIRE(evaluation.getInterpreter().execute(source, evaluation));
             const auto* type = dynamic_cast<const ArrayType*>(evaluation.getResult()->getType());
@@ -2081,9 +2078,9 @@ BOOST_AUTO_TEST_CASE(array_constructor_overloads_return_rank_specific_types) {
             BOOST_TEST(type->getDimensionCount() == rank);
         }
         for (const auto* source : {
-            "new Array<int>", "new Array<int> 1 (-1)", "new Array<int> 1 \"two\"",
-            "new Array<int> 1 2 true", "new Array<int> 1 2 3 4",
-            "new Array<> 1", "new Array<int string> 1", "new Array<void> 1"
+            "new int[]", "new int[1 (-1)]", "new int[1 \"two\"]",
+            "new int[1 2 true]", "new int[1 2 3 4]", "new void[1]",
+            "new Array<int> 2"
         }) {
             BOOST_TEST_CONTEXT(source) {
                 BOOST_TEST(!evaluation.getInterpreter().execute(source, evaluation));
@@ -2093,7 +2090,7 @@ BOOST_AUTO_TEST_CASE(array_constructor_overloads_return_rank_specific_types) {
     }
     std::ostringstream documentation;
     generateTypeDocumentation(&runtime, documentation);
-    BOOST_TEST(documentation.str().find("new Array<int> size1:int size2:int` -> `Array2<int>") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("new Array<int>") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(array_constructor_signatures_are_checked_by_compiler) {
@@ -2149,7 +2146,7 @@ BOOST_AUTO_TEST_CASE(collections_maps_construct_empty_typed_instances_and_defaul
         "assert alias.count == 0",
         "assert nested.count == 0",
         "assert maps.count == 0",
-        "defaults = new Array<Map<string int>> 2",
+        "defaults = new Map<string int>[2]",
         "assert defaults[0].count == 0",
         "assert defaults[1].count == 0",
         "defaults[0] = scores",
@@ -2822,13 +2819,13 @@ BOOST_AUTO_TEST_CASE(collections_maps_reject_unsupported_operations_and_types) {
         "values = new Map<string int>\nvalues.remove \"a\" \"b\"",
         "values = new Map<string int>\nvalues.clear 1",
         "values = new Map<string int>\nresult = values.clear",
-        "values = new Map<string int>\nvalues.keys = new Array<string> 1",
+        "values = new Map<string int>\nvalues.keys = new string[1]",
         "values = new Map<string int>\nvalues.keys[0] = 1",
         "values = new Map<string int>\nvalues.keys 1",
         "values = new Map<string int>\nvalues.values 1",
         "values = new Map<string int>\nvalues.entries 1",
-        "values = new Map<string int>\nvalues.values = new Array<int> 1",
-        "values = new Map<string int>\nvalues.entries = new Array<KeyValue<string int>> 1",
+        "values = new Map<string int>\nvalues.values = new int[1]",
+        "values = new Map<string int>\nvalues.entries = new KeyValue<string int>[1]",
         "values = new Map<string int>\nvalues.values[0] = \"wrong\"",
         "values = new Map<string int>\nvalues.entries[0] = new KeyValue \"wrong\" true",
         "values = new Map<string int>\nvalues.entries[0].key = \"wrong\"",
@@ -3195,7 +3192,7 @@ BOOST_AUTO_TEST_CASE(array1_indexers_read_replace_and_preserve_references) {
         "fun replace values:Array1<string>\n"
         "    values[0] = \"changed\"\n"
         "end\n"
-        "values = new Array<int> 2\n"
+        "values = new int[2]\n"
         "assert values[0] == 0\n"
         "values[1] = 123\n"
         "alias = values\n"
@@ -3249,7 +3246,7 @@ BOOST_AUTO_TEST_CASE(array2_indexers_read_write_chain_and_preserve_reference_sem
         "fun replace grid:Array2<string>\n"
         "    grid[1 2] = \"changed\"\n"
         "end\n"
-        "grid = new Array<int> 2 3\n"
+        "grid = new int[2 3]\n"
         "assert grid.count == 6\n"
         "grid[0 1] = 12\n"
         "grid[1 0] = 34\n"
@@ -3321,7 +3318,7 @@ BOOST_AUTO_TEST_CASE(array2_indexers_work_in_interpreter_and_reject_invalid_synt
         const Interpreter contextEvaluator(machine);
         InterpreterContext context(contextEvaluator);
         for (const auto* source : {
-            "grid = new Array<int> 2 3", "grid[1 2] = 123", "alias = grid", "alias[0 1] = grid[1 2]",
+            "grid = new int[2 3]", "grid[1 2] = 123", "alias = grid", "alias[0 1] = grid[1 2]",
             "assert grid[0 1] == 123", "assert grid[1 2] == 123",
             "assert grid[-1 0] == 0", "assert grid[0 (-1)] == 0",
             "assert grid[2 0] == 0", "assert grid[0 3] == 0",
@@ -3371,7 +3368,7 @@ BOOST_AUTO_TEST_CASE(array3_indexers_work_in_compiled_scripts_and_interpreter) {
     auto& runtime = *host->getRuntime();
     auto virtualMachine = runtime.createVirtualMachine();
     const std::vector<NomadString> statements = {
-        "volume = new Array<int> 2 3 4",
+        "volume = new int[2 3 4]",
         "assert volume.count == 24",
         "assert volume[1 2 3] == 0",
         "volume[0 1 2] = 12",
@@ -3448,7 +3445,7 @@ BOOST_AUTO_TEST_CASE(array3_indexers_work_in_compiled_scripts_and_interpreter) {
                 auto rejectedCompiler = runtime.createCompiler();
                 CompilerContext rejected(rejectedCompiler.get());
                 rejectedCompiler->registerSources(&rejected, {{{"rejected", {"rejected.nomad",
-                    NomadString("volume = new Array<int> 2 3 4\n") + source
+                    NomadString("volume = new int[2 3 4]\n") + source
                 }}}, {}});
                 BOOST_TEST(!rejectedCompiler->compileScripts(&rejected, CompilationTarget::Executable));
                 BOOST_REQUIRE(context.getInterpreter().execute("volume[1 2 3] == 46", context));
@@ -3471,7 +3468,7 @@ BOOST_AUTO_TEST_CASE(array1_indexers_work_in_interpreter_and_report_bounds_error
     const Interpreter contextEvaluator(machine);
     InterpreterContext context(contextEvaluator);
     for (const auto* source : {
-        "values = new Array<int> 2", "values[0] = 123", "alias = values",
+        "values = new int[2]", "values[0] = 123", "alias = values",
         "alias[1] = values[0]", "values[1]"
     }) {
         BOOST_REQUIRE_MESSAGE(context.getInterpreter().execute(source, context),

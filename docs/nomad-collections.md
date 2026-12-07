@@ -217,8 +217,8 @@ dimensions = volume.shape # [2 3 4]
 ```
 
 In annotations, `T[*]` is equivalent to `T[]`. Stars mark rank, not dimension
-sizes. The existing `Array1<T>`, `Array2<T>`, `Array3<T>`, and
-`new Array<T> size ...` spellings remain supported. See
+sizes. The existing `Array1<T>`, `Array2<T>`, and `Array3<T>` spellings remain
+supported. See
 [Arrays](language.md#arrays) for parameter annotations.
 
 Every explicit dimension must be non-negative. A zero dimension makes the array

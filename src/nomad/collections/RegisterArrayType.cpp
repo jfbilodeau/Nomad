@@ -310,45 +310,6 @@ void registerArrayType(Runtime* runtime) {
             }
         }
     );
-    if (!runtime->registerNativeParameterizedConstructor(
-        "Array", 1,
-        [runtime](const NomadString& name, const std::vector<const nomad::Type*>& arguments) {
-            // One class per specialization (e.g. `Array<int>`); each rank constructor builds a different array type.
-            const auto id = runtime->registerClass(name, nomad::ClassMode::Closed);
-            if (id.isInvalid()) {
-                throw nomad::NomadException("Failed to create Array constructor type");
-            }
-            for (const auto* family : {"Array1", "Array2", "Array3"}) {
-                const auto* type = runtime->getTypeManager().getParameterizedType(family, arguments);
-                if (type == nullptr) {
-                    throw nomad::NomadException("Failed to resolve Array constructor return type");
-                }
-                const auto rankConstructors = runtime->getConstructors(type);
-                const auto* constructor = rankConstructors.empty() ? nullptr : rankConstructors.front();
-                if (constructor == nullptr) {
-                    throw nomad::NomadException("Failed to resolve Array rank constructor");
-                }
-                std::vector<ParameterDefinition> parameters;
-                parameters.reserve(constructor->getParameters().size());
-                for (const auto& parameter : constructor->getParameters()) {
-                    parameters.push_back({
-                        parameter.type->getId(),
-                        parameter.name,
-                        parameter.doc
-                    });
-                }
-                if (runtime->registerNativeClassConstructor(id, constructor->getReturnType()->getId(), {
-                    .parameters = std::move(parameters),
-                    .function = constructor->getFn(),
-                    .documentation = ""
-                }).isInvalid()) {
-                    throw nomad::NomadException("Failed to register Array constructor");
-                }
-            }
-        }
-    )) {
-        throw nomad::NomadException("Failed to register Array constructors");
-    }
 }
 
 } // namespace nomad

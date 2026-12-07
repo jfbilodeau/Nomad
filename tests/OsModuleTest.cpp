@@ -187,7 +187,7 @@ BOOST_AUTO_TEST_CASE(bindings_and_collection_contents_are_read_only_in_both_exec
     TestDirectory directory("nomad_os_read_only");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"os"});
     const std::vector<NomadString> assignments{
-        "os.argv = new Array<string> 1",
+        "os.argv = new string[1]",
         "os.env = new Map<string string>",
         "os.platform = os.Platform.Windows",
         "os.architecture = os.Architecture.X64",

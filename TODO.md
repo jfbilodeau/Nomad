@@ -58,7 +58,7 @@ end
 [ ] Gen game docs for modding
 [ ] Implicit constructor name:
 ```nomad
-a = new Array<int> 10  # Type named, `a` now `Array<int>
+a = new int[10]  # Type named, `a` now has type `int[]`.
 ...
 a = new 20  # Type for `a` is known. Reused.
 ```

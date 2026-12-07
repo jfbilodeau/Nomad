@@ -995,7 +995,7 @@ directory = "res"
         "fun choose first:int second:int\nreturn first + second\nend"));
     const auto uri = uriFor(directory.write("scripts/main.nomad", ""));
     const NomadString source =
-        "array = new Array<int> 3\n"
+        "array = new int[3]\n"
         "list = new List<string>\n"
         "choice = choose \n"
         "# unknown.member 1\n";
@@ -1018,7 +1018,7 @@ directory = "res"
     };
     std::istringstream input(start() + frame(openDocument(uri, source)) +
         frame(openDocument(libraryUri, "fun choose first:int second:int\nreturn first + second\nend")) +
-        request(10, "new Array<int> ", 15) +
+        request(10, "new int[", 8) +
         request(11, "new List<string>", 16) +
         request(12, "choose ", 7) + frame(change) +
         request(13, "choose ", 7) +
@@ -1037,11 +1037,13 @@ directory = "res"
     }
     const auto& array = replies.at(10).at("result").as_object().at("signatures").as_array();
     BOOST_REQUIRE(array.size() == 3u);
-    for (const auto& signature : array) {
-        const auto label = NomadString(signature.as_object().at("label").as_string());
-        BOOST_TEST(label.starts_with("new Array<int> "));
-        const auto rank = signature.as_object().at("parameters").as_array().size();
-        BOOST_TEST(label.ends_with(" -> Array" + std::to_string(rank) + "<int>"));
+    const std::vector<NomadString> arrayLabels{
+        "new Array1<int> size:int -> int[]",
+        "new Array2<int> size1:int size2:int -> int[* *]",
+        "new Array3<int> size1:int size2:int size3:int -> int[* * *]"
+    };
+    for (auto index = std::size_t{0}; index < array.size(); ++index) {
+        BOOST_TEST(array[index].as_object().at("label").as_string() == arrayLabels[index]);
     }
     const auto& list = replies.at(11).at("result").as_object();
     BOOST_REQUIRE(list.at("signatures").as_array().size() == 1u);

@@ -569,9 +569,9 @@ BOOST_AUTO_TEST_CASE(copying_arrays_does_not_construct_unused_defaults) {
 BOOST_AUTO_TEST_CASE(arrays_are_available_without_registering_the_collections_module) {
     nomad::test::LanguageTestFixture fixture;
     fixture.addFunction("main",
-        "line = new Array<int> 3\nline[1] = 7\n"
-        "grid = new Array<string> 2 2\ngrid[1 1] = \"array\"\n"
-        "volume = new Array<float> 1 1 2\nvolume[0 0 1] = 1.5\n"
+        "line = new int[3]\nline[1] = 7\n"
+        "grid = new string[2 2]\ngrid[1 1] = \"array\"\n"
+        "volume = new float[1 1 2]\nvolume[0 0 1] = 1.5\n"
         "snapshot = line.toReadOnly\nline[1] = 42\n"
         "assert line.count == 3\nassert grid.count == 4\nassert volume.count == 2\n"
         "assert grid[1 1] == \"array\"\nassert volume[0 0 1] == 1.5\n"

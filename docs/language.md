@@ -879,10 +879,8 @@ and the interpreter; a method receiver is evaluated before its arguments.
 
 Constructors can be overloaded by argument count or types. The selected
 constructor determines the result's type; overloads may return different types.
-For example, `new Array<int> 3 4` returns an `Array2<int>`.
-When passing a construction to another call, parenthesize it to delimit its
-arguments: `(new Array<int> 3)` is a one-dimensional array, while
-`(new Array<int> 3 4)` is two-dimensional.
+When passing a construction to another call, parenthesize it when needed to
+delimit its positional arguments from arguments of the enclosing call.
 
 ### Properties and methods
 
@@ -1032,8 +1030,8 @@ empty arrays.
 
 Array annotations also work inside generic type arguments and foreign return
 annotations, including generic patterns such as `T[* *]`.
-Existing `Array1<T>`, `Array2<T>`, `Array3<T>`, and `new Array<T> size ...`
-spellings remain available. Arrays keep their existing defaults, reference
+Existing `Array1<T>`, `Array2<T>`, and `Array3<T>` spellings remain available.
+Arrays keep their existing defaults, reference
 semantics, indexing, `count`, and read-only snapshot behavior. See
 [Fixed-size arrays](nomad-collections.md#fixed-size-arrays).
 
@@ -1253,7 +1251,7 @@ end
 Numeric iteration uses `for value in range ...`; `for value = ... to ... step ...`
 is not supported.
 
-`List<T>` and one-dimensional `Array<T>` are iterable. Multidimensional arrays and
+`List<T>` and one-dimensional arrays (`T[]`) are iterable. Multidimensional arrays and
 maps are not directly iterable; use a map's `keys`, `values`, or `entries` snapshot.
 Iteration is live: replacing an element or changing an object stored in a
 collection is allowed, and later advances observe updated elements.
@@ -1673,9 +1671,7 @@ do not introduce implicit type parameters in this increment.
 
 The C++ host binds a specialization factory, not a separate implementation for
 every call. Missing factories stop startup like missing ordinary foreign
-implementations. `T[]` and `Array1<T>` denote the same one-dimensional type;
-`Array<T>` remains the constructor facade whose dimension is selected by the
-number of size arguments.
+implementations. `T[]` and `Array1<T>` denote the same one-dimensional type.
 
 Foreign functions are callable entities provided by the runtime/engine and invoked like functions.
 

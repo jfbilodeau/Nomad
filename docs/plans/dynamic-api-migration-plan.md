@@ -4732,7 +4732,8 @@ The user requested dropping the duplicate internal $file/$line type names:
   not encode how many source tokens an argument consumes.
 - Other alternate names remain intentional: delegate/$GenericDelegate,
   bracket array spellings/ArrayN<T>, and scoped private type/catalog identities.
-  Array<T> is a constructor facade, not another name for one array type.
+  At this increment, Array<T> was a constructor facade, not another name for
+  one array type. Its removal is recorded below.
 - Build and focused smoke validation only; unit tests remain unexecuted.
 
 Validation completed:
@@ -4752,6 +4753,41 @@ Validation completed:
   and refreshed strict MkDocs passed.
 
 Stop for review after this cleanup.
+
+##### Array constructor facade removal: implemented and validated
+
+The user approved removing the redundant Array<T> constructor facade:
+
+- Construct arrays with new T[size ...]. Native construction selects the
+  Array1/2/3<T> backing type directly; it does not depend on the facade.
+- Remove the Array registration and its forwarding constructors. Retain the
+  backing array families, their constructors, and existing type spellings.
+- Migrate positive regression sources and current examples to bracket syntax.
+  Retain negative coverage for the removed construction spelling, and update
+  editor signature checks to use native construction.
+- Preserve the general host parameterized-constructor APIs and their independent
+  registrations. No parser redesign or VM instruction changes are needed.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling all affected regression sources.
+  Unit tests and CTest were not run.
+- Module-free and collections-only project compilation passed. Normal
+  game-module application hosts with dummy SDL drivers executed the same
+  checks for ranks one through three, type annotations, right-to-left dimension
+  evaluation, indexing, iteration, count/shape, zero dimensions, snapshots,
+  nested generic element types, and retained ArrayN constructors.
+- The removed Array<T> construction spelling failed with the expected missing
+  constructor diagnostic for all three ranks.
+- LSP returned the exact native/canonical constructor signatures and no
+  signature for the removed facade.
+- An assertion-enabled standalone package passed after extraction to a
+  different directory.
+- Existing module bindings remained current, repeated grammar exports matched,
+  and refreshed strict MkDocs validation passed. Generated API documentation
+  exposed no Array<T> facade constructors.
+
+Stop for review. The next overload/expect/test-module steps are unchanged.
 
 ## Language: properties and private declarations
 

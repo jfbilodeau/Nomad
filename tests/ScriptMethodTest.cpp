@@ -163,8 +163,8 @@ BOOST_AUTO_TEST_CASE(post_parse_receiver_scan_includes_statement_and_expression_
         "if true\nreturn 0\nelse if this.enabled\nreturn 1\nelse\nreturn 2\nend\n",
         "while this.enabled\nbreak\nend\nreturn 0\n",
         "for item in this.values\nbreak\nend\nreturn 0\n",
-        "values = new Array<int> 1\nreturn values[this.value]\n",
-        "values = new Array<int> (this.value + 1)\nreturn values.count\n",
+        "values = new int[1]\nreturn values[this.value]\n",
+        "values = new int[(this.value + 1)]\nreturn values.count\n",
         "identity this.value\nreturn 0\n",
         "return identity this.value\n",
         "return -this.value\n",
@@ -188,7 +188,7 @@ BOOST_AUTO_TEST_CASE(post_parse_receiver_scan_includes_statement_and_expression_
             fixture.addFunction("main",
                 "fun identity value:int\nreturn value\nend\n"
                 "hub shared\nstored = 1\nprop width shared.stored + 1\nset shared.stored = value - 1\nend\n"
-                "class ReceiverScan\nvalue = 0\nenabled = true\nvalues = new Array<int> 1\n"
+                "class ReceiverScan\nvalue = 0\nenabled = true\nvalues = new int[1]\n"
                 "fun constant\nreturn 0\nend\nfun inspect\n" + NomadString{body} + "end\nend\nreturn 0\n"
             );
             BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
@@ -812,8 +812,8 @@ BOOST_AUTO_TEST_CASE(public_apis_cannot_expose_private_types_nested_in_parameter
     for (const auto* body : {
         "fun leak values:Array1<Secret>\nreturn 0\nend\n",
         "fun leak values:Array1<Array1<Secret>>\nreturn 0\nend\n",
-        "fun leak\nreturn new Array<Secret> 1\nend\n",
-        "class Owner\nvalues = new Array<Secret> 1\nend\n"
+        "fun leak\nreturn new Secret[1]\nend\n",
+        "class Owner\nvalues = new Secret[1]\nend\n"
     }) {
         BOOST_TEST_CONTEXT(body) {
             LanguageTestFixture fixture;

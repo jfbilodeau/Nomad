@@ -1380,7 +1380,7 @@ BOOST_AUTO_TEST_CASE(struct_generic_arguments_are_rejected_before_specialization
         "values = new List<Point>",
         "values = new List<Map<string Point>>",
         "values = new Array1<Point> 2",
-        "values = new Array<Point> 2",
+        "values = new Point[2]",
         "value = new KeyValue<string Point> \"key\" (new Point)",
         "value = new KeyValue \"key\" (new Point)"
     }) {

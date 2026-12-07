@@ -142,7 +142,7 @@ BOOST_AUTO_TEST_CASE(list_snapshots_copy_containers_share_nested_values_and_rele
             "outer = new List<List<int>>\nouter.append nested\n"
             "shallow = outer.toReadOnly\nouter.clear\nnested.append 20\n"
             "assert shallow[0].count == 2\n"
-            "defaults = new Array<ReadOnlyList<int>> 1\nempty = defaults[0]\nassert empty.count == 0\n"
+            "defaults = new ReadOnlyList<int>[1]\nempty = defaults[0]\nassert empty.count == 0\n"
             "emptyCopy = (new List<int>).toReadOnly\nassert emptyCopy.count == 0\n"
             "for emptyValue in empty\nassert false\nend\n"
             "fun count values:ReadOnlyList<string>\nreturn values.count\nend\n"
@@ -204,7 +204,7 @@ BOOST_AUTO_TEST_CASE(map_snapshots_preserve_readers_and_shallow_copy_entries) {
             "outer = new Map<string List<int>>\nouter[\"key\"] = nested\n"
             "shallow = outer.toReadOnly\nouter.clear\nnested.append 20\n"
             "assert shallow[\"key\"].count == 2\n"
-            "defaults = new Array<ReadOnlyMap<string int>> 1\nempty = defaults[0]\n"
+            "defaults = new ReadOnlyMap<string int>[1]\nempty = defaults[0]\n"
             "assert empty.count == 0\nassert empty[\"missing\"] == 0\nassert empty.count == 0\n"
             "emptyCopy = (new Map<string int>).toReadOnly\nassert emptyCopy.count == 0\n");
         const auto* type = runtime.getTypeManager().getParameterizedType("ReadOnlyMap", {runtime.getStringType(), runtime.getIntegerType()});
@@ -230,24 +230,24 @@ BOOST_AUTO_TEST_CASE(array_snapshots_preserve_rank_dimensions_and_shallow_values
         auto virtualMachine = runtime.createVirtualMachine();
         registerCollections(runtime);
         execute(runtime, *virtualMachine,
-            "line = new Array<string> 2\nline[0] = \"first\"\nline[1] = \"second\"\n"
+            "line = new string[2]\nline[0] = \"first\"\nline[1] = \"second\"\n"
             "lineCopy = line.toReadOnly\nline[0] = \"changed\"\n"
             "assert lineCopy.count == 2\nassert lineCopy[0] == \"first\"\n"
             "length = 0\nfor text in lineCopy\nlength = length + text.length\nend\nassert length == 11\n"
-            "grid = new Array<int> 2 3\ngrid[1 2] = 42\ngridCopy = grid.toReadOnly\ngrid[1 2] = 7\n"
+            "grid = new int[2 3]\ngrid[1 2] = 42\ngridCopy = grid.toReadOnly\ngrid[1 2] = 7\n"
             "assert gridCopy.count == 6\nassert gridCopy[1 2] == 42\nassert gridCopy[0 2] == 0\n"
-            "volume = new Array<int> 2 3 4\nvolume[1 2 3] = 99\n"
+            "volume = new int[2 3 4]\nvolume[1 2 3] = 99\n"
             "volumeCopy = volume.toReadOnly\nvolume[1 2 3] = 7\n"
             "assert volumeCopy.count == 24\nassert volumeCopy[1 2 3] == 99\n"
             "nested = new List<int>\nnested.append 10\n"
-            "outer = new Array<List<int>> 1\nouter[0] = nested\nshallow = outer.toReadOnly\n"
+            "outer = new List<int>[1]\nouter[0] = nested\nshallow = outer.toReadOnly\n"
             "outer[0] = new List<int>\nnested.append 20\nassert shallow[0].count == 2\n"
-            "lineDefaults = new Array<Array1<int>> 1\nemptyLineCopy = lineDefaults[0].toReadOnly\n"
-            "gridDefaults = new Array<Array2<int>> 1\nemptyGridCopy = gridDefaults[0].toReadOnly\n"
-            "volumeDefaults = new Array<Array3<int>> 1\nemptyVolumeCopy = volumeDefaults[0].toReadOnly\n"
+            "lineDefaults = new Array1<int>[1]\nemptyLineCopy = lineDefaults[0].toReadOnly\n"
+            "gridDefaults = new Array2<int>[1]\nemptyGridCopy = gridDefaults[0].toReadOnly\n"
+            "volumeDefaults = new Array3<int>[1]\nemptyVolumeCopy = volumeDefaults[0].toReadOnly\n"
             "assert emptyLineCopy.count == 0\nassert emptyGridCopy.count == 0\nassert emptyVolumeCopy.count == 0\n"
             "assert emptyLineCopy[0] == 0\nassert emptyGridCopy[0 0] == 0\nassert emptyVolumeCopy[0 0 0] == 0\n"
-            "defaults = new Array<ReadOnlyArray3<int>> 1\nassert defaults[0].count == 0\n");
+            "defaults = new ReadOnlyArray3<int>[1]\nassert defaults[0].count == 0\n");
         for (const auto* family : {"ReadOnlyArray1", "ReadOnlyArray2", "ReadOnlyArray3"}) {
             const auto* type = runtime.getTypeManager().getParameterizedType(family, {runtime.getIntegerType()});
             BOOST_REQUIRE(type != nullptr);
@@ -258,9 +258,9 @@ BOOST_AUTO_TEST_CASE(array_snapshots_preserve_rank_dimensions_and_shallow_values
 }
 
 BOOST_AUTO_TEST_CASE(array_writes_and_constructors_are_unavailable_in_both_execution_modes) {
-    reject("snapshot = (new Array<int> 2).toReadOnly", "snapshot[0] = 20");
-    reject("snapshot = (new Array<int> 2 3).toReadOnly", "snapshot[0 0] = 20");
-    reject("snapshot = (new Array<int> 2 3 4).toReadOnly", "snapshot[0 0 0] = 20");
+    reject("snapshot = (new int[2]).toReadOnly", "snapshot[0] = 20");
+    reject("snapshot = (new int[2 3]).toReadOnly", "snapshot[0 0] = 20");
+    reject("snapshot = (new int[2 3 4]).toReadOnly", "snapshot[0 0 0] = 20");
     reject("", "snapshot = new ReadOnlyArray1<int> 2");
     reject("", "snapshot = new ReadOnlyArray2<int> 2 3");
     reject("", "snapshot = new ReadOnlyArray3<int> 2 3 4");

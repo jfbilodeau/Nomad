@@ -619,8 +619,8 @@ BOOST_AUTO_TEST_CASE(array_rank_annotations_and_construction_reuse_existing_arra
         "numbers = new int[3]\nnumbers[1] = 42\n"
         "grid = new string[2 3]\ngrid[1 2] = \"array\"\n"
         "volume = new float[2 3 4]\nvolume[1 2 3] = 1.5\n"
-        "legacy = new Array<int> 2\nlegacy[0] = 7\n"
-        "assert (sum legacy) == 7\n"
+        "canonical = new Array1<int> 2\ncanonical[0] = 7\n"
+        "assert (sum canonical) == 7\n"
         "assert (gridValue grid) == \"array\"\nassert (volumeValue volume) == 1.5\n"
         "return starred numbers\n"
     );
@@ -645,6 +645,7 @@ BOOST_AUTO_TEST_CASE(array_rank_syntax_rejects_invalid_markers_dimensions_and_el
         {"values = new int[]", "one to three dimension expressions"},
         {"values = new int[1 2 3 4]", "one to three dimension expressions"},
         {"values = new int[1.5]", "No overload"},
+        {"values = new Array<int> 2", "No registered constructor named 'Array'"},
         {
             "fun accept values:int[* *]\nreturn values.count\nend\n"
             "values = new int[3]\naccept values",
