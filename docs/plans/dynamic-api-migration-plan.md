@@ -4516,9 +4516,51 @@ Validation completed:
 - A system-only array/discovery project compiled and packaged without
   collections, game, log, or graphical binaries.
 
-Length and shape APIs, explicit empty dimensions, broader array ranks, and
-eventual Nomad implementations remain separate decisions. No new VM opcode or
-separate test runtime is introduced. Stop for review after this syntax increment.
+At completion of the syntax increment, length/shape and explicit zero-sized
+dimensions remained separate decisions. No new VM opcode or separate test
+runtime was introduced.
+
+##### Array length, shape, and zero-sized dimensions: implemented and validated
+
+The user approved the next reviewable increment:
+
+- length equals the product of all dimension sizes. Reuse the existing total
+  element-count calculation; retain count.
+- shape returns a fresh mutable int[] containing the dimensions, including for
+  read-only arrays. Editing the returned array does not resize the source.
+- Allow zero-sized dimensions and preserve the full shape of empty arrays and
+  their read-only copies. Empty 1D iteration performs zero iterations; indexing
+  keeps its existing logged/default behavior.
+- Validate every dimension before taking an empty-array path so negative or
+  unrepresentable sizes still fail. Zero-product shapes do not trigger total
+  element-count overflow checks; nonempty allocation limits remain unchanged.
+- Register ordinary native accessor properties on the existing array families.
+  Resolve already registered array descriptors before instantiating a family
+  so mutually dependent array property/result declarations use the same types.
+  Do not change TypeManager caching or introduce new VM operations.
+- Update focused regression sources, including old zero-size rejection cases.
+  Build and smoke validation only; do not execute unit tests.
+
+Validation completed:
+
+- ALL_BUILD passed; focused regression sources compiled but unit tests were not
+  executed.
+- Module-free compilation and read-only-first array registration passed.
+- Regular headless runtime and standalone package checks passed for lengths,
+  fresh mutable dimension snapshots, empty arrays in all ranks, preserved
+  read-only shapes, empty iteration, bounds behavior, defaults, discovery
+  results, legacy construction, and one-time dimension evaluation.
+- Large zero-product shapes retained their dimensions without allocation
+  overflow. Negative dimensions, including after zero axes, and nonzero
+  element-count overflow still failed at runtime.
+- Assignments to length/shape were rejected on mutable and read-only arrays.
+- LSP hover displayed source array spellings; direct and chained completion
+  passed with canonical lookup metadata preserved.
+- Existing game/log bindings remained current, repeated grammar exports
+  matched, and refreshed strict MkDocs passed.
+
+Stop for review after this increment. Broader ranks and eventual Nomad
+implementations remain later decisions.
 
 ## Language: properties and private declarations
 

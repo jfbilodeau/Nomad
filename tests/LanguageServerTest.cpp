@@ -564,6 +564,44 @@ BOOST_AUTO_TEST_CASE(init_completion_and_hover_are_limited_to_composite_member_h
     }
 }
 
+BOOST_AUTO_TEST_CASE(array_shape_properties_display_source_types_and_keep_chained_completion) {
+    TestDirectory directory("nomad_lsp_array_shape");
+    const auto uri = uriFor(directory.getPath() / "arrays.nomad");
+    const NomadString source =
+        "fun inspect values:ReadOnlyArray1<int>\nreturn values.shape\nend\n"
+        "grid = new int[2 0 3]\ndimensions = grid.shape\nsize = grid.length\n"
+        "snapshot = grid.toReadOnly\ncopied = snapshot.shape\nrank = grid.shape.length\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "values.shape", 9) +
+        symbolRequest(11, "textDocument/hover", uri, source, "grid.length", 8) +
+        symbolRequest(12, "textDocument/hover", uri, source, "snapshot.shape", 11) +
+        symbolRequest(13, "textDocument/completion", uri, source, "grid.shape.length", 11) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) replies.emplace(message.at("id").as_int64(), message);
+    }
+
+    for (const auto id : {10, 12}) {
+        const auto hover = json::serialize(replies.at(id).at("result"));
+        BOOST_TEST(hover.find(".shape:int[]") != NomadString::npos);
+    }
+
+    const auto lengthHover = json::serialize(replies.at(11).at("result"));
+    BOOST_TEST(lengthHover.find("int[* * *].length:int") != NomadString::npos);
+    std::set<NomadString> names;
+    for (const auto& item : replies.at(13).at("result").as_object().at("items").as_array()) {
+        names.emplace(item.as_object().at("label").as_string());
+    }
+
+    BOOST_TEST(names.contains("length"));
+    BOOST_TEST(names.contains("shape"));
+}
+
 BOOST_AUTO_TEST_CASE(struct_members_and_signatures_preserve_logical_types_and_receiver_scopes)
 {
     TestDirectory directory("nomad_lsp_struct_members");

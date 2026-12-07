@@ -359,8 +359,11 @@ ApiAnalysis analyzeApiSymbols(
             }
             const auto receiver = info->classType->getTypeName();
             const auto value = info->valueType->getTypeName();
+            const auto signature =
+                runtime->getDeclarationName(info->classType->getSourceTypeName()) + "." + info->name + ":" +
+                runtime->getDeclarationName(info->valueType->getSourceTypeName());
             symbols.push_back({info->name, CompletionItemKind::Property,
-                receiver + "." + info->name + ":" + value, info->doc, value, receiver});
+                signature, info->doc, value, receiver});
         } else if (runtime->getMemberType(id) == MemberType::Method) {
             const auto* method = runtime->getNativeMemberMethod(id);
             if (method == nullptr) {

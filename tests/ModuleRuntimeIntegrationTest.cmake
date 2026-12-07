@@ -264,6 +264,19 @@ assert (sumArray values) == 42
 grid = new string[2 3]
 grid[1 2] = "array"
 assert grid[1 2] == "array"
+assert grid.length == 6
+dimensions = grid.shape
+assert dimensions.length == 2
+assert dimensions[0] == 2
+assert dimensions[1] == 3
+dimensions[0] = 0
+assert grid.shape[0] == 2
+empty = new int[2 0 3]
+assert empty.length == 0
+emptySnapshot = empty.toReadOnly
+assert emptySnapshot.shape[0] == 2
+assert emptySnapshot.shape[1] == 0
+assert emptySnapshot.shape[2] == 3
 print "DELEGATE_SIGNATURE_COMPLETE"
 system.exit
 ]=])

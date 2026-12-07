@@ -23,6 +23,20 @@ namespace nomad {
 
 namespace {
 
+[[nodiscard]] const Type* resolveArrayType(
+    Runtime* runtime,
+    const NomadString& familyName,
+    const Type* elementType
+) {
+    // Family initializers can refer back to a type before its specialization is cached.
+    const auto* type = runtime->getTypeByName(familyName + "<" + elementType->getTypeName() + ">");
+    if (type != nullptr) {
+        return type;
+    }
+
+    return runtime->getTypeManager().getParameterizedType(familyName, {elementType});
+}
+
 void registerArrayFamily(
     Runtime* runtime,
     const NomadString& name,
@@ -39,22 +53,54 @@ void registerArrayFamily(
             const auto* type = runtime->getType(id).value();
             registerMembers(type, writable);
             const auto* classType = static_cast<const ArrayType*>(type);
-            const auto countId = runtime->registerNativeClassProperty(id, {
-                .valueType = runtime->getIntegerType(),
-                .name = "count",
+            const auto elementCountGetter = [](VirtualMachine* machine, RuntimeValue& result) {
+                const auto* array = machine->getThisAs<ArrayObject>();
+                result.setIntegerValue(static_cast<NomadInteger>(array->getCount()));
+            };
+            for (const auto* propertyName : {"count", "length"}) {
+                const auto propertyId = runtime->registerNativeClassProperty(id, {
+                    .valueType = runtime->getIntegerType(),
+                    .name = propertyName,
+                    .getter = elementCountGetter,
+                    .setter = {},
+                    .documentation = NomadDoc("The total number of elements, equal to the product of the dimensions.")
+                });
+                if (propertyId.isInvalid()) {
+                    throw NomadException("Failed to register Array." + NomadString{propertyName});
+                }
+            }
+
+            const auto* shapeType = resolveArrayType(runtime, "Array1", runtime->getIntegerType());
+            if (shapeType == nullptr || runtime->registerNativeClassProperty(id, {
+                .valueType = shapeType,
+                .name = "shape",
                 .getter = [](VirtualMachine* machine, RuntimeValue& result) {
                     const auto* array = machine->getThisAs<ArrayObject>();
-                    result.setIntegerValue(static_cast<NomadInteger>(array->getCount()));
+                    const auto rank = array->getDimensionCount();
+                    auto shape = Array1dObjectRef::adopt(new Array1dObject(
+                        machine->getRuntime()->getIntegerType(),
+                        static_cast<NomadInteger>(rank)
+                    ));
+                    for (auto dimension = NomadIndex{0}; dimension < rank; ++dimension) {
+                        shape->setValue(
+                            static_cast<NomadInteger>(dimension),
+                            RuntimeValue{static_cast<NomadInteger>(array->getDimensionSize(dimension))}
+                        );
+                    }
+
+                    result.setObjectValue(shape.detach());
                 },
                 .setter = {},
-                .documentation = NomadDoc("The total number of elements in the fixed-size array.")
-            });
-            if (countId.isInvalid()) {
-                throw NomadException("Failed to register Array members");
+                .documentation = NomadDoc("Returns a new writable array containing one size per dimension. Changing it does not resize this array.")
+            }).isInvalid()) {
+                throw NomadException("Failed to register Array.shape");
             }
+
             if (writable) {
-                const auto* readOnlyType = runtime->getTypeManager().getParameterizedType(
-                    "ReadOnly" + name, {classType->getElementType()}
+                const auto* readOnlyType = resolveArrayType(
+                    runtime,
+                    "ReadOnly" + name,
+                    classType->getElementType()
                 );
                 if (readOnlyType == nullptr || runtime->registerNativeClassMethod(id, {
                     .name = "toReadOnly",

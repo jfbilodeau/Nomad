@@ -1004,10 +1004,31 @@ grid[1 2] = "array"
 ```
 
 Construction supplies one `int` size expression per dimension between brackets.
-Each is evaluated once, in the existing right-to-left argument order. All sizes
-must be positive; zero, negative, and overflowing sizes keep their runtime
-errors. Sizes are not part of the annotated type, so `int[10]` is not an annotation.
+Each is evaluated once, in the existing right-to-left argument order. Sizes must
+be non-negative. Any zero dimension makes an empty array while preserving every
+dimension. Negative or unsupported dimensions and nonzero element-count
+overflow produce runtime errors. Sizes are not part of the annotated type, so
+`int[10]` is not an annotation.
 `new int[]` has no sizes and is not a construction expression.
+
+The read-only `length` property is the total element count: the product of all
+dimension sizes. The existing `count` property reports the same value.
+`shape` returns a new mutable `int[]` containing one size per dimension,
+including for read-only arrays. Editing this snapshot does not resize the array.
+
+```nomad
+dimensions = new int[1 2 3].shape # [1 2 3]
+empty = new int[2 0 3]
+assert empty.length == 0
+sizes = empty.shape # [2 0 3]
+sizes[0] = 99
+assert empty.shape[0] == 2
+```
+
+Empty one-dimensional arrays iterate zero times. All indexed accesses on an
+empty array are out-of-bounds and keep the existing logged/default behavior.
+Read-only snapshots preserve the full shape, including nonzero dimensions of
+empty arrays.
 
 Array annotations also work inside generic type arguments and foreign return
 annotations, including generic patterns such as `T[* *]`.

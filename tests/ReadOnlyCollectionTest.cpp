@@ -264,6 +264,10 @@ BOOST_AUTO_TEST_CASE(array_writes_and_constructors_are_unavailable_in_both_execu
     reject("", "snapshot = new ReadOnlyArray1<int> 2");
     reject("", "snapshot = new ReadOnlyArray2<int> 2 3");
     reject("", "snapshot = new ReadOnlyArray3<int> 2 3 4");
+    reject("items = new int[2 3]", "items.length = 7");
+    reject("items = new int[2 3]", "items.shape = new int[2]");
+    reject("snapshot = (new int[2 0]).toReadOnly", "snapshot.length = 7");
+    reject("snapshot = (new int[2 0]).toReadOnly", "snapshot.shape = new int[2]");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

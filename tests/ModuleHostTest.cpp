@@ -1995,8 +1995,8 @@ BOOST_AUTO_TEST_CASE(collections_constructs_arrays_from_nomad_and_interpreter) {
 
 BOOST_AUTO_TEST_CASE(array_dimension_values_fail_at_runtime_not_compilation) {
     for (const auto* source : {
-        "return new Array1<int> 0", "return new Array2<int> 1 0",
-        "return new Array3<int> 1 0 1", "return new Array1<int> -1",
+        "return new Array1<int> -1", "return new Array2<int> 0 (-1)",
+        "return new Array3<int> 0 2 (-1)",
         "return new Array2<int> 9223372036854775807 2"
     }) {
         BOOST_TEST_CONTEXT(source) {
@@ -2072,7 +2072,8 @@ BOOST_AUTO_TEST_CASE(array_constructor_overloads_return_rank_specific_types) {
         const Interpreter evaluationEvaluator(machine);
         InterpreterContext evaluation(evaluationEvaluator);
         for (const auto& [source, rank] : std::vector<std::pair<NomadString, NomadIndex>>{
-            {"new Array<int> 2", 1}, {"new Array<int> 3 4", 2}, {"new Array<int> 5 6 7", 3}
+            {"new Array<int> 2", 1}, {"new Array<int> 3 4", 2}, {"new Array<int> 5 6 7", 3},
+            {"new Array<int> 0", 1}, {"new Array<int> 1 0", 2}, {"new Array<int> 1 2 0", 3}
         }) {
             BOOST_REQUIRE(evaluation.getInterpreter().execute(source, evaluation));
             const auto* type = dynamic_cast<const ArrayType*>(evaluation.getResult()->getType());
@@ -2080,8 +2081,7 @@ BOOST_AUTO_TEST_CASE(array_constructor_overloads_return_rank_specific_types) {
             BOOST_TEST(type->getDimensionCount() == rank);
         }
         for (const auto* source : {
-            "new Array<int>", "new Array<int> 0", "new Array<int> 1 (-1)",
-            "new Array<int> 1 2 0", "new Array<int> 1 \"two\"",
+            "new Array<int>", "new Array<int> 1 (-1)", "new Array<int> 1 \"two\"",
             "new Array<int> 1 2 true", "new Array<int> 1 2 3 4",
             "new Array<> 1", "new Array<int string> 1", "new Array<void> 1"
         }) {

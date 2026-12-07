@@ -299,7 +299,7 @@ BOOST_AUTO_TEST_CASE(dimensions_and_element_types_are_validated_before_allocatio
     IntegerType integers(&runtime, TypeId::INVALID);
     VoidType voidType(&runtime, TypeId::INVALID);
     FileNameType internalType(&runtime, TypeId::INVALID);
-    for (const auto size : {NomadInteger{0}, NomadInteger{-1}, std::numeric_limits<NomadInteger>::min()}) {
+    for (const auto size : {NomadInteger{-1}, std::numeric_limits<NomadInteger>::min()}) {
         BOOST_CHECK_THROW(Array1dObject(&integers, size), NomadException);
         BOOST_CHECK_THROW(Array2dObject(&integers, 2, size), NomadException);
         BOOST_CHECK_THROW(Array3dObject(&integers, 2, size, 3), NomadException);
@@ -350,6 +350,42 @@ BOOST_AUTO_TEST_CASE(default_values_include_zero_primitives_and_empty_strings) {
         BOOST_TEST(strings.toString(&secondValue) == "");
     }
     BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+}
+
+BOOST_AUTO_TEST_CASE(zero_sized_arrays_preserve_dimensions_and_skip_element_initialization) {
+    Runtime runtime;
+    FailingElementType type(&runtime, TypeId::INVALID);
+    type.failInitialization = 1;
+    Array1dObject line(&type, 0);
+    Array2dObject grid(&type, 2, 0);
+    BOOST_TEST(line.getCount() == 0u);
+    BOOST_TEST(grid.getCount() == 0u);
+    const auto gridCopy = grid.createCopy();
+    BOOST_TEST(gridCopy->getDimensionSize(0) == 2u);
+    BOOST_TEST(gridCopy->getDimensionSize(1) == 0u);
+    for (const auto& dimensions : std::array<std::array<NomadInteger, 3>, 3>{
+        std::array<NomadInteger, 3>{0, 2, 3},
+        std::array<NomadInteger, 3>{2, 0, 3},
+        std::array<NomadInteger, 3>{2, 3, 0}
+    }) {
+        Array3dObject volume(&type, dimensions[0], dimensions[1], dimensions[2]);
+        const auto snapshot = volume.createCopy();
+        BOOST_TEST(snapshot->getCount() == 0u);
+        for (auto dimension = NomadIndex{0}; dimension < dimensions.size(); ++dimension) {
+            BOOST_TEST(snapshot->getDimensionSize(dimension) == static_cast<NomadIndex>(dimensions[dimension]));
+        }
+    }
+
+    auto maximumSize = std::numeric_limits<NomadInteger>::max();
+    if constexpr (sizeof(NomadIndex) < sizeof(NomadInteger)) {
+        maximumSize = static_cast<NomadInteger>(std::numeric_limits<NomadIndex>::max());
+    }
+
+    Array3dObject largeEmptyVolume(&type, maximumSize, maximumSize, 0);
+    BOOST_TEST(largeEmptyVolume.getCount() == 0u);
+    BOOST_TEST(largeEmptyVolume.getDimensionSize(0) == static_cast<NomadIndex>(maximumSize));
+    BOOST_TEST(largeEmptyVolume.getDimensionSize(1) == static_cast<NomadIndex>(maximumSize));
+    BOOST_TEST(type.initialized == 0u);
 }
 
 BOOST_AUTO_TEST_CASE(array_defaults_are_lazy_shared_and_separate_by_descriptor) {
@@ -440,11 +476,14 @@ BOOST_AUTO_TEST_CASE(rank_specific_typed_factories) {
         BOOST_TEST(line->getCount() == 2u);
         BOOST_TEST(grid->getCount() == 6u);
         BOOST_TEST(volume->getCount() == 24u);
-        BOOST_CHECK_THROW(lineType.createObject(NomadInteger{0}), NomadException);
+        const auto emptyLine = Array1dObjectRef::adopt(lineType.createObject(NomadInteger{0}));
+        BOOST_TEST(emptyLine->getCount() == 0u);
         BOOST_CHECK_THROW(gridType.createObject(NomadInteger{2}, NomadInteger{-1}), NomadException);
-        BOOST_CHECK_THROW(
-            volumeType.createObject(NomadInteger{2}, NomadInteger{3}, NomadInteger{0}), NomadException
+        const auto emptyVolume = Array3dObjectRef::adopt(
+            volumeType.createObject(NomadInteger{2}, NomadInteger{3}, NomadInteger{0})
         );
+        BOOST_TEST(emptyVolume->getCount() == 0u);
+        BOOST_TEST(emptyVolume->getDimensionSize(1) == 3u);
     }
     BOOST_TEST(NomadObject::getLiveObjectCount() == before);
 }
@@ -562,12 +601,54 @@ BOOST_AUTO_TEST_CASE(array_dimension_expressions_execute_once_in_existing_argume
 }
 
 BOOST_AUTO_TEST_CASE(array_bracket_construction_preserves_runtime_dimension_validation) {
-    for (const auto* source : {"return new int[0]", "return new int[(-1)]"}) {
+    for (const auto* source : {
+        "return new int[(-1)]",
+        "return new int[0 (-1)]",
+        "return new int[0 2 (-1)]"
+    }) {
         const auto outcome = nomad::test::runSource(source);
         BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
         BOOST_REQUIRE(outcome.fault);
-        BOOST_TEST(outcome.fault->find("must be greater than zero") != NomadString::npos);
+        BOOST_TEST(outcome.fault->find("must be non-negative") != NomadString::npos);
     }
+}
+
+BOOST_AUTO_TEST_CASE(array_length_and_shape_use_existing_sizes_and_return_detached_arrays) {
+    const auto outcome = nomad::test::runSource(
+        "fun inspect values:ReadOnlyArray1<int>\nreturn values.length + values.shape[0]\nend\n"
+        "line = new int[3]\ngrid = new string[2 4]\nvolume = new float[1 2 3]\n"
+        "assert line.length == 3\nassert grid.length == 8\nassert volume.length == 6\n"
+        "assert volume.length == volume.count\nassert (inspect line.toReadOnly) == 6\n"
+        "first = volume.shape\nsecond = volume.shape\n"
+        "assert first.length == 3\nassert first[0] == 1\nassert first[1] == 2\nassert first[2] == 3\n"
+        "first[0] = 99\nassert second[0] == 1\nassert volume.shape[0] == 1\n"
+        "snapshot = grid.toReadOnly\nsnapshotShape = snapshot.shape\nsnapshotShape[1] = 99\n"
+        "assert snapshot.length == 8\nassert snapshot.shape[1] == 4\nassert grid.shape[1] == 4\n"
+        "inlineShape = new int[1 2 3].shape\nassert inlineShape[1] == 2\n"
+        "return volume.length\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 6);
+}
+
+BOOST_AUTO_TEST_CASE(empty_array_shapes_survive_snapshots_and_iteration) {
+    const auto outcome = nomad::test::runSource(
+        "line = new int[0]\ngrid = new string[2 0]\nvolume = new int[2 0 3]\n"
+        "assert line.length == 0\nassert line.shape[0] == 0\n"
+        "iterations = 0\nfor value in line\niterations = iterations + 1\nend\nassert iterations == 0\n"
+        "gridSnapshot = grid.toReadOnly\nassert gridSnapshot.shape[0] == 2\nassert gridSnapshot.shape[1] == 0\n"
+        "snapshot = volume.toReadOnly\nsizes = snapshot.shape\n"
+        "assert sizes.length == 3\nassert sizes[0] == 2\nassert sizes[1] == 0\nassert sizes[2] == 3\n"
+        "assert volume.length == 0\nassert snapshot.length == 0\n"
+        "volume[1 0 2] = 42\nassert volume[1 0 2] == 0\n"
+        "grid[1 0] = \"ignored\"\nassert grid[1 0] == \"\"\n"
+        "return snapshot.length\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 0);
+    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(empty_caches_do_not_access_destroyed_element_descriptors) {
