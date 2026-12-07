@@ -1428,9 +1428,9 @@ BOOST_AUTO_TEST_CASE(interpreter_context_executes_nativeFunctions_with_hidden_so
             message = virtualMachine->getStringParameter(3)->getString();
         },
         {
-            defParameter("$file", runtime.getFileNameType(), ""),
+            defParameter("file", runtime.getFileNameType(), ""),
             defParameter("$function", runtime.getFunctionNameType(), ""),
-            defParameter("$line", runtime.getLineNumberType(), ""),
+            defParameter("line", runtime.getLineNumberType(), ""),
             defParameter("message", runtime.getStringType(), "")
         },
         runtime.getVoidType(),

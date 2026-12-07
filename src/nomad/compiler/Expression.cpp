@@ -83,7 +83,7 @@ bool IdentifierExpression::usesReceiver() const {
 Expression::Expression(const Expression* parent, const NomadIndex line, const NomadIndex column, const Type* type):
     AstNode(line, column),
     m_parent(parent),
-    m_type(type)
+    m_type(type != nullptr ? type->getActualType() : nullptr)
 { }
 
 Expression::~Expression() {
@@ -257,7 +257,7 @@ void Expression::setResolved(const RuntimeValue& value, const Type* type) {
 }
 
 void Expression::setType(const Type* type) {
-    m_type = type;
+    m_type = type != nullptr ? type->getActualType() : nullptr;
 }
 
 void Expression::setValue(const RuntimeValue& value) {

@@ -1552,7 +1552,7 @@ BOOST_AUTO_TEST_CASE(different_arity_overloads_reject_source_parameters_in_eithe
     for (const auto sourceFirst : {false, true}) {
         Runtime runtime;
         const std::vector<Parameter> sourceParameters{
-            defParameter("$file", runtime.getFileNameType(), ""),
+            defParameter("file", runtime.getFileNameType(), ""),
             defParameter("value", runtime.getIntegerType(), "")
         };
         const std::vector<Parameter> valueParameters{

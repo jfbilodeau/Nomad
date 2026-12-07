@@ -810,7 +810,7 @@ Nomad provides the following built‑in types:
 
 Scripts and the embedding engine may also define strongly typed enumerations. See [Enumerations](#enums).
 
-Runtime names starting with `$` (for example `$file`) cannot be written directly
+Runtime names starting with `$` (for example `$function`) cannot be written directly
 in Nomad code. A type may expose a public source spelling; `delegate` is the
 source spelling of the internal generic signature-descriptor type.
 
@@ -1538,11 +1538,15 @@ Inside the function they are ordinary `string` and `int` values: string members,
 integer arithmetic, assignment, forwarding to ordinary parameters, and return
 type inference work normally.
 
-The annotation remains part of parameter metadata; it is not a separate runtime
-value type. The names are contextual parameter annotations, not general type
-aliases. An already registered type with either name retains its usual meaning.
-Foreign declarations, including foreign callable templates, support the same
-annotations.
+`filename` and `linenumber` are registered core type names and cannot be
+redeclared as user types. A parameter retains its declared type for automatic
+argument supply and signature display, while its value behaves as `string` or
+`int`. Foreign declarations, including foreign callable templates, support the
+same types.
+
+Native APIs use these same types and values. For example, script log messages
+receive the caller's basename, not its full path. The old internal `$file` and
+`$line` type names are not registered.
 
 Delegate signatures do not support caller-information annotations in this
 increment. The existing overload rules are unchanged: overloads containing

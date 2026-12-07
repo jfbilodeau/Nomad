@@ -223,7 +223,7 @@ BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejecte
             Runtime runtime;
             auto compiler = runtime.createCompiler();
             const auto ownerId = registerPropertyOwner(runtime);
-            const auto* invalid = internal ? runtime.getFileNameType() : runtime.getVoidType();
+            const auto* invalid = internal ? runtime.getFunctionNameType() : runtime.getVoidType();
             const auto id = runtime.registerNativeClassProperty(ownerId, {
                 .valueType = compiler->deferType({invalid->getTypeName()}),
                 .name = "invalid",

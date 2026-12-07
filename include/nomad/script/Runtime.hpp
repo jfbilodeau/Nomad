@@ -602,7 +602,6 @@ public:
     [[nodiscard]] const NomadString& getFunctionLookupKey(CallableId id) const;
     [[nodiscard]] NomadIndex getFunctionOverloadCount(const NomadString& name) const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
-    [[nodiscard]] ParameterShape getParameterShape(const Parameter& parameter) const;
     // The ID the next published callable receives; invalid when the callable table is full.
     [[nodiscard]] CallableId getNextCallableId() const;
     [[nodiscard]] CallableId registerMethod(
@@ -710,7 +709,7 @@ public:
     [[nodiscard]] DelegateId getNextDelegateId(DelegateId currentId) const;
 
     // Static strings
-    // String literals and hidden `$file`/`$function` arguments are registered during compilation only. `$stringref`
+    // String literals and automatic filename/$function arguments are registered during compilation only. `$stringref`
     // values point directly into this table, so it must not grow or change once functions start executing.
     StringId registerString(const NomadString& string);
     [[nodiscard]] StringId getStringId(const NomadString& string) const;

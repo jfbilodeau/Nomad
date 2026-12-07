@@ -49,7 +49,7 @@ bool preParseDelegateStatement(
     }
 
     for (const auto& parameter : parameters) {
-        if (parameter.callerInformation != CallerInformation::None) {
+        if (parameter.type->getActualType() != parameter.type) {
             context->addError("Caller-information annotations require a concrete callable, not a delegate signature", tokens);
 
             return false;

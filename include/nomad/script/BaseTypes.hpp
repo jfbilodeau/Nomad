@@ -105,14 +105,14 @@ public:
     [[nodiscard]] NomadString getTypeName() const override;
 };
 
-// Internal types
+// Source-information types
 
-// Hidden parameter: the compiler passes the calling function's file name.
-const NomadString FILE_NAME_TYPE_NAME = "$file";
+const NomadString FILE_NAME_TYPE_NAME = "filename";
 class FileNameType final : public BaseStringType {
 public:
     using BaseStringType::BaseStringType;
     [[nodiscard]] NomadString getTypeName() const override;
+    [[nodiscard]] const Type* getActualType() const override;
 };
 
 // Hidden parameter: the compiler passes the calling function's name.
@@ -123,12 +123,13 @@ public:
     [[nodiscard]] NomadString getTypeName() const override;
 };
 
-const NomadString FUNCTION_LINE_NUMBER_TYPE_NAME = "$line";
+const NomadString FUNCTION_LINE_NUMBER_TYPE_NAME = "linenumber";
 class FunctionLineNumberType final : public ValueType {
 public:
     using ValueType::ValueType;
     void initValue(RuntimeValue* value) const override;
     [[nodiscard]] NomadString getTypeName() const override;
+    [[nodiscard]] const Type* getActualType() const override;
     void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
 };

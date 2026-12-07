@@ -64,7 +64,9 @@ const NomadString& ScriptCallableBase::getParameterName(const NomadId parameterI
 }
 
 const Type* ScriptCallableBase::getParameterType(const NomadId parameterId) const {
-    return this->getParameters()[toNomadIndex(parameterId)].type;
+    const auto* type = this->getParameters()[toNomadIndex(parameterId)].type;
+
+    return type != nullptr ? type->getActualType() : nullptr;
 }
 
 NomadId ScriptCallableBase::getCaptureId(const NomadString& name) const {

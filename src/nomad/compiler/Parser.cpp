@@ -285,32 +285,6 @@ bool parseTypePattern(
     return parseTypePatternName(context, tokens, 0, pattern, &typeParameters, introduceParameters);
 }
 
-bool tryParseCallerInformation(
-    CompilerContext* context,
-    Tokenizer* tokens,
-    Parameter& parameter
-) {
-    const auto& name = tokens->currentToken().textValue;
-    auto* runtime = context->getRuntime();
-    if (runtime->getTypeByName(runtime->resolveDeclarationName(name, context->getSourceName())) != nullptr) {
-        return false;
-    }
-
-    if (name == "filename") {
-        parameter.type = runtime->getStringType();
-        parameter.callerInformation = CallerInformation::FileName;
-    } else if (name == "linenumber") {
-        parameter.type = runtime->getIntegerType();
-        parameter.callerInformation = CallerInformation::LineNumber;
-    } else {
-        return false;
-    }
-
-    tokens->next();
-
-    return true;
-}
-
 bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,
@@ -330,15 +304,12 @@ bool parseParameters(
             context->addError("Parameter '" + name + "' is already defined", tokens);
             return false;
         }
-        auto parameter = defParameter(name, nullptr, "");
-        if (!tryParseCallerInformation(context, tokens, parameter)) {
-            parameter.type = parseType(context, tokens);
-            if (parameter.type == nullptr) {
-                return false;
-            }
+        const auto* type = parseType(context, tokens);
+        if (type == nullptr) {
+            return false;
         }
 
-        parameters.push_back(std::move(parameter));
+        parameters.push_back(defParameter(name, type, ""));
     }
 
     NomadString error;
@@ -2481,12 +2452,12 @@ bool parseCallableArguments(
                 sameType = sameType && first->type == parameter.type;
             }
 
-            const auto shape = runtime->getParameterShape(parameter);
+            const auto shape = runtime->getParameterShape(parameter.type);
             value = value || shape == ParameterShape::Value;
             callback = callback || (shape == ParameterShape::Callback && parameter.type->asCallback() != nullptr);
             callbackMayEndCall = callbackMayEndCall ||
                 ((shape == ParameterShape::Callback || variable) && index + 1 == candidate->getParameterCount());
-            const auto firstShape = runtime->getParameterShape(*first);
+            const auto firstShape = runtime->getParameterShape(first->type);
             if (shape != firstShape &&
                 ((shape != ParameterShape::Value && shape != ParameterShape::Callback) ||
                     (firstShape != ParameterShape::Value && firstShape != ParameterShape::Callback))) {
@@ -2523,7 +2494,7 @@ bool parseArgumentSyntax(
     for (NomadIndex i = 0; i < syntax.size(); ++i) {
         const auto& parsing = syntax[i];
         const auto& parameter = parsing.parameter;
-        const auto parameterShape = runtime->getParameterShape(parameter);
+        const auto parameterShape = runtime->getParameterShape(parameter.type);
 
         // Hidden source parameters are supplied by the compiler and consume no tokens.
         const auto isSourceParameter =
@@ -2577,8 +2548,7 @@ bool parseArgumentSyntax(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
                 parameter.type,
-                parameter.callerInformation == CallerInformation::FileName ?
-                    pathToUtf8(pathFromUtf8(function->getRelativeSourcePath()).filename()) : function->getPath()
+                pathToUtf8(pathFromUtf8(function->getRelativeSourcePath()).filename())
             );
 
             arguments->add(std::move(argument));

@@ -448,6 +448,8 @@ BOOST_AUTO_TEST_CASE(caller_information_annotations_preserve_value_types_and_cal
     const auto* function = runtime.getScriptFunction(runtime.getScriptFunctionId("inspect"));
     BOOST_TEST(function->getParameterType(0) == runtime.getStringType());
     BOOST_TEST(function->getParameterType(1) == runtime.getIntegerType());
+    BOOST_TEST(function->getParameters()[0].type == runtime.getTypeByName("filename"));
+    BOOST_TEST(function->getParameters()[1].type == runtime.getTypeByName("linenumber"));
     BOOST_TEST(function->getParameterTypeName(0) == "filename");
     BOOST_TEST(function->getParameterTypeName(1) == "linenumber");
 }
@@ -470,16 +472,10 @@ BOOST_AUTO_TEST_CASE(caller_information_annotations_work_in_entry_and_member_hea
     BOOST_TEST(outcome.leakedStrings == 0);
 }
 
-BOOST_AUTO_TEST_CASE(caller_information_annotations_keep_registered_types_and_concrete_scope) {
-    const auto outcome = runSource(
-        "class filename\nvalue = 40\nend\nclass linenumber\nvalue = 2\nend\n"
-        "fun add file:filename line:linenumber\nreturn file.value + line.value\nend\n"
-        "return add (new filename) (new linenumber)\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 42);
+BOOST_AUTO_TEST_CASE(caller_information_types_reserve_their_names_and_keep_concrete_scope) {
     for (const auto* source : {
+        "class filename\nend",
+        "class linenumber\nend",
         "delegate Query file:filename",
         "fun inspect file:filename\nend\ninspect \"manual.nomad\"",
         "fun inspect file:filename\nend\nfun inspect file:string\nend"
@@ -488,6 +484,21 @@ BOOST_AUTO_TEST_CASE(caller_information_annotations_keep_registered_types_and_co
             BOOST_TEST(!compileErrors(source).empty());
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(caller_information_values_can_be_reassigned_captured_and_returned_as_primitives) {
+    const auto outcome = runSource(
+        "delegate Query return int\n"
+        "fun keep callback:Query\nreturn callback\nend\n"
+        "fun capture file:filename line:linenumber\n"
+        "file = file.toUpper\nline = line + 1\n"
+        "return keep fun\nreturn file.length + line\nend\nend\n"
+        "callback = capture\nreturn Query.invoke callback\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.returnTypeName == "int");
+    BOOST_TEST(outcome.integerValue == 23);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

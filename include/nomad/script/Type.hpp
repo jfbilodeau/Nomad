@@ -33,6 +33,7 @@ public:
 
     [[nodiscard]] virtual NomadString getTypeName() const = 0;
     [[nodiscard]] virtual NomadString getSourceTypeName() const;
+    [[nodiscard]] virtual const Type* getActualType() const;
     [[nodiscard]] virtual TypeStorage getStorage() const = 0;
     [[nodiscard]] virtual NomadIndex getSize() const = 0;
     // Fixed contribution of one parameter value; zero means no slots.

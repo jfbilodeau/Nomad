@@ -22,6 +22,10 @@ NomadString Type::getSourceTypeName() const {
     return getTypeName();
 }
 
+const Type* Type::getActualType() const {
+    return this;
+}
+
 NomadIndex Type::getParameterStackValueCount() const {
     return getSize();
 }
@@ -440,6 +444,12 @@ NomadString Type::toString(const RuntimeValue* value) const {
 bool Type::sameType(const Type* other) const {
     if (other == nullptr) {
         return false;
+    }
+
+    const auto* actualType = getActualType();
+    const auto* otherActualType = other->getActualType();
+    if (actualType != this || otherActualType != other) {
+        return actualType->sameType(otherActualType);
     }
 
     if (other == this) {

@@ -298,7 +298,7 @@ BOOST_AUTO_TEST_CASE(dimensions_and_element_types_are_validated_before_allocatio
     Runtime runtime;
     IntegerType integers(&runtime, TypeId::INVALID);
     VoidType voidType(&runtime, TypeId::INVALID);
-    FileNameType internalType(&runtime, TypeId::INVALID);
+    FunctionNameType internalType(&runtime, TypeId::INVALID);
     for (const auto size : {NomadInteger{-1}, std::numeric_limits<NomadInteger>::min()}) {
         BOOST_CHECK_THROW(Array1dObject(&integers, size), NomadException);
         BOOST_CHECK_THROW(Array2dObject(&integers, 2, size), NomadException);

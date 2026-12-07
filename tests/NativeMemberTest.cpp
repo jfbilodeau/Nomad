@@ -164,7 +164,7 @@ BOOST_AUTO_TEST_CASE(add_method_rejects_invalid_definitions_without_partial_regi
         BOOST_TEST(runtime.registerNativeClassMethod(ownerId, definition).isInvalid());
     }
     for (const auto returnTypeId : {
-        TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getFileNameType()->getId()
+        TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getFunctionNameType()->getId()
     }) {
         auto invalidDefinition = definition;
         invalidDefinition.returnTypeId = returnTypeId;
@@ -519,7 +519,7 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_invalid_definitions_without_partial_re
     Runtime otherRuntime;
     for (const auto* invalidValueType : {
         static_cast<const Type*>(nullptr), runtime.getVoidType(),
-        runtime.getFileNameType(), otherRuntime.getIntegerType()
+        runtime.getFunctionNameType(), otherRuntime.getIntegerType()
     }) {
         auto invalidDefinition = definition;
         invalidDefinition.valueType = invalidValueType;
@@ -1342,7 +1342,7 @@ BOOST_AUTO_TEST_CASE(add_indexer_rejects_invalid_definitions_without_partial_pub
     }
     for (const auto invalid : {
         TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getVoidType()->getId(),
-        runtime.getFileNameType()->getId()
+        runtime.getFunctionNameType()->getId()
     }) {
         BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), {
             invalid, {integerId}, getter, {}, ""
@@ -1653,7 +1653,7 @@ BOOST_AUTO_TEST_CASE(type_owned_indexers_validate_direct_registration_and_catalo
     auto unregisteredInfo = info;
     unregisteredInfo.classType = &unregistered;
     BOOST_TEST(unregistered.registerNativeIndexer(runtime, std::move(unregisteredInfo)).isInvalid());
-    for (const auto* invalidType : {other.getIntegerType(), runtime.getVoidType(), runtime.getFileNameType()}) {
+    for (const auto* invalidType : {other.getIntegerType(), runtime.getVoidType(), runtime.getFunctionNameType()}) {
         auto invalidValue = info;
         invalidValue.valueType = invalidType;
         BOOST_TEST(type->registerNativeIndexer(runtime, std::move(invalidValue)).isInvalid());

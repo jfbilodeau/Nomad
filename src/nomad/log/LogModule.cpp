@@ -302,9 +302,9 @@ void registerLogFunctions(
             logger->debug(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the debug level."));
@@ -325,9 +325,9 @@ void registerLogFunctions(
             logger->info(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the info level."));
@@ -348,9 +348,9 @@ void registerLogFunctions(
             logger->warning(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the warning level."));
@@ -371,9 +371,9 @@ void registerLogFunctions(
             logger->error(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the error level."));
@@ -394,9 +394,9 @@ void registerLogFunctions(
             logger->critical(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the critical level."));

@@ -201,6 +201,10 @@ NomadString FileNameType::getTypeName() const {
     return FILE_NAME_TYPE_NAME;
 }
 
+const Type* FileNameType::getActualType() const {
+    return getRuntime()->getStringType();
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // FunctionNameType
 NomadString FunctionNameType::getTypeName() const {
@@ -215,6 +219,10 @@ void FunctionLineNumberType::initValue(RuntimeValue* value) const {
 
 NomadString FunctionLineNumberType::getTypeName() const {
     return FUNCTION_LINE_NUMBER_TYPE_NAME;
+}
+
+const Type* FunctionLineNumberType::getActualType() const {
+    return getRuntime()->getIntegerType();
 }
 
 void FunctionLineNumberType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {

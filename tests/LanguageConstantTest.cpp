@@ -38,7 +38,7 @@ BOOST_AUTO_TEST_CASE(unsupported_constant_types_do_not_publish_or_retain_values)
     BOOST_REQUIRE(hubId.isValid());
     auto& manager = runtime.getTypeManager();
     std::vector<const Type*> invalidTypes{
-        nullptr, runtime.getVoidType(), runtime.getFileNameType(), otherRuntime.getIntegerType()
+        nullptr, runtime.getVoidType(), runtime.getFunctionNameType(), otherRuntime.getIntegerType()
     };
     for (auto fieldCount = 0; fieldCount < 4; ++fieldCount) {
         const auto id = manager.registerStruct("Rejected" + std::to_string(fieldCount));

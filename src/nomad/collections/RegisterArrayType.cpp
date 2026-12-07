@@ -334,8 +334,7 @@ void registerArrayType(Runtime* runtime) {
                     parameters.push_back({
                         parameter.type->getId(),
                         parameter.name,
-                        parameter.doc,
-                        parameter.callerInformation
+                        parameter.doc
                     });
                 }
                 if (runtime->registerNativeClassConstructor(id, constructor->getReturnType()->getId(), {

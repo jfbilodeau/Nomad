@@ -1530,7 +1530,7 @@ BOOST_AUTO_TEST_CASE(constructor_inference_reports_failures_without_partial_bind
     }
     for (const auto* invalid : {
         static_cast<const Type*>(nullptr), static_cast<const Type*>(runtime.getVoidType()),
-        runtime.getFileNameType(), static_cast<const Type*>(other.getIntegerType())
+        runtime.getFunctionNameType(), static_cast<const Type*>(other.getIntegerType())
     }) {
         const auto result = runtime.getTypeManager().inferConstructorTypeArguments(
             "Example", {runtime.getIntegerType(), invalid, runtime.getIntegerType()}

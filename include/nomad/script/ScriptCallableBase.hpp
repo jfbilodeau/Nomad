@@ -78,15 +78,14 @@ public:
     NomadId addParameter(
         const NomadString& parameterName,
         const Type* type,
-        const NomadString& doc,
-        const CallerInformation callerInformation = CallerInformation::None
+        const NomadString& doc
     ) {
         auto parameterId = getParameterId(parameterName);
         auto& parameters = this->getEditableParameters();
 
         if (parameterId == NOMAD_INVALID_ID) {
             parameterId = toNomadId(parameters.size());
-            parameters.push_back(defParameter(parameterName, type, doc, callerInformation));
+            parameters.push_back(defParameter(parameterName, type, doc));
         } else {
             auto& existing = parameters[toNomadIndex(parameterId)];
             if (existing.type == nullptr) {

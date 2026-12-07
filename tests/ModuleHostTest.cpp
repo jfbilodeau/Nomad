@@ -1892,9 +1892,9 @@ BOOST_AUTO_TEST_CASE(collections_key_values_reject_invalid_construction_and_prop
             BOOST_TEST(evaluation.hasError());
         }
     }
-    BOOST_CHECK_THROW(KeyValueType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, runtime.getFileNameType(), runtime.getIntegerType()), NomadException);
-    BOOST_CHECK_THROW(KeyValueType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, runtime.getIntegerType(), runtime.getFileNameType()), NomadException);
-    BOOST_CHECK_THROW(KeyValueObject(runtime.getFileNameType(), runtime.getIntegerType()), NomadException);
+    BOOST_CHECK_THROW(KeyValueType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, runtime.getFunctionNameType(), runtime.getIntegerType()), NomadException);
+    BOOST_CHECK_THROW(KeyValueType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, runtime.getIntegerType(), runtime.getFunctionNameType()), NomadException);
+    BOOST_CHECK_THROW(KeyValueObject(runtime.getFunctionNameType(), runtime.getIntegerType()), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(collections_constructs_arrays_from_nomad_and_interpreter) {
@@ -2800,7 +2800,7 @@ BOOST_AUTO_TEST_CASE(collections_maps_reject_unsupported_operations_and_types) {
     BOOST_CHECK_THROW(MapObject(nullptr), NomadException);
     BOOST_CHECK_THROW(MapObject(runtime.getVoidType()), NomadException);
     BOOST_CHECK_THROW(MapType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, runtime.getIntegerType(), runtime.getIntegerType()), NomadException);
-    BOOST_CHECK_THROW(MapType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, runtime.getStringType(), runtime.getFileNameType()), NomadException);
+    BOOST_CHECK_THROW(MapType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, runtime.getStringType(), runtime.getFunctionNameType()), NomadException);
     VirtualMachine machine(&runtime);
     const Interpreter contextEvaluator(machine);
     InterpreterContext context(contextEvaluator);

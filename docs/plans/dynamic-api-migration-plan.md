@@ -4628,6 +4628,9 @@ contains no inline get* bodies. Unit tests were not run.
 
 ##### Caller-information annotations: implemented and validated
 
+This initial parameter-metadata implementation was replaced by the type-based
+simplification below; CallerInformation and its extra parameter fields are removed.
+
 The next approved foundation is ordinary source parameters annotated with
 filename or linenumber, before implementing the Nomad-first test module:
 
@@ -4668,6 +4671,71 @@ Validation completed:
 Stop for review. Next, address overloads with differing visible argument counts
 and implicit caller information, then implement the source test registry,
 nonfatal expect, source selection, and regular-runtime test command.
+
+##### Caller-information type simplification: implemented and validated
+
+The user questioned the duplicate CallerInformation classification and approved
+registered core filename/linenumber type names, replacing contextual-only names:
+
+- Remove CallerInformation, its copied parameter fields and parameter-aware
+  shape lookup. Retain the existing type-based source-argument pipeline and
+  SourceFile/SourceLine classifications rather than adding another mechanism.
+- Add virtual const Type* Type::getActualType() const, returning this by default.
+  Public filename/linenumber descriptors map to string/int for value expressions.
+  Keep the original declared type for injection and source signature spelling.
+- Reuse existing source type classes and argument emitters. Filename supplies a
+  basename; native $file still supplies its diagnostic source name. Registered
+  type names are reserved, so user classes cannot redefine filename/linenumber.
+- Preserve automatic injection, 1-based lines, typed storage/ownership, concrete
+  declaration scope and existing overload rules. No new VM instructions.
+- Validate build and focused runtime/package, compiler, host, editor, binding,
+  grammar and documentation behavior. Compile tests but do not execute unit
+  suites. Stop for review.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling the focused regressions. Unit tests
+  were not run.
+- No CallerInformation enum/fields, special annotation parser, parameter-aware
+  shape overloads, or specialized TextMate caller-information pattern remain.
+- Module-free and foreign/template source compilation passed through the
+  ordinary registered-type parser.
+- Regular headless runtime and relocated package smoke checks passed for exact
+  basenames and lines, source parameters on entries/members/constructors, value
+  operations, reassignment, captured values, ordinary-signature callback
+  invocation, source-type array element values, and native full-path logging.
+- User declarations cannot redefine the two registered names. Existing
+  delegate, automatic-injection and overload boundaries retained diagnostics.
+- LSP preserved declared type spellings, omitted automatic call arguments, and
+  provided ordinary string hover/completion in bodies.
+- Existing module bindings remained current, ordinary type highlighting
+  exports matched, and refreshed strict MkDocs passed.
+
+Stop for review. The next overload/expect/test-module steps are unchanged.
+
+##### Source-type name unification: implementation in progress
+
+The user requested dropping the duplicate internal $file/$line type names:
+
+- Keep one registered filename descriptor and one linenumber descriptor.
+  Remove the CALLER_* constants, duplicate registrations, configurable type
+  names, and name-dependent actual-type/value selection.
+- User confirmed basename values everywhere, including native logging. Native
+  getFileNameType/getLineNumberType now identify the same types used in Nomad
+  declarations. No compatibility aliases remain for the removed names.
+- Retain getActualType mapping to ordinary string/int, automatic argument
+  supply, 1-based lines, typed ownership, and current declaration boundaries.
+- Update invalid-internal-type regression inputs to use the still-internal
+  $function descriptor, preserving those checks rather than dropping coverage.
+- Keep existing ParameterShape classification for implicit arguments, callback
+  parsing, event payloads, overload checks, and tooling. Actual value types do
+  not encode how many source tokens an argument consumes.
+- Other alternate names remain intentional: delegate/$GenericDelegate,
+  bracket array spellings/ArrayN<T>, and scoped private type/catalog identities.
+  Array<T> is a constructor facade, not another name for one array type.
+- Build and focused smoke validation only; unit tests remain unexecuted.
+
+Validation is pending. Stop for review after this cleanup.
 
 ## Language: properties and private declarations
 

@@ -1763,7 +1763,7 @@ bool preParseParamsStatement(
     }
 
     for (const auto& parameter : parameters) {
-        function->addParameter(parameter.name, parameter.type, "", parameter.callerInformation);
+        function->addParameter(parameter.name, parameter.type, "");
     }
 
     return true;

@@ -280,7 +280,7 @@ NativeFunctionTemplateInference inferNativeFunctionTemplate(
 
     if (runtime.getFunctionOverloadCount(runtime.getFunctionLookupKey(function.getId())) > 1) {
         for (const auto& parameter : result.parameters) {
-            if (!isOverloadableShape(runtime.getParameterShape(parameter))) {
+            if (!isOverloadableShape(runtime.getParameterShape(parameter.type))) {
                 result.error = "Parameter '" + parameter.name + "' cannot take part in overloading";
 
                 return result;

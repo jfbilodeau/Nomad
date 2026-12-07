@@ -179,7 +179,7 @@ BOOST_AUTO_TEST_CASE(add_iterable_rejects_invalid_definitions_before_publishing_
     }
     for (const auto invalid : {
         TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getVoidType()->getId(),
-        runtime.getFileNameType()->getId()
+        runtime.getFunctionNameType()->getId()
     }) {
         auto candidate = definition;
         candidate.valueTypeId = invalid;
@@ -331,7 +331,7 @@ BOOST_AUTO_TEST_CASE(iterable_metadata_belongs_to_the_registered_class_type)
     BOOST_CHECK_THROW(unregistered.registerIterableType(runtime, integer, factory), NomadException);
     BOOST_CHECK_THROW(type->registerIterableType(other, other.getIntegerType(), factory), NomadException);
     for (const auto* invalid : {static_cast<const Type*>(nullptr), runtime.getVoidType(),
-        runtime.getFileNameType(), other.getIntegerType()}) {
+        runtime.getFunctionNameType(), other.getIntegerType()}) {
         BOOST_CHECK_THROW(type->registerIterableType(runtime, invalid, factory), NomadException);
     }
     BOOST_CHECK_THROW(type->registerIterableType(runtime, integer, nullptr), NomadException);

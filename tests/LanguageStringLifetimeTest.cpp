@@ -263,9 +263,9 @@ BOOST_AUTO_TEST_CASE(hidden_source_arguments_are_passed_as_strings)
             lineNumber = virtualMachine->getIntegerParameter(2);
         },
         {
-            defParameter("$file", runtime.getFileNameType(), NomadParamDoc("Calling file")),
+            defParameter("file", runtime.getFileNameType(), NomadParamDoc("Calling file")),
             defParameter("$function", runtime.getFunctionNameType(), NomadParamDoc("Calling function")),
-            defParameter("$line", runtime.getLineNumberType(), NomadParamDoc("Calling line")),
+            defParameter("line", runtime.getLineNumberType(), NomadParamDoc("Calling line")),
         },
         runtime.getVoidType(),
         NomadDoc("Record the hidden source arguments")

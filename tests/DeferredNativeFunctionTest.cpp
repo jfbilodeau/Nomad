@@ -28,6 +28,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
+#include <array>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -960,10 +961,10 @@ BOOST_AUTO_TEST_CASE(foreign_templates_preserve_automatic_caller_information_ann
     ) -> NativeFunctionFn {
         BOOST_TEST(typeArguments.size() == 1U);
         BOOST_TEST(returnType == runtime.getIntegerType());
-        BOOST_TEST(parameters[1].type == runtime.getStringType());
-        BOOST_TEST(parameters[2].type == runtime.getIntegerType());
-        BOOST_TEST(parameters[1].getSourceTypeName() == "filename");
-        BOOST_TEST(parameters[2].getSourceTypeName() == "linenumber");
+        BOOST_TEST(parameters[1].type == runtime.getTypeByName("filename"));
+        BOOST_TEST(parameters[2].type == runtime.getTypeByName("linenumber"));
+        BOOST_TEST(parameters[1].type->getActualType() == runtime.getStringType());
+        BOOST_TEST(parameters[2].type->getActualType() == runtime.getIntegerType());
 
         return [](VirtualMachine* machine) {
             BOOST_TEST(machine->getStringParameter(1)->getString() == "main.nomad");
@@ -974,6 +975,38 @@ BOOST_AUTO_TEST_CASE(foreign_templates_preserve_automatic_caller_information_ann
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 42);
+}
+
+BOOST_AUTO_TEST_CASE(foreign_caller_information_accepts_ordinary_host_values_and_preserves_declared_types) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "foreign fun location file:filename line:linenumber return string\n"
+        "return location\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto id = runtime.getFunctionId("location");
+    const auto* declaration = runtime.getNativeFunction(id);
+    BOOST_REQUIRE(declaration != nullptr);
+    BOOST_TEST(declaration->getParameters()[0].type == runtime.getFileNameType());
+    BOOST_TEST(declaration->getParameters()[1].type == runtime.getLineNumberType());
+    BOOST_TEST(runtime.getTypeId("$file").isInvalid());
+    BOOST_TEST(runtime.getTypeId("$line").isInvalid());
+    runtime.bindNativeFunction(id, [](VirtualMachine* machine) {
+        machine->setStringResult(
+            machine->getStringParameter(0)->getString() + ":" +
+            std::to_string(machine->getIntegerParameter(1))
+        );
+    });
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.text == "main.nomad:2");
+    const std::array arguments{
+        InterpreterValue(runtime.getStringType(), RuntimeValue{NomadString{"host.nomad"}}),
+        InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{42}})
+    };
+    const auto result = Interpreter(fixture.getVirtualMachine()).runFunction(id, arguments);
+    BOOST_TEST(result.getValue().getStringValue() == "host.nomad:42");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -586,8 +586,8 @@ BOOST_AUTO_TEST_CASE(script_property_apis_enforce_owner_categories_and_value_con
         BOOST_TEST(registerField(ownerId, "value", nullptr).isInvalid());
         BOOST_TEST(registerField(ownerId, "value", other.getIntegerType()).isInvalid());
         BOOST_TEST(registerField(ownerId, "value", runtime.getVoidType()).isInvalid());
-        BOOST_REQUIRE(runtime.getFileNameType()->isInternal());
-        BOOST_TEST(registerField(ownerId, "value", runtime.getFileNameType()).isInvalid());
+        BOOST_REQUIRE(runtime.getFunctionNameType()->isInternal());
+        BOOST_TEST(registerField(ownerId, "value", runtime.getFunctionNameType()).isInvalid());
         const auto* owner = manager.getType(ownerId).value()->asCompositeType();
         BOOST_TEST(owner->getVariableCount() == 0U);
         const auto fieldId = registerField(ownerId, "value", runtime.getIntegerType());

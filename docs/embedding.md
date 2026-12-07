@@ -955,8 +955,8 @@ runtime ownership and catalog identity.
 callback types, and ordinary value parameters. A null type has ordinary value
 shape. The query does not register types or validate names.
 `Runtime::getParameterShape` exposes the same classification. Constructor
-inference permits omitted arguments for the hidden source shapes (`$file`,
-`$function`, and `$line`).
+inference permits omitted arguments for source parameters (`filename`,
+`$function`, and `linenumber`).
 
 The existing Runtime lookup methods remain available with the same behavior.
 Finalize layouts through `runtime.getTypeManager().finalizeCompositeFieldLayout(id)`.
@@ -3275,20 +3275,21 @@ callbacks, type references, and conflicting declarations are logged and return
 `CallableId::INVALID` without adding a function. Referenced types must belong to
 the receiving runtime; hidden source parameter types are supported.
 
-Source `filename` and `linenumber` annotations use ordinary string/integer
-parameter types and retain `CallerInformation::FileName` or
-`CallerInformation::LineNumber` in `Parameter::callerInformation`.
-`Parameter::getSourceTypeName()` and `Callable::getParameterTypeName()` preserve
-the annotation spelling. `Runtime::getParameterShape(const Parameter&)` includes
-that annotation; the type-only overload continues to classify raw value types
-and legacy hidden native parameters.
+Source `filename` and `linenumber` are registered caller-information types.
+`Parameter::type` retains the declared descriptor; `Callable::getParameterTypeName()`
+reports its source name. Existing type-based parameter-shape lookup supplies
+basename/1-based line arguments without consuming tokens.
 
-`defParameter` accepts an optional final `CallerInformation` value.
-`ParameterDefinition` retains the same field for native methods and constructors.
-Parsed source calls supply basename/1-based line arguments without consuming
-tokens. Direct host invocations still supply every physical parameter value.
-The existing native `$file`, `$function`, and `$line` types keep their behavior,
-including `$file` retaining the diagnostic source name rather than a basename.
+`Type::getActualType() const` returns the type used for value expressions. Its
+default is `this`; `filename` maps to the Runtime's string type and `linenumber`
+to its integer type. These mappings preserve storage and ownership. Script
+parameter values, inferred locals/returns, primitive operations, and host
+argument compatibility use those actual types without per-parameter flags.
+Direct host invocations still supply every physical parameter value.
+`Runtime::getFileNameType()` and `getLineNumberType()` return those same public
+descriptors. There are no separate `$file` or `$line` type registrations.
+Native and Nomad calls both receive basenames for `filename`; `$function`
+remains an internal type supplying the calling function name.
 See [Caller information](language.md#caller-information).
 
 `registerNativeFunction`, including its typed overload, registers an ordinary
@@ -5039,7 +5040,7 @@ published. Definitions are owned inputs; modifying one after registration does n
 change the registered constructor. Registration returns its `CallableId`.
 
 Constructor parameters follow the same conventions as native function
-parameters, including `$file`, `$function`, and `$line`.
+parameters, including `filename`, `$function`, and `linenumber`.
 
 The compiler checks argument types and count and uses the selected constructor's
 created type. The callback uses the same `VirtualMachine*` calling convention as

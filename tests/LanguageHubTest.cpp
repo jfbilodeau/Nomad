@@ -661,7 +661,7 @@ BOOST_AUTO_TEST_CASE(hub_enum_and_constant_validation_preserves_existing_members
         BOOST_TEST(runtime.registerHubEnum(invalidId, "State", {{"Ready", 1}}).isInvalid());
     }
     for (const auto* type : {
-        static_cast<const Type*>(nullptr), otherRuntime.getIntegerType(), runtime.getVoidType(), runtime.getFileNameType()
+        static_cast<const Type*>(nullptr), otherRuntime.getIntegerType(), runtime.getVoidType(), runtime.getFunctionNameType()
     }) {
         BOOST_TEST(runtime.registerHubConstant(hubId, "value", value, type).isInvalid());
     }
@@ -826,7 +826,7 @@ BOOST_AUTO_TEST_CASE(hub_native_function_validation_does_not_publish_partial_reg
     BOOST_TEST(runtime.registerHubNativeFunction(
         hubId, "answer", {}, {}, runtime.getVoidType(), ""
     ).isInvalid());
-    for (const auto* returnType : {static_cast<const Type*>(nullptr), otherRuntime.getIntegerType(), runtime.getFileNameType()}) {
+    for (const auto* returnType : {static_cast<const Type*>(nullptr), otherRuntime.getIntegerType(), runtime.getFunctionNameType()}) {
         BOOST_TEST(runtime.registerHubNativeFunction(
             hubId, "answer", callback, {}, returnType, ""
         ).isInvalid());
@@ -878,9 +878,9 @@ BOOST_AUTO_TEST_CASE(hub_native_functions_preserve_hidden_caller_source_paramete
             message = machine->getStringParameter(3)->getString();
         },
         {
-            defParameter("$file", runtime.getFileNameType(), ""),
+            defParameter("file", runtime.getFileNameType(), ""),
             defParameter("$function", runtime.getFunctionNameType(), ""),
-            defParameter("$line", runtime.getLineNumberType(), ""),
+            defParameter("line", runtime.getLineNumberType(), ""),
             defParameter("message", runtime.getStringType(), "")
         }, runtime.getVoidType(), ""
     ).isValid());

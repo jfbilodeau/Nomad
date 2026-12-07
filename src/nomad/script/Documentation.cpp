@@ -500,7 +500,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             for (auto index = NomadIndex{0}; index < function.parameters.size(); ++index) {
                 const auto& parameter = function.parameters[index];
                 const auto parameterTypeName = function.parameterTypeNames.empty() ?
-                    parameter.getSourceTypeName() : function.parameterTypeNames[index];
+                    parameter.type->getSourceTypeName() : function.parameterTypeNames[index];
 
                 out << "- `" << parameter.name << ":" << parameterTypeName << "`";
 
@@ -1096,8 +1096,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
 
     repository["types"] = {{"patterns", boost::json::array{
         createMatchPattern("storage.type.nomad", createWordPattern(typeNames)),
-        createMatchPattern("storage.type.array.nomad", R"(\[(?:\s*\*(?:\s+\*){0,2})?\s*\])"),
-        createMatchPattern("storage.type.caller-information.nomad", R"((?<=:)[ \t]*(?:filename|linenumber)\b)")
+        createMatchPattern("storage.type.array.nomad", R"(\[(?:\s*\*(?:\s+\*){0,2})?\s*\])")
     }}};
 
     root["repository"] = std::move(repository);

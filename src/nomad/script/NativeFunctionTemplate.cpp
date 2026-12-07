@@ -32,11 +32,6 @@ const NativeFunctionTemplate* NativeFunctionTemplate::asNativeFunctionTemplate()
 }
 
 NomadString NativeFunctionTemplate::getParameterTypeName(const NomadIndex index) const {
-    const auto& parameter = getParameters().at(index);
-    if (parameter.callerInformation != CallerInformation::None) {
-        return parameter.getSourceTypeName();
-    }
-
     return m_signature.parameters.at(index).getTypeName(m_signature.typeParameters);
 }
 

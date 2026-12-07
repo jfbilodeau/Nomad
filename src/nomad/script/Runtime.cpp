@@ -1818,8 +1818,7 @@ CallableId Runtime::registerNativeMethod(
         parameters.push_back(defParameter(
             parameterDefinition.name,
             *parameterType,
-            parameterDefinition.documentation,
-            parameterDefinition.callerInformation
+            parameterDefinition.documentation
         ));
     }
 
@@ -1989,8 +1988,7 @@ CallableId Runtime::registerNativeConstructor(
         parameters.push_back(defParameter(
             parameterDefinition.name,
             *parameterType,
-            parameterDefinition.documentation,
-            parameterDefinition.callerInformation
+            parameterDefinition.documentation
         ));
     }
 
@@ -2405,10 +2403,6 @@ NomadIndex Runtime::getFunctionOverloadCount(const NomadString& name) const {
 ParameterShape Runtime::getParameterShape(const Type* type) const {
 
     return m_typeManager.getParameterShape(type);
-}
-
-ParameterShape Runtime::getParameterShape(const Parameter& parameter) const {
-    return m_typeManager.getParameterShape(parameter);
 }
 
 TypeId Runtime::registerClass(
@@ -4320,7 +4314,7 @@ CallableId Runtime::registerScriptFunctionEntry(
             return CallableId::INVALID;
         }
 
-        function->addParameter(parameter.name, parameter.type, parameter.doc, parameter.callerInformation);
+        function->addParameter(parameter.name, parameter.type, parameter.doc);
     }
 
     function->setDeclaringHub(declaringHub);

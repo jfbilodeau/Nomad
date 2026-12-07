@@ -143,7 +143,6 @@ public:
     void getTypes(std::vector<const Type*>& types) const;
     [[nodiscard]] NomadIndex getTypeCount() const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
-    [[nodiscard]] ParameterShape getParameterShape(const Parameter& parameter) const;
     [[nodiscard]] bool ownsType(const Type* type) const;
     [[nodiscard]] ClassType* getMutableClassType(const ClassType* type);
     [[nodiscard]] CompositeType* getMutableCompositeType(TypeId id);
