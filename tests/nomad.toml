@@ -1,0 +1,17 @@
+schema = 1
+
+[project]
+name = "Nomad language cases"
+identifier = "org.nomad.language-cases"
+version = "0.1.0"
+executable = "nomad-language-cases"
+
+[nomad]
+version = "0.2.0"
+modules = []
+
+[scripts]
+directories = []
+
+[tests]
+directories = ["nomad"]

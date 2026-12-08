@@ -52,7 +52,7 @@ constexpr std::array PHASE_CALLBACKS{
 } // namespace
 
 ModuleHostImpl::~ModuleHostImpl() {
-    if (!m_modules.empty() && m_modules.front()->context.mode == ModuleMode::Application) {
+    if (!m_modules.empty() && isExecutionMode(m_mode)) {
         requestExit(0);
         try {
             (void)pollExit();
@@ -126,7 +126,9 @@ ModuleHostImpl::ModuleHostImpl(
     m_mode(mode) {
     CompilerOptions defaults;
     defaults.setAssertionsEnabled(
-        !m_configuration.contains("project") || m_configuration.contains("project.executable")
+        mode == ModuleMode::Test ||
+        !m_configuration.contains("project") ||
+        m_configuration.contains("project.executable")
     );
     m_compilerOptions = readCompilerOptions(m_configuration, m_arguments, defaults);
     if (mode != ModuleMode::Packaging) {
@@ -137,7 +139,7 @@ ModuleHostImpl::ModuleHostImpl(
         try {
             m_runtime = std::make_unique<Runtime>();
             m_compiler = m_runtime->createCompiler();
-            if (mode == ModuleMode::Application) {
+            if (isExecutionMode(mode)) {
                 m_virtualMachine = m_runtime->createVirtualMachine();
             }
         } catch (...) {
@@ -151,6 +153,19 @@ ModuleHostImpl::ModuleHostImpl(
 void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
     m_moduleScriptRoots = getModuleScriptRoots(modules);
     const auto testRoots = getTestSourceRoots(m_configuration, m_projectDirectory);
+    if (m_mode == ModuleMode::Test) {
+        if (const auto owner = m_configuration.getString("module.name")) {
+            const auto target = std::ranges::find(modules, *owner, &ModuleManifest::name);
+            if (target == modules.end()) {
+                throw ModuleException("Test target module '" + *owner + "' is not loaded");
+            }
+
+            m_testSourceRoots = getTestSourceRoots(*target);
+        } else {
+            m_testSourceRoots = testRoots;
+        }
+    }
+
     for (auto& root : m_moduleScriptRoots) {
         for (const auto& tests : testRoots) {
             root.excludedPaths.push_back(tests.path);
@@ -230,6 +245,7 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
     if (m_runtime != nullptr) {
         const auto configureCompiler = [this](Compiler* compiler) {
             compiler->registerSourceRoots(m_moduleScriptRoots);
+            compiler->registerSourceRoots(m_testSourceRoots);
             compiler->registerPhaseHook([this](CompilerContext*, const CompilationPhase phase) {
                 if (phase == CompilationPhase::Configure) {
                     m_compilationFailed = true;
@@ -296,8 +312,8 @@ VirtualMachine* ModuleHostImpl::getVirtualMachine() const {
 }
 
 int ModuleHostImpl::run() {
-    if (m_mode != ModuleMode::Application) {
-        throw ModuleException("Only application sessions can run");
+    if (!isExecutionMode(m_mode)) {
+        throw ModuleException("Only application or test sessions can run");
     }
     const auto runnable = std::ranges::find_if(m_modules, [](const auto& module) {
         return module->callbacks.run != nullptr;
@@ -390,7 +406,7 @@ void ModuleHostImpl::prepareCompilation(const std::function<void()>& compileScri
     }
     LoadedModule* coordinator = nullptr;
     for (const auto& module : m_modules) {
-        if (!module->callbacks.prepareCompilation || module->context.mode != ModuleMode::Application) {
+        if (!module->callbacks.prepareCompilation || !isExecutionMode(module->context.mode)) {
             continue;
         }
         if (coordinator != nullptr) {

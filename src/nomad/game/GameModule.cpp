@@ -102,7 +102,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
         }
 
         nomad::bindGameTypes(*context->runtime);
-        if (context->mode == nomad::ModuleMode::Application) {
+        if (nomad::isExecutionMode(context->mode)) {
             if (context->virtualMachine == nullptr) {
                 throw nomad::GameException("Game module requires the host's application virtual machine");
             }

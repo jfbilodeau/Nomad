@@ -3382,7 +3382,7 @@ host exception rather than depend on a module-specific exception type.
 
 Use `ModuleHost::compileProject()` to load configured script roots and compile them.
 It returns a `CompilationResult` containing diagnostics and error/warning counts;
-the caller chooses how to display them. Application sessions produce executable
+the caller chooses how to display them. Application and test sessions produce executable
 scripts, analysis sessions perform analysis, and packaging sessions cannot
 compile. For supplied text or editor overrides, use `compileSources(sourceBatch, target)`.
 Neither form executes initializers or an entry function. Failed compilation prevents
@@ -3396,7 +3396,7 @@ Create a host with `ModuleHost::create(...)`, which returns a
 `std::unique_ptr<ModuleHost>`. `ModuleHost` is a pure virtual interface; callers
 do not construct or depend on its concrete implementation.
 
-Only one application or analysis module-host session may be active per process.
+Only one application, test, or analysis module-host session may be active per process.
 All its modules share one Runtime, and that Runtime can serve multiple VMs.
 Attempting to create an overlapping module-runtime session raises
 `ModuleException` before loading modules; destroy the previous host before
@@ -3405,7 +3405,7 @@ Runtimes do not reserve this module-session slot. Failed host startup releases
 the slot.
 
 `ModuleContext::compiler` is the host-owned compiler, available during native
-module registration in application and analysis sessions. `ModuleHost::getCompiler()`
+module registration in application, test, and analysis sessions. `ModuleHost::getCompiler()`
 returns that same compiler. Use it for deferred types and compilation targets;
 host compilation and phase callbacks use this instance. Packaging supplies neither
 a runtime nor a compiler. Shutdown callbacks run before the compiler and runtime
@@ -3454,6 +3454,28 @@ Metadata does not control compilation.
 application VM; both are `nullptr` in analysis and packaging modes. Modules must
 release their borrowed execution views during shutdown, before the host destroys
 the VM and Runtime.
+
+`ModuleMode::Test` is an execution session on that same host-owned VM.
+`isExecutionMode(mode)` is true for `Application` and `Test`. Modules are
+responsible for their test initialization and should not install an ordinary
+application entry or loop in test mode; the test module supplies the run
+callback. The game module handles headless testing and attaches the supplied
+VM itself. No game-specific startup is implemented by the module host.
+
+`createTestSession(target, arguments)` in `<nomad/system/ProjectSession.hpp>`
+accepts an application or built/staged module directory, or its manifest.
+It resolves the test framework dependencies and returns an uncompiled host
+in test mode. Call `compileProject()`, inspect its diagnostics, then `run()`.
+Selected test roots are registered before source loading; ordinary declarations
+compile without executing their file-entry bodies. The source-owned runner
+filters registration entries by their actual owner and reserved test prefix.
+
+`resolveModules(directory, requested, overrides)` accepts an optional span of
+explicit module manifests. Overrides replace matching SDK identities through
+transitive dependency resolution, so a selected module under test is loaded
+once even when the framework also depends on it. Override names must be valid
+and distinct. The supplied target must contain its matching built native
+library; no SDK native implementation is substituted for missing target code.
 
 There is no standalone `Game::create()` startup path. Use a game-module host
 for applications; `Game::createForRuntime` registers the game API against a

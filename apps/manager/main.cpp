@@ -52,6 +52,12 @@ struct RunParameters {
     std::vector<NomadString> applicationArguments;
 };
 
+struct TestParameters {
+    std::optional<NomadString> directory;
+    std::optional<bool> assertions;
+    std::vector<NomadString> applicationArguments;
+};
+
 struct PackageParameters {
     std::optional<NomadString> directory;
     std::optional<bool> assertions;
@@ -204,6 +210,23 @@ int runCommand(RunParameters& parameters) {
     return runSiblingExecutable("nomad-runtime", project.root, runtimeArguments);
 }
 
+int testCommand(TestParameters& parameters) {
+    const auto target = std::filesystem::absolute(getRequestedDirectory(parameters.directory)).lexically_normal();
+    const auto directory = std::filesystem::is_regular_file(target) ? target.parent_path() : target;
+    std::vector<NomadString> arguments{"--test", "--project-path", pathToUtf8(target)};
+    if (parameters.assertions) {
+        arguments.emplace_back(*parameters.assertions ? "--assertions" : "--no-assertions");
+    }
+
+    if (!parameters.applicationArguments.empty()) {
+        arguments.emplace_back("--");
+        arguments.insert(arguments.end(),
+            parameters.applicationArguments.begin(), parameters.applicationArguments.end());
+    }
+
+    return runSiblingExecutable("nomad-runtime", directory, arguments);
+}
+
 int packageCommand(PackageParameters& parameters) {
     const auto project = loadCompatibleProject(parameters.directory);
     std::vector<NomadString> arguments;
@@ -319,6 +342,20 @@ int main(int argc, char** argv) {
                 "no-assertions", "", &PackageParameters::assertions,
                 std::optional<bool>{false}, std::optional<bool>{},
                 "Omit assertions when the packaged application compiles"
+            );
+        program.addVerb<TestParameters>("test", &testCommand, "Run an application's or built module's Nomad tests")
+            .addApplicationArguments(&TestParameters::applicationArguments)
+            .addOptionalPositional("directory", &TestParameters::directory,
+                "Application or built module directory (default: current directory)")
+            .addFlag(
+                "assertions", "", &TestParameters::assertions,
+                std::optional<bool>{true}, std::optional<bool>{},
+                "Include script assertions"
+            )
+            .addFlag(
+                "no-assertions", "", &TestParameters::assertions,
+                std::optional<bool>{false}, std::optional<bool>{},
+                "Omit script assertions"
             );
             
         return program.run(argc, argv, std::cout);

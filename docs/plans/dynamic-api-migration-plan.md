@@ -4924,6 +4924,58 @@ Validation completed:
 Next: wire the selected sources into nomad test and normal runtime runner
 selection without invoking application entry bodies or the game loop.
 
+##### Runtime test mode and CLI: implemented and validated
+
+The user requested a module loading mode for testing, rather than host-specific
+runner/game orchestration:
+
+- Add ModuleMode::Test alongside application, analysis, and packaging. The
+  host supplies the ordinary Runtime/VM and standard callbacks. Each module
+  owns loading and initialization appropriate for testing.
+- The game module handles headless testing itself, binds the caller VM, and
+  does not register its application entry/loop or preparation coordinator.
+  Logging and OS APIs retain execution behavior in test mode.
+- Add nomad test and runtime --test for application and built/staged module
+  targets, reusing configured roots and the source-owned registry. Compile
+  ordinary declarations but invoke only the selected target's test entries.
+- Resolve dependencies normally with the explicit target module replacing
+  an SDK copy of the same name. Require its own native library; do not
+  silently mix source-only targets with an SDK native implementation.
+- Existing project wrappers forward the command and its exit status. Preserve
+  standalone test-only application execution and fatal VM behavior.
+- Build and smoke tests only; no CTest execution or new CTest integration yet.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling focused module-mode, target-resolution,
+  and process regression sources. CTest and C++ unit suites were not executed.
+- The repository pilot runs through nomad test tests and passes six cases with
+  21 expectations using the regular runtime.
+- Application directory/manifest/nearest-parent selection passed. Ordinary
+  entry bodies were not invoked; the game module supplied headless APIs and
+  the caller VM without an entry or event loop. OS and logging execution APIs
+  remained usable in Test mode.
+- Empty, disabled, custom, explicitly missing, and invalid test sources retained
+  the expected diagnostics/statuses. Nonfatal expectations continued, while
+  enabled assertions and unexpected native faults stopped execution.
+- Application arguments, including option-like strings after the separator,
+  reached os.argv unchanged. Assertion overrides retained their normal rules.
+- Built system/test/game targets passed through both launchers, including
+  custom module roots, the framework as its own target, and target precedence
+  over an SDK copy. No ordinary module or dependency test entries were invoked.
+- Existing Windows PowerShell/CMD wrappers forwarded success, failure, and
+  arguments with downloads disabled. Their generic forwarding needed no
+  special test implementation. The Bash wrapper's existing forwarding is
+  unchanged; it was not executed on this Windows host.
+- Ordinary game checking/running and standalone test-only application running
+  retained their behavior. Source-only module and packaged-project test
+  targets were rejected explicitly.
+- Existing game/log bindings remained current, the exported grammar was
+  unchanged, and refreshed strict documentation and whitespace checks passed.
+
+Stop for review. Next: stage module test trees and add CTest entries invoking
+the same CLI, then migrate measured behavioral coverage without duplicating it.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

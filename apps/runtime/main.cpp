@@ -22,6 +22,7 @@ struct RuntimeParameters {
     std::optional<nomad::NomadString> projectPath;
     std::optional<bool> assertions;
     std::vector<nomad::NomadString> applicationArguments;
+    bool test = false;
 };
 
 int runProject(RuntimeParameters& parameters, const std::vector<nomad::NomadString>& arguments) {
@@ -29,19 +30,15 @@ int runProject(RuntimeParameters& parameters, const std::vector<nomad::NomadStri
     auto projectPath = std::filesystem::current_path();
     if (parameters.projectPath) {
         if (parameters.projectPath->empty() || parameters.projectPath->starts_with("--")) {
-            throw NomadException("--project-path requires a project directory or nomad.toml");
+            throw NomadException("--project-path requires an application/module directory or manifest");
         }
 
         projectPath = pathFromUtf8(*parameters.projectPath);
     }
 
-    const auto project = discoverNomadProject(projectPath);
-    validateNomadVersionCompatibility(project.configuration.sdk.version, getNomadVersion());
-    auto session = ModuleHost::create(
-        project.document, project.root,
-        resolveProjectModules(project, getSdkDirectory()), arguments, ModuleMode::Application,
-        project.configuration.project
-    );
+    auto session = parameters.test ?
+        createTestSession(projectPath, arguments) :
+        createProjectSession(discoverNomadProject(projectPath), ModuleMode::Application, arguments);
     const auto result = session->compileProject();
     for (const auto& diagnostic : result.diagnostics) {
         std::cerr << formatDiagnostic(diagnostic) << '\n';
@@ -70,7 +67,9 @@ int main(int argc, char** argv) {
         })
             .allowUnregisteredOptions()
             .addApplicationArguments(&RuntimeParameters::applicationArguments)
-            .addOption("project-path", "", &RuntimeParameters::projectPath, "Project directory or nomad.toml")
+            .addOption("project-path", "", &RuntimeParameters::projectPath,
+                "Project directory or manifest; --test also accepts built modules")
+            .addFlag("test", "", &RuntimeParameters::test, "Run the selected application's or module's tests")
             .addFlag(
                 "assertions", "", &RuntimeParameters::assertions,
                 std::optional<bool>{true}, std::optional<bool>{},

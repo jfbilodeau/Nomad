@@ -60,7 +60,7 @@ void registerLoggerClass(
             result.setIntegerValue(logLevel);
         },
         .setter = [mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto& logger = machine->getThisAs<LoggerObject>()->getLogger();
@@ -86,7 +86,7 @@ void registerLoggerClass(
             result.setIntegerValue(deliveryMode);
         },
         .setter = [mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto& logger = machine->getThisAs<LoggerObject>()->getLogger();
@@ -128,7 +128,7 @@ void registerSinkClass(
                 result.setIntegerValue(logLevel);
             },
             .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-                if (mode != ModuleMode::Application) {
+                if (!isExecutionMode(mode)) {
                     machine->fault("Logging configuration requires application mode");
                 }
                 auto* object = machine->getThisAs<LogSinkObject>();
@@ -156,7 +156,7 @@ void registerSinkClass(
                 result.setBooleanValue(active);
             },
             .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-                if (mode != ModuleMode::Application) {
+                if (!isExecutionMode(mode)) {
                     machine->fault("Logging configuration requires application mode");
                 }
                 auto* object = machine->getThisAs<LogSinkObject>();
@@ -186,7 +186,7 @@ void registerSinkClass(
             result.setIntegerValue(rotationMode);
         },
         .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getThisAs<LogSinkObject>();
@@ -214,7 +214,7 @@ void registerSinkClass(
             result.setBooleanValue(rotateAtStartup);
         },
         .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getThisAs<LogSinkObject>();
@@ -406,7 +406,7 @@ void registerLogFunctions(
 
     const auto consoleId = runtime->registerHubNativeFunction(hubId, "createConsoleSink",
         [logger, mode = context->mode](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).getObjectValue();
@@ -430,7 +430,7 @@ void registerLogFunctions(
 
     const auto fileId = runtime->registerHubNativeFunction(hubId, "createFileSink",
         [logger, mode = context->mode, projectDirectory = context->projectDirectory](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).getObjectValue();
@@ -464,7 +464,7 @@ void registerLogFunctions(
     for (const auto* sinkType : {consoleSinkType, fileSinkType}) {
         const auto removeId = runtime->registerHubNativeFunction(hubId, "removeSink",
             [logger, mode = context->mode](VirtualMachine* machine) {
-                if (mode != ModuleMode::Application) {
+                if (!isExecutionMode(mode)) {
                     machine->fault("Logging configuration requires application mode");
                 }
                 auto* object = machine->getParameter(0).asObject<LogSinkObject>();
@@ -482,7 +482,7 @@ void registerLogFunctions(
 
     const auto clearId = runtime->registerHubNativeFunction(hubId, "clearAllSinks",
         [logger, mode = context->mode](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             logger->clearAllSinks();
@@ -494,7 +494,7 @@ void registerLogFunctions(
 
     const auto flushId = runtime->registerHubNativeFunction(hubId, "flush",
         [logger, mode = context->mode](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             logger->flush();
@@ -522,7 +522,7 @@ void registerLogFunctions(
 
     const auto limitsId = runtime->registerHubNativeFunction(hubId, "setFileRotationLimits",
         [logger, mode = context->mode](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).asObject<LogSinkObject>();
@@ -564,7 +564,7 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
     registerSinkClass(context, hubId, types);
     registerLogConstants(context, hubId);
     registerLogFunctions(context, hubId, types);
-    if (context->mode == ModuleMode::Application) {
+    if (isExecutionMode(context->mode)) {
         std::vector<std::unique_ptr<LogSink>> sinks;
         sinks.reserve(settings.sinks.size());
         for (const auto& configuration : settings.sinks) {

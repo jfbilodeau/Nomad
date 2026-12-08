@@ -28,8 +28,13 @@ struct ProjectMetadata;
 enum class ModuleMode {
     Application = 1,
     Analysis,
-    Packaging
+    Packaging,
+    Test
 };
+
+[[nodiscard]] constexpr bool isExecutionMode(const ModuleMode mode) {
+    return mode == ModuleMode::Application || mode == ModuleMode::Test;
+}
 
 struct ModuleContext {
     Runtime* runtime;

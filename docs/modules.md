@@ -102,8 +102,8 @@ relative-directory rules as an application's test configuration. The default
 is `["tests"]`. These paths are excluded from ordinary module script loading
 and application packaging, including when nested below `scripts`. Opt-in source
 loading selects one target module's tests, not its dependencies' tests. See
-[Test directories](configuration.md#test-directories). CLI test-mode selection
-remains a separate step.
+[Test directories](configuration.md#test-directories) and
+[running module tests](nomad-test.md#run-module-tests).
 
 ## Ordering and startup
 
@@ -128,7 +128,15 @@ Each runnable module owns its entry convention. The game module executes
 then runs its main-thread event loop. API-only modules such as `system`
 do not provide a runnable entry.
 The `test` module instead runs registration file entries followed by their named
-cases. Select it in a separate test-project configuration, not alongside `game`.
+cases. For ordinary `run`, select it in a separate test-project configuration,
+not alongside `game`.
+
+`nomad test` loads modules in `Test` mode, with the same host-owned Runtime and
+application VM used for execution. Modules own their test initialization and
+must not register their ordinary application runner in this mode. The test
+module supplies the run callback; the game module initializes headlessly and
+does not launch its entry or event loop. The host applies the same module
+callbacks and compilation rules without game-specific handling.
 
 `system.exit` requests orderly shutdown after the current script invocation.
 

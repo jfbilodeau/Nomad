@@ -107,6 +107,31 @@ string(REPLACE "modules = [\"system\", \"collections\"]"
 set(ENV{SDL_VIDEODRIVER} "dummy")
 set(ENV{SDL_AUDIODRIVER} "dummy")
 file(WRITE "${PROJECT}/nomad.toml" "${CONFIGURATION}")
+file(MAKE_DIRECTORY "${PROJECT}/tests")
+file(WRITE "${PROJECT}/res/scripts/main.nomad"
+    "fun applicationAnswer\nreturn 42\nend\nprint \"APPLICATION_ENTRY_MUST_NOT_RUN\"\nsystem.exit\n")
+file(WRITE "${PROJECT}/tests/checks.nomad" [=[
+it "uses application and game APIs without launching the application" fun
+    expect (applicationAnswer) == 42
+    point = new Point 2.0 3.0
+    expect point.x == 2.0
+end
+]=])
+nomadRunTestCommand("Run selected application tests without the game entry or loop"
+    COMMAND "${NOMAD_CLI}" test "${PROJECT}"
+    OUTPUT_VARIABLE TEST_OUTPUT OUTPUT_MATCH "Tests: 1; passed: 1; failed: 0; expectations: 2; failed expectations: 0")
+if(TEST_OUTPUT MATCHES "APPLICATION_ENTRY_MUST_NOT_RUN")
+    message(FATAL_ERROR "Test mode executed the application entry")
+endif()
+nomadRunTestCommand("Select tests directly through the regular runtime"
+    COMMAND "${RUNTIME}" --test --project-path "${PROJECT}/nomad.toml"
+    OUTPUT_MATCH "PASS uses application and game APIs")
+file(WRITE "${PROJECT}/tests/checks.nomad"
+    "it \"continues after expectations fail\" fun\nexpect false \"failure\"\nprint \"AFTER_TEST_FAILURE\"\nend\n")
+nomadRunTestCommand("Test command preserves nonfatal failures and nonzero process status"
+    EXPECT_FAILURE COMMAND "${NOMAD_CLI}" test "${PROJECT}" --no-assertions
+    OUTPUT_MATCH "AFTER_TEST_FAILURE")
+file(REMOVE "${PROJECT}/tests/checks.nomad")
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
 class CollisionProcessState
     count = 0

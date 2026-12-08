@@ -7,6 +7,8 @@
 #include <boost/predef/os.h>
 #include <boost/test/unit_test.hpp>
 
+#include <array>
+
 using namespace nomad;
 using namespace nomad::test;
 
@@ -70,6 +72,26 @@ BOOST_AUTO_TEST_CASE(resolves_transitive_dependencies_and_explicit_roots_without
     BOOST_TEST(modules[0].name == "base");
     BOOST_TEST(modules[1].name == "system");
     BOOST_TEST(modules[2].name == "game");
+}
+
+BOOST_AUTO_TEST_CASE(explicit_module_targets_replace_sdk_copies_through_transitive_dependencies) {
+    TestDirectory directory("nomad_module_override");
+    directory.write("sdk/system/module.toml", "schema = 1\n[module]\nname = 'system'\n");
+    directory.write("sdk/test/module.toml",
+        "schema = 1\n[module]\nname = 'test'\n[nomad]\nmodules = ['system']\n");
+    directory.write("selected/module.toml", "schema = 1\n[module]\nname = 'system'\n");
+    const auto selected = loadModuleManifest(directory.getPath() / "selected");
+    const std::array overrides{selected};
+    const auto modules = resolveModules(directory.getPath() / "sdk", {"system", "test"}, overrides);
+    BOOST_REQUIRE(modules.size() == 2U);
+    BOOST_TEST(modules[0].name == "system");
+    BOOST_TEST(modules[0].directory == selected.directory);
+    BOOST_TEST(modules[1].name == "test");
+    const std::array duplicates{selected, selected};
+    BOOST_CHECK_THROW(
+        (void)resolveModules(directory.getPath() / "sdk", {"system"}, duplicates),
+        ModuleException
+    );
 }
 
 BOOST_AUTO_TEST_CASE(rejects_invalid_missing_and_mismatched_modules) {

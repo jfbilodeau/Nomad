@@ -60,6 +60,7 @@ private:
     CompilerOptions m_compilerOptions;
     std::vector<std::unique_ptr<LoadedModule>> m_modules;
     std::vector<SourceRoot> m_moduleScriptRoots;
+    std::vector<SourceRoot> m_testSourceRoots;
     std::unique_ptr<Runtime> m_runtime;
     std::unique_ptr<Compiler> m_compiler;
     std::unique_ptr<VirtualMachine> m_virtualMachine;

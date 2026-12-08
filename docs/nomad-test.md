@@ -3,9 +3,66 @@
 The `test` module runs named Nomad cases without opening a game window. It loads
 `collections` and `system` automatically.
 
-## Configure a test project
+## Run application tests
 
-For now, use a separate project configuration that selects only test sources:
+Put registration files under the application's `tests` directory, then run:
+
+```console
+nomad test path-to-project
+nomad test path-to-project --no-assertions
+nomadw test
+```
+
+The command adds the `test` module automatically. It compiles ordinary
+application/module declarations together with the selected target's tests, then
+executes only the selected test-file entries and their registered cases.
+Application entry bodies and dependency tests do not run. Ordinary hub and
+class initialization still occurs.
+
+Configure other roots with [tests.directories](configuration.md#test-directories).
+An empty or absent default test directory produces the ordinary empty-suite
+failure. Explicitly configured missing directories are errors.
+
+Modules are loaded in `Test` mode and are responsible for their test
+initialization. The game module supplies its APIs headlessly without running
+the application entry or event loop. `expect` continues to work independently
+of assertion compilation.
+
+The runtime also supports direct launches:
+
+```console
+nomad-runtime --test --project-path path-to-project
+```
+
+Both launchers accept application arguments after `--`. With `os` selected,
+cases can inspect them through `os.argv`. Test failures and compilation errors
+produce a nonzero process exit status, including through project wrappers.
+
+## Run module tests
+
+Pass a built/staged module directory containing `module.toml`, its native
+library, ordinary `scripts`, and configured test roots:
+
+```console
+nomad test path-to-built-module
+nomad test path-to-built-module/module.toml
+```
+
+Only that module's tests are selected. Its dependencies and the framework
+dependencies are resolved from the running SDK, with the supplied target
+module taking precedence over an SDK copy of the same name.
+Native libraries must match that SDK's platform and compiler/runtime ABI.
+Source-only module directories without their built native library are
+rejected; there is no native-library fallback.
+
+Target discovery walks up from the requested directory, selecting the nearest
+`nomad.toml` or `module.toml`. If both are present in one directory, select the
+desired manifest explicitly. Packaged application configurations cannot be
+used as development test targets.
+
+## Standalone test projects
+
+The explicit test-only application workflow remains available:
 
 ```toml
 schema = 1
@@ -31,16 +88,10 @@ nomad check path-to-test-project
 nomad run path-to-test-project
 ```
 
-There is no `nomad test` command or automatic test-directory discovery yet.
-The selected application script roots must contain registration files, not
-ordinary application startup files. Do not select `game` alongside `test`:
-both modules supply application runners.
-
-Applications and modules can now configure separate
-[test-source directories](configuration.md#test-directories). Ordinary checks,
-runs, and packages omit those paths; opt-in host loading can load them
-independently. The separate runnable project above uses `cases`, outside the
-default `tests` directory, until CLI test-mode selection is available.
+This ordinary `run` workflow treats application script roots as registration
+files and must not include ordinary application startup bodies. Do not select
+`game` alongside `test` for ordinary `run`: both supply application runners in
+that mode. Use `nomad test` to test an existing game project instead.
 
 ## Register cases
 
@@ -67,9 +118,10 @@ end
 Write each name as a present-tense behavior that completes the sentence
 "it ...", rather than naming the language feature used by the case.
 
-All selected application file entries run before any registered case executes.
-Helpers, module file entries, and the case closures are not run as registration
-entries. Registration files take no parameters and return nothing. Case
+All selected registration file entries run before any registered case executes.
+Helpers, ordinary application/module entries, and the case closures are not run
+as registration entries by `nomad test`. Registration files take no parameters
+and return nothing. Case
 closures also take no parameters and return nothing; they may retain captured
 values. Cases execute sequentially in registration order.
 
@@ -119,8 +171,11 @@ The `test` hub exposes:
 
 `test.TestInstance` holds a case's name, `test.TestCallback` closure, and completed
 expectation/failure counts. `test.TestScript` describes registration file entries.
-The module invokes `test.run` once on the ordinary application's VM.
+The module invokes `test.run` once on the host's ordinary VM. Test mode uses the
+selected source owner and entry-identity prefix to filter compiled closures;
+it does not create another Runtime or VM.
 
 The repository's initial arithmetic and control-flow cases are in
-`tests/nomad`. They supplement the existing C++ tests; no C++ coverage has been
+`tests/nomad`; run `nomad test tests` from the repository root with a matching
+built SDK. They supplement the existing C++ tests; no C++ coverage has been
 retired by this initial module.

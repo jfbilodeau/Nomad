@@ -35,9 +35,15 @@ hub test
     end
 
     fun run
+        return test.run "" ""
+    end
+
+    fun run module:string namePrefix:string
         for script in system.getFunctions test.TestScript
-            if script.isScriptEntry && script.module == ""
-                test.TestScript.invoke script
+            if script.isScriptEntry && script.module == module
+                if namePrefix == "" || (script.qualifiedName.startsWith namePrefix)
+                    test.TestScript.invoke script
+                end
             end
         end
 

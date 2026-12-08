@@ -102,4 +102,56 @@ BOOST_AUTO_TEST_CASE(empty_suites_fail_without_registering_module_entries) {
     BOOST_TEST(output.str().find("No tests registered.") != NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(test_mode_loads_configured_tests_without_executing_application_entries) {
+    ModuleTestFixture fixture;
+    const auto& directory = fixture.getDirectory();
+    directory.write("scripts/main.nomad",
+        "fun applicationAnswer\nreturn 42\nend\nprint \"APPLICATION_ENTRY_EXECUTED\"\n");
+    directory.write("tests/first.nomad",
+        "it \"uses application declarations without starting the application\" fun\n"
+        "expect (applicationAnswer) == 42\nexpect test.count == 2\nend\n");
+    directory.write("tests/second.nomad",
+        "it \"executes the selected test entries\" fun\nexpect true\nend\n");
+    auto& host = fixture.start(
+        resolveModules(getSdkDirectory() / "modules", {"test"}),
+        ModuleMode::Test
+    );
+    BOOST_REQUIRE(host.getVirtualMachine() != nullptr);
+    const auto compilation = host.compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    std::ostringstream output;
+    const boost::io::ios_rdbuf_saver restoreOutput(std::cout);
+    std::cout.rdbuf(output.rdbuf());
+    BOOST_TEST(host.run() == 0);
+    BOOST_TEST(output.str().find("APPLICATION_ENTRY_EXECUTED") == NomadString::npos);
+    BOOST_TEST(output.str().find(
+        "Tests: 2; passed: 2; failed: 0; expectations: 3; failed expectations: 0"
+    ) != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(game_module_supports_test_mode_without_becoming_the_application_runner) {
+    ModuleTestFixture fixture;
+    fixture.getDirectory().write("tests/geometry.nomad",
+        "it \"uses game geometry in test mode\" fun\n"
+        "point = new Point 2.0 3.0\nexpect point.x == 2.0\nexpect point.y == 3.0\nend\n");
+    auto& host = fixture.start(
+        resolveModules(getSdkDirectory() / "modules", {"game", "test"}),
+        ModuleMode::Test,
+        NomadConfiguration::parse("[scripts]\ndirectories = []\n")
+    );
+    const auto compilation = host.compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    std::ostringstream output;
+    const boost::io::ios_rdbuf_saver restoreOutput(std::cout);
+    std::cout.rdbuf(output.rdbuf());
+    BOOST_TEST(host.run() == 0);
+    BOOST_TEST(output.str().find("PASS uses game geometry in test mode") != NomadString::npos);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

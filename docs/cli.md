@@ -12,6 +12,7 @@ command-specific help. Options belong to individual verbs.
 | `nomad init [directory]` | Create a minimal project; refuse to overwrite generated files. |
 | `nomad check [directory]` | Validate project scripts and sprite packing through the sibling `nomadc`. |
 | `nomad run [directory] [--debug\|--no-debug] [-- application-arguments...]` | Launch the sibling runtime from the project root, forwarding application arguments unchanged. |
+| `nomad test [directory] [-- application-arguments...]` | Run an application's or built/staged module's selected tests through the sibling runtime. |
 | `nomad package [directory] [--force] [--dry-run]` | Create a standalone game ZIP using the included runtime bundle. |
 | `nomad generate-bindings <module-directory> [--output <directory>] [--sdk <directory>] [--check]` | Generate experimental C++ enum, class, struct, delegate, and hub interfaces from module scripts. |
 | `nomad version` | Print the SDK version. |
@@ -21,7 +22,7 @@ Project discovery searches the requested directory and its parents for
 Packaging additionally requires an exact match between the runtime bundle
 version and `nomad.version`.
 
-`check`, `run`, and `package` accept `--assertions` or `--no-assertions` to
+`check`, `run`, `test`, and `package` accept `--assertions` or `--no-assertions` to
 override `compiler.assertions`. They are mutually exclusive. Assertions default
 to enabled during development and disabled when packaging; an explicit TOML
 setting applies to both. For example:
@@ -39,6 +40,16 @@ option-looking strings, belongs to the application. With `os` selected,
 scripts read these strings through `os.argv`; the executable, project directory,
 launcher options, and separator are excluded. For example,
 `nomad run --debug -- "Player One" --help` supplies two application arguments.
+`test` forwards application arguments the same way and preserves the test
+runner's process status. Existing project wrappers forward `test` without a
+separate test implementation.
+
+Test targets use the nearest `nomad.toml` or `module.toml`, default to the
+target's `tests` directory, and load dependencies from the SDK. Ordinary source
+declarations are compiled, but application entry bodies and the game loop do
+not run. A module target must contain its built native library; source-only
+module targets and packaged project configurations are rejected. See the
+[test module](nomad-test.md) for directory selection and failure behavior.
 
 `package --dry-run` lists the selected files without writing a package.
 Resources are selected using `package.exclude`. Output is named
@@ -158,11 +169,17 @@ resolved from that project's configuration. `--debug` enables the debug console 
 `--assertions` and `--no-assertions` override assertion compilation for this
 launch, independently of debug mode. They also work with packaged executables.
 
+`--test` selects module-owned test mode and the regular Nomad test runner.
+`--project-path` then accepts an application or built/staged module directory,
+or its manifest. Each module handles its own test initialization; the host
+contains no game-specific startup path. Test mode runs selected test
+registration entries, not ordinary application entry bodies.
+
 Direct launches accept application arguments after `--` as well:
 `nomad-runtime --project-path MyProject -- "Player One" --help`.
 Packaged executables use the same convention: `MyGame -- "Player One" --help`.
 After the separator, `--help`, `--project-path`, `--debug`, `--no-debug`,
-`--assertions`, and `--no-assertions` are
+`--assertions`, `--no-assertions`, and `--test` are
 application data, not runtime options. Without `--`, `os.argv` is empty.
 See [os](nomad-os.md) for startup environment and path snapshots.
 

@@ -142,7 +142,7 @@ from packaged games. Set an explicit boolean to use the same setting for both:
 assertions = true
 ```
 
-`--assertions` and `--no-assertions` override TOML for `nomad run`, `nomad check`,
+`--assertions` and `--no-assertions` override TOML for `nomad run`, `nomad test`, `nomad check`,
 `nomad package`, `nomadc check`, and `nomadc dump`. Runtime and packaged executables
 accept them too. The two flags cannot be combined. Arguments after `--` are
 application data, not assertion overrides.
@@ -210,9 +210,10 @@ even when they are nested in a script or resource directory. Release project
 configurations disable test discovery. Module test roots retain their actual
 module ownership and do not select tests from dependencies.
 
-The source-loading APIs support this separation. CLI test-mode selection and
-the `nomad test` command are not implemented yet; use the separate-project
-workflow in the [test-module guide](nomad-test.md) for executable cases.
+`nomad test [directory]` selects these roots for the requested application or
+built/staged module. Ordinary declarations are compiled but their file-entry
+bodies are not executed. See the [test-module guide](nomad-test.md) for
+launching cases and module-owned initialization.
 
 ## Sprite directories
 

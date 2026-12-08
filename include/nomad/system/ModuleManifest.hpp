@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace nomad {
@@ -26,7 +27,8 @@ public:
 [[nodiscard]] ModuleManifest loadModuleManifest(const NomadPath& directory);
 [[nodiscard]] std::vector<ModuleManifest> resolveModules(
     const NomadPath& modulesDirectory,
-    const std::vector<NomadString>& requestedModules
+    const std::vector<NomadString>& requestedModules,
+    std::span<const ModuleManifest> overrides = {}
 );
 
 } // namespace nomad
