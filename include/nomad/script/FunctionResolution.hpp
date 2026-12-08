@@ -52,8 +52,7 @@ struct ConstructorInferenceResult {
     [[nodiscard]] bool isResolved() const { return status == ResolveStatus::Resolved; }
 };
 
-// How the parser consumes the tokens of a parameter. A call is parsed before its overload is selected, so every
-// overload of a name must agree on the shape of each parameter.
+// How the parser consumes the tokens of a parameter.
 enum class ParameterShape {
     Value = 1,      // An ordinary value argument, parsed as an expression independently of the expected type.
     SourceFile,     // Caller filename; supplied without consuming tokens.
@@ -65,8 +64,14 @@ enum class ParameterShape {
     Callback,
 };
 
+[[nodiscard]] constexpr bool isSourceParameter(const ParameterShape shape) {
+    return shape == ParameterShape::SourceFile ||
+        shape == ParameterShape::SourceFunction ||
+        shape == ParameterShape::SourceLine;
+}
+
 // Shapes that produce exactly one argument and whose parsing does not depend on the parameter type. Only these can
-// appear in an overloaded callable: the other shapes either consume a variable number of tokens or produce a variable
+// appear in a free-function overload: the other shapes either consume a variable number of tokens or produce a variable
 // number of arguments, which would make the parse ambiguous before an overload is chosen.
 [[nodiscard]] constexpr bool isOverloadableShape(const ParameterShape shape) {
     return shape == ParameterShape::Value ||

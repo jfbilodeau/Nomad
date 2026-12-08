@@ -3,6 +3,7 @@
 #include <nomad/lsp/SignatureHelp.hpp>
 
 #include <nomad/compiler/AccessPolicy.hpp>
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/NativeDeclaration.hpp>
@@ -26,20 +27,6 @@ namespace {
 
 namespace json = boost::json;
 
-bool isSourceParameter(const Runtime& runtime, const Type* type) {
-    const auto shape = runtime.getParameterShape(type);
-    return shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
-        shape == ParameterShape::SourceLine;
-}
-
-std::vector<const Parameter*> visibleParameters(const Runtime& runtime, const Callable& callable) {
-    std::vector<const Parameter*> parameters;
-    for (const auto& parameter : callable.getParameters()) {
-        if (!isSourceParameter(runtime, parameter.type)) parameters.push_back(&parameter);
-    }
-    return parameters;
-}
-
 NomadString typeName(const Type* type) {
     return type ? type->getRuntime()->getDeclarationName(type->getSourceTypeName()) : "unknown";
 }
@@ -51,7 +38,7 @@ NomadString callableLabel(const Runtime& runtime, const Callable& callable) {
     }
     for (auto index = NomadIndex{0}; index < callable.getParameterCount(); ++index) {
         const auto& parameter = callable.getParameters()[index];
-        if (isSourceParameter(runtime, parameter.type)) {
+        if (isSourceParameter(runtime.getParameterShape(parameter.type))) {
             continue;
         }
 
@@ -192,7 +179,7 @@ json::value describeSignatures(
     auto selected = std::size_t{0};
     auto bestScore = std::numeric_limits<std::size_t>::max();
     for (const auto* callable : callables) {
-        const auto parameters = visibleParameters(runtime, *callable);
+        const auto parameters = getSourceCallParameters(runtime, callable->getParameters());
         json::array parameterInformation;
         auto score = std::size_t{0};
         auto compatible = parameters.size() > activeParameter || parameters.empty();
@@ -239,7 +226,7 @@ json::value describeSignatures(
         signatures.push_back(std::move(signature));
     }
     json::object result{{"signatures", std::move(signatures)}, {"activeSignature", selected}};
-    const auto selectedParameters = visibleParameters(runtime, *callables[selected]);
+    const auto selectedParameters = getSourceCallParameters(runtime, callables[selected]->getParameters());
     if (!selectedParameters.empty()) result["activeParameter"] = std::min(activeParameter, selectedParameters.size() - 1);
     return result;
 }
@@ -334,7 +321,7 @@ json::value createSignatureHelp(
         // These shapes can create script bodies or consume event-specific arguments.
         // Reject them before parsing even an enclosing expression.
         for (const auto* callable : callables) {
-            for (const auto* parameter : visibleParameters(runtime, *callable)) {
+            for (const auto* parameter : getSourceCallParameters(runtime, callable->getParameters())) {
                 if (runtime.getParameterShape(parameter->type) != ParameterShape::Value) return nullptr;
             }
         }
@@ -349,7 +336,7 @@ json::value createSignatureHelp(
         while (!tokens.endOfLine() && tokens.getColumnIndex() != argumentColumn) tokens.next();
         std::vector<const Parameter*> shape;
         for (const auto* callable : callables) {
-            auto parameters = visibleParameters(runtime, *callable);
+            auto parameters = getSourceCallParameters(runtime, callable->getParameters());
             if (parameters.size() > shape.size()) shape = std::move(parameters);
         }
         std::vector<const Type*> argumentTypes;

@@ -1645,7 +1645,8 @@ CallableId Runtime::registerScriptMethod(
             return CallableId::INVALID;
         }
 
-        const auto hasSameSignature = hasSameName && haveSameParameterTypes(method->getParameters(), parameters);
+        const auto hasSameSignature = hasSameName &&
+            haveSameSourceParameterTypes(*this, method->getParameters(), parameters);
 
         if (hasSameSignature) {
             log::error("Cannot register script method: duplicate signature");
@@ -1739,7 +1740,7 @@ CallableId Runtime::registerScriptConstructor(
             return CallableId::INVALID;
         }
 
-        const auto hasSameSignature = haveSameParameterTypes(constructor->getParameters(), parameters);
+        const auto hasSameSignature = haveSameSourceParameterTypes(*this, constructor->getParameters(), parameters);
         if (hasSameSignature) {
             log::error("Cannot register script constructor: duplicate signature");
             return CallableId::INVALID;
@@ -2042,14 +2043,13 @@ CallableId Runtime::registerNativeConstructor(
             return CallableId::INVALID;
         }
 
-        if (existing->getParameterCount() != parameters.size()) {
-            continue;
-        }
-
+        const auto existingParameters = getSourceCallParameters(*this, existing->getParameters());
+        const auto sourceParameters = getSourceCallParameters(*this, parameters);
         const auto hasSameSignature = std::ranges::equal(
-            existing->getParameters(), parameters,
-            [](const auto& left, const auto& right) {
-                 return left.type->sameType(right.type);
+            existingParameters,
+            sourceParameters,
+            [](const auto* left, const auto* right) {
+                return left->type->sameType(right->type);
             }
         );
 
@@ -2309,7 +2309,7 @@ ResolveResult Runtime::resolveCallables(
         }
     }
 
-    auto result = resolveCallableCandidates(callables, arguments);
+    auto result = resolveCallableCandidates(*this, callables, arguments);
     if (result.status == ResolveStatus::UnknownName && !candidates.empty()) {
         result.status = ResolveStatus::NoMatchingArity;
     }

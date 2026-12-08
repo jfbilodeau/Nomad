@@ -78,6 +78,12 @@ std::unique_ptr<Argument> createDelegateDispatchArgument(NomadIndex line, NomadI
 std::unique_ptr<Argument> createFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
 std::unique_ptr<Argument> createFunctionNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString functionName);
 std::unique_ptr<Argument> createLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);
+[[nodiscard]] std::unique_ptr<Argument> createSourceArgument(
+    NomadIndex line,
+    NomadIndex column,
+    const Type* type,
+    const ScriptCallableBase& function
+);
 [[nodiscard]] CallableId resolveCallbackFunction(
     CompilerContext* context,
     ScriptCallableBase* function,

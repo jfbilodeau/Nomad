@@ -30,16 +30,20 @@ struct NativeFunctionTemplateInference {
 [[nodiscard]] NativeFunctionTemplateInference inferNativeFunctionTemplate(
     Runtime& runtime,
     const NativeFunctionTemplate& function,
-    const std::vector<OverloadArgument>& arguments
+    const std::vector<OverloadArgument>& arguments,
+    bool sourceCall = false
 );
 [[nodiscard]] ResolveResult resolveCallableCandidates(
+    const Runtime& runtime,
     std::span<const Callable* const> candidates,
-    const std::vector<OverloadArgument>& arguments
+    const std::vector<OverloadArgument>& arguments,
+    bool sourceCall = false
 );
 [[nodiscard]] ResolveResult resolveFunctionTemplates(
     Runtime& runtime,
     const std::vector<CallableId>& candidates,
-    const std::vector<OverloadArgument>& arguments
+    const std::vector<OverloadArgument>& arguments,
+    bool sourceCall = false
 );
 
 } // namespace nomad

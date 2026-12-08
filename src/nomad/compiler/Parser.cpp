@@ -2425,13 +2425,15 @@ bool parseCallableArguments(
 
     auto parameterCount = NomadIndex{0};
     auto allowOmitted = allowOmittedArguments;
+    auto* runtime = context->getRuntime();
+    std::vector<std::vector<const Parameter*>> sourceParameters;
     for (const auto* candidate : candidates) {
-        parameterCount = std::max(parameterCount, candidate->getParameterCount());
-        allowOmitted = allowOmitted || candidate->getParameterCount() != candidates.front()->getParameterCount();
+        sourceParameters.push_back(getSourceCallParameters(*runtime, candidate->getParameters()));
+        parameterCount = std::max(parameterCount, sourceParameters.back().size());
+        allowOmitted = allowOmitted || sourceParameters.back().size() != sourceParameters.front().size();
     }
 
     std::vector<ParameterSyntax> syntax;
-    auto* runtime = context->getRuntime();
     for (auto index = NomadIndex{0}; index < parameterCount; ++index) {
         const Parameter* first = nullptr;
         auto value = false;
@@ -2439,15 +2441,18 @@ bool parseCallableArguments(
         auto callbackMayEndCall = false;
         auto genericValue = false;
         auto sameType = true;
-        for (const auto* candidate : candidates) {
-            if (index >= candidate->getParameterCount()) {
+        for (auto candidateIndex = NomadIndex{0}; candidateIndex < candidates.size(); ++candidateIndex) {
+            const auto* candidate = candidates[candidateIndex];
+            const auto& parameters = sourceParameters[candidateIndex];
+            if (index >= parameters.size()) {
                 continue;
             }
 
-            const auto& parameter = candidate->getParameters()[index];
+            const auto& parameter = *parameters[index];
+            const auto parameterIndex = parameters[index] - candidate->getParameters().data();
             const auto* declaration = runtime->getNativeFunctionTemplate(candidate->getId());
             const auto variable = declaration != nullptr &&
-                std::holds_alternative<TypeParameterIndex>(declaration->getSignature().parameters[index].type);
+                std::holds_alternative<TypeParameterIndex>(declaration->getSignature().parameters[parameterIndex].type);
             genericValue = genericValue || variable;
             if (first == nullptr) {
                 first = &parameter;
@@ -2459,7 +2464,7 @@ bool parseCallableArguments(
             value = value || shape == ParameterShape::Value;
             callback = callback || (shape == ParameterShape::Callback && parameter.type->asCallback() != nullptr);
             callbackMayEndCall = callbackMayEndCall ||
-                ((shape == ParameterShape::Callback || variable) && index + 1 == candidate->getParameterCount());
+                ((shape == ParameterShape::Callback || variable) && index + 1 == parameters.size());
             const auto firstShape = runtime->getParameterShape(first->type);
             if (shape != firstShape &&
                 ((shape != ParameterShape::Value && shape != ParameterShape::Callback) ||
@@ -2500,19 +2505,16 @@ bool parseArgumentSyntax(
         const auto parameterShape = runtime->getParameterShape(parameter.type);
 
         // Hidden source parameters are supplied by the compiler and consume no tokens.
-        const auto isSourceParameter =
-            parameterShape == ParameterShape::SourceFile ||
-            parameterShape == ParameterShape::SourceFunction ||
-            parameterShape == ParameterShape::SourceLine;
+        const auto sourceParameter = isSourceParameter(parameterShape);
 
         // Overloads with fewer parameters leave the trailing script-supplied arguments out.
-        if (allowOmittedArguments && !isSourceParameter &&
+        if (allowOmittedArguments && !sourceParameter &&
             (omitRemainingArguments || !isArgumentStart(tokens))) {
             omitRemainingArguments = true;
             continue;
         }
 
-        if (!isSourceParameter && (tokens->endOfLine() || (parameter.type == nullptr && !isArgumentStart(tokens)))) {
+        if (!sourceParameter && (tokens->endOfLine() || (parameter.type == nullptr && !isArgumentStart(tokens)))) {
             const auto typeName = parameter.type != nullptr ? ":" + parameter.type->getTypeName() : "";
             context->addError("Expected arguments for `" + parameter.name + typeName + "`", tokens);
 
@@ -2546,30 +2548,13 @@ bool parseArgumentSyntax(
             }
 
             arguments->add(std::move(argument));
-        } else if (parameterShape == ParameterShape::SourceFile) {
-            auto argument = createFileNameArgument(
+        } else if (sourceParameter) {
+            arguments->add(createSourceArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
                 parameter.type,
-                pathToUtf8(pathFromUtf8(function->getRelativeSourcePath()).filename())
-            );
-
-            arguments->add(std::move(argument));
-        } else if (parameterShape == ParameterShape::SourceFunction) {
-            auto argument = createFunctionNameArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                parameter.type,
-                function->getQualifiedName()
-            );
-            arguments->add(std::move(argument));
-        } else if (parameterShape == ParameterShape::SourceLine) {
-            auto argument = createLineNumberArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                parameter.type
-            );
-            arguments->add(std::move(argument));
+                *function
+            ));
         } else if (parameterShape == ParameterShape::EventDispatch) {
             std::vector<std::unique_ptr<Argument>> eventArguments;
             if (!parseEventDispatch(context, function, tokens, eventArguments)) {

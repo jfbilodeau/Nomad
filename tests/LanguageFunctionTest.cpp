@@ -477,13 +477,64 @@ BOOST_AUTO_TEST_CASE(caller_information_types_reserve_their_names_and_keep_concr
         "class filename\nend",
         "class linenumber\nend",
         "delegate Query file:filename",
-        "fun inspect file:filename\nend\ninspect \"manual.nomad\"",
-        "fun inspect file:filename\nend\nfun inspect file:string\nend"
+        "fun inspect file:filename\nend\ninspect \"manual.nomad\""
     }) {
         BOOST_TEST_CONTEXT(source) {
             BOOST_TEST(!compileErrors(source).empty());
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(caller_information_overloads_match_written_arguments_before_injection) {
+    const auto outcome = runSource(
+        "fun inspect value:int file:filename line:linenumber\n"
+        "return $\"{file}:{line}:{value}\"\nend\n"
+        "fun inspect file:filename value:int description:string line:linenumber\n"
+        "return $\"{file}:{line}:{value}:{description}\"\nend\n"
+        "fun inspect value:float\nreturn \"float\"\nend\n"
+        "first = inspect 7\n"
+        "second = inspect 8 \"two\"\n"
+        "third = inspect 1.5\n"
+        "assert first == \"main.nomad:10:7\"\n"
+        "assert second == \"main.nomad:11:8:two\"\n"
+        "assert third == \"float\"\nreturn 42\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
+BOOST_AUTO_TEST_CASE(caller_information_does_not_distinguish_duplicate_visible_signatures) {
+    for (const auto* source : {
+        "fun inspect value:int file:filename\nend\nfun inspect value:int line:linenumber\nend",
+        "fun inspect value:int\nend\nfun inspect file:filename value:int\nend",
+        "class Record\ninit value:int\nend\ninit value:int file:filename\nend\nend",
+        "class Record\nfun inspect value:int\nend\nfun inspect value:int file:filename\nend\nend"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            BOOST_TEST(!compileErrors(source).empty());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(member_and_constructor_overloads_inject_the_selected_source_layout) {
+    const auto outcome = runSource(
+        "class Record\nvalue = 0\n"
+        "init value:int file:filename\nassert file == \"main.nomad\"\nthis.value = value\nend\n"
+        "init file:filename value:int description:string line:linenumber\n"
+        "assert file == \"main.nomad\"\nassert line > 0\nthis.value = value + description.length\nend\n"
+        "fun read offset:int file:filename\nassert file == \"main.nomad\"\nreturn this.value + offset\nend\n"
+        "fun read offset:int description:string line:linenumber\n"
+        "assert line > 0\nreturn this.value + offset + description.length\nend\nend\n"
+        "first = new Record 20\nsecond = new Record 15 \"message\"\n"
+        "assert first.value == 20\nassert second.value == 22\n"
+        "assert (first.read 1) == 21\nreturn second.read 1 \"message\"\n"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 30);
+    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(caller_information_values_can_be_reassigned_captured_and_returned_as_primitives) {

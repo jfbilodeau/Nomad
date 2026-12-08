@@ -1526,7 +1526,12 @@ fun describe message:string file:filename line:linenumber
     return $"{file}:{line + 1}: {message}"
 end
 
+fun describe message:string description:string file:filename line:linenumber
+    return $"{file}:{line}: {message}: {description}"
+end
+
 description = describe "example"
+detailed = describe "example" "more context"
 ```
 
 The compiler supplies these arguments automatically; do not pass explicit values
@@ -1547,8 +1552,11 @@ receive the caller's basename, not its full path. The old internal `$file` and
 `$line` type names are not registered.
 
 Delegate signatures do not support caller-information annotations in this
-increment. The existing overload rules are unchanged: overloads containing
-compiler-supplied parameters must agree on parameter count and kinds.
+increment. Direct calls select an overload using only the arguments written in
+Nomad, then supply that overload's caller information. Overloads may have
+different numbers or positions of automatic parameters. Those parameters do not
+distinguish overloads: declarations with identical visible parameter types are
+duplicates.
 Caller information identifies the immediate call; forward the supplied values
 to ordinary `string`/`int` parameters when a reporting helper needs the original
 location.
@@ -1719,10 +1727,12 @@ Because a call is parsed before its overload is chosen, every free-function
 overload of a name must be parsed the same way. Invalid native registrations or
 source declarations are rejected:
 
-- Overloads may take different numbers of ordinary value parameters. For nested calls,
+- Overloads may take different numbers of ordinary value parameters, with or
+  without automatic caller-information parameters. For nested calls,
   use parentheses to delimit the arguments of the inner call.
-- Overloads involving compiler-supplied source parameters must take the same number of parameters.
-- Only ordinary value parameters may differ between overloads. A name that takes a callback, a `then` continuation, a predicate or an event cannot be overloaded.
+- Only ordinary value parameters distinguish overloads; compiler-supplied
+  parameters are filled after selection. A free-function name that takes a
+  callback, a `then` continuation, a predicate or an event cannot be overloaded.
 - Two overloads may not have the same parameter types. Parameter names and return
   types do not distinguish otherwise identical signatures.
 

@@ -225,10 +225,14 @@ bool validateNativeFunctionTemplate(
 NativeFunctionTemplateInference inferNativeFunctionTemplate(
     Runtime& runtime,
     const NativeFunctionTemplate& function,
-    const std::vector<OverloadArgument>& arguments
+    const std::vector<OverloadArgument>& arguments,
+    const bool sourceCall
 ) {
     NativeFunctionTemplateInference result;
-    if (function.getParameterCount() != arguments.size()) {
+    const auto sourceParameters = sourceCall ?
+        getSourceCallParameters(runtime, function.getParameters()) : std::vector<const Parameter*>{};
+    const auto parameterCount = sourceCall ? sourceParameters.size() : function.getParameterCount();
+    if (parameterCount != arguments.size()) {
         result.status = ResolveStatus::NoMatchingArity;
 
         return result;
@@ -237,7 +241,9 @@ NativeFunctionTemplateInference inferNativeFunctionTemplate(
     const auto& signature = function.getSignature();
     result.typeArguments.resize(signature.typeParameters.size(), nullptr);
     for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
-        if (!inferPattern(runtime, signature.parameters[index], arguments[index].type, result.typeArguments, result.error)) {
+        const auto parameterIndex = sourceCall ?
+            static_cast<NomadIndex>(sourceParameters[index] - function.getParameters().data()) : index;
+        if (!inferPattern(runtime, signature.parameters[parameterIndex], arguments[index].type, result.typeArguments, result.error)) {
             result.error = "Cannot infer foreign function '" + function.getQualifiedName() + "': " + result.error;
             result.typeArguments.clear();
 
@@ -257,7 +263,7 @@ NativeFunctionTemplateInference inferNativeFunctionTemplate(
     }
 
     try {
-        for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
+        for (auto index = NomadIndex{0}; index < function.getParameterCount(); ++index) {
             auto parameter = function.getParameters()[index];
             parameter.type = substitutePattern(runtime, signature.parameters[index], result.typeArguments);
             result.parameters.push_back(std::move(parameter));
@@ -294,8 +300,10 @@ NativeFunctionTemplateInference inferNativeFunctionTemplate(
 }
 
 ResolveResult resolveCallableCandidates(
+    const Runtime& runtime,
     const std::span<const Callable* const> candidates,
-    const std::vector<OverloadArgument>& arguments
+    const std::vector<OverloadArgument>& arguments,
+    const bool sourceCall
 ) {
     ResolveResult result;
     for (const auto& argument : arguments) {
@@ -326,7 +334,10 @@ ResolveResult resolveCallableCandidates(
     auto pendingMatch = false;
     auto hasArity = false;
     for (const auto* callable : candidates) {
-        if (callable->getParameterCount() != arguments.size()) {
+        const auto sourceParameters = sourceCall ?
+            getSourceCallParameters(runtime, callable->getParameters()) : std::vector<const Parameter*>{};
+        const auto parameterCount = sourceCall ? sourceParameters.size() : callable->getParameterCount();
+        if (parameterCount != arguments.size()) {
             continue;
         }
 
@@ -336,7 +347,8 @@ ResolveResult resolveCallableCandidates(
         auto isPending = false;
         for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
             const auto& argument = arguments[index];
-            const auto* parameterType = callable->getParameters()[index].type;
+            const auto* parameterType = sourceCall ?
+                sourceParameters[index]->type : callable->getParameters()[index].type;
             if (argument.callbackParameterCount) {
                 const auto* callback = parameterType != nullptr ? parameterType->asCallback() : nullptr;
                 if (callback == nullptr || callback->getParameterCount() != *argument.callbackParameterCount) {
@@ -396,7 +408,8 @@ ResolveResult resolveCallableCandidates(
 ResolveResult resolveFunctionTemplates(
     Runtime& runtime,
     const std::vector<CallableId>& candidates,
-    const std::vector<OverloadArgument>& arguments
+    const std::vector<OverloadArgument>& arguments,
+    const bool sourceCall
 ) {
     std::vector<const Callable*> callables;
     std::vector<std::unique_ptr<NativeFunction>> previews;
@@ -422,8 +435,10 @@ ResolveResult resolveFunctionTemplates(
             continue;
         }
 
-        hasArity = hasArity || function->getParameterCount() == arguments.size();
-        auto inference = inferNativeFunctionTemplate(runtime, *declaration, arguments);
+        const auto parameterCount = sourceCall ?
+            getSourceCallParameters(runtime, function->getParameters()).size() : function->getParameterCount();
+        hasArity = hasArity || parameterCount == arguments.size();
+        auto inference = inferNativeFunctionTemplate(runtime, *declaration, arguments, sourceCall);
         if (!inference.isResolved()) {
             pending = pending || inference.status == ResolveStatus::UnresolvedArguments;
             if (candidates.size() == 1) {
@@ -442,7 +457,7 @@ ResolveResult resolveFunctionTemplates(
         inferences.emplace_back(id, std::move(inference));
     }
 
-    auto result = resolveCallableCandidates(callables, arguments);
+    auto result = resolveCallableCandidates(runtime, callables, arguments, sourceCall);
     if (pending) {
         result.status = ResolveStatus::UnresolvedArguments;
         result.id = CallableId::INVALID;

@@ -1009,4 +1009,46 @@ BOOST_AUTO_TEST_CASE(foreign_caller_information_accepts_ordinary_host_values_and
     BOOST_TEST(result.getValue().getStringValue() == "host.nomad:42");
 }
 
+BOOST_AUTO_TEST_CASE(foreign_template_overloads_keep_full_parameter_lists_after_source_selection) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "foreign fun echo value:Value file:filename line:linenumber return Value\n"
+        "foreign fun echo file:filename value:Value description:string line:linenumber return Value\n"
+        "first = echo 20\nsecond = echo 22 \"message\"\nreturn first + second\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    std::vector<CallableId> overloads;
+    runtime.getFunctionIds("echo", overloads);
+    BOOST_REQUIRE(overloads.size() == 2U);
+    for (const auto id : overloads) {
+        runtime.bindNativeFunctionTemplate(id, [&runtime](
+            const std::vector<const Type*>& types,
+            const std::vector<Parameter>& parameters,
+            const Type* returnType
+        ) -> NativeFunctionFn {
+            BOOST_REQUIRE(types.size() == 1U);
+            BOOST_TEST(types.front() == runtime.getIntegerType());
+            BOOST_TEST(returnType == runtime.getIntegerType());
+            const auto described = parameters.size() == 4;
+            const auto valueIndex = described ? 1U : 0U;
+            const auto fileIndex = described ? 0U : 1U;
+            const auto lineIndex = described ? 3U : 2U;
+            BOOST_TEST(parameters[fileIndex].type == runtime.getFileNameType());
+            BOOST_TEST(parameters[lineIndex].type == runtime.getLineNumberType());
+
+            return [valueIndex, fileIndex, lineIndex, described](VirtualMachine* machine) {
+                BOOST_TEST(machine->getStringParameter(fileIndex)->getString() == "main.nomad");
+                BOOST_TEST(machine->getIntegerParameter(lineIndex) == (described ? 4 : 3));
+                machine->setIntegerResult(machine->getIntegerParameter(valueIndex));
+            };
+        });
+    }
+
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_TEST(outcome.leakedStrings == 0);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

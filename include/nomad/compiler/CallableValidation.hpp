@@ -13,9 +13,18 @@ class Runtime;
 struct NativeFunctionTemplateSignature;
 enum class MemberType;
 
+[[nodiscard]] std::vector<const Parameter*> getSourceCallParameters(
+    const Runtime& runtime,
+    std::span<const Parameter> parameters
+);
 [[nodiscard]] bool haveSameParameterTypes(
     const std::vector<Parameter>& first,
     const std::vector<Parameter>& second
+);
+[[nodiscard]] bool haveSameSourceParameterTypes(
+    const Runtime& runtime,
+    std::span<const Parameter> first,
+    std::span<const Parameter> second
 );
 [[nodiscard]] bool validateCallbackParameterOrder(std::span<const Parameter> parameters, NomadString& error);
 [[nodiscard]] bool validateCallbackOverload(

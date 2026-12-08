@@ -3002,12 +3002,14 @@ It returns an empty string for a resolved result. The former
 `Runtime::describeResolveFailure` method is removed; resolution still returns
 the same structured `ResolveResult`.
 
-Function overloads are selected by parameter count and types, independently of
-their implementation. Different parameter counts require all parameters to be
-ordinary values. Overloads with compiler-supplied source parameters
-must retain the same count and parameter shapes. Return types do not participate
-in overload selection; signatures with the same parameter types remain duplicates
-even when their return types differ.
+Direct Nomad calls select function overloads by the count and types of written
+arguments, independently of their implementation. Compiler-supplied source
+parameters are omitted during selection and supplied for the selected signature.
+Their number and placement may differ between overloads. Return types and
+compiler-supplied parameters do not distinguish otherwise identical visible
+signatures.
+Host resolution and direct C++ invocations still use the full physical parameter
+list, including source parameters.
 Native and script-defined free functions, including hub members, can share
 overload sets. Selection does not depend on the implementation kind.
 Native and script functions use the same call syntax in expressions and

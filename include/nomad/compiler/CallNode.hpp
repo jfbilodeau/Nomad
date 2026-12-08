@@ -46,8 +46,9 @@ public:
     [[nodiscard]] bool bindParameters(
         CompilerContext* context,
         ScriptCallableBase* function,
-        const Callable& callable
-    ) const;
+        const Callable& callable,
+        const AstNode& callSite
+    );
     [[nodiscard]] bool usesReceiver() const;
     void compile(Compiler* compiler, ScriptCallableBase* function) const;
     // Evaluates right-to-left, retaining values in logical parameter order.
@@ -87,6 +88,7 @@ private:
     ScriptCallableBase* function,
     const NomadString& name,
     ArgumentList* arguments,
+    const AstNode& callSite,
     NomadString& error
 );
 

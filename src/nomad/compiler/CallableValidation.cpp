@@ -10,8 +10,34 @@
 
 namespace nomad {
 
+std::vector<const Parameter*> getSourceCallParameters(
+    const Runtime& runtime,
+    const std::span<const Parameter> parameters
+) {
+    std::vector<const Parameter*> explicitParameters;
+    for (const auto& parameter : parameters) {
+        if (!isSourceParameter(runtime.getParameterShape(parameter.type))) {
+            explicitParameters.push_back(&parameter);
+        }
+    }
+
+    return explicitParameters;
+}
+
 bool haveSameParameterTypes(const std::vector<Parameter>& first, const std::vector<Parameter>& second) {
     return std::ranges::equal(first, second, {}, &Parameter::type, &Parameter::type);
+}
+
+bool haveSameSourceParameterTypes(
+    const Runtime& runtime,
+    const std::span<const Parameter> first,
+    const std::span<const Parameter> second
+) {
+    const auto firstParameters = getSourceCallParameters(runtime, first);
+    const auto secondParameters = getSourceCallParameters(runtime, second);
+    const auto parameterType = [](const Parameter* parameter) { return parameter->type; };
+
+    return std::ranges::equal(firstParameters, secondParameters, {}, parameterType, parameterType);
 }
 
 bool validateCallbackParameterOrder(const std::span<const Parameter> parameters, NomadString& error) {
@@ -81,9 +107,7 @@ bool canOverloadCallable(
     const CallableId excludedId,
     const NativeFunctionTemplateSignature* signature
 ) {
-    const auto parameterCount = parameters.size();
-
-    for (NomadIndex index = 0; index < parameterCount; ++index) {
+    for (NomadIndex index = 0; index < parameters.size(); ++index) {
         if (!isOverloadableShape(runtime.getParameterShape(parameters[index].type))) {
             error = "parameter '" + parameters[index].name + "' cannot take part in overloading";
 
@@ -93,6 +117,7 @@ bool canOverloadCallable(
 
     std::vector<CallableId> overloads;
     runtime.getFunctionIds(name, overloads);
+    const auto sourceParameters = getSourceCallParameters(runtime, parameters);
 
     for (const auto id : overloads) {
         if (id == excludedId) {
@@ -100,42 +125,27 @@ bool canOverloadCallable(
         }
 
         const auto* existingFunction = runtime.getFunction(id);
-        if (existingFunction->getParameterCount() != parameterCount) {
-            const auto ordinaryValues = [&runtime](const auto& parameter) {
-                return runtime.getParameterShape(parameter.type) == ParameterShape::Value;
-            };
-            if (
-                !std::ranges::all_of(parameters, ordinaryValues) ||
-                !std::ranges::all_of(existingFunction->getParameters(), ordinaryValues)
-            ) {
-                error = "overloads with different parameter counts require ordinary value parameters";
-
-                return false;
-            }
-        }
-
-        for (NomadIndex index = 0; index < std::min(parameterCount, existingFunction->getParameterCount()); ++index) {
-            const auto* candidateType = parameters[index].type;
-            const auto* existingType = existingFunction->getParameters()[index].type;
-            const auto candidateShape = runtime.getParameterShape(candidateType);
-
-            if (candidateShape != runtime.getParameterShape(existingType)) {
-                error = "overloads must agree on the kind of every parameter";
-
-                return false;
-            }
-
-            if (candidateShape != ParameterShape::Value && candidateType != existingType) {
-                error = "overloads must agree on the type of compiler-supplied parameters";
+        for (const auto& parameter : existingFunction->getParameters()) {
+            if (!isOverloadableShape(runtime.getParameterShape(parameter.type))) {
+                error = "parameter '" + parameter.name + "' cannot take part in overloading";
 
                 return false;
             }
         }
 
         const auto* existingTemplate = existingFunction->asNativeFunctionTemplate();
-        const auto sameTypes = signature != nullptr && existingTemplate != nullptr ?
-            signature->parameters == existingTemplate->getSignature().parameters :
-            haveSameParameterTypes(parameters, existingFunction->getParameters());
+        auto sameTypes = haveSameSourceParameterTypes(runtime, parameters, existingFunction->getParameters());
+        if (signature != nullptr && existingTemplate != nullptr) {
+            const auto existingParameters = getSourceCallParameters(runtime, existingFunction->getParameters());
+            sameTypes = sourceParameters.size() == existingParameters.size();
+            for (auto index = NomadIndex{0}; sameTypes && index < sourceParameters.size(); ++index) {
+                const auto parameterIndex = sourceParameters[index] - parameters.data();
+                const auto existingIndex = existingParameters[index] - existingFunction->getParameters().data();
+                sameTypes = signature->parameters[parameterIndex] ==
+                    existingTemplate->getSignature().parameters[existingIndex];
+            }
+        }
+
         if (sameTypes) {
             error = "an overload with the same parameter types is already registered";
 

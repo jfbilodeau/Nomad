@@ -591,7 +591,7 @@ void FunctionCallExpression::setAllowVoid(const bool allowVoid) {
 
 void FunctionCallExpression::onResolve(CompilerContext* context, ScriptCallableBase* function) {
     NomadString error;
-    m_function = resolveFunctionCallArguments(context, function, m_name, &m_arguments, error);
+    m_function = resolveFunctionCallArguments(context, function, m_name, &m_arguments, *this, error);
     if (m_function == nullptr) {
         if (!error.empty()) {
             reportError(context, function, error);
@@ -1136,7 +1136,7 @@ void NativeMemberExpression::onResolve(CompilerContext* context, ScriptCallableB
             return;
         }
 
-        if (!m_arguments.bindParameters(context, function, *m_method)) {
+        if (!m_arguments.bindParameters(context, function, *m_method, *this)) {
             return;
         }
 
@@ -1760,7 +1760,7 @@ void ConstructorExpression::onResolve(CompilerContext* context, ScriptCallableBa
         return;
     }
 
-    if (!m_arguments.bindParameters(context, function, *selected)) {
+    if (!m_arguments.bindParameters(context, function, *selected, *this)) {
         return;
     }
     if (m_arguments.resolve(context, function)) {

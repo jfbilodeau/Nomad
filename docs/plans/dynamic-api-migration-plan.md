@@ -4789,6 +4789,45 @@ Validation completed:
 
 Stop for review. The next overload/expect/test-module steps are unchanged.
 
+##### Source-visible overload selection: implemented and validated
+
+The user approved this reviewable prerequisite for the Nomad-first test module:
+
+- Select direct Nomad calls using only written arguments, then inject the
+  selected callable's source information with the existing argument factories.
+- Allow differing visible arities and automatic-parameter layouts. Automatic
+  parameters do not distinguish overloads; duplicate visible signatures are
+  rejected.
+- Share projection, matching, generic inference, argument binding, and editor
+  signature help. Preserve physical C++ calls and existing callback/event limits.
+- No new VM instructions, caller-information flags, test registry, expect
+  implementation, or test command in this increment.
+- Build and smoke validation only. Do not execute CTest or unit suites.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling focused native/source/generic and
+  member-construction regressions. CTest and unit suites were not executed.
+- Module-free and configured-project compilation passed. The regular runtime
+  and relocated assertion-enabled package exercised free/hub/class/struct
+  calls, differing visible arities and automatic layouts, zero-visible-argument
+  calls, exact basenames/lines, and
+  one-time right-to-left expression evaluation.
+- A regular Runtime host smoke verified generic specialization metadata and
+  cache reuse, mixed source/native implementations, automatic native
+  filename/function/line arguments, physical C++ resolution/invocation, and
+  interpreter calls.
+- Duplicate visible free/generic/member/constructor signatures, explicit
+  source overrides, wrong arities/types, and unsupported free callback
+  overloads retained diagnostics.
+- Named and inline callbacks and member overloads with identical callback
+  tails retained their existing behavior.
+- LSP omitted automatic parameters and selected the longer visible signature.
+  Existing game/log bindings remained current, the exported grammar was
+  unchanged, and refreshed strict MkDocs validation passed.
+
+Stop for review before the source test registry and nonfatal expect increment.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

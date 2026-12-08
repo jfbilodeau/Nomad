@@ -1547,7 +1547,7 @@ BOOST_AUTO_TEST_CASE(overloads_can_have_different_parameter_counts)
     BOOST_TEST(runtime.getFunctionOverloadCount("test.convert") == NomadIndex{2});
 }
 
-BOOST_AUTO_TEST_CASE(different_arity_overloads_reject_source_parameters_in_either_registration_order)
+BOOST_AUTO_TEST_CASE(overloads_cannot_differ_only_in_source_parameters_in_either_registration_order)
 {
     for (const auto sourceFirst : {false, true}) {
         Runtime runtime;
@@ -1564,6 +1564,40 @@ BOOST_AUTO_TEST_CASE(different_arity_overloads_reject_source_parameters_in_eithe
         BOOST_TEST(registerNativeFunction(runtime, "test.source", second, runtime.getIntegerType()).isInvalid());
         BOOST_TEST(runtime.getFunctionOverloadCount("test.source") == NomadIndex{1});
     }
+}
+
+BOOST_AUTO_TEST_CASE(source_arity_overloads_preserve_full_host_resolution_signatures) {
+    Runtime runtime;
+    const auto first = registerNativeFunction(
+        runtime,
+        "test.source",
+        {
+            defParameter("file", runtime.getFileNameType(), ""),
+            defParameter("line", runtime.getLineNumberType(), "")
+        },
+        runtime.getIntegerType()
+    );
+    const auto second = registerNativeFunction(
+        runtime,
+        "test.source",
+        {
+            defParameter("file", runtime.getFileNameType(), ""),
+            defParameter("value", runtime.getIntegerType(), ""),
+            defParameter("line", runtime.getLineNumberType(), "")
+        },
+        runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(first.isValid());
+    BOOST_REQUIRE(second.isValid());
+    BOOST_TEST(runtime.resolveFunction("test.source", {}).status == ResolveStatus::NoMatchingArity);
+    BOOST_TEST(runtime.resolveFunction(
+        "test.source",
+        {runtime.getStringType(), runtime.getIntegerType()}
+    ).id == first);
+    BOOST_TEST(runtime.resolveFunction(
+        "test.source",
+        {runtime.getStringType(), runtime.getIntegerType(), runtime.getIntegerType()}
+    ).id == second);
 }
 
 BOOST_AUTO_TEST_CASE(overloads_can_mix_void_and_value_returns_but_not_differ_by_return_type_alone)

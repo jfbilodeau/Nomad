@@ -8,12 +8,40 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
-#include <nomad/script/VirtualMachine.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/Path.hpp>
 #include <nomad/system/String.hpp>
 
 namespace nomad {
+
+std::unique_ptr<Argument> createSourceArgument(
+    const NomadIndex line,
+    const NomadIndex column,
+    const Type* type,
+    const ScriptCallableBase& function
+) {
+    switch (type->getRuntime()->getParameterShape(type)) {
+        case ParameterShape::SourceFile:
+            return createFileNameArgument(
+                line,
+                column,
+                type,
+                pathToUtf8(pathFromUtf8(function.getRelativeSourcePath()).filename())
+            );
+
+        case ParameterShape::SourceFunction:
+            return createFunctionNameArgument(line, column, type, function.getQualifiedName());
+
+        case ParameterShape::SourceLine:
+            return createLineNumberArgument(line, column, type);
+
+        default:
+            throw NomadBug("Source argument requires a compiler-supplied parameter type");
+    }
+}
 
 CallableId resolveCallbackFunction(
     CompilerContext* context,
