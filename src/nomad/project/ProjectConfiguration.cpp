@@ -2,6 +2,8 @@
 
 #include <nomad/project/ProjectConfiguration.hpp>
 
+#include <nomad/compiler/SourceLoader.hpp>
+
 #include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
@@ -239,6 +241,7 @@ NomadProject loadNomadProject(const NomadPath& projectFile) {
     retainedDocument << toml::toml_formatter{document};
     result.document = NomadConfiguration::parse(retainedDocument.str());
     (void)readCompilerOptions(result.document);
+    (void)getTestPaths(result.document);
     auto& configuration = result.configuration;
     configuration.schema = *schema;
     configuration.type = hasExecutable
@@ -340,6 +343,7 @@ NomadString serializeReleaseProject(
     auto document = project.document;
     document.erase("project.executable");
     document.erase("package");
+    document.setStringArray("tests.directories", {});
     document.merge(NomadConfiguration::parse(typedConfiguration));
     document.setStringArray("nomad.modules", configuration.sdk.modules);
     CompilerOptions defaults;

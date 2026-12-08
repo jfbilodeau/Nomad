@@ -150,6 +150,13 @@ ModuleHostImpl::ModuleHostImpl(
 
 void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
     m_moduleScriptRoots = getModuleScriptRoots(modules);
+    const auto testRoots = getTestSourceRoots(m_configuration, m_projectDirectory);
+    for (auto& root : m_moduleScriptRoots) {
+        for (const auto& tests : testRoots) {
+            root.excludedPaths.push_back(tests.path);
+        }
+    }
+
 #ifdef _WIN32
     const auto loadMode = static_cast<boost::dll::load_mode::type>(
         LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS
@@ -348,9 +355,19 @@ SourceBatch ModuleHostImpl::loadSources(
     const std::span<const ScriptSource> overrides
 ) const {
     auto roots = m_moduleScriptRoots;
-    for (const auto& path : paths) {
-        roots.push_back({path});
+    std::vector<NomadPath> excludedPaths;
+    for (const auto& tests : getTestSourceRoots(m_configuration, m_projectDirectory)) {
+        excludedPaths.push_back(tests.path);
     }
+
+    for (const auto& root : m_moduleScriptRoots) {
+        excludedPaths.insert(excludedPaths.end(), root.excludedPaths.begin(), root.excludedPaths.end());
+    }
+
+    for (const auto& path : paths) {
+        roots.push_back({path, {}, true, excludedPaths});
+    }
+
     return loadSourceRoots(roots, overrides);
 }
 

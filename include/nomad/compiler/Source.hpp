@@ -37,6 +37,10 @@ struct SourceRoot {
     NomadPath path;
     NomadString owner = {};
     bool required = true;
+    // Filesystem paths resolved independently of this root, using normal path semantics.
+    std::vector<NomadPath> excludedPaths = {};
+    // Prefix for file-entry identities; diagnostic paths and ownership are unchanged.
+    NomadString namePrefix = {};
 };
 
 struct SourceBatch {

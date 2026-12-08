@@ -4882,6 +4882,48 @@ Validation completed:
 Stop for review. Configurable application/module test-source selection,
 nomad test and wrapper forwarding, and later CTest integration remain next.
 
+##### Configured test-source loading: implemented and validated
+
+The user approved this review boundary before CLI and runner-mode integration:
+
+- Reword it descriptions as present-tense observable behaviors, preserving
+  their assertions and execution.
+- Applications and modules configure tests.directories relative to their own
+  root. Default to tests; allow an absent implicit default and an explicit
+  empty list, but report absent or non-directory explicit roots when selected.
+- Reuse ordinary source loading for only the selected target's tests. Keep
+  actual ownership, diagnostic paths, and root-relative source paths; use
+  reserved, root-indexed entry identities to avoid production/test collisions.
+- Exclude configured tests from ordinary source loading and application
+  packaging, including nested test directories and editor snapshots.
+- Preserve the current standalone test-project runner. Do not add a CLI test
+  command, runner mode, compiler special case, VM instruction, or CTest entry.
+- Build and smoke validation only; stop for review after this increment.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling the affected source-loader, module
+  manifest, packaging, and BDD-output regression sources. CTest and C++ unit
+  suites were not executed.
+- The source pilot passed all six reworded cases with the same 21 expectations
+  on the regular runtime.
+- A host smoke loaded, compiled, and invoked same-named production and selected
+  test entries without collisions. Custom application/module roots retained
+  actual ownership and root-relative provenance; dependency tests stayed out.
+- Normal source loading excluded nested tests and editor snapshots. Opt-in
+  roots retained authoritative snapshot text and diagnostic labels.
+- Missing defaults, explicitly missing/non-directory roots, disabled discovery,
+  and invalid path/type/overlap settings produced the expected outcomes.
+- Isolated SDK checking and running ignored deliberately invalid application
+  and module test sources. Dry-run and real packaging omitted those test trees
+  and their copied fixtures. The extracted package passed normal checking and
+  execution with test discovery disabled in its release configuration.
+- Existing game/log bindings remained current, grammar export was unchanged,
+  refreshed strict documentation validation and whitespace checks passed.
+
+Next: wire the selected sources into nomad test and normal runtime runner
+selection without invoking application entry bodies or the game loop.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

@@ -3609,6 +3609,26 @@ batch (or when compilation starts without a batch); supplied snapshots override
 matching backing files. Module hosts configure their resolved module roots
 automatically, including for compiler tools using the host's runtime.
 
+`SourceRoot::excludedPaths` skips filesystem subtrees during disk discovery and
+editor overlay loading. Paths use normal filesystem resolution, independently
+of the root's path. An explicitly included root can opt those files back in.
+`namePrefix` prefixes file-entry identities without changing diagnostic paths,
+root-relative provenance, or module ownership.
+
+Use `getTestSourceRoots(configuration, projectDirectory)` for an application's
+configured test roots, or `getTestSourceRoots(moduleManifest)` for one module.
+Load the result with `loadSourceRoots`; no dependency tests are added. Default
+missing test directories are optional, while explicit roots are required.
+`getTestPaths(configuration)` returns the validated relative directory settings.
+Test file entries receive reserved `$tests.<root-number>` identity prefixes, so
+same-named production files and different test roots remain distinct.
+
+Register selected test roots with the compiler before its first source batch
+when combining tests with automatically discovered module sources. This keeps
+selected test snapshots included while ordinary roots continue to exclude them.
+These APIs load or compile sources; they do not execute registration entries,
+run cases, or select an application runner.
+
 ### Object scripts
 
 Call `Compiler::registerObjectScriptRoots(roots)` before registering source

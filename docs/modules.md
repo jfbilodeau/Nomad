@@ -97,6 +97,14 @@ Qualifying public APIs with a hub is recommended, not required. Module file
 bodies are internal; declare a public function for callable helpers. Merely
 loading or compiling a module does not execute its file bodies.
 
+Modules may configure `[tests].directories` in `module.toml`, using the same
+relative-directory rules as an application's test configuration. The default
+is `["tests"]`. These paths are excluded from ordinary module script loading
+and application packaging, including when nested below `scripts`. Opt-in source
+loading selects one target module's tests, not its dependencies' tests. See
+[Test directories](configuration.md#test-directories). CLI test-mode selection
+remains a separate step.
+
 ## Ordering and startup
 
 Nomad visits the requested modules in listed order, visits their dependencies

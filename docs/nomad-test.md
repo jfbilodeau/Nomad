@@ -36,6 +36,12 @@ The selected application script roots must contain registration files, not
 ordinary application startup files. Do not select `game` alongside `test`:
 both modules supply application runners.
 
+Applications and modules can now configure separate
+[test-source directories](configuration.md#test-directories). Ordinary checks,
+runs, and packages omit those paths; opt-in host loading can load them
+independently. The separate runnable project above uses `cases`, outside the
+default `tests` directory, until CLI test-mode selection is available.
+
 ## Register cases
 
 Each selected file's body registers cases through the ordinary `it` function:

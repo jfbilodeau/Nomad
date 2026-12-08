@@ -21,10 +21,19 @@ namespace nomad {
 
 [[nodiscard]] std::vector<SourceRoot> getModuleScriptRoots(std::span<const ModuleManifest> modules);
 
+[[nodiscard]] std::vector<NomadPath> getTestPaths(const NomadConfiguration& configuration);
+
+[[nodiscard]] std::vector<SourceRoot> getTestSourceRoots(
+    const NomadConfiguration& configuration,
+    const NomadPath& baseDirectory
+);
+[[nodiscard]] std::vector<SourceRoot> getTestSourceRoots(const ModuleManifest& module);
+
 [[nodiscard]] std::optional<NomadPath> getSourceRelativePath(const NomadPath& root, const NomadPath& path);
 
 // Module roots take ownership over overlapping application roots. Repeated files are loaded once;
 // conflicting module owners and dotted module identities are errors. Editor snapshots remain authoritative.
+// Excluded paths are filesystem paths, not script names. Prefixes affect identities, not source provenance.
 [[nodiscard]] SourceBatch loadSourceRoots(std::span<const SourceRoot> roots,
     std::span<const ScriptSource> overrides = {});
 

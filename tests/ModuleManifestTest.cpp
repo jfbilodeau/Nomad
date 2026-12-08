@@ -106,6 +106,25 @@ BOOST_AUTO_TEST_CASE(module_manifests_do_not_require_a_scripts_directory) {
     BOOST_TEST(loadModuleManifest(directory.getPath()).name == "example");
 }
 
+BOOST_AUTO_TEST_CASE(test_directory_settings_are_validated_without_requiring_tests_for_normal_loading) {
+    TestDirectory directory("nomad_module_test_directory");
+    directory.write("module.toml",
+        "schema = 1\n[module]\nname = 'example'\n[tests]\ndirectories = ['specifications']\n");
+    const auto module = loadModuleManifest(directory.getPath());
+    BOOST_REQUIRE(module.testDirectories.has_value());
+    BOOST_REQUIRE(module.testDirectories->size() == 1U);
+    BOOST_TEST(module.testDirectories->front() == NomadPath{"specifications"});
+    for (const auto* setting : {
+        "tests = false\n",
+        "[tests]\ndirectories = 'tests'\n",
+        "[tests]\ndirectories = ['../outside']\n",
+        "[tests]\ndirectories = ['tests', 'tests/nested']\n"
+    }) {
+        directory.write("module.toml", NomadString{"schema = 1\n"} + setting + "[module]\nname = 'example'\n");
+        BOOST_CHECK_THROW((void)loadModuleManifest(directory.getPath()), ModuleException);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(legacy_module_script_settings_report_a_migration_error) {
     TestDirectory directory("nomad_module_script_directory_invalid");
     for (const auto* setting : {

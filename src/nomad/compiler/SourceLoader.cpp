@@ -28,6 +28,33 @@ struct SourceOverride {
     bool used = false;
 };
 
+bool isExcludedSource(const SourceRoot& root, const NomadPath& path) {
+    return std::ranges::any_of(root.excludedPaths, [&](const auto& excluded) {
+        return getSourceRelativePath(excluded, path).has_value();
+    });
+}
+
+std::vector<SourceRoot> makeTestSourceRoots(
+    const std::vector<NomadPath>& directories,
+    const NomadPath& baseDirectory,
+    const NomadString& owner,
+    const bool required
+) {
+    std::vector<SourceRoot> roots;
+    const auto base = std::filesystem::weakly_canonical(baseDirectory);
+    for (const auto& directory : directories) {
+        const auto path = baseDirectory / directory;
+        const auto relative = std::filesystem::weakly_canonical(path).lexically_relative(base);
+        if (relative.empty() || relative == "." || relative.is_absolute() || *relative.begin() == "..") {
+            throw NomadConfigurationException("Test directories must stay below their application or module directory");
+        }
+
+        roots.push_back({path, owner, required, {}, "$tests." + std::to_string(roots.size() + 1)});
+    }
+
+    return roots;
+}
+
 std::filesystem::path normalizeSourcePath(const std::filesystem::path& path) {
     if (path.empty()) {
         throw std::filesystem::filesystem_error("Source backing path is empty", path,
@@ -85,6 +112,10 @@ ScriptSource describeSource(const SourceRoot& root, const NomadPath& relativePat
     auto scriptName = pathToGenericUtf8(relativePath.parent_path() / relativePath.stem());
     std::ranges::replace(scriptName, '/', '.');
     std::ranges::replace(scriptName, '\\', '.');
+    if (!root.namePrefix.empty()) {
+        scriptName = root.namePrefix + "." + scriptName;
+    }
+
     if (!root.owner.empty()) {
         scriptName = "$" + root.owner + "." + scriptName;
     }
@@ -194,6 +225,10 @@ void scanDirectory(SourceBatch& batch, const SourceRoot& root,
     }
     std::sort(entries.begin(), entries.end());
     for (const auto& entry : entries) {
+        if (isExcludedSource(root, entry)) {
+            continue;
+        }
+
         const auto status = std::filesystem::symlink_status(entry, error);
         if (error) {
             reportLoadError(batch, entry, "Failed to inspect path: " + error.message());
@@ -238,9 +273,53 @@ std::vector<NomadPath> resolveScriptPaths (
 std::vector<SourceRoot> getModuleScriptRoots(const std::span<const ModuleManifest> modules) {
     std::vector<SourceRoot> roots;
     for (const auto& module : modules) {
-        roots.push_back({module.directory / "scripts", module.name, false});
+        SourceRoot root{module.directory / "scripts", module.name, false};
+        for (const auto& tests : getTestSourceRoots(module)) {
+            root.excludedPaths.push_back(tests.path);
+        }
+
+        roots.push_back(std::move(root));
     }
+
     return roots;
+}
+
+std::vector<NomadPath> getTestPaths(const NomadConfiguration& configuration) {
+    configuration.validateSection("tests");
+    const auto directories = configuration.getStringArray("tests.directories");
+    if (!directories) {
+        return {"tests"};
+    }
+
+    try {
+        return normalizeRelativeDirectories(*directories);
+    } catch (const NomadException& error) {
+        throw NomadConfigurationException(
+            "Configuration field 'tests.directories' (relative to its application or module) " +
+            NomadString(error.what())
+        );
+    }
+}
+
+std::vector<SourceRoot> getTestSourceRoots(
+    const NomadConfiguration& configuration,
+    const NomadPath& baseDirectory
+) {
+    return makeTestSourceRoots(
+        getTestPaths(configuration),
+        baseDirectory,
+        {},
+        configuration.contains("tests.directories")
+    );
+}
+
+std::vector<SourceRoot> getTestSourceRoots(const ModuleManifest& module) {
+    return makeTestSourceRoots(
+        module.testDirectories.value_or(std::vector<NomadPath>{"tests"}),
+        module.directory,
+        module.name,
+        module.testDirectories.has_value()
+    );
 }
 
 std::optional<NomadPath> getSourceRelativePath(const NomadPath& root, const NomadPath& path) {
@@ -277,7 +356,11 @@ SourceBatch loadSourceRoots(std::span<const SourceRoot> roots, std::span<const S
     for (const auto& root : orderedRoots) {
         const auto& path = root.path;
         try {
-            if (root.owner.empty() && path.extension() == ".nomad" &&
+            if (isExcludedSource(root, path)) {
+                continue;
+            }
+
+            if (root.owner.empty() && root.namePrefix.empty() && path.extension() == ".nomad" &&
                 applyOverride(batch, path, describeSource(root, path.filename()), overrides)) {
                 continue;
             }
@@ -287,8 +370,9 @@ SourceBatch loadSourceRoots(std::span<const SourceRoot> roots, std::span<const S
                         (root.owner.empty() ? NomadString{} : " for module '" + root.owner + "'"));
                 }
             } else if (std::filesystem::is_regular_file(path)) {
-                if (!root.owner.empty()) {
-                    reportLoadError(batch, path, "Expected a script directory for module '" + root.owner + "'");
+                if (!root.owner.empty() || !root.namePrefix.empty()) {
+                    reportLoadError(batch, path, root.owner.empty() ? "Expected a source directory" :
+                        "Expected a script directory for module '" + root.owner + "'");
                 } else if (path.extension() != ".nomad") {
                     reportLoadError(batch, path, "Expected a .nomad source file");
                 } else {
@@ -309,13 +393,22 @@ SourceBatch loadSourceRoots(std::span<const SourceRoot> roots, std::span<const S
             try {
                 auto script = *replacement.script;
                 if (script.source.filePath) {
+                    auto excluded = false;
+                    auto included = false;
                     for (const auto& root : orderedRoots) {
                         if (root.path.empty()) {
                             continue;
                         }
+                        if (isExcludedSource(root, *script.source.filePath)) {
+                            excluded = true;
+
+                            continue;
+                        }
+
                         const auto relative = getSourceRelativePath(root.path, *script.source.filePath);
                         if (relative) {
-                            if (!root.owner.empty()) {
+                            included = true;
+                            if (!root.owner.empty() || !root.namePrefix.empty()) {
                                 auto owned = describeSource(root, *relative);
                                 owned.source = script.source;
                                 script = std::move(owned);
@@ -324,6 +417,10 @@ SourceBatch loadSourceRoots(std::span<const SourceRoot> roots, std::span<const S
                             }
                             break;
                         }
+                    }
+
+                    if (excluded && !included) {
+                        continue;
                     }
                 }
                 appendSource(batch, std::move(script));

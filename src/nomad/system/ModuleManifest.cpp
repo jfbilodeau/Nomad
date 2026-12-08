@@ -2,6 +2,8 @@
 
 #include <nomad/system/ModuleManifest.hpp>
 
+#include <nomad/compiler/SourceLoader.hpp>
+
 #include <nomad/system/NomadConfiguration.hpp>
 #include <nomad/system/Path.hpp>
 
@@ -60,6 +62,13 @@ ModuleManifest loadModuleManifest(const NomadPath& directory) {
             throw ModuleException("Module manifest '" + pathToUtf8(path) +
                 "' scripts directory must stay below the module directory");
         }
+        const auto tests = getTestPaths(document);
+        if (document.contains("tests.directories")) {
+            result.testDirectories = tests;
+        }
+
+        (void)getTestSourceRoots(result);
+
         const auto dependencies = document.getStringArray("nomad.modules");
         if (dependencies) {
             for (const auto& dependency : *dependencies) {

@@ -94,6 +94,110 @@ BOOST_AUTO_TEST_CASE(empty_script_roots_disable_disk_discovery)
     BOOST_TEST(resolveScriptPaths(configuration, std::filesystem::current_path()).empty());
 }
 
+BOOST_AUTO_TEST_CASE(test_entries_do_not_collide_with_production_entries_and_keep_source_paths) {
+    TestDirectory directory("nomad_test_source_identity");
+    directory.write("scripts/main.nomad", "return 7");
+    const auto testPath = directory.write("tests/main.nomad", "return 42");
+    auto roots = getTestSourceRoots({}, directory.getPath());
+    roots.push_back({directory.getPath() / "scripts"});
+    const auto batch = loadSourceRoots(roots);
+    BOOST_REQUIRE(batch.diagnostics.empty());
+    BOOST_REQUIRE(batch.sources.size() == 2U);
+    BOOST_TEST(batch.sources[0].scriptName == "$tests.1.main");
+    BOOST_TEST(batch.sources[0].owner.empty());
+    BOOST_TEST(batch.sources[0].relativePath == NomadPath{"main.nomad"});
+    BOOST_REQUIRE(batch.sources[0].source.filePath.has_value());
+    BOOST_TEST(*batch.sources[0].source.filePath == testPath);
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(compileSources(batch, *compiler).succeeded());
+    BOOST_TEST(runtime.getScriptFunctionId("main").isValid());
+    BOOST_TEST(runtime.getScriptFunctionId("$tests.1.main").isValid());
+}
+
+BOOST_AUTO_TEST_CASE(configured_test_roots_preserve_same_named_files_and_module_ownership) {
+    TestDirectory directory("nomad_test_source_roots");
+    directory.write("module/module.toml",
+        "schema = 1\n[module]\nname = 'sample'\n[nomad]\nmodules = ['dependency']\n"
+        "[tests]\ndirectories = ['specifications', 'integration']\n");
+    directory.write("module/specifications/main.nomad", "return 1");
+    directory.write("module/integration/main.nomad", "return 2");
+    directory.write("module/tests/ignored.nomad", "invalid source");
+    directory.write("dependency/tests/ignored.nomad", "invalid source");
+    const auto module = loadModuleManifest(directory.getPath() / "module");
+    const auto batch = loadSourceRoots(getTestSourceRoots(module));
+    BOOST_REQUIRE(batch.diagnostics.empty());
+    BOOST_REQUIRE(batch.sources.size() == 2U);
+    BOOST_TEST(batch.sources[0].scriptName == "$sample.$tests.1.main");
+    BOOST_TEST(batch.sources[1].scriptName == "$sample.$tests.2.main");
+    BOOST_TEST(batch.sources[0].owner == "sample");
+    BOOST_TEST(batch.sources[1].owner == "sample");
+    BOOST_TEST(batch.sources[0].relativePath == NomadPath{"main.nomad"});
+    Runtime runtime;
+    auto compiler = runtime.createCompiler();
+    BOOST_TEST(compileSources(batch, *compiler).succeeded());
+}
+
+BOOST_AUTO_TEST_CASE(ordinary_roots_exclude_nested_tests_and_their_editor_overrides_until_opted_in) {
+    TestDirectory directory("nomad_test_source_exclusion");
+    directory.write("scripts/main.nomad", "return 1");
+    const auto testPath = directory.write("scripts/specifications/main.nomad", "invalid source");
+    const auto configuration = NomadConfiguration::parse(
+        "[tests]\ndirectories = ['scripts/specifications']\n"
+    );
+    const auto tests = getTestSourceRoots(configuration, directory.getPath());
+    std::vector<SourceRoot> roots{{directory.getPath() / "scripts", {}, true, {tests.front().path}}};
+    const std::vector<ScriptSource> overrides{
+        {"ignored.name", {"editor:test", "return 42", testPath}}
+    };
+    const auto ordinary = loadSourceRoots(roots, overrides);
+    BOOST_REQUIRE(ordinary.diagnostics.empty());
+    BOOST_REQUIRE(ordinary.sources.size() == 1U);
+    BOOST_TEST(ordinary.sources.front().scriptName == "main");
+    roots.insert(roots.end(), tests.begin(), tests.end());
+    const auto selected = loadSourceRoots(roots, overrides);
+    BOOST_REQUIRE(selected.diagnostics.empty());
+    BOOST_REQUIRE(selected.sources.size() == 2U);
+    BOOST_TEST(selected.sources.front().scriptName == "$tests.1.main");
+    BOOST_TEST(selected.sources.front().source.sourceName == "editor:test");
+    BOOST_TEST(selected.sources.front().source.text == "return 42");
+}
+
+BOOST_AUTO_TEST_CASE(test_roots_allow_missing_defaults_but_report_missing_or_non_directory_explicit_roots) {
+    TestDirectory directory("nomad_missing_test_roots");
+    const auto implicit = loadSourceRoots(getTestSourceRoots({}, directory.getPath()));
+    BOOST_TEST(implicit.sources.empty());
+    BOOST_TEST(implicit.diagnostics.empty());
+    const auto configured = NomadConfiguration::parse("[tests]\ndirectories = ['tests']\n");
+    const auto missing = loadSourceRoots(getTestSourceRoots(configured, directory.getPath()));
+    BOOST_REQUIRE(missing.diagnostics.size() == 1U);
+    BOOST_TEST(missing.diagnostics.front().message.find("Path does not exist") != NomadString::npos);
+    directory.write("tests", "not a directory");
+    const auto invalid = loadSourceRoots(getTestSourceRoots(configured, directory.getPath()));
+    BOOST_REQUIRE(invalid.diagnostics.size() == 1U);
+    BOOST_TEST(invalid.diagnostics.front().message.find("Expected a source directory") != NomadString::npos);
+    const auto disabled = NomadConfiguration::parse("[tests]\ndirectories = []\n");
+    BOOST_TEST(getTestSourceRoots(disabled, directory.getPath()).empty());
+}
+
+BOOST_AUTO_TEST_CASE(test_directory_configuration_rejects_invalid_types_paths_and_overlaps) {
+    for (const auto* text : {
+        "tests = false",
+        "[tests]\ndirectories = false",
+        "[tests]\ndirectories = ['tests', 42]",
+        "[tests]\ndirectories = ['']",
+        "[tests]\ndirectories = ['.']",
+        "[tests]\ndirectories = ['../outside']",
+        "[tests]\ndirectories = ['/outside']",
+        "[tests]\ndirectories = ['tests', 'tests/nested']",
+        "[tests]\ndirectories = ['Tests', 'tests']"
+    }) {
+        BOOST_TEST_CONTEXT(text) {
+            BOOST_CHECK_THROW((void)getTestPaths(NomadConfiguration::parse(text)), NomadConfigurationException);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(compiler_rejects_invalid_script_sections_and_directory_lists)
 {
     for (const auto text : {

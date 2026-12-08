@@ -488,6 +488,7 @@ BOOST_AUTO_TEST_CASE(module_scripts_keep_their_ownership_after_packaging_and_rel
             "modules = ['fixture', 'system']");
         text.replace(text.find("directories = [\"assets\"]"), NomadStringView("directories = [\"assets\"]").size(),
             "directories = ['assets', 'modules/fixture/" + NomadString(scripts) + "']");
+        text += "\n[tests]\ndirectories = ['assets/specifications']\n";
         const auto projectFile = directory.write(NOMAD_PROJECT_FILE_NAME, text);
         directory.write("assets/main.nomad",
             "settings = new packaged.Configuration\n"
@@ -497,6 +498,15 @@ BOOST_AUTO_TEST_CASE(module_scripts_keep_their_ownership_after_packaging_and_rel
         writeRuntimeManifest(directory, "engine");
         stageSystemModule(directory, "shared");
         stageFixtureModule(directory);
+        const auto moduleManifestPath = NomadPath("modules/fixture/module.toml");
+        directory.write(moduleManifestPath, readFile(directory.getPath() / moduleManifestPath) +
+            "\n[tests]\ndirectories = ['" + NomadString(scripts) + "/specifications']\n");
+        directory.write("assets/specifications/invalid.nomad", "not production code");
+        directory.write("assets/specifications/fixture.txt", "test-only fixture");
+        directory.write(NomadPath("modules/fixture") / scripts / "specifications/invalid.nomad",
+            "not production code");
+        directory.write(NomadPath("modules/fixture") / scripts / "specifications/fixture.txt",
+            "test-only fixture");
         const auto moduleFunction = NomadString(scripts) == "scripts" ? "$fixture.main" : "$fixture.nested.main";
         const auto moduleScript = NomadPath("modules/fixture") / scripts / "main.nomad";
         directory.write(moduleScript,
@@ -525,7 +535,10 @@ BOOST_AUTO_TEST_CASE(module_scripts_keep_their_ownership_after_packaging_and_rel
         BOOST_TEST(!std::filesystem::exists(output / getModuleLibraryName("fixture")));
         BOOST_TEST(readFile(output / "modules/fixture" / scripts / "ignored.txt") == "not a source");
         BOOST_TEST(!std::filesystem::exists(output / "modules/fixture/source"));
+        BOOST_TEST(!std::filesystem::exists(output / "assets/specifications"));
+        BOOST_TEST(!std::filesystem::exists(output / "modules/fixture" / scripts / "specifications"));
         const auto release = loadNomadProject(output / NOMAD_PROJECT_FILE_NAME);
+        BOOST_TEST(release.document.requireStringArray("tests.directories").empty());
         BOOST_TEST(release.configuration.sdk.modules == std::vector<NomadString>({"system", "fixture"}),
             boost::test_tools::per_element());
         const auto roots = getScriptPaths(release.document);
