@@ -143,3 +143,169 @@ it "reevaluates the condition before each iteration" fun
 
     expect count == 4
 end
+
+it "traverses ranges with an exclusive stop and the requested direction" fun
+    total = 0
+    for value in range 1 6 2
+        if value == 3 continue
+        total = total + value
+    end
+
+    for value in range 3 0 (-1)
+        total = total + value
+    end
+
+    for value in range 5 1
+        total = 1000
+    end
+
+    expect total == 12
+end
+
+it "stops range traversal before integer arithmetic overflows" fun
+    count = 0
+    for value in range 9223372036854775806 9223372036854775807 2
+        count = count + 1
+    end
+
+    expect count == 1
+
+    count = 0
+    for value in range (-9223372036854775807) (-9223372036854775808) (-2)
+        count = count + 1
+    end
+
+    expect count == 1
+
+    count = 0
+    for value in range 0 (-9223372036854775808) (-9223372036854775808)
+        count = count + 1
+    end
+
+    expect count == 1
+end
+
+it "keeps loop bindings mutable without moving the iterator" fun
+    value = 20
+    for value in range 0
+    end
+
+    total = value
+    for value in range 3
+        total = total + value
+        value = 100
+    end
+
+    total = total + value
+    for value in range 5
+        value = 7
+        break
+    end
+
+    for unused in range 0
+    end
+
+    expect total + value + unused == 130
+end
+
+it "uses independent iterators when nested loops reuse a binding" fun
+    total = 0
+    for value in range 2
+        total = total + value
+        for value in range 3
+            total = total + value
+        end
+    end
+
+    expect total * 10 + value == 72
+end
+
+it "keeps the caller unchanged when a parameter becomes a loop binding" fun
+    fun iterate value:int
+        for value in range 3
+            value = value + 10
+        end
+
+        return value
+    end
+
+    value = 20
+    result = iterate value
+    expect result * 100 + value == 1220
+end
+
+it "keeps ranges and active iterators independent of reassignment" fun
+    start = 1
+    stop = 4
+    increment = 1
+    sequence = range start stop increment
+    start = 100
+    stop = 100
+    increment = 0
+    total = 0
+    for value in sequence
+        sequence = range 0
+        total = total + value
+    end
+
+    for value in sequence
+        total = 1000
+    end
+
+    expect total * 10 + value == 63
+end
+
+it "leaves equal-bounded ranges empty in both directions" fun
+    value = 42
+    for value in range 3 3
+        value = 1000
+    end
+
+    for value in range 3 3 (-1)
+        value = 2000
+    end
+
+    expect value == 42
+end
+
+it "honors conditions and inline control in each loop form" fun
+    value = 0
+    total = 0
+    while value < 10
+        value = value + 1
+        if value == 3 continue
+        if value == 6 break
+        total = total + value
+    end
+
+    until value == 8
+        value = value + 1
+    end
+
+    do
+        value = value + 1
+    end while false
+
+    do
+        value = value + 1
+        continue
+    end until value == 10
+
+    expect total * 100 + value == 1210
+end
+
+it "exits only the nearest enclosing loop" fun
+    outer = 0
+    total = 0
+    while outer < 3
+        outer = outer + 1
+        inner = 0
+        do
+            inner = inner + 1
+            if inner == 2 break
+            total = total + 1
+        end until false
+    end
+
+    expect total == 3
+end

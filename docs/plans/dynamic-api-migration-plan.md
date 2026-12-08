@@ -5098,6 +5098,56 @@ Validation completed:
 Stop for review after this group. Next: successful loop/range behaviors, while
 retaining native-iterator, ownership, and negative compiler checks in C++.
 
+##### Second behavioral migration: successful loops and ranges
+
+Status: implemented and locally validated.
+
+Moved the following successful script-only cases from LanguageControlFlowTest.cpp
+to the existing Nomad control-flow registration file, preserving their source
+inputs and expected results:
+
+| Former C++ case | Result checks |
+| --- | ---: |
+| range_is_exclusive_and_directional | 1 |
+| range_stops_without_integer_overflow | 3 |
+| loop_bindings_are_mutable_persistent_and_independent_of_iterator_position | 1 |
+| nested_loops_reusing_a_binding_have_independent_iterators | 1 |
+| parameters_can_be_used_as_loop_bindings_without_changing_callers | 1 |
+| range_values_and_active_iterators_are_independent_of_later_assignments | 1 |
+| equal_range_bounds_are_empty_for_both_step_directions | 1 |
+| conditional_loops_and_inline_control | 1 |
+| loop_control_is_local_to_the_nearest_loop | 1 |
+| Total | 11 |
+
+All 11 checks passed through the existing it/expect API and regular runtime
+before the nine C++ duplicates were removed. The existing for-break and
+terminating-while pilots remain; these provide distinct checks. Native iterator
+registration, bound-evaluation instrumentation, opcode lowering, string
+ownership, zero-step faults, and invalid-source diagnostics remain in C++.
+No framework APIs, compiler behavior, or build/CI wiring changed.
+
+The original 12-case, 40-expectation project passed. After one warm-up, five
+Windows Debug CLI smoke runs had a median duration of 0.410671 seconds. This is
+a local smoke-timing observation, not a C++ comparison or a performance claim.
+The expanded 21-case, 51-expectation project had a median duration of 0.680144
+seconds under the same five-run procedure.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling the remaining C++ control-flow tests.
+- All 21 cases and 51 expectations passed through repository-root and in-project
+  CLI commands, direct runtime execution, and disabled assertions.
+- In a temporary project copy, changing all 11 migrated expected results
+  produced exactly nine failed cases and 11 failed expectations, retained source
+  filenames/lines, continued through all 51 checks, and returned status 1 even
+  with assertions disabled. The temporary copy was removed.
+- CTest and C++ unit execution were skipped. No comparative C++ timings or
+  actual GitHub Actions/Linux execution were performed.
+
+Stop for review after this group. Next: successful logical/unary operator
+behaviors, while retaining opcode metadata, diagnostic, native, and ownership
+checks in C++.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
