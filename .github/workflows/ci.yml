@@ -97,7 +97,7 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             nomad="${nomad}.exe"
           fi
-          "$nomad" test tests
+          "$nomad" test tests/nomad
 
       - name: Test
         run: ctest --preset ci
@@ -251,6 +251,7 @@ jobs:
         run: |
           set -euo pipefail
           out/extension/sdk/nomadc textmate \
+            tests/projects/package-smoke \
             --output editor/syntaxes/nomad.tmLanguage.json
           git diff --exit-code -- editor/syntaxes/nomad.tmLanguage.json
 

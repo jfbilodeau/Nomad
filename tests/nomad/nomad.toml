@@ -12,6 +12,3 @@ modules = []
 
 [scripts]
 directories = []
-
-[tests]
-directories = ["nomad"]

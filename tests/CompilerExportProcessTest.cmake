@@ -132,9 +132,11 @@ foreach(EXPECTED IN ITEMS "math\\.ceiling" "math\\.floor" "system\\.exit")
 endforeach()
 
 set(ENGINE_DOCUMENTATION "${NOMAD_TEST_ROOT}/engine-reference.md")
+nomadCreateProjectlessTestDirectory(ENGINE_WORKING_DIRECTORY)
 nomadRunTestCommand("Generate engine-only documentation with module declarations"
     COMMAND "${NOMADC}" docs --output "${ENGINE_DOCUMENTATION}"
-    WORKING_DIRECTORY "${NOMAD_TEST_ROOT}")
+    WORKING_DIRECTORY "${ENGINE_WORKING_DIRECTORY}")
+file(REMOVE_RECURSE "${ENGINE_WORKING_DIRECTORY}")
 file(READ "${ENGINE_DOCUMENTATION}" ENGINE_CONTENTS)
 foreach(EXPECTED IN ITEMS "math.ceiling" "math.floor" "system.exit")
     string(FIND "${ENGINE_CONTENTS}" "${EXPECTED}" POSITION)

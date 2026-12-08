@@ -113,4 +113,5 @@ only a line number and therefore highlight the start of that line.
   highlighted. `init` is a constructor keyword only at member-header positions.
 - Array rank annotations highlight `[]`, `[*]`, `[* *]`, and `[* * *]`.
 - Regenerate `syntaxes/nomad.tmLanguage.json` with
-  `nomadc textmate --output editor/syntaxes/nomad.tmLanguage.json` from the repository root.
+  `nomadc textmate tests/projects/package-smoke --output editor/syntaxes/nomad.tmLanguage.json`
+  from the repository root. The fixture selects the game API explicitly.

@@ -40,13 +40,15 @@ command. Reuse the same preset and build directory for incremental builds.
 
 ## Running tests
 
-The manually runnable Nomad test project is `tests/nomad.toml`, with arithmetic
-and control-flow cases in `tests/nomad`. From the repository root, use a matching
-built SDK:
+The manually runnable Nomad test project is in `tests/nomad`, with its own
+`nomad.toml` and arithmetic and control-flow cases under `tests/nomad/tests`.
+From the repository root, use a matching built SDK:
 
 ```console
-nomad test tests
+nomad test tests/nomad
 ```
+
+Inside `tests/nomad`, run `nomad test` without a directory argument.
 
 The [test module](nomad-test.md) uses the regular runtime and VM. CI runs this
 same project after the build on Windows and Ubuntu, separately from CTest.

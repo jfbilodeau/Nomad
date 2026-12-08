@@ -5006,6 +5006,52 @@ Validation completed:
 Stop for review. Next: migrate a measured group of valid behavioral cases into
 the Nomad project, then compare coverage and runtime before retiring C++ cases.
 
+##### Repository-root test project: implemented and validated
+
+The user approved making the ordinary repository-root command nomad test:
+
+- Moved the existing test-project manifest from tests/nomad.toml to nomad.toml
+  at the repository root. Ordinary script discovery remains disabled and
+  tests/nomad is selected explicitly; no CLI fallback rules or duplicate projects.
+- Updated CI and current documentation to use the no-argument command.
+- Preserved the editor's game API grammar by selecting the existing game
+  fixture explicitly during regeneration.
+- Kept projectless compiler, packaging, and editor process fixtures genuinely
+  outside the newly configured repository project, preserving their assertions.
+
+The workspace ALL_BUILD succeeded. Plain nomad test from the repository root and
+a descendant directory, and direct nomad-runtime --test, each passed six cases
+and 21 expectations. Existing compiler-export, LSP, and package-integration
+process smoke checks passed when invoked directly. Workflow YAML and Bash syntax,
+byte-identical game API grammar regeneration, and strict documentation validation
+also passed. CTest and C++ unit suites were skipped as requested; actual GitHub
+Actions and Linux execution were not performed.
+
+Stop for review. The next step remains a measured behavioral-test migration.
+
+##### Self-contained Nomad test project: implemented and validated
+
+The user chose tests/nomad as the project directory, with its case files in a
+standard tests child directory. This supersedes the repository-root manifest
+placement above:
+
+- Move nomad.toml into tests/nomad and the cases into tests/nomad/tests. Use the
+  existing default test directory; keep ordinary script discovery disabled.
+- Run nomad test from inside that directory, or nomad test tests/nomad from
+  the repository root. Update CI and current documentation accordingly.
+- Keep one test project and the existing regular runtime. Do not add CLI
+  discovery rules, build targets, staging helpers, or CTest entries.
+- Build and smoke checks only; continue to skip CTest and C++ unit execution.
+
+Validation completed: ALL_BUILD passed. Both CLI directory-selection forms,
+explicit manifest selection, and the direct runtime each passed six cases and
+21 expectations. The moved case files retain their original contents. Workflow
+YAML/Bash syntax, byte-identical game API grammar export, and refreshed strict
+documentation validation passed. CTest and C++ unit execution were skipped;
+GitHub Actions and Linux execution were not performed.
+
+Stop for review. The next step remains a measured behavioral-test migration.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

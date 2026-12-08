@@ -56,8 +56,7 @@ run_success("Compiler TextMate help without required output" "${NOMAD_COMPILER}"
 run_failure("Compiler TextMate requires output" "${NOMAD_COMPILER}" textmate)
 run_failure("Compiler dump rejects docs options" "${NOMAD_COMPILER}" dump --output ignored.md)
 
-set(REFERENCE_DIRECTORY "${NOMAD_TEST_ROOT}/reference")
-file(MAKE_DIRECTORY "${REFERENCE_DIRECTORY}")
+nomadCreateProjectlessTestDirectory(REFERENCE_DIRECTORY)
 nomadRunTestCommand(
     "Engine-only documentation outside a project"
     COMMAND "${NOMAD_COMPILER}" docs --output .
@@ -73,6 +72,7 @@ file(READ "${REFERENCE_DOCUMENT}" REFERENCE_CONTENT)
 if(NOT REFERENCE_CONTENT MATCHES "# Nomad Engine Reference")
     message(FATAL_ERROR "Generated engine-only documentation is invalid")
 endif()
+file(REMOVE_RECURSE "${REFERENCE_DIRECTORY}")
 
 run_success(
     "Project initialization"
