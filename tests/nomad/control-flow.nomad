@@ -1,4 +1,4 @@
-it "if and else select one branch" fun
+it "executes only the matching branch" fun
     value = 2
     result = ""
     if value == 1
@@ -12,7 +12,7 @@ it "if and else select one branch" fun
     expect result == "two"
 end
 
-it "range break and continue" fun
+it "skips iterations and stops when requested" fun
     total = 0
     for value in range 1 8
         if value == 2
@@ -29,7 +29,7 @@ it "range break and continue" fun
     expect total == 8
 end
 
-it "while reevaluates its condition" fun
+it "reevaluates the condition before each iteration" fun
     count = 0
     while count < 4
         count = count + 1

@@ -1,4 +1,4 @@
-it "integer arithmetic and comparison" fun
+it "calculates and compares integers" fun
     left = 12
     right = 3
     expect left + right == 15
@@ -9,7 +9,7 @@ it "integer arithmetic and comparison" fun
     expect left != right
 end
 
-it "boolean operators short circuit" fun
+it "skips operands when the result is already determined" fun
     calls = new List<int>
 
     expect !(false && (calls.append 1) == 0)
@@ -31,7 +31,7 @@ fun keepBoolean value:bool
     return value
 end
 
-it "unary values are passed and combined after negation" fun
+it "negates values before passing or combining them" fun
     integer = 7
     floating = 2.5
     flag = false

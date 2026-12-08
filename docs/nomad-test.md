@@ -43,12 +43,12 @@ Each selected file's body registers cases through the ordinary `it` function:
 ```nomad
 base = 20
 
-it "arithmetic" fun
+it "adds integers using captured values" fun
     expect base + 22 == 42
     expect base > 0 "the base is positive"
 end
 
-it "iteration" fun
+it "sums a range of values" fun
     total = 0
     for value in range 1 4
         total = total + value
@@ -57,6 +57,9 @@ it "iteration" fun
     expect total == 6
 end
 ```
+
+Write each name as a present-tense behavior that completes the sentence
+"it ...", rather than naming the language feature used by the case.
 
 All selected application file entries run before any registered case executes.
 Helpers, module file entries, and the case closures are not run as registration
@@ -78,9 +81,9 @@ and continues through the rest of that case and subsequent cases.
 For example:
 
 ```text
-arithmetic.nomad:8: FAIL arithmetic: the base is positive
-FAIL arithmetic
-PASS iteration
+arithmetic.nomad:8: FAIL adds integers using captured values: the base is positive
+FAIL adds integers using captured values
+PASS sums a range of values
 Tests: 2; passed: 1; failed: 1; expectations: 3; failed expectations: 1
 ```
 
