@@ -188,4 +188,4 @@ Inside `tests/nomad`, run `nomad test` without a directory argument.
 
 CI runs the same command with the just-built SDK on Windows and Ubuntu,
 independently of CTest. No module-test staging is required. The source project
-supplements the existing C++ tests; no C++ coverage has been retired.
+supplements the existing C++ tests.

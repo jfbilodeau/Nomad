@@ -5052,6 +5052,52 @@ GitHub Actions and Linux execution were not performed.
 
 Stop for review. The next step remains a measured behavioral-test migration.
 
+##### First behavioral migration: conditional branches and early returns
+
+Status: implemented and locally validated.
+
+Moved the following successful script-only cases from LanguageControlFlowTest.cpp
+to the existing Nomad control-flow registration file, preserving every input and
+expected result:
+
+| Former C++ case | Result checks |
+| --- | ---: |
+| if_executes_body_only_when_true | 2 |
+| if_else | 2 |
+| else_if_chain_selects_first_matching_branch | 6 |
+| else_if_without_else | 3 |
+| nested_if | 4 |
+| empty_if_blocks_are_allowed | 1 |
+| early_return_exits_function | 2 |
+| Total | 20 |
+
+These replaced the simpler one-check branch-selection pilot. All 20 checks
+passed through the existing it/expect API and regular runtime before the seven
+C++ duplicates were removed. Keyword/iterable metadata, native registrations,
+ownership, void-return metadata, diagnostic, and fault tests remain in C++.
+No framework APIs, compiler behavior, or build/CI wiring changed.
+
+The original six-case, 21-expectation project passed. After one warm-up, five
+Windows Debug CLI smoke runs had a median duration of 0.504450 seconds. This is
+a local smoke-timing observation, not a C++ comparison or a performance claim.
+The expanded 12-case, 40-expectation project had a median duration of 0.561684
+seconds under the same five-run procedure.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling the remaining C++ control-flow tests.
+- All 12 cases and 40 expectations passed through repository-root and in-project
+  CLI commands, direct runtime execution, and disabled assertions.
+- In a temporary project copy, changing one expected result in each migrated
+  case produced exactly seven failed cases and seven failed expectations,
+  retained source filenames/lines, continued through all 40 checks, and returned
+  status 1 even with assertions disabled. The temporary copy was removed.
+- CTest and C++ unit execution were skipped. No comparative C++ timings or
+  actual GitHub Actions/Linux execution were performed.
+
+Stop for review after this group. Next: successful loop/range behaviors, while
+retaining native-iterator, ownership, and negative compiler checks in C++.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
