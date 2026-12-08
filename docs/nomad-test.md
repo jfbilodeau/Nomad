@@ -175,7 +175,14 @@ The module invokes `test.run` once on the host's ordinary VM. Test mode uses the
 selected source owner and entry-identity prefix to filter compiled closures;
 it does not create another Runtime or VM.
 
-The repository's initial arithmetic and control-flow cases are in
-`tests/nomad`; run `nomad test tests` from the repository root with a matching
-built SDK. They supplement the existing C++ tests; no C++ coverage has been
-retired by this initial module.
+The repository's manually runnable test project is `tests/nomad.toml`. Its
+`tests.directories = ["nomad"]` setting selects the arithmetic and control-flow
+cases in `tests/nomad`. Run it from the repository root with a matching built SDK:
+
+```console
+nomad test tests
+```
+
+CI runs the same command with the just-built SDK on Windows and Ubuntu,
+independently of CTest. No module-test staging is required. The source project
+supplements the existing C++ tests; no C++ coverage has been retired.

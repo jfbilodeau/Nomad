@@ -89,6 +89,16 @@ jobs:
       - name: Build
         run: cmake --build --preset ci --parallel
 
+      - name: Run Nomad test project
+        shell: bash
+        run: |
+          set -euo pipefail
+          nomad="out/build/ci/nomad"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            nomad="${nomad}.exe"
+          fi
+          "$nomad" test tests
+
       - name: Test
         run: ctest --preset ci
 

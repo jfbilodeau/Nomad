@@ -4976,6 +4976,36 @@ Validation completed:
 Stop for review. Next: stage module test trees and add CTest entries invoking
 the same CLI, then migrate measured behavioral coverage without duplicating it.
 
+##### Manual Nomad test project and CI: implemented and locally validated
+
+The user rejected adding module-test staging complexity to the build. This
+supersedes the preceding staging/CTest integration proposal:
+
+- Reuse tests/nomad.toml as the ordinary, manually runnable Nomad test project,
+  selecting tests/nomad through the existing tests.directories setting.
+- Run nomad test tests after the existing CI build on both Windows and Ubuntu.
+  Keep this stage separate from the existing CTest suite.
+- Do not add staging helpers, module build targets, CTest entries, another test
+  project, or a separate runtime. Existing C++ coverage stays intact.
+- Validate workflow structure and the equivalent local CLI invocation without
+  running CTest. Actual GitHub execution requires pushing the workflow.
+
+Validation completed:
+
+- The existing built Windows SDK passed all six cases and 21 expectations
+  through both nomad test tests from the repository root and nomad test from
+  the test-project directory.
+- Workflow YAML/matrix structure and Bash syntax passed local validation.
+  The new step runs after Build and before the existing CTest step, using the
+  appropriate native executable name on each platform.
+- Refreshed strict documentation validation and whitespace checks passed.
+- No C++ rebuild was needed for these workflow/documentation edits. No CTest
+  or C++ unit suites were run. The GitHub workflow and Ubuntu path have not
+  been executed in this session; actionlint was unavailable and not installed.
+
+Stop for review. Next: migrate a measured group of valid behavioral cases into
+the Nomad project, then compare coverage and runtime before retiring C++ cases.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
