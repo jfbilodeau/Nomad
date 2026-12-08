@@ -522,6 +522,28 @@ BOOST_AUTO_TEST_CASE(unary_operators)
     BOOST_TEST(foldedNot.booleanValue == false);
 }
 
+BOOST_AUTO_TEST_CASE(unary_values_are_applied_before_passing_or_combining_them) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "params integer:int floating:float flag:bool\n"
+        "fun keepInteger value:int\nreturn value\nend\n"
+        "fun keepFloat value:float\nreturn value\nend\n"
+        "fun keepBoolean value:bool\nreturn value\nend\n"
+        "return (keepBoolean !flag) && (keepInteger (-integer)) == -7 && "
+        "(keepFloat (-floating)) == -2.5 && integer + (-integer) == 0 && "
+        "(-integer) + integer == 0 && floating + (-floating) == 0.0 && "
+        "(-floating) + floating == 0.0\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main", {
+        RuntimeValue{NomadInteger{7}},
+        RuntimeValue{NomadFloat{2.5f}},
+        RuntimeValue{false}
+    });
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.booleanValue);
+}
+
 BOOST_AUTO_TEST_CASE(unary_plus_is_absolute_value)
 {
     const auto runtimeInteger = runUnaryWithParameter("int", "+", RuntimeValue(NomadInteger{-5}));

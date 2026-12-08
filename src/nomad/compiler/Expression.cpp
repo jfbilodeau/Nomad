@@ -327,11 +327,12 @@ void UnaryExpression::onResolve(CompilerContext* context, ScriptCallableBase* fu
 }
 
 void UnaryExpression::onCompile(Compiler* compiler, ScriptCallableBase* function, ExpressionTarget target) {
-    m_expression->compile(compiler, function, target);
+    m_expression->compile(compiler, function, ExpressionTarget::Result);
 
     auto opcode = compiler->getUnaryOperatorOpCodeId(m_unaryOperator, m_expression->getType());
 
     compiler->addOpCode(opcode);
+    compiler->addMoveResult(getType(), target);
 }
 
 std::unique_ptr<InterpreterValue> UnaryExpression::getInitialValue(Compiler* compiler) const {

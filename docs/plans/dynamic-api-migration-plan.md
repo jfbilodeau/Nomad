@@ -4828,13 +4828,13 @@ Validation completed:
 
 Stop for review before the source test registry and nonfatal expect increment.
 
-##### Nomad-first test module foundation: implementation in progress
+##### Nomad-first test module foundation: implemented and validated
 
 The user approved one runnable foundation before discovery and CLI integration:
 
-- Add the ordinary test module, root test/expect functions, and Test hub.
+- Add the ordinary test module, root it/expect functions, and lowercase test hub.
   Keep the registry, TestInstance class, entry filtering, invocation, counters,
-  and reporting in Nomad. A native module bootstrap only invokes Test.run on
+  and reporting in Nomad. A native module bootstrap only invokes test.run on
   the existing application VM.
 - Use existing scripts.directories in a separate test-project configuration
   to select application registration files. Filter compiled TestScript results
@@ -4848,6 +4848,36 @@ The user approved one runnable foundation before discovery and CLI integration:
   Runtime. Do not remove existing C++ behavioral coverage yet.
 - Add a small source arithmetic/control-flow pilot and focused module-host
   regression sources. Build and smoke tests only; do not execute CTest.
+
+Naming refinement approved by the user: the hub is lowercase test, named cases
+are registered by it, and expect keeps its name and nonfatal behavior. The
+bootstrap invokes test.run. No aliases remain for the uppercase hub or the old
+registration function.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling the module-host and operator regression
+  sources. The previously reported Boost message-expression build errors are
+  corrected. CTest and C++ unit suites were not executed.
+- The regular runtime and project-manager launches passed eight smoke cases
+  with 24 expectations, including captured registration values, registration
+  completion before execution, and the source arithmetic/control-flow pilot.
+- Failed case expectations continue into the rest of the case and later cases.
+  Reports preserve exact caller basenames and lines. Default descriptions,
+  suite-level failures, and empty-suite failure statuses passed.
+- Expectations still run with assertions disabled. Enabled assertions and
+  unexpected native runtime errors remain fatal; the runner does not continue
+  on a faulted VM.
+- A relocated assertion-enabled package passed the same eight-case smoke. It
+  contains only collections/system/test modules and no graphical dependencies.
+- Old API spellings were rejected, the grammar export remained unchanged, and
+  refreshed strict documentation validation passed.
+- Pilot execution exposed an existing unary code-generation bug affecting
+  argument and intermediate destinations. The user approved its correction:
+  apply the existing unary opcode to the result register before moving the
+  completed value to its destination. Focused source regressions passed for
+  boolean negation and integer/float negation in calls and binary expressions.
+  No new VM instructions or language rules were introduced.
 
 Stop for review. Configurable application/module test-source selection,
 nomad test and wrapper forwarding, and later CTest integration remain next.

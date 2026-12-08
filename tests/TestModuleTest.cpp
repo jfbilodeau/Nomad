@@ -26,17 +26,17 @@ BOOST_AUTO_TEST_CASE(registration_completes_before_captured_cases_execute) {
     const auto compilation = host.compileSources({{
         {"first", {"first.nomad",
             "value = 7\n"
-            "test \"captured\" fun\n"
-            "expect Test.count == 2\nexpect value == 7\nend\n"
+            "it \"captured\" fun\n"
+            "expect test.count == 2\nexpect value == 7\nend\n"
             "fun notAnEntry\nassert false\nend\n"
         }},
         {"second", {"second.nomad",
-            "test \"second\" fun\nexpect true \"description\"\nend\n"
+            "it \"second\" fun\nexpect true \"description\"\nend\n"
         }}
     }, {}});
     BOOST_REQUIRE_MESSAGE(
         compilation.succeeded(),
-        compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front())
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
     std::ostringstream output;
     const boost::io::ios_rdbuf_saver restoreOutput(std::cout);
@@ -59,15 +59,15 @@ BOOST_AUTO_TEST_CASE(expectations_report_original_locations_and_continue_without
     const auto compilation = host.compileSources({{{
         "checks", {"checks.nomad",
             "expect false \"registration\"\n"
-            "test \"first\" fun\n"
+            "it \"first\" fun\n"
             "expect false \"case failure\"\n"
             "print \"AFTER_EXPECTATION\"\nend\n"
-            "test \"second\" fun\nexpect true\nend\n"
+            "it \"second\" fun\nexpect true\nend\n"
         }
     }}, {}});
     BOOST_REQUIRE_MESSAGE(
         compilation.succeeded(),
-        compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front())
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
     std::ostringstream output;
     const boost::io::ios_rdbuf_saver restoreOutput(std::cout);
@@ -91,7 +91,7 @@ BOOST_AUTO_TEST_CASE(empty_suites_fail_without_registering_module_entries) {
     const auto compilation = host.compileSources({});
     BOOST_REQUIRE_MESSAGE(
         compilation.succeeded(),
-        compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front())
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
     std::ostringstream output;
     const boost::io::ios_rdbuf_saver restoreOutput(std::cout);

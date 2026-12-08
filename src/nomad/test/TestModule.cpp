@@ -18,7 +18,7 @@ NOMAD_MODULE_EXPORT void registerModule(
 
     callbacks->run = [context] {
         const auto* function = context->runtime->getScriptFunction(
-            context->runtime->getScriptFunctionId("Test.run")
+            context->runtime->getScriptFunctionId("test.run")
         );
         if (
             context->virtualMachine == nullptr ||
@@ -27,7 +27,7 @@ NOMAD_MODULE_EXPORT void registerModule(
             function->getParameterCount() != 0 ||
             function->getReturnType() != context->runtime->getIntegerType()
         ) {
-            throw nomad::NomadException("Test module requires a compiled Test.run returning int");
+            throw nomad::NomadException("Test module requires a compiled test.run returning int");
         }
 
         const auto result = nomad::Interpreter(*context->virtualMachine).runFunction(function->getId(), {});

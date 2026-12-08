@@ -38,17 +38,17 @@ both modules supply application runners.
 
 ## Register cases
 
-Each selected file's body registers cases through the ordinary `test` function:
+Each selected file's body registers cases through the ordinary `it` function:
 
 ```nomad
 base = 20
 
-test "arithmetic" fun
+it "arithmetic" fun
     expect base + 22 == 42
     expect base > 0 "the base is positive"
 end
 
-test "iteration" fun
+it "iteration" fun
     total = 0
     for value in range 1 4
         total = total + value
@@ -98,7 +98,7 @@ faulted VM.
 
 ## Test hub
 
-The `Test` hub exposes:
+The `test` hub exposes:
 
 | Member | Meaning |
 | --- | --- |
@@ -108,9 +108,9 @@ The `Test` hub exposes:
 | `passedCount` | Cases completed without failed expectations. |
 | `failedCount` | Cases completed with failed expectations. |
 
-`Test.TestInstance` holds a case's name, `Test.TestCallback` closure, and completed
-expectation/failure counts. `Test.TestScript` describes registration file entries.
-The module invokes `Test.run` once on the ordinary application's VM.
+`test.TestInstance` holds a case's name, `test.TestCallback` closure, and completed
+expectation/failure counts. `test.TestScript` describes registration file entries.
+The module invokes `test.run` once on the ordinary application's VM.
 
 The repository's initial arithmetic and control-flow cases are in
 `tests/nomad`. They supplement the existing C++ tests; no C++ coverage has been
