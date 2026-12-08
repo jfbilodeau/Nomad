@@ -5148,6 +5148,99 @@ Stop for review after this group. Next: successful logical/unary operator
 behaviors, while retaining opcode metadata, diagnostic, native, and ownership
 checks in C++.
 
+##### Remaining script-expressible behavior migration
+
+Status: implemented and locally validated.
+
+The user approved migrating all remaining behavior tests expressible through
+existing Nomad APIs in this task, without stopping after each group. Retain
+C++-specific coverage and stop before adding framework capabilities or changing
+architecture. This autonomy applies only to the current migration.
+
+The inventory selected 97 C++ test definitions across 16 source files. One
+initial candidate remains in C++ because it checks repeated host initialization,
+which ordinary script calls would not exercise:
+
+| C++ source | Selected definitions |
+| --- | ---: |
+| ArrayObjectTest.cpp | 2 |
+| CallableCatalogTest.cpp | 2 |
+| LanguageCallbackEventTest.cpp | 3 |
+| LanguageClassTest.cpp | 4 |
+| LanguageControlFlowTest.cpp | 5 |
+| LanguageFormatStringFunctionTest.cpp | 7 |
+| LanguageFunctionTest.cpp | 16 |
+| LanguageHubTest.cpp | 9 |
+| LanguageLexicalTest.cpp | 6 |
+| LanguageOperatorTest.cpp | 13 |
+| LanguageScriptDiscoveryTest.cpp | 3 |
+| LanguageTypeTest.cpp | 11 |
+| NativeMemberExecutionTest.cpp | 1 |
+| NativeStringMemberTest.cpp | 3 |
+| ScriptMethodTest.cpp | 10 |
+| SystemTest.cpp | 2 |
+| Total | 97 |
+
+Preserve input matrices, parameter-based runtime evaluation, constant-folded
+expressions, float tolerances, and successful inline assertions. Typed Nomad
+operations retain the primitive/enum type observations without host reflection.
+Use unique script-level fixture declarations and existing ordinary script
+roots for cross-file callable entries, private overloads, and caller-location
+inputs. Continue to execute only the test registration entries.
+
+Retain C++ registration/catalog/opcode/storage contracts, interpreter/embedding
+APIs, native callbacks and ABI checks, compile diagnostics, fatal-fault tests,
+resource ownership/lifetime assertions, host execution modes, exact raw-input
+decoding oracles, and independent floating-point sign/NaN/bit-level oracles.
+Do not replace those checks with superficially similar script execution.
+The predefined pi check uses native arcCosine(-1) as its exact float oracle;
+a long Nomad decimal literal did not round identically to the native constant.
+No literal-parser behavior was changed.
+
+All selected original case bodies were fingerprinted before edits. Every
+ported behavior passed through the regular runtime before the corresponding
+C++ duplicate was retired. Only the now-unused matrix helpers were removed
+alongside those cases; all retained case bodies preserve their original contents.
+No runtime/compiler/SDK behavior, compiler hooks, module staging, build targets,
+CTest entries, or framework APIs changed. CTest/C++ unit execution remains paused.
+
+Supporting sources use the ordinary scripts directory, not another runtime or
+test loader. Actual source fixtures preserve terminal then-callback scope,
+cross-file/private overloads, source-entry discovery, and the original caller
+basename and line. Empty, whitespace-only, comment, and CRLF fixtures match the
+original C++ source bytes; scoped Git attributes preserve those bytes on
+checkout. Unicode string fixtures retain the original UTF-8 input/output bytes.
+Strongly typed delegates preserve void-return observations, and ordinary typed
+operations preserve primitive and enum result-type observations.
+
+The starting project passed 21 cases and 51 expectations. After one warm-up,
+five Windows Debug CLI runs had a median duration of 0.390690 seconds. This is
+a local smoke-timing observation, not a C++ comparison or a performance claim.
+The expanded 124-case, 523-expectation project had a median duration of 6.058129
+seconds under the same five-run procedure.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling all 16 affected C++ test sources.
+  Existing nodiscard warnings in retained tests remain unchanged.
+- All 124 cases and 523 expectations passed through repository-root and
+  in-project CLI commands, direct runtime execution, and disabled assertions.
+- In an automatically cleaned temporary project copy, inverting every migrated
+  check produced exactly 472 failed expectations across 103 cases, while the
+  21 baseline cases passed. All 466 changed source locations were reported
+  correctly, all 523 checks completed, and the process returned status 1 with
+  assertions disabled.
+- Exactly 97 selected C++ definitions were retired. Fingerprint comparisons
+  verified every unselected case body, accounting for Git LF versus Windows
+  CRLF when comparing to the original commit.
+- CTest and C++ unit execution were skipped. No comparative C++ timings or
+  actual GitHub Actions/Linux execution were performed.
+
+The remaining C++ tests exercise host/native APIs, diagnostics, interpreter
+contracts, ownership/failure paths, raw-value oracles, and other functionality
+that these script cases must not replace by proxy. Further migration requiring
+new language-visible testing functionality needs a separate discussion.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

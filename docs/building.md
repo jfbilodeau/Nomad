@@ -41,7 +41,7 @@ command. Reuse the same preset and build directory for incremental builds.
 ## Running tests
 
 The manually runnable Nomad test project is in `tests/nomad`, with its own
-`nomad.toml` and arithmetic and control-flow cases under `tests/nomad/tests`.
+`nomad.toml` and language/public-API behavior cases under `tests/nomad/tests`.
 From the repository root, use a matching built SDK:
 
 ```console
@@ -52,8 +52,8 @@ Inside `tests/nomad`, run `nomad test` without a directory argument.
 
 The [test module](nomad-test.md) uses the regular runtime and VM. CI runs this
 same project after the build on Windows and Ubuntu, separately from CTest.
-No module-test staging or extra build target is required; the existing C++
-suites remain in place.
+No module-test staging or extra build target is required. C++ suites retain
+host-API, diagnostic, ownership, and low-level contract coverage.
 
 Use **CMake: run unit tests** in VS Code to run the unit set together with the
 unit-only preset matching the active configure preset. It is the default test

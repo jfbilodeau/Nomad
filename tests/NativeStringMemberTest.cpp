@@ -330,29 +330,6 @@ BOOST_AUTO_TEST_CASE(textmate_grammar_supports_expression_interpolation_and_form
     BOOST_TEST(!std::regex_match("\\{", escapes));
 }
 
-BOOST_AUTO_TEST_CASE(compiled_length_counts_unicode_code_points) {
-    Runtime runtime;
-    auto virtualMachine = runtime.createVirtualMachine();
-    const auto functionId = compileFunction(runtime, "return \"J-F \xF0\x9F\x98\x80\".length");
-
-    RuntimeValue result;
-    virtualMachine->executeFunction(functionId, {}, result);
-
-    BOOST_TEST(result.getIntegerValue() == 5);
-}
-
-BOOST_AUTO_TEST_CASE(compiled_to_upper_uses_unicode_casing) {
-    Runtime runtime;
-    auto virtualMachine = runtime.createVirtualMachine();
-    const auto functionId = compileFunction(runtime, "return \"h\xC3\xA9llo\".toUpper");
-
-    RuntimeValue result;
-    virtualMachine->executeFunction(functionId, {}, result);
-
-    BOOST_TEST(result.getStringValue() == "H\xC3\x89LLO");
-    runtime.getStringType()->freeValue(&result);
-}
-
 BOOST_AUTO_TEST_CASE(to_upper_does_not_modify_receiver) {
     Runtime runtime;
     auto machine = runtime.createVirtualMachine();
@@ -385,18 +362,6 @@ BOOST_AUTO_TEST_CASE(exposes_byte_length_and_empty_properties) {
     BOOST_REQUIRE(interpreter.getInterpreter().execute("\"Nomad\".isEmpty", interpreter));
     BOOST_REQUIRE(interpreter.getResult() != nullptr);
     BOOST_TEST(!interpreter.getResult()->getValue().getBooleanValue());
-}
-
-BOOST_AUTO_TEST_CASE(to_lower_uses_unicode_casing) {
-    Runtime runtime;
-    auto virtualMachine = runtime.createVirtualMachine();
-    const auto functionId = compileFunction(runtime, "return \"H\xC3\x89LLO\".toLower");
-
-    RuntimeValue result;
-    virtualMachine->executeFunction(functionId, {}, result);
-
-    BOOST_TEST(result.getStringValue() == "h\xC3\xA9llo");
-    runtime.getStringType()->freeValue(&result);
 }
 
 BOOST_AUTO_TEST_CASE(trim_methods_remove_locale_whitespace) {

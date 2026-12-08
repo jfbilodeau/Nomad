@@ -11,4 +11,4 @@ version = "0.2.0"
 modules = []
 
 [scripts]
-directories = []
+directories = ["scripts"]

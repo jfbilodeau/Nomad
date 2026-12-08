@@ -312,17 +312,6 @@ BOOST_AUTO_TEST_CASE(native_registration_keeps_methods_out_of_global_function_ca
     }).isInvalid());
 }
 
-BOOST_AUTO_TEST_CASE(compiled_property_getter_reads_temporary_receiver) {
-    Runtime runtime;
-    auto virtualMachine = runtime.createVirtualMachine();
-
-    const auto functionId = compileFunction(runtime, "return \"Nomad\".length");
-    RuntimeValue result;
-    virtualMachine->executeFunction(functionId, {}, result);
-
-    BOOST_TEST(result.getIntegerValue() == 5);
-}
-
 BOOST_AUTO_TEST_CASE(compiled_property_setter_commits_mutated_receiver) {
     Runtime runtime;
     auto virtualMachine = runtime.createVirtualMachine();

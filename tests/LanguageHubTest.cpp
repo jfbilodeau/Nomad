@@ -1201,47 +1201,6 @@ BOOST_AUTO_TEST_CASE(variables_initialize_before_any_entry_and_persist)
     BOOST_TEST(name.getStringValue() == "test");
 }
 
-BOOST_AUTO_TEST_CASE(hubs_reopen_across_scripts_and_allow_forward_calls)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("a", "open hub example\nfun first\nreturn example.second + example.value\nend\nend");
-    fixture.addFunction("b", "open hub example\nvalue = 20\nfun second\nreturn 22\nend\nend");
-    fixture.addFunction("main", "return example.first");
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_TEST(fixture.execute("main").integerValue == 42);
-}
-
-BOOST_AUTO_TEST_CASE(nested_hubs_only_prefix_declaration_names)
-{
-    const auto outcome = runSource(
-        "const globalValue = 1\n"
-        "hub example\n"
-        "const parentValue = 2\n"
-        "open hub inner\n"
-        "const localValue = 3\n"
-        "fun calculate\nreturn example.inner.localValue + example.parentValue + globalValue\nend\n"
-        "end\nend\n"
-        "open hub example.inner\nfun read\nreturn example.inner.calculate\nend\nend\n"
-        "return example.inner.read");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 6);
-}
-
-BOOST_AUTO_TEST_CASE(hub_enums_and_formatted_expressions_resolve)
-{
-    const auto outcome = runSource(
-        "hub example\n"
-        "enum State\nReady\nBusy\nend\n"
-        "state = example.State.Ready\n"
-        "name = \"test\"\n"
-        "fun describe value:example.State\n"
-        "if value == example.State.Ready\nreturn $\"{example.name}:{example.state == example.State.Ready}\"\nend\n"
-        "return \"busy\"\nend\nend\n"
-        "return example.describe example.State.Ready");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "test:true");
-}
-
 BOOST_AUTO_TEST_CASE(initializers_execute_once_in_declaration_order)
 {
     LanguageTestFixture fixture;
@@ -1252,16 +1211,6 @@ BOOST_AUTO_TEST_CASE(initializers_execute_once_in_declaration_order)
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     BOOST_TEST(fixture.execute("main").integerValue == 23);
     BOOST_TEST(fixture.execute("main").integerValue == 24);
-}
-
-BOOST_AUTO_TEST_CASE(forward_static_values_are_available_before_runtime_initialization)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("main",
-        "fun readSecond\nreturn example.second\nend\n"
-        "hub example\nfirst = readSecond\nsecond = 10\nend\nreturn example.first");
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_TEST(fixture.execute("main").integerValue == 10);
 }
 
 BOOST_AUTO_TEST_CASE(declarations_are_required_and_duplicate_members_are_errors)
@@ -1536,17 +1485,6 @@ BOOST_AUTO_TEST_CASE(analysis_resolves_members_without_installing_or_executing_i
     BOOST_CHECK_THROW(runtime.initializeScripts(), VirtualMachineException);
 }
 
-BOOST_AUTO_TEST_CASE(reopened_hubs_keep_cross_hub_initialization_order)
-{
-    const auto outcome = runSource(
-        "open hub first\nx = 10\nend\n"
-        "hub second\ny = first.x + 1\nend\n"
-        "open hub first\nz = second.y + 1\nend\n"
-        "return first.z");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 12);
-}
-
 BOOST_AUTO_TEST_CASE(static_values_are_installed_without_executable_assignments)
 {
     LanguageTestFixture fixture;
@@ -1584,27 +1522,6 @@ BOOST_AUTO_TEST_CASE(runtime_initializers_follow_script_names_not_registration_o
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     BOOST_TEST(fixture.execute("main").integerValue == 32);
     BOOST_TEST(fixture.execute("main").integerValue == 32);
-}
-
-BOOST_AUTO_TEST_CASE(runtime_calls_prevent_stale_initial_value_propagation)
-{
-    const auto outcome = runSource(
-        "fun changeA\nexample.a = example.a + 1\nreturn example.a\nend\n"
-        "hub example\na = 10\nb = changeA\nc = example.a\nd = 5\nend\n"
-        "assert example.b == 11\nassert example.d == 5\nreturn example.c");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 11);
-}
-
-BOOST_AUTO_TEST_CASE(runtime_dependent_values_have_safe_typed_defaults)
-{
-    const auto outcome = runSource(
-        "fun readLater\nreturn example.later\nend\n"
-        "fun calculate\nreturn 42\nend\n"
-        "hub example\nfirst = readLater\nlater = calculate\nend\n"
-        "assert example.later == 42\nreturn example.first");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 0);
 }
 
 BOOST_AUTO_TEST_CASE(runtime_dependent_strings_have_initialized_empty_storage)
@@ -1758,29 +1675,6 @@ BOOST_AUTO_TEST_CASE(initializer_callbacks_reject_entry_frame_captures_with_sour
     BOOST_REQUIRE_MESSAGE(error != nullptr, fixture.getDiagnostics());
     BOOST_TEST(error->sourceName == "object.nomad");
     BOOST_TEST(error->line == 3U);
-}
-
-BOOST_AUTO_TEST_CASE(initializer_format_strings_keep_their_declaring_hub)
-{
-    const auto outcome = runSource(
-        "hub first\nconst title = \"first\"\nvalue = 10\n"
-        "text = $\"{first.title}:{first.value + 1}\"\nend\n"
-        "hub second\nconst title = \"second\"\nvalue = 20\n"
-        "text = $\"{second.title}:{second.value + 1}\"\nend\n"
-        "return $\"{first.text}/{second.text}\"");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.text == "first:11/second:21");
-}
-
-BOOST_AUTO_TEST_CASE(simple_initializer_format_strings_do_not_share_different_hub_scopes)
-{
-    const auto outcome = runSource(
-        "hub first\nconst title = \"first\"\ntext = $\"{first.title}\"\nend\n"
-        "hub second\nconst title = \"second\"\ntext = $\"{second.title}\"\nend\n"
-        "return $\"{first.text}/{second.text}\"");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "first/second");
 }
 
 BOOST_AUTO_TEST_CASE(duplicate_initializers_across_scripts_are_errors)

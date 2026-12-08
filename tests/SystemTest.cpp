@@ -123,52 +123,6 @@ BOOST_AUTO_TEST_CASE(system_math_reads_ordinary_module_files_and_honors_source_o
     BOOST_TEST(result.getFloatValue() == 3.0f, boost::test_tools::tolerance(0.000001f));
 }
 
-BOOST_AUTO_TEST_CASE(common_functions_are_callable_with_float_and_integer_overloads) {
-    nomad::test::SystemLanguageTestFixture fixture;
-    fixture.addFunction("commonMath", R"nomad(
-assert (math.absolute (-7)) == 7
-assert (math.absolute (-7.5)) == 7.5
-assert (math.minimum 8 3) == 3
-assert (math.minimum 8.0 3.0) == 3.0
-assert (math.maximum 8 3) == 8
-assert (math.maximum 8.0 3.0) == 8.0
-assert (math.clamp 9 2 5) == 5
-assert (math.clamp (-9) 2 5) == 2
-assert (math.clamp 3 2 5) == 3
-assert (math.clamp 9.0 2.0 5.0) == 5.0
-assert (math.clamp (-9.0) 2.0 5.0) == 2.0
-assert (math.clamp 3.0 2.0 5.0) == 3.0
-assert (math.squareRoot 9.0) == 3.0
-assert (math.power 2.0 3.0) == 8.0
-assert (math.round 2.5) == 3.0
-assert (math.round (-2.5)) == -3.0
-assert (math.truncate 2.9) == 2.0
-assert (math.truncate (-2.9)) == -2.0
-assert (math.floor (-2.1)) == -3.0
-assert (math.ceiling (-2.1)) == -2.0
-assert (math.absolute ((math.sine (pi / 2.0)) - 1.0)) < 0.000001
-assert (math.cosine 0.0) == 1.0
-assert (math.absolute ((math.tangent (pi / 4.0)) - 1.0)) < 0.000001
-assert (math.absolute ((math.arcSine 1.0) - pi / 2.0)) < 0.000001
-assert (math.arcCosine 1.0) == 0.0
-assert (math.absolute ((math.arcTangent 1.0) - pi / 4.0)) < 0.000001
-assert (math.absolute ((math.atan2 1.0 (-1.0)) - 3.0 * pi / 4.0)) < 0.000001
-assert (math.absolute ((math.atan2 (-1.0) (-1.0)) + 3.0 * pi / 4.0)) < 0.000001
-assert (math.logarithm 1.0) == 0.0
-assert (math.logarithm10 100.0) == 2.0
-assert (math.exponential 0.0) == 1.0
-assert (math.absolute ((math.logarithm (math.exponential 2.0)) - 2.0)) < 0.000001
-assert (math.absolute ((math.toRadians 180.0) - pi)) < 0.000001
-assert (math.absolute ((math.toDegrees pi) - 180.0)) < 0.0001
-return math.hypotenuse 3.0 4.0
-)nomad");
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto outcome = fixture.execute("commonMath");
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.returnTypeName == "float");
-    BOOST_TEST(outcome.floatValue == 5.0f);
-}
-
 BOOST_AUTO_TEST_CASE(float_domains_and_vector_length_follow_numeric_contracts) {
     nomad::test::SystemLanguageTestFixture fixture;
     fixture.addFunction("mathDomains", R"nomad(
@@ -308,28 +262,6 @@ end
     }
 
     BOOST_TEST(fixture.execute("integerMagnitude", {RuntimeValue{NomadInteger{-7}}}).integerValue == 7);
-}
-
-BOOST_AUTO_TEST_CASE(source_integer_bounds_preserve_extreme_values_without_arithmetic_overflow) {
-    nomad::test::SystemLanguageTestFixture fixture;
-    fixture.addFunction("integerEdges",
-        "params value:int minimum:int maximum:int\n"
-        "assert (math.minimum minimum maximum) == minimum\n"
-        "assert (math.maximum minimum maximum) == maximum\n"
-        "assert (math.absolute (-9223372036854775807)) == 9223372036854775807\n"
-        "return math.clamp value minimum maximum\n"
-    );
-    const auto compiled = fixture.compile();
-    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto minimum = std::numeric_limits<NomadInteger>::min();
-    const auto maximum = std::numeric_limits<NomadInteger>::max();
-    for (const auto value : {minimum, NomadInteger{0}, maximum}) {
-        const auto outcome = fixture.execute(
-            "integerEdges", {RuntimeValue{value}, RuntimeValue{minimum}, RuntimeValue{maximum}}
-        );
-        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_TEST(outcome.integerValue == value);
-    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

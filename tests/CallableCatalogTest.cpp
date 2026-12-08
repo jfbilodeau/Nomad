@@ -2020,42 +2020,6 @@ BOOST_AUTO_TEST_CASE(source_overload_validation_reuses_parameter_signature_and_p
     }
 }
 
-BOOST_AUTO_TEST_CASE(recursive_source_overloads_keep_distinct_callable_dependencies) {
-    const auto outcome = runSource(
-        "fun count value:float\nreturn 5\nend\n"
-        "fun count value:int\n"
-        "if value == 0\nreturn 0\nend\n"
-        "return 1 + (count (value - 1))\nend\n"
-        "return (count 4) + (count 1.0)\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 9);
-}
-
-BOOST_AUTO_TEST_CASE(file_private_overload_sets_remain_separate_from_each_other_and_public_functions) {
-    LanguageTestFixture fixture;
-    fixture.addFunction("first",
-        "private fun pick value:int\nreturn 11\nend\n"
-        "private fun pick value:float\nreturn 12\nend\n"
-        "return (pick 1) + (pick 1.5)\n"
-    );
-    fixture.addFunction("second",
-        "private fun pick value:float\nreturn 22\nend\n"
-        "private fun pick value:int\nreturn 21\nend\n"
-        "return (pick 1) + (pick 1.5)\n"
-    );
-    fixture.addFunction("publicEntry", "fun pick value:int\nreturn 100\nend\nreturn pick 1\n");
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto first = fixture.execute("first");
-    const auto second = fixture.execute("second");
-    const auto publicEntry = fixture.execute("publicEntry");
-    BOOST_REQUIRE(!first.fault.has_value() && !second.fault.has_value() && !publicEntry.fault.has_value());
-    BOOST_TEST(first.integerValue == 23);
-    BOOST_TEST(second.integerValue == 43);
-    BOOST_TEST(publicEntry.integerValue == 100);
-}
-
 BOOST_AUTO_TEST_SUITE_END()
 
 ///////////////////////////////////////////////////////////////////////////////

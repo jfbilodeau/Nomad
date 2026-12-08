@@ -613,30 +613,6 @@ BOOST_AUTO_TEST_CASE(loop_return_releases_owned_locals)
     BOOST_TEST(outcome.leakedStrings == 0);
 }
 
-BOOST_AUTO_TEST_CASE(void_return_exits_function)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction(
-        "main",
-        "params value:int\n"
-        "global.reached = false\n"
-        "if value > 0\n"
-        "    return\n"
-        "end\n"
-        "global.reached = true"
-    );
-    fixture.addFunction("reached", "return global.reached");
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-
-    const auto skipped = fixture.execute("main", {RuntimeValue(NomadInteger{1})});
-    BOOST_TEST(skipped.returnTypeName == "void");
-    BOOST_TEST(fixture.execute("reached").booleanValue == false);
-
-    BOOST_TEST(!fixture.execute("main", {RuntimeValue(NomadInteger{-1})}).fault.has_value());
-    BOOST_TEST(fixture.execute("reached").booleanValue == true);
-}
-
 BOOST_AUTO_TEST_CASE(malformed_if_statements_are_rejected)
 {
     const std::vector<std::pair<std::string, std::string>> cases = {
@@ -724,34 +700,6 @@ BOOST_AUTO_TEST_CASE(missing_return_is_reported_at_the_end_of_the_function)
     BOOST_TEST(functionErrors.find("main.nomad:4:") != std::string::npos, functionErrors);
 }
 
-BOOST_AUTO_TEST_CASE(functions_returning_on_every_path_are_accepted)
-{
-    const std::vector<std::pair<std::string, NomadInteger>> cases = {
-        {"params value:int\nif value > 0\n    return 1\nend\nreturn 0", 1},
-        {"params value:int\nif value > 0\n    return 1\nelse\n    return 0\nend", 1},
-        {"params value:int\nif value < 0\n    return -1\nelse if value == 0\n    return 0\nelse\n    return 1\nend", 1},
-        {"params value:int\nif value > 0\n    if value > 10\n        return 2\n    else\n        return 1\n    end\nelse\n    return 0\nend", 1},
-        {"params value:int\nfun f x:int\n    if x > 10\n        return 1\n    end\n    return 0\nend\nreturn f (value + 6)", 1},
-        // An `if`/`else` that returns on every branch ends a `fun` without a final `return`.
-        {"params value:int\nfun sign x:int\n    if x > 0\n        return 1\n    else\n        return 0\n    end\nend\nreturn sign value", 1},
-    };
-
-    for (const auto& [source, expected]: cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runWithInteger(source, 5);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.integerValue == expected);
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(void_functions_may_fall_through)
-{
-    BOOST_TEST(compileErrors("params value:int\nif value > 0\n    return\nend\nx = 1").empty());
-    BOOST_TEST(compileErrors("fun f x:int\n    if x > 10\n        return\n    end\nend\nf 1").empty());
-}
-
 BOOST_AUTO_TEST_CASE(unreachable_code_is_rejected)
 {
     const std::vector<std::string> sources = {
@@ -786,31 +734,6 @@ BOOST_AUTO_TEST_CASE(unreachable_code_is_reported_at_the_first_unreachable_state
 
     const auto ifErrors = compileErrors("params value:int\nreturn 1\nif value > 0\n    x = 1\nend");
     BOOST_TEST(ifErrors.find("main.nomad:3:") != std::string::npos, ifErrors);
-}
-
-BOOST_AUTO_TEST_CASE(declarations_after_return_are_reachable)
-{
-    const auto outcome = runWithInteger(
-        "params value:int\n"
-        "return twice value\n"
-        "fun twice x:int\n"
-        "    return x * 2\n"
-        "end\n"
-        "const limit = 10",
-        4
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 8);
-}
-
-BOOST_AUTO_TEST_CASE(assert_passes_when_true)
-{
-    const auto outcome = runSource("score = 10\nassert score >= 0\nreturn score");
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 10);
 }
 
 BOOST_AUTO_TEST_CASE(assert_fails_when_false)

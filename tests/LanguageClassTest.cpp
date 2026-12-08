@@ -63,35 +63,6 @@ BOOST_AUTO_TEST_CASE(init_is_contextual_not_a_globally_reserved_identifier)
     BOOST_TEST(!compileErrors("class Point\ninit = 42\nend").empty());
 }
 
-BOOST_AUTO_TEST_CASE(class_struct_fields_are_readable_through_temporary_receivers)
-{
-    const auto member = runSource(
-        "struct Point\nnumber = 4\nend\n"
-        "class Box\npoint = new Point\nend\n"
-        "return (new Box).point.number");
-    BOOST_REQUIRE(member.compiled);
-    BOOST_REQUIRE(!member.fault.has_value());
-    BOOST_TEST(member.integerValue == 4);
-
-    const auto fromCall = runSource(
-        "struct Point\nnumber = 4\nend\n"
-        "class Box\npoint = new Point\nend\n"
-        "fun makeBox\nreturn new Box\nend\n"
-        "return (makeBox).point.number");
-    BOOST_REQUIRE(fromCall.compiled);
-    BOOST_REQUIRE(!fromCall.fault.has_value());
-    BOOST_TEST(fromCall.integerValue == 4);
-
-    const auto whole = runSource(
-        "struct Point\nnumber = 4\nend\n"
-        "class Box\npoint = new Point\nend\n"
-        "copy = (new Box).point\n"
-        "return copy.number");
-    BOOST_REQUIRE_MESSAGE(whole.compiled, whole.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!whole.fault.has_value(), whole.fault.value_or(""));
-    BOOST_TEST(whole.integerValue == 4);
-}
-
 BOOST_AUTO_TEST_CASE(lexical_receivers_take_precedence_over_matching_dotted_functions_and_constants)
 {
     for (const auto* declaration : {"class", "struct"}) {
@@ -123,45 +94,6 @@ BOOST_AUTO_TEST_CASE(lexical_receivers_take_precedence_over_matching_dotted_func
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 118);
         BOOST_TEST(nativeCalls == 1);
-    }
-}
-
-BOOST_AUTO_TEST_CASE(overloaded_members_bind_callbacks_at_each_signatures_argument_position)
-{
-    const NomadString coordinates =
-        "fun apply first:int second:int operation:Step\n"
-        "return Step.invoke (first + second) operation\nend\n";
-    const NomadString point =
-        "fun apply point:Point operation:Step\n"
-        "return Step.invoke point.value operation\nend\n";
-    for (const auto* declaration : {"class", "struct"}) {
-        for (const auto reversed : {false, true}) {
-            LanguageTestFixture fixture;
-            fixture.addFunction("main",
-                "delegate Step value:int return int\n"
-                "struct Point\nvalue = 41\nend\n" +
-                NomadString{declaration} + " Receiver\n" +
-                (reversed ? point + coordinates : coordinates + point) + "end\n"
-                "fun increment value:int\nreturn value + 1\nend\n"
-                "fun retain operation:Step\nreturn operation\nend\n"
-                "receiver = new Receiver\npoint = new Point\n"
-                "assert (receiver.apply point increment) == 42\n"
-                "assert (receiver.apply 20 21 increment) == 42\n"
-                "first = receiver.apply point fun number\nreturn number + 3\nend\n"
-                "assert first == 44\n"
-                "second = receiver.apply 20 21 fun number\nreturn number + 4\nend\n"
-                "assert second == 45\n"
-                "offset = 5\n"
-                "saved = retain fun number\nreturn number + offset\nend\n"
-                "assert (receiver.apply point saved) == 46\n"
-                "return receiver.apply point then number\nreturn number + 6\n"
-            );
-            const auto compiled = fixture.compile();
-            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-            const auto outcome = fixture.execute("main");
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.integerValue == 47);
-        }
     }
 }
 
@@ -385,24 +317,6 @@ BOOST_AUTO_TEST_CASE(inline_callback_headers_follow_the_source_parameter_order_r
     BOOST_TEST(fixture.hasError("cannot follow callback parameters"));
 }
 
-BOOST_AUTO_TEST_CASE(deferred_callback_binding_excludes_hidden_captures_from_parameter_order_validation) {
-    LanguageTestFixture fixture;
-    fixture.addFunction("main",
-        "delegate Notice\n"
-        "delegate Operation input:int notice:Notice return int\n"
-        "class Receiver\n"
-        "fun apply value:int operation:Operation\nreturn Operation.invoke value Notice.empty operation\nend\n"
-        "fun apply first:int second:int operation:Operation\n"
-        "return Operation.invoke (first + second) Notice.empty operation\nend\nend\n"
-        "offset = 1\nreceiver = new Receiver\n"
-        "return receiver.apply 20 fun input notice\nreturn input + offset\nend"
-    );
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main");
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 21);
-}
-
 BOOST_AUTO_TEST_CASE(overloaded_members_evaluate_nested_value_calls_once_with_trailing_callbacks)
 {
     for (const auto depth : {2, 24}) {
@@ -604,23 +518,6 @@ BOOST_AUTO_TEST_CASE(callback_expression_types_and_bare_parameterless_factory_na
             BOOST_TEST(!fixture.hasError("parenthes"));
         }
     }
-}
-
-BOOST_AUTO_TEST_CASE(callback_boundaries_preserve_nested_calls_in_ordinary_value_positions) {
-    const auto outcome = runSource(
-        "delegate Step value:int return int\n"
-        "fun increment value:int\nreturn value + 1\nend\n"
-        "fun total first:int second:int\nreturn first + second\nend\n"
-        "class Receiver\n"
-        "fun calculateWithStep first:int second:int operation:Step\n"
-        "return Step.invoke (first + second) operation\nend\nend\n"
-        "receiver = new Receiver\n"
-        "assert (receiver.calculateWithStep increment 20 20 increment) == 42\n"
-        "return total receiver.calculateWithStep 40 1 increment 0"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 42);
 }
 
 BOOST_AUTO_TEST_CASE(overloaded_value_calls_preserve_compiler_supplied_source_arguments)

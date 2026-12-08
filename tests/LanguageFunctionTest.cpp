@@ -12,20 +12,6 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_functions)
 
-BOOST_AUTO_TEST_CASE(function_with_parameters_returns_value)
-{
-    const auto outcome = runSource(
-        "fun add v1:int v2:int\n"
-        "    return v1 + v2\n"
-        "end\n"
-        "return add 10 20"
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.returnTypeName == "int");
-    BOOST_TEST(outcome.integerValue == 30);
-}
-
 BOOST_AUTO_TEST_CASE(reserved_stack_slots_count_locals_and_pending_call_arguments)
 {
     LanguageTestFixture fixture;
@@ -68,51 +54,6 @@ BOOST_AUTO_TEST_CASE(script_frames_fault_before_running_when_reserved_slots_exce
     BOOST_CHECK_NO_THROW(roomy.executeFunction(functionId));
 }
 
-BOOST_AUTO_TEST_CASE(function_can_be_called_before_its_declaration)
-{
-    const auto outcome = runSource(
-        "total = twice 21\n"
-        "return total\n"
-        "fun twice value:int\n"
-        "    return value * 2\n"
-        "end"
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 42);
-}
-
-BOOST_AUTO_TEST_CASE(function_parameters_of_each_type)
-{
-    const auto outcome = runSource(
-        "fun describe count:int ratio:float flag:bool name:string\n"
-        "    if flag\n"
-        "        return $\"{name}:{count}\"\n"
-        "    end\n"
-        "    return name\n"
-        "end\n"
-        "return describe 3 0.5 true \"item\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "item:3");
-}
-
-BOOST_AUTO_TEST_CASE(parameters_shadow_global_declarations_without_changing_qualified_lookup)
-{
-    const auto outcome = runSource(
-        "const DEFAULT = 99\n"
-        "fun first\nreturn 100\nend\n"
-        "hub second\nconst OFFSET = 10\nend\n"
-        "fun total first:int second:int DEFAULT:int\n"
-        "return first + second + DEFAULT + second.OFFSET\nend\n"
-        "return total 3 4 5\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 22);
-}
-
 BOOST_AUTO_TEST_CASE(callback_parameters_and_captures_keep_lexical_precedence_over_globals)
 {
     const auto outcome = runSource(
@@ -129,78 +70,6 @@ BOOST_AUTO_TEST_CASE(callback_parameters_and_captures_keep_lexical_precedence_ov
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 19);
     BOOST_TEST(outcome.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(function_arguments_accept_expressions)
-{
-    const auto outcome = runSource(
-        "fun add v1:int v2:int\n"
-        "    return v1 + v2\n"
-        "end\n"
-        "a = 4\n"
-        "return add (a * 2) (a - 1)"
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 11);
-}
-
-BOOST_AUTO_TEST_CASE(function_call_result_in_expression)
-{
-    const auto outcome = runSource(
-        "fun three\n"
-        "    return 3\n"
-        "end\n"
-        "return three * 2 + three"
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 9);
-}
-
-BOOST_AUTO_TEST_CASE(nested_function_calls)
-{
-    const auto outcome = runSource(
-        "fun add v1:int v2:int\n"
-        "    return v1 + v2\n"
-        "end\n"
-        "fun square value:int\n"
-        "    return value * value\n"
-        "end\n"
-        "return square (add 1 2)"
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 9);
-}
-
-BOOST_AUTO_TEST_CASE(void_functions)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction(
-        "main",
-        "fun noReturn\n"
-        "    global.first = 1\n"
-        "end\n"
-        "fun emptyReturn\n"
-        "    global.second = 2\n"
-        "    if global.second == 2\n"
-        "        return\n"
-        "    end\n"
-        "    global.second = 3\n"
-        "end\n"
-        "noReturn\n"
-        "emptyReturn\n"
-        "return global.first + global.second"
-    );
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-
-    const auto outcome = fixture.execute("main");
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 3);
-
-    BOOST_TEST(fixture.getRuntime().getFunction(fixture.getRuntime().getScriptFunctionId("noReturn"))->getReturnType()->isVoid());
 }
 
 BOOST_AUTO_TEST_CASE(void_function_cannot_be_used_as_value)
@@ -237,60 +106,6 @@ BOOST_AUTO_TEST_CASE(function_variables_are_local)
     BOOST_TEST(!callerErrors.empty());
 }
 
-BOOST_AUTO_TEST_CASE(same_local_name_in_different_functions)
-{
-    const auto outcome = runSource(
-        "fun first\n"
-        "    value = 1\n"
-        "    return value\n"
-        "end\n"
-        "fun second\n"
-        "    value = \"text\"\n"
-        "    return value\n"
-        "end\n"
-        "value = 2.5\n"
-        "return $\"{first} {second}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "1 text");
-}
-
-BOOST_AUTO_TEST_CASE(recursion)
-{
-    const auto outcome = runSource(
-        "fun countDown value:int\n"
-        "    global.calls = global.calls + 1\n"
-        "    if value > 0\n"
-        "        countDown (value - 1)\n"
-        "    end\n"
-        "end\n"
-        "global.calls = 0\n"
-        "countDown 5\n"
-        "return global.calls"
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 6);
-}
-
-BOOST_AUTO_TEST_CASE(recursive_function_with_return_value)
-{
-    const auto outcome = runSource(
-        "fun factorial value:int\n"
-        "    if value <= 1\n"
-        "        return 1\n"
-        "    end\n"
-        "    return value * (factorial (value - 1))\n"
-        "end\n"
-        "return factorial 5"
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 120);
-}
-
 BOOST_AUTO_TEST_CASE(function_parameters)
 {
     LanguageTestFixture fixture;
@@ -310,36 +125,6 @@ BOOST_AUTO_TEST_CASE(function_parameters)
 
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.text.find("n 4") == 0u, outcome.text);
-}
-
-BOOST_AUTO_TEST_CASE(functions_call_other_functions)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("helper", "params value:int\nreturn value + 1");
-    fixture.addFunction("main", "return helper 41");
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_TEST(fixture.execute("main").integerValue == 42);
-}
-
-BOOST_AUTO_TEST_CASE(dotted_function_names_can_be_called)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("entities.player.speed", "return 7");
-    fixture.addFunction("main", "return entities.player.speed * 2");
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_TEST(fixture.execute("main").integerValue == 14);
-}
-
-BOOST_AUTO_TEST_CASE(functions_are_callable_from_other_functions)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("library", "fun triple value:int\n    return value * 3\nend");
-    fixture.addFunction("main", "return triple 5");
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_TEST(fixture.execute("main").integerValue == 15);
 }
 
 BOOST_AUTO_TEST_CASE(invalid_calls_are_rejected)
@@ -393,14 +178,6 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected)
             BOOST_TEST(errors.find(fragment) != std::string::npos, errors);
         }
     }
-}
-
-BOOST_AUTO_TEST_CASE(a_parameterless_void_function_can_overload_value_returning_native_functions)
-{
-    const auto outcome = runSource("fun toInt\nend\ntoInt\nreturn toInt 42.0\n");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 42);
 }
 
 BOOST_AUTO_TEST_CASE(function_name_cannot_shadow_function)
@@ -535,21 +312,6 @@ BOOST_AUTO_TEST_CASE(member_and_constructor_overloads_inject_the_selected_source
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 30);
     BOOST_TEST(outcome.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(caller_information_values_can_be_reassigned_captured_and_returned_as_primitives) {
-    const auto outcome = runSource(
-        "delegate Query return int\n"
-        "fun keep callback:Query\nreturn callback\nend\n"
-        "fun capture file:filename line:linenumber\n"
-        "file = file.toUpper\nline = line + 1\n"
-        "return keep fun\nreturn file.length + line\nend\nend\n"
-        "callback = capture\nreturn Query.invoke callback\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
-    BOOST_TEST(outcome.returnTypeName == "int");
-    BOOST_TEST(outcome.integerValue == 23);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

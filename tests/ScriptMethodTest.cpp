@@ -21,28 +21,6 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
 
-BOOST_AUTO_TEST_CASE(foreign_modifier_preserves_identifiers_outside_declaration_headers) {
-    for (const auto* source : {
-        "foreign = 3\nforeign = foreign + 4\nreturn foreign\n",
-        "class Holder\nforeign = 3\nfun read\nreturn this.foreign + 4\nend\nend\n"
-            "holder = new Holder\nreturn holder.read\n",
-        "class Holder\nfun foreign value:int\nreturn value + 4\nend\nend\nreturn Holder.foreign 3\n",
-        "fun foreign value:int\nreturn value + 4\nend\nforeign 0\nreturn foreign 3\n",
-        "fun echo foreign:int\nreturn foreign + 4\nend\nreturn echo 3\n",
-        "native = 3\nnative = native + 4\nreturn native\n"
-    }) {
-        BOOST_TEST_CONTEXT(source) {
-            LanguageTestFixture fixture;
-            fixture.addFunction("main", source);
-            const auto compiled = fixture.compile();
-            BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-            const auto outcome = fixture.execute("main");
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.integerValue == 7);
-        }
-    }
-}
-
 BOOST_AUTO_TEST_CASE(foreign_struct_declarations_reuse_typed_constructor_and_accessor_calls) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
@@ -347,32 +325,6 @@ BOOST_AUTO_TEST_CASE(auto_static_methods_return_owned_structs_through_compiled_a
     }
 }
 
-BOOST_AUTO_TEST_CASE(receiver_inference_does_not_depend_on_preceding_static_call_resolution) {
-    const auto outcome = runSource(
-        "class Calculator\nbase = 7\n"
-        "fun offset\nreturn 2\nend\n"
-        "fun ready\nreturn true\nend\n"
-        "fun read\nif Calculator.ready\nreturn (Calculator.offset) + this.base\nend\nreturn 0\nend\n"
-        "fun render pattern:string\nif Calculator.ready\nreturn $(pattern)\nend\nreturn \"\"\nend\nend\n"
-        "owner = new Calculator\nassert (owner.render \"{this.base}\") == \"7\"\nreturn owner.read\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 9);
-}
-
-BOOST_AUTO_TEST_CASE(auto_static_recursive_calls_use_normal_return_inference) {
-    const auto outcome = runSource(
-        "class Calculator\n"
-        "fun factorial value:int\nif value <= 1\nreturn 1\nend\n"
-        "return value * (Calculator.factorial (value - 1))\nend\nend\n"
-        "return Calculator.factorial 5\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 120);
-}
-
 BOOST_AUTO_TEST_CASE(auto_static_frames_retain_private_declaring_authority_without_this) {
     for (const auto* declaration : {"class", "struct"}) {
         LanguageTestFixture fixture;
@@ -444,27 +396,6 @@ BOOST_AUTO_TEST_CASE(type_qualified_calls_require_static_overloads_and_preserve_
     BOOST_TEST(diagnostics.find("requires an instance receiver") != NomadString::npos);
 }
 
-BOOST_AUTO_TEST_CASE(shortcut_properties_use_expressions_statements_and_explicit_receivers) {
-    for (const auto* declaration : {"class", "struct"}) {
-        const auto outcome = runSource(
-            NomadString{declaration} + " Measure\nprivate stored = 1\n"
-            "fun change amount:int\nthis.stored = amount - 1\nend\n"
-            "prop width this.stored + 1\n"
-            "# comments and blank lines do not detach a setter\n\n"
-            "set this.change value\n"
-            "private prop secret this.stored\nset this.stored = value\n"
-            "prop doubled this.width * 2\n"
-            "prop protectedWidth this.stored + 1\nprivate set this.stored = value - 1\n"
-            "fun reset\nthis.protectedWidth = 4\nthis.secret = 3\nend\nend\n"
-            "owner = new Measure\nowner.width = 8\nassert owner.doubled == 16\n"
-            "owner.reset\nreturn owner.width\n"
-        );
-        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_TEST(outcome.integerValue == 4);
-    }
-}
-
 BOOST_AUTO_TEST_CASE(shortcut_getters_and_setters_allow_inline_fun_callbacks) {
     for (const auto* declaration : {"class", "struct"}) {
         LanguageTestFixture fixture;
@@ -513,26 +444,6 @@ BOOST_AUTO_TEST_CASE(shortcut_properties_reject_detached_setters_mixed_forms_and
     }
 }
 
-BOOST_AUTO_TEST_CASE(private_members_allow_access_from_the_declaring_type_on_any_receiver) {
-    for (const auto& declaration : {"class", "struct"}) {
-        const auto outcome = runSource(
-            NomadString{declaration} + " Counter\nprivate stored = 1\n"
-            "init start:int\nthis.stored = start\nend\n"
-            "private prop internalWidth\nreturn this.stored + 1\nset\nthis.stored = value - 1\nend\n"
-            "prop width\nreturn this.internalWidth\nprivate set # owner-only write\nthis.internalWidth = value\nend\n"
-            "private fun advance\nthis.width = this.width + 1\nend\n"
-            "fun update other:Counter\nother.stored = 3\nthis.width = 8\nthis.advance\n"
-            "return other.internalWidth + this.width\nend\nend\n"
-            "counter = new Counter 1\nother = new Counter 1\nassert counter.width == 2\n"
-            "assert (counter.update other) == 13\nassert other.width == " +
-            (NomadStringView{declaration} == "class" ? "4" : "2") + "\nreturn counter.width"
-        );
-        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_TEST(outcome.integerValue == 9);
-    }
-}
-
 BOOST_AUTO_TEST_CASE(private_member_access_is_not_granted_by_an_instance_or_a_shared_file) {
     for (const auto& declaration : {"class", "struct"}) {
         const auto definitions = NomadString{declaration} + " Counter\nprivate stored = 1\n"
@@ -564,20 +475,6 @@ BOOST_AUTO_TEST_CASE(private_member_access_is_not_granted_by_an_instance_or_a_sh
         BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.floatValue == 1.5);
-    }
-}
-
-BOOST_AUTO_TEST_CASE(private_setters_do_not_restrict_edits_to_public_struct_snapshots) {
-    for (const auto& declaration : {"class", "struct"}) {
-        const auto outcome = runSource(
-            "struct Point\nx = 1\nfun move\nthis.x = 9\nend\nend\n" +
-            NomadString{declaration} + " Owner\nprivate stored = new Point\n"
-            "prop position\nreturn this.stored\nprivate set\nthis.stored = value\nend\nend\n"
-            "owner = new Owner\nowner.position.x = 7\nowner.position.move\nreturn owner.position.x\n"
-        );
-        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_TEST(outcome.integerValue == 1);
     }
 }
 
@@ -769,23 +666,6 @@ BOOST_AUTO_TEST_CASE(private_modifiers_reject_unsupported_declarations_and_malfo
     BOOST_TEST(!compileErrors("hub shared\nprivate event changed\nend\n").empty());
 }
 
-BOOST_AUTO_TEST_CASE(private_types_are_allowed_in_private_backing_members_and_private_owner_apis) {
-    const auto outcome = runSource(
-        "private class Secret\nvalue = 7\nend\n"
-        "private struct State\nchild = new Secret\n"
-        "fun read value:Secret\nreturn value.value\nend\n"
-        "prop item\nreturn this.child\nend\nend\n"
-        "class Owner\nprivate state = new State\n"
-        "private fun read value:Secret\nreturn value.value\nend\n"
-        "private prop item\nreturn this.state.item\nend\n"
-        "fun read\nreturn this.item.value\nend\nend\n"
-        "return (new Owner).read\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 7);
-}
-
 BOOST_AUTO_TEST_CASE(public_signatures_and_inferred_members_cannot_expose_private_types) {
     for (const auto* declaration : {"class", "struct"}) {
         for (const auto* body : {
@@ -860,19 +740,6 @@ BOOST_AUTO_TEST_CASE(full_properties_use_accessors_and_do_not_allocate_variable_
     }
 }
 
-BOOST_AUTO_TEST_CASE(property_inference_follows_forward_getters_and_functions) {
-    const auto outcome = runSource(
-        "struct Measure\nstored = 0.0\n"
-        "prop width\nreturn this.height + (offset)\nset\nthis.stored = value - (offset)\nend\n"
-        "prop height\nreturn this.stored\nend\nend\n"
-        "fun offset\nreturn 1.5\nend\n"
-        "measure = new Measure\nmeasure.width = 4.5\nassert measure.height == 3.0\nreturn measure.width"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.floatValue == 4.5);
-}
-
 BOOST_AUTO_TEST_CASE(property_getters_and_setters_enforce_return_and_member_contracts) {
     const std::array invalidBodies{
         "prop width\nend\n",
@@ -930,23 +797,6 @@ BOOST_AUTO_TEST_CASE(property_returned_structs_are_snapshots_with_explicit_whole
         BOOST_TEST(outcome.integerValue == 5);
         BOOST_TEST(outcome.leakedStrings == 0);
     }
-}
-
-BOOST_AUTO_TEST_CASE(properties_on_empty_and_temporary_structs_use_ordinary_receiver_semantics) {
-    const auto outcome = runSource(
-        "struct Empty\nprop ready\nreturn true\nend\nend\n"
-        "struct Counter\nstored = 1\n"
-        "prop copy\nreturn this\nend\n"
-        "prop width\nreturn this.stored\nset\nthis.stored = value\nend\nend\n"
-        "fun change value:Counter\nvalue.width = 20\nend\n"
-        "assert (new Empty).ready\ncounter = new Counter\nchange counter\n"
-        "assert counter.width == 1\ncopy = counter.copy\ncopy.width = 5\n"
-        "counter.copy.width = 7\nassert counter.width == 1\n"
-        "assert (new Counter).width == 1\n(new Counter).width = 8\nreturn counter.width"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 1);
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_properties_borrow_stored_receivers_and_copy_returned_values) {
@@ -1083,20 +933,6 @@ BOOST_AUTO_TEST_CASE(methods_restore_receivers_after_nested_calls_and_argument_e
     BOOST_REQUIRE(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 14);
     BOOST_TEST(outcome.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(forward_and_recursive_method_calls_use_ordinary_returns) {
-    const auto outcome = runSource(
-        "class Calculator\n"
-        "fun first\nreturn this.second\nend\n"
-        "fun second\nreturn 42\nend\n"
-        "fun factorial value:int\nif value <= 1\nreturn 1\nend\n"
-        "return value * (this.factorial (value - 1))\nend\nend\n"
-        "owner = new Calculator\nassert (owner.first) == 42\nreturn owner.factorial 5"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 120);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_interpreter_and_host_methods_preserve_parameter_copies) {

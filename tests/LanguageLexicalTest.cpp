@@ -28,55 +28,6 @@ struct StringCase {
 
 BOOST_AUTO_TEST_SUITE(language_lexical)
 
-BOOST_AUTO_TEST_CASE(comments_are_ignored)
-{
-    const std::vector<IntegerCase> cases = {
-        {"# Leading comment\nreturn 1", 1},
-        {"return 2 # Trailing comment", 2},
-        {"a = 3 # Comment after assignment\n# Full line\n\nreturn a", 3},
-        {"return 4 #", 4},
-        {"#comment without space\nreturn 5", 5},
-    };
-
-    for (const auto& testCase: cases) {
-        BOOST_TEST_CONTEXT(testCase.source) {
-            const auto outcome = runSource(testCase.source);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.integerValue == testCase.expected);
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(comment_marker_inside_string_is_text)
-{
-    const auto outcome = runExpression("\"a # b\"");
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "a # b");
-}
-
-BOOST_AUTO_TEST_CASE(empty_and_comment_only_functions_return_void)
-{
-    for (const auto* source: {"", "# only a comment", "\n\n\n", "   \n\t\n"}) {
-        BOOST_TEST_CONTEXT("source: '" << source << "'") {
-            const auto outcome = runSource(source);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.returnTypeName == "void");
-            BOOST_TEST(!outcome.fault.has_value());
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(windows_line_endings_are_accepted)
-{
-    const auto outcome = runSource("a = 20\r\nb = 22\r\nreturn a + b\r\n");
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 42);
-}
-
 BOOST_AUTO_TEST_CASE(integer_literals)
 {
     const std::vector<IntegerCase> cases = {
@@ -107,30 +58,6 @@ BOOST_AUTO_TEST_CASE(integer_literals)
 BOOST_AUTO_TEST_CASE(integer_literal_out_of_range_is_rejected)
 {
     BOOST_TEST(!compileErrors("return 9223372036854775808").empty());
-}
-
-BOOST_AUTO_TEST_CASE(binary_operators_do_not_require_spaces)
-{
-    const std::vector<IntegerCase> cases = {
-        {"5+3", 8},
-        {"5*3", 15},
-        {"a=5\nb=1\nreturn a-b", 4},
-        {"a=5\nreturn a+1", 6},
-        {"return (5)-(3)", 2},
-        {"return 5 - -3", 8},
-    };
-
-    for (const auto& testCase: cases) {
-        BOOST_TEST_CONTEXT(testCase.source) {
-            const auto source = testCase.source.find("return") == std::string::npos
-                ? "return " + testCase.source
-                : testCase.source;
-            const auto outcome = runSource(source);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.integerValue == testCase.expected);
-        }
-    }
 }
 
 BOOST_AUTO_TEST_CASE(minus_followed_by_digit_is_a_negative_literal)
@@ -232,29 +159,6 @@ BOOST_AUTO_TEST_CASE(unrecognized_token_reports_location)
     BOOST_REQUIRE_MESSAGE(error != nullptr, fixture.getDiagnostics());
     BOOST_TEST(error->line == 2u);
     BOOST_TEST(error->column == 10u);
-}
-
-BOOST_AUTO_TEST_CASE(valid_identifiers)
-{
-    const std::vector<std::string> identifiers = {
-        "player",
-        "_player",
-        "score_1",
-        "camelCase",
-        "PascalCase",
-        "x",
-        "_",
-        "a1b2c3",
-    };
-
-    for (const auto& identifier: identifiers) {
-        BOOST_TEST_CONTEXT(identifier) {
-            const auto outcome = runSource(identifier + " = 7\nreturn " + identifier);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.integerValue == 7);
-        }
-    }
 }
 
 BOOST_AUTO_TEST_CASE(identifiers_are_case_sensitive)

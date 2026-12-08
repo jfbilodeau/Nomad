@@ -1106,93 +1106,6 @@ BOOST_AUTO_TEST_CASE(dynamic_format_evaluates_operand_once_and_does_not_execute_
     BOOST_TEST(outcome.leakedStrings == 0);
 }
 
-BOOST_AUTO_TEST_CASE(format_string_substitutes_variables)
-{
-    const auto outcome = runSource(
-        "name = \"J-F\"\n"
-        "score = 10\n"
-        "return $\"Player {name} got {score} points\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.returnTypeName == "string");
-    BOOST_TEST(outcome.text == "Player J-F got 10 points");
-}
-
-BOOST_AUTO_TEST_CASE(format_string_forms)
-{
-    const std::vector<std::pair<std::string, std::string>> cases = {
-        {"return $\"\"", ""},
-        {"return $\"no placeholders\"", "no placeholders"},
-        {"a = 1\nreturn $\"{a}\"", "1"},
-        {"a = 1\nb = 2\nreturn $\"{a}{b}\"", "12"},
-        {"a = -3\nreturn $\"[{a}]\"", "[-3]"},
-        {"a = 1\nreturn $\"{a} and {a}\"", "1 and 1"},
-        {"flag = true\nreturn $\"{flag}\"", "true"},
-        {"text = \"inner\"\nreturn $\"<{text}>\"", "<inner>"},
-        {"return $\"line\\nbreak\"", "line\nbreak"},
-        {"global.formatValue = 5\nreturn $\"{global.formatValue}\"", "5"},
-        {"const LIMIT = 9\nreturn $\"{LIMIT}\"", "9"},
-    };
-
-    for (const auto& [source, expected]: cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runSource(source);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.text == expected);
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(format_string_uses_current_values)
-{
-    const auto outcome = runSource(
-        "fun describe value:int\n"
-        "    return $\"value={value}\"\n"
-        "end\n"
-        "first = describe 1\n"
-        "second = describe 2\n"
-        "return $\"{first},{second}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "value=1,value=2");
-}
-
-BOOST_AUTO_TEST_CASE(format_string_calls_parameterless_functions)
-{
-    const auto outcome = runSource(
-        "fun answer\n"
-        "    return 42\n"
-        "end\n"
-        "fun label\n"
-        "    return \"x\"\n"
-        "end\n"
-        "return $\"{label}={answer}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "x=42");
-}
-
-BOOST_AUTO_TEST_CASE(format_string_function_preserves_caller_state)
-{
-    const auto outcome = runSource(
-        "fun answer\n"
-        "    value = 40 + 2\n"
-        "    return value\n"
-        "end\n"
-        "before = 7\n"
-        "text = $\"{answer}\"\n"
-        "after = before + 1\n"
-        "return $\"{before}:{text}:{after}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "7:42:8");
-}
-
 BOOST_AUTO_TEST_CASE(format_string_rejects_unknown_identifiers)
 {
     const auto errors = compileErrors("return $\"{missing}\"");
@@ -1358,19 +1271,6 @@ BOOST_AUTO_TEST_CASE(format_string_expression_calls_native_functions)
     BOOST_TEST(outcome.leakedStrings == 0);
 }
 
-BOOST_AUTO_TEST_CASE(format_string_expression_uses_forward_inferred_local_type)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("main", "value = zAnswer\nreturn $\"{value + 1}\"");
-    fixture.addFunction("zAnswer", "return 41");
-
-    const auto compiled = fixture.compile();
-    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main");
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.text == "42");
-}
-
 BOOST_AUTO_TEST_CASE(format_string_expression_reads_dynamic_values_at_execution)
 {
     LanguageTestFixture fixture;
@@ -1388,19 +1288,6 @@ BOOST_AUTO_TEST_CASE(format_string_expression_reads_dynamic_values_at_execution)
     BOOST_TEST(fixture.execute("main").text == "4");
     current = 10;
     BOOST_TEST(fixture.execute("main").text == "11");
-}
-
-BOOST_AUTO_TEST_CASE(format_string_expression_placeholders_execute_in_source_order)
-{
-    const auto outcome = runSource(
-        "fun advance\n    global.score = global.score + 1\n    return global.score\nend\n"
-        "global.score = 0\n"
-        "return $\"{global.score}:{advance + 0}:{global.score}:{advance}:{global.score + 0}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.text == "0:1:1:2:2");
 }
 
 BOOST_AUTO_TEST_CASE(format_string_expression_preserves_enclosing_operands)

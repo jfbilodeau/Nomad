@@ -2103,18 +2103,6 @@ BOOST_AUTO_TEST_CASE(event_declaration_registers_event)
     BOOST_TEST(event->parameters[2].typeName == "string");
 }
 
-BOOST_AUTO_TEST_CASE(event_without_parameters)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("main", "delegate simpleEvent");
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-
-    const auto* event = fixture.getRuntime().getDelegateDefinition(fixture.getRuntime().getDelegateId("simpleEvent"));
-    BOOST_REQUIRE(event != nullptr);
-    BOOST_TEST(event->parameters.empty());
-}
-
 BOOST_AUTO_TEST_CASE(delegate_signatures_are_named_types_with_independent_notification_identities) {
     LanguageTestFixture fixture;
     fixture.addFunction("aConsumer",
@@ -2149,35 +2137,6 @@ BOOST_AUTO_TEST_CASE(delegate_signatures_are_named_types_with_independent_notifi
     const auto* member = hub->getMember("Changed");
     BOOST_REQUIRE(member != nullptr);
     BOOST_TEST(std::get<DelegateId>(*member) == runtime.getDelegateId("signals.Changed"));
-}
-
-BOOST_AUTO_TEST_CASE(signature_selectors_are_values_distinct_from_callback_objects) {
-    SystemLanguageTestFixture fixture;
-    fixture.addFunction("main",
-        "delegate Measure value:int return float\n"
-        "delegate Equivalent renamed:int return float\n"
-        "assert Measure.name == \"Measure\"\n"
-        "fun erase signature:delegate\nreturn signature\nend\n"
-        "fun select signature:delegate<Measure>\nreturn signature\nend\n"
-        "class Holder\nsignature = Measure\nend\n"
-        "holder = new Holder\n"
-        "assert holder.signature.name == \"Measure\"\n"
-        "assert holder.signature.parameterCount == 1\n"
-        "assert holder.signature.returnTypeName == \"float\"\n"
-        "previousResult = 42\n"
-        "signature = erase (select Equivalent)\n"
-        "assert previousResult == 42\n"
-        "assert holder.signature.name == \"Measure\"\n"
-        "assert signature.name == \"Equivalent\"\n"
-        "assert signature.parameterCount == 1\n"
-        "assert signature.returnTypeName == \"float\"\n"
-        "return $\"{signature.name}:{signature.parameterCount}:{signature.returnTypeName}\"\n"
-    );
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.text == "Equivalent:1:float");
 }
 
 BOOST_AUTO_TEST_CASE(signature_metadata_is_read_only_and_does_not_invoke_callbacks) {
@@ -2567,22 +2526,6 @@ BOOST_AUTO_TEST_CASE(closure_target_metadata_filters_file_entries_without_confus
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 23);
     BOOST_TEST(outcome.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(closure_metadata_reads_captured_targets_without_invoking_them) {
-    SystemLanguageTestFixture fixture;
-    fixture.addFunction("main",
-        "delegate Query value:int return int\n"
-        "fun describe callback:Query\n"
-        "assert callback.module == \"\"\nassert callback.fileName == \"main.nomad\"\n"
-        "assert callback.sourcePath == \"main.nomad\"\nassert callback.isScriptEntry == false\n"
-        "assert callback.name != \"\"\nassert callback.qualifiedName != \"\"\nreturn callback.sourcePath\nend\n"
-        "offset = 42\nreturn describe fun value\nassert false\nreturn value + offset\nend\n"
-    );
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main");
-    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
-    BOOST_TEST(outcome.text == "main.nomad");
 }
 
 BOOST_AUTO_TEST_CASE(closure_metadata_is_read_only_distinct_from_signatures_and_rejects_empty_targets) {

@@ -585,21 +585,6 @@ BOOST_AUTO_TEST_CASE(arrays_are_available_without_registering_the_collections_mo
     BOOST_TEST(outcome.leakedStrings == 0);
 }
 
-BOOST_AUTO_TEST_CASE(array_dimension_expressions_execute_once_in_existing_argument_order) {
-    nomad::test::LanguageTestFixture fixture;
-    fixture.addFunction("main",
-        "hub probe\norder = 0\nend\n"
-        "fun dimension value:int\nprobe.order = probe.order * 10 + value\nreturn value\nend\n"
-        "grid = new int[dimension 2 dimension 3]\n"
-        "assert probe.order == 32\nassert grid.count == 6\n"
-        "grid[1 2] = 42\nreturn grid[1 2]\n"
-    );
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main");
-    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 42);
-}
-
 BOOST_AUTO_TEST_CASE(array_bracket_construction_preserves_runtime_dimension_validation) {
     for (const auto* source : {
         "return new int[(-1)]",
@@ -611,25 +596,6 @@ BOOST_AUTO_TEST_CASE(array_bracket_construction_preserves_runtime_dimension_vali
         BOOST_REQUIRE(outcome.fault);
         BOOST_TEST(outcome.fault->find("must be non-negative") != NomadString::npos);
     }
-}
-
-BOOST_AUTO_TEST_CASE(array_count_and_shape_use_existing_sizes_and_return_detached_arrays) {
-    const auto outcome = nomad::test::runSource(
-        "fun inspect values:ReadOnlyArray1<int>\nreturn values.count + values.shape[0]\nend\n"
-        "line = new int[3]\ngrid = new string[2 4]\nvolume = new float[1 2 3]\n"
-        "assert line.count == 3\nassert grid.count == 8\nassert volume.count == 6\n"
-        "assert (inspect line.toReadOnly) == 6\n"
-        "first = volume.shape\nsecond = volume.shape\n"
-        "assert first.count == 3\nassert first[0] == 1\nassert first[1] == 2\nassert first[2] == 3\n"
-        "first[0] = 99\nassert second[0] == 1\nassert volume.shape[0] == 1\n"
-        "snapshot = grid.toReadOnly\nsnapshotShape = snapshot.shape\nsnapshotShape[1] = 99\n"
-        "assert snapshot.count == 8\nassert snapshot.shape[1] == 4\nassert grid.shape[1] == 4\n"
-        "inlineShape = new int[1 2 3].shape\nassert inlineShape[1] == 2\n"
-        "return volume.count\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 6);
 }
 
 BOOST_AUTO_TEST_CASE(empty_array_shapes_survive_snapshots_and_iteration) {

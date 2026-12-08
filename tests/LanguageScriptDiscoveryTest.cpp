@@ -131,60 +131,6 @@ BOOST_AUTO_TEST_CASE(file_private_interpreter_lookup_uses_active_frames_not_supp
     }
 }
 
-BOOST_AUTO_TEST_CASE(file_private_hub_reference_initializers_and_qualified_member_calls_execute_normally) {
-    const auto outcome = runSource(
-        "private class CounterState\nvalue = 0\nend\n"
-        "private const increment = 2\n"
-        "open hub counters\nprivate state = new CounterState\n"
-        "private fun advance\n"
-        "counters.state.value = counters.state.value + increment\nreturn counters.state.value\nend\n"
-        "fun next\nreturn counters.advance\nend\nend\n"
-        "assert (counters.next) == 2\nassert (counters.next) == 4\nreturn counters.next\n"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.integerValue == 6);
-}
-
-BOOST_AUTO_TEST_CASE(script_names_are_derived_from_relative_paths)
-{
-    TestDirectory directory("nomad_language_test_names");
-    directory.write("init.nomad", "return 1");
-    directory.write("entities/player.nomad", "return 2");
-    directory.write("scene/play/intro.nomad", "return 3");
-    directory.write("notes.txt", "this is not a function");
-    directory.write("entities/readme.md", "neither is this");
-
-    LanguageTestFixture fixture;
-    fixture.addSources(loadSourcePaths(std::vector{directory.getPath()}));
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-
-    auto& runtime = fixture.getRuntime();
-    BOOST_TEST(runtime.getScriptFunctionId("init").isValid());
-    BOOST_TEST(runtime.getScriptFunctionId("entities.player").isValid());
-    BOOST_TEST(runtime.getScriptFunctionId("scene.play.intro").isValid());
-    BOOST_TEST(runtime.getScriptFunctionId("notes").isInvalid());
-    BOOST_TEST(runtime.getScriptFunctionId("entities.readme").isInvalid());
-
-    BOOST_TEST(fixture.execute("init").integerValue == 1);
-    BOOST_TEST(fixture.execute("entities.player").integerValue == 2);
-    BOOST_TEST(fixture.execute("scene.play.intro").integerValue == 3);
-}
-
-BOOST_AUTO_TEST_CASE(discovered_functions_call_each_other)
-{
-    TestDirectory directory("nomad_language_test_calls");
-    directory.write("init.nomad", "return entities.player.speed 3");
-    directory.write("entities/player/speed.nomad", "params factor:int\nreturn factor * 5");
-
-    LanguageTestFixture fixture;
-    fixture.addSources(loadSourcePaths(std::vector{directory.getPath()}));
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_TEST(fixture.execute("init").integerValue == 15);
-}
-
 BOOST_AUTO_TEST_CASE(object_script_bodies_remain_bound_while_receiver_independent_helpers_are_auto_static) {
     LanguageTestFixture fixture;
     fixture.addSources({{
