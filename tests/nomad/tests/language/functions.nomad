@@ -139,7 +139,7 @@ it "overloads native value-returning functions with a parameterless void functio
 end
 
 it "reassigns captures and returns caller information as primitive values" fun
-    expect caller.main == 23
+    expect caller.main == 27
 end
 
 private fun sourceOverloadCount value:float

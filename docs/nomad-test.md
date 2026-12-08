@@ -177,7 +177,9 @@ it does not create another Runtime or VM.
 
 The repository's manually runnable test project is in `tests/nomad`. Its
 `nomad.toml` uses the default `tests` directory for language and public-API
-behavior cases under `tests/nomad/tests`. Supporting sources under
+behavior cases under `tests/nomad/tests`, organized into `language`, `collections`,
+and `system` subdirectories. Test discovery includes these subdirectories
+automatically. Supporting sources under
 `tests/nomad/scripts` provide declarations and callable entry fixtures. Their
 entry bodies run only when a case calls them. Run the project from the repository
 root with a matching built SDK:

@@ -64,7 +64,7 @@ it "selects conversion overloads from the argument type" fun
 end
 
 it "provides pi as a floating-point constant" fun
-    expect pi == (math.arcCosine (-1.0))
+    expect pi == (math.arcCosine -1.0)
 end
 
 it "preserves primitive types and values in constant declarations" fun

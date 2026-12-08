@@ -1,14 +1,18 @@
 delegate CallerPrimitiveQuery return int
+
 fun keepCallerPrimitive callback:CallerPrimitiveQuery
-return callback
+    return callback
 end
+
 fun captureCallerPrimitive file:filename line:linenumber
-file = file.toUpper
-line = line + 1
-return keepCallerPrimitive fun
-return file.length + line
+    file = file.toUpper
+    line = line + 1
+
+    return keepCallerPrimitive fun
+        return file.length + line
+    end
 end
-end
-callback = captureCallerPrimitive
+
+callback = captureCallerPrimitive # Its source line contributes to the expected result.
+
 return CallerPrimitiveQuery.invoke callback
-# The capture call stays on line 12 to preserve its caller-information input.
