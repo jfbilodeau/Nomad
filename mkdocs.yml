@@ -32,6 +32,7 @@ nav:
       - Logging: nomad-log.md
       - Operating system: nomad-os.md
       - System: nomad-system.md
+      - Testing: nomad-test.md
       - Game: nomad-game.md
   - Building from source: building.md
   - Contributing documentation: documentation.md

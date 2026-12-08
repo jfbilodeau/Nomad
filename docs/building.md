@@ -40,6 +40,11 @@ command. Reuse the same preset and build directory for incremental builds.
 
 ## Running tests
 
+The initial Nomad arithmetic and control-flow cases live in `tests/nomad`.
+Run them with the ordinary runtime and a separate test-project configuration
+selecting the [test module](nomad-test.md). They are not yet wired into CTest;
+the existing C++ suites remain in place.
+
 Use **CMake: run unit tests** in VS Code to run the unit set together with the
 unit-only preset matching the active configure preset. It is the default test
 task. Each platform/configuration also has a `-unit` test preset, such as

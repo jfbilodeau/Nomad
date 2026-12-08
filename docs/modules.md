@@ -21,6 +21,7 @@ The SDK provides:
 | [system](nomad-system.md) | Math functions, conversions, callable discovery, and orderly shutdown. |
 | [game](nomad-game.md) | Windows, input, graphics, audio, scenes, entities, and game resources. Requires `system`. |
 | [os](nomad-os.md) | Startup arguments, environment, platform and architecture enums, and paths through the `os` hub. Requires `collections`. |
+| [test](nomad-test.md) | Named test cases and nonfatal expectations without a game loop. Requires `collections` and `system`. |
 
 Dependencies are selected automatically. Listing only `game` also
 loads `system`. A system-only project can select `["system"]`
@@ -118,6 +119,8 @@ Each runnable module owns its entry convention. The game module executes
 `game.entry` (default `main`), which must take no arguments and return `void`,
 then runs its main-thread event loop. API-only modules such as `system`
 do not provide a runnable entry.
+The `test` module instead runs registration file entries followed by their named
+cases. Select it in a separate test-project configuration, not alongside `game`.
 
 `system.exit` requests orderly shutdown after the current script invocation.
 

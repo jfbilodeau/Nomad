@@ -4828,6 +4828,30 @@ Validation completed:
 
 Stop for review before the source test registry and nonfatal expect increment.
 
+##### Nomad-first test module foundation: implementation in progress
+
+The user approved one runnable foundation before discovery and CLI integration:
+
+- Add the ordinary test module, root test/expect functions, and Test hub.
+  Keep the registry, TestInstance class, entry filtering, invocation, counters,
+  and reporting in Nomad. A native module bootstrap only invokes Test.run on
+  the existing application VM.
+- Use existing scripts.directories in a separate test-project configuration
+  to select application registration files. Filter compiled TestScript results
+  by isScriptEntry and empty application-module ownership, then execute all
+  registration entries before invoking any registered TestCallback cases.
+- Failed expectations continue and retain the original basename and line.
+  User selected suite-level failures for expectations outside a running case,
+  and a failing process result for an empty suite.
+- Preserve ordinary assert settings and fatal runtime-error behavior. Do not
+  add exception recovery, VM instructions, source-discovery APIs, or another
+  Runtime. Do not remove existing C++ behavioral coverage yet.
+- Add a small source arithmetic/control-flow pilot and focused module-host
+  regression sources. Build and smoke tests only; do not execute CTest.
+
+Stop for review. Configurable application/module test-source selection,
+nomad test and wrapper forwarding, and later CTest integration remain next.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
