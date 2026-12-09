@@ -120,6 +120,49 @@ HubAdapter::HubAdapter(Runtime& runtime, BindingHub contract):
 
         m_functions.push_back(resolved.id);
     }
+
+    for (const auto& expected : m_contract.functionTemplates) {
+        const auto name = qualify(expected.name);
+        std::vector<CallableId> candidates;
+        runtime.getFunctionIds(name, candidates);
+        auto selected = CallableId::INVALID;
+        for (const auto id : candidates) {
+            const auto* declaration = runtime.getNativeFunctionTemplate(id);
+            if (
+                declaration == nullptr ||
+                declaration->getDeclaringHub() != hub ||
+                declaration->getSignature().typeParameters != expected.typeParameters ||
+                declaration->getReturnTypeName() != expected.returnType ||
+                declaration->getParameterCount() != expected.parameters.size()
+            ) {
+                continue;
+            }
+
+            auto matches = true;
+            for (auto index = NomadIndex{0}; index < expected.parameters.size(); ++index) {
+                if (declaration->getParameterTypeName(index) != expected.parameters[index].type) {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (!matches) {
+                continue;
+            }
+
+            if (selected.isValid()) {
+                hubAdapterError("ambiguous foreign function template '" + name + "'");
+            }
+
+            selected = id;
+        }
+
+        if (selected.isInvalid()) {
+            hubAdapterError("foreign function template signature mismatch for '" + name + "'");
+        }
+
+        m_functionTemplates.push_back(selected);
+    }
 }
 
 Runtime& HubAdapter::getRuntime() const {
@@ -164,6 +207,14 @@ CallableId HubAdapter::getFunctionId(const NomadIndex slot) const {
     }
 
     return m_functions[slot];
+}
+
+CallableId HubAdapter::getFunctionTemplateId(const NomadIndex slot) const {
+    if (slot >= m_functionTemplates.size()) {
+        hubAdapterError("function template slot out of range for '" + m_contract.name + "'");
+    }
+
+    return m_functionTemplates[slot];
 }
 
 } // namespace nomad

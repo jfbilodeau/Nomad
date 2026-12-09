@@ -335,7 +335,26 @@ void writeHubContract(
     appendValueNames(used, hub.constants);
     appendValueNames(used, hub.properties);
     appendCallableNames(used, hub.functions);
-    writeEnumContracts(source, model, used);
+    writeEnumContracts(source, model, used, !hub.foreignFunctionTemplates.empty());
+    if (!hub.foreignFunctionTemplates.empty()) {
+        source << "        {\n";
+        for (const auto& function : hub.foreignFunctionTemplates) {
+            source << "            {\"" << function.name << "\", {";
+            for (const auto& parameter : function.typeParameters) {
+                source << "\"" << parameter << "\", ";
+            }
+
+            source << "}, {";
+            for (const auto& parameter : function.parameters) {
+                source << "{\"" << parameter.name << "\", \"" << parameter.type << "\"}, ";
+            }
+
+            source << "}, \"" << function.returnType << "\"},\n";
+        }
+
+        source << "        }\n";
+    }
+
     source << "    };\n\n    return contract;\n}\n\n} // namespace\n\n";
 }
 
@@ -1084,7 +1103,7 @@ bool hasForeignBindings(const BindingWrapperType& type) {
 }
 
 bool hasForeignBindings(const BindingWrapperHub& hub) {
-    return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty();
+    return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty() || !hub.foreignFunctionTemplates.empty();
 }
 
 void writeForeignArguments(
@@ -1286,7 +1305,9 @@ void writeForeignHubBindings(
 
     const auto name = typeIdentifier(hub.name) + "ForeignBindings";
     const auto contractName = "foreignHubContract" + std::to_string(index);
-    const BindingWrapperHub contract{hub.name, {}, {}, hub.foreignProperties, hub.foreignFunctions};
+    const BindingWrapperHub contract{
+        hub.name, {}, {}, hub.foreignProperties, hub.foreignFunctions, {}, {}, hub.foreignFunctionTemplates
+    };
     writeHubContract(model, contract, contractName, source);
     header << "class " << name << " final {\npublic:\n"
         "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);\n\n";
@@ -1299,7 +1320,103 @@ void writeForeignHubBindings(
             "adapter.getFunctionId(" + std::to_string(slot) + ")", true);
     }
 
+    for (auto slot = NomadIndex{0}; slot < hub.foreignFunctionTemplates.size(); ++slot) {
+        const auto& function = hub.foreignFunctionTemplates[slot];
+        header << "    template<typename Function>\n"
+            "        requires nomad::binding::ForeignCallback<Function, nomad::NativeFunctionFn, "
+            "const std::vector<const nomad::Type*>&, const std::vector<nomad::Parameter>&, const nomad::Type*>\n";
+        writeSignature(header, "static void ", "bind" + accessorSuffix(function.name) + "Factory",
+            {{"nomad::Runtime&", "runtime"}, {"Function", "function"}}, " {\n", 4);
+        header << "        nomad::binding::requireForeignCallback(function);\n"
+            "        runtime.bindNativeFunctionTemplate(\n"
+            "            bind(runtime).getFunctionTemplateId(" << slot << "),\n"
+            "            std::move(function)\n"
+            "        );\n    }\n\n";
+    }
+
     header << "};\n\n";
+}
+
+void writeRequiredImplementation(
+    const BindingModel& model,
+    const NomadString& owner,
+    const BindingCallable& function,
+    const NomadString& target,
+    const bool hub,
+    const bool constructor,
+    std::ostream& header,
+    std::ostream& moduleSource
+) {
+    const auto name = function.name;
+    const auto result = constructor ? "nomad::NomadObject*" : valueCppType(model, function.returnType);
+    CppParameters parameters{{"nomad::VirtualMachine&", "machine"}};
+    if (!hub && !constructor) {
+        parameters.emplace_back("const " + typeIdentifier(owner) + "&", "receiver");
+    }
+
+    const auto arguments = valueParameters(model, function.parameters);
+    parameters.insert(parameters.end(), arguments.begin(), arguments.end());
+    writeSignature(header, "static " + NomadString(result) + " ", name, parameters, ";\n", 4);
+    moduleSource << "    {\n"
+        "        const auto& adapter = " << typeIdentifier(owner) << "ForeignBindings::bind(runtime);\n"
+        "        const auto id = " << target << ";\n"
+        "        const auto* callable = &nomad::binding::requireForeign"
+        << (constructor ? "Constructor" : hub ? "Function" : "Method")
+        << "(runtime, id" << (hub ? "" : ", adapter.getType()") << ");\n"
+        "        runtime.bindNative" << (constructor ? "Constructor" : hub ? "Function" : "Method")
+        << "(id, [callable](nomad::VirtualMachine* machine) {\n";
+    writeForeignArguments(moduleSource, model, function.parameters);
+    if (!hub && !constructor) {
+        moduleSource << "            const " << typeIdentifier(owner) << " receiver(*machine, machine->getThis());\n";
+    }
+
+    moduleSource << (constructor ? "            auto* object = " :
+        function.returnType == VOID_TYPE_NAME ? "            " : "            auto returnValue = ")
+        << typeIdentifier(owner) << "ForeignImplementation::" << name << "(*machine";
+    if (!hub && !constructor) {
+        moduleSource << ", receiver";
+    }
+
+    for (const auto& parameter : function.parameters) {
+        moduleSource << ", " << parameterName(parameter);
+    }
+
+    moduleSource << ");\n";
+    if (constructor) {
+        moduleSource << "            if (object == nullptr) {\n"
+            "                throw nomad::NomadException(\"Foreign binding: constructor returned a null object\");\n"
+            "            }\n\n"
+            "            machine->getResult().setObjectValue(object);\n";
+    } else if (function.returnType != VOID_TYPE_NAME) {
+        writeForeignResult(moduleSource, model, function.returnType);
+    }
+
+    moduleSource << "        });\n    }\n\n";
+}
+
+void writeRequiredProperties(
+    const BindingModel& model,
+    const NomadString& owner,
+    const std::vector<BindingProperty>& properties,
+    const bool hub,
+    std::ostream& header,
+    std::ostream& moduleSource
+) {
+    for (auto slot = NomadIndex{0}; slot < properties.size(); ++slot) {
+        const auto& property = properties[slot];
+        const auto target = "adapter.getPropertyBinding(" + std::to_string(slot) + ")";
+        if (property.readable) {
+            writeRequiredImplementation(model, owner,
+                {"get" + accessorSuffix(property.name), {}, property.type},
+                target + ".getterId", hub, false, header, moduleSource);
+        }
+
+        if (property.writable) {
+            writeRequiredImplementation(model, owner,
+                {"set" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME},
+                target + ".setterId", hub, false, header, moduleSource);
+        }
+    }
 }
 
 } // namespace
@@ -1354,7 +1471,11 @@ void validateWrapperModel(
 
         if (hasForeignBindings(type)) {
             const auto foreignName = name + "ForeignBindings";
-            if (!names.insert(foreignName).second || type.kind != BindingTypeKind::Class) {
+            if (
+                !names.insert(foreignName).second ||
+                !names.insert(name + "ForeignImplementation").second ||
+                type.kind != BindingTypeKind::Class
+            ) {
                 generatorError("invalid or conflicting foreign class binding '" + type.name + "'");
             }
 
@@ -1405,7 +1526,10 @@ void validateWrapperModel(
 
         if (hasForeignBindings(hub)) {
             const auto foreignName = typeIdentifier(hub.name) + "ForeignBindings";
-            if (!names.insert(foreignName).second) {
+            if (
+                !names.insert(foreignName).second ||
+                !names.insert(typeIdentifier(hub.name) + "ForeignImplementation").second
+            ) {
                 generatorError("C++ foreign hub binding name collision: '" + foreignName + "'");
             }
 
@@ -1426,6 +1550,13 @@ void validateWrapperModel(
                 auto binder = function;
                 binder.name = "bind" + accessorSuffix(function.name);
                 addCallable(model, foreignMembers, typeNames, hub.name, binder, false);
+            }
+
+            for (const auto& function : hub.foreignFunctionTemplates) {
+                const auto binder = "bind" + accessorSuffix(function.name) + "Factory";
+                if (!foreignMembers.names.insert(binder).second || typeNames.contains(binder)) {
+                    generatorError("C++ foreign template factory name collision in '" + hub.name + "." + function.name + "'");
+                }
             }
         }
     }
@@ -1449,6 +1580,60 @@ void renderWrapperBindings(const BindingModel& model, std::ostream& header, std:
     for (auto index = NomadIndex{0}; index < model.hubs.size(); ++index) {
         writeForeignHubBindings(model, model.hubs[index], index, header, source);
     }
+}
+
+void renderForeignImplementations(const BindingModel& model, std::ostream& header, std::ostream& moduleSource) {
+    moduleSource << "void bindForeignImplementations(nomad::Runtime& runtime) {\n";
+    for (const auto& type : model.types) {
+        if (!hasForeignBindings(type)) {
+            continue;
+        }
+
+        header << "class " << typeIdentifier(type.name) << "ForeignImplementation final {\npublic:\n";
+        writeRequiredProperties(model, type.name, type.foreignProperties, false, header, moduleSource);
+        for (auto slot = NomadIndex{0}; slot < type.foreignMethods.size(); ++slot) {
+            writeRequiredImplementation(model, type.name, type.foreignMethods[slot],
+                "adapter.getMethodBinding(" + std::to_string(slot) + ").id", false, false, header, moduleSource);
+        }
+
+        for (auto slot = NomadIndex{0}; slot < type.foreignConstructors.size(); ++slot) {
+            writeRequiredImplementation(model, type.name,
+                {"construct", type.foreignConstructors[slot], VOID_TYPE_NAME},
+                "adapter.getConstructorId(" + std::to_string(slot) + ")", false, true, header, moduleSource);
+        }
+
+        header << "};\n\n";
+    }
+
+    for (const auto& hub : model.hubs) {
+        if (!hasForeignBindings(hub)) {
+            continue;
+        }
+
+        header << "class " << typeIdentifier(hub.name) << "ForeignImplementation final {\npublic:\n";
+        writeRequiredProperties(model, hub.name, hub.foreignProperties, true, header, moduleSource);
+        for (auto slot = NomadIndex{0}; slot < hub.foreignFunctions.size(); ++slot) {
+            writeRequiredImplementation(model, hub.name, hub.foreignFunctions[slot],
+                "adapter.getFunctionId(" + std::to_string(slot) + ")", true, false, header, moduleSource);
+        }
+
+        for (auto slot = NomadIndex{0}; slot < hub.foreignFunctionTemplates.size(); ++slot) {
+            const auto& function = hub.foreignFunctionTemplates[slot];
+            const auto name = "create" + accessorSuffix(function.name) + "Specialization";
+            writeSignature(header, "static nomad::NativeFunctionFn ", name, {
+                {"const std::vector<const nomad::Type*>&", "typeArguments"},
+                {"const std::vector<nomad::Parameter>&", "parameters"},
+                {"const nomad::Type*", "returnType"}
+            }, ";\n", 4);
+            moduleSource << "    " << typeIdentifier(hub.name) << "ForeignBindings::bind"
+                << accessorSuffix(function.name) << "Factory(runtime, &"
+                << typeIdentifier(hub.name) << "ForeignImplementation::" << name << ");\n\n";
+        }
+
+        header << "};\n\n";
+    }
+
+    moduleSource << "}\n\n";
 }
 
 } // namespace nomad::binding

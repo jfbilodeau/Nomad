@@ -22,5 +22,6 @@ void validateWrapperModel(
     std::set<NomadString>& names
 );
 void renderWrapperBindings(const BindingModel& model, std::ostream& header, std::ostream& source);
+void renderForeignImplementations(const BindingModel& model, std::ostream& header, std::ostream& moduleSource);
 
 } // namespace nomad::binding

@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <nomad/modules/HubAdapter.hpp>
 #include <nomad/modules/ScriptClassBinding.hpp>
 
 #include <optional>
@@ -37,12 +38,18 @@ struct BindingWrapperHub {
     std::vector<BindingCallable> functions;
     std::vector<BindingProperty> foreignProperties{};
     std::vector<BindingCallable> foreignFunctions{};
+    std::vector<BindingFunctionTemplate> foreignFunctionTemplates{};
 };
 
 struct BindingDelegate {
     NomadString name;
     std::vector<BindingField> parameters;
     NomadString returnType;
+};
+
+struct BindingSourceFile {
+    NomadString path;
+    NomadString checksum;
 };
 
 struct BindingModel {
@@ -52,6 +59,8 @@ struct BindingModel {
     std::vector<BindingWrapperType> types{};
     std::vector<BindingWrapperHub> hubs{};
     std::vector<BindingDelegate> delegates{};
+    NomadString sourceDirectory{};
+    std::vector<BindingSourceFile> sourceFiles{};
 };
 
 struct BindingOutput {

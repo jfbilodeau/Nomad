@@ -258,6 +258,21 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
         for (const auto& loaded : m_modules) {
             auto* module = loaded.get();
             m_compiler->registerPhaseHook([module](CompilerContext* context, const CompilationPhase phase) {
+                if (
+                    phase == CompilationPhase::Parse &&
+                    !context->hasError() &&
+                    module->bindings != nullptr &&
+                    module->bindings->bindImplementations != nullptr
+                ) {
+                    try {
+                        module->bindings->bindImplementations(*module->context.runtime);
+                    } catch (const NomadBug&) {
+                        throw;
+                    } catch (const NomadException& error) {
+                        throw ModuleException("Module '" + module->name + "' foreign implementations failed: " + error.what());
+                    }
+                }
+
                 const auto index = static_cast<NomadIndex>(phase) - 1U;
                 if (index < PHASE_CALLBACKS.size()) {
                     const auto& callback = module->callbacks.*PHASE_CALLBACKS[index];

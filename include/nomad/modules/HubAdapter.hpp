@@ -8,6 +8,15 @@
 
 namespace nomad {
 
+struct BindingFunctionTemplate {
+    NomadString name;
+    std::vector<NomadString> typeParameters;
+    std::vector<BindingField> parameters;
+    NomadString returnType;
+
+    [[nodiscard]] bool operator==(const BindingFunctionTemplate&) const = default;
+};
+
 struct BindingHub {
     NomadString name;
     std::vector<BindingField> variables;
@@ -15,6 +24,7 @@ struct BindingHub {
     std::vector<BindingProperty> properties;
     std::vector<BindingMethod> functions;
     std::vector<BindingEnum> enums{};
+    std::vector<BindingFunctionTemplate> functionTemplates{};
 
     [[nodiscard]] bool operator==(const BindingHub&) const = default;
 };
@@ -42,6 +52,7 @@ public:
     [[nodiscard]] const ConstantBinding& getConstantBinding(NomadIndex slot) const;
     [[nodiscard]] const TypeAdapter::PropertyBinding& getPropertyBinding(NomadIndex slot) const;
     [[nodiscard]] CallableId getFunctionId(NomadIndex slot) const;
+    [[nodiscard]] CallableId getFunctionTemplateId(NomadIndex slot) const;
 
 private:
     Runtime& m_runtime;
@@ -51,6 +62,7 @@ private:
     std::vector<ConstantBinding> m_constants;
     std::vector<TypeAdapter::PropertyBinding> m_properties;
     std::vector<CallableId> m_functions;
+    std::vector<CallableId> m_functionTemplates;
 };
 
 } // namespace nomad

@@ -173,6 +173,7 @@ target_link_libraries(nomad-language
     Boost::spirit
     PRIVATE
     Boost::scope_exit
+    Boost::uuid
     tomlplusplus::tomlplusplus
     ${CMAKE_DL_LIBS}
 )

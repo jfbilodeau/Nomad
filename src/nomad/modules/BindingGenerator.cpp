@@ -17,13 +17,17 @@
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
 
+#include <boost/uuid/detail/sha1.hpp>
+
 #include <algorithm>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <set>
 #include <sstream>
+#include <unordered_set>
 #include <utility>
 
 namespace nomad {
@@ -213,6 +217,7 @@ void validateModel(const BindingModel& model) {
     names.insert("deferTypes");
     names.insert("registerBindings");
     names.insert("releaseBindings");
+    names.insert("bindForeignImplementations");
     names.insert("s_moduleRuntime");
     for (auto index = NomadIndex{0}; index < model.classes.size(); ++index) {
         names.insert("contract" + std::to_string(index));
@@ -333,6 +338,33 @@ NomadString readFile(const NomadPath& path) {
     return result;
 }
 
+NomadString sourceChecksum(NomadString text) {
+    for (auto index = text.find("\r\n"); index != NomadString::npos; index = text.find("\r\n", index)) {
+        text.erase(index, 1);
+    }
+
+    boost::uuids::detail::sha1 hash;
+    hash.process_bytes(text.data(), text.size());
+    boost::uuids::detail::sha1::digest_type digest;
+    hash.get_digest(digest);
+    std::ostringstream result;
+    result << std::hex << std::setfill('0');
+    for (const auto byte : digest) {
+        result << std::setw(2) << static_cast<unsigned int>(byte);
+    }
+
+    return result.str();
+}
+
+NomadString cmakeString(const NomadString& text) {
+    auto separator = NomadString{};
+    while (text.find("]" + separator + "]") != NomadString::npos) {
+        separator += '=';
+    }
+
+    return "[" + separator + "[" + text + "]" + separator + "]";
+}
+
 bool overlaps(const NomadPath& first, const NomadPath& second) {
     return getSourceRelativePath(first, second).has_value() || getSourceRelativePath(second, first).has_value();
 }
@@ -386,7 +418,11 @@ bool callableOrder(const BindingCallable& first, const BindingCallable& second) 
     );
 }
 
-BindingWrapperType describeWrapperType(const CompositeType& type, const bool includeForeignBindings) {
+BindingWrapperType describeWrapperType(
+    const CompositeType& type,
+    const bool includeForeignBindings,
+    std::unordered_set<CallableId, IdHash>& implementations
+) {
     auto& runtime = *type.getRuntime();
     BindingWrapperType result{
         type.getTypeName(),
@@ -427,6 +463,10 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
                 property->getName(), property->getValueType()->getTypeName(), true,
                 runtime.getNativeMethod(property->getSetterCallableId()) != nullptr
             });
+            implementations.insert(property->getGetterCallableId());
+            if (runtime.getNativeMethod(property->getSetterCallableId()) != nullptr) {
+                implementations.insert(property->getSetterCallableId());
+            }
         }
 
         result.properties.push_back({
@@ -442,6 +482,7 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
             !runtime.isPropertyAccessor(method->getId())
         ) {
             result.foreignMethods.push_back(describeCallable(*method, method->getShortName()));
+            implementations.insert(method->getId());
         }
 
         if (
@@ -454,6 +495,7 @@ BindingWrapperType describeWrapperType(const CompositeType& type, const bool inc
     for (const auto* constructor : type.getConstructors()) {
         if (includeForeignBindings && type.asClassType() != nullptr && constructor->getSource() == CallableSource::Native) {
             result.foreignConstructors.push_back(describeCallable(*constructor, {}).parameters);
+            implementations.insert(constructor->getId());
         }
 
         result.constructors.push_back(describeCallable(*constructor, {}).parameters);
@@ -501,8 +543,13 @@ bool usesLegacyWrapper(const CompositeType& type, const BindingWrapperType& desc
     });
 }
 
-void appendWrapperType(BindingModel& model, const CompositeType& type, const bool includeForeignBindings = true) {
-    auto description = describeWrapperType(type, includeForeignBindings);
+void appendWrapperType(
+    BindingModel& model,
+    const CompositeType& type,
+    std::unordered_set<CallableId, IdHash>& implementations,
+    const bool includeForeignBindings = true
+) {
+    auto description = describeWrapperType(type, includeForeignBindings, implementations);
     if (usesLegacyWrapper(type, description)) {
         BindingClass configuration{type.getTypeName(), std::move(description.fields), {}};
         for (const auto& field : configuration.fields) {
@@ -567,7 +614,8 @@ std::map<NomadString, HubSnapshot> snapshotHubs(const Runtime& runtime) {
 void appendWrapperHubs(
     BindingModel& model,
     Runtime& runtime,
-    const std::map<NomadString, HubSnapshot>& previousHubs
+    const std::map<NomadString, HubSnapshot>& previousHubs,
+    std::unordered_set<CallableId, IdHash>& implementations
 ) {
     std::vector<const Hub*> hubs;
     runtime.getHubs(hubs);
@@ -612,13 +660,22 @@ void appendWrapperHubs(
                             continue;
                         }
 
-                        if (function->asNativeFunctionTemplate() != nullptr) {
-                            generatorError("Foreign function templates require specialization factories; generated bindings are not supported yet");
+                        if (const auto* functionTemplate = function->asNativeFunctionTemplate()) {
+                            description.foreignFunctionTemplates.push_back({
+                                name,
+                                functionTemplate->getSignature().typeParameters,
+                                std::move(declaration.parameters),
+                                std::move(declaration.returnType)
+                            });
+                            implementations.insert(id);
+
+                            continue;
                         }
 
                         declaration.name = name;
                         if (function->getSource() == CallableSource::Native) {
                             description.foreignFunctions.push_back(declaration);
+                            implementations.insert(id);
                         }
 
                         description.functions.push_back(std::move(declaration));
@@ -648,6 +705,10 @@ void appendWrapperHubs(
                             name, property->getValueType()->getTypeName(), true,
                             runtime.getNativeFunction(property->getSetterCallableId()) != nullptr
                         });
+                        implementations.insert(property->getGetterCallableId());
+                        if (runtime.getNativeFunction(property->getSetterCallableId()) != nullptr) {
+                            implementations.insert(property->getSetterCallableId());
+                        }
                     }
 
                     if (canAccessMember(runtime, *propertyId)) {
@@ -666,7 +727,8 @@ void appendWrapperHubs(
             description.properties.empty() &&
             description.functions.empty() &&
             description.foreignProperties.empty() &&
-            description.foreignFunctions.empty()
+            description.foreignFunctions.empty() &&
+            description.foreignFunctionTemplates.empty()
         ) {
             continue;
         }
@@ -677,6 +739,12 @@ void appendWrapperHubs(
         std::ranges::sort(description.functions, callableOrder);
         std::ranges::sort(description.foreignProperties, {}, &BindingProperty::name);
         std::ranges::sort(description.foreignFunctions, callableOrder);
+        std::ranges::sort(description.foreignFunctionTemplates, [](const auto& first, const auto& second) {
+            return callableOrder(
+                {first.name, first.parameters, first.returnType},
+                {second.name, second.parameters, second.returnType}
+            );
+        });
         model.hubs.push_back(std::move(description));
     }
 }
@@ -763,6 +831,31 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     std::vector<const Type*> types;
     runtime.getTypes(types);
     BindingModel model{selected.name, {}, {}};
+    std::unordered_set<CallableId, IdHash> implementations;
+    const auto outputDirectory = std::filesystem::absolute(
+        options.outputDirectory.value_or(options.moduleDirectory / "generated")
+    ).lexically_normal();
+    const auto relativeDirectory = selected.directory.lexically_relative(outputDirectory);
+    model.sourceDirectory = pathToUtf8(relativeDirectory.empty() ? selected.directory : relativeDirectory);
+    model.sourceFiles.push_back({"module.toml", sourceChecksum(readFile(selected.directory / "module.toml"))});
+    for (auto entry = std::filesystem::recursive_directory_iterator(selected.directory / "scripts");
+        entry != std::filesystem::recursive_directory_iterator(); ++entry
+    ) {
+        if (entry->is_symlink()) {
+            entry.disable_recursion_pending();
+
+            continue;
+        }
+
+        if (entry->is_regular_file() && entry->path().extension() == ".nomad") {
+            model.sourceFiles.push_back({
+                pathToUtf8(entry->path().lexically_relative(selected.directory)),
+                sourceChecksum(readFile(entry->path()))
+            });
+        }
+    }
+
+    std::ranges::sort(model.sourceFiles, {}, &BindingSourceFile::path);
     std::set<NomadString> enumNames;
     for (const auto* type : types) {
         if (
@@ -781,12 +874,38 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
             model.enums.push_back(describeEnum(*enumeration));
             enumNames.insert(enumeration->getTypeName());
         } else if (const auto* composite = type->asCompositeType()) {
-            appendWrapperType(model, *composite);
+            appendWrapperType(model, *composite, implementations);
         } else if (type->asCallback() == nullptr) {
             generatorError("unsupported declaration type '" + type->getTypeName() + "'");
         }
     }
-    appendWrapperHubs(model, runtime, previousHubs);
+    appendWrapperHubs(model, runtime, previousHubs, implementations);
+    std::set<NomadString> sourceIdentities;
+    for (const auto& source : sources.sources) {
+        sourceIdentities.insert(source.source.getIdentity());
+    }
+
+    std::unordered_set<CallableId, IdHash> specializations;
+    for (const auto* declaration : runtime.getNativeFunctionTemplates()) {
+        for (const auto& specialization : declaration->getSpecializations()) {
+            specializations.insert(specialization.id);
+        }
+    }
+
+    for (auto index = NomadIndex{1}; index <= runtime.getCallableCount(); ++index) {
+        const auto id = CallableId{static_cast<NomadId>(index)};
+        const auto* callable = runtime.getCallable(id);
+        if (
+            callable != nullptr &&
+            callable->getSource() == CallableSource::Native &&
+            sourceIdentities.contains(callable->getSourceIdentity()) &&
+            !implementations.contains(id) &&
+            !specializations.contains(id)
+        ) {
+            generatorError("foreign declaration '" + callable->getQualifiedName() +
+                "' cannot receive a generated implementation contract");
+        }
+    }
     std::set<NomadString> knownTypes = enumNames;
     for (const auto& type : model.classes) {
         knownTypes.insert(type.name);
@@ -815,7 +934,7 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
             } else if (const auto* enumeration = type->asEnum()) {
                 model.enums.push_back(describeEnum(*enumeration));
             } else if (const auto* composite = type->asCompositeType()) {
-                appendWrapperType(model, *composite, false);
+                appendWrapperType(model, *composite, implementations, false);
             } else {
                 generatorError("unsupported value type '" + name + "'");
             }
@@ -852,7 +971,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     const auto foreignBindings = std::ranges::any_of(model.types, [](const auto& type) {
         return !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
     }) || std::ranges::any_of(model.hubs, [](const auto& hub) {
-        return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty();
+        return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty() || !hub.foreignFunctionTemplates.empty();
     });
     header << "// " << generatedMarker << "\n\n#pragma once\n\n";
     if (!model.delegates.empty()) {
@@ -978,6 +1097,16 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
             "};\n\n";
     }
     binding::renderWrapperBindings(model, header, source);
+    std::ostringstream moduleSource;
+    moduleSource << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
+        "#include <nomad/system/Module.hpp>\n\n";
+    if (foreignBindings) {
+        moduleSource << "namespace " << scope << " {\n\n";
+        binding::renderForeignImplementations(model, header, moduleSource);
+        moduleSource << "} // namespace " << scope << "\n\n";
+        header << "void bindForeignImplementations(nomad::Runtime& runtime);\n\n";
+    }
+
     header << "struct DeferredTypes {\n";
     source << "DeferredTypes deferTypes(nomad::Compiler& compiler) {\n    return {\n";
     for (const auto& enumeration : model.enums) {
@@ -1022,22 +1151,89 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     source << "\n    s_moduleRuntime = &runtime;\n}\n\n"
         "void releaseBindings() noexcept {\n    s_moduleRuntime = nullptr;\n}\n\n"
         "} // namespace " << scope << "\n";
-    const auto moduleSource = NomadString("// ") + generatedMarker +
-        "\n\n#include <" + includePath + ">\n\n#include <nomad/system/Module.hpp>\n\n"
+    moduleSource <<
         "NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {\n"
         "    static const nomad::ModuleBindingCallbacks callbacks{\n"
-        "        " + scope + "::registerBindings,\n"
-        "        " + scope + "::releaseBindings\n"
-        "    };\n\n    return callbacks;\n}\n";
-    const auto inventory = NomadString("# ") + generatedMarker +
+        "        " << scope << "::registerBindings,\n"
+        "        " << scope << "::releaseBindings"
+        << (foreignBindings ? ",\n        " + scope + "::bindForeignImplementations" : "") <<
+        "\n    };\n\n    return callbacks;\n}\n";
+    auto inventory = NomadString("# ") + generatedMarker +
         "\n# Include explicitly from a consuming target; this file never runs the generator.\n"
         "set(NOMAD_BINDING_INCLUDE_DIRECTORY \"${CMAKE_CURRENT_LIST_DIR}/include\")\n"
         "set(NOMAD_BINDING_HEADERS \"${CMAKE_CURRENT_LIST_DIR}/include/" + includePath + "\")\n"
         "set(NOMAD_BINDING_SOURCES \"${CMAKE_CURRENT_LIST_DIR}/src/Bindings.cpp\")\n"
         "set(NOMAD_BINDING_MODULE_SOURCES \"${CMAKE_CURRENT_LIST_DIR}/src/ModuleBindings.cpp\")\n";
+    inventory +=
+        "\nfunction(nomad_add_module_bindings target)\n"
+        "    target_sources(${target} PRIVATE ${NOMAD_BINDING_HEADERS} ${NOMAD_BINDING_SOURCES} ${NOMAD_BINDING_MODULE_SOURCES})\n"
+        "    target_include_directories(${target} PRIVATE \"${NOMAD_BINDING_INCLUDE_DIRECTORY}\")\n";
+    if (foreignBindings) {
+        inventory +=
+            "    if(APPLE)\n"
+            "        target_link_options(${target} PRIVATE \"LINKER:-undefined,error\")\n"
+            "    elseif(UNIX)\n"
+            "        target_link_options(${target} PRIVATE \"LINKER:--no-undefined\")\n"
+            "    endif()\n";
+    }
+
+    inventory += "endfunction()\n";
+    if (!model.sourceFiles.empty()) {
+        inventory +=
+            "\nset(_nomad_binding_source_directory " + cmakeString(model.sourceDirectory) + ")\n"
+            "if(NOT IS_ABSOLUTE \"${_nomad_binding_source_directory}\")\n"
+            "    cmake_path(ABSOLUTE_PATH _nomad_binding_source_directory BASE_DIRECTORY \"${CMAKE_CURRENT_LIST_DIR}\" NORMALIZE)\n"
+            "endif()\n"
+            "file(GLOB_RECURSE _nomad_binding_sources CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE\n"
+            "    RELATIVE \"${_nomad_binding_source_directory}\" \"${_nomad_binding_source_directory}/scripts/*.nomad\")\n"
+            "foreach(_nomad_binding_source IN LISTS _nomad_binding_sources)\n"
+            "    if(IS_SYMLINK \"${_nomad_binding_source_directory}/${_nomad_binding_source}\")\n"
+            "        list(REMOVE_ITEM _nomad_binding_sources \"${_nomad_binding_source}\")\n"
+            "    endif()\n"
+            "endforeach()\n"
+            "list(APPEND _nomad_binding_sources module.toml)\n"
+            "list(SORT _nomad_binding_sources)\n"
+            "set(_nomad_expected_binding_sources\n";
+        for (const auto& file : model.sourceFiles) {
+            inventory += "    " + cmakeString(file.path) + "\n";
+        }
+
+        inventory +=
+            ")\n"
+            "if(NOT \"${_nomad_binding_sources}\" STREQUAL \"${_nomad_expected_binding_sources}\")\n"
+            "    message(FATAL_ERROR \"Generated bindings are stale: script inventory changed. Run nomad generate-bindings ${_nomad_binding_source_directory}\")\n"
+            "endif()\n"
+            "\nfunction(_nomad_check_binding_file root path expected)\n"
+            "    set(source \"${root}/${path}\")\n"
+            "    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS \"${source}\")\n"
+            "    if(NOT EXISTS \"${source}\")\n"
+            "        message(FATAL_ERROR \"Generated bindings are stale: missing ${source}. Regenerate bindings.\")\n"
+            "    endif()\n"
+            "    file(READ \"${source}\" content)\n"
+            "    string(REPLACE \"\\r\\n\" \"\\n\" content \"${content}\")\n"
+            "    string(SHA1 actual \"${content}\")\n"
+            "    if(NOT actual STREQUAL expected)\n"
+            "        message(FATAL_ERROR \"Generated bindings are stale: ${source} changed. Run nomad generate-bindings ${_nomad_binding_source_directory}\")\n"
+            "    endif()\n"
+            "endfunction()\n\n";
+        for (const auto& file : model.sourceFiles) {
+            inventory += "_nomad_check_binding_file(\"${_nomad_binding_source_directory}\" " +
+                cmakeString(file.path) + " \"" + file.checksum + "\")\n";
+        }
+
+        for (const auto& file : std::vector<BindingSourceFile>{
+            {"include/" + includePath, sourceChecksum(header.str())},
+            {"src/Bindings.cpp", sourceChecksum(source.str())},
+            {"src/ModuleBindings.cpp", sourceChecksum(moduleSource.str())}
+        }) {
+            inventory += "_nomad_check_binding_file(\"${CMAKE_CURRENT_LIST_DIR}\" " +
+                cmakeString(file.path) + " \"" + file.checksum + "\")\n";
+        }
+    }
+
     return {{pathFromUtf8("include/" + includePath), header.str()},
         {NomadPath("src") / "Bindings.cpp", source.str()}, {"nomad-module.cmake", inventory},
-        {NomadPath("src") / "ModuleBindings.cpp", moduleSource}};
+        {NomadPath("src") / "ModuleBindings.cpp", moduleSource.str()}};
 }
 
 namespace {

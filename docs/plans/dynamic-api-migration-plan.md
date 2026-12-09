@@ -5375,6 +5375,45 @@ Validation completed:
 Stop for review. Further migration can use ordinary system.objectCount snapshots
 while native ABI, fault, layout, and precise ownership checks remain in C++.
 
+##### Mandatory native implementation contracts
+
+Status: implementation in progress; callable-ID compilation blocker resolved.
+
+The user approved generated native implementation contracts that make a module
+build fail when a source foreign declaration has no implementation. Reuse the
+existing binding generator and generated module entry; no optional handwritten
+bind-all call, new Nomad syntax, or new VM instruction.
+
+- Generate typed C++ implementation entry points for functions, methods,
+  property accessors, and constructors. Wrong definitions fail C++ compilation;
+  missing definitions fail native linking.
+- Generate required specialization-factory entry points for foreign function
+  templates. Wire implementations during the existing Parse phase, before
+  concrete calls need specialization.
+- Validate runtime-loaded declarations through the shared binding adapters.
+  Keep ordinary Runtime rebinding; do not freeze declarations.
+- Reject unsupported foreign declarations during generation rather than
+  silently omitting their implementation contracts.
+- Check script inventories and normalized source/generated-file fingerprints
+  from the generated CMake include, without a cyclic build-time generator
+  dependency. Apply strict undefined-symbol linking to generated native modules.
+- Migrate the system module, including objectCount, function discovery, metadata
+  getters, and math functions. Keep the existing game module consumer consistent.
+- Add focused missing-definition, wrong-signature, stale-generation, and
+  factory/accessor/constructor coverage, then run the ordinary Nomad tests.
+
+Generator and shared module-hook changes are in progress. Native consumer
+migration, regeneration, regression coverage, and runtime validation are not
+complete. The first build exposed a missing Boost::uuid CMake target, corrected
+by enabling uuid in the existing pinned FetchContent dependency. The second
+build failed with MSVC C2676 because std::set<CallableId> required ordering.
+The user approved replacing only the callable-ID sets and matching reference
+parameters with std::unordered_set<CallableId, IdHash>. String-based ordered
+sets and public ID semantics are unchanged. The nomad-cli target now builds
+successfully. Stop for review before continuing the larger binding increment.
+
+No runtime tests, CTest, or C++ unit tests were executed for this increment.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are
