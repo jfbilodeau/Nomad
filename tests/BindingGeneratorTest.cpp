@@ -643,14 +643,44 @@ BOOST_AUTO_TEST_CASE(imported_foreign_templates_are_metadata_not_generated_bindi
     BOOST_REQUIRE(model.hubs.front().functions.size() == 1U);
     BOOST_TEST(model.hubs.front().functions.front().name == "read");
     BOOST_CHECK(model.hubs.front().foreignFunctions.empty());
+    BOOST_CHECK(model.hubs.front().foreignFunctionTemplates.empty());
     fixture.setScript("open hub shared\nforeign fun own value:T return T\nend\n");
-    BOOST_CHECK_EXCEPTION(
-        static_cast<void>(analyzeModuleBindings(options)),
-        NomadException,
-        [](const NomadException& error) {
-            return NomadString{error.what()}.find("specialization factories") != NomadString::npos;
+    const auto own = analyzeModuleBindings(options);
+    BOOST_REQUIRE(own.hubs.size() == 1U);
+    BOOST_REQUIRE(own.hubs.front().foreignFunctionTemplates.size() == 1U);
+    const auto& declaration = own.hubs.front().foreignFunctionTemplates.front();
+    BOOST_TEST(declaration.name == "own");
+    BOOST_REQUIRE(declaration.parameters.size() == 1U);
+    BOOST_TEST(declaration.parameters.front().type == "T");
+    BOOST_TEST(declaration.returnType == "T");
+    const auto outputs = renderModuleBindings(own);
+    BOOST_TEST(outputs[0].content.find("createOwnSpecialization(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invokeOwn(") == NomadString::npos);
+    BOOST_TEST(outputs[3].content.find("sharedForeignBindings::bindOwnFactory(") != NomadString::npos);
+    BOOST_TEST(outputs[3].content.find("::bindForeignImplementations") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(unsupported_foreign_declarations_cannot_escape_implementation_contracts) {
+    const BindingTestFixture fixture;
+    for (const auto* source : {
+        "foreign fun read return int\n",
+        "private foreign fun read return int\n",
+        "hub api\nprivate foreign fun read return int\nend\n",
+        "struct Counter\nforeign prop value:int\nend\n",
+        "private class Counter\nforeign init\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            fixture.setScript(source);
+            BOOST_CHECK_EXCEPTION(
+                static_cast<void>(generateModuleBindings(fixture.getOptions())),
+                NomadException,
+                [](const NomadException& error) {
+                    return NomadString{error.what()}.find("implementation contract") != NomadString::npos;
+                }
+            );
+            BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
         }
-    );
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

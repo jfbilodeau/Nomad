@@ -5377,7 +5377,7 @@ while native ABI, fault, layout, and precise ownership checks remain in C++.
 
 ##### Mandatory native implementation contracts
 
-Status: implementation in progress; callable-ID compilation blocker resolved.
+Status: implemented and locally validated.
 
 The user approved generated native implementation contracts that make a module
 build fail when a source foreign declaration has no implementation. Reuse the
@@ -5402,17 +5402,55 @@ bind-all call, new Nomad syntax, or new VM instruction.
 - Add focused missing-definition, wrong-signature, stale-generation, and
   factory/accessor/constructor coverage, then run the ordinary Nomad tests.
 
-Generator and shared module-hook changes are in progress. Native consumer
-migration, regeneration, regression coverage, and runtime validation are not
-complete. The first build exposed a missing Boost::uuid CMake target, corrected
-by enabling uuid in the existing pinned FetchContent dependency. The second
-build failed with MSVC C2676 because std::set<CallableId> required ordering.
-The user approved replacing only the callable-ID sets and matching reference
-parameters with std::unordered_set<CallableId, IdHash>. String-based ordered
-sets and public ID semantics are unchanged. The nomad-cli target now builds
-successfully. Stop for review before continuing the larger binding increment.
+The system and game modules now define the generated implementation entry
+points. Their normal module hooks no longer perform optional handwritten
+binding or duplicate source-signature lookup. Explicit embedding entry points
+remain for existing standalone hosts. Required factories bind during Parse,
+and shared runtime adapters still reject incompatible runtime-loaded scripts.
 
-No runtime tests, CTest, or C++ unit tests were executed for this increment.
+The earlier Boost::uuid and ordered-ID collection blockers are resolved.
+Internal callable coverage now traverses the complete zero-based catalog.
+CMake fingerprints use normalized UTF-8 paths, work with relative module
+arguments, and tolerate LF/CRLF differences. All five retained production and
+fixture inventories were regenerated and pass the generator's freshness check.
+
+An isolated native-module probe exposed an ownership error in its generic
+reference return. Local exception-stack evidence showed an attempted release
+through unrelated bits in the borrowed VM result register. The fixture and
+shared generated reference-return marshalling now copy into initialized local
+storage and transfer the owned result with setResult. A permanent class-return
+case with a trailing integer argument covers this register-ownership boundary.
+
+Validation completed:
+
+- The generator, native modules, compiler/runtime, and retained C++ tests built
+  successfully through the nomad-language and nomad_test targets.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations. Direct
+  runtime execution with assertions disabled passed the same complete suite.
+- An isolated native DLL, without handwritten binding calls, passed one
+  ordinary Nomad case and eight expectations covering constructor, accessors,
+  overloaded functions, shared class-reference results, and generic int/string
+  specializations.
+- Deliberately omitted hub/class getters, setter, constructor, overload,
+  ordinary method, and specialization factory failed native linking. An
+  incompatible return definition failed C++ compilation. Adding an uncalled
+  foreign declaration also failed linking after regeneration.
+- Changed source, added/removed source files, and a changed generated header
+  failed CMake freshness checks. CRLF-only source changes built successfully.
+  Restoring every native definition recovered a successful build.
+- A changed staged runtime property type was rejected by the shared contract
+  before tests executed. All five unsupported owned foreign declaration shapes
+  were rejected by generation without partial output.
+- Two temporary headless game cases passed all 18 expectations, including
+  native constructors, properties, geometry arguments, motion, nonempty
+  collision callbacks on the active VM, invalidation, and exact object balance.
+- SDK-backed documentation generation and strict MkDocs validation passed.
+- CTest and C++ unit suites were not executed. Actual Linux/macOS, Release,
+  GitHub Actions, and graphical gameplay execution were not performed.
+
+Stop for review. The requested compile/link-time missing-implementation
+guarantee is enforced by the generated native module build, not a declaration
+freeze or a new Nomad language restriction.
 
 ## Language: properties and private declarations
 

@@ -121,6 +121,10 @@ hosts allow one active application/analysis module session per process; end that
 session before starting another. Generated binding contracts are validated
 automatically after successful compilation when their module exports the
 generated registration hook. This validation does not execute script code.
+Generated native modules also wire their required foreign implementations
+automatically before function-body parsing. Their CMake integration rejects
+stale generation and missing native definitions; see
+[required implementations](embedding.md#required-module-implementations).
 
 Exactly one configured module must provide a run callback to run an application.
 Each runnable module owns its entry convention. The game module executes

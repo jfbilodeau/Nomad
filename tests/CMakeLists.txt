@@ -254,4 +254,38 @@ if(TARGET nomad-lsp)
     set_tests_properties(nomad_lsp_process PROPERTIES TIMEOUT 60)
 endif()
 
+if(TARGET nomad-cli AND TARGET nomad-runtime)
+    set(NOMAD_FOREIGN_BINDING_LIBRARY_PREFIX "${CMAKE_SHARED_LIBRARY_PREFIX}")
+    if(WIN32)
+        set(NOMAD_FOREIGN_BINDING_LIBRARY_PREFIX "")
+    endif()
+
+    set(NOMAD_FOREIGN_BINDING_ENVIRONMENT
+        "${CMAKE_CURRENT_BINARY_DIR}/foreign-binding-build/$<CONFIG>/environment.cmake")
+    file(GENERATE OUTPUT "${NOMAD_FOREIGN_BINDING_ENVIRONMENT}" CONTENT
+"set(NOMAD_BINDING_CLI [==[$<TARGET_FILE:nomad-cli>]==])
+set(NOMAD_BINDING_RUNTIME [==[$<TARGET_FILE:nomad-runtime>]==])
+set(NOMAD_BINDING_SDK [==[$<TARGET_FILE_DIR:nomad-cli>]==])
+set(NOMAD_BINDING_BUILD_COMPILER [==[${CMAKE_CXX_COMPILER}]==])
+set(NOMAD_BINDING_BUILD_GENERATOR [==[${CMAKE_GENERATOR}]==])
+set(NOMAD_BINDING_BUILD_PLATFORM [==[${CMAKE_GENERATOR_PLATFORM}]==])
+set(NOMAD_BINDING_BUILD_TOOLSET [==[${CMAKE_GENERATOR_TOOLSET}]==])
+set(NOMAD_BINDING_BUILD_CONFIGURATION [==[$<CONFIG>]==])
+set(NOMAD_BINDING_BUILD_VERSION [==[${PROJECT_VERSION}]==])
+set(NOMAD_BINDING_BUILD_INCLUDES [==[$<JOIN:$<TARGET_PROPERTY:nomad-language,INCLUDE_DIRECTORIES>,;>]==])
+set(NOMAD_BINDING_BUILD_LIBRARY [==[$<TARGET_LINKER_FILE:nomad-language>]==])
+set(NOMAD_BINDING_BUILD_LIBRARY_NAME [==[${NOMAD_FOREIGN_BINDING_LIBRARY_PREFIX}contract.nomad${CMAKE_SHARED_LIBRARY_SUFFIX}]==])
+set(NOMAD_BINDING_BUILD_FIXTURE [==[${CMAKE_CURRENT_SOURCE_DIR}/ForeignBindingBuildFixture.cpp]==])
+set(NOMAD_BINDING_BUILD_ROOT [==[${CMAKE_CURRENT_BINARY_DIR}/foreign-binding-build/$<CONFIG>]==])
+set(NOMAD_BINDING_collections_LIBRARY [==[$<TARGET_FILE_NAME:nomad-collections>]==])
+set(NOMAD_BINDING_system_LIBRARY [==[$<TARGET_FILE_NAME:nomad-system>]==])
+set(NOMAD_BINDING_test_LIBRARY [==[$<TARGET_FILE_NAME:nomad-test>]==])
+")
+    add_test(NAME nomad_foreign_binding_build_contract
+        COMMAND "${CMAKE_COMMAND}"
+            "-DNOMAD_BINDING_BUILD_ENVIRONMENT=${NOMAD_FOREIGN_BINDING_ENVIRONMENT}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/ForeignBindingBuildTest.cmake")
+    set_tests_properties(nomad_foreign_binding_build_contract PROPERTIES LABELS integration TIMEOUT 900)
+endif()
+
 include(IntegrationTests.cmake)

@@ -365,6 +365,12 @@ NomadString cmakeString(const NomadString& text) {
     return "[" + separator + "[" + text + "]" + separator + "]";
 }
 
+NomadString cmakePath(const NomadPath& path) {
+    const auto text = path.generic_u8string();
+
+    return {text.begin(), text.end()};
+}
+
 bool overlaps(const NomadPath& first, const NomadPath& second) {
     return getSourceRelativePath(first, second).has_value() || getSourceRelativePath(second, first).has_value();
 }
@@ -835,8 +841,9 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     const auto outputDirectory = std::filesystem::absolute(
         options.outputDirectory.value_or(options.moduleDirectory / "generated")
     ).lexically_normal();
-    const auto relativeDirectory = selected.directory.lexically_relative(outputDirectory);
-    model.sourceDirectory = pathToUtf8(relativeDirectory.empty() ? selected.directory : relativeDirectory);
+    const auto moduleDirectory = std::filesystem::absolute(selected.directory).lexically_normal();
+    const auto relativeDirectory = moduleDirectory.lexically_relative(outputDirectory);
+    model.sourceDirectory = cmakePath(relativeDirectory.empty() ? moduleDirectory : relativeDirectory);
     model.sourceFiles.push_back({"module.toml", sourceChecksum(readFile(selected.directory / "module.toml"))});
     for (auto entry = std::filesystem::recursive_directory_iterator(selected.directory / "scripts");
         entry != std::filesystem::recursive_directory_iterator(); ++entry
@@ -849,7 +856,7 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
 
         if (entry->is_regular_file() && entry->path().extension() == ".nomad") {
             model.sourceFiles.push_back({
-                pathToUtf8(entry->path().lexically_relative(selected.directory)),
+                cmakePath(entry->path().lexically_relative(selected.directory)),
                 sourceChecksum(readFile(entry->path()))
             });
         }
@@ -892,7 +899,7 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
         }
     }
 
-    for (auto index = NomadIndex{1}; index <= runtime.getCallableCount(); ++index) {
+    for (auto index = NomadIndex{0}; index < runtime.getCallableCount(); ++index) {
         const auto id = CallableId{static_cast<NomadId>(index)};
         const auto* callable = runtime.getCallable(id);
         if (
@@ -1186,6 +1193,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
             "endif()\n"
             "file(GLOB_RECURSE _nomad_binding_sources CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE\n"
             "    RELATIVE \"${_nomad_binding_source_directory}\" \"${_nomad_binding_source_directory}/scripts/*.nomad\")\n"
+            "list(FILTER _nomad_binding_sources INCLUDE REGEX \"[.]nomad$\")\n"
             "foreach(_nomad_binding_source IN LISTS _nomad_binding_sources)\n"
             "    if(IS_SYMLINK \"${_nomad_binding_source_directory}/${_nomad_binding_source}\")\n"
             "        list(REMOVE_ITEM _nomad_binding_sources \"${_nomad_binding_source}\")\n"

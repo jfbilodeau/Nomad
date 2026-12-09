@@ -1052,6 +1052,100 @@ public:
 
 };
 
+class PhysicsBodyForeignImplementation final {
+public:
+    static nomad::NomadFloat getAngle(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver
+    );
+    static nomad::NomadBoolean getValid(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver
+    );
+    static nomad::NomadFloat getX(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver
+    );
+    static nomad::NomadFloat getY(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver
+    );
+    static nomad::NomadInteger invokeAddCircle(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver,
+        const ::nomad::generated::game::Point& centerArgument,
+        nomad::NomadFloat radiusArgument,
+        nomad::NomadInteger categoryArgument,
+        nomad::NomadInteger maskArgument,
+        nomad::NomadBoolean sensorArgument
+    );
+    static nomad::NomadInteger invokeAddRectangle(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver,
+        const ::nomad::generated::game::Rectangle& rectangleArgument,
+        nomad::NomadInteger categoryArgument,
+        nomad::NomadInteger maskArgument,
+        nomad::NomadBoolean sensorArgument
+    );
+    static void invokeDestroy(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver
+    );
+    static void invokeSetContactEvents(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver,
+        nomad::NomadInteger shapeArgument,
+        nomad::NomadBoolean enabledArgument
+    );
+    static void invokeSetTransform(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat angleArgument
+    );
+    static void invokeSetVelocity(
+        nomad::VirtualMachine& machine,
+        const PhysicsBody& receiver,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
+    static nomad::NomadObject* construct(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PhysicsWorld& worldArgument,
+        ::nomad::generated::game::body typeArgument
+    );
+};
+
+class PhysicsWorldForeignImplementation final {
+public:
+    static nomad::NomadBoolean getValid(
+        nomad::VirtualMachine& machine,
+        const PhysicsWorld& receiver
+    );
+    static void invokeDestroy(
+        nomad::VirtualMachine& machine,
+        const PhysicsWorld& receiver
+    );
+    static void invokeForEachCollision(
+        nomad::VirtualMachine& machine,
+        const PhysicsWorld& receiver,
+        const ::nomad::generated::game::PhysicsCollisionHandler& handlerArgument
+    );
+    static void invokeStep(
+        nomad::VirtualMachine& machine,
+        const PhysicsWorld& receiver,
+        nomad::NomadFloat timeStepArgument
+    );
+    static nomad::NomadObject* construct(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat gravityXArgument,
+        nomad::NomadFloat gravityYArgument
+    );
+};
+
+void bindForeignImplementations(nomad::Runtime& runtime);
+
 struct DeferredTypes {
     const nomad::Type* bodyShape;
     const nomad::Type* physicsCollisionKind;

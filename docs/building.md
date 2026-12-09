@@ -69,6 +69,11 @@ root-level cases. Game groups partition source-state, stored-object, other game
 callbacks/services, and startup/support tests without duplicating cases.
 The `unit` label also selects the separate value-cleanup contract test.
 
+The integration test `nomad_foreign_binding_build_contract` builds an isolated
+native module and runs it through the ordinary Nomad test runtime. It also checks
+that missing implementations, incompatible signatures, and stale generated
+bindings reject the native build.
+
 Unit presets submit the complete unit set in one invocation, allowing up to four
 concurrent processes. Selecting individual groups in separate invocations does
 not parallelize those groups. Packaging and distribution tests remain serial.

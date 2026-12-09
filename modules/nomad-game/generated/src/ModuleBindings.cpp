@@ -4,10 +4,231 @@
 
 #include <nomad/system/Module.hpp>
 
+namespace nomad::generated::game {
+
+void bindForeignImplementations(nomad::Runtime& runtime) {
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const PhysicsBody receiver(*machine, machine->getThis());
+            auto returnValue = PhysicsBodyForeignImplementation::getAngle(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const PhysicsBody receiver(*machine, machine->getThis());
+            auto returnValue = PhysicsBodyForeignImplementation::getValid(*machine, receiver);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const PhysicsBody receiver(*machine, machine->getThis());
+            auto returnValue = PhysicsBodyForeignImplementation::getX(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(3).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const PhysicsBody receiver(*machine, machine->getThis());
+            auto returnValue = PhysicsBodyForeignImplementation::getY(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(0).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue centerArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
+            auto centerArgument = ::nomad::generated::game::Point(
+                *machine,
+                centerArgumentValue
+            );
+            const auto radiusArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto categoryArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
+            const auto maskArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
+            const auto sensorArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(4));
+            const PhysicsBody receiver(*machine, machine->getThis());
+            auto returnValue = PhysicsBodyForeignImplementation::invokeAddCircle(*machine, receiver, centerArgument, radiusArgument, categoryArgument, maskArgument, sensorArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(1).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue rectangleArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
+            auto rectangleArgument = ::nomad::generated::game::Rectangle(
+                *machine,
+                rectangleArgumentValue
+            );
+            const auto categoryArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            const auto maskArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
+            const auto sensorArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(3));
+            const PhysicsBody receiver(*machine, machine->getThis());
+            auto returnValue = PhysicsBodyForeignImplementation::invokeAddRectangle(*machine, receiver, rectangleArgument, categoryArgument, maskArgument, sensorArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(2).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const PhysicsBody receiver(*machine, machine->getThis());
+            PhysicsBodyForeignImplementation::invokeDestroy(*machine, receiver);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(3).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto shapeArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            const auto enabledArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(1));
+            const PhysicsBody receiver(*machine, machine->getThis());
+            PhysicsBodyForeignImplementation::invokeSetContactEvents(*machine, receiver, shapeArgument, enabledArgument);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(4).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto angleArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
+            const PhysicsBody receiver(*machine, machine->getThis());
+            PhysicsBodyForeignImplementation::invokeSetTransform(*machine, receiver, xArgument, yArgument, angleArgument);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(5).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const PhysicsBody receiver(*machine, machine->getThis());
+            PhysicsBodyForeignImplementation::invokeSetVelocity(*machine, receiver, xArgument, yArgument);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsBodyForeignBindings::bind(runtime);
+        const auto id = adapter.getConstructorId(0);
+        const auto* callable = &nomad::binding::requireForeignConstructor(runtime, id, adapter.getType());
+        runtime.bindNativeConstructor(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue worldArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto worldArgument = ::nomad::generated::game::PhysicsWorld(
+                *machine,
+                worldArgumentValue.getValue().getObjectValue()
+            );
+            const auto typeArgument = bodyFromInteger(machine->getIntegerParameter(callable->getParameterOffset(1)));
+            auto* object = PhysicsBodyForeignImplementation::construct(*machine, worldArgument, typeArgument);
+            if (object == nullptr) {
+                throw nomad::NomadException("Foreign binding: constructor returned a null object");
+            }
+
+            machine->getResult().setObjectValue(object);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsWorldForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const PhysicsWorld receiver(*machine, machine->getThis());
+            auto returnValue = PhysicsWorldForeignImplementation::getValid(*machine, receiver);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsWorldForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(0).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const PhysicsWorld receiver(*machine, machine->getThis());
+            PhysicsWorldForeignImplementation::invokeDestroy(*machine, receiver);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsWorldForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(1).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue handlerArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto handlerArgument = ::nomad::generated::game::PhysicsCollisionHandler(
+                *machine,
+                handlerArgumentValue
+            );
+            const PhysicsWorld receiver(*machine, machine->getThis());
+            PhysicsWorldForeignImplementation::invokeForEachCollision(*machine, receiver, handlerArgument);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsWorldForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(2).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto timeStepArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const PhysicsWorld receiver(*machine, machine->getThis());
+            PhysicsWorldForeignImplementation::invokeStep(*machine, receiver, timeStepArgument);
+        });
+    }
+
+    {
+        const auto& adapter = PhysicsWorldForeignBindings::bind(runtime);
+        const auto id = adapter.getConstructorId(0);
+        const auto* callable = &nomad::binding::requireForeignConstructor(runtime, id, adapter.getType());
+        runtime.bindNativeConstructor(id, [callable](nomad::VirtualMachine* machine) {
+            const auto gravityXArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto gravityYArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            auto* object = PhysicsWorldForeignImplementation::construct(*machine, gravityXArgument, gravityYArgument);
+            if (object == nullptr) {
+                throw nomad::NomadException("Foreign binding: constructor returned a null object");
+            }
+
+            machine->getResult().setObjectValue(object);
+        });
+    }
+
+}
+
+} // namespace nomad::generated::game
+
 NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
     static const nomad::ModuleBindingCallbacks callbacks{
         nomad::generated::game::registerBindings,
-        nomad::generated::game::releaseBindings
+        nomad::generated::game::releaseBindings,
+        nomad::generated::game::bindForeignImplementations
     };
 
     return callbacks;

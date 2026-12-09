@@ -774,7 +774,7 @@ BOOST_AUTO_TEST_CASE(system_module_rejects_missing_script_hub_declarations) {
     const TestDirectory directory("host-system-missing-hubs");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"system"});
     auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
-    const auto declarations = getSdkDirectory() / "modules" / "system" / "scripts" / "declarations.nomad";
+    const auto declarations = getSdkDirectory() / "modules" / "system" / "scripts" / "system.nomad";
     const auto math = getSdkDirectory() / "modules" / "system" / "scripts" / "math.nomad";
     const std::vector<ScriptSource> overrides{
         {"ignoredSystem", {"editor:system", "", declarations}},
@@ -784,10 +784,11 @@ BOOST_AUTO_TEST_CASE(system_module_rejects_missing_script_hub_declarations) {
     const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
     BOOST_TEST(!compilation.succeeded());
     BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
-
-        return diagnostic.message.find("script-declared") != NomadString::npos &&
-            diagnostic.message.find("hub") != NomadString::npos;
+        return diagnostic.message.find("Module 'system' foreign implementations failed:") != NomadString::npos &&
+            diagnostic.message.find("missing ") != NomadString::npos;
     }));
+    BOOST_TEST(host->getRuntime()->getHubId("system").isInvalid());
+    BOOST_TEST(host->getRuntime()->getHubId("math").isInvalid());
     BOOST_TEST(host->getRuntime()->getNativeFunctionId("math.floor").isInvalid());
     BOOST_TEST(host->getRuntime()->getNativeFunctionId("system.exit").isInvalid());
 }

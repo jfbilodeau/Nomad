@@ -7,153 +7,171 @@
 
 #include <nomad/generated/game/Bindings.hpp>
 
-#include <nomad/modules/ForeignBinding.hpp>
-
-#include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 namespace nomad {
 
-namespace {
-
-void bindPhysicsWorld(Runtime& runtime) {
-    using World = PhysicsWorld;
-    using ForeignBindings = generated::game::PhysicsWorldForeignBindings;
-    ForeignBindings::bindConstructor<World>(
-        runtime,
-        [](const NomadFloat gravityX, const NomadFloat gravityY) {
-            return new World(gravityX, gravityY);
-        }
-    );
-    ForeignBindings::bindGetValid<World>(runtime, [](const World& world) {
-        return world.getValid();
-    });
-    ForeignBindings::bindStep<World>(runtime, [](World& world, const NomadFloat timeStep) {
-        world.step(timeStep);
-    });
-    const auto& owner = generated::game::PhysicsWorld::bind(runtime).getType();
-    const auto* handlerType = generated::game::PhysicsCollisionHandler::bind(runtime)
-        .getConstantBinding(0).valueType;
-    const auto enumeration = runtime.resolveMethod(&owner, "forEachCollision", {handlerType});
-    if (!enumeration.isResolved()) {
-        throw NomadException("Cannot resolve PhysicsWorld.forEachCollision");
-    }
-
-    (void)binding::requireForeignMethod(runtime, enumeration.id, owner);
-    runtime.bindNativeMethod(enumeration.id, [](VirtualMachine* active) {
-        const auto collisions = active->getThisAs<World>()->getCollisions();
-        const generated::game::PhysicsCollisionHandler handler(
-            *active,
-            ClosureRef(active->getParameter(0).asObject<Closure>())
-        );
-        for (const auto& collision : collisions) {
-            const auto value = generated::game::PhysicsCollision::create(
-                *active,
-                static_cast<generated::game::PhysicsCollisionKind>(collision.kind),
-                getPhysicsShapeToken(collision.firstShape),
-                getPhysicsShapeToken(collision.secondShape)
-            );
-            handler.invoke(*active, value);
-        }
-    });
-    ForeignBindings::bindDestroy<World>(runtime, [](World& world) {
-        world.destroy();
-    });
-}
-
-void bindPhysicsBody(Runtime& runtime) {
-    using Body = PhysicsBody;
-    using World = PhysicsWorld;
-    using ForeignBindings = generated::game::PhysicsBodyForeignBindings;
-    ForeignBindings::bindConstructor<Body>(
-        runtime,
-        [](const generated::game::PhysicsWorld& world, const generated::game::body type) {
-            return new Body(
-                PhysicsWorldRef(static_cast<World*>(world.getObject())),
-                static_cast<BodyType>(type)
-            );
-        }
-    );
-    ForeignBindings::bindGetValid<Body>(runtime, [](const Body& body) {
-        return body.getValid();
-    });
-    ForeignBindings::bindGetX<Body>(runtime, [](const Body& body) {
-        return body.getX();
-    });
-    ForeignBindings::bindGetY<Body>(runtime, [](const Body& body) {
-        return body.getY();
-    });
-    ForeignBindings::bindGetAngle<Body>(runtime, [](const Body& body) {
-        return body.getAngle();
-    });
-    ForeignBindings::bindSetTransform<Body>(
-        runtime,
-        [](
-            Body& body,
-            const NomadFloat x,
-            const NomadFloat y,
-            const NomadFloat angle
-        ) {
-            body.setTransform(x, y, angle);
-        }
-    );
-    ForeignBindings::bindSetVelocity<Body>(
-        runtime,
-        [](Body& body, const NomadFloat x, const NomadFloat y) {
-            body.setVelocity(x, y);
-        }
-    );
-    ForeignBindings::bindAddCircle<Body>(
-        runtime,
-        [](
-            Body& body,
-            const generated::game::Point& center,
-            const NomadFloat radius,
-            const NomadInteger category,
-            const NomadInteger mask,
-            const NomadBoolean sensor
-        ) {
-            return getPhysicsShapeToken(
-                body.addCircle({center.getX(), center.getY()}, radius, category, mask, sensor)
-            );
-        }
-    );
-    ForeignBindings::bindAddRectangle<Body>(
-        runtime,
-        [](
-            Body& body,
-            const generated::game::Rectangle& rectangle,
-            const NomadInteger category,
-            const NomadInteger mask,
-            const NomadBoolean sensor
-        ) {
-            return getPhysicsShapeToken(
-                body.addRectangle(
-                    {rectangle.getX(), rectangle.getY(), rectangle.getWidth(), rectangle.getHeight()},
-                    category,
-                    mask,
-                    sensor
-                )
-            );
-        }
-    );
-    ForeignBindings::bindSetContactEvents<Body>(
-        runtime,
-        [](Body& body, const NomadInteger shape, const NomadBoolean enabled) {
-            body.setContactEvents(getPhysicsShapeId(shape), enabled);
-        }
-    );
-    ForeignBindings::bindDestroy<Body>(runtime, [](Body& body) {
-        body.destroy();
-    });
-}
-
-} // namespace
-
 void bindGameTypes(Runtime& runtime) {
-    bindPhysicsWorld(runtime);
-    bindPhysicsBody(runtime);
+    generated::game::bindForeignImplementations(runtime);
 }
+
+namespace generated::game {
+
+using NativeBody = ::nomad::PhysicsBody;
+using NativeWorld = ::nomad::PhysicsWorld;
+
+NomadObject* PhysicsWorldForeignImplementation::construct(
+    VirtualMachine&,
+    const NomadFloat gravityX,
+    const NomadFloat gravityY
+) {
+    return new NativeWorld(gravityX, gravityY);
+}
+
+NomadBoolean PhysicsWorldForeignImplementation::getValid(
+    VirtualMachine&,
+    const PhysicsWorld& receiver
+) {
+    return static_cast<NativeWorld*>(receiver.getObject())->getValid();
+}
+
+void PhysicsWorldForeignImplementation::invokeStep(
+    VirtualMachine&,
+    const PhysicsWorld& receiver,
+    const NomadFloat timeStep
+) {
+    static_cast<NativeWorld*>(receiver.getObject())->step(timeStep);
+}
+
+void PhysicsWorldForeignImplementation::invokeForEachCollision(
+    VirtualMachine& machine,
+    const PhysicsWorld& receiver,
+    const PhysicsCollisionHandler& handler
+) {
+    const auto collisions = static_cast<NativeWorld*>(receiver.getObject())->getCollisions();
+    for (const auto& collision : collisions) {
+        const auto value = PhysicsCollision::create(
+            machine,
+            static_cast<PhysicsCollisionKind>(collision.kind),
+            getPhysicsShapeToken(collision.firstShape),
+            getPhysicsShapeToken(collision.secondShape)
+        );
+        handler.invoke(machine, value);
+    }
+}
+
+void PhysicsWorldForeignImplementation::invokeDestroy(
+    VirtualMachine&,
+    const PhysicsWorld& receiver
+) {
+    static_cast<NativeWorld*>(receiver.getObject())->destroy();
+}
+
+NomadObject* PhysicsBodyForeignImplementation::construct(
+    VirtualMachine&,
+    const PhysicsWorld& world,
+    const body type
+) {
+    return new NativeBody(
+        PhysicsWorldRef(static_cast<NativeWorld*>(world.getObject())),
+        static_cast<BodyType>(type)
+    );
+}
+
+NomadBoolean PhysicsBodyForeignImplementation::getValid(
+    VirtualMachine&,
+    const PhysicsBody& receiver
+) {
+    return static_cast<NativeBody*>(receiver.getObject())->getValid();
+}
+
+NomadFloat PhysicsBodyForeignImplementation::getX(
+    VirtualMachine&,
+    const PhysicsBody& receiver
+) {
+    return static_cast<NativeBody*>(receiver.getObject())->getX();
+}
+
+NomadFloat PhysicsBodyForeignImplementation::getY(
+    VirtualMachine&,
+    const PhysicsBody& receiver
+) {
+    return static_cast<NativeBody*>(receiver.getObject())->getY();
+}
+
+NomadFloat PhysicsBodyForeignImplementation::getAngle(
+    VirtualMachine&,
+    const PhysicsBody& receiver
+) {
+    return static_cast<NativeBody*>(receiver.getObject())->getAngle();
+}
+
+void PhysicsBodyForeignImplementation::invokeSetTransform(
+    VirtualMachine&,
+    const PhysicsBody& receiver,
+    const NomadFloat x,
+    const NomadFloat y,
+    const NomadFloat angle
+) {
+    static_cast<NativeBody*>(receiver.getObject())->setTransform(x, y, angle);
+}
+
+void PhysicsBodyForeignImplementation::invokeSetVelocity(
+    VirtualMachine&,
+    const PhysicsBody& receiver,
+    const NomadFloat x,
+    const NomadFloat y
+) {
+    static_cast<NativeBody*>(receiver.getObject())->setVelocity(x, y);
+}
+
+NomadInteger PhysicsBodyForeignImplementation::invokeAddCircle(
+    VirtualMachine&,
+    const PhysicsBody& receiver,
+    const Point& center,
+    const NomadFloat radius,
+    const NomadInteger category,
+    const NomadInteger mask,
+    const NomadBoolean sensor
+) {
+    return getPhysicsShapeToken(static_cast<NativeBody*>(receiver.getObject())->addCircle(
+        {center.getX(), center.getY()}, radius, category, mask, sensor
+    ));
+}
+
+NomadInteger PhysicsBodyForeignImplementation::invokeAddRectangle(
+    VirtualMachine&,
+    const PhysicsBody& receiver,
+    const Rectangle& rectangle,
+    const NomadInteger category,
+    const NomadInteger mask,
+    const NomadBoolean sensor
+) {
+    return getPhysicsShapeToken(static_cast<NativeBody*>(receiver.getObject())->addRectangle(
+        {rectangle.getX(), rectangle.getY(), rectangle.getWidth(), rectangle.getHeight()},
+        category,
+        mask,
+        sensor
+    ));
+}
+
+void PhysicsBodyForeignImplementation::invokeSetContactEvents(
+    VirtualMachine&,
+    const PhysicsBody& receiver,
+    const NomadInteger shape,
+    const NomadBoolean enabled
+) {
+    static_cast<NativeBody*>(receiver.getObject())->setContactEvents(getPhysicsShapeId(shape), enabled);
+}
+
+void PhysicsBodyForeignImplementation::invokeDestroy(
+    VirtualMachine&,
+    const PhysicsBody& receiver
+) {
+    static_cast<NativeBody*>(receiver.getObject())->destroy();
+}
+
+} // namespace generated::game
 
 } // namespace nomad

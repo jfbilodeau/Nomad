@@ -72,8 +72,9 @@ relative to the current working directory. Commit the generated files:
 - `src/ModuleBindings.cpp`
 - `nomad-module.cmake`
 
-The inventory exposes `NOMAD_BINDING_MODULE_SOURCES` for the owning module DLL's
-automatic binding-registration export. Ordinary C++ consumers use
+The owning native module uses `nomad_add_module_bindings(target)` from the
+generated inventory for automatic registration, required implementation wiring,
+and strict linking. Ordinary C++ consumers use
 `NOMAD_BINDING_SOURCES`; do not combine several module-registration exports in
 one target.
 
@@ -92,8 +93,10 @@ dependency APIs.
 Anonymous callback signatures, generic value types, and stored hub struct variables are unsupported;
 hub properties/functions can carry structs. Foreign declarations written in Nomad
 are available to source analysis. Foreign class and public hub callables also
-produce typed implementation-binding helpers for post-compile C++ registration,
+produce typed helpers and required C++ implementation entry points,
 including trusted binding of private class constructors/methods and setters.
+Public foreign hub function templates require generated specialization-factory
+definitions rather than concrete invocation wrappers.
 Generation does not load C++-only declarations. Existing primitive/enum
 configuration classes retain their previous generated interface. See
 [implementation bindings](embedding.md#generated-implementation-binding-helpers)
@@ -102,6 +105,9 @@ for callback types, ownership, and current limits.
 `--check` reports stale or missing generated files with a nonzero exit code
 without writing anything. Generation preserves unrelated output files and rejects
 unsafe output paths or name collisions. CMake does not run generation automatically.
+Including the generated inventory makes stale source inputs or changed generated
+files a configuration/build error. Missing required C++ definitions fail native
+linking; incompatible definitions fail C++ compilation.
 See [embedding](embedding.md#experimental-generated-script-bindings) for CMake
 integration and wrapper usage.
 

@@ -1170,7 +1170,9 @@ void writeForeignResult(std::ostream& header, const BindingModel& model, const N
                 "                );\n"
                 "            }\n";
         } else {
-            header << "            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());\n";
+            header << "            nomad::RuntimeValue result;\n"
+                "            callable->getReturnType()->copyValue(&value.getValue(), &result);\n"
+                "            machine->setResult(result);\n";
         }
     }
 }
@@ -1592,7 +1594,13 @@ void renderForeignImplementations(const BindingModel& model, std::ostream& heade
         header << "class " << typeIdentifier(type.name) << "ForeignImplementation final {\npublic:\n";
         writeRequiredProperties(model, type.name, type.foreignProperties, false, header, moduleSource);
         for (auto slot = NomadIndex{0}; slot < type.foreignMethods.size(); ++slot) {
-            writeRequiredImplementation(model, type.name, type.foreignMethods[slot],
+            auto method = type.foreignMethods[slot];
+            method.name = "invoke" + accessorSuffix(method.name);
+            if (method.name == typeIdentifier(type.name) + "ForeignImplementation") {
+                generatorError("C++ foreign implementation member name collision for '" + type.name + "'");
+            }
+
+            writeRequiredImplementation(model, type.name, method,
                 "adapter.getMethodBinding(" + std::to_string(slot) + ").id", false, false, header, moduleSource);
         }
 
@@ -1613,7 +1621,13 @@ void renderForeignImplementations(const BindingModel& model, std::ostream& heade
         header << "class " << typeIdentifier(hub.name) << "ForeignImplementation final {\npublic:\n";
         writeRequiredProperties(model, hub.name, hub.foreignProperties, true, header, moduleSource);
         for (auto slot = NomadIndex{0}; slot < hub.foreignFunctions.size(); ++slot) {
-            writeRequiredImplementation(model, hub.name, hub.foreignFunctions[slot],
+            auto function = hub.foreignFunctions[slot];
+            function.name = "invoke" + accessorSuffix(function.name);
+            if (function.name == typeIdentifier(hub.name) + "ForeignImplementation") {
+                generatorError("C++ foreign implementation member name collision for '" + hub.name + "'");
+            }
+
+            writeRequiredImplementation(model, hub.name, function,
                 "adapter.getFunctionId(" + std::to_string(slot) + ")", true, false, header, moduleSource);
         }
 

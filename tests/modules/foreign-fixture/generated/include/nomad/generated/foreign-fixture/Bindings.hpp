@@ -766,7 +766,9 @@ public:
             auto returnValue = std::invoke(function, operationArgument);
             const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -789,7 +791,9 @@ public:
             auto returnValue = std::invoke(function, valueArgument);
             const auto value = returnValue.toValue(*machine);
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -816,7 +820,9 @@ public:
                 &returnValue.nomad::ScriptBindingObject::getBinding().getType(), reference
             );
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -868,7 +874,9 @@ public:
             auto returnValue = std::invoke(function, operationArgument);
             const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -891,7 +899,9 @@ public:
             auto returnValue = std::invoke(function, operationArgument);
             const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -914,7 +924,9 @@ public:
             auto returnValue = std::invoke(function, operationArgument);
             const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -937,7 +949,9 @@ public:
             auto returnValue = std::invoke(function, operationArgument);
             const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -977,11 +991,116 @@ public:
             auto returnValue = std::invoke(function, operationArgument);
             const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
-            callable->getReturnType()->copyValue(&value.getValue(), &machine->getResult());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
 };
+
+class foreignApi_CounterForeignImplementation final {
+public:
+    static nomad::NomadInteger getValue(
+        nomad::VirtualMachine& machine,
+        const foreignApi_Counter& receiver
+    );
+    static void setValue(
+        nomad::VirtualMachine& machine,
+        const foreignApi_Counter& receiver,
+        nomad::NomadInteger valueArgument
+    );
+    static nomad::NomadInteger invokeAdvance(
+        nomad::VirtualMachine& machine,
+        const foreignApi_Counter& receiver,
+        nomad::NomadInteger amountArgument
+    );
+    static nomad::NomadString invokeAppend(
+        nomad::VirtualMachine& machine,
+        const foreignApi_Counter& receiver,
+        const nomad::NomadString& suffixArgument
+    );
+    static nomad::NomadInteger invokeApply(
+        nomad::VirtualMachine& machine,
+        const foreignApi_Counter& receiver,
+        nomad::NomadInteger valueArgument,
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+    );
+    static void invokeReset(
+        nomad::VirtualMachine& machine,
+        const foreignApi_Counter& receiver,
+        nomad::NomadInteger amountArgument
+    );
+    static nomad::NomadObject* construct(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger initialArgument
+    );
+};
+
+class foreignApiForeignImplementation final {
+public:
+    static nomad::NomadInteger getCurrent(
+        nomad::VirtualMachine& machine
+    );
+    static void setCurrent(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_Data getSnapshot(
+        nomad::VirtualMachine& machine
+    );
+    static nomad::NomadInteger invokeEcho(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    static nomad::NomadString invokeEcho(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_Action invokeEchoAction(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_Child invokeEchoChild(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_Child& valueArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_Configuration invokeEchoConfiguration(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_Configuration& valueArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_Data invokeEchoData(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument,
+        nomad::NomadInteger tailArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_DataTransform invokeEchoDataDelegate(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_DataTransform& operationArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_Measure invokeEchoDelegate(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform invokeEchoEmptyDelegate(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform& operationArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_HigherOrder invokeEchoHigherOrder(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_Mode invokeEchoMode(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::foreign_fixture::foreignApi_Mode valueArgument
+    );
+    static ::nomad::generated::foreign_fixture::foreignApi_TextTransform invokeEchoTextDelegate(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_TextTransform& operationArgument
+    );
+};
+
+void bindForeignImplementations(nomad::Runtime& runtime);
 
 struct DeferredTypes {
     const nomad::Type* foreignApiMode;

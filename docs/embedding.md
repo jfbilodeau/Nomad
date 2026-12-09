@@ -54,7 +54,7 @@ Raw VM `run` and prepared-frame execution retain their lower-level contracts.
 `nomad generate-bindings <module-directory>` produces a C++ header, binding source,
 module-registration source, and `nomad-module.cmake` inventory.
 Generate explicitly and commit the outputs; use
-`--check` in a separate freshness check. See [CLI reference](cli.md#experimental-module-bindings)
+`--check` to verify freshness without writing files. See [CLI reference](cli.md#experimental-module-bindings)
 for supported declaration shapes and dependency discovery.
 
 Consume the inventory explicitly; it never invokes a generator:
@@ -66,8 +66,23 @@ target_include_directories(my_host PRIVATE "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
 target_link_libraries(my_host PRIVATE Nomad::Language)
 ```
 
-For the owning module DLL, also compile `${NOMAD_BINDING_MODULE_SOURCES}` into
-that DLL. It exports `getModuleBindings`, which lets `ModuleHost` automatically
+For the owning native module, use the generated CMake function:
+
+```cmake
+include("${MODULE_DIRECTORY}/generated/nomad-module.cmake")
+add_library(my_module SHARED Module.cpp Implementations.cpp)
+nomad_add_module_bindings(my_module)
+target_link_libraries(my_module PRIVATE Nomad::Language)
+```
+
+This includes `${NOMAD_BINDING_MODULE_SOURCES}` and enforces strict native
+linking: a missing required foreign implementation fails the module build.
+The inventory also rejects changed, added, or removed script inputs and changed
+generated files. Regenerate bindings before building after these changes.
+Line-ending differences between LF and CRLF do not invalidate the inventory.
+These checks do not run the generator during a build.
+
+The module source exports `getModuleBindings`, which lets `ModuleHost` automatically
 validate/register the generated contracts after successful compilation, including
 VM-less analysis, and before script initialization. Do not compile this
 module-only source into hosts combining bindings from several modules: each DLL
@@ -79,13 +94,16 @@ retain a VM. Resolved metadata stays in the Runtime-owned cache. The host clears
 that borrowed state during teardown before unloading the DLL, allowing a later
 session to register a different Runtime even when the library remains loaded.
 Contract validation errors are compilation diagnostics and prevent startup.
-The hook does not supply foreign implementations; bind those in the existing
-module compilation callback as described below.
+The same generated module entry automatically wires required foreign
+implementations during the existing parse phase, before function bodies need
+generic specializations. No handwritten bind-all call is required.
 Custom DLL hosts can obtain the `ModuleBindingCallbacks` table through
-`GetModuleBindingsFn`: call `registerBindings(runtime)` after successful
+`GetModuleBindingsFn`: call its non-null `bindImplementations(runtime)` callback
+after declaration collection and before parsing bodies, `registerBindings(runtime)` after successful
 compilation and `releaseBindings()` after runtime teardown, before unloading
 the DLL. Registration against a different Runtime without releasing the previous
-module state fails explicitly.
+module state fails explicitly. Rebuild native modules and hosts together against
+the same SDK.
 
 Generated names live in `nomad::generated::<module-name>` with module hyphens
 changed to underscores. Qualified script type names use underscores in C++;
@@ -292,6 +310,9 @@ returns an ordinary `NativeFunctionFn`. It may capture the supplied type pointer
 which belong to the Runtime; do not retain references to the supplied vectors.
 The generated callback receives the caller's VM through the existing native-call
 contract. It must obey the ordinary result ownership and aggregate-storage rules.
+The VM result register is borrowed scratch. Build an owned copy in initialized
+local storage and transfer it with `setResult`; do not use `getResult()` as an
+owned destination for `Type::copyValue`.
 
 For a source declaration such as:
 
@@ -347,17 +368,86 @@ templates; use the compiler or Interpreter source-call path for inference.
 `Runtime::specializeNativeFunctionTemplate` registers a validated concrete
 signature and returns its ordinary native callable ID.
 
-Generated C++ implementation-binding wrappers do not yet support foreign
-function templates; generation reports an explicit error rather than emitting
-an incomplete wrapper. Bind these declarations through the factory API.
+Generated public hub bindings support foreign function templates through
+specialization factories. A template does not receive a concrete invocation
+wrapper: its generated `bind<Name>Factory` helper accepts the ordinary
+`NativeFunctionTemplateFactory` signature. The owning module must define the
+generated `create<Name>Specialization` implementation entry point.
+Overloaded generic declarations that would share the same factory-helper name
+are rejected during generation.
+
+### Required module implementations
+
+For each source foreign class or public hub callable, generation declares a
+`<Type>ForeignImplementation` or `<Hub>ForeignImplementation` class in
+`Bindings.hpp`. Define every declared function in the owning module's C++
+sources. The generated module entry references each definition automatically.
+
+For example:
+
+```cpp
+namespace nomad::generated::sample {
+
+NomadObject* sample_CounterForeignImplementation::construct(
+    VirtualMachine&,
+    NomadInteger initial
+) {
+    return new CounterObject(initial);
+}
+
+NomadInteger sample_CounterForeignImplementation::getValue(
+    VirtualMachine&,
+    const sample_Counter& receiver
+) {
+    return static_cast<CounterObject*>(receiver.getObject())->getValue();
+}
+
+NomadInteger sample_CounterForeignImplementation::invokeAdvance(
+    VirtualMachine&,
+    const sample_Counter& receiver,
+    NomadInteger amount
+) {
+    return static_cast<CounterObject*>(receiver.getObject())->advance(amount);
+}
+
+} // namespace nomad::generated::sample
+```
+
+Required methods and hub functions use `invoke<Name>`, properties use
+`get<Name>`/`set<Name>`, and constructors use `construct`. Every declared
+overload and accessor needs its own definition, including private class members
+and setters. Definitions take the active `VirtualMachine&` explicitly and
+instance definitions also borrow the generated receiver handle. Constructors
+transfer an owned, non-null `NomadObject*`; the host remains responsible for
+compatible native allocation and storage.
+
+Foreign templates instead require a factory returning `NativeFunctionFn` from
+the type-argument vector, resolved parameter vector, and resolved result type.
+Factories run during specialization, without a VM. Their returned callbacks
+receive the actual caller's VM through the existing native callback interface.
+
+A definition with an incompatible signature fails C++ compilation. An omitted
+definition fails native linking, even if no script currently calls it. Added
+foreign declarations first fail the CMake freshness check; after regeneration
+their missing definitions fail linking. Runtime-loaded source overrides still
+receive shared binding-contract validation, since they are not visible to the
+C++ compiler. These checks do not freeze Runtime declarations or prevent rebinding.
+
+Generation rejects unsupported owned foreign declarations rather than silently
+leaving them outside the required contract. This includes foreign struct
+receivers, foreign free functions outside hubs, and inaccessible foreign owners
+or file-private hub declarations. Such language declarations remain available
+to hosts using the manual runtime APIs instead of generated module contracts.
 
 ### Generated implementation-binding helpers
 
 `generate-bindings` emits a separate `<Type>ForeignBindings` class for foreign
 class callables and `<Hub>ForeignBindings` for public foreign hub callables.
 Qualified Nomad names are flattened in the same way as other generated names.
-Use these helpers in the post-compile callback instead of registering signatures
-again or manually unpacking VM arguments.
+These lower-level helpers remain available to embedded hosts and for deliberate
+runtime rebinding. They do not replace the required definitions in an owning
+generated module. Do not register duplicate signatures or manually unpack VM
+arguments when a typed helper is available.
 
 For `sample.Counter`, for example:
 
@@ -422,10 +512,10 @@ runtimes with matching generated layouts.
 Callback exceptions follow the existing VM contract; these helpers add no global
 unwind policy or thread safety.
 
-Struct receiver implementations, free functions outside hubs, file-private hub
-declarations, anonymous callback signatures, and generic collection signatures still
-use the existing manual binding APIs. Ordinary Nomad callables do not receive
-implementation-binding helpers.
+Anonymous callback signatures and concrete generic collection signatures remain
+unsupported by typed wrappers. Foreign function templates use factory bindings
+as described above. Ordinary Nomad callables do not receive required native
+implementation entry points.
 
 ## Runtime type adapters and bound wrappers
 

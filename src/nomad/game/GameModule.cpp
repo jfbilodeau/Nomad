@@ -5,7 +5,6 @@
 #include <nomad/compiler/CompilerContext.hpp>
 
 #include <nomad/game/Game.hpp>
-#include <nomad/game/GameBindings.hpp>
 #include <nomad/game/GameConfiguration.hpp>
 #include <nomad/game/GamePackaging.hpp>
 #include <nomad/game/GameResourceCheck.hpp>
@@ -101,7 +100,6 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
             return;
         }
 
-        nomad::bindGameTypes(*context->runtime);
         if (nomad::isExecutionMode(context->mode)) {
             if (context->virtualMachine == nullptr) {
                 throw nomad::GameException("Game module requires the host's application virtual machine");

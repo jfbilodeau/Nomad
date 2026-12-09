@@ -4,3 +4,67 @@ set(NOMAD_BINDING_INCLUDE_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/include")
 set(NOMAD_BINDING_HEADERS "${CMAKE_CURRENT_LIST_DIR}/include/nomad/generated/game/Bindings.hpp")
 set(NOMAD_BINDING_SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/Bindings.cpp")
 set(NOMAD_BINDING_MODULE_SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/ModuleBindings.cpp")
+
+function(nomad_add_module_bindings target)
+    target_sources(${target} PRIVATE ${NOMAD_BINDING_HEADERS} ${NOMAD_BINDING_SOURCES} ${NOMAD_BINDING_MODULE_SOURCES})
+    target_include_directories(${target} PRIVATE "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
+    if(APPLE)
+        target_link_options(${target} PRIVATE "LINKER:-undefined,error")
+    elseif(UNIX)
+        target_link_options(${target} PRIVATE "LINKER:--no-undefined")
+    endif()
+endfunction()
+
+set(_nomad_binding_source_directory [[..]])
+if(NOT IS_ABSOLUTE "${_nomad_binding_source_directory}")
+    cmake_path(ABSOLUTE_PATH _nomad_binding_source_directory BASE_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}" NORMALIZE)
+endif()
+file(GLOB_RECURSE _nomad_binding_sources CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
+    RELATIVE "${_nomad_binding_source_directory}" "${_nomad_binding_source_directory}/scripts/*.nomad")
+list(FILTER _nomad_binding_sources INCLUDE REGEX "[.]nomad$")
+foreach(_nomad_binding_source IN LISTS _nomad_binding_sources)
+    if(IS_SYMLINK "${_nomad_binding_source_directory}/${_nomad_binding_source}")
+        list(REMOVE_ITEM _nomad_binding_sources "${_nomad_binding_source}")
+    endif()
+endforeach()
+list(APPEND _nomad_binding_sources module.toml)
+list(SORT _nomad_binding_sources)
+set(_nomad_expected_binding_sources
+    [[module.toml]]
+    [[scripts/body.nomad]]
+    [[scripts/entity.nomad]]
+    [[scripts/physicsBody.nomad]]
+    [[scripts/physicsCollision.nomad]]
+    [[scripts/physicsWorld.nomad]]
+    [[scripts/point.nomad]]
+    [[scripts/rectangle.nomad]]
+)
+if(NOT "${_nomad_binding_sources}" STREQUAL "${_nomad_expected_binding_sources}")
+    message(FATAL_ERROR "Generated bindings are stale: script inventory changed. Run nomad generate-bindings ${_nomad_binding_source_directory}")
+endif()
+
+function(_nomad_check_binding_file root path expected)
+    set(source "${root}/${path}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
+    if(NOT EXISTS "${source}")
+        message(FATAL_ERROR "Generated bindings are stale: missing ${source}. Regenerate bindings.")
+    endif()
+    file(READ "${source}" content)
+    string(REPLACE "\r\n" "\n" content "${content}")
+    string(SHA1 actual "${content}")
+    if(NOT actual STREQUAL expected)
+        message(FATAL_ERROR "Generated bindings are stale: ${source} changed. Run nomad generate-bindings ${_nomad_binding_source_directory}")
+    endif()
+endfunction()
+
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[module.toml]] "e4c15f3497051c0ac7d29c59b7f0e5b614886d4b")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/body.nomad]] "97526460793765b1e82b828941a282c3aa2e79e0")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/entity.nomad]] "a74cd60b2072dbdad27edff2c76913c33d1df1e4")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsBody.nomad]] "cb1f35c441de1617c8124edf8a9d6f0bde273c0f")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsCollision.nomad]] "b72f5b6dd06dd4d533972b4a25beee915a9a53b7")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsWorld.nomad]] "6cec6a50ba94ba197914a9415bc0edac482e8871")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/point.nomad]] "35b96746ba346e50f0b7d6ea879b05bc36243a71")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangle.nomad]] "474a4602bd3a407e7ab2d05287eb7ff80aede168")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "965d96cc28e20693e2c2ed3148d0a5cf68b09dad")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "844cd2a2a9d924875d898276f77c12d7fe003532")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "f2a9d22b9e0403a43e7758b862eb8bd7c3c244c4")

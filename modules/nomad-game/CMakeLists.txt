@@ -12,10 +12,6 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/generated/nomad-module.cmake")
 
 add_library(nomad-game SHARED
     ${DEAR_IMGUI_SOURCE}
-    ${NOMAD_BINDING_HEADERS}
-    ${NOMAD_BINDING_MODULE_SOURCES}
-    ${NOMAD_BINDING_SOURCES}
-
     ${NOMAD_SOURCE_DIR}/nomad/game/ActionManager.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Alignment.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Canvas.cpp
@@ -92,6 +88,7 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/ThisDynamicVariables.cpp
 )
 nomad_configure_library_target(nomad-game)
+nomad_add_module_bindings(nomad-game)
 set_target_properties(nomad-game PROPERTIES OUTPUT_NAME "game.nomad")
 target_link_libraries(nomad-game PUBLIC
     Nomad::Engine

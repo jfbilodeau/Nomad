@@ -30,7 +30,6 @@ NOMAD_MODULE_EXPORT void registerModule(
             throw nomad::NomadException("System module requires a script-declared system hub");
         }
 
-        nomad::registerSystemHubFunctions(context->runtime);
         const auto id = context->runtime->registerHubNativeFunction(
             hubId,
             "exit",

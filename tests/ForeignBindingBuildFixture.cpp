@@ -1,0 +1,105 @@
+// Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
+
+#include <nomad/generated/contract/Bindings.hpp>
+
+#include <nomad/system/Module.hpp>
+
+namespace {
+
+class CounterObject final : public nomad::NomadObject {
+public:
+    explicit CounterObject(const nomad::NomadInteger value): m_value(value) {}
+
+    nomad::NomadInteger m_value;
+};
+
+using CounterObjectRef = nomad::Reference<CounterObject>;
+
+} // namespace
+
+namespace nomad::generated::contract {
+
+#if NOMAD_BINDING_FAILURE_CASE != 1
+NomadInteger apiForeignImplementation::getCurrent(VirtualMachine&) {
+    return 41;
+}
+
+NomadInteger api_CounterForeignImplementation::getValue(VirtualMachine&, const api_Counter& receiver) {
+    return static_cast<CounterObject*>(receiver.getObject())->m_value;
+}
+#endif
+
+#if NOMAD_BINDING_FAILURE_CASE != 2
+void api_CounterForeignImplementation::setValue(
+    VirtualMachine&,
+    const api_Counter& receiver,
+    const NomadInteger value
+) {
+    static_cast<CounterObject*>(receiver.getObject())->m_value = value;
+}
+#endif
+
+#if NOMAD_BINDING_FAILURE_CASE != 3
+NomadObject* api_CounterForeignImplementation::construct(VirtualMachine&, const NomadInteger value) {
+    return new CounterObject(value);
+}
+#endif
+
+#if NOMAD_BINDING_FAILURE_CASE != 4
+NativeFunctionFn apiForeignImplementation::createEchoSpecialization(
+    const std::vector<const Type*>&,
+    const std::vector<Parameter>&,
+    const Type* returnType
+) {
+    if (returnType->isStruct()) {
+        throw NomadException("Build fixture echo requires a scalar or reference value");
+    }
+
+    return [returnType](VirtualMachine* machine) {
+        RuntimeValue result;
+        returnType->copyValue(&machine->getParameter(0), &result);
+        machine->setResult(result);
+    };
+}
+#endif
+
+api_Counter apiForeignImplementation::invokeEchoCounter(
+    VirtualMachine&,
+    const api_Counter& value,
+    const NomadInteger
+) {
+    return value;
+}
+
+#if NOMAD_BINDING_FAILURE_CASE != 5
+NomadString apiForeignImplementation::invokeTransform(VirtualMachine&, const NomadString& value) {
+    return value;
+}
+#endif
+
+#if NOMAD_BINDING_FAILURE_CASE == 6
+NomadFloat apiForeignImplementation::invokeTransform(VirtualMachine&, const NomadInteger value) {
+    return static_cast<NomadFloat>(value);
+}
+#else
+NomadInteger apiForeignImplementation::invokeTransform(VirtualMachine&, const NomadInteger value) {
+    return value + 1;
+}
+#endif
+
+#if NOMAD_BINDING_FAILURE_CASE != 7
+NomadInteger api_CounterForeignImplementation::invokeIncrement(
+    VirtualMachine&,
+    const api_Counter& receiver,
+    const NomadInteger amount
+) {
+    auto& value = static_cast<CounterObject*>(receiver.getObject())->m_value;
+    value += amount;
+
+    return value;
+}
+#endif
+
+} // namespace nomad::generated::contract
+
+NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext*, nomad::ModuleCallbacks*) {}
