@@ -1491,6 +1491,179 @@ BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_native_and_legacy_st
     BOOST_TEST(!second.getAnimationReverse());
 }
 
+BOOST_AUTO_TEST_CASE(entity_animation_identity_shares_source_native_and_legacy_storage) {
+    auto game = createGame();
+    compile(
+        "animationIdentity",
+        "fun setAnimationIdentity entity:game.Entity\n"
+        "entity.animationName = \"typed\"\n"
+        "entity.animationVariant = \"walk\"\n"
+        "entity.animationDirection = \"east\"\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    VirtualMachine caller(&runtime);
+    generated::game::game_Entity alias(caller, first.getEntityObject());
+    BOOST_TEST(first.getAnimationName().empty());
+    BOOST_TEST(first.getAnimationVariant() == "idle");
+    BOOST_TEST(first.getAnimationDirection() == "south");
+    BOOST_TEST(!alias.getAnimationDirty(caller));
+    game->getCurrentContext()->reset(&scene, &second);
+    RuntimeValue receiver;
+    receiver.setObjectValue(first.getEntityObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("setAnimationIdentity"), {receiver});
+    BOOST_TEST(first.getAnimationName() == "typed");
+    BOOST_TEST(first.getAnimationVariant() == "walk");
+    BOOST_TEST(first.getAnimationDirection() == "east");
+    BOOST_TEST(alias.getAnimationDirty(caller));
+    BOOST_TEST(second.getAnimationName().empty());
+    BOOST_TEST(second.getAnimationVariant() == "idle");
+    BOOST_TEST(second.getAnimationDirection() == "south");
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+
+    alias.setAnimationDirty(caller, false);
+    first.setAnimationName("typed");
+    first.setAnimationVariant("walk");
+    first.setAnimationDirection("east");
+    BOOST_TEST(!alias.getAnimationDirty(caller));
+    const auto& savedName = first.getAnimationName();
+    const auto& savedVariant = first.getAnimationVariant();
+    const auto& savedDirection = first.getAnimationDirection();
+    first.setAnimationName("native");
+    first.setAnimationVariant("run");
+    first.setAnimationDirection("west");
+    BOOST_TEST(savedName == "typed");
+    BOOST_TEST(savedVariant == "walk");
+    BOOST_TEST(savedDirection == "east");
+    BOOST_TEST(alias.getAnimationName(caller) == "native");
+    BOOST_TEST(alias.getAnimationVariant(caller) == "run");
+    BOOST_TEST(alias.getAnimationDirection(caller) == "west");
+
+    alias.setAnimationDirty(caller, false);
+    alias.setAnimationName(caller, "generated");
+    BOOST_TEST(first.getAnimationName() == "generated");
+    BOOST_TEST(alias.getAnimationDirty(caller));
+    alias.setAnimationDirty(caller, false);
+    alias.setAnimationVariant(caller, "jump");
+    BOOST_TEST(first.getAnimationVariant() == "jump");
+    BOOST_TEST(alias.getAnimationDirty(caller));
+    alias.setAnimationDirty(caller, false);
+    alias.setAnimationDirection(caller, "north");
+    BOOST_TEST(first.getAnimationDirection() == "north");
+    BOOST_TEST(alias.getAnimationDirty(caller));
+    const NomadString embeddedName{"sprite\0name", 11};
+    first.setAnimationName(embeddedName);
+    BOOST_TEST(alias.getAnimationName(caller) == embeddedName);
+    BOOST_TEST(first.getAnimationName() == embeddedName);
+
+    game->getCurrentContext()->addOtherEntity(&first);
+    game->getCurrentContext()->addOtherEntity(&second);
+    const Interpreter interpreter(*virtualMachine);
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("other.animation.name = \"legacy\"", context));
+    BOOST_REQUIRE(interpreter.execute("other.animation.variant = \"dash\"", context));
+    BOOST_REQUIRE(interpreter.execute("other.animation.direction = \"up\"", context));
+    for (const auto* entity : {&first, &second}) {
+        BOOST_TEST(entity->getAnimationName() == "legacy");
+        BOOST_TEST(entity->getAnimationVariant() == "dash");
+        BOOST_TEST(entity->getAnimationDirection() == "up");
+    }
+
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+}
+
+BOOST_AUTO_TEST_CASE(entity_animation_identity_defers_lookup_and_preserves_playback_requests) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Sprite firstFrame("identity0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite secondFrame("identity1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite thirdFrame("identity2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    auto* animations = game->getResources()->getAnimations();
+    for (const auto& key : {
+        std::vector<NomadString>{"hero", "idle", "south"},
+        std::vector<NomadString>{"hero", "idle", "north"},
+        std::vector<NomadString>{"hero", "walk", "north"},
+        std::vector<NomadString>{"alternate", "idle", "south"}
+    }) {
+        (void)animations->registerAnimation(key[0], key[1], key[2], {&firstFrame, &secondFrame, &thirdFrame});
+    }
+
+    const auto* idleSouth = animations->getAnimation("hero", "idle", "south");
+    const auto* idleNorth = animations->getAnimation("hero", "idle", "north");
+    const auto* walkNorth = animations->getAnimation("hero", "walk", "north");
+    const auto* alternate = animations->getAnimation("alternate", "idle", "south");
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    entity.setName("hero");
+    entity.setAnimationDuration(4);
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == nullptr);
+    alias.setAnimationName(*virtualMachine, "hero");
+    BOOST_TEST(entity.getAnimation() == nullptr);
+    BOOST_TEST(alias.getAnimationDirty(*virtualMachine));
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == idleSouth);
+    BOOST_TEST(entity.getSprite() == &secondFrame);
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    alias.setAnimationName(*virtualMachine, "hero");
+    alias.setAnimationVariant(*virtualMachine, "idle");
+    alias.setAnimationDirection(*virtualMachine, "south");
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &secondFrame);
+
+    alias.setAnimationDirection(*virtualMachine, "north");
+    BOOST_TEST(entity.getAnimation() == idleSouth);
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == idleNorth);
+    entity.setAnimationVariant("walk");
+    BOOST_TEST(entity.getAnimation() == idleNorth);
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == walkNorth);
+    entity.setSprite(&firstFrame);
+    alias.setAnimationVariant(*virtualMachine, "walk");
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == nullptr);
+    BOOST_TEST(entity.getSprite() == &firstFrame);
+
+    entity.playAnimation("walk", 4, true, false);
+    BOOST_TEST(alias.getAnimationDirty(*virtualMachine));
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == walkNorth);
+    entity.setSprite(&firstFrame);
+    entity.playAnimation("walk", 4, true, false, ClosureRef{});
+    BOOST_TEST(alias.getAnimationDirty(*virtualMachine));
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == walkNorth);
+
+    alias.setAnimationName(*virtualMachine, "");
+    alias.setAnimationVariant(*virtualMachine, "idle");
+    alias.setAnimationDirection(*virtualMachine, "south");
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == idleSouth);
+    entity.setName("alternate");
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == idleSouth);
+    entity.playAnimation("idle", 4, true, false);
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == alternate);
+
+    alias.setAnimationVariant(*virtualMachine, "missing");
+    BOOST_TEST(entity.getAnimation() == alternate);
+    entity.update(&scene);
+    BOOST_TEST(entity.getAnimation() == nullptr);
+    BOOST_TEST(entity.getSprite() == nullptr);
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    alias.setAnimationVariant(*virtualMachine, "missing");
+    entity.update(&scene);
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    BOOST_TEST(entity.getAnimation() == nullptr);
+}
+
 BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_callback_reload) {
     auto game = createGame();
     auto completions = 0;
@@ -1709,6 +1882,22 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("animationDuration").getValue().getIntegerValue() == -1);
     BOOST_TEST(!receiver->getMemberValue("animationRepeat").getValue().getBooleanValue());
     BOOST_TEST(receiver->getMemberValue("animationReverse").getValue().getBooleanValue());
+    BOOST_TEST(object.getAnimationName(*virtualMachine).empty());
+    BOOST_TEST(object.getAnimationVariant(*virtualMachine) == "idle");
+    BOOST_TEST(object.getAnimationDirection(*virtualMachine) == "south");
+    BOOST_TEST(!object.getAnimationDirty(*virtualMachine));
+    object.setAnimationName(*virtualMachine, "plain");
+    object.setAnimationVariant(*virtualMachine, "walk");
+    object.setAnimationDirection(*virtualMachine, "north");
+    BOOST_TEST(receiver->getMemberValue("animationName").getValue().getStringValue() == "plain");
+    BOOST_TEST(receiver->getMemberValue("animationVariant").getValue().getStringValue() == "walk");
+    BOOST_TEST(receiver->getMemberValue("animationDirection").getValue().getStringValue() == "north");
+    BOOST_TEST(object.getAnimationDirty(*virtualMachine));
+    object.setAnimationDirty(*virtualMachine, false);
+    object.setAnimationName(*virtualMachine, "plain");
+    object.setAnimationVariant(*virtualMachine, "walk");
+    object.setAnimationDirection(*virtualMachine, "north");
+    BOOST_TEST(!object.getAnimationDirty(*virtualMachine));
     BOOST_TEST(object.getMask(*virtualMachine) == 0);
     BOOST_TEST(object.getCollisionMask(*virtualMachine) == 0);
     BOOST_TEST(object.getSensorMask(*virtualMachine) == 0);

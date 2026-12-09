@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation controls, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite resources, other animation/text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite resources, other animation/text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -4022,6 +4022,63 @@ Stop for review after validation. Next review animation name/variant/direction
 and deferred lookup invalidation, including source string ownership. Keep frame
 countdown, resource selection, completion callbacks, and lifecycle cutovers
 separate.
+
+##### Source Entity animation identity: implemented and validated
+
+The user approved moving animationName, animationVariant, animationDirection,
+and their deferred-lookup dirty state into the existing source Entity.
+The three writable string properties use private backing fields with initial
+values "", "idle", and "south". The private dirty flag starts false. Native
+string members and the native flag are removed; there is no mirror or cache.
+
+Property setters dirty lookup only when the text changes. Native accessors,
+generated bindings, typed source references, and legacy context APIs share
+those properties. Both native playAnimation overloads still dirty lookup
+unconditionally, including requests using the current variant.
+
+Lookup remains at its existing point in Entity update, after the update
+callbacks and movement. Clear the dirty flag before resolving the same native
+resource key. An empty animation name uses the current Entity name at that
+time; renaming the Entity alone does not dirty lookup. Unrecognized keys retain
+their existing diagnostics and clear the pending request without retrying on
+every update. Same-value writes do not resume animation after setSprite.
+
+The user also approved returning owning NomadString values from the three
+native getters instead of const references. Returned snapshots survive later
+property writes. Full string contents, including embedded nulls on the typed
+and C++ paths, are preserved. Rebuild native consumers for the return changes.
+
+No frame counters, resource-selection algorithm, playback rules, completion
+callbacks, native resource ownership, Scene/layer/removal behavior, compiler
+rules, or VM instructions changed. Source properties work on an ordinary
+Entity ScriptObject without a native Scene receiver.
+
+Validation completed:
+
+- The existing GCC Entity-state group passed before changes. MSVC and CLion
+  GCC nomad_test targets built successfully after the migration.
+- Two focused native cases passed 70 assertions covering shared source/native/
+  generated/legacy storage, independent receivers and caller VMs, equality-only
+  invalidation, owning string snapshots, embedded nulls, deferred lookup,
+  empty-name fallback, missing-key behavior, stopped sprites, and both native
+  play requests. Existing countdown/callback-reload coverage still passes.
+- The GCC Entity-state, native-storage, binding, compiler-export, and module/
+  runtime integration CTests passed. The integration runner initially found a
+  stale GCC CLI without the test command; updating that existing target and
+  rerunning the integration check passed.
+- The existing consuming-runtime fixture now checks identity defaults and
+  legacy shared writes during Entity initialization.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Game bindings are current. TextMate grammar regeneration is reproducible.
+  Exported API documentation confirms all three read/write string properties
+  and does not expose the private dirty field. Refreshed strict MkDocs passed.
+- Full unit suites, Release/Linux/macOS execution, and manual graphical/gameplay
+  validation were not performed.
+
+Stop for review. Next review the current-frame/countdown state and playback
+advancement as a separate slice. Keep native resource ownership/selection,
+completion dispatch, and lifecycle cutovers separate; agree any API or behavior
+changes before implementing them.
 
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 

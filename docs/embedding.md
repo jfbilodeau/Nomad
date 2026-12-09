@@ -3920,6 +3920,19 @@ change its destination, or replace native sprite/animation resources. The C++
 `getSpriteAnchor()` now returns an owning value instead of a borrowed reference.
 There is no extra Point construction per Entity.
 
+Entity's writable source properties `animationName`, `animationVariant`, and
+`animationDirection` share the values used by native and legacy context APIs.
+Only changed text requests deferred lookup. An empty animation name uses the
+entity's name at lookup time; changing the entity name alone does not request it.
+Both native `playAnimation` overloads continue to request lookup even for an
+unchanged variant.
+
+`Entity::getAnimationName()`, `getAnimationVariant()`, and
+`getAnimationDirection()` now return owning `NomadString` snapshots rather than
+borrowed references. Previously returned values remain unchanged after later
+property writes or entity destruction. Rebuild C++ consumers for these return
+type changes.
+
 Entity's `animationDuration`, `animationRepeat`, and `animationReverse` are
 source-owned fields, initially `1`, `true`, and `false`. Native setters/getters,
 generated accessors, typed source references, legacy contexts, and both native

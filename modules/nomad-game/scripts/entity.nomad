@@ -17,6 +17,10 @@ open hub game
         visible = true
         z = 0.0
 
+        private animationDirectionValue = "south"
+        private animationDirty = false
+        private animationNameValue = ""
+        private animationVariantValue = "idle"
         private bodyHeightValue = 0.0
         private bodyInvalidated = true
         private bodyRadiusValue = 0.0
@@ -156,6 +160,33 @@ open hub game
         fun unpause
             this.paused = false
             this.velocityInvalidated = true
+        end
+
+        prop animationDirection
+            return this.animationDirectionValue
+        set
+            if this.animationDirectionValue != value
+                this.animationDirectionValue = value
+                this.animationDirty = true
+            end
+        end
+
+        prop animationName
+            return this.animationNameValue
+        set
+            if this.animationNameValue != value
+                this.animationNameValue = value
+                this.animationDirty = true
+            end
+        end
+
+        prop animationVariant
+            return this.animationVariantValue
+        set
+            if this.animationVariantValue != value
+                this.animationVariantValue = value
+                this.animationDirty = true
+            end
         end
 
         prop bodyHeight

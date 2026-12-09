@@ -320,6 +320,9 @@ nomadRunTestCommand("Inspect signatures without invoking callbacks on the regula
     COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "DELEGATE_SIGNATURE_COMPLETE")
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
 fun initializeEntity
+    assert this.animation.name == ""
+    assert this.animation.variant == "idle"
+    assert this.animation.direction == "south"
     assert this.animation.speed == 1
     assert this.animation.repeat
     assert this.animation.reverse == false
@@ -346,6 +349,12 @@ fun initializeEntity
     select.byName "runtime-source-name"
     assert select.count == 1
     assert other.name == "runtime-source-name"
+    this.animation.name = "runtime-animation"
+    this.animation.variant = "walk"
+    this.animation.direction = "north"
+    assert other.animation.name == "runtime-animation"
+    assert other.animation.variant == "walk"
+    assert other.animation.direction == "north"
     this.animation.speed = -2
     this.animation.repeat = false
     this.animation.reverse = true

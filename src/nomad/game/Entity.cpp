@@ -84,18 +84,21 @@ void Entity::update(const Scene* scene) {
     }
 
     // Do we need to select new animation?
-    if (m_animationDirty) {
-        m_animationDirty = false;
+    if (getAnimationDirty()) {
+        setAnimationDirty(false);
+        const auto animationName = getAnimationName();
+        const auto animationVariant = getAnimationVariant();
+        const auto animationDirection = getAnimationDirection();
 
         auto animation = game->getResources()->getAnimations()->getAnimation(
-            m_animationName.empty() ? getName() : m_animationName,
-            m_animationVariant,
-            m_animationDirection
+            animationName.empty() ? getName() : animationName,
+            animationVariant,
+            animationDirection
             );
 
         if (animation == nullptr) {
             log::warning(
-                "Animation '" + m_animationName + "_" + m_animationVariant + "_" + m_animationDirection +
+                "Animation '" + animationName + "_" + animationVariant + "_" + animationDirection +
                 "' not found"
                 );
         }
@@ -1216,42 +1219,55 @@ void Entity::setAnimation(const Animation* animation) {
 }
 
 void Entity::setAnimationName(const NomadString& animationName) {
-    if (animationName == m_animationName) {
-        return;
-    }
-
-    m_animationName = animationName;
-    m_animationDirty = true;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationName(machine, animationName);
 }
 
-const NomadString& Entity::getAnimationName() const {
-    return m_animationName;
+NomadString Entity::getAnimationName() const {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getAnimationName(machine);
 }
 
 void Entity::setAnimationVariant(const NomadString& animationVariant) {
-    if (animationVariant == m_animationVariant) {
-        return;
-    }
-
-    m_animationVariant = animationVariant;
-    m_animationDirty = true;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationVariant(machine, animationVariant);
 }
 
-const NomadString& Entity::getAnimationVariant() const {
-    return m_animationVariant;
+NomadString Entity::getAnimationVariant() const {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getAnimationVariant(machine);
 }
 
 void Entity::setAnimationDirection(const NomadString& animationDirection) {
-    if (animationDirection == m_animationDirection) {
-        return;
-    }
-
-    m_animationDirection = animationDirection;
-    m_animationDirty = true;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationDirection(machine, animationDirection);
 }
 
-const NomadString& Entity::getAnimationDirection() const {
-    return m_animationDirection;
+NomadString Entity::getAnimationDirection() const {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getAnimationDirection(machine);
+}
+
+bool Entity::getAnimationDirty() const {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return object.getAnimationDirty(machine);
+}
+
+void Entity::setAnimationDirty(const bool dirty) {
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationDirty(machine, dirty);
 }
 
 void Entity::setAnimationDuration(NomadInteger speed) {
@@ -1314,14 +1330,14 @@ void Entity::playAnimation(
     const NomadBoolean reverse,
     const CallableId onAnimationEnd
     ) {
-    m_animationVariant = variant;
+    setAnimationVariant(variant);
     setAnimationDuration(duration);
     setAnimationRepeat(repeat);
     setAnimationReverse(reverse);
     m_onAnimationEnd = onAnimationEnd;
     m_onAnimationEndClosure.reset();
 
-    m_animationDirty = true;
+    setAnimationDirty(true);
 }
 
 void Entity::playAnimation(
@@ -1331,14 +1347,14 @@ void Entity::playAnimation(
     const NomadBoolean reverse,
     ClosureRef onAnimationEnd
     ) {
-    m_animationVariant = variant;
+    setAnimationVariant(variant);
     setAnimationDuration(duration);
     setAnimationRepeat(repeat);
     setAnimationReverse(reverse);
     m_onAnimationEnd = CallableId::INVALID;
     m_onAnimationEndClosure = std::move(onAnimationEnd);
 
-    m_animationDirty = true;
+    setAnimationDirty(true);
 }
 
 void Entity::setText(const NomadString& text) {

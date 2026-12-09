@@ -405,6 +405,24 @@ does not move the entity, change its movement destination, or alter its sprite
 or animation. Values are not clamped. Existing legacy centering and repositioning
 methods keep their current behavior; sprite resources and playback remain native.
 
+### Animation identity
+
+Entity references expose writable string properties `animationName`,
+`animationVariant`, and `animationDirection`, initially `""`, `"idle"`, and
+`"south"`. They share the values used by native accessors and legacy
+`this.animation.*`/`other.animation.*` access.
+
+Changing a value requests animation lookup on the next entity update, not at
+assignment time. Assigning the same text does not request another lookup or
+resume a stopped animation. An empty animation name uses the entity's name
+when lookup occurs; changing the entity name alone does not request lookup.
+Unrecognized names remain allowed and use the existing missing-animation
+diagnostics when resolved.
+
+Existing play-animation calls still request lookup even when the variant is
+unchanged. Resource selection, frame timing, and completion callbacks retain
+their existing behavior.
+
 ### Animation controls
 
 `target.animationDuration` is the update-count duration used when the animation

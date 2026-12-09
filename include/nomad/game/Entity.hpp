@@ -235,13 +235,13 @@ public:
     [[nodiscard]] const Animation* getAnimation() const;
 
     void setAnimationName(const NomadString& animationName);
-    [[nodiscard]] const NomadString& getAnimationName() const;
+    [[nodiscard]] NomadString getAnimationName() const;
 
     void setAnimationVariant(const NomadString& animationVariant);
-    [[nodiscard]] const NomadString& getAnimationVariant() const;
+    [[nodiscard]] NomadString getAnimationVariant() const;
 
     void setAnimationDirection(const NomadString& animationDirection);
-    [[nodiscard]] const NomadString& getAnimationDirection() const;
+    [[nodiscard]] NomadString getAnimationDirection() const;
 
     void setAnimationDuration(NomadInteger speed);
     [[nodiscard]] NomadInteger getAnimationDuration() const;
@@ -329,6 +329,8 @@ public:
 
 private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
+    [[nodiscard]] bool getAnimationDirty() const;
+    void setAnimationDirty(bool dirty);
     [[nodiscard]] bool getBodyInvalidated() const;
     void setBodyInvalidated(bool invalidated);
     [[nodiscard]] bool getMovingToDestination() const;
@@ -364,12 +366,8 @@ private: // Data members
     NomadInteger m_frameCount = 0;
 
     // Animation
-    NomadString m_animationName;
-    NomadString m_animationVariant = "idle";
-    NomadString m_animationDirection = "south";
     CallableId m_onAnimationEnd = CallableId::INVALID;
     ClosureRef m_onAnimationEndClosure;
-    bool m_animationDirty = false;
 
     // Text
     NomadString m_textValue;

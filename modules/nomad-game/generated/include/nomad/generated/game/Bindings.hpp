@@ -357,12 +357,33 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
+    [[nodiscard]] nomad::NomadString getAnimationDirectionValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDirectionValue(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getAnimationDirty(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDirty(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
     [[nodiscard]] nomad::NomadInteger getAnimationDuration(
         nomad::VirtualMachine& machine
     ) const;
     void setAnimationDuration(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationNameValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationNameValue(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
     );
     [[nodiscard]] nomad::NomadBoolean getAnimationRepeat(
         nomad::VirtualMachine& machine
@@ -377,6 +398,13 @@ public:
     void setAnimationReverse(
         nomad::VirtualMachine& machine,
         nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationVariantValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationVariantValue(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
     );
     [[nodiscard]] nomad::NomadFloat getBodyHeightValue(
         nomad::VirtualMachine& machine
@@ -566,6 +594,27 @@ public:
     void setZ(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationDirection(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDirection(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationVariant(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationVariant(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
     );
     [[nodiscard]] nomad::NomadFloat getBodyHeight(
         nomad::VirtualMachine& machine
