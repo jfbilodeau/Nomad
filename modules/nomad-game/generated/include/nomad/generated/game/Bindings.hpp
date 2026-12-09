@@ -357,6 +357,13 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
+    [[nodiscard]] nomad::NomadInteger getAnimationCountdown(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationCountdown(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] nomad::NomadString getAnimationDirectionValue(
         nomad::VirtualMachine& machine
     ) const;
@@ -375,6 +382,13 @@ public:
         nomad::VirtualMachine& machine
     ) const;
     void setAnimationDuration(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getAnimationFrameIndex(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationFrameIndex(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
     );
@@ -665,6 +679,13 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadBoolean invokeAdvanceAnimationCountdown(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadBoolean invokeAdvanceAnimationFrame(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger frameCountArgument
+    );
     [[nodiscard]] ::nomad::generated::game::game_EntityCallback invokeAdvanceMovement(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat framesPerSecondArgument
@@ -703,6 +724,9 @@ public:
         const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
     );
     void invokePause(
+        nomad::VirtualMachine& machine
+    );
+    void invokeReloadAnimationCountdown(
         nomad::VirtualMachine& machine
     );
     void invokeSetCircleBody(

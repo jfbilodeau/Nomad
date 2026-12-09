@@ -107,51 +107,35 @@ void Entity::update(const Scene* scene) {
     }
 
     // Update animation
-    if (m_animation) {
-        m_frameCount--;
-
-        if (m_frameCount <= 0) {
-            if (getAnimationReverse()) {
-                m_currentFrame--;
-
-                if (m_currentFrame <= 0) {
-                    if (getAnimationRepeat()) {
-                        m_currentFrame = static_cast<NomadInteger>(m_animation->getFrameCount()) - 1;
-                    } else {
-                        // Don't repeat, so set to first frame
+    if (m_animation != nullptr) {
+        auto& machine = game->getVirtualMachine();
+        generated::game::game_Entity object(machine, m_entityObject.get());
+        if (object.invokeAdvanceAnimationCountdown(machine)) {
+            const auto completed = object.invokeAdvanceAnimationFrame(
+                machine,
+                static_cast<NomadInteger>(m_animation->getFrameCount())
+            );
+            if (completed) {
+                if (!object.getAnimationRepeat(machine)) {
+                    if (object.getAnimationReverse(machine)) {
                         setSprite(m_animation->getFrame(0));
-                    }
-
-                    if (m_onAnimationEndClosure != nullptr) {
-                        game->executeFunction(m_onAnimationEndClosure.get(), m_scene, this);
-                    } else if (m_onAnimationEnd.isValid()) {
-                        game->executeFunction(m_onAnimationEnd, m_scene, this);
-                    }
-                }
-            } else {
-                m_currentFrame++;
-
-                if (m_currentFrame >= static_cast<NomadInteger>(m_animation->getFrameCount())) {
-                    if (getAnimationRepeat()) {
-                        m_currentFrame = 0;
                     } else {
-                        // Don't repeat, so set to last frame
                         setSprite(m_animation->getFrame(m_animation->getFrameCount() - 1));
                     }
+                }
 
-                    if (m_onAnimationEndClosure != nullptr) {
-                        game->executeFunction(m_onAnimationEndClosure.get(), m_scene, this);
-                    } else if (m_onAnimationEnd.isValid()) {
-                        game->executeFunction(m_onAnimationEnd, m_scene, this);
-                    }
+                if (m_onAnimationEndClosure != nullptr) {
+                    game->executeFunction(m_onAnimationEndClosure.get(), m_scene, this);
+                } else if (m_onAnimationEnd.isValid()) {
+                    game->executeFunction(m_onAnimationEnd, m_scene, this);
                 }
             }
 
             // Update sprite if the animation has not been stopped
-            if (m_animation) {
-                m_frameCount = getAnimationDuration();
-
-                m_sprite = m_animation->getFrame(static_cast<NomadIndex>(m_currentFrame));
+            if (m_animation != nullptr) {
+                object.invokeReloadAnimationCountdown(machine);
+                const auto frameIndex = static_cast<NomadIndex>(object.getAnimationFrameIndex(machine));
+                m_sprite = m_animation->getFrame(frameIndex);
             }
         }
     }
@@ -1200,7 +1184,9 @@ void Entity::setAnimation(const Animation* animation) {
     }
 
     m_animation = animation;
-    m_frameCount = 0;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.setAnimationCountdown(machine, 0);
 
     if (m_animation == nullptr) {
         setSprite(nullptr);

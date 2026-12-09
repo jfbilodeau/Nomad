@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite resources, other animation/text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls and numeric advancement, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite/animation resources, text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -4079,6 +4079,66 @@ Stop for review. Next review the current-frame/countdown state and playback
 advancement as a separate slice. Keep native resource ownership/selection,
 completion dispatch, and lifecycle cutovers separate; agree any API or behavior
 changes before implementing them.
+
+##### Source Entity animation frame advancement: implemented and validated
+
+The user approved moving the frame index/countdown and pure numeric advancement
+into the existing source Entity while preserving the current behavior exactly.
+The native frame members are removed. Private animationFrameIndex and
+animationCountdown fields start at zero; private ordinary methods tick the
+countdown, advance/wrap the frame, and reload the countdown.
+
+The source methods use the existing repeat/reverse/duration values. Native code
+still applies sprite resources, stops nonrepeating playback on the same terminal
+frame, and dispatches completion callbacks. After a callback, it rechecks the
+active animation before asking the source code to reload from the current
+duration and selecting the current frame. No new result type, public API,
+resource interface, compiler rule, or VM instruction was introduced.
+
+Preserved boundaries:
+
+- Setting the same animation pointer is a no-op. Changing it resets only the
+  countdown, not the current frame index.
+- Reverse completion remains at frame index <= 0; forward completion remains
+  at frame index >= the resource's frame count. Repeat wrapping is unchanged.
+- Nonrepeat stop and terminal sprite selection occur before completion dispatch.
+- Repeating completion callbacks observe the previous displayed sprite;
+  nonrepeating callbacks see the selected terminal sprite. They can stop or
+  replace playback. Their duration/resource changes affect the same update's
+  post-callback reload and sprite choice.
+- Zero and negative durations remain unrestricted. Reload happens only while
+  an animation is still active.
+- Lookup invalidation, resource ownership, callbacks' representation/registration,
+  Game execution context, and Scene/lifecycle behavior remain unchanged.
+
+Validation completed:
+
+- Ran the existing GCC Entity-state CTest before editing. Added two focused
+  clip-boundary/callback regressions and verified both against the unchanged
+  native implementation before moving the numeric code.
+- The same regressions pass after migration, including same/different clip
+  pointers, carried frame index, the existing reverse boundary, callback stops,
+  callback replacements, and post-callback duration reload.
+- Added a Nomad-written assertion sequence using ordinary Entity objects
+  without native animation/scene resources. It checks countdown thresholds,
+  forward/reverse wrapping, nonrepeat boundary indices, a one-frame animation,
+  zero/negative/current duration reloads, and independent receivers.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- All five selected GCC CTests passed: Entity state, native storage, game
+  callbacks, bindings, and compiler exports. Existing animation-identity,
+  countdown, completion, and ownership checks remain passing.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Game binding generation is current. Regenerated TextMate output is unchanged.
+  Regenerated public API documentation is byte-identical; refreshed strict
+  MkDocs validation passed. No implementation-only changes were added to the
+  public guides.
+- Full unit suites, packaged/module-runtime integration reruns, Release/Linux/
+  macOS, and manual graphical/gameplay validation were not performed.
+
+Stop for review. Next review source-owned play-animation request setup and
+completion-callback storage using the existing delegate APIs. Agree the
+CallableId/ClosureRef embedding boundary before changing it; keep actual native
+dispatch, resource ownership/selection, and lifecycle cutovers separate.
 
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 

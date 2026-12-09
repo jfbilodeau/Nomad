@@ -17,8 +17,10 @@ open hub game
         visible = true
         z = 0.0
 
+        private animationCountdown = 0
         private animationDirectionValue = "south"
         private animationDirty = false
+        private animationFrameIndex = 0
         private animationNameValue = ""
         private animationVariantValue = "idle"
         private bodyHeightValue = 0.0
@@ -92,6 +94,39 @@ open hub game
 
         fun moveToThen destination:Point speed:float onArriveAtDestination:game.EntityCallback
             this.moveToThen destination.x destination.y speed onArriveAtDestination
+        end
+
+        private fun advanceAnimationCountdown
+            this.animationCountdown = this.animationCountdown - 1
+            return this.animationCountdown <= 0
+        end
+
+        private fun advanceAnimationFrame frameCount:int
+            if this.animationReverse
+                this.animationFrameIndex = this.animationFrameIndex - 1
+                if this.animationFrameIndex <= 0
+                    if this.animationRepeat
+                        this.animationFrameIndex = frameCount - 1
+                    end
+
+                    return true
+                end
+            else
+                this.animationFrameIndex = this.animationFrameIndex + 1
+                if this.animationFrameIndex >= frameCount
+                    if this.animationRepeat
+                        this.animationFrameIndex = 0
+                    end
+
+                    return true
+                end
+            end
+
+            return false
+        end
+
+        private fun reloadAnimationCountdown
+            this.animationCountdown = this.animationDuration
         end
 
         private fun advanceMovement framesPerSecond:float

@@ -1757,6 +1757,213 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
     BOOST_TEST(completions == 2);
 }
 
+BOOST_AUTO_TEST_CASE(entity_animation_clip_changes_preserve_frame_index_and_reverse_boundary) {
+    auto game = createGame();
+    auto completions = 0;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordAnimationBoundary",
+        [&](VirtualMachine*) { ++completions; },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto completion = compile("animationBoundary", "recordAnimationBoundary");
+    runtime.initializeScripts();
+    Sprite first("boundary0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second("boundary1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite third("boundary2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite fourth("boundary3", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Animation original("original", "idle", "south", {&first, &second, &third});
+    Animation replacement("replacement", "idle", "south", {&first, &second, &third, &fourth});
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    entity.setAnimationDuration(3);
+    entity.setOnAnimationEnd(completion);
+    entity.setAnimation(&original);
+    BOOST_TEST(entity.getSprite() == &first);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &second);
+    entity.update(&scene);
+    entity.setAnimation(&original);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &second);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &third);
+    entity.setAnimation(&replacement);
+    BOOST_TEST(entity.getSprite() == &first);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &fourth);
+    BOOST_TEST(completions == 0);
+
+    entity.setAnimationDuration(1);
+    entity.setAnimationReverse(true);
+    entity.setAnimation(&original);
+    BOOST_TEST(entity.getSprite() == &third);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &third);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &second);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &third);
+    BOOST_TEST(completions == 1);
+    entity.setAnimationRepeat(false);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &second);
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &first);
+    BOOST_TEST(entity.getAnimation() == nullptr);
+    BOOST_TEST(completions == 2);
+    entity.update(&scene);
+    BOOST_TEST(completions == 2);
+}
+
+BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countdown_reload) {
+    auto game = createGame();
+    Sprite first("completion0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second("completion1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite third("completion2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite replacementFirst("replacement0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite replacementSecond("replacement1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite stopped("stopped", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Animation original("original", "idle", "south", {&first, &second, &third});
+    Animation replacement("replacement", "idle", "south", {&replacementFirst, &replacementSecond});
+    Entity* animatedEntity = nullptr;
+    auto completions = 0;
+    auto replaceOnCompletion = false;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "changeAnimationAtCompletion",
+        [&](VirtualMachine*) {
+            ++completions;
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == animatedEntity);
+            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
+            BOOST_TEST(animatedEntity->getAnimation() == &original);
+            BOOST_TEST(animatedEntity->getSprite() == &third);
+            if (replaceOnCompletion) {
+                animatedEntity->setAnimationDuration(3);
+                animatedEntity->setAnimation(&replacement);
+            } else {
+                animatedEntity->setSprite(&stopped);
+            }
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto completion = compile("changeAnimationCompletion", "changeAnimationAtCompletion");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    animatedEntity = &entity;
+    entity.setAnimationDuration(1);
+    entity.setOnAnimationEnd(completion);
+    entity.setAnimation(&original);
+    for (auto index = 0; index < 3; ++index) {
+        entity.update(&scene);
+    }
+
+    BOOST_TEST(completions == 1);
+    BOOST_TEST(entity.getAnimation() == nullptr);
+    BOOST_TEST(entity.getSprite() == &stopped);
+    entity.update(&scene);
+    BOOST_TEST(completions == 1);
+    BOOST_TEST(entity.getSprite() == &stopped);
+    replaceOnCompletion = true;
+    entity.setAnimation(&original);
+    for (auto index = 0; index < 3; ++index) {
+        entity.update(&scene);
+    }
+
+    BOOST_TEST(completions == 2);
+    BOOST_TEST(entity.getAnimation() == &replacement);
+    BOOST_TEST(entity.getSprite() == &replacementFirst);
+    for (auto index = 0; index < 2; ++index) {
+        entity.update(&scene);
+        BOOST_TEST(entity.getSprite() == &replacementFirst);
+        BOOST_TEST(completions == 2);
+    }
+
+    entity.update(&scene);
+    BOOST_TEST(entity.getSprite() == &replacementSecond);
+    BOOST_TEST(completions == 2);
+}
+
+BOOST_AUTO_TEST_CASE(plain_entity_animation_advancement_runs_in_nomad_without_native_resources) {
+    auto game = createGame();
+    compileObjectScript(
+        "game.Entity",
+        "entities.animationState",
+        R"nomad(
+fun verifyAnimationFrameState
+    first = new game.Entity 1 0.0 0.0
+    second = new game.Entity 2 0.0 0.0
+    assert first.animationFrameIndex == 0
+    assert first.animationCountdown == 0
+    first.animationCountdown = 2
+    assert !(first.advanceAnimationCountdown)
+    assert first.animationCountdown == 1
+    assert (first.advanceAnimationCountdown)
+    assert first.animationCountdown == 0
+    assert (first.advanceAnimationCountdown)
+    assert first.animationCountdown == -1
+
+    assert !(first.advanceAnimationFrame 3)
+    assert first.animationFrameIndex == 1
+    assert !(first.advanceAnimationFrame 3)
+    assert first.animationFrameIndex == 2
+    assert (first.advanceAnimationFrame 3)
+    assert first.animationFrameIndex == 0
+
+    first.animationReverse = true
+    first.animationFrameIndex = 2
+    assert !(first.advanceAnimationFrame 3)
+    assert first.animationFrameIndex == 1
+    assert (first.advanceAnimationFrame 3)
+    assert first.animationFrameIndex == 2
+    first.animationFrameIndex = 0
+    assert (first.advanceAnimationFrame 1)
+    assert first.animationFrameIndex == 0
+
+    first.animationRepeat = false
+    assert (first.advanceAnimationFrame 1)
+    assert first.animationFrameIndex == -1
+    first.animationFrameIndex = 1
+    assert (first.advanceAnimationFrame 3)
+    assert first.animationFrameIndex == 0
+    first.animationReverse = false
+    first.animationFrameIndex = 2
+    assert (first.advanceAnimationFrame 3)
+    assert first.animationFrameIndex == 3
+
+    first.animationDuration = 0
+    first.reloadAnimationCountdown
+    assert first.animationCountdown == 0
+    assert (first.advanceAnimationCountdown)
+    first.animationDuration = -2
+    first.reloadAnimationCountdown
+    assert first.animationCountdown == -2
+    assert (first.advanceAnimationCountdown)
+    assert first.animationCountdown == -3
+    first.animationDuration = 4
+    first.reloadAnimationCountdown
+    assert first.animationCountdown == 4
+    assert !(first.advanceAnimationCountdown)
+    assert first.animationCountdown == 3
+    assert second.animationFrameIndex == 0
+    assert second.animationCountdown == 0
+end
+)nomad"
+    );
+    runtime.initializeScripts();
+    const auto verification = runtime.resolveMethod(
+        runtime.getTypeByName("game.Entity"),
+        "verifyAnimationFrameState",
+        {}
+    );
+    BOOST_REQUIRE(verification.isResolved());
+    const Interpreter interpreter(*virtualMachine);
+    BOOST_CHECK_NO_THROW((void)interpreter.runFunction(verification.id, {}));
+}
+
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     Runtime sourceRuntime;
     compileSystemFunctions(sourceRuntime);

@@ -362,8 +362,6 @@ private: // Data members
     // Visuals
     const Sprite* m_sprite = nullptr;
     const Animation* m_animation = nullptr;
-    NomadInteger m_currentFrame = 0;
-    NomadInteger m_frameCount = 0;
 
     // Animation
     CallableId m_onAnimationEnd = CallableId::INVALID;
