@@ -5,7 +5,6 @@
 #include <boost/test/unit_test.hpp>
 
 #include <cstdint>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -13,11 +12,6 @@ using namespace nomad;
 using namespace nomad::test;
 
 namespace {
-
-struct IntegerCase {
-    std::string source;
-    NomadInteger expected;
-};
 
 struct StringCase {
     std::string source;
@@ -27,33 +21,6 @@ struct StringCase {
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(language_lexical)
-
-BOOST_AUTO_TEST_CASE(integer_literals)
-{
-    const std::vector<IntegerCase> cases = {
-        {"0", 0},
-        {"7", 7},
-        {"42", 42},
-        {"-42", -42},
-        {"0x10", 16},
-        {"0xff", 255},
-        {"0xFF", 255},
-        {"2147483647", 2147483647},
-        {"2147483648", 2147483648LL},
-        {"9223372036854775807", std::numeric_limits<NomadInteger>::max()},
-        {"-9223372036854775807", -std::numeric_limits<NomadInteger>::max()},
-    };
-
-    for (const auto& testCase: cases) {
-        BOOST_TEST_CONTEXT(testCase.source) {
-            const auto outcome = runExpression(testCase.source);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.returnTypeName == "int");
-            BOOST_TEST(outcome.integerValue == testCase.expected);
-        }
-    }
-}
 
 BOOST_AUTO_TEST_CASE(integer_literal_out_of_range_is_rejected)
 {
@@ -72,39 +39,6 @@ BOOST_AUTO_TEST_CASE(minus_followed_by_digit_is_a_negative_literal)
     const auto outcome = runExpression("-3");
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.integerValue == -3);
-}
-
-BOOST_AUTO_TEST_CASE(float_literals)
-{
-    const std::vector<std::pair<std::string, NomadFloat>> cases = {
-        {"0.5", 0.5f},
-        {"10.0", 10.0f},
-        {"0.0", 0.0f},
-        {"-1.25", -1.25f},
-        {"123.456", 123.456f},
-    };
-
-    for (const auto& [source, expected]: cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runExpression(source);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.returnTypeName == "float");
-            BOOST_TEST(outcome.floatValue == expected);
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(boolean_literals)
-{
-    const auto trueOutcome = runExpression("true");
-    const auto falseOutcome = runExpression("false");
-
-    BOOST_REQUIRE_MESSAGE(trueOutcome.compiled, trueOutcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(falseOutcome.compiled, falseOutcome.diagnostics);
-    BOOST_TEST(trueOutcome.returnTypeName == "bool");
-    BOOST_TEST(trueOutcome.booleanValue == true);
-    BOOST_TEST(falseOutcome.booleanValue == false);
 }
 
 BOOST_AUTO_TEST_CASE(string_literals_and_escape_sequences)

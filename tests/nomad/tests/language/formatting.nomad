@@ -73,3 +73,31 @@ it "evaluates format placeholders in their source order" fun
     global.score = 0
     expect $"{global.score}:{advanceFormattedScore + 0}:{global.score}:{advanceFormattedScore}:{global.score + 0}" == "0:1:1:2:2"
 end
+
+it "evaluates dynamic templates in their live expression context" fun
+    expect formatting.dynamic.initialScore == "Score: 10"
+    expect formatting.dynamic.updatedScore == "Score: 20"
+    expect formatting.dynamic.arithmetic == "total = 30"
+    expect formatting.dynamic.functionParameter == "Value: 42"
+    expect formatting.dynamic.functionCall == "42"
+    expect formatting.dynamic.contextVariable == "10"
+    expect formatting.dynamic.nativeMember == "NOMAD"
+    expect formatting.dynamic.invalidPlaceholder == "{invalid identifier: 'missing'}"
+    expect formatting.dynamic.nested == "compiled dynamic 11"
+    expect formatting.dynamic.escapedText == "unchanged \\n }"
+    expect formatting.dynamic.empty == ""
+end
+
+it "evaluates compiled format expressions across functions locals and nested formats" fun
+    expect formatting.compiled.arithmetic == "total = 30"
+    expect formatting.compiled.functionCall == "30"
+    expect formatting.compiled.functionLocal == "12"
+    expect formatting.compiled.nested == "outer inner 11"
+    expect formatting.compiled.repeatedLocal == "3:5:3:20"
+    expect formatting.compiled.operators == "false:true:1:-3"
+    expect formatting.compiled.nativeMembers == "hi:4"
+    expect formatting.compiled.floatingPoint == "3"
+    expect formatting.compiled.quotedBrace == "3:true:}"
+    expect formatting.compiled.parameterCalls == "2:10"
+    expect formatting.compiled.updatedLocal == "2:6"
+end

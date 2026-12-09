@@ -69,3 +69,30 @@ it "accepts the supported identifier spellings" fun
     expect _ == 7
     expect a1b2c3 == 7
 end
+
+it "preserves integer literal types and values" fun
+    expect $"{keepInteger 0}" == "0"
+    expect $"{keepInteger 7}" == "7"
+    expect $"{keepInteger 42}" == "42"
+    expect $"{keepInteger -42}" == "-42"
+    expect $"{keepInteger 0x10}" == "16"
+    expect $"{keepInteger 0xff}" == "255"
+    expect $"{keepInteger 0xFF}" == "255"
+    expect $"{keepInteger 2147483647}" == "2147483647"
+    expect $"{keepInteger 2147483648}" == "2147483648"
+    expect $"{keepInteger 9223372036854775807}" == "9223372036854775807"
+    expect $"{keepInteger -9223372036854775807}" == "-9223372036854775807"
+end
+
+it "preserves float literal types and values" fun
+    expect (keepFloat 0.5) == (toFloat "0.5")
+    expect (keepFloat 10.0) == (toFloat "10.0")
+    expect (keepFloat 0.0) == (toFloat "0.0")
+    expect (keepFloat -1.25) == (toFloat "-1.25")
+    expect (keepFloat 123.456) == (toFloat "123.456")
+end
+
+it "preserves boolean literal types and conditions" fun
+    expect (keepBoolean true)
+    expect !(keepBoolean false)
+end

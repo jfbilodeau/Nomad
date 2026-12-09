@@ -2,6 +2,8 @@
 
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/compiler/SourceLoader.hpp>
+
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/log/Logger.hpp>
@@ -15,6 +17,8 @@
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/ValueType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
+
+#include <nomad/system/Path.hpp>
 
 #include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
@@ -82,6 +86,25 @@ void registerTestNativeFunctions(Runtime& runtime, std::vector<NomadInteger>& re
         runtime.getVoidType(),
         NomadDoc("Fault the virtual machine")
     );
+}
+
+void checkFormattingFixtureLifetimes(
+    const NomadString& group,
+    const std::vector<NomadString>& scriptNames
+) {
+    const auto directory = pathFromUtf8(NOMAD_TEST_LANGUAGE_PROJECT_DIRECTORY) /
+        "scripts" / "formatting" / pathFromUtf8(group);
+    for (const auto& scriptName : scriptNames) {
+        BOOST_TEST_CONTEXT(group << "." << scriptName) {
+            LanguageTestFixture fixture;
+            const auto sourcePath = directory / pathFromUtf8(scriptName + ".nomad");
+            fixture.addSources(loadSourcePaths(std::vector{sourcePath}));
+            BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+            const auto outcome = fixture.execute(scriptName);
+            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+            BOOST_TEST(outcome.leakedStrings == 0);
+        }
+    }
 }
 
 } // namespace
@@ -656,30 +679,24 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
 
 }
 
-BOOST_AUTO_TEST_CASE(dynamic_format_operator_uses_live_expression_context)
+BOOST_AUTO_TEST_CASE(dynamic_format_fixtures_release_temporary_strings)
 {
-    const std::vector<std::pair<NomadString, NomadString>> cases{
-        {"score = 10\nmessage = \"Score: {score}\"\nreturn $message", "Score: 10"},
-        {"score = 10\nmessage = \"Score: {score}\"\nscore = 20\nreturn $message", "Score: 20"},
-        {"x = 10\ny = 20\nmessage = \"total = {x + y}\"\nreturn $message", "total = 30"},
-        {"fun render value:int\n    template = \"Value: {value}\"\n    return $template\nend\nreturn render 42", "Value: 42"},
-        {"fun answer\n    return 42\nend\ntemplate = \"{answer}\"\nreturn $template", "42"},
-        {"global.score = 9\ntemplate = \"{global.score + 1}\"\nreturn $template", "10"},
-        {"name = \"nomad\"\ntemplate = \"{(name.toUpper)}\"\nreturn $template", "NOMAD"},
-        {"score = 10\nreturn $(\"{false && missing}\")", "{invalid identifier: 'missing'}"},
-        {"score = 10\nreturn $\"compiled {$(\"dynamic {1 + 10}\")}\"", "compiled dynamic 11"},
-        {"template = \"unchanged \\\\n }\"\nreturn $template", "unchanged \\n }"},
-        {"template = \"\"\nreturn $template", ""},
-    };
-    for (const auto& [source, expected] : cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runSource(source);
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.text == expected);
-            BOOST_TEST(outcome.leakedStrings == 0);
+    checkFormattingFixtureLifetimes(
+        "dynamic",
+        {
+            "initialScore",
+            "updatedScore",
+            "arithmetic",
+            "functionParameter",
+            "functionCall",
+            "contextVariable",
+            "nativeMember",
+            "invalidPlaceholder",
+            "nested",
+            "escapedText",
+            "empty"
         }
-    }
+    );
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_operator_recovers_from_bad_placeholders)
@@ -1129,31 +1146,24 @@ BOOST_AUTO_TEST_CASE(format_string_rejects_malformed_placeholders)
     }
 }
 
-BOOST_AUTO_TEST_CASE(format_string_executes_compiled_expressions)
+BOOST_AUTO_TEST_CASE(compiled_format_fixtures_release_temporary_strings)
 {
-    const std::vector<std::pair<std::string, std::string>> cases = {
-        {"x = 10\ny = 20\nreturn $\"total = {x + y}\"", "total = 30"},
-        {"fun add a:int b:int\n    return a + b\nend\nreturn $\"{add 10 20}\"", "30"},
-        {"fun describe value:int\n    local = 2\n    return $\"{value + local}\"\nend\nreturn describe 10", "12"},
-        {R"(score = 10
-return $"outer {$"inner {score + 1}"}")", "outer inner 11"},
-        {"x = 3\nreturn $\"{x}:{x + 2}:{x}:{(x + 2) * 4}\"", "3:5:3:20"},
-        {"flag = true\nx = 3\nreturn $\"{!flag}:{x > 2 && flag}:{x & 1}:{-x}\"", "false:true:1:-3"},
-        {"text = \" hi \"\nreturn $\"{(text.trim)}:{(text.length)}\"", "hi:4"},
-        {"x = 1.5\nreturn $\"{x * 2.0}\"", "3"},
-        {"return $\"{1 + 2}:{true}:{\"}\"}\"", "3:true:}"},
-        {"fun describe value:int\n    return $\"{value + 1}\"\nend\nfirst = describe 1\nsecond = describe 9\nreturn $\"{first}:{second}\"", "2:10"},
-        {"x = 1\nfirst = $\"{x + 1}\"\nx = 5\nsecond = $\"{x + 1}\"\nreturn $\"{first}:{second}\"", "2:6"},
-    };
-    for (const auto& [source, expected] : cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runSource(source);
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.text == expected);
-            BOOST_TEST(outcome.leakedStrings == 0);
+    checkFormattingFixtureLifetimes(
+        "compiled",
+        {
+            "arithmetic",
+            "functionCall",
+            "functionLocal",
+            "nested",
+            "repeatedLocal",
+            "operators",
+            "nativeMembers",
+            "floatingPoint",
+            "quotedBrace",
+            "parameterCalls",
+            "updatedLocal"
         }
-    }
+    );
 }
 
 BOOST_AUTO_TEST_CASE(format_string_expression_reports_type_and_syntax_errors)

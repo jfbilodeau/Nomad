@@ -5241,6 +5241,81 @@ contracts, ownership/failure paths, raw-value oracles, and other functionality
 that these script cases must not replace by proxy. Further migration requiring
 new language-visible testing functionality needs a separate discussion.
 
+##### Five verified follow-up cases
+
+Status: implemented and locally validated.
+
+The follow-up audit found that these five cases can use existing Nomad APIs
+without losing their behavioral observations:
+
+| Former C++ case | Nomad result checks |
+| --- | ---: |
+| integer_literals | 11 |
+| float_literals | 5 |
+| boolean_literals | 2 |
+| loop_callbacks_capture_each_iteration_value | 4 |
+| callbacks_capture_mutated_parameters_and_allow_parameter_reassignment | 8 |
+| Total | 30 |
+
+The cases reuse the existing typed value functions to retain literal type checks,
+compare integers through decimal formatting and floats through independent
+native string conversion, and retain callbacks in ordinary delegate arrays.
+All original literal inputs, loop bounds, parameter mutations, and repeated
+invocations are preserved. The source cases passed before the five C++ duplicates
+were removed, along with the now-unused integer-table type and limits include.
+The separate callback-element List registration limitation, compiler/runtime
+behavior, framework APIs, and build/CI wiring are unchanged.
+
+Validation completed:
+
+- ALL_BUILD passed, including compiling both affected C++ test sources.
+- All 129 cases and 553 expectations passed through repository-root and
+  in-project CLI commands, direct runtime execution, and disabled assertions.
+- In an automatically cleaned temporary project copy, inverting all 30 migrated
+  checks produced exactly five failed cases and 30 failed expectations at all
+  23 source locations. The original 124 cases still passed.
+- Deliberately changing the primitive type of one input in each literal case
+  produced the expected int/float/bool argument-type diagnostics before
+  execution, confirming the original type observations remain enforced.
+- CTest and C++ unit execution were skipped. Actual GitHub Actions/Linux
+  execution was not performed.
+
+##### Shared formatting behavior and native lifetime checks
+
+Status: implemented and locally validated.
+
+Extracted the 11 dynamic-format and 11 compiled-format input programs into ordinary
+source fixtures under tests/nomad/scripts/formatting. The existing Nomad
+formatting cases own all 22 expected-output observations. The two C++ cases load
+and execute those exact same files, retaining compilation, fault, and string
+lifetime checks without keeping duplicate source programs or output oracles.
+Fixture helper functions are file-private so all sources can coexist in the
+ordinary Nomad project.
+
+The only build adjustment is an explicit test-project source-path definition,
+matching existing test-fixture conventions. No staging, targets, CI wiring,
+compiler/runtime behavior, or test-framework APIs changed. The previous
+five-case migration is preserved.
+
+Validation completed:
+
+- Every extracted program and expected output matched its original C++ table
+  row, ignoring formatting and the file-private visibility needed for shared
+  source loading.
+- The workspace nomad_test target built successfully, compiling the retained
+  lifetime checks and the source-path definition. Existing nodiscard warnings
+  in other tests remain unchanged.
+- All 131 cases and 575 expectations passed through root and in-project CLI
+  commands, direct runtime execution, and disabled assertions.
+- In an automatically cleaned temporary project copy, inverting all 22 new
+  output checks produced exactly two failed cases and 22 failed expectations,
+  at the correct source lines. The original 129 cases still passed.
+- CTest and C++ unit execution were skipped. The retained native lifetime
+  checks were compiled, not executed; no new native leak-check API is included.
+
+Stop for review and discussion of a small opt-in native leak-checking facility.
+Its implementation requires separate approval.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

@@ -144,6 +144,7 @@ target_compile_definitions(
     nomad_test
     PRIVATE
     $<$<CONFIG:Debug>:NOMAD_DEBUG>
+    NOMAD_TEST_LANGUAGE_PROJECT_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/nomad"
     NOMAD_TEST_PROJECT_TEMPLATE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../templates/projects/default"
     NOMAD_TEST_FONT_FILE="${CMAKE_CURRENT_SOURCE_DIR}/projects/package-smoke/res/fonts/ProggyClean.ttf"
     NOMAD_TEST_MODULE_DIRECTORY="$<TARGET_FILE_DIR:nomad-module-fixture>"
