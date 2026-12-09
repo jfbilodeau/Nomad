@@ -407,7 +407,7 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsN
     manager.finalizeCompositeFieldLayout(outerId);
     BOOST_REQUIRE(outer->getSize() == 4U);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     std::array<RuntimeValue, 6> storage{};
     storage.front().setIntegerValue(37);
     storage.back().setIntegerValue(41);
@@ -428,7 +428,7 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsN
     BOOST_TEST(storage.front().getIntegerValue() == 37);
     BOOST_TEST(storage.back().getIntegerValue() == 41);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardAcceptsClearedAndZeroSlotStorage) {
@@ -1026,7 +1026,7 @@ BOOST_AUTO_TEST_CASE(ClassTypeSharesAndReleasesReferences) {
     Runtime runtime;
     IntegerType elementType(&runtime, TypeId::INVALID);
     ClassType type(&runtime, TypeId::INVALID, "Example", ClassMode::Closed);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     RuntimeValue source;
     source.setObjectValue(new ListObject(&elementType));
     RuntimeValue destination;
@@ -1040,13 +1040,13 @@ BOOST_AUTO_TEST_CASE(ClassTypeSharesAndReleasesReferences) {
     BOOST_TEST(destination.getObjectValue()->getReferenceCount() == 1U);
     BOOST_TEST(type.needsFree());
     type.freeValue(&destination);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(CollectionObjectsUseReferenceCounting) {
     Runtime runtime;
     IntegerType elementType(&runtime, TypeId::INVALID);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     for (auto* object : {
         static_cast<NomadObject*>(new Array1dObject(&elementType)),
         static_cast<NomadObject*>(new Array2dObject(&elementType)),
@@ -1060,7 +1060,7 @@ BOOST_AUTO_TEST_CASE(CollectionObjectsUseReferenceCounting) {
         object->releaseRef();
         object->releaseRef();
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(NewObjectHasOneReference) {

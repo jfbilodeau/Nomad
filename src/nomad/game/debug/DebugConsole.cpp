@@ -606,7 +606,7 @@ void DebugConsole::renderToolbar() {
         scene != nullptr ? scene->getName().c_str() : "<no scene>",
         entity != nullptr ? entity->getName().c_str() : "<no entity>",
         ImGui::GetIO().Framerate,
-        static_cast<std::size_t>(NomadObject::getLiveObjectCount())
+        static_cast<std::size_t>(Runtime::getObjectCount())
     );
 
     ImGui::End();

@@ -125,7 +125,7 @@ BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_st
     Runtime runtime;
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto configuration = log_FileSinkConfiguration::create(machine);
         BOOST_TEST(configuration.getActive());
@@ -166,14 +166,14 @@ BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_st
         BOOST_TEST(sink.getActive());
         BOOST_CHECK(sink.getLevel() == log_Level::Info);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(handles_retain_receivers_copy_and_move_without_transferring_runtime_ownership) {
     Runtime runtime;
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto first = log_SinkConfiguration::create(machine);
         BOOST_TEST(first.getObject()->getReferenceCount() == 1U);
@@ -194,7 +194,7 @@ BOOST_AUTO_TEST_CASE(handles_retain_receivers_copy_and_move_without_transferring
         BOOST_TEST(first.getObject()->getReferenceCount() == 1U);
         BOOST_TEST(&first.getRuntime() == &runtime);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(runtime_local_ids_and_wrong_runtime_receiver_and_machine_are_checked) {
@@ -574,7 +574,7 @@ BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate
     BOOST_REQUIRE(result.succeeded());
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto rectangle = generated::game::Rectangle::create(machine, 2.0f, 3.0f, 5.0f, 7.0f);
         BOOST_TEST(rectangle.getX() == 2.0f);
@@ -590,7 +590,7 @@ BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate
         BOOST_TEST(rectangle.getWidth() == 5.0f);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexact_contracts) {

@@ -133,17 +133,17 @@ BOOST_AUTO_TEST_CASE(wrapper_destruction_does_not_remove_or_deactivate_sink) {
 }
 
 BOOST_AUTO_TEST_CASE(runtime_value_owns_the_wrapper_not_the_sink) {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     RuntimeValue value;
     value.setObjectValue(new LogSinkObject(logger, sinkId));
     BOOST_TEST(value.asObject<LogSinkObject>()->getSinkId() == sinkId);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before + 1);
+    BOOST_TEST(Runtime::getObjectCount() == before + 1);
     RuntimeValue alias;
     alias.copyObjectValue(value);
     value.freeObjectValue();
     BOOST_TEST(&alias.asObject<LogSinkObject>()->getSink() == logger.getSink(sinkId));
     alias.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     BOOST_TEST(logger.getSink(sinkId) != nullptr);
 }
 

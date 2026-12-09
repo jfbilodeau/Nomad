@@ -132,7 +132,7 @@ BOOST_AUTO_TEST_CASE(invalid_indices_log_errors_and_return_fresh_owned_defaults)
     } capture;
     IntegerType integers(&runtime, TypeId::INVALID);
     ListType lists(&runtime, TypeId::INVALID, "List<int>", ClassMode::Closed, &integers);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Array1dObject array(&lists, 1);
         const ArrayValue first(array, -1);
@@ -144,7 +144,7 @@ BOOST_AUTO_TEST_CASE(invalid_indices_log_errors_and_return_fresh_owned_defaults)
         BOOST_TEST(ArrayValue(array, 0).asObject<ListObject>()->getCount() == 0u);
         BOOST_TEST(array.getCount() == 1u);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     log::flush();
     const auto& entries = capture.sink.getEntries();
     BOOST_REQUIRE(entries.size() == 3u);
@@ -173,7 +173,7 @@ BOOST_AUTO_TEST_CASE(read_results_own_values_after_array_destruction_for_every_r
     Runtime runtime;
     IntegerType integers(&runtime, TypeId::INVALID);
     ListType lists(&runtime, TypeId::INVALID, "List<int>", ClassMode::Closed, &integers);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     std::array<RuntimeValue, 6> results;
     {
         Array1dObject line(&lists, 1);
@@ -188,14 +188,14 @@ BOOST_AUTO_TEST_CASE(read_results_own_values_after_array_destruction_for_every_r
         BOOST_CHECK_THROW(static_cast<void>(grid.getDimensionSize(2)), NomadException);
         BOOST_CHECK_THROW(static_cast<void>(volume.getDimensionSize(3)), NomadException);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before + results.size());
+    BOOST_TEST(Runtime::getObjectCount() == before + results.size());
     for (auto& result : results) {
         BOOST_TEST(result.asObject<ListObject>()->getCount() == 0u);
         result.asObject<ListObject>()->append(RuntimeValue(NomadInteger{42}));
         BOOST_TEST(result.asObject<ListObject>()->getCount() == 1u);
         lists.freeValue(&result);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(one_dimension_initializes_and_replaces_values) {
@@ -330,7 +330,7 @@ BOOST_AUTO_TEST_CASE(default_values_include_zero_primitives_and_empty_strings) {
     RuntimeValue emptyString;
     strings.initValue(&emptyString);
     strings.freeValue(&emptyString);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Array1dObject stringArray(&strings, 2);
         for (auto index = NomadInteger{0}; index < 2; ++index) {
@@ -349,7 +349,7 @@ BOOST_AUTO_TEST_CASE(default_values_include_zero_primitives_and_empty_strings) {
         BOOST_TEST(strings.toString(&firstValue) == "hello");
         BOOST_TEST(strings.toString(&secondValue) == "");
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(zero_sized_arrays_preserve_dimensions_and_skip_element_initialization) {
@@ -391,12 +391,12 @@ BOOST_AUTO_TEST_CASE(zero_sized_arrays_preserve_dimensions_and_skip_element_init
 BOOST_AUTO_TEST_CASE(array_defaults_are_lazy_shared_and_separate_by_descriptor) {
     Runtime runtime;
     IntegerType integers(&runtime, TypeId::INVALID);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     RuntimeValue survivor;
     {
         Array2Type type(&runtime, TypeId::INVALID, "Array2<int>", ClassMode::Closed, &integers);
         Array2Type otherType(&runtime, TypeId::INVALID, "Array2<int>", ClassMode::Closed, &integers);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+        BOOST_TEST(Runtime::getObjectCount() == before);
         BOOST_TEST(type.getTypeName() == "Array2<int>");
         BOOST_TEST(type.getDimensionCount() == 2u);
         BOOST_TEST(type.getElementType() == &integers);
@@ -421,13 +421,13 @@ BOOST_AUTO_TEST_CASE(array_defaults_are_lazy_shared_and_separate_by_descriptor) 
     }
     BOOST_TEST(survivor.getObjectValue()->getReferenceCount() == 1u);
     survivor.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(each_array_rank_has_an_empty_default_that_rejects_writes) {
     Runtime runtime;
     IntegerType integers(&runtime, TypeId::INVALID);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Array1Type lineType(&runtime, TypeId::INVALID, "Array1<int>", ClassMode::Closed, &integers);
         Array2Type gridType(&runtime, TypeId::INVALID, "Array2<int>", ClassMode::Closed, &integers);
@@ -456,14 +456,14 @@ BOOST_AUTO_TEST_CASE(each_array_rank_has_an_empty_default_that_rejects_writes) {
             type->freeValue(&value);
         }
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(rank_specific_typed_factories) {
     Runtime runtime;
     static_assert(std::is_abstract_v<ArrayType>);
     IntegerType integers(&runtime, TypeId::INVALID);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Array1Type lineType(&runtime, TypeId::INVALID, "Array1<int>", ClassMode::Closed, &integers);
         Array2Type gridType(&runtime, TypeId::INVALID, "Array2<int>", ClassMode::Closed, &integers);
@@ -485,13 +485,13 @@ BOOST_AUTO_TEST_CASE(rank_specific_typed_factories) {
         BOOST_TEST(emptyVolume->getCount() == 0u);
         BOOST_TEST(emptyVolume->getDimensionSize(1) == 3u);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(nested_defaults_share_arrays_but_not_mutable_lists) {
     Runtime runtime;
     IntegerType integers(&runtime, TypeId::INVALID);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         ListType listType(&runtime, TypeId::INVALID, "List<int>", ClassMode::Closed, &integers);
         Array1dObject lists(&listType, 2);
@@ -515,19 +515,19 @@ BOOST_AUTO_TEST_CASE(nested_defaults_share_arrays_but_not_mutable_lists) {
         BOOST_TEST(ArrayValue(arrays, 0).asObject<Array3dObject>()->getCount() == 6u);
         BOOST_TEST(ArrayValue(arrays, 1).asObject<Array3dObject>()->getCount() == 0u);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(partial_initialization_and_failed_replacement_release_owned_values) {
     Runtime runtime;
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     FailingElementType type(&runtime, TypeId::INVALID);
     type.failInitialization = 3;
     BOOST_CHECK_THROW(Array1dObject(&type, 5), NomadException);
     BOOST_TEST(type.initialized == 3u);
     BOOST_TEST(type.freed == 4u);
     BOOST_TEST(type.destroyed == 3u);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 
     type.failInitialization = 0;
     {
@@ -544,13 +544,13 @@ BOOST_AUTO_TEST_CASE(partial_initialization_and_failed_replacement_release_owned
         BOOST_TEST(value.getObjectValue()->getReferenceCount() == 1u);
         type.freeValue(&value);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(copying_arrays_does_not_construct_unused_defaults) {
     Runtime runtime;
     IntegerType integers(&runtime, TypeId::INVALID);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Array1Type type(&runtime, TypeId::INVALID, "Array1<int>", ClassMode::Closed, &integers);
         RuntimeValue source;
@@ -559,11 +559,11 @@ BOOST_AUTO_TEST_CASE(copying_arrays_does_not_construct_unused_defaults) {
         type.assignValue(&source, &destination);
         BOOST_TEST(source.getObjectValue() == destination.getObjectValue());
         BOOST_TEST(source.getObjectValue()->getReferenceCount() == 2u);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == before + 1);
+        BOOST_TEST(Runtime::getObjectCount() == before + 1);
         type.freeValue(&source);
         type.freeValue(&destination);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(arrays_are_available_without_registering_the_collections_module) {
@@ -619,7 +619,7 @@ BOOST_AUTO_TEST_CASE(empty_array_shapes_survive_snapshots_and_iteration) {
 
 BOOST_AUTO_TEST_CASE(empty_caches_do_not_access_destroyed_element_descriptors) {
     Runtime runtime;
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto elementType = std::make_unique<IntegerType>(&runtime, TypeId::INVALID);
         auto type = std::make_unique<Array1Type>(&runtime, TypeId::INVALID, "Array1<int>", ClassMode::Closed, elementType.get());
@@ -629,7 +629,7 @@ BOOST_AUTO_TEST_CASE(empty_caches_do_not_access_destroyed_element_descriptors) {
         elementType.reset();
         type.reset();
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

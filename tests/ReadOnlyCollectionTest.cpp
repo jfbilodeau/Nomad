@@ -65,7 +65,7 @@ BOOST_AUTO_TEST_SUITE(read_only_collections)
 
 BOOST_AUTO_TEST_CASE(snapshot_factory_references_keep_copies_alive_after_other_handles_reset) {
     Runtime runtime;
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto source = MapObjectRef::adopt(new MapObject(runtime.getIntegerType()));
         source->setValue("value", RuntimeValue{NomadInteger{17}});
@@ -94,7 +94,7 @@ BOOST_AUTO_TEST_CASE(snapshot_factory_references_keep_copies_alive_after_other_h
         BOOST_TEST(retainedArray->getReferenceCount() == 1U);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(collection_iterable_factories_belong_to_their_specialized_types) {
@@ -125,7 +125,7 @@ BOOST_AUTO_TEST_CASE(collection_iterable_factories_belong_to_their_specialized_t
 BOOST_AUTO_TEST_CASE(list_snapshots_copy_containers_share_nested_values_and_release_ownership) {
     // Include the process-wide empty string in the lifetime baseline.
     NomadStringObject::createEmpty()->releaseRef();
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Runtime runtime;
         auto virtualMachine = runtime.createVirtualMachine();
@@ -154,7 +154,7 @@ BOOST_AUTO_TEST_CASE(list_snapshots_copy_containers_share_nested_values_and_rele
         BOOST_TEST(!type->acceptsArgument(mutableType));
         BOOST_TEST(!mutableType->acceptsArgument(type));
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(list_mutators_and_constructors_are_unavailable_in_both_execution_modes) {
@@ -185,7 +185,7 @@ BOOST_AUTO_TEST_CASE(native_lists_can_be_exposed_directly_as_read_only) {
 BOOST_AUTO_TEST_CASE(map_snapshots_preserve_readers_and_shallow_copy_entries) {
     // Include the process-wide empty string in the lifetime baseline.
     NomadStringObject::createEmpty()->releaseRef();
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Runtime runtime;
         auto virtualMachine = runtime.createVirtualMachine();
@@ -211,7 +211,7 @@ BOOST_AUTO_TEST_CASE(map_snapshots_preserve_readers_and_shallow_copy_entries) {
         BOOST_REQUIRE(type != nullptr);
         BOOST_TEST(runtime.getConstructors(type).empty());
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(map_mutators_and_constructors_are_unavailable_in_both_execution_modes) {
@@ -224,7 +224,7 @@ BOOST_AUTO_TEST_CASE(map_mutators_and_constructors_are_unavailable_in_both_execu
 BOOST_AUTO_TEST_CASE(array_snapshots_preserve_rank_dimensions_and_shallow_values) {
     // Include the process-wide empty string in the lifetime baseline.
     NomadStringObject::createEmpty()->releaseRef();
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Runtime runtime;
         auto virtualMachine = runtime.createVirtualMachine();
@@ -254,7 +254,7 @@ BOOST_AUTO_TEST_CASE(array_snapshots_preserve_rank_dimensions_and_shallow_values
             BOOST_TEST(runtime.getConstructors(type).empty());
         }
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(array_writes_and_constructors_are_unavailable_in_both_execution_modes) {

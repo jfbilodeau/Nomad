@@ -350,7 +350,7 @@ BOOST_AUTO_TEST_CASE(host_execution_releases_results_on_discard_and_copy_failure
     runtime.initializeScripts();
     const auto functionId = runtime.getScriptFunctionId("returnExecutionResult");
     const Closure closure(runtime.getScriptFunction(functionId));
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto useClosure : {false, true}) {
         VirtualMachine machine(&runtime, 128);
         const RuntimeValueGuard resultOwner(*type, &machine.getResult());
@@ -364,7 +364,7 @@ BOOST_AUTO_TEST_CASE(host_execution_releases_results_on_discard_and_copy_failure
 
         BOOST_TEST(copyCount == 0U);
         BOOST_TEST(machine.getResult().getObjectValue() == nullptr);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         for (const auto failure : {false, true}) {
             RuntimeValue returned;
             const RuntimeValueGuard returnedOwner(*type, &returned);
@@ -378,7 +378,7 @@ BOOST_AUTO_TEST_CASE(host_execution_releases_results_on_discard_and_copy_failure
                 }
 
                 BOOST_TEST(returned.getObjectValue() == nullptr);
-                BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+                BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
             } else {
                 if (useClosure) {
                     machine.executeFunction(&closure, {}, returned);
@@ -395,7 +395,7 @@ BOOST_AUTO_TEST_CASE(host_execution_releases_results_on_discard_and_copy_failure
         }
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(discarded_closure_struct_results_use_owned_storage_without_copying) {
@@ -437,7 +437,7 @@ BOOST_AUTO_TEST_CASE(discarded_closure_struct_results_use_owned_storage_without_
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     runtime.initializeScripts();
     NomadStringObject::createEmpty()->releaseRef();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     for (const auto* name : {"returnDiscardedPayload", "returnDiscardedEmpty"}) {
         const Closure closure(runtime.getScriptFunction(runtime.getScriptFunctionId(name)));
@@ -449,7 +449,7 @@ BOOST_AUTO_TEST_CASE(discarded_closure_struct_results_use_owned_storage_without_
             BOOST_TEST(copyCount == 0U);
             BOOST_TEST(machine.getIntegerResult() == 17);
             BOOST_TEST(machine.getIntermediate().getIntegerValue() == 23);
-            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1);
+            BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
             BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         }
 
@@ -459,7 +459,7 @@ BOOST_AUTO_TEST_CASE(discarded_closure_struct_results_use_owned_storage_without_
     }
 
     BOOST_TEST(executions == 3U);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(contiguous_parameter_blocks_and_local_views_keep_physical_order) {
@@ -935,7 +935,7 @@ BOOST_AUTO_TEST_CASE(native_struct_creation_restores_hidden_slots_frames_and_own
     BOOST_REQUIRE(valueConstructor.isValid() && emptyConstructor.isValid());
     runtime.initializeScripts();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         RuntimeValue receiver{NomadString{"enclosing receiver"}};
         const RuntimeValueGuard receiverGuard(*runtime.getStringType(), &receiver);
@@ -999,7 +999,7 @@ BOOST_AUTO_TEST_CASE(native_struct_creation_restores_hidden_slots_frames_and_own
     BOOST_TEST(valueConstructorCalls == 2);
     BOOST_TEST(emptyConstructorCalls == 2);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(constructor_opcodes_preserve_arguments_and_release_failed_struct_destinations) {
@@ -1094,7 +1094,7 @@ BOOST_AUTO_TEST_CASE(constructor_opcodes_preserve_arguments_and_release_failed_s
             std::array<RuntimeValue, 3> destination;
             destination.front().setIntegerValue(37);
             destination.back().setIntegerValue(41);
-            const auto objectsBefore = NomadObject::getLiveObjectCount();
+            const auto objectsBefore = Runtime::getObjectCount();
             VirtualMachine machine(&runtime, 64);
             machine.pushInteger(29);
             machine.pushThis();
@@ -1153,7 +1153,7 @@ BOOST_AUTO_TEST_CASE(constructor_opcodes_preserve_arguments_and_release_failed_s
             BOOST_TEST(argument.getObjectValue()->getReferenceCount() == 1U);
             BOOST_TEST(destination.front().getIntegerValue() == 37);
             BOOST_TEST(destination.back().getIntegerValue() == 41);
-            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+            BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         }
     }
 }
@@ -1370,13 +1370,13 @@ BOOST_AUTO_TEST_CASE(logical_local_views_preserve_complete_values_ownership_and_
         "assert outer.owner.number == 3\nreturn suffix");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 42);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(visits == 3);
     BOOST_TEST(nestedVisits == 3);

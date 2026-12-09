@@ -36,6 +36,24 @@
 
 using namespace nomad;
 
+BOOST_AUTO_TEST_CASE(system_object_count_matches_runtime_and_rejects_assignment) {
+    nomad::test::SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", "return system.objectCount");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    fixture.getRuntime().initializeScripts();
+    const auto before = Runtime::getObjectCount();
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.returnTypeName == "int");
+    BOOST_TEST(outcome.integerValue == static_cast<NomadInteger>(before));
+    BOOST_TEST(Runtime::getObjectCount() == before);
+
+    nomad::test::SystemLanguageTestFixture invalid;
+    invalid.addFunction("main", "system.objectCount = 0");
+    BOOST_TEST(!invalid.compile());
+    BOOST_TEST(invalid.hasError("read-only"), invalid.getDiagnostics());
+}
+
 BOOST_AUTO_TEST_SUITE(system_math)
 
 BOOST_AUTO_TEST_CASE(standalone_math_uses_the_callers_compiler_with_unresolved_host_types) {

@@ -194,3 +194,8 @@ CI runs the same command with the just-built SDK on Windows and Ubuntu,
 independently of CTest. No module-test staging is required. The source project
 complements the remaining C++ host-API, diagnostic, ownership, and low-level
 contract tests.
+
+Cases can use [system.objectCount](nomad-system.md#object-count) snapshots around
+completed function calls to check for unexpected retained objects. The count is
+process-wide and available in every build; no separate leak-checking syntax is
+required.

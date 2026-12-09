@@ -244,7 +244,7 @@ BOOST_AUTO_TEST_CASE(generated_bindings_access_private_members_without_relaxing_
 
 BOOST_AUTO_TEST_CASE(script_objects_own_native_resources_through_existing_foreign_constructors) {
     NomadStringObject::createEmpty()->releaseRef();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         Runtime runtime;
         compileForeignFixture(
@@ -261,7 +261,7 @@ BOOST_AUTO_TEST_CASE(script_objects_own_native_resources_through_existing_foreig
         auto current = NomadInteger{0};
         bindForeignFixture(runtime, machine, current);
         runtime.initializeScripts();
-        const auto initializedObjects = NomadObject::getLiveObjectCount();
+        const auto initializedObjects = Runtime::getObjectCount();
         {
             const auto owner = interpreter.runFunction(runtime.getScriptFunctionId("main"), {});
             const auto* object = owner.getValue().getObjectValue()->asScriptObject();
@@ -273,18 +273,18 @@ BOOST_AUTO_TEST_CASE(script_objects_own_native_resources_through_existing_foreig
                 .asObject<nomad::test::NativeCounterObject>();
             BOOST_REQUIRE(resource != nullptr);
             BOOST_TEST(resource->getValue() == 11);
-            BOOST_TEST(NomadObject::getLiveObjectCount() == initializedObjects + 2);
+            BOOST_TEST(Runtime::getObjectCount() == initializedObjects + 2);
         }
 
-        BOOST_TEST(NomadObject::getLiveObjectCount() == initializedObjects);
+        BOOST_TEST(Runtime::getObjectCount() == initializedObjects);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_invoke_typed_values) {
     NomadStringObject::createEmpty()->releaseRef();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         Runtime runtime;
@@ -344,7 +344,7 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
         BOOST_TEST(recursive.getClosure().get() == nullptr);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
@@ -465,7 +465,7 @@ BOOST_AUTO_TEST_CASE(generated_delegate_invocation_propagates_failures_without_l
     runtime.initializeScripts();
     const auto value = interpreter.runFunction(runtime.getScriptFunctionId("main"), {});
     const foreignApi_TextTransform operation(machine, value);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto referencesBefore = operation.getClosure()->getReferenceCount();
     for (auto attempt = 0; attempt < 3; ++attempt) {
@@ -476,14 +476,14 @@ BOOST_AUTO_TEST_CASE(generated_delegate_invocation_propagates_failures_without_l
                 return NomadString{exception.what()} == "Expected generated delegate failure";
             }
         );
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(operation.getClosure()->getReferenceCount() == referencesBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and_typed_values) {
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         Runtime runtime;
@@ -532,7 +532,7 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
         BOOST_TEST(configuration.getValue() == 19);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
@@ -617,7 +617,7 @@ BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_r
 }
 
 BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_and_struct_values) {
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         Runtime runtime;
@@ -653,13 +653,13 @@ BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_an
         BOOST_TEST(owner.getModeAsInteger(machine) == 999);
         BOOST_CHECK(owner.getMode(machine) == adapters_ModeFromInteger(999));
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields_without_execution_contexts) {
     NomadStringObject::createEmpty()->releaseRef();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         Runtime runtime;
@@ -714,7 +714,7 @@ BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields
         BOOST_CHECK_THROW((void)child->invokeAppend(*otherMachine, "!"), NomadException);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 

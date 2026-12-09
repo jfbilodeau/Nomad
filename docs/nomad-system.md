@@ -1,7 +1,7 @@
 # System module
 
 Select `system` in `nomad.toml` for math functions, conversions,
-callable discovery, and orderly application shutdown:
+callable discovery, live-object counts, and orderly application shutdown:
 
 ```toml
 [nomad]
@@ -17,6 +17,26 @@ The `math` hub is closed: its functions are declared by the system module and
 cannot be extended or redeclared by application scripts. The `system` hub remains
 open; scripts may add members using `open hub system` blocks. Put custom math
 functions in a separate hub.
+
+## Object count
+
+`system.objectCount` is a read-only `int` containing the number of live Nomad
+objects across the process, including strings, collections, and closures. It
+counts each object once regardless of how many references point to it, and
+decreases when an object is destroyed. It is available in every build.
+
+```nomad
+print $"Live objects: {system.objectCount}"
+```
+
+The count includes other runtimes and host-owned Nomad objects. It is not a
+count of allocation events, references, bytes, or all native heap allocations.
+Inline structs do not add an object unless their contents allocate objects.
+
+For lifetime checks, compare snapshots around a function call after normal
+initialization and after the function's locals have been released. Intentional
+retention in globals and concurrent allocations also affect the count; unchanged
+counts alone do not prove that no leak occurred.
 
 ## Plain output and logging
 

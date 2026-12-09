@@ -29,9 +29,6 @@ public:
     [[nodiscard]] virtual ScriptObject* asScriptObject() noexcept;
     [[nodiscard]] virtual const ScriptObject* asScriptObject() const noexcept;
 
-    // Number of objects currently alive (all types).
-    [[nodiscard]] static NomadIndex getLiveObjectCount() noexcept;
-
 protected:
     virtual ~NomadObject();
 

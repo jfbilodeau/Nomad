@@ -72,7 +72,7 @@ BOOST_AUTO_TEST_CASE(reads_preserve_nested_copies_reference_ownership_and_tempor
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     auto machine = runtime.createVirtualMachine();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto instructionCount = runtime.getInstructions().size();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -137,7 +137,7 @@ BOOST_AUTO_TEST_CASE(reads_preserve_nested_copies_reference_ownership_and_tempor
             BOOST_TEST(owner.getValue().getObjectValue()->getReferenceCount() == 1U);
         }
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         {
             const Interpreter contextEvaluator(*machine);
             InterpreterContext context(contextEvaluator);
@@ -146,15 +146,15 @@ BOOST_AUTO_TEST_CASE(reads_preserve_nested_copies_reference_ownership_and_tempor
                 BOOST_REQUIRE(context.getInterpreter().execute(source, context));
                 BOOST_TEST(roots == rootsBefore + 1);
                 BOOST_TEST(context.getResult()->getValue().getStringValue() == "owned property");
-                BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1);
+                BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
                 context.clearResult();
                 BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-                BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+                BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
             }
             const auto effectsBefore = emptyEffects;
             BOOST_REQUIRE(context.getInterpreter().execute("(new ReadEmptyRoot).empty", context));
             BOOST_TEST(emptyEffects == effectsBefore + 1);
-            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+            BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         }
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
@@ -162,7 +162,7 @@ BOOST_AUTO_TEST_CASE(reads_preserve_nested_copies_reference_ownership_and_tempor
         BOOST_TEST(outcome.leakedStrings == 0);
         BOOST_TEST(runtime.getInstructions().size() == instructionCount);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -229,14 +229,14 @@ BOOST_AUTO_TEST_CASE(reads_support_live_parameters_locals_and_borrowed_struct_re
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
         BOOST_TEST(outcome.leakedStrings == 0);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(visits == 6);
 }
@@ -272,14 +272,14 @@ BOOST_AUTO_TEST_CASE(empty_struct_receiver_reads_omit_storage_pointers_but_prese
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
         BOOST_TEST(outcome.leakedStrings == 0);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(visits == 6);
 }

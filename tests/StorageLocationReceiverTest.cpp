@@ -200,7 +200,7 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         InterpreterContext context(interpreter);
@@ -217,7 +217,7 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
         }
         context.setVariable("holder", owner, object);
         object.freeObjectValue();
-        const auto objectsWithOwner = NomadObject::getLiveObjectCount();
+        const auto objectsWithOwner = Runtime::getObjectCount();
         ScriptFunction function(CallableId{}, "evaluation", "", "");
         BOOST_REQUIRE(function.registerVariable("holder", owner).isValid());
         CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
@@ -230,7 +230,7 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
         const auto result = location->withReceiver(context, [&](InterpreterReceiver& receiver) {
             context.clearVariableValue("holder");
             BOOST_TEST(context.getVariableType("holder") == nullptr);
-            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsWithOwner);
+            BOOST_TEST(Runtime::getObjectCount() == objectsWithOwner);
             snapshot = receiver.getValue();
             receiver.setMemberValue(numberId, InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}}));
             return receiver.getMemberValue(numberId);
@@ -240,7 +240,7 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
         BOOST_TEST(snapshot->getStorage()[1].getStringValue() == "object field");
         BOOST_TEST(snapshot->getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
@@ -302,11 +302,11 @@ BOOST_AUTO_TEST_CASE(native_property_failures_release_temporary_object_receivers
         std::make_unique<FunctionCallExpression>(nullptr, 1, 1, "makeEvaluationFailure"),
         ArgumentList{}, false);
     BOOST_REQUIRE(expression.resolve(&resolution, nullptr));
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     BOOST_CHECK_THROW(static_cast<void>(expression.evaluate(context)), NomadException);
     BOOST_TEST(!context.hasError());
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 

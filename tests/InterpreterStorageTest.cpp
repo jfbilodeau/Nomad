@@ -262,7 +262,7 @@ BOOST_AUTO_TEST_CASE(object_storage_retains_shared_identity_without_copying_the_
     const auto ownerId = runtime.registerClass("StorageObject", ClassMode::Closed);
     const auto* owner = runtime.getType(ownerId).value()->asClassType();
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     RuntimeValue source;
     source.setObjectValue(new ScriptObject(owner));
     {
@@ -274,7 +274,7 @@ BOOST_AUTO_TEST_CASE(object_storage_retains_shared_identity_without_copying_the_
     }
     BOOST_TEST(source.getObjectValue()->getReferenceCount() == 1U);
     source.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(struct_storage_supports_live_receiver_mutation_and_independent_snapshots) {

@@ -174,13 +174,13 @@ BOOST_AUTO_TEST_CASE(script_class_properties_preserve_object_reference_ownership
         "assert original.count == 42\nreturn owner.settings.count"}}}, {}}, *compiler);
     BOOST_REQUIRE_MESSAGE(result.succeeded(),
         (result.diagnostics.empty() ? "" : result.diagnostics.front().message));
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     RuntimeValue answer;
     virtualMachine->executeFunction(runtime.getScriptFunctionId("main"), {}, answer);
     BOOST_TEST(answer.getIntegerValue() == 3);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1U);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1U);
     stored.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(runtime.getNativeProperty(id)->getValueType() == runtime.getTypeByName("Settings"));
 }
 

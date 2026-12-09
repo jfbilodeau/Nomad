@@ -75,29 +75,53 @@ it "evaluates format placeholders in their source order" fun
 end
 
 it "evaluates dynamic templates in their live expression context" fun
+    before = system.objectCount
     expect formatting.dynamic.initialScore == "Score: 10"
+    expect system.objectCount == before
     expect formatting.dynamic.updatedScore == "Score: 20"
+    expect system.objectCount == before
     expect formatting.dynamic.arithmetic == "total = 30"
+    expect system.objectCount == before
     expect formatting.dynamic.functionParameter == "Value: 42"
+    expect system.objectCount == before
     expect formatting.dynamic.functionCall == "42"
+    expect system.objectCount == before
     expect formatting.dynamic.contextVariable == "10"
+    expect system.objectCount == before
     expect formatting.dynamic.nativeMember == "NOMAD"
+    expect system.objectCount == before
     expect formatting.dynamic.invalidPlaceholder == "{invalid identifier: 'missing'}"
+    expect system.objectCount == before
     expect formatting.dynamic.nested == "compiled dynamic 11"
+    expect system.objectCount == before
     expect formatting.dynamic.escapedText == "unchanged \\n }"
+    expect system.objectCount == before
     expect formatting.dynamic.empty == ""
+    expect system.objectCount == before
 end
 
 it "evaluates compiled format expressions across functions locals and nested formats" fun
+    before = system.objectCount
     expect formatting.compiled.arithmetic == "total = 30"
+    expect system.objectCount == before
     expect formatting.compiled.functionCall == "30"
+    expect system.objectCount == before
     expect formatting.compiled.functionLocal == "12"
+    expect system.objectCount == before
     expect formatting.compiled.nested == "outer inner 11"
+    expect system.objectCount == before
     expect formatting.compiled.repeatedLocal == "3:5:3:20"
+    expect system.objectCount == before
     expect formatting.compiled.operators == "false:true:1:-3"
+    expect system.objectCount == before
     expect formatting.compiled.nativeMembers == "hi:4"
+    expect system.objectCount == before
     expect formatting.compiled.floatingPoint == "3"
+    expect system.objectCount == before
     expect formatting.compiled.quotedBrace == "3:true:}"
+    expect system.objectCount == before
     expect formatting.compiled.parameterCalls == "2:10"
+    expect system.objectCount == before
     expect formatting.compiled.updatedLocal == "2:6"
+    expect system.objectCount == before
 end

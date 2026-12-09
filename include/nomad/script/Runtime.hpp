@@ -27,6 +27,7 @@
 #include <nomad/script/TypedNativeFunction.hpp>
 #include <nomad/script/VariableContext.hpp>
 
+#include <atomic>
 #include <concepts>
 #include <functional>
 #include <memory>
@@ -117,6 +118,11 @@ public:
     Runtime();
     Runtime(const Runtime&) = delete;
     ~Runtime();
+
+    // Number of live NomadObject instances across all runtimes.
+    [[nodiscard]] static NomadIndex getObjectCount() noexcept;
+    static void increaseObjectCount() noexcept;
+    static void decreaseObjectCount() noexcept;
 
     [[nodiscard]] ScriptBindings& getScriptBindings();
 
@@ -827,6 +833,8 @@ public:
     std::unique_ptr<VirtualMachine> createVirtualMachine();
 
 private:
+    static std::atomic<NomadIndex> s_objectCount;
+
     struct PrivateDeclarationName {
         NomadString name;
         NomadString sourceName;

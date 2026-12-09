@@ -715,7 +715,7 @@ BOOST_AUTO_TEST_CASE(hub_enums_reject_invalid_values_without_publishing_a_type_o
 
 BOOST_AUTO_TEST_CASE(hub_constants_retain_object_values_without_taking_the_callers_reference)
 {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Runtime runtime;
         const auto hubId = runtime.registerHub("example", HubMode::Opened);
@@ -732,12 +732,12 @@ BOOST_AUTO_TEST_CASE(hub_constants_retain_object_values_without_taking_the_calle
         BOOST_TEST(retained.getStringObject()->getString() == "retained text");
         BOOST_TEST(retained.getObjectValue()->getReferenceCount() == 1U);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(direct_and_hub_constants_retain_class_references)
 {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         Runtime runtime;
         const auto hubId = runtime.registerHub("example", HubMode::Opened);
@@ -766,7 +766,7 @@ BOOST_AUTO_TEST_CASE(direct_and_hub_constants_retain_class_references)
         BOOST_TEST(runtime.getConstantType(directId) == type);
         BOOST_TEST(runtime.getConstantType(scopedId) == type);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(hub_native_functions_use_local_names_and_shared_overload_resolution)

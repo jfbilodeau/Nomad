@@ -463,12 +463,12 @@ BOOST_AUTO_TEST_CASE(generated_references_register_stable_ids_and_execute_the_sc
     BOOST_TEST(declaration->isSignatureResolved());
     BOOST_TEST(declaration->getParameters()[1].type == runtime.getTypeByName("log.SinkConfiguration"));
     BOOST_TEST(declaration->getReturnType() == runtime.getTypeByName("log.SinkConfiguration"));
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     RuntimeValue result;
     virtualMachine->executeFunction(runtime.getScriptFunctionId("exerciseDeferred"), {}, result);
     BOOST_TEST(result.getIntegerValue() == 42);
     BOOST_TEST(calls == 1);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 
     auto laterCompiler = runtime.createCompiler();
     const auto later = compileSources({{{"later", {"later.nomad",

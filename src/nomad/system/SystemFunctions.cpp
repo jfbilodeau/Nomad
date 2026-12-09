@@ -11,6 +11,7 @@
 
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/DelegateSignatureObject.hpp>
+#include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -317,6 +318,32 @@ void registerConversions(Runtime* runtime) {
     }
 }
 
+void bindObjectCount(Runtime& runtime) {
+    const auto* property = runtime.getHubProperty("system.objectCount");
+    if (
+        property == nullptr ||
+        property->getValueType() != runtime.getIntegerType() ||
+        !property->hasGetterCallable() ||
+        property->hasSetterCallable()
+    ) {
+        throw NomadException("System module requires read-only foreign system.objectCount:int");
+    }
+
+    const auto& getter = binding::requireForeignFunction(runtime, property->getGetterCallableId());
+    if (getter.getParameterCount() != 0 || getter.getReturnType() != runtime.getIntegerType()) {
+        throw NomadException("System module has an incompatible getter for system.objectCount");
+    }
+
+    runtime.bindNativeFunction(getter.getId(), [](VirtualMachine* machine) {
+        const auto count = Runtime::getObjectCount();
+        if (!std::in_range<NomadInteger>(count)) {
+            throw NomadException("Object count exceeds the maximum int value");
+        }
+
+        machine->setIntegerResult(static_cast<NomadInteger>(count));
+    });
+}
+
 void bindFunctionDiscovery(Runtime& runtime) {
     const auto id = runtime.getFunctionId("system.getFunctions");
     const auto* declaration = runtime.getNativeFunctionTemplate(id);
@@ -513,6 +540,7 @@ void bindClosureMetadata(Runtime& runtime) {
 } // namespace
 
 void registerSystemHubFunctions(Runtime* runtime) {
+    bindObjectCount(*runtime);
     bindFunctionDiscovery(*runtime);
     bindDelegateSignatureMetadata(*runtime);
     bindClosureMetadata(*runtime);

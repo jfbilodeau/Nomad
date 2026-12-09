@@ -446,7 +446,7 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
             },
             .documentation = ""
         }).isValid());
-        const auto before = NomadObject::getLiveObjectCount();
+        const auto before = Runtime::getObjectCount();
         {
             const NomadString source =
                 "first = new Stored\n"
@@ -489,16 +489,16 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
                     source + "if second.nativeLength != 5\nreturn \"invalid length\"\nend\n"
                         "return first.next.text\n"}}}, {}});
                 BOOST_REQUIRE(compiler->compileFunctions(&context));
-                const auto beforeExecution = NomadObject::getLiveObjectCount();
+                const auto beforeExecution = Runtime::getObjectCount();
                 RuntimeValue result;
                 virtualMachine->executeFunction(runtime.getScriptFunctionId("test"), {}, result);
                 BOOST_TEST(NomadString(result.getStringValue()) == "hello");
                 runtime.getStringType()->freeValue(&result);
-                BOOST_TEST(NomadObject::getLiveObjectCount() == beforeExecution);
+                BOOST_TEST(Runtime::getObjectCount() == beforeExecution);
             }
         }
         if (interpreted) {
-            BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+            BOOST_TEST(Runtime::getObjectCount() == before);
         }
     }
 }
@@ -560,7 +560,7 @@ BOOST_AUTO_TEST_CASE(generated_initializer_runs_explicit_expressions_in_source_o
         BOOST_TEST(type->getVariable(name)->hasExplicitInitializer());
     }
     BOOST_TEST(!type->getVariable("conditional")->hasExplicitInitializer());
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const auto object = constructScriptObject(*machine, type);
@@ -573,7 +573,7 @@ BOOST_AUTO_TEST_CASE(generated_initializer_runs_explicit_expressions_in_source_o
         BOOST_TEST(calls == 2);
         BOOST_TEST(object->getReferenceCount() == 1u);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(generated_initializers_run_per_instance_and_preserve_fresh_object_values) {
@@ -701,7 +701,7 @@ BOOST_AUTO_TEST_CASE(host_construction_releases_stored_fields_on_initializer_fai
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* broken = runtime.getTypeByName("Broken")->asClassType();
     const auto* working = runtime.getTypeByName("Working")->asClassType();
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         BOOST_CHECK_THROW(constructScriptObject(*machine, broken), NomadException);
@@ -712,7 +712,7 @@ BOOST_AUTO_TEST_CASE(host_construction_releases_stored_fields_on_initializer_fai
         BOOST_TEST(recovered->getField(0).getIntegerValue() == 42);
     }
     BOOST_TEST(destroyed == 2u);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(empty_initializers_create_objects) {
@@ -802,7 +802,7 @@ BOOST_AUTO_TEST_CASE(script_receiver_frames_restore_across_script_and_native_cal
     compiler->addFunctionReturn(initializer);
     initializer->setFunctionEnd(runtime.getInstructions().size());
     compileTestConstructor(runtime, *compiler, type, initializerId);
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
@@ -811,7 +811,7 @@ BOOST_AUTO_TEST_CASE(script_receiver_frames_restore_across_script_and_native_cal
         BOOST_TEST(object->getReferenceCount() == 1u);
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(script_receiver_restores_after_nested_host_construction_and_failure) {
@@ -849,7 +849,7 @@ BOOST_AUTO_TEST_CASE(script_receiver_restores_after_nested_host_construction_and
         initializer->setFunctionEnd(runtime.getInstructions().size());
         compileTestConstructor(runtime, *compiler, type, id);
     }
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const auto outer = constructScriptObject(*machine, runtime.getTypeByName("OuterReceiver")->asClassType());
@@ -862,7 +862,7 @@ BOOST_AUTO_TEST_CASE(script_receiver_restores_after_nested_host_construction_and
         BOOST_TEST(recovered->getReferenceCount() == 1u);
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_field_access_uses_full_width_physical_offsets_and_native_fallback) {

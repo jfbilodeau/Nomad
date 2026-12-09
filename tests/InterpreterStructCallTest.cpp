@@ -214,7 +214,7 @@ BOOST_AUTO_TEST_CASE(wide_result_buffers_keep_published_addresses_and_release_va
     machine.setIntegerResult(71);
     machine.setIntegerIntermediate(83);
     const auto before = machine.captureExecutionState();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto throws : {false, true}) {
         std::optional<InterpreterValue> snapshot;
         auto caught = false;
@@ -266,7 +266,7 @@ BOOST_AUTO_TEST_CASE(wide_result_buffers_keep_published_addresses_and_release_va
         BOOST_TEST(machine.peekStack(0).getIntegerValue() == 91);
         BOOST_TEST(machine.getIntegerResult() == 71);
         BOOST_TEST(machine.getIntegerIntermediate() == 83);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -294,7 +294,7 @@ BOOST_AUTO_TEST_CASE(script_construction_and_calls_preserve_nested_value_ownersh
     const auto* empty = runtime.getTypeByName("CallEmpty");
     const auto instructionsBefore = runtime.getInstructions().size();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     auto machine = runtime.createVirtualMachine();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -362,7 +362,7 @@ BOOST_AUTO_TEST_CASE(script_construction_and_calls_preserve_nested_value_ownersh
         BOOST_TEST(outcome.leakedStrings == 0);
         BOOST_TEST(runtime.getInstructions().size() == instructionsBefore);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -435,7 +435,7 @@ BOOST_AUTO_TEST_CASE(native_aggregate_calls_use_physical_offsets_and_allow_neste
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     auto machine = runtime.createVirtualMachine();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -467,7 +467,7 @@ BOOST_AUTO_TEST_CASE(native_aggregate_calls_use_physical_offsets_and_allow_neste
         BOOST_TEST(outcome.integerValue == 51);
         BOOST_TEST(outcome.leakedStrings == 0);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(reentries == 12);
     BOOST_TEST(emptyCalls == 12);
@@ -620,14 +620,14 @@ BOOST_AUTO_TEST_CASE(aggregate_calls_preserve_active_method_frames_during_native
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 99);
         BOOST_TEST(outcome.leakedStrings == 0);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(visits == 3);
 }
@@ -676,7 +676,7 @@ BOOST_AUTO_TEST_CASE(partial_call_copies_and_initialization_failures_release_own
     BOOST_REQUIRE(consumeId.isValid() && makeId.isValid() && constructorId.isValid());
     auto machine = runtime.createVirtualMachine();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
             const Interpreter contextEvaluator(*machine);
@@ -716,7 +716,7 @@ BOOST_AUTO_TEST_CASE(partial_call_copies_and_initialization_failures_release_own
             machine->pop1();
         }
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(calls == 3);
 }
@@ -740,7 +740,7 @@ BOOST_AUTO_TEST_CASE(host_script_calls_and_construction_return_independent_value
     const auto emptyConstructor = emptyType->asCompositeType()->getConstructors().front()->getId();
     const auto holderConstructor = holderType->asCompositeType()->getConstructors().front()->getId();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         std::optional<InterpreterValue> retainedText;
         std::optional<InterpreterValue> retainedStruct;
@@ -799,7 +799,7 @@ BOOST_AUTO_TEST_CASE(host_script_calls_and_construction_return_independent_value
         BOOST_TEST(holder->getFieldStorage(0)[0].getIntegerValue() == 17);
     }
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(host_native_calls_and_factories_preserve_values_frames_and_registered_result_types) {
@@ -840,7 +840,7 @@ BOOST_AUTO_TEST_CASE(host_native_calls_and_factories_preserve_values_frames_and_
     });
     BOOST_REQUIRE(constructorId.isValid() && scalarId.isValid() && transformId.isValid() && factoryId.isValid());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         machine->pushInteger(1234);
@@ -861,7 +861,7 @@ BOOST_AUTO_TEST_CASE(host_native_calls_and_factories_preserve_values_frames_and_
         machine->pop1();
     }
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(host_call_validation_rejects_bad_metadata_and_arguments_before_execution) {
@@ -1095,7 +1095,7 @@ BOOST_AUTO_TEST_CASE(ordinary_scalar_copy_failures_release_arguments_and_result_
     fixture.addFunction("copyPreparedScalar", "params value:PreparedScalarReference\nreturn value");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
@@ -1141,7 +1141,7 @@ BOOST_AUTO_TEST_CASE(ordinary_scalar_copy_failures_release_arguments_and_result_
     }
 
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(host_method_copy_failures_release_arguments_results_and_receiver_stack_references) {
@@ -1167,7 +1167,7 @@ BOOST_AUTO_TEST_CASE(host_method_copy_failures_release_arguments_results_and_rec
     });
     BOOST_REQUIRE(constructorId.isValid() && consumeId.isValid() && makeId.isValid());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
@@ -1204,7 +1204,7 @@ BOOST_AUTO_TEST_CASE(host_method_copy_failures_release_arguments_results_and_rec
         machine->pop1();
     }
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_object_methods_use_aggregate_storage_and_preserve_receiver_and_argument_bindings) {
@@ -1272,7 +1272,7 @@ BOOST_AUTO_TEST_CASE(native_object_methods_use_aggregate_storage_and_preserve_re
         activeContext->clearVariableValue("owner");
     }, {}, emptyType, "").isValid());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
             std::optional<InterpreterValue> retained;
@@ -1315,13 +1315,13 @@ BOOST_AUTO_TEST_CASE(native_object_methods_use_aggregate_storage_and_preserve_re
                     const auto temporaryOwner = interpreter.construct(constructorId, {});
                     context.setVariable("owner", owner, temporaryOwner.getStorage());
                 }
-                const auto ownersWithTemporary = NomadObject::getLiveObjectCount();
+                const auto ownersWithTemporary = Runtime::getObjectCount();
                 BOOST_REQUIRE_MESSAGE(interpreter.execute("owner.exchange argument (clearObjectMethodOwner) 3", context),
                     (context.hasError() ? context.getFirstError()->message : ""));
                 BOOST_TEST(context.getVariableType("owner") == nullptr);
                 BOOST_TEST(context.getResult()->getStorage()[0].getIntegerValue() == 20);
                 context.clearResult();
-                BOOST_TEST(NomadObject::getLiveObjectCount() == ownersWithTemporary - 1);
+                BOOST_TEST(Runtime::getObjectCount() == ownersWithTemporary - 1);
                 BOOST_TEST(machine->getIntegerResult() == 41);
                 BOOST_TEST(machine->getIntegerIntermediate() == 43);
                 BOOST_TEST(machine->peekStack(0).getIntegerValue() == 1234);
@@ -1332,7 +1332,7 @@ BOOST_AUTO_TEST_CASE(native_object_methods_use_aggregate_storage_and_preserve_re
             BOOST_TEST(retained->getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
         }
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(calls == 9);
 }
@@ -1369,7 +1369,7 @@ BOOST_AUTO_TEST_CASE(aggregate_object_method_failures_release_partial_arguments_
     });
     BOOST_REQUIRE(constructorId.isValid() && methodId.isValid());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
             auto machine = runtime.createVirtualMachine();
@@ -1428,7 +1428,7 @@ BOOST_AUTO_TEST_CASE(aggregate_object_method_failures_release_partial_arguments_
             machine->pop1();
         }
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -1507,7 +1507,7 @@ BOOST_AUTO_TEST_CASE(closure_arguments_and_captures_are_copied_once_directly_int
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             const auto outcome = fixture.execute("main");
@@ -1594,7 +1594,7 @@ BOOST_AUTO_TEST_CASE(closure_arguments_and_captures_are_copied_once_directly_int
 
         callbacks.clear();
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
     BOOST_TEST(probes == 24);
@@ -1618,7 +1618,7 @@ BOOST_AUTO_TEST_CASE(compiled_formatting_reuses_direct_frame_captures_and_cleans
     fixture.addFunction("renderCopyPair", "params value:FormattingCopyPair\nreturn $\"{value.first}\"");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             std::array<RuntimeValue, 2> source{
@@ -1662,7 +1662,7 @@ BOOST_AUTO_TEST_CASE(compiled_formatting_reuses_direct_frame_captures_and_cleans
         }
 
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
@@ -1709,7 +1709,7 @@ BOOST_AUTO_TEST_CASE(typed_closure_call_failures_release_capture_arguments_and_r
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             const auto outcome = fixture.execute("main");
@@ -1762,7 +1762,7 @@ BOOST_AUTO_TEST_CASE(typed_closure_call_failures_release_capture_arguments_and_r
 
         closure.reset();
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
@@ -1877,7 +1877,7 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_capture_copy_failures_release_completed_a
     compiler->addFunctionReturn(parent);
     parent->setFunctionEnd(runtime.getInstructions().size());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             std::array<RuntimeValue, 2> values{
@@ -1896,7 +1896,7 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_capture_copy_failures_release_completed_a
         }
 
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
@@ -1928,7 +1928,7 @@ BOOST_AUTO_TEST_CASE(struct_method_copy_failures_and_stack_overflow_release_ever
     });
     BOOST_REQUIRE(methodId.isValid());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
@@ -1994,7 +1994,7 @@ BOOST_AUTO_TEST_CASE(struct_method_copy_failures_and_stack_overflow_release_ever
         machine->pop1();
     }
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(ineligible_tail_return_initializers_keep_partial_results_separate_from_inspected_locals) {
@@ -2038,13 +2038,13 @@ BOOST_AUTO_TEST_CASE(ineligible_tail_return_initializers_keep_partial_results_se
         "assert value.number == 17\nassert value.text == \"completed result\"\nreturn value.number");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(visits == 3);
 }
@@ -2107,13 +2107,13 @@ BOOST_AUTO_TEST_CASE(named_return_frame_views_expose_and_mutate_the_actual_initi
     VirtualMachine failureMachine(&runtime);
     const Interpreter failureInterpreter(failureMachine);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 91);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         failInitializer = true;
         BOOST_CHECK_EXCEPTION(
             static_cast<void>(failureInterpreter.runFunction(function->getId(), {})),
@@ -2121,7 +2121,7 @@ BOOST_AUTO_TEST_CASE(named_return_frame_views_expose_and_mutate_the_actual_initi
             [](const auto& error) { return NomadString{error.what()} == "named return initializer failure"; });
         BOOST_TEST(!failureMachine.isRunning());
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         failInitializer = false;
     }
     BOOST_TEST(visits == 3);

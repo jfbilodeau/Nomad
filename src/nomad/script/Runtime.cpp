@@ -37,6 +37,20 @@
 
 namespace nomad {
 
+std::atomic<NomadIndex> Runtime::s_objectCount{0};
+
+NomadIndex Runtime::getObjectCount() noexcept {
+    return s_objectCount.load(std::memory_order_relaxed);
+}
+
+void Runtime::increaseObjectCount() noexcept {
+    s_objectCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+void Runtime::decreaseObjectCount() noexcept {
+    s_objectCount.fetch_sub(1, std::memory_order_relaxed);
+}
+
 Runtime::Runtime():
     m_typeManager(*this),
     m_scriptBindings(std::make_unique<ScriptBindings>(*this))

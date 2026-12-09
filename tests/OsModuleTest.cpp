@@ -266,7 +266,7 @@ BOOST_AUTO_TEST_CASE(snapshot_objects_are_released_with_the_runtime) {
     {
         auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
     }
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         auto host = ModuleHost::create({}, directory.getPath(), modules,
             {"--", "owned 日本語"}, ModuleMode::Application);
@@ -275,7 +275,7 @@ BOOST_AUTO_TEST_CASE(snapshot_objects_are_released_with_the_runtime) {
         RuntimeValue result;
         virtualMachine->executeFunction(host->getRuntime()->getScriptFunctionId("main"), {}, result);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(collection_constants_survive_compiler_destruction_and_interpreter_reads) {

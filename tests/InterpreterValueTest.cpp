@@ -46,7 +46,7 @@ BOOST_AUTO_TEST_SUITE(interpreter_values)
 BOOST_AUTO_TEST_CASE(scalars_copy_and_move_owned_references_in_single_slot_storage) {
     Runtime runtime;
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         RuntimeValue source{NomadString{"scalar"}};
         {
@@ -78,7 +78,7 @@ BOOST_AUTO_TEST_CASE(scalars_copy_and_move_owned_references_in_single_slot_stora
         BOOST_TEST(source.getObjectValue()->getReferenceCount() == 1U);
         source.freeObjectValue();
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -119,7 +119,7 @@ BOOST_AUTO_TEST_CASE(storage_transitions_preserve_empty_types_and_single_slot_st
     runtime.getTypeManager().finalizeCompositeFieldLayout(singleId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         std::array<RuntimeValue, 1> source{RuntimeValue{NomadString{"field"}}};
         {
@@ -165,7 +165,7 @@ BOOST_AUTO_TEST_CASE(storage_transitions_preserve_empty_types_and_single_slot_st
         BOOST_TEST(source[0].getObjectValue()->getReferenceCount() == 1U);
         single->freeValue(source.data());
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -181,7 +181,7 @@ BOOST_AUTO_TEST_CASE(failed_scalar_and_array_copies_release_partial_ownership) {
     runtime.getTypeManager().finalizeCompositeFieldLayout(aggregateId);
     const auto* aggregate = runtime.getTypeByName("FailingAggregateCopy");
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         std::array<RuntimeValue, 2> source{
             RuntimeValue{NomadString{"first"}},
@@ -194,7 +194,7 @@ BOOST_AUTO_TEST_CASE(failed_scalar_and_array_copies_release_partial_ownership) {
         BOOST_TEST(source[1].getObjectValue()->getReferenceCount() == 1U);
         aggregate->freeValue(source.data());
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -291,7 +291,7 @@ BOOST_AUTO_TEST_CASE(updated_storage_snapshots_outlive_the_interpreter_and_input
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "owner", owner).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
             const auto result = [&] {
@@ -317,7 +317,7 @@ BOOST_AUTO_TEST_CASE(updated_storage_snapshots_outlive_the_interpreter_and_input
             BOOST_TEST(copy.getStorage()[2].getObjectValue() == result.getStorage()[2].getObjectValue());
         }
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
@@ -337,7 +337,7 @@ BOOST_AUTO_TEST_CASE(property_reads_outlive_their_struct_and_preserve_reference_
     BOOST_REQUIRE(textId.isValid() && ownerPropertyId.isValid() && leafPropertyId.isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
             const auto leafValue = [&] {
@@ -357,7 +357,7 @@ BOOST_AUTO_TEST_CASE(property_reads_outlive_their_struct_and_preserve_reference_
                 std::invalid_argument);
         }
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 

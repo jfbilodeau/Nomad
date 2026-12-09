@@ -89,7 +89,7 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0, 0, 1);
-    const auto liveObjects = NomadObject::getLiveObjectCount();
+    const auto liveObjects = Runtime::getObjectCount();
     auto* font = fonts->registerFont("font.ttf", 13.0f);
     BOOST_REQUIRE(font != nullptr);
     entity.setFont(font);
@@ -100,7 +100,7 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     entity.setFont(font);
     BOOST_TEST(font->getReferenceCount() == 1U);
     entity.setFont(nullptr);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == liveObjects);
+    BOOST_TEST(Runtime::getObjectCount() == liveObjects);
 }
 
 BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)

@@ -222,7 +222,7 @@ BOOST_AUTO_TEST_CASE(physics_world_steps_match_existing_box2d_substeps) {
 }
 
 BOOST_AUTO_TEST_CASE(physics_body_owns_shapes_and_retains_its_world_without_cycles) {
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
         auto body = PhysicsBodyRef::adopt(new PhysicsBody(world, BodyType::Dynamic));
@@ -252,7 +252,7 @@ BOOST_AUTO_TEST_CASE(physics_body_owns_shapes_and_retains_its_world_without_cycl
         BOOST_CHECK_NO_THROW(child->destroy());
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
     b2BodyId releasedBody = {};
     b2ShapeId releasedShape = {};
@@ -323,7 +323,7 @@ BOOST_AUTO_TEST_CASE(physics_body_invalid_inputs_preserve_existing_native_resour
 }
 
 BOOST_AUTO_TEST_CASE(physics_collision_snapshots_preserve_destroyed_shape_identity_without_ownership) {
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     std::vector<PhysicsCollision> saved;
     NomadInteger visitorToken = 0;
     {
@@ -368,7 +368,7 @@ BOOST_AUTO_TEST_CASE(physics_collision_snapshots_preserve_destroyed_shape_identi
         BOOST_TEST(getPhysicsShapeToken(saved.front().secondShape) == visitorToken);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(getPhysicsShapeToken(saved.back().secondShape) == visitorToken);
 }
 
@@ -653,7 +653,7 @@ BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_wh
     game->executeFunction(install, &scene, &first);
     game->executeFunction(install, &scene, &second);
     BOOST_TEST(warningCount() == 12);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         for (const auto* name : {
@@ -668,7 +668,7 @@ BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_wh
         }
 
         scene.triggerUserEvent("SceneNotice");
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(warningCount() == 12);
     }
@@ -728,7 +728,7 @@ BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_re
     entity.dispatchEvent(replacement);
     entity.dispatchEvent(replacement);
     BOOST_TEST(observed == std::vector<NomadInteger>({17, 17}));
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     for (auto attempt = 0; attempt < 3; ++attempt) {
         BOOST_CHECK_EXCEPTION(
@@ -742,7 +742,7 @@ BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_re
             }
         );
         BOOST_TEST(observed.back() == 11);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     }
 
@@ -1026,7 +1026,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
         "this.counter = 42\nthis.label = $\"scene-{this.counter}\""
     );
     runtime.initializeScripts();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     auto scene = std::make_unique<Scene>(game.get(), 1);
     const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
@@ -1038,7 +1038,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
     (void)interpreter.runObjectMethod(reference, initializer, {});
     BOOST_TEST(receiver->getMemberValue("label").getValue().getStringValue() == "scene-42");
     scene.reset();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     const auto reportsMissingStorage = [](const NomadException& error) {
 
@@ -1053,7 +1053,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
         receiver->setMemberValue("counter", replacement), NomadException, reportsMissingStorage
     );
     BOOST_TEST(reference.getValue().getObjectValue()->getReferenceCount() == 2U);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
@@ -1640,7 +1640,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity source did not compile"));
     sourceRuntime.initializeScripts();
     Scene scene(game.get(), 1);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
         Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
@@ -1662,7 +1662,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
         BOOST_TEST(constructions == 2);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     failConstruction = true;
     BOOST_CHECK_EXCEPTION(
         static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
@@ -1671,7 +1671,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
             return NomadStringView{exception.what()} == "Expected Entity constructor failure";
         }
     );
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_receiver) {
@@ -2441,7 +2441,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_captures_are_released_on_replacement_and_det
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     const Interpreter interpreter(*virtualMachine);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     ClosureRef callback;
     EntityObjectRef retainedEntity;
     {
@@ -2469,7 +2469,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_captures_are_released_on_replacement_and_det
     BOOST_TEST(retainedEntity->asScriptObject() == nullptr);
     callback.reset();
     retainedEntity.reset();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_game_context_lexical_receiver_and_failure_state) {
@@ -2705,7 +2705,7 @@ BOOST_DATA_TEST_CASE_F(
         return;
     }
 
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         Entity first(scene, game->getEntityVariables(), 1, 2.0f, 3.0f, 0);
         BOOST_TEST(constructionMachine == &game->getInterpreter().getVirtualMachine());
@@ -2771,7 +2771,7 @@ BOOST_DATA_TEST_CASE_F(
         BOOST_TEST(pointConstructions == 6);
     }
 
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_declarations) {
@@ -3082,7 +3082,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
         "this.counter = 42\nthis.label = $\"entity-{this.counter}\""
     );
     runtime.initializeScripts();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     auto scene = std::make_unique<Scene>(game.get(), 1);
     scene->addEntity(std::make_unique<Entity>(
@@ -3093,7 +3093,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
         0.0f,
         0
     ));
-    const auto objectsWithSecond = NomadObject::getLiveObjectCount();
+    const auto objectsWithSecond = Runtime::getObjectCount();
     const auto stringsWithSecond = RuntimeValue::getLiveStringCount();
     scene->addEntity(std::make_unique<Entity>(
         *scene,
@@ -3121,7 +3121,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     const auto nameSnapshot = first->getName();
     scene->removeEntity(first);
     BOOST_TEST(scene->getEntityById(1) == nullptr);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsWithSecond + 1);
+    BOOST_TEST(Runtime::getObjectCount() == objectsWithSecond + 1);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsWithSecond);
     BOOST_TEST(nameSnapshot == "<entity1>");
     const auto reportsRemovedEntity = [](const NomadException& error) {
@@ -3151,7 +3151,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     (void)interpreter.runObjectMethod(secondReference, initializer, {});
     BOOST_TEST(secondReceiver->getMemberValue("counter").getValue().getIntegerValue() == 42);
     scene.reset();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 2);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 2);
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     BOOST_CHECK_EXCEPTION(
         (void)secondReference.getValue().asObject<EntityObject>()->getEntity(),

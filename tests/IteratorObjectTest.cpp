@@ -16,7 +16,7 @@ BOOST_AUTO_TEST_SUITE(iterator_objects)
 BOOST_AUTO_TEST_CASE(partial_advancement_failure_discards_current_and_allows_retry) {
     Runtime runtime;
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto* type : std::array<const Type*, 2>{runtime.getIntegerType(), runtime.getStringType()}) {
         RuntimeValue source;
         const RuntimeValueGuard sourceGuard(*type, &source);
@@ -62,7 +62,7 @@ BOOST_AUTO_TEST_CASE(partial_advancement_failure_discards_current_and_allows_ret
     }
 
     BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

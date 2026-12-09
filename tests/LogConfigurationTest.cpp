@@ -172,7 +172,7 @@ BOOST_AUTO_TEST_CASE(configuration_objects_are_script_objects_with_matching_defa
 }
 
 BOOST_AUTO_TEST_CASE(logger_aliases_expose_live_native_settings_without_leaking_references) {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     logger.setLogLevel(LogLevel::Warning);
     BOOST_TEST(execute("return log.logger.level").getIntegerValue() == static_cast<NomadInteger>(LogLevel::Warning));
     (void)execute(
@@ -185,7 +185,7 @@ BOOST_AUTO_TEST_CASE(logger_aliases_expose_live_native_settings_without_leaking_
     BOOST_TEST(execute("return log.logger.level").getIntegerValue() == static_cast<NomadInteger>(LogLevel::Debug));
     BOOST_TEST(execute("return log.logger.deliveryMode").getIntegerValue() ==
         static_cast<NomadInteger>(LogDeliveryMode::Synchronous));
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(logger_properties_use_the_receiver_and_reject_missing_instances) {
@@ -358,7 +358,7 @@ BOOST_AUTO_TEST_CASE(file_sinks_support_typed_removal_and_stale_handle_checks) {
 }
 
 BOOST_AUTO_TEST_CASE(sink_objects_alias_and_release_without_removing_the_sink) {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     auto result = execute(
         "options = new log.SinkConfiguration\noptions.active = false\n"
         "sink = log.createConsoleSink options\n"
@@ -370,7 +370,7 @@ BOOST_AUTO_TEST_CASE(sink_objects_alias_and_release_without_removing_the_sink) {
     (void)execute("savedSink.active = false");
     BOOST_TEST(!logger.getSink(id)->getActive());
     savedSink.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     BOOST_REQUIRE(logger.getSink(id) != nullptr);
     BOOST_TEST(!logger.getSink(id)->getActive());
     logger.removeSink(id);
@@ -611,13 +611,13 @@ BOOST_AUTO_TEST_CASE(configuration_lifetimes_do_not_retain_objects_after_executi
         "first = new log.FileSinkConfiguration\n"
         "second = first\nsecond.name = \"session\"\nreturn first.maxFiles\n"
     );
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     for (auto index = 0; index < 20; ++index) {
         RuntimeValue result;
         virtualMachine->executeFunction(id, {savedSink}, result);
         BOOST_TEST(result.getIntegerValue() == 10);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(analysis_exposes_types_without_applying_logging_configuration) {

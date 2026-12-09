@@ -283,12 +283,12 @@ BOOST_AUTO_TEST_CASE(add_iterable_supports_compiled_and_interpreted_loops)
         "return total";
     fixture.addFunction("main", source);
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     const auto outcome = fixture.execute("main");
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 6);
     BOOST_TEST(factoryCalls == 1);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter contextEvaluator(*machine);
@@ -299,7 +299,7 @@ BOOST_AUTO_TEST_CASE(add_iterable_supports_compiled_and_interpreted_loops)
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 6);
     }
     BOOST_TEST(factoryCalls == 2);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(iterable_metadata_belongs_to_the_registered_class_type)
@@ -533,17 +533,17 @@ BOOST_AUTO_TEST_CASE(for_uses_registered_iteration_not_collection_names)
         "return 0"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     const auto outcome = fixture.execute("main");
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 6);
     BOOST_TEST(factoryCalls == 1);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     for (const auto* function : {"breakEarly", "returnEarly"}) {
         const auto earlyOutcome = fixture.execute(function);
         BOOST_TEST(!earlyOutcome.fault.has_value());
         BOOST_TEST(earlyOutcome.integerValue == 1);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+        BOOST_TEST(Runtime::getObjectCount() == before);
     }
     BOOST_TEST(factoryCalls == 3);
 }

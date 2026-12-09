@@ -1974,8 +1974,10 @@ bool FormatStringLiteral::parsePlaceholders(
                 reportError(context, function, "Hub initializers cannot read script local '" + segment.text + "'");
                 return false;
             }
-            m_variableFormat += "{" + segment.text + "}";
-            continue;
+            if (definition.identifierType != IdentifierType::HubProperty) {
+                m_variableFormat += "{" + segment.text + "}";
+                continue;
+            }
         }
 
         auto* compiler = context->getCompiler();

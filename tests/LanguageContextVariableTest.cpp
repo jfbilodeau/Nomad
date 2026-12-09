@@ -116,7 +116,7 @@ BOOST_AUTO_TEST_CASE(invalid_handles_report_once_from_a_shared_origin_without_ch
 
 BOOST_AUTO_TEST_CASE(string_context_setter_failures_release_temporaries_and_preserve_retained_values) {
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto retainValueBeforeFailure : {false, true}) {
         {
             Runtime runtime;
@@ -151,7 +151,7 @@ BOOST_AUTO_TEST_CASE(string_context_setter_failures_release_temporaries_and_pres
         }
 
         BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 

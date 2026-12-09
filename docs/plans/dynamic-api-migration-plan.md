@@ -5316,6 +5316,65 @@ Validation completed:
 Stop for review and discussion of a small opt-in native leak-checking facility.
 Its implementation requires separate approval.
 
+##### Runtime-owned process-wide object count
+
+Status: implemented and locally validated.
+
+The user approved moving the existing process-wide count into Runtime static
+state, maintained by NomadObject construction/destruction, and exposing it as
+the ordinary read-only system.objectCount:int property. Count live objects,
+including strings, collections, and closures, not references or allocation
+events. Do not introduce per-runtime ownership, a new runtime, special syntax,
+or an additional leak-checking API.
+
+- Replace NomadObject::getLiveObjectCount with Runtime::getObjectCount and
+  update existing C++ consumers, including the debug console.
+- Keep the atomic private and use Runtime::increaseObjectCount and
+  Runtime::decreaseObjectCount from NomadObject; no friendship is needed.
+- Keep the system declaration in its module source and bind the getter through
+  the existing foreign hub property path.
+- Move the 22 shared formatting lifetime checks into the regular Nomad project
+  using ordinary snapshots, after verifying the same programs and outputs.
+- Add focused coverage for object creation, aliases, replacement, function-scope
+  release, and read-only access. Keep unrelated native/ownership tests in C++.
+- Regenerate the exported grammar and directly related documentation. Build and
+  smoke checks only; CTest and C++ unit execution remain paused.
+
+The retention probe exposed a generic format-placeholder gap: a bare hub
+property was classified as a direct variable but rejected by the direct
+formatter. Hub properties now use the existing expression-placeholder path,
+sharing ordinary getter invocation, visibility, type resolution, and cleanup.
+No new VM instructions or property-specific formatting implementation were added.
+
+Validation completed:
+
+- ALL_BUILD passed after the counter move, C++ consumer updates, removal of the
+  redundant formatting lifetime cases, and the explicit counter-method
+  follow-up. Existing nodiscard warnings elsewhere remain unchanged.
+- All 135 cases and 615 expectations passed through root and in-project CLI
+  commands, direct runtime execution, and disabled assertions.
+- The new cases verify exact object-count changes for creation, aliases,
+  replacement, strings, arrays, closures, and function-scope cleanup, plus
+  compiled/dynamic property formatting and ordered script property getters.
+- In an automatically cleaned temporary project copy, each of the 22 shared
+  formatting programs deliberately retained a new string. All 22 migrated
+  balance checks detected that retention at the correct source lines; the other
+  133 cases passed and all 615 checks completed with assertions disabled.
+- Direct and function-body assignment to system.objectCount produced read-only
+  diagnostics. The old counter API and friendship are absent; direct access
+  to the atomic is confined to Runtime.
+- The regenerated editor grammar includes objectCount and is reproducible.
+  An ordinary system-only project exported the new read-only int property.
+  An additional docs invocation against the packaging smoke fixture rejected
+  its init/keyPressed/mouseClicked references; that fixture was not changed.
+- Documentation staging regeneration and strict MkDocs validation passed using
+  the current Windows SDK.
+- CTest and C++ unit execution were skipped. Actual GitHub Actions/Linux and
+  Release execution were not performed.
+
+Stop for review. Further migration can use ordinary system.objectCount snapshots
+while native ABI, fault, layout, and precise ownership checks remain in C++.
+
 ## Language: properties and private declarations
 
 Status: public full class/struct properties and instance-member privacy are

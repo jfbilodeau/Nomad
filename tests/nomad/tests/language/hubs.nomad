@@ -175,3 +175,22 @@ it "initializes private hub references and calls qualified private members" fun
     expect privateCounterFixture.next == 4
     expect privateCounterFixture.next == 6
 end
+
+hub formattedPropertyFixture
+    reads = 0
+
+    prop next
+        formattedPropertyFixture.reads = formattedPropertyFixture.reads + 1
+        return formattedPropertyFixture.reads
+    end
+
+    prop text $"property {formattedPropertyFixture.reads}"
+end
+
+it "formats hub property getters in source order without retaining their results" fun
+    before = system.objectCount
+    expect $"{formattedPropertyFixture.next}:{formattedPropertyFixture.next}" == "1:2"
+    expect formattedPropertyFixture.reads == 2
+    expect $"{formattedPropertyFixture.text}" == "property 2"
+    expect system.objectCount == before
+end

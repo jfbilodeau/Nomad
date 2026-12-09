@@ -1,5 +1,7 @@
 # Declare the `system` hub
 open hub system
+    foreign prop objectCount:int
+
     foreign fun getFunctions signature:delegate<T> return T[]
 
     class DelegateSignature
