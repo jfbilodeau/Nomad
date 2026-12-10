@@ -58,12 +58,16 @@ static_assert(log_FileRotationModeToInteger(
 static_assert(log_DeliveryModeToInteger(log_DeliveryModeFromInteger(-1)) == -1);
 static_assert(noexcept(log_LevelToInteger(log_Level::Info)));
 static_assert(noexcept(log_LevelFromInteger(0)));
+static_assert(sizeof(generated::game::PointF) == 2 * sizeof(RuntimeValue));
+static_assert(sizeof(generated::game::RectangleF) == 4 * sizeof(RuntimeValue));
 static_assert(sizeof(generated::game::Point) == 2 * sizeof(RuntimeValue));
 static_assert(sizeof(generated::game::Rectangle) == 4 * sizeof(RuntimeValue));
-static_assert(std::is_standard_layout_v<generated::game::Point>);
-static_assert(std::is_standard_layout_v<generated::game::Rectangle>);
-static_assert(std::is_trivially_copyable_v<generated::game::Point>);
-static_assert(std::is_trivially_copyable_v<generated::game::Rectangle>);
+static_assert(std::is_same_v<decltype(std::declval<generated::game::Point>().getX()), NomadInteger>);
+static_assert(std::is_same_v<decltype(std::declval<generated::game::PointF>().getX()), NomadFloat>);
+static_assert(std::is_standard_layout_v<generated::game::PointF>);
+static_assert(std::is_standard_layout_v<generated::game::RectangleF>);
+static_assert(std::is_trivially_copyable_v<generated::game::PointF>);
+static_assert(std::is_trivially_copyable_v<generated::game::RectangleF>);
 static_assert(sizeof(ObjectTypeWrapper) == sizeof(NomadObjectRef));
 
 BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_their_names) {
@@ -497,20 +501,20 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
     compileGameGeometry(runtime);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
-    const auto& pointAdapter = generated::game::Point::bind(runtime);
-    const auto& rectangleAdapter = generated::game::Rectangle::bind(runtime);
-    BOOST_TEST(&generated::game::Point::bind(runtime) == &pointAdapter);
-    BOOST_TEST(&generated::game::Rectangle::bind(runtime) == &rectangleAdapter);
-    auto origin = generated::game::Point::create(machine);
+    const auto& pointAdapter = generated::game::PointF::bind(runtime);
+    const auto& rectangleAdapter = generated::game::RectangleF::bind(runtime);
+    BOOST_TEST(&generated::game::PointF::bind(runtime) == &pointAdapter);
+    BOOST_TEST(&generated::game::RectangleF::bind(runtime) == &rectangleAdapter);
+    auto origin = generated::game::PointF::create(machine);
     BOOST_TEST(origin.getX() == 0.0f);
     BOOST_TEST(origin.getY() == 0.0f);
-    auto point = generated::game::Point::create(machine, 2.0f, -3.0f);
+    auto point = generated::game::PointF::create(machine, 2.0f, -3.0f);
     point.invokeMove(machine, 4.0f, 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
     BOOST_TEST(point.getY() == 2.0f);
     InterpreterStorage live(point.toValue(machine).getType(), point.getStorage());
-    generated::game::Point first(machine, live.getStorage());
-    generated::game::Point alias = first;
+    generated::game::PointF first(machine, live.getStorage());
+    generated::game::PointF alias = first;
     first.setX(30.0f);
     alias.invokeMove(machine, -2.0f, 3.0f);
     BOOST_TEST(first.getX() == 30.0f);
@@ -519,7 +523,7 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
     BOOST_TEST(alias.getY() == 5.0f);
     BOOST_TEST(point.getX() == 6.0f);
     BOOST_TEST(live.getStorage()[0].getFloatValue() == 6.0f);
-    generated::game::Point snapshot(machine, first.toValue(machine));
+    generated::game::PointF snapshot(machine, first.toValue(machine));
     snapshot.setY(-10.0f);
     BOOST_TEST(alias.getY() == 5.0f);
     const auto* address = snapshot.getStorage().data();
@@ -529,9 +533,9 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
     BOOST_TEST(snapshot.getY() == -10.0f);
     BOOST_TEST(moved.getReference() == moved.getStorage().data());
 
-    std::optional<generated::game::Point> retainedSize;
+    std::optional<generated::game::PointF> retainedSize;
     {
-        auto rectangle = generated::game::Rectangle::create(machine, -4.0f, 2.0f, 8.0f, 6.0f);
+        auto rectangle = generated::game::RectangleF::create(machine, -4.0f, 2.0f, 8.0f, 6.0f);
         rectangle.invokeMove(machine, 3.0f, -5.0f);
         BOOST_TEST(rectangle.getLeft(machine) == -1.0f);
         BOOST_TEST(rectangle.getTop(machine) == -3.0f);
@@ -552,16 +556,54 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
     }
 
     BOOST_TEST(retainedSize->getX() == 8.0f);
-    auto empty = generated::game::Rectangle::create(machine);
+    auto empty = generated::game::RectangleF::create(machine);
     BOOST_TEST(empty.getRight(machine) == 0.0f);
     BOOST_TEST(empty.getBottom(machine) == 0.0f);
+}
+
+BOOST_AUTO_TEST_CASE(integer_geometry_bindings_preserve_full_width_values_and_typed_snapshots) {
+    Runtime runtime;
+    compileGameGeometry(runtime);
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    constexpr NomadInteger coordinate = 16777217;
+    auto point = generated::game::Point::create(machine, coordinate, NomadInteger{-3});
+    BOOST_TEST(point.toValue(machine).getType()->getTypeName() == "Point");
+    point.invokeMove(machine, NomadInteger{2}, NomadInteger{4});
+    BOOST_TEST(point.getX() == 16777219);
+    BOOST_TEST(point.getY() == 1);
+    auto rectangle = generated::game::Rectangle::create(
+        machine,
+        coordinate,
+        NomadInteger{-7},
+        NomadInteger{5},
+        NomadInteger{-2}
+    );
+    BOOST_TEST(rectangle.getRight(machine) == 16777222);
+    BOOST_TEST(rectangle.getBottom(machine) == -9);
+    auto corner = rectangle.getTopLeft(machine);
+    BOOST_TEST(corner.toValue(machine).getType()->getTypeName() == "Point");
+    BOOST_TEST(corner.getX() == coordinate);
+    corner.setX(0);
+    BOOST_TEST(rectangle.getX() == coordinate);
+    auto size = rectangle.getSize(machine);
+    BOOST_TEST(size.getX() == 5);
+    BOOST_TEST(size.getY() == -2);
+    rectangle.setWidth(9);
+    BOOST_TEST(size.getX() == 5);
+    BOOST_TEST(rectangle.getRight(machine) == 16777226);
+    auto fractional = generated::game::PointF::create(machine, 1.25f, -2.75f);
+    fractional.invokeMove(machine, 0.5f, 0.25f);
+    BOOST_TEST(fractional.getX() == 1.75f);
+    BOOST_TEST(fractional.getY() == -2.5f);
+    BOOST_TEST(fractional.toValue(machine).getType()->getTypeName() == "PointF");
 }
 
 BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate_cpp_behavior) {
     Runtime runtime;
     auto sources = loadGameGeometrySources();
     for (auto& script : sources.sources) {
-        if (script.scriptName == "$game.rectangle") {
+        if (script.scriptName == "$game.rectangleF") {
             const auto right = script.source.text.find("prop right this.x + this.width");
             BOOST_REQUIRE(right != NomadString::npos);
             script.source.text.replace(right, NomadString("prop right this.x + this.width").size(),
@@ -576,7 +618,7 @@ BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate
     VirtualMachine machine(&runtime);
     const auto objectsBefore = Runtime::getObjectCount();
     {
-        auto rectangle = generated::game::Rectangle::create(machine, 2.0f, 3.0f, 5.0f, 7.0f);
+        auto rectangle = generated::game::RectangleF::create(machine, 2.0f, 3.0f, 5.0f, 7.0f);
         BOOST_TEST(rectangle.getX() == 2.0f);
         BOOST_TEST(rectangle.getRight(machine) == 18.0f);
         rectangle.setX(10.0f);
@@ -630,12 +672,12 @@ BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexa
     compileGameGeometry(runtime);
     VirtualMachine machine(&runtime);
     VirtualMachine otherMachine(&otherRuntime);
-    BOOST_TEST(&generated::game::Point::bind(runtime) != &generated::game::Point::bind(otherRuntime));
-    auto point = generated::game::Point::create(machine);
-    BOOST_CHECK_THROW((void)generated::game::Point(otherMachine, point.toValue(machine)), NomadException);
-    auto rectangle = generated::game::Rectangle::create(machine);
+    BOOST_TEST(&generated::game::PointF::bind(runtime) != &generated::game::PointF::bind(otherRuntime));
+    auto point = generated::game::PointF::create(machine);
+    BOOST_CHECK_THROW((void)generated::game::PointF(otherMachine, point.toValue(machine)), NomadException);
+    auto rectangle = generated::game::RectangleF::create(machine);
     InterpreterStorage wrong(rectangle.toValue(machine).getType(), rectangle.getStorage());
-    BOOST_CHECK_THROW(generated::game::Point(machine, wrong.getStorage()), NomadException);
+    BOOST_CHECK_THROW(generated::game::PointF(machine, wrong.getStorage()), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without_shadow_fields) {

@@ -105,7 +105,7 @@ BOOST_AUTO_TEST_CASE(source_anchor_overloads_work_without_native_game_resources)
     entity.invokeSetSpriteAnchor(machine, 2.0f, 3.0f);
     BOOST_TEST(entity.getSpriteX(machine) == 2.0f);
     BOOST_TEST(entity.getSpriteY(machine) == 3.0f);
-    auto anchor = generated::game::Point::create(machine, -4.0f, 8.0f);
+    auto anchor = generated::game::PointF::create(machine, -4.0f, 8.0f);
     entity.invokeSetSpriteAnchor(machine, anchor);
     anchor.setX(99.0f);
     BOOST_TEST(entity.getSpriteX(machine) == -4.0f);

@@ -113,7 +113,7 @@ file(WRITE "${PROJECT}/res/scripts/main.nomad"
 file(WRITE "${PROJECT}/tests/checks.nomad" [=[
 it "uses application and game APIs without launching the application" fun
     expect (applicationAnswer) == 42
-    point = new Point 2.0 3.0
+    point = new PointF 2.0 3.0
     expect point.x == 2.0
 end
 ]=])
@@ -161,10 +161,10 @@ resource = physicsFixture.resource
 resourceAlias = resource
 assert world.valid
 assert resource.valid
-resourceShape = resource.addCircle (new Point) 1.0 1 3 false
+resourceShape = resource.addCircle (new PointF) 1.0 1 3 false
 resource.setContactEvents resourceShape true
 resource.setContactEvents resourceShape false
-resource.addRectangle (new Rectangle 0.0 0.0 2.0 2.0) 2 3 true
+resource.addRectangle (new RectangleF 0.0 0.0 2.0 2.0) 2 3 true
 resource.setTransform 3.0 4.0 0.25
 initialAngle = resource.angle
 assert initialAngle > 0.24
@@ -187,8 +187,8 @@ retained.destroy
 remaining = new PhysicsBody world body.static
 sensor = new PhysicsBody world body.kinematic
 visitor = new PhysicsBody world body.dynamic
-sensorShape = sensor.addCircle (new Point) 2.0 1 2 true
-visitorShape = visitor.addCircle (new Point) 1.0 2 1 false
+sensorShape = sensor.addCircle (new PointF) 2.0 1 2 true
+visitorShape = visitor.addCircle (new PointF) 1.0 2 1 false
 notifications = new CollisionProcessState
 world.step (1.0 / 60.0)
 world.forEachCollision fun collision

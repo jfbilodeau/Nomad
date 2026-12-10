@@ -190,7 +190,7 @@ BOOST_AUTO_TEST_CASE(analysis_configures_the_game_api_without_an_application_mac
     runtime->getConstantValue(runtime->getConstantId("game.window"), window);
     auto& game = window.asObject<WindowObject>()->getGame();
     const auto compiled = host->compileSources(SourceBatch{{{"main", {"main.nomad",
-        "assert game.window.width > 0\nreturn new Rectangle\n"}}}, {}}, CompilationTarget::Analysis);
+        "assert game.window.width > 0\nreturn new RectangleF\n"}}}, {}}, CompilationTarget::Analysis);
     BOOST_REQUIRE(compiled.succeeded());
     BOOST_CHECK_THROW((void)game.getInterpreter(), GameException);
     BOOST_CHECK_THROW((void)host->run(), ModuleException);

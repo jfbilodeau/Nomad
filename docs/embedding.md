@@ -632,8 +632,11 @@ wrappers, not callable IDs or arbitrary C++ lambdas. A foreign implementation
 may copy a delegate argument for later invocation. Creating a Nomad delegate
 from an arbitrary C++ callable is not supported by these wrappers.
 
-The game module supplies generated `nomad::generated::game::Point` and
-`nomad::generated::game::Rectangle` wrappers. The former handwritten
+The game module supplies generated integer `nomad::generated::game::Point` and
+`nomad::generated::game::Rectangle` wrappers, and floating-point
+`nomad::generated::game::PointF` and `nomad::generated::game::RectangleF` wrappers.
+Use the `F` names for existing Entity/physics geometry; the base names now use
+`NomadInteger` fields and constructor arguments. The former handwritten
 `NomadPoint`/`NomadRectangle` headers and names are removed without aliases:
 
 ```cpp
@@ -641,13 +644,13 @@ The game module supplies generated `nomad::generated::game::Point` and
 #include <nomad/script/VirtualMachine.hpp>
 
 // Compile the game module scripts and initialize the runtime before construction.
-using Point = nomad::generated::game::Point;
-using Rectangle = nomad::generated::game::Rectangle;
-auto point = Point::create(machine, 10.0f, 20.0f);
+using PointF = nomad::generated::game::PointF;
+using RectangleF = nomad::generated::game::RectangleF;
+auto point = PointF::create(machine, 10.0f, 20.0f);
 point.setX(12.0f);
 point.invokeMove(machine, 3.0f, -2.0f);
 
-auto rectangle = Rectangle::create(
+auto rectangle = RectangleF::create(
     machine,
     0.0f,
     0.0f,
@@ -655,14 +658,14 @@ auto rectangle = Rectangle::create(
     50.0f
 );
 auto corner = rectangle.getTopLeft(machine);
-corner.invokeMove(machine, 10.0f, 5.0f); // Changes the Point, not the Rectangle.
+corner.invokeMove(machine, 10.0f, 5.0f); // Changes the PointF, not the RectangleF.
 ```
 
 These wrappers expose named field getters/setters, `invokeMove`, and the rectangle's
 read-only properties. `getTopLeft()` and `getSize()` return independent owned
-Point snapshots. Nomad constructors and computed accessors run the supplied
-Nomad code rather than reproducing it in C++. Construction from
-`Point(machine, interpreterValue)` or `Point(machine, storageSpan)` copies the
+point snapshots of the corresponding coordinate type. Nomad constructors and
+computed accessors run the supplied Nomad code rather than reproducing it in C++. Construction from
+`PointF(machine, interpreterValue)` or `PointF(machine, storageSpan)` copies the
 complete value and validates its layout; neither form borrows storage or runs a
 constructor. `toValue(machine)` creates an owned typed `InterpreterValue` for
 marshalling without colliding with a field accessor named `getValue()`.
@@ -3794,7 +3797,7 @@ the entity has been removed. Entities cannot be constructed with `new game.Entit
 Native C++ entity construction takes a `Scene&` belonging to an initialized
 `Game`. The Game and scene must outlive the entity; sceneless entities and scenes
 without a Game are not supported. The Game's runtime must provide compiled
-`Point`, `Rectangle`, `body`, `BodyShape`, and `game.Entity` declarations matching the generated
+`PointF`, `RectangleF`, `body`, `BodyShape`, and `game.Entity` declarations matching the generated
 interfaces. The game module compiles these scripts automatically. Standalone C++
 Game hosts compile them before script initialization or entity construction;
 Entity geometry needs no native implementation binding. Creating a Game still
@@ -3849,7 +3852,7 @@ this same entry point after compilation. This function does not create types,
 initialize scripts, or own application services.
 
 The private Entity constructor takes `id:int x:float y:float` and initializes
-ordinary field storage, including its name, Rectangle, and three Point values.
+ordinary field storage, including its name, RectangleF, and three PointF values.
 The ID supplies the default name, such as `<entity1>`; ID allocation and ownership
 remain native. Generated `game_Entity::create(machine, id, x, y)` accepts the same
 inputs. Name and geometry access also work on plain class-internal constructor
@@ -3897,8 +3900,8 @@ native hit-testing formulas are unchanged.
 owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
 and `getInterpreter()` borrow the host-provided execution VM and its facade.
 Calls using either must not outlive the Game or access its VM concurrently. Entity
-construction invokes the actual Nomad Entity, `Point`, and `Rectangle`
-constructors: one Rectangle and three Points per entity. Missing geometry types
+construction invokes the actual Nomad Entity, `PointF`, and `RectangleF`
+constructors: one RectangleF and three PointF values per entity. Missing geometry types
 or constructor overloads produce compilation diagnostics for the Entity source.
 C++ coordinate and size access executes the ordinary Nomad property accessors on
 the host's VM. Generated
@@ -3914,11 +3917,11 @@ consumers for these constructor and accessor changes.
 
 Entity's source `spriteX` and `spriteY` fields are initially zero and share their
 values with native anchor accessors, rendering, and legacy context APIs. Source
-`setSpriteAnchor` accepts two floats or a Point; generated calls use
+`setSpriteAnchor` accepts two floats or a PointF; generated calls use
 `invokeSetSpriteAnchor(machine, ...)`. Anchor changes do not move the entity,
 change its destination, or replace native sprite/animation resources. The C++
 `getSpriteAnchor()` now returns an owning value instead of a borrowed reference.
-There is no extra Point construction per Entity.
+There is no extra PointF construction per Entity.
 
 Entity's writable source properties `animationName`, `animationVariant`, and
 `animationDirection` share the values used by native and legacy context APIs.
@@ -3972,7 +3975,7 @@ position/velocity for physics synchronization. Use coordinate properties and the
 tracked movement methods when those side effects are required.
 
 The source `setVelocity` and `move` overloads accept either two floats or a
-Point. Generated C++ calls use `invokeSetVelocity(machine, ...)`,
+PointF. Generated C++ calls use `invokeSetVelocity(machine, ...)`,
 `invokeSetVelocityX`, `invokeSetVelocityY`, `invokeMove`, and `invokeStopMoving`.
 The generated `setVelocity(machine, point)` remains the raw stored-field setter;
 it is not the tracked `invokeSetVelocity` method. Native Entity setters/move
@@ -4001,7 +4004,7 @@ selection, while preserving the callback's lexical captures. Callback failures
 propagate without automatically retrying the completed request.
 
 The generated `invokeMoveTo(machine, ...)` overloads accept coordinates or a
-generated Point and a speed, without a callback.
+generated PointF and a speed, without a callback.
 `invokeMoveToThen(machine, ...)` accepts the same destinations and speed followed
 by a `game_EntityCallback` value. The reusable source delegate is named
 `game.EntityCallback`; the former `game.EntityArrival` name is removed.

@@ -1,13 +1,13 @@
 struct Rectangle
-    x = 0.0
-    y = 0.0
-    width = 0.0
-    height = 0.0
+    x = 0
+    y = 0
+    width = 0
+    height = 0
 
     init
     end
 
-    init x:float y:float width:float height:float
+    init x:int y:int width:int height:int
         this.x = x
         this.y = y
         this.width = width
@@ -21,7 +21,7 @@ struct Rectangle
     prop topLeft new Point this.x this.y
     prop size new Point this.width this.height
 
-    fun move deltaX:float deltaY:float
+    fun move deltaX:int deltaY:int
         this.x = this.x + deltaX
         this.y = this.y + deltaY
     end

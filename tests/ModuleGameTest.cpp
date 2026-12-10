@@ -2526,12 +2526,12 @@ fun moveCoordinatesWithArrival target:game.Entity operation:game.EntityCallback
     target.moveToThen 3.0 4.0 120.0 operation
 end
 fun movePoint target:game.Entity
-    destination = new Point 5.0 6.0
+    destination = new PointF 5.0 6.0
     target.moveTo destination 0.0
     destination.x = 50.0
 end
 fun movePointWithArrival target:game.Entity operation:game.EntityCallback
-    destination = new Point 7.0 8.0
+    destination = new PointF 7.0 8.0
     target.moveToThen destination (-60.0) operation
     destination.y = 80.0
 end
@@ -2545,7 +2545,7 @@ this.moveToThen 4.0 5.0 120.0 sourceMoveArrival
 assert this.destination.x == 4.0
 assert this.destination.y == 5.0
 assert !(game.EntityCallback.isEmpty this.onArriveAtDestination)
-destination = new Point 6.0 7.0
+destination = new PointF 6.0 7.0
 this.moveTo destination 0.0
 assert this.destination.x == 6.0
 assert this.destination.y == 7.0
@@ -2981,7 +2981,7 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
     BOOST_TEST(entity.getY() == 0.0f);
     const std::vector<std::pair<NomadString, PointF>> controls{
         {"target.move 1.0 (-2.0)", {1.0f, -2.0f}},
-        {"target.move (new Point (-3.0) 4.0)", {-3.0f, 4.0f}},
+        {"target.move (new PointF (-3.0) 4.0)", {-3.0f, 4.0f}},
         {"target.stopMoving", {0.0f, 0.0f}}
     };
     for (const auto& [source, expected] : controls) {
@@ -3244,7 +3244,7 @@ BOOST_DATA_TEST_CASE_F(
             ++constructions;
             constructionMachine = machine;
             if (failRectangleConstruction) {
-                throw NomadException("Expected Rectangle construction failure");
+                throw NomadException("Expected RectangleF construction failure");
             }
         },
         {},
@@ -3257,7 +3257,7 @@ BOOST_DATA_TEST_CASE_F(
             ++pointConstructions;
             constructionMachine = machine;
             if (pointConstructions == failingPointConstruction) {
-                throw NomadException("Expected Point construction failure");
+                throw NomadException("Expected PointF construction failure");
             }
         },
         {},
@@ -3266,20 +3266,20 @@ BOOST_DATA_TEST_CASE_F(
     );
     geometry.addFunction(
         "geometry",
-        "struct Point\nx = 0.0\ny = 0.0\n"
+        "struct PointF\nx = 0.0\ny = 0.0\n"
         "init\nrecordPointConstruction\nthis.x = 7.0\nthis.y = -8.0\nend\n"
         "init x:float y:float\nrecordPointConstruction\nthis.x = x\nthis.y = y\nend\n"
         "fun move deltaX:float deltaY:float\n"
         "this.x = this.x + deltaX\nthis.y = this.y + deltaY\nend\nend\n"
-        "struct Rectangle\n"
+        "struct RectangleF\n"
         "x = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
         "init\nend\n"
         "init x:float y:float width:float height:float\n"
         "recordRectangleConstruction\nthis.x = x + 100.0\nthis.y = y - 100.0\n"
         "this.width = width\nthis.height = height\nend\n"
         "prop left this.x\nprop top this.y\nprop right this.x + this.width\n"
-        "prop bottom this.y + this.height\nprop topLeft new Point this.x this.y\n"
-        "prop size new Point this.width this.height\n"
+        "prop bottom this.y + this.height\nprop topLeft new PointF this.x this.y\n"
+        "prop size new PointF this.width this.height\n"
         "fun move deltaX:float deltaY:float\n"
         "this.x = this.x + deltaX\nthis.y = this.y + deltaY\nend\nend"
     );
@@ -3293,7 +3293,7 @@ BOOST_DATA_TEST_CASE_F(
         failRectangleConstruction = failedConstruction == 4;
         failingPointConstruction = failRectangleConstruction ? 0 : failedConstruction;
         const auto* expectedFailure = failRectangleConstruction ?
-            "Expected Rectangle construction failure" : "Expected Point construction failure";
+            "Expected RectangleF construction failure" : "Expected PointF construction failure";
         BOOST_CHECK_EXCEPTION(
             static_cast<void>(Entity(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0)),
             NomadException,
@@ -3379,11 +3379,11 @@ BOOST_DATA_TEST_CASE_F(
 
 BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_declarations) {
     const std::vector<std::pair<NomadString, NomadString>> definitions{
-        {"", "Rectangle"},
-        {"struct Rectangle\nx = 0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
+        {"", "RectangleF"},
+        {"struct RectangleF\nx = 0\ny = 0.0\nwidth = 0.0\nheight = 0.0\n"
             "init x:float y:float width:float height:float\nend\nend", "float"},
-        {"struct Rectangle\nx = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\nend",
-            "No overload of 'Rectangle' accepts 4 argument(s)"}
+        {"struct RectangleF\nx = 0.0\ny = 0.0\nwidth = 0.0\nheight = 0.0\nend",
+            "No overload of 'RectangleF' accepts 4 argument(s)"}
     };
     for (const auto& [source, expected] : definitions) {
         BOOST_TEST_CONTEXT(expected) {
@@ -3393,7 +3393,7 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
             CompilerContext context(compiler.get());
             auto pointSources = loadGameGeometrySources();
             std::erase_if(pointSources.sources, [](const ScriptSource& declaration) {
-                return declaration.scriptName != "$game.point";
+                return declaration.scriptName != "$game.pointF";
             });
             compiler->registerSources(&context, pointSources);
             if (!source.empty()) {

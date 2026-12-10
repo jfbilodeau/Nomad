@@ -4344,6 +4344,63 @@ same descriptor in native/legacy consumers; do not keep synchronized metadata
 copies. The array-binding prerequisite and Animation migration remain later
 separate slices.
 
+##### Integer/float geometry names: implemented and validated
+
+The user selected the existing native C++ naming convention instead of adding
+a separate PixelRectangle type. The game module now declares these ordinary
+Nomad structs:
+
+| Source type | Coordinate fields |
+| --- | --- |
+| Point | int x/y |
+| Rectangle | int x/y/width/height |
+| PointF | float x/y |
+| RectangleF | float x/y/width/height |
+
+PointF and RectangleF preserve the former floating-point Point/Rectangle
+implementations, including defaults, constructors, movement, unrestricted
+dimensions, read-only edges, and independent topLeft/size snapshots. The base
+names now implement the same operations with integer fields/arguments and
+integer Point results. There are no compatibility aliases, geometry-conversion
+APIs, new language rules, or new VM instructions.
+
+Entity rectangle/position/previous-position/velocity/destination storage and
+point-valued movement/anchor overloads use the F types. Physics shape arguments
+also use PointF/RectangleF. Generated wrappers, native implementation signatures,
+host fixtures, documentation, and consuming runtime cases were updated without
+changing their numeric values or execution behavior. Native C++ geometry,
+BodyShape.Rectangle, and unrelated test/sample types named Point are unchanged.
+
+The geometry helper now loads all four declarations. Focused checks cover exact
+integer coordinates above the float32 exact range, signed int64 extremes,
+integer movement/edges, copy and returned-point independence, default values,
+typed int/float parameter observations, and fractional F-type movement/geometry.
+C++ generated getter types and inline layouts are also checked.
+
+Validation completed:
+
+- The existing GCC binding and Entity-state CTests passed before changes.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- All eight selected GCC CTests passed: bindings, Entity state, native storage,
+  startup/rendering, tooling, remaining units, compiler exports, and module/
+  runtime integration. The two new exact-type/value regressions executed.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Game binding generation is current and regenerated TextMate output is
+  reproducible. Exported documentation was checked for all four field types
+  and the F-type Entity/physics parameters. Refreshed strict MkDocs passed.
+- Wishlair1 compile-check remains blocked by its legacy event syntax and
+  this.scene.createEntity calls. MeteorMiner is blocked by its obsolete
+  project.entry configuration. Neither project contains affected Point/Rectangle
+  Nomad references, and their scripts/configuration were not changed.
+- Full unit suites, Release/Linux/macOS execution, and manual gameplay were
+  not performed.
+
+Stop for review. Return to the source Sprite prerequisite using integer
+Rectangle/Point for pixel metadata, not PixelRectangle. The source-visible
+texture interface, Sprite construction/mutability, and post-compilation
+transactional publication still need their own agreed slice. Intrinsic-array
+binding support and Animation migration remain later work.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

@@ -129,7 +129,7 @@ void PhysicsBodyForeignImplementation::invokeSetVelocity(
 NomadInteger PhysicsBodyForeignImplementation::invokeAddCircle(
     VirtualMachine&,
     const PhysicsBody& receiver,
-    const Point& center,
+    const PointF& center,
     const NomadFloat radius,
     const NomadInteger category,
     const NomadInteger mask,
@@ -143,7 +143,7 @@ NomadInteger PhysicsBodyForeignImplementation::invokeAddCircle(
 NomadInteger PhysicsBodyForeignImplementation::invokeAddRectangle(
     VirtualMachine&,
     const PhysicsBody& receiver,
-    const Rectangle& rectangle,
+    const RectangleF& rectangle,
     const NomadInteger category,
     const NomadInteger mask,
     const NomadBoolean sensor

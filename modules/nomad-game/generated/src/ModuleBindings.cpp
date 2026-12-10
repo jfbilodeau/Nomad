@@ -57,7 +57,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue centerArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
-            auto centerArgument = ::nomad::generated::game::Point(
+            auto centerArgument = ::nomad::generated::game::PointF(
                 *machine,
                 centerArgumentValue
             );
@@ -77,7 +77,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue rectangleArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
-            auto rectangleArgument = ::nomad::generated::game::Rectangle(
+            auto rectangleArgument = ::nomad::generated::game::RectangleF(
                 *machine,
                 rectangleArgumentValue
             );

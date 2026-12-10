@@ -29,7 +29,9 @@ class PhysicsBody;
 class PhysicsCollision;
 class PhysicsWorld;
 class Point;
+class PointF;
 class Rectangle;
+class RectangleF;
 class game_Entity;
 class PhysicsCollisionHandler;
 class game_EntityCallback;
@@ -120,7 +122,7 @@ public:
     ) const;
     [[nodiscard]] nomad::NomadInteger invokeAddCircle(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& centerArgument,
+        const ::nomad::generated::game::PointF& centerArgument,
         nomad::NomadFloat radiusArgument,
         nomad::NomadInteger categoryArgument,
         nomad::NomadInteger maskArgument,
@@ -128,7 +130,7 @@ public:
     );
     [[nodiscard]] nomad::NomadInteger invokeAddRectangle(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Rectangle& rectangleArgument,
+        const ::nomad::generated::game::RectangleF& rectangleArgument,
         nomad::NomadInteger categoryArgument,
         nomad::NomadInteger maskArgument,
         nomad::NomadBoolean sensorArgument
@@ -250,6 +252,49 @@ public:
     );
     [[nodiscard]] static Point create(
         nomad::VirtualMachine& machine,
+        nomad::NomadInteger xArgument,
+        nomad::NomadInteger yArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getX() const;
+    void setX(
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getY() const;
+    void setY(
+        nomad::NomadInteger valueArgument
+    );
+    void invokeMove(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger deltaXArgument,
+        nomad::NomadInteger deltaYArgument
+    );
+
+private:
+    std::array<nomad::RuntimeValue, 2> m_values{};
+};
+
+class PointF final {
+public:
+    PointF() = default;
+    PointF(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    PointF(
+        nomad::VirtualMachine& machine,
+        std::span<const nomad::RuntimeValue> storage
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
+    [[nodiscard]] static PointF create(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static PointF create(
+        nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument
     );
@@ -293,6 +338,77 @@ public:
     );
     [[nodiscard]] static Rectangle create(
         nomad::VirtualMachine& machine,
+        nomad::NomadInteger xArgument,
+        nomad::NomadInteger yArgument,
+        nomad::NomadInteger widthArgument,
+        nomad::NomadInteger heightArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getHeight() const;
+    void setHeight(
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getWidth() const;
+    void setWidth(
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getX() const;
+    void setX(
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getY() const;
+    void setY(
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getBottom(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadInteger getLeft(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadInteger getRight(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getSize(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadInteger getTop(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] ::nomad::generated::game::Point getTopLeft(
+        nomad::VirtualMachine& machine
+    );
+    void invokeMove(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger deltaXArgument,
+        nomad::NomadInteger deltaYArgument
+    );
+
+private:
+    std::array<nomad::RuntimeValue, 4> m_values{};
+};
+
+class RectangleF final {
+public:
+    RectangleF() = default;
+    RectangleF(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    RectangleF(
+        nomad::VirtualMachine& machine,
+        std::span<const nomad::RuntimeValue> storage
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
+    [[nodiscard]] static RectangleF create(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static RectangleF create(
+        nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadFloat widthArgument,
@@ -323,13 +439,13 @@ public:
     [[nodiscard]] nomad::NomadFloat getRight(
         nomad::VirtualMachine& machine
     );
-    [[nodiscard]] ::nomad::generated::game::Point getSize(
+    [[nodiscard]] ::nomad::generated::game::PointF getSize(
         nomad::VirtualMachine& machine
     );
     [[nodiscard]] nomad::NomadFloat getTop(
         nomad::VirtualMachine& machine
     );
-    [[nodiscard]] ::nomad::generated::game::Point getTopLeft(
+    [[nodiscard]] ::nomad::generated::game::PointF getTopLeft(
         nomad::VirtualMachine& machine
     );
     void invokeMove(
@@ -483,12 +599,12 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::Point getDestination(
+    [[nodiscard]] ::nomad::generated::game::PointF getDestination(
         nomad::VirtualMachine& machine
     ) const;
     void setDestination(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& valueArgument
+        const ::nomad::generated::game::PointF& valueArgument
     );
     [[nodiscard]] nomad::NomadInteger getMask(
         nomad::VirtualMachine& machine
@@ -546,19 +662,19 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadBoolean valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::Point getPreviousPosition(
+    [[nodiscard]] ::nomad::generated::game::PointF getPreviousPosition(
         nomad::VirtualMachine& machine
     ) const;
     void setPreviousPosition(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& valueArgument
+        const ::nomad::generated::game::PointF& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::Rectangle getRectangle(
+    [[nodiscard]] ::nomad::generated::game::RectangleF getRectangle(
         nomad::VirtualMachine& machine
     ) const;
     void setRectangle(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Rectangle& valueArgument
+        const ::nomad::generated::game::RectangleF& valueArgument
     );
     [[nodiscard]] nomad::NomadInteger getSensorMask(
         nomad::VirtualMachine& machine
@@ -588,12 +704,12 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::Point getVelocity(
+    [[nodiscard]] ::nomad::generated::game::PointF getVelocity(
         nomad::VirtualMachine& machine
     ) const;
     void setVelocity(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& valueArgument
+        const ::nomad::generated::game::PointF& valueArgument
     );
     [[nodiscard]] nomad::NomadBoolean getVelocityInvalidated(
         nomad::VirtualMachine& machine
@@ -699,7 +815,7 @@ public:
     );
     void invokeMove(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& velocityArgument
+        const ::nomad::generated::game::PointF& velocityArgument
     );
     void invokeMove(
         nomad::VirtualMachine& machine,
@@ -708,7 +824,7 @@ public:
     );
     void invokeMoveTo(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& destinationArgument,
+        const ::nomad::generated::game::PointF& destinationArgument,
         nomad::NomadFloat speedArgument
     );
     void invokeMoveTo(
@@ -719,7 +835,7 @@ public:
     );
     void invokeMoveToThen(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& destinationArgument,
+        const ::nomad::generated::game::PointF& destinationArgument,
         nomad::NomadFloat speedArgument,
         const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
     );
@@ -767,7 +883,7 @@ public:
     );
     void invokeSetSpriteAnchor(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& anchorArgument
+        const ::nomad::generated::game::PointF& anchorArgument
     );
     void invokeSetSpriteAnchor(
         nomad::VirtualMachine& machine,
@@ -776,7 +892,7 @@ public:
     );
     void invokeSetVelocity(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Point& velocityArgument
+        const ::nomad::generated::game::PointF& velocityArgument
     );
     void invokeSetVelocity(
         nomad::VirtualMachine& machine,
@@ -909,7 +1025,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&, const ::nomad::generated::game::Point&, nomad::NomadFloat, nomad::NomadInteger, nomad::NomadInteger, nomad::NomadBoolean>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&, const ::nomad::generated::game::PointF&, nomad::NomadFloat, nomad::NomadInteger, nomad::NomadInteger, nomad::NomadBoolean>
     static void bindAddCircle(
         nomad::Runtime& runtime,
         Function function
@@ -920,7 +1036,7 @@ public:
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue centerArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
-            auto centerArgument = ::nomad::generated::game::Point(
+            auto centerArgument = ::nomad::generated::game::PointF(
                 *machine,
                 centerArgumentValue
             );
@@ -934,7 +1050,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&, const ::nomad::generated::game::Rectangle&, nomad::NomadInteger, nomad::NomadInteger, nomad::NomadBoolean>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&, const ::nomad::generated::game::RectangleF&, nomad::NomadInteger, nomad::NomadInteger, nomad::NomadBoolean>
     static void bindAddRectangle(
         nomad::Runtime& runtime,
         Function function
@@ -945,7 +1061,7 @@ public:
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue rectangleArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
-            auto rectangleArgument = ::nomad::generated::game::Rectangle(
+            auto rectangleArgument = ::nomad::generated::game::RectangleF(
                 *machine,
                 rectangleArgumentValue
             );
@@ -1168,7 +1284,7 @@ public:
     static nomad::NomadInteger invokeAddCircle(
         nomad::VirtualMachine& machine,
         const PhysicsBody& receiver,
-        const ::nomad::generated::game::Point& centerArgument,
+        const ::nomad::generated::game::PointF& centerArgument,
         nomad::NomadFloat radiusArgument,
         nomad::NomadInteger categoryArgument,
         nomad::NomadInteger maskArgument,
@@ -1177,7 +1293,7 @@ public:
     static nomad::NomadInteger invokeAddRectangle(
         nomad::VirtualMachine& machine,
         const PhysicsBody& receiver,
-        const ::nomad::generated::game::Rectangle& rectangleArgument,
+        const ::nomad::generated::game::RectangleF& rectangleArgument,
         nomad::NomadInteger categoryArgument,
         nomad::NomadInteger maskArgument,
         nomad::NomadBoolean sensorArgument
@@ -1249,7 +1365,9 @@ struct DeferredTypes {
     const nomad::Type* physicsCollision;
     const nomad::Type* physicsWorld;
     const nomad::Type* point;
+    const nomad::Type* pointF;
     const nomad::Type* rectangle;
+    const nomad::Type* rectangleF;
     const nomad::Type* entity;
     const nomad::Type* physicsCollisionHandler;
     const nomad::Type* entityCallback;

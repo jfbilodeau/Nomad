@@ -22,7 +22,11 @@ inline SourceBatch loadGameGeometrySources() {
     };
     auto sources = loadSourceRoots(roots);
     std::erase_if(sources.sources, [](const ScriptSource& source) {
-        return source.scriptName != "$game.point" && source.scriptName != "$game.rectangle";
+        return
+            source.scriptName != "$game.point" &&
+            source.scriptName != "$game.pointF" &&
+            source.scriptName != "$game.rectangle" &&
+            source.scriptName != "$game.rectangleF";
     });
 
     return sources;

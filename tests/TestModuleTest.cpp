@@ -136,7 +136,7 @@ BOOST_AUTO_TEST_CASE(game_module_supports_test_mode_without_becoming_the_applica
     ModuleTestFixture fixture;
     fixture.getDirectory().write("tests/geometry.nomad",
         "it \"uses game geometry in test mode\" fun\n"
-        "point = new Point 2.0 3.0\nexpect point.x == 2.0\nexpect point.y == 3.0\nend\n");
+        "point = new PointF 2.0 3.0\nexpect point.x == 2.0\nexpect point.y == 3.0\nend\n");
     auto& host = fixture.start(
         resolveModules(getSdkDirectory() / "modules", {"game", "test"}),
         ModuleMode::Test,

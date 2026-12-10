@@ -239,7 +239,7 @@ BOOST_AUTO_TEST_CASE(generated_binding_validation_failure_allows_a_fresh_module_
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
     auto& host = fixture.start(modules);
     auto sources = host.loadSources(std::vector<NomadPath>{});
-    const auto point = std::ranges::find(sources.sources, "$game.point", &ScriptSource::scriptName);
+    const auto point = std::ranges::find(sources.sources, "$game.pointF", &ScriptSource::scriptName);
     BOOST_REQUIRE(point != sources.sources.end());
     const auto declarationEnd = point->source.text.find('\n');
     BOOST_REQUIRE(declarationEnd != NomadString::npos);
@@ -247,7 +247,7 @@ BOOST_AUTO_TEST_CASE(generated_binding_validation_failure_allows_a_fresh_module_
     const auto failed = host.compileSources(sources, CompilationTarget::Analysis);
     BOOST_TEST(!failed.succeeded());
     BOOST_TEST(std::ranges::any_of(failed.diagnostics, [](const CompilerDiagnostic& diagnostic) {
-        return diagnostic.message.find("struct storage size mismatch for 'Point'") != NomadString::npos;
+        return diagnostic.message.find("struct storage size mismatch for 'PointF'") != NomadString::npos;
     }));
     auto& replacement = fixture.start(modules);
     const auto result = replacement.compileSources(
@@ -402,9 +402,9 @@ end
 world = new PhysicsWorld 0.0 0.0
 sensor = new PhysicsBody world body.kinematic
 visitor = new PhysicsBody world body.dynamic
-firstSensor = sensor.addCircle (new Point) 2.0 1 2 true
-secondSensor = sensor.addCircle (new Point 1.0 0.0) 2.0 1 2 true
-visitorShape = visitor.addRectangle (new Rectangle -0.5 -0.5 1.0 1.0) 2 1 false
+firstSensor = sensor.addCircle (new PointF) 2.0 1 2 true
+secondSensor = sensor.addCircle (new PointF 1.0 0.0) 2.0 1 2 true
+visitorShape = visitor.addRectangle (new RectangleF -0.5 -0.5 1.0 1.0) 2 1 false
 recorder = new CollisionRecorder
 world.step (1.0 / 60.0)
 world.forEachCollision fun collision
@@ -436,7 +436,7 @@ recorder.saved.firstShape = 0
 assert saved.firstShape != 0
 assert saved.kind == PhysicsCollisionKind.SensorEnd
 replacement = new PhysicsBody world body.dynamic
-replacementShape = replacement.addCircle (new Point) 1.0 2 1 false
+replacementShape = replacement.addCircle (new PointF) 1.0 2 1 false
 world.step (1.0 / 60.0)
 world.forEachCollision fun collision
     assert collision.kind == PhysicsCollisionKind.SensorBegin
@@ -549,19 +549,19 @@ BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
     const SourceBatch sources{{
         {"main", {"editor:geometry",
-            "point = new Point 1.0 -2.0\npointCopy = point\npointCopy.move 3.0 5.0\n"
+            "point = new PointF 1.0 -2.0\npointCopy = point\npointCopy.move 3.0 5.0\n"
             "assert point.x == 1.0\nassert point.y == -2.0\n"
             "assert pointCopy.x == 4.0\nassert pointCopy.y == 3.0\n"
-            "origin = new Point\norigin.move point.x point.y\n"
+            "origin = new PointF\norigin.move point.x point.y\n"
             "assert origin.x == point.x\nassert origin.y == point.y\n"
-            "rectangle = new Rectangle -4.0 2.0 8.0 6.0\ncopied = rectangle\n"
+            "rectangle = new RectangleF -4.0 2.0 8.0 6.0\ncopied = rectangle\n"
             "copied.move pointCopy.x pointCopy.y\n"
             "assert rectangle.left == -4.0\nassert rectangle.top == 2.0\n"
             "assert rectangle.right == 4.0\nassert rectangle.bottom == 8.0\n"
             "assert copied.left == 0.0\nassert copied.top == 5.0\n"
             "assert copied.right == 8.0\nassert copied.bottom == 11.0\n"
             "copied.width = -3.0\nassert copied.right == -3.0\nassert rectangle.right == 4.0\n"
-            "empty = new Rectangle\nempty.move -1.0 2.0\n"
+            "empty = new RectangleF\nempty.move -1.0 2.0\n"
             "assert empty.right == -1.0\nassert empty.bottom == 2.0\n"
             "return copied.bottom"
         }}
@@ -577,7 +577,7 @@ BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_
 
         BOOST_REQUIRE_MESSAGE(compilation.succeeded(), diagnostics);
         auto* runtime = host->getRuntime();
-        const auto* rectangleType = runtime->getTypeByName("Rectangle")->asCompositeType();
+        const auto* rectangleType = runtime->getTypeByName("RectangleF")->asCompositeType();
         BOOST_TEST(rectangleType->getVariableCount() == 4u);
         BOOST_TEST(rectangleType->getFieldStorageSize() == 4u);
         for (const auto* name : {"left", "top", "right", "bottom"}) {
@@ -599,14 +599,14 @@ BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_
         BOOST_TEST(result.getFloatValue() == 11.0f);
         const Interpreter interpreter(*machine);
         InterpreterContext context(interpreter);
-        BOOST_REQUIRE(interpreter.execute("point = new Point 2.0 3.0", context));
+        BOOST_REQUIRE(interpreter.execute("point = new PointF 2.0 3.0", context));
         BOOST_REQUIRE(interpreter.execute("copiedPoint = point", context));
         BOOST_REQUIRE(interpreter.execute("copiedPoint.move -1.0 4.0", context));
         BOOST_REQUIRE(interpreter.execute("point.x", context));
         BOOST_TEST(context.getResult()->getValue().getFloatValue() == 2.0f);
         BOOST_REQUIRE(interpreter.execute("copiedPoint.y", context));
         BOOST_TEST(context.getResult()->getValue().getFloatValue() == 7.0f);
-        BOOST_REQUIRE(interpreter.execute("rectangle = new Rectangle 1.0 2.0 3.0 4.0", context));
+        BOOST_REQUIRE(interpreter.execute("rectangle = new RectangleF 1.0 2.0 3.0 4.0", context));
         BOOST_REQUIRE(interpreter.execute("rectangle.move -2.0 3.0", context));
         BOOST_REQUIRE(interpreter.execute("rectangle.left", context));
         BOOST_TEST(context.getResult()->getValue().getFloatValue() == -1.0f);
@@ -628,6 +628,89 @@ BOOST_AUTO_TEST_CASE(game_module_geometry_values_move_independently_and_compute_
     }
 }
 
+BOOST_AUTO_TEST_CASE(game_module_geometry_separates_integer_pixels_from_fractional_world_values) {
+    const TestDirectory directory("host-game-geometry-types");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const SourceBatch sources{{{"main", {"geometry-types.nomad", R"nomad(
+fun keepInteger value:int
+    return value
+end
+
+fun keepFloat value:float
+    return value
+end
+
+origin = new Point
+assert (keepInteger origin.x) == 0
+assert (keepInteger origin.y) == 0
+point = new Point 16777217 -3
+copy = point
+copy.move 2 4
+assert point.x == 16777217
+assert (keepInteger copy.x) == 16777219
+assert copy.y == 1
+extremes = new Point (-9223372036854775807 - 1) 9223372036854775807
+assert extremes.x == (-9223372036854775807 - 1)
+assert extremes.y == 9223372036854775807
+
+rectangle = new Rectangle 16777217 -7 5 -2
+assert (keepInteger rectangle.left) == 16777217
+assert rectangle.top == -7
+assert rectangle.right == 16777222
+assert rectangle.bottom == -9
+corner = rectangle.topLeft
+size = rectangle.size
+assert (keepInteger corner.x) == 16777217
+assert (keepInteger size.y) == -2
+corner.move 1 1
+size.x = 100
+assert rectangle.x == 16777217
+assert rectangle.width == 5
+rectangle.move -2 3
+assert rectangle.left == 16777215
+assert rectangle.top == -4
+empty = new Rectangle
+assert empty.right == 0
+assert empty.bottom == 0
+
+floatOrigin = new PointF
+assert (keepFloat floatOrigin.x) == 0.0
+pointF = new PointF 1.25 -2.75
+pointF.move 0.5 0.25
+assert (keepFloat pointF.x) == 1.75
+assert pointF.y == -2.5
+rectangleF = new RectangleF -4.5 2.25 8.5 6.75
+assert (keepFloat rectangleF.left) == -4.5
+assert rectangleF.right == 4.0
+assert rectangleF.bottom == 9.0
+cornerF = rectangleF.topLeft
+sizeF = rectangleF.size
+assert (keepFloat cornerF.y) == 2.25
+assert (keepFloat sizeF.x) == 8.5
+cornerF.move 0.5 -0.25
+sizeF.y = 0.0
+assert rectangleF.x == -4.5
+assert rectangleF.height == 6.75
+emptyF = new RectangleF
+assert (keepFloat emptyF.right) == 0.0
+return 42
+)nomad"}}}, {}};
+    const auto compilation = host->compileSources(sources, CompilationTarget::Executable);
+    NomadString diagnostics;
+    for (const auto& diagnostic : compilation.diagnostics) {
+        diagnostics += formatDiagnostic(diagnostic) + "\n";
+    }
+
+    BOOST_REQUIRE_MESSAGE(compilation.succeeded(), diagnostics);
+    auto* runtime = host->getRuntime();
+    runtime->initializeScripts();
+    auto machine = runtime->createVirtualMachine();
+    RuntimeValue result;
+    machine->executeFunction(runtime->getScriptFunctionId("main"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 42);
+}
+
 BOOST_AUTO_TEST_CASE(game_module_rectangle_edge_properties_reject_compiled_assignments) {
     const TestDirectory directory("host-game-read-only-edges");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
@@ -635,7 +718,7 @@ BOOST_AUTO_TEST_CASE(game_module_rectangle_edge_properties_reject_compiled_assig
         BOOST_TEST_CONTEXT(name) {
             auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
             const SourceBatch sources{{
-                {"main", {"geometry.nomad", "rectangle = new Rectangle\nrectangle." + NomadString{name} + " = 1.0\n"}}
+                {"main", {"geometry.nomad", "rectangle = new RectangleF\nrectangle." + NomadString{name} + " = 1.0\n"}}
             }, {}};
             const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
             BOOST_TEST(!compilation.succeeded());

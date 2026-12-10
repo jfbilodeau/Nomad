@@ -36,10 +36,10 @@ open hub game
         private velocityInvalidated = true
 
         private init id:int x:float y:float
-            this.rectangle = new Rectangle x y 0.0 0.0
-            this.previousPosition = new Point this.rectangle.x this.rectangle.y
-            this.velocity = new Point
-            this.destination = new Point
+            this.rectangle = new RectangleF x y 0.0 0.0
+            this.previousPosition = new PointF this.rectangle.x this.rectangle.y
+            this.velocity = new PointF
+            this.destination = new PointF
             this.name = $"<entity{id}>"
         end
 
@@ -48,7 +48,7 @@ open hub game
             this.spriteY = y
         end
 
-        fun setSpriteAnchor anchor:Point
+        fun setSpriteAnchor anchor:PointF
             this.setSpriteAnchor anchor.x anchor.y
         end
 
@@ -102,11 +102,11 @@ open hub game
             this.movingToDestination = true
         end
 
-        fun moveTo destination:Point speed:float
+        fun moveTo destination:PointF speed:float
             this.moveToThen destination.x destination.y speed game.EntityCallback.empty
         end
 
-        fun moveToThen destination:Point speed:float onArriveAtDestination:game.EntityCallback
+        fun moveToThen destination:PointF speed:float onArriveAtDestination:game.EntityCallback
             this.moveToThen destination.x destination.y speed onArriveAtDestination
         end
 
@@ -174,7 +174,7 @@ open hub game
             end
         end
 
-        fun setVelocity velocity:Point
+        fun setVelocity velocity:PointF
             this.setVelocity velocity.x velocity.y
         end
 
@@ -193,7 +193,7 @@ open hub game
             this.movingToDestination = false
         end
 
-        fun move velocity:Point
+        fun move velocity:PointF
             this.move velocity.x velocity.y
         end
 

@@ -40,29 +40,51 @@ hubs with their own declarations.
 
 ## Geometry values
 
-The game module supplies the root struct types `Point` and `Rectangle`:
+The game module supplies four root struct types:
+
+| Type | Coordinate fields | Uses |
+| --- | --- | --- |
+| `Point` | `int` `x`, `y` | Integer positions and dimensions |
+| `Rectangle` | `int` `x`, `y`, `width`, `height` | Integer pixel rectangles |
+| `PointF` | `float` `x`, `y` | Fractional positions, velocity, and destinations |
+| `RectangleF` | `float` `x`, `y`, `width`, `height` | Fractional world geometry |
 
 ```nomad
-point = new Point 10.0 20.0
-rectangle = new Rectangle 0.0 0.0 100.0 50.0
+pixel = new Point 16777217 3
+pixelBounds = new Rectangle pixel.x pixel.y 16 24
+assert pixelBounds.right == 16777233
+```
+
+Use the floating-point types for Entity movement and physics:
+
+```nomad
+point = new PointF 10.0 20.0
+rectangle = new RectangleF 0.0 0.0 100.0 50.0
 copied = rectangle
 copied.move point.x point.y
 assert rectangle.left == 0.0
 assert copied.right == 110.0
 ```
 
-`Point` has writable `float` fields `x` and `y`. `Rectangle` has writable `float`
-fields `x`, `y`, `width`, and `height`; `x` and `y` denote its top-left position.
-Use `new Point` or `new Rectangle` for zero-valued fields, or supply all fields
-to the corresponding value constructor. `move deltaX deltaY` shifts a value
-without changing its size.
+Fields are writable. A rectangle's `x` and `y` denote its top-left position.
+Each type has a zero-valued constructor and a value constructor accepting all
+fields in its coordinate type. `move deltaX deltaY` accepts that same type and
+shifts a value without changing its size.
 
-Rectangle exposes read-only edge properties `left`, `top`, `right`, and `bottom`.
+Both rectangle types expose read-only edge properties `left`, `top`, `right`, and `bottom`.
 They reflect its current fields: `left` is `x`, `top` is `y`, `right` is
 `x + width`, and `bottom` is `y + height`. Assign the stored position or size
 fields to change the edges; the edge properties cannot be assigned. Dimensions
 are not normalized or restricted. Struct assignment and arguments copy the
 fields, so changing a copy does not change the original.
+`topLeft` and `size` return independent `Point` snapshots for `Rectangle`, and
+`PointF` snapshots for `RectangleF`.
+
+The former floating-point `Point` and `Rectangle` APIs are now `PointF` and
+`RectangleF`. Update existing float-valued constructors, annotations, and C++
+generated-wrapper names accordingly. The base names now use integers; this
+change does not add geometry conversions or change Entity/physics coordinates
+to integers.
 
 These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
@@ -77,20 +99,20 @@ movement methods:
 | --- | --- |
 | `entity.moveTo x y speed` | Coordinates, without a callback. |
 | `entity.moveToThen x y speed callback` | Coordinates and a `game.EntityCallback` delegate. |
-| `entity.moveTo destination speed` | A `Point`, without a callback. |
-| `entity.moveToThen destination speed callback` | A `Point` and a `game.EntityCallback` delegate. |
+| `entity.moveTo destination speed` | A `PointF`, without a callback. |
+| `entity.moveToThen destination speed callback` | A `PointF` and a `game.EntityCallback` delegate. |
 
 `game.EntityCallback` is a reusable parameterless delegate. It replaces the
 former `game.EntityArrival` name. Callback-taking movement uses `moveToThen`;
 `moveTo` no longer has callback-taking overloads.
 
 Coordinates and speed are floats; speed is measured in pixels per second.
-Point arguments supply a coordinate snapshot: changing the original Point later
+PointF arguments supply a coordinate snapshot: changing the original PointF later
 does not retarget the movement. Zero and negative speeds remain accepted.
 
 ```nomad
 fun travel entity:game.Entity
-    destination = new Point 100.0 200.0
+    destination = new PointF 100.0 200.0
     entity.moveToThen destination 60.0 fun
         print "Arrived"
     end
@@ -159,8 +181,8 @@ Construct a body in a live world using the existing `body` enum:
 ```nomad
 world = new PhysicsWorld 0.0 0.0
 physicsBody = new PhysicsBody world body.dynamic
-physicsBody.addCircle (new Point) 1.0 1 3 false
-physicsBody.addRectangle (new Rectangle 0.0 0.0 2.0 3.0) 2 3 true
+physicsBody.addCircle (new PointF) 1.0 1 3 false
+physicsBody.addRectangle (new RectangleF 0.0 0.0 2.0 3.0) 2 3 true
 physicsBody.setTransform 10.0 20.0 0.0
 physicsBody.setVelocity 2.0 0.0
 world.step 0.5
@@ -199,8 +221,8 @@ After stepping a world, call `forEachCollision` with a
 world = new PhysicsWorld 0.0 0.0
 sensor = new PhysicsBody world body.kinematic
 visitor = new PhysicsBody world body.dynamic
-sensorShape = sensor.addCircle (new Point) 2.0 1 2 true
-visitorShape = visitor.addCircle (new Point) 1.0 2 1 false
+sensorShape = sensor.addCircle (new PointF) 2.0 1 2 true
+visitorShape = visitor.addCircle (new PointF) 1.0 2 1 false
 world.step (1.0 / 60.0)
 world.forEachCollision fun collision
     assert collision.kind == PhysicsCollisionKind.SensorBegin
@@ -358,10 +380,10 @@ Entity references also expose writable stored fields:
 | `spriteY` | `float` | `0.0` |
 | `visible` | `bool` | `true` |
 | `z` | `float` | `0.0` |
-| `rectangle` | `Rectangle` | The supplied position and zero width/height |
-| `previousPosition` | `Point` | The initial rectangle position |
-| `velocity` | `Point` | `(0.0, 0.0)` |
-| `destination` | `Point` | `(0.0, 0.0)` |
+| `rectangle` | `RectangleF` | The supplied position and zero width/height |
+| `previousPosition` | `PointF` | The initial rectangle position |
+| `velocity` | `PointF` | `(0.0, 0.0)` |
+| `destination` | `PointF` | `(0.0, 0.0)` |
 
 These are the same values used by rendering, native C++ accessors, and the legacy
 `this.*`/`other.*` APIs, not independent copies. Aliases share them; separate
@@ -397,7 +419,7 @@ scripts are not connected yet. This increment does not add native `position`,
 
 `target.spriteX` and `target.spriteY` are writable sprite-anchor offsets.
 `target.setSpriteAnchor x y` sets both, and `target.setSpriteAnchor point` accepts
-a Point value. These source members share the same values as native accessors
+a PointF value. These source members share the same values as native accessors
 and legacy `this.sprite.x`/`other.sprite.x` and Y access.
 
 Rendering subtracts the offsets from the entity position. Setting an anchor
