@@ -4184,9 +4184,29 @@ creation, GPU use, and final release follow SDL's existing rendering-thread
 requirements. Retained invalid texture objects still count in
 `system.objectCount`; that count does not measure GPU allocations.
 
+Compile the game module's ordinary `Texture` declaration and bind the module's
+generated foreign implementations before exposing textures to Nomad. ModuleHost
+does this automatically; standalone hosts use `bindGameTypes(runtime)` after
+compilation. The four source properties are read-only: `name:string`,
+`width:int`, `height:int`, and `valid:bool`. Source construction is private.
+
+Wrap the existing native object instead of constructing a separate resource:
+
+```cpp
+const nomad::generated::game::Texture view(machine, texture.get());
+const auto argument = view.toValue(machine);
+```
+
+Here `texture` is a `TextureRef` and `machine` belongs to the runtime containing
+the compiled game declarations. The generated handle and Nomad arguments retain
+the same object. Source property reads and generated getters continue to work
+with a caller VM after Game shutdown; validity becomes false but metadata is
+preserved. These metadata getters do not create or retain a Game/renderer.
+They reject a fabricated source object that is not backed by a native texture.
+
 Rebuild C++ consumers for these ownership and constructor-signature changes.
-This native API does not introduce a Nomad `Texture` class or change
-`game.loadImage` and its integer IDs.
+The source interface does not add a loader or change `game.loadImage` and its
+integer IDs.
 
 ## Persistent interpretation
 

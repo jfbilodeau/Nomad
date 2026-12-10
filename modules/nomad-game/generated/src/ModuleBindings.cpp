@@ -220,6 +220,50 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         });
     }
 
+    {
+        const auto& adapter = TextureForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Texture receiver(*machine, machine->getThis());
+            auto returnValue = TextureForeignImplementation::getHeight(*machine, receiver);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = TextureForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Texture receiver(*machine, machine->getThis());
+            auto returnValue = TextureForeignImplementation::getName(*machine, receiver);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = TextureForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Texture receiver(*machine, machine->getThis());
+            auto returnValue = TextureForeignImplementation::getValid(*machine, receiver);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = TextureForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(3).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Texture receiver(*machine, machine->getThis());
+            auto returnValue = TextureForeignImplementation::getWidth(*machine, receiver);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
 }
 
 } // namespace nomad::generated::game

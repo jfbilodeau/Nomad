@@ -32,6 +32,7 @@ class Point;
 class PointF;
 class Rectangle;
 class RectangleF;
+class Texture;
 class game_Entity;
 class PhysicsCollisionHandler;
 class game_EntityCallback;
@@ -456,6 +457,32 @@ public:
 
 private:
     std::array<nomad::RuntimeValue, 4> m_values{};
+};
+
+class Texture final : public nomad::ObjectTypeWrapper {
+public:
+    Texture(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static Texture create(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadInteger getHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getValid(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getWidth(
+        nomad::VirtualMachine& machine
+    ) const;
 };
 
 class game_Entity final : public nomad::ObjectTypeWrapper {
@@ -1263,6 +1290,76 @@ public:
 
 };
 
+class TextureForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetHeight(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadString, Receiver&>
+    static void bindGetName(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadBoolean, Receiver&>
+    static void bindGetValid(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetWidth(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(3).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+};
+
 class PhysicsBodyForeignImplementation final {
 public:
     static nomad::NomadFloat getAngle(
@@ -1355,6 +1452,26 @@ public:
     );
 };
 
+class TextureForeignImplementation final {
+public:
+    static nomad::NomadInteger getHeight(
+        nomad::VirtualMachine& machine,
+        const Texture& receiver
+    );
+    static nomad::NomadString getName(
+        nomad::VirtualMachine& machine,
+        const Texture& receiver
+    );
+    static nomad::NomadBoolean getValid(
+        nomad::VirtualMachine& machine,
+        const Texture& receiver
+    );
+    static nomad::NomadInteger getWidth(
+        nomad::VirtualMachine& machine,
+        const Texture& receiver
+    );
+};
+
 void bindForeignImplementations(nomad::Runtime& runtime);
 
 struct DeferredTypes {
@@ -1368,6 +1485,7 @@ struct DeferredTypes {
     const nomad::Type* pointF;
     const nomad::Type* rectangle;
     const nomad::Type* rectangleF;
+    const nomad::Type* texture;
     const nomad::Type* entity;
     const nomad::Type* physicsCollisionHandler;
     const nomad::Type* entityCallback;

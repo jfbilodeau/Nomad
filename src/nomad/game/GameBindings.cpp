@@ -5,6 +5,8 @@
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
+#include <nomad/game/resource/Texture.hpp>
+
 #include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/script/Runtime.hpp>
@@ -19,7 +21,37 @@ void bindGameTypes(Runtime& runtime) {
 namespace generated::game {
 
 using NativeBody = ::nomad::PhysicsBody;
+using NativeTexture = ::nomad::Texture;
 using NativeWorld = ::nomad::PhysicsWorld;
+
+namespace {
+
+const NativeTexture& requireNativeTexture(const Texture& receiver) {
+    const auto* texture = dynamic_cast<const NativeTexture*>(receiver.getObject());
+    if (texture == nullptr) {
+        throw NomadException("Texture binding requires a native Texture resource");
+    }
+
+    return *texture;
+}
+
+} // namespace
+
+NomadString TextureForeignImplementation::getName(VirtualMachine&, const Texture& receiver) {
+    return requireNativeTexture(receiver).getName();
+}
+
+NomadInteger TextureForeignImplementation::getWidth(VirtualMachine&, const Texture& receiver) {
+    return requireNativeTexture(receiver).getWidth();
+}
+
+NomadInteger TextureForeignImplementation::getHeight(VirtualMachine&, const Texture& receiver) {
+    return requireNativeTexture(receiver).getHeight();
+}
+
+NomadBoolean TextureForeignImplementation::getValid(VirtualMachine&, const Texture& receiver) {
+    return requireNativeTexture(receiver).getValid();
+}
 
 NomadObject* PhysicsWorldForeignImplementation::construct(
     VirtualMachine&,

@@ -7,7 +7,11 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
+
+#include <nomad/game/resource/ResourceManager.hpp>
+#include <nomad/game/resource/Texture.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -24,11 +28,13 @@
 #include <nomad/system/SystemFunctions.hpp>
 
 #include <BindingTestFixture.hpp>
+#include <TestDirectory.hpp>
 #include <TestGameGeometry.hpp>
 #include <TestSystemFunctions.hpp>
 
 #include <boost/test/unit_test.hpp>
 
+#include <array>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -494,6 +500,88 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
     BOOST_TEST(body.getX(machine) == 1.0f, boost::test_tools::tolerance(0.001f));
     body.invokeDestroy(machine);
     world.invokeDestroy(machine);
+}
+
+BOOST_AUTO_TEST_CASE(source_texture_references_share_native_identity_and_survive_game_shutdown) {
+    const TestDirectory directory("nomad_source_texture_reference");
+    Runtime runtime;
+    compileSystemFunctions(runtime);
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    auto game = Game::createHeadless(&runtime, options);
+    auto compiler = runtime.createCompiler();
+    auto sources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    sources.sources.push_back({"observeTexture", {"observe-texture.nomad", R"nomad(
+fun keepTexture value:Texture
+    return value
+end
+
+fun checkTexture value:Texture expectedValid:bool
+    assert value.name == "source-texture"
+    assert value.width == 3
+    assert value.height == 5
+    assert value.valid == expectedValid
+end
+)nomad"}});
+    const auto compilation = compileSources(sources, *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    bindGameTypes(runtime);
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    game->setVirtualMachine(machine);
+    auto native = game->getResources()->getTextures()->createTexture("source-texture", 3, 5);
+    generated::game::Texture texture(machine, native.get());
+    const Interpreter interpreter(machine);
+    const auto value = texture.toValue(machine);
+    const auto retained = interpreter.runFunction(
+        runtime.getScriptFunctionId("keepTexture"),
+        {&value, 1}
+    );
+    BOOST_TEST(retained.getValue().getObjectValue() == native.get());
+    BOOST_TEST(texture.getName(machine) == "source-texture");
+    BOOST_TEST(texture.getWidth(machine) == 3);
+    BOOST_TEST(texture.getHeight(machine) == 5);
+    BOOST_TEST(texture.getValid(machine));
+    {
+        const InterpreterValue expected(runtime.getBooleanType(), RuntimeValue{true});
+        const std::array arguments{value, expected};
+        BOOST_CHECK_NO_THROW((void)interpreter.runFunction(
+            runtime.getScriptFunctionId("checkTexture"),
+            arguments
+        ));
+    }
+
+    VirtualMachine otherMachine(&runtime);
+    const generated::game::Texture alias(otherMachine, retained.getValue().getObjectValue());
+    native.reset();
+    game.reset();
+    BOOST_TEST(!texture.getValid(machine));
+    BOOST_TEST(!alias.getValid(otherMachine));
+    BOOST_TEST(alias.getName(otherMachine) == "source-texture");
+    BOOST_TEST(alias.getWidth(otherMachine) == 3);
+    BOOST_TEST(alias.getHeight(otherMachine) == 5);
+    {
+        const InterpreterValue expected(runtime.getBooleanType(), RuntimeValue{false});
+        const std::array arguments{retained, expected};
+        BOOST_CHECK_NO_THROW((void)interpreter.runFunction(
+            runtime.getScriptFunctionId("checkTexture"),
+            arguments
+        ));
+    }
+
+    const auto invalid = generated::game::Texture::create(machine);
+    BOOST_CHECK_EXCEPTION(
+        (void)invalid.getValid(machine),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()).find("native Texture resource") != NomadStringView::npos;
+        }
+    );
 }
 
 BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_slot_arrays) {

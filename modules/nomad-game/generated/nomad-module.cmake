@@ -40,6 +40,7 @@ set(_nomad_expected_binding_sources
     [[scripts/pointF.nomad]]
     [[scripts/rectangle.nomad]]
     [[scripts/rectangleF.nomad]]
+    [[scripts/texture.nomad]]
 )
 if(NOT "${_nomad_binding_sources}" STREQUAL "${_nomad_expected_binding_sources}")
     message(FATAL_ERROR "Generated bindings are stale: script inventory changed. Run nomad generate-bindings ${_nomad_binding_source_directory}")
@@ -69,6 +70,7 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/point.n
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/pointF.nomad]] "e0af677244986e818d83eb38803bd45a630c70b1")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangle.nomad]] "2abbd38f4f1f3f489a6e0400077376a81b8fe1be")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangleF.nomad]] "1dd3bffa016b0bef047b674b3eae002a41c9ca95")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "8fa1eddc7bea2a816f305b1b3528e66d1fccd8a1")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "52877904cb56a58fa5dde3dae464017291cc67a4")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "390af4fb5015d66cf325ff9fcea42968d5f78750")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/texture.nomad]] "6f7c75036b4cadf853482896bb6b5a0006a4098b")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "291924091bcb36b8da090cff32878f45b5e9cc07")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "305d7a77fe70e5a2f649c681d5d7d7e36b6ba372")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "4c562b1c0b4b1f1e3d8e776a6166c9ecbd36eb1f")

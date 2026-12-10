@@ -38,6 +38,32 @@ The API uses the `game`, `game.audio`, `game.music`, `game.debug`,
 `game.debug.console`, and `game.debug.draw` hubs. Scripts can extend these open
 hubs with their own declarations.
 
+## Texture references
+
+The root `Texture` class describes an existing native texture. References share
+the same resource rather than copying its pixels.
+
+| Read-only property | Type | Meaning |
+| --- | --- | --- |
+| `name` | `string` | Resource name |
+| `width` | `int` | Width in pixels |
+| `height` | `int` | Height in pixels |
+| `valid` | `bool` | Whether the GPU texture is still available |
+
+```nomad
+fun describeTexture texture:Texture
+    return $"{texture.name}: {texture.width}x{texture.height}"
+end
+```
+
+Texture values are supplied by the embedding host. The constructor is private;
+there is no new loader or GPU-operation API in this interface.
+`game.loadImage` continues to return its existing integer IDs.
+
+Retaining a reference does not keep the Game or renderer alive. After Game
+shutdown, `valid` is false while the name and dimensions remain readable.
+Releasing the remaining references afterward is safe.
+
 ## Geometry values
 
 The game module supplies four root struct types:

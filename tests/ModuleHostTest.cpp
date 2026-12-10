@@ -711,6 +711,30 @@ return 42
     BOOST_TEST(result.getIntegerValue() == 42);
 }
 
+BOOST_AUTO_TEST_CASE(game_module_texture_interface_rejects_source_construction_and_property_writes) {
+    const TestDirectory directory("host-game-texture-interface");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    const std::pair<NomadString, NomadString> attempts[]{
+        {"value = new Texture", "private"},
+        {"fun write value:Texture\nvalue.name = \"changed\"\nend", "read-only"},
+        {"fun write value:Texture\nvalue.width = 7\nend", "read-only"},
+        {"fun write value:Texture\nvalue.height = 9\nend", "read-only"},
+        {"fun write value:Texture\nvalue.valid = false\nend", "read-only"}
+    };
+    for (const auto& [source, expected] : attempts) {
+        BOOST_TEST_CONTEXT(source) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const SourceBatch sources{{{"main", {"texture-interface.nomad", source}}}, {}};
+            const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
+            BOOST_TEST(!compilation.succeeded());
+            BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [&expected](const auto& diagnostic) {
+                return diagnostic.severity == CompilerDiagnosticSeverity::Error &&
+                    diagnostic.message.find(expected) != NomadString::npos;
+            }));
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(game_module_rectangle_edge_properties_reject_compiled_assignments) {
     const TestDirectory directory("host-game-read-only-edges");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});

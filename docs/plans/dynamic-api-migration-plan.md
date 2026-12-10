@@ -4401,6 +4401,58 @@ texture interface, Sprite construction/mutability, and post-compilation
 transactional publication still need their own agreed slice. Intrinsic-array
 binding support and Animation migration remain later work.
 
+##### Source texture metadata interface: implemented and validated
+
+The user approved the minimal root Texture interface as the next Sprite
+prerequisite. It is an ordinary module-source class with a private constructor
+and four foreign read-only properties: name:string, width:int, height:int,
+and valid:bool. Existing C++ Texture/TextureRef objects remain the sole native
+resource implementation; the source interface does not copy pixel data or
+introduce another metadata store.
+
+The existing generator supplies the typed Texture handle, required getter
+implementation contracts, runtime adapter, and automatic module wiring.
+GameBindings defines the four required getters directly against the existing
+native resource. There are no handwritten declaration/signature lookups or
+another registration path. A shared native-payload check rejects a fabricated
+host object rather than treating it as an unavailable real texture.
+
+Nomad values, generated handles, and host references alias the same object.
+Property reads use the caller VM explicitly. Game shutdown still invalidates
+the GPU resource without keeping Game or its renderer alive: source valid
+becomes false while name and dimensions remain readable. The unchanged native
+resource layer continues to reject GPU access after invalidation.
+
+There is no public source constructor, loader, GPU-operation API, destruction
+method, or change to game.loadImage and its integer IDs. Sprite/Animation data,
+lookup, publication, rendering, startup scheduling, and lifecycle code were not
+changed in this increment.
+
+Validation completed:
+
+- The existing GCC binding CTest passed before the change.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- All four selected GCC CTests passed: bindings, tooling, startup/rendering,
+  and compiler exports.
+- The new binding case executes Nomad-written assertions against a real texture
+  before and after Game destruction, verifies native identity through a source
+  return/alias and another VM, and rejects a fabricated non-native host value.
+- The new module-host case verifies private source construction and read-only
+  assignment diagnostics for every property.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Game binding generation is current and regenerated TextMate output is
+  reproducible. Exported documentation was checked for exactly typed read-only
+  properties and no public constructor. Public/embedding guides were updated;
+  refreshed strict MkDocs validation passed.
+- Full unit suites, packaged/module-runtime integration reruns, Release/Linux/
+  macOS, hardware GPU checks, and manual gameplay were not performed.
+
+Stop for review. Next agree Sprite construction and mutability, then replace
+its native metadata with the ordinary source descriptor using integer Rectangle
+values and this Texture interface. Publication must stay transactional and run
+after compilation, not on the parallel loading path. Keep intrinsic-array
+binding support and Animation migration as later separate slices.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user
