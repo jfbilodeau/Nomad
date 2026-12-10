@@ -124,10 +124,10 @@ void Entity::update(const Scene* scene) {
                     }
                 }
 
-                if (m_onAnimationEndClosure != nullptr) {
-                    game->executeFunction(m_onAnimationEndClosure.get(), m_scene, this);
-                } else if (m_onAnimationEnd.isValid()) {
-                    game->executeFunction(m_onAnimationEnd, m_scene, this);
+                const auto completion = object.getOnAnimationEnd(machine);
+                const auto& callback = completion.getClosure();
+                if (callback != nullptr && !callback->isEmpty()) {
+                    game->executeFunction(callback.get(), m_scene, this);
                 }
             }
 
@@ -1296,17 +1296,17 @@ bool Entity::getAnimationReverse() const {
 }
 
 void Entity::setOnAnimationEnd(const CallableId callableId) {
-    m_onAnimationEnd = callableId;
-    m_onAnimationEndClosure.reset();
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    auto completion = callableId.isValid() ?
+        machine.createClosure(machine.getRuntime(), callableId) : ClosureRef{};
+    setOnAnimationEnd(std::move(completion));
 }
 
 void Entity::setOnAnimationEnd(ClosureRef closure) {
-    m_onAnimationEnd = CallableId::INVALID;
-    m_onAnimationEndClosure = std::move(closure);
-}
-
-CallableId Entity::getOnAnimationEnd() const {
-    return m_onAnimationEnd;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    const generated::game::game_EntityCallback completion(machine, std::move(closure));
+    object.setOnAnimationEnd(machine, completion);
 }
 
 void Entity::playAnimation(
@@ -1316,14 +1316,10 @@ void Entity::playAnimation(
     const NomadBoolean reverse,
     const CallableId onAnimationEnd
     ) {
-    setAnimationVariant(variant);
-    setAnimationDuration(duration);
-    setAnimationRepeat(repeat);
-    setAnimationReverse(reverse);
-    m_onAnimationEnd = onAnimationEnd;
-    m_onAnimationEndClosure.reset();
-
-    setAnimationDirty(true);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    auto completion = onAnimationEnd.isValid() ?
+        machine.createClosure(machine.getRuntime(), onAnimationEnd) : ClosureRef{};
+    playAnimation(variant, duration, repeat, reverse, std::move(completion));
 }
 
 void Entity::playAnimation(
@@ -1333,14 +1329,17 @@ void Entity::playAnimation(
     const NomadBoolean reverse,
     ClosureRef onAnimationEnd
     ) {
-    setAnimationVariant(variant);
-    setAnimationDuration(duration);
-    setAnimationRepeat(repeat);
-    setAnimationReverse(reverse);
-    m_onAnimationEnd = CallableId::INVALID;
-    m_onAnimationEndClosure = std::move(onAnimationEnd);
-
-    setAnimationDirty(true);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    const generated::game::game_EntityCallback completion(machine, std::move(onAnimationEnd));
+    object.invokePlayAnimationThen(
+        machine,
+        variant,
+        duration,
+        repeat,
+        reverse,
+        completion
+    );
 }
 
 void Entity::setText(const NomadString& text) {

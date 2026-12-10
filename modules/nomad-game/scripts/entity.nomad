@@ -30,6 +30,7 @@ open hub game
         private bodyTypeValue = body.static
         private bodyWidthValue = 0.0
         private movingToDestination = false
+        private onAnimationEnd = game.EntityCallback.empty
         private onArriveAtDestination = game.EntityCallback.empty
         private positionInvalidated = true
         private velocityInvalidated = true
@@ -73,6 +74,19 @@ open hub game
             this.bodyTypeValue = bodyType
             this.bodyWidthValue = width
             this.bodyHeightValue = height
+        end
+
+        fun playAnimation variant:string duration:int repeat:bool reverse:bool
+            this.playAnimationThen variant duration repeat reverse game.EntityCallback.empty
+        end
+
+        fun playAnimationThen variant:string duration:int repeat:bool reverse:bool onAnimationEnd:game.EntityCallback
+            this.animationVariant = variant
+            this.animationDuration = duration
+            this.animationRepeat = repeat
+            this.animationReverse = reverse
+            this.onAnimationEnd = onAnimationEnd
+            this.animationDirty = true
         end
 
         fun moveTo x:float y:float speed:float

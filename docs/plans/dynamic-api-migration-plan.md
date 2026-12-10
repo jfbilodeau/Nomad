@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls and numeric advancement, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite/animation resources, text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls, requests/completion storage and numeric advancement, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite/animation resources, text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -4139,6 +4139,67 @@ Stop for review. Next review source-owned play-animation request setup and
 completion-callback storage using the existing delegate APIs. Agree the
 CallableId/ClosureRef embedding boundary before changing it; keep actual native
 dispatch, resource ownership/selection, and lifecycle cutovers separate.
+
+##### Source Entity animation requests and completion ownership: implemented and validated
+
+The user approved one source-held game.EntityCallback for completion, ordinary
+playAnimation/playAnimationThen source methods, and thin C++ CallableId/ClosureRef
+adapters. Native resource operations, dispatch timing, and detach policy remain
+separate from this storage/request migration.
+
+The request methods set variant, duration, repeat, reverse, completion, and the
+unconditional lookup-dirty flag in the existing Entity. Requests do not select
+resources, advance frames, reset the index/countdown, or invoke the callback
+eagerly. The callback-free method clears the old completion; the callback-taking
+method retains captures. Completion does not clear the stored value.
+
+Native callback members and the unused callable-ID-only getter are removed.
+Existing C++ overloads remain: valid CallableIds use the existing VM
+closure-capture API, and both forms pass through existing generated delegate
+validation before replacing state. There is no mirrored ID or native closure
+cache. Native dispatch borrows the callback through a retained local snapshot,
+then uses the existing Game closure-execution path and original reload ordering.
+Self-replacement/clearing cannot destroy that snapshot during its invocation.
+Existing field-storage detach cleanup releases the stored callback.
+
+Compiler probes confirmed that the legacy Nomad animation API already requires
+a parameterless void callback. The user explicitly approved aligning the
+previously looser C++ entry points with that same signature. Rejected callbacks
+do not replace the previous handler or change playback settings. CallableId::INVALID
+and empty ClosureRef still clear completion. No language rule, opcode, new
+delegate type, resource API, or lifecycle mechanism was introduced.
+
+Validation completed:
+
+- The existing GCC Entity-state CTest passed before the changes.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- All five selected GCC CTests passed: Entity state, native storage, game
+  callbacks, bindings, and compiler exports.
+- Three focused native cases verify source/C++ sharing, a request created on
+  another VM, callable-ID conversion, rejection of parameter/result signature
+  mismatches without allocation leaks or state changes, callback replacement/
+  clearing, one stored strong reference, and detach/capture release back to
+  the initial object count.
+- A rearming completion runs on the Game VM/current animated entity while
+  preserving a different lexical receiver and captured target. Its replacement
+  runs at the next completion; callback-free playback clears it.
+- The existing Nomad-written source-only case also verifies request settings,
+  unchanged frame/countdown, forced lookup on same-variant requests, deferred
+  callback execution, and clearing without native animation/scene resources.
+  Existing frame, identity, and callback-reload regressions remain passing.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Game bindings are current. TextMate regeneration is reproducible. Exported
+  documentation exposes the two typed void request methods, not the private
+  completion field. Public/embedding guides were updated, and refreshed strict
+  MkDocs validation passed.
+- Full unit suites, packaged/module-runtime integration reruns, Release/Linux/
+  macOS, and manual graphical/gameplay validation were not performed.
+
+Stop for review. Next review sprite/animation data and resource access needed by
+the remaining native playback/selection bridge. Separate ordinary data from
+genuine native resources, reuse existing resource/collection APIs, and agree
+ownership and dispatch contracts before changing them. Do not start a resource
+or Entity/Scene lifecycle rewrite implicitly.
 
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 

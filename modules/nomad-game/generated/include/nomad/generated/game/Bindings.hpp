@@ -511,6 +511,13 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument
     );
+    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnAnimationEnd(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnAnimationEnd(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_EntityCallback& valueArgument
+    );
     [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnArriveAtDestination(
         nomad::VirtualMachine& machine
     ) const;
@@ -725,6 +732,21 @@ public:
     );
     void invokePause(
         nomad::VirtualMachine& machine
+    );
+    void invokePlayAnimation(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& variantArgument,
+        nomad::NomadInteger durationArgument,
+        nomad::NomadBoolean repeatArgument,
+        nomad::NomadBoolean reverseArgument
+    );
+    void invokePlayAnimationThen(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& variantArgument,
+        nomad::NomadInteger durationArgument,
+        nomad::NomadBoolean repeatArgument,
+        nomad::NomadBoolean reverseArgument,
+        const ::nomad::generated::game::game_EntityCallback& onAnimationEndArgument
     );
     void invokeReloadAnimationCountdown(
         nomad::VirtualMachine& machine

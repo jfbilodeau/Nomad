@@ -3944,6 +3944,26 @@ reloads, including changes made by a completion callback before that reload.
 Zero/negative durations remain allowed. Frame counters, resource lookup,
 callback storage/dispatch, and native playback behavior are unchanged.
 
+Source Entity requests use `playAnimation` and `playAnimationThen`, exposed as
+`invokePlayAnimation(machine, ...)` and `invokePlayAnimationThen(machine, ...)`
+by generated bindings. The latter accepts `game_EntityCallback`. The Entity
+retains one completion callback; requests without a callback clear it.
+Dispatch retains the active callback through its return, even if it replaces
+or clears the stored value. Detachment releases the stored callback through the
+existing Entity field-storage cleanup.
+
+The native `Entity::setOnAnimationEnd` and `playAnimation` overloads continue to
+accept `ClosureRef` or `CallableId`. Callable IDs are converted using the
+receiving runtime's existing closure-capture rules. Both forms must have the
+same parameterless, void-returning signature already required by Nomad;
+incompatible signatures or runtimes are rejected before replacing the callback.
+Use `CallableId::INVALID` or an empty `ClosureRef` to clear it.
+
+The unused callable-ID-only `Entity::getOnAnimationEnd()` is removed. Trusted
+hosts can inspect the complete source-held value through the generated
+`game_Entity::getOnAnimationEnd(machine)` binding instead. Rebuild native
+consumers for this API change.
+
 The generated `game_Entity` handle exposes the same stored `rectangle`,
 `previousPosition`, `velocity`, and `destination` values. Struct getters return
 independent inline values; use their generated setters to write a changed value

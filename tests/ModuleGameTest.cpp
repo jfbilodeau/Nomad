@@ -1757,6 +1757,189 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
     BOOST_TEST(completions == 2);
 }
 
+BOOST_AUTO_TEST_CASE(entity_animation_requests_share_source_callbacks_and_validate_native_adapters) {
+    auto game = createGame();
+    compile(
+        "animationRequests",
+        "fun requestAnimation target:game.Entity\n"
+        "target.playAnimationThen \"walk\" -2 false true fun\n"
+        "target.opacity = 0.25\nend\nend\n"
+        "fun namedAnimationCompletion\nreturn\nend\n"
+        "fun invalidAnimationResult\nreturn 7\nend\n"
+        "fun invalidAnimationParameter value:int\nreturn\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity other(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    game->getCurrentContext()->reset(&scene, &other);
+    {
+        VirtualMachine caller(&runtime);
+        RuntimeValue receiver;
+        receiver.setObjectValue(entity.getEntityObject());
+        caller.executeFunction(runtime.getScriptFunctionId("requestAnimation"), {receiver});
+    }
+
+    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    const auto sourceCompletion = alias.getOnAnimationEnd(*virtualMachine);
+    BOOST_REQUIRE(sourceCompletion.getClosure() != nullptr);
+    BOOST_TEST(!sourceCompletion.getClosure()->isEmpty());
+    BOOST_TEST(entity.getAnimationVariant() == "walk");
+    BOOST_TEST(entity.getAnimationDuration() == -2);
+    BOOST_TEST(!entity.getAnimationRepeat());
+    BOOST_TEST(entity.getAnimationReverse());
+    BOOST_TEST(entity.getOpacity() == 1.0f);
+    BOOST_TEST(other.getAnimationVariant() == "idle");
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &other);
+    const auto named = runtime.getScriptFunctionId("namedAnimationCompletion");
+    entity.playAnimation("idle", 5, true, false, named);
+    const auto completion = alias.getOnAnimationEnd(*virtualMachine);
+    BOOST_REQUIRE(completion.getClosure() != nullptr);
+    BOOST_TEST(completion.getClosure()->getFunction()->getId() == named);
+    alias.setAnimationDirty(*virtualMachine, false);
+    const auto invalidResult = runtime.getScriptFunctionId("invalidAnimationResult");
+    const auto invalidParameter = runtime.getScriptFunctionId("invalidAnimationParameter");
+    const auto invalidClosure = virtualMachine->createClosure(&runtime, invalidResult);
+    const auto objectsBeforeRejection = Runtime::getObjectCount();
+    BOOST_CHECK_THROW(entity.playAnimation("rejected", 8, false, true, invalidResult), NomadException);
+    BOOST_CHECK_THROW(entity.setOnAnimationEnd(invalidParameter), NomadException);
+    BOOST_CHECK_THROW(entity.setOnAnimationEnd(invalidClosure), NomadException);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBeforeRejection);
+    BOOST_TEST(alias.getOnAnimationEnd(*virtualMachine).getClosure().get() == completion.getClosure().get());
+    BOOST_TEST(entity.getAnimationVariant() == "idle");
+    BOOST_TEST(entity.getAnimationDuration() == 5);
+    BOOST_TEST(entity.getAnimationRepeat());
+    BOOST_TEST(!entity.getAnimationReverse());
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    entity.setOnAnimationEnd(CallableId{});
+    const auto cleared = alias.getOnAnimationEnd(*virtualMachine);
+    BOOST_CHECK(cleared.getClosure() == nullptr || cleared.getClosure()->isEmpty());
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    entity.setOnAnimationEnd(sourceCompletion.getClosure());
+    BOOST_TEST(alias.getOnAnimationEnd(*virtualMachine).getClosure().get() == sourceCompletion.getClosure().get());
+    BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
+    entity.playAnimation("idle", 5, true, false, ClosureRef{});
+    const auto withoutCompletion = alias.getOnAnimationEnd(*virtualMachine);
+    BOOST_CHECK(withoutCompletion.getClosure() == nullptr || withoutCompletion.getClosure()->isEmpty());
+    BOOST_TEST(alias.getAnimationDirty(*virtualMachine));
+}
+
+BOOST_AUTO_TEST_CASE(entity_animation_callbacks_release_on_replacement_clear_and_detach) {
+    auto game = createGame();
+    const auto factoryId = compile(
+        "makeRetainedAnimationCompletion",
+        "params target:game.Entity\n"
+        "fun retain operation:game.EntityCallback\nreturn operation\nend\n"
+        "return retain fun\ntarget.opacity = 0.25\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    const Interpreter interpreter(*virtualMachine);
+    const auto objectsBefore = Runtime::getObjectCount();
+    ClosureRef callback;
+    EntityObjectRef retainedEntity;
+    {
+        Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+        {
+            RuntimeValue receiver;
+            receiver.setObjectValue(entity.getEntityObject());
+            const InterpreterValue argument(runtime.getTypeByName("game.Entity"), receiver);
+            const auto value = interpreter.runFunction(factoryId, {&argument, 1});
+            callback = ClosureRef(value.getValue().asObject<Closure>());
+        }
+
+        const auto references = callback->getReferenceCount();
+        entity.setOnAnimationEnd(callback);
+        BOOST_TEST(callback->getReferenceCount() == references + 1);
+        entity.playAnimation("idle", 1, true, false);
+        BOOST_TEST(callback->getReferenceCount() == references);
+        entity.playAnimation("idle", 1, true, false, callback);
+        BOOST_TEST(callback->getReferenceCount() == references + 1);
+        entity.setOnAnimationEnd(CallableId{});
+        BOOST_TEST(callback->getReferenceCount() == references);
+        entity.setOnAnimationEnd(callback);
+        BOOST_TEST(callback->getReferenceCount() == references + 1);
+        retainedEntity = EntityObjectRef(entity.getEntityObject());
+    }
+
+    BOOST_TEST(callback->getReferenceCount() == 1U);
+    BOOST_TEST(retainedEntity->asScriptObject() == nullptr);
+    callback.reset();
+    retainedEntity.reset();
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context_and_next_completion) {
+    auto game = createGame();
+    std::vector<NomadInteger> stages;
+    Entity* animatedEntity = nullptr;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordAnimationStage",
+        [&](VirtualMachine* active) {
+            stages.push_back(active->getIntegerParameter(0));
+            BOOST_TEST(active == virtualMachine.get());
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == animatedEntity);
+            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
+        },
+        {defParameter("stage", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile(
+        "retainAnimationCompletion",
+        "params operation:game.EntityCallback\nreturn operation"
+    );
+    compileObjectScript(
+        "game.Entity",
+        "entities.animationOwner",
+        "fun createAnimationCompletion target:game.Entity\n"
+        "return retainAnimationCompletion fun\n"
+        "this.opacity = 0.25\nrecordAnimationStage 1\n"
+        "target.playAnimationThen \"idle\" 1 true false fun\nrecordAnimationStage 2\nend\n"
+        "assert this.opacity == 0.25\nend\nend"
+    );
+    runtime.initializeScripts();
+    Sprite first("rearm0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second("rearm1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    auto* animations = game->getResources()->getAnimations();
+    (void)animations->registerAnimation("callback", "idle", "south", {&first, &second});
+    Scene scene(game.get(), 1);
+    Entity owner(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity target(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    animatedEntity = &target;
+    target.setName("callback");
+    const auto* type = runtime.getTypeByName("game.Entity");
+    const auto factory = runtime.resolveMethod(type, "createAnimationCompletion", {type});
+    BOOST_REQUIRE(factory.isResolved());
+    {
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        RuntimeValue ownerValue;
+        ownerValue.setObjectValue(owner.getEntityObject());
+        RuntimeValue targetValue;
+        targetValue.setObjectValue(target.getEntityObject());
+        const InterpreterValue receiver(type, ownerValue);
+        const InterpreterValue argument(type, targetValue);
+        const auto value = interpreter.runObjectMethod(receiver, factory.id, {&argument, 1});
+        target.playAnimation("idle", 1, true, false, ClosureRef(value.getValue().asObject<Closure>()));
+    }
+
+    game->getCurrentContext()->reset(&scene, &owner);
+    game->getCurrentContext()->addOtherEntity(&owner);
+    target.update(&scene);
+    target.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
+    BOOST_TEST(owner.getOpacity() == 0.25f);
+    BOOST_TEST(target.getOpacity() == 1.0f);
+    target.update(&scene);
+    target.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 2}), boost::test_tools::per_element());
+    target.playAnimation("idle", 1, true, false);
+    target.update(&scene);
+    target.update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 2}), boost::test_tools::per_element());
+}
+
 BOOST_AUTO_TEST_CASE(entity_animation_clip_changes_preserve_frame_index_and_reverse_boundary) {
     auto game = createGame();
     auto completions = 0;
@@ -1950,6 +2133,30 @@ fun verifyAnimationFrameState
     assert first.animationCountdown == 3
     assert second.animationFrameIndex == 0
     assert second.animationCountdown == 0
+
+    first.animationDirty = false
+    first.playAnimation "walk" -2 false true
+    assert first.animationVariant == "walk"
+    assert first.animationDuration == -2
+    assert !first.animationRepeat
+    assert first.animationReverse
+    assert first.animationDirty
+    assert first.animationFrameIndex == 3
+    assert first.animationCountdown == 3
+    assert (game.EntityCallback.isEmpty first.onAnimationEnd)
+    first.animationDirty = false
+    first.playAnimation "walk" -2 false true
+    assert first.animationDirty
+    first.playAnimationThen "idle" 3 true false fun
+        second.opacity = 0.25
+    end
+
+    assert second.opacity == 1.0
+    assert !(game.EntityCallback.isEmpty first.onAnimationEnd)
+    game.EntityCallback.invoke first.onAnimationEnd
+    assert second.opacity == 0.25
+    first.playAnimation "idle" 3 true false
+    assert (game.EntityCallback.isEmpty first.onAnimationEnd)
 end
 )nomad"
     );

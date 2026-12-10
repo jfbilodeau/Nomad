@@ -441,6 +441,33 @@ lookup and callback behavior. Callback changes to the duration are visible to
 the countdown reload after that callback returns. Playback, completion dispatch,
 and animation resource ownership remain native.
 
+### Playback requests
+
+Typed Entity references can request playback directly:
+
+```nomad
+target.playAnimation "walk" 4 true false
+target.playAnimationThen "walk" 4 false false fun
+    print "Animation completed"
+end
+```
+
+The arguments are variant, duration, repeat, and reverse, followed by a
+parameterless, void-returning callback for `playAnimationThen`. Requests update
+the same controls as the native and legacy APIs and schedule resource lookup
+for the next entity update. They do not immediately select a sprite, advance a
+frame, or reset the current frame index/countdown.
+
+`playAnimation` clears any previous completion callback. `playAnimationThen`
+retains its callback and captured values until replacement, clearing, or entity
+detachment. Completion alone does not clear it: repeating playback can invoke
+the same callback again. A callback can replace or clear itself while running.
+Its captured receivers retain their lexical meaning; native dispatch still
+sets the current entity to the animated entity.
+
+Legacy `this.playAnimation` and `this.playAnimationAndThen` keep their existing
+names and context/selection behavior.
+
 ### Body filters
 
 `target.mask` supplies the category bit pattern for the entity's shapes.

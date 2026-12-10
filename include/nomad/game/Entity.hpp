@@ -254,7 +254,6 @@ public:
 
     void setOnAnimationEnd(CallableId functionId);
     void setOnAnimationEnd(ClosureRef closure);
-    [[nodiscard]] CallableId getOnAnimationEnd() const;
 
     void playAnimation(
         const NomadString& variant,
@@ -362,10 +361,6 @@ private: // Data members
     // Visuals
     const Sprite* m_sprite = nullptr;
     const Animation* m_animation = nullptr;
-
-    // Animation
-    CallableId m_onAnimationEnd = CallableId::INVALID;
-    ClosureRef m_onAnimationEndClosure;
 
     // Text
     NomadString m_textValue;
