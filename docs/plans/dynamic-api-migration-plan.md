@@ -4201,6 +4201,149 @@ genuine native resources, reuse existing resource/collection APIs, and agree
 ownership and dispatch contracts before changing them. Do not start a resource
 or Entity/Scene lifecycle rewrite implicitly.
 
+##### Sprite/animation resource boundary: reviewed; direction approved
+
+The user approved this resource direction after reviewing the remaining native
+playback/selection bridge:
+
+- Keep GPU textures owned by Game. Retained source Sprite/Animation metadata
+  must not keep Game, its renderer, or SDL resources alive. After shutdown,
+  metadata may remain readable, but native texture access must fail explicitly.
+- Move ordinary sprite/animation data into Nomad in subsequent small slices;
+  do not replace it with a broad native descriptor/state bag or a duplicate
+  resource implementation.
+- Preserve integer pixel metadata, lexical frame ordering, lazy animation
+  lookup, and transactional sprite registration.
+- Retain native asset-loading work, then publish source descriptors only after
+  compilation finishes. Do not construct source objects on the parallel loading
+  path while Runtime declarations and bindings are being compiled.
+
+This increment is a review and approved direction only. No native resource
+ownership, startup, source descriptor, rendering, or language code changed.
+
+Findings:
+
+- [Sprite](../../include/nomad/game/resource/Sprite.hpp) contains a name, borrowed
+  Texture pointer, and two integer rectangles. Its source rectangle includes
+  logical size and trimming offsets; the frame rectangle selects the atlas
+  region. [Canvas](../../src/nomad/game/Canvas.cpp) uses both when rendering.
+  Preserve that distinction and integer precision rather than silently replacing
+  pixel metadata with the existing float-valued Nomad Rectangle. The exact
+  source representation remains a design decision for the Sprite slice.
+- [Animation](../../include/nomad/game/resource/Animation.hpp) contains three
+  key strings and an ordered frame list. Its manager first checks its existing
+  cache, otherwise finds sprites using name.variant.direction plus a separator,
+  sorts names lexically, and caches the result. Missing frames produce the
+  current failure path; this review does not choose a new missing-value API.
+- [ResourceManager](../../src/nomad/game/resource/ResourceManager.cpp) validates
+  an entire batch, stages native textures/sprites, reserves capacity, and commits
+  without partial registration. Descriptor creation must preserve that failure
+  and ownership boundary instead of appending records one at a time.
+- [Game startup](../../src/nomad/game/Game.cpp) currently compiles on a worker
+  while loading/uploading sprites on the calling thread, then joins and reports
+  both failures when necessary. Publishing source descriptors requires an
+  explicit post-compilation boundary, not a Runtime access race or an implicit
+  serialization of all loading work.
+- Game releases scenes/script state and resource managers before destroying its
+  renderer. Current raw Sprite/Texture pointers assume those lifetimes. New
+  retained source references need explicit safe texture references/invalidation,
+  using the existing ownership conventions rather than keeping the renderer alive.
+- The existing game.loadImage entry returns an integer texture ID. Do not
+  silently change it or add a competing loader while introducing resource
+  references; review any source-facing replacement separately.
+
+An isolated source-only binding-generation probe confirmed a prerequisite:
+an ordinary Animation class holding `new Sprite[0]` compiles far enough to
+produce the concrete array type, but generation rejects `array1<Sprite>` as an
+unsupported C++ name. Existing typed wrappers do not support concrete generic
+collection values. Private fields are part of trusted generated bindings, so
+making the frame list private is not a solution. Review extending the existing
+generator for intrinsic arrays before the Animation descriptor migration; do
+not invent a second collection type, opaque frame bridge, or language syntax.
+No generator changes are part of this review.
+
+Proposed implementation sequence, one reviewed slice at a time:
+
+1. Establish safe references and Game-shutdown invalidation for the existing
+   native texture resource. Agree the precise host/source API before changing
+   ownership; leave Sprite, Animation, lookup, and playback unchanged.
+2. Introduce the ordinary source Sprite descriptor and generated host access
+   after agreeing integer pixel representation and the post-compilation,
+   transactional publication boundary. Reuse the same descriptor for native
+   rendering and legacy consumers rather than keeping synchronized copies.
+3. Address the verified intrinsic-array generator prerequisite, then move
+   Animation keys/frame lists and suitable lookup behavior into Nomad, preserving
+   cache identity, lexical ordering, and missing-result behavior.
+4. Finish the Entity sprite/animation-selection bridge using those data/resource
+   APIs. Keep callback dispatch and Entity/Scene lifecycle changes separate.
+
+Review validation consisted of direct code tracing and the isolated generator
+probe. No C++ build or runtime/GPU tests were needed for this plan-only change.
+Stop for review. The next implementation slice is safe texture references,
+not the complete resource/catalog/Entity migration.
+
+##### Native texture references and shutdown invalidation: implemented and validated
+
+The user approved this first implementation slice of the resource direction:
+use the existing native Texture with NomadObject/TextureRef ownership, expose
+native getValid, return strong references from creation/font rendering, retain
+borrowed lookup/render pointers, and invalidate every Game-created Texture
+before its renderer is destroyed. No source Texture API is introduced yet.
+
+TextureManager retains catalog references and tracks live instances without
+owning every transient texture. Catalog pages, explicit target textures, and
+empty/nonempty generated text textures share the same shutdown boundary.
+Transient textures still disappear when their last reference is released.
+Their normal destruction unregisters them, avoiding a stale shutdown pointer.
+
+After Game shutdown, retained TextureRef values keep only the object metadata:
+getValid is false, name and dimensions remain readable, and GPU access through
+getSdlTexture/lock/unlock/setPixel throws ResourceException. Releasing those
+references afterward does not access SDL or destroy a GPU texture twice.
+No reference keeps Game or the renderer alive.
+
+Constructors identify the Game owner. Native SDL adoption consumes SdlTexturePtr
+and rejects null or foreign-renderer textures. Staged GPU objects and image
+surfaces are owned while creation/metadata validation/registration can fail.
+TextureManager and Entity text storage use TextureRef, and font texture creation
+returns that same owning type instead of handing out a raw owner.
+Borrowed sprite/texture lookups, tile rendering, and native resource identity
+remain unchanged. Rebuild C++ consumers for the new ownership/signatures.
+
+There are no Nomad source, generated-binding, loader-ID, Sprite/Animation data,
+catalog ordering, transactional commit, playback, startup-scheduling, or
+Entity/Scene lifecycle changes in this slice. Native Texture objects now
+participate in the existing live-object count; retained invalid metadata is not
+a live GPU-allocation count.
+
+Validation completed:
+
+- The existing CLion GCC startup/rendering CTest passed before the changes.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- Three focused cases passed: retained catalog references/aliases survive
+  Game teardown with metadata but no GPU resource; transient references release
+  early and failed/mismatched adoption leaves no catalog entries or counted
+  objects; generated empty/nonempty text textures are invalidated with Game.
+- SDL property cleanup callbacks verify actual GPU destruction once, not just
+  an invalid flag. Releasing aliases after shutdown does not destroy again.
+- The final GCC startup/rendering, native-storage, and packaged graphical smoke
+  CTests all passed. Existing pixel alignment, trimming/anchor, packed sprite
+  registration, and rendering behavior remain covered.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Game binding generation remains current; TextMate output is unchanged.
+  Regenerated public Nomad API documentation is byte-identical. The embedding
+  guide documents the native ownership/failure contracts, and refreshed strict
+  MkDocs validation passed.
+- Full unit suites, Release/Linux/macOS, hardware-GPU-specific checks, and
+  manual graphical/gameplay validation were not performed.
+
+Stop for review. Next agree the ordinary source Sprite descriptor's integer
+pixel layout, source-visible texture-reference interface, and post-compilation
+transactional publication. Reuse these safe native texture references and the
+same descriptor in native/legacy consumers; do not keep synchronized metadata
+copies. The array-binding prerequisite and Animation migration remain later
+separate slices.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

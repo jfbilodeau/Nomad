@@ -218,7 +218,7 @@ void ResourceManager::registerPackedSprites(const std::vector<PackedSpriteGroup>
         }
     }
 
-    std::vector<std::unique_ptr<Texture>> textures;
+    std::vector<TextureRef> textures;
     std::vector<std::vector<const Texture*>> groupTextures;
     textures.reserve(textureCount);
     groupTextures.reserve(groups.size());
@@ -231,7 +231,7 @@ void ResourceManager::registerPackedSprites(const std::vector<PackedSpriteGroup>
         for (NomadIndex pageIndex = 0; pageIndex < group.pages.size(); ++pageIndex) {
             const auto& page = group.pages[pageIndex];
             const auto textureName = makePackedSpritePageName(group.name, pageIndex);
-            auto* sdlTexture = SDL_CreateTextureFromSurface(renderer, page.surface.get());
+            auto sdlTexture = SdlTexturePtr(SDL_CreateTextureFromSurface(renderer, page.surface.get()));
 
             if (sdlTexture == nullptr) {
                 throw ResourceException(
@@ -239,7 +239,7 @@ void ResourceManager::registerPackedSprites(const std::vector<PackedSpriteGroup>
                 );
             }
 
-            auto texture = std::make_unique<Texture>(textureName, sdlTexture);
+            auto texture = TextureRef::adopt(new Texture(textureName, *m_game, std::move(sdlTexture)));
             pages.push_back(texture.get());
             textures.push_back(std::move(texture));
         }

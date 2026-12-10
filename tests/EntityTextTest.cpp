@@ -135,8 +135,7 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     const auto fontReference = FontObjectRef::adopt(font);
     const auto white = Color{255, 255, 255, 255};
     const auto black = Color{0, 0, 0, 255};
-    const auto texture = std::unique_ptr<Texture>(
-        font->generateTexture(canvas, "Anchor", white, HorizontalAlignment::Left, 0, 0, 1.0f));
+    const auto texture = font->generateTexture(canvas, "Anchor", white, HorizontalAlignment::Left, 0, 0, 1.0f);
     const auto width = static_cast<Coord>(texture->getWidth());
     const auto height = static_cast<Coord>(texture->getHeight());
     canvas->clear(black);
@@ -195,6 +194,59 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     }
 }
 
+BOOST_AUTO_TEST_CASE(text_texture_references_keep_metadata_but_not_game_resources_alive)
+{
+    TestDirectory directory("nomad_text_texture_manager_shutdown");
+    std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    Runtime runtime;
+    auto releases = 0;
+    auto game = Game::createHeadless(&runtime, options);
+    const auto font = FontObjectRef::adopt(
+        game->getResources()->getFonts()->registerFont("font.ttf", 13.0f)
+    );
+    const auto color = Color{255, 255, 255, 255};
+    auto text = font->generateTexture(
+        game->getCanvas(), "Retained text", color, HorizontalAlignment::Left, 0, 0, 1.0f
+    );
+    auto empty = font->generateTexture(
+        game->getCanvas(), "", color, HorizontalAlignment::Left, 0, 0, 1.0f
+    );
+    const auto width = text->getWidth();
+    const auto height = text->getHeight();
+    BOOST_TEST(width > 0);
+    BOOST_TEST(height > 0);
+    BOOST_TEST(text->getValid());
+    BOOST_TEST(empty->getValid());
+    for (const auto* texture : {text.get(), empty.get()}) {
+        BOOST_REQUIRE(SDL_SetPointerPropertyWithCleanup(
+            SDL_GetTextureProperties(texture->getSdlTexture()),
+            "nomad.test.texture.release",
+            &releases,
+            [](void*, void* value) { ++*static_cast<int*>(value); },
+            nullptr
+        ));
+    }
+
+    game.reset();
+    BOOST_TEST(releases == 2);
+    BOOST_TEST(!text->getValid());
+    BOOST_TEST(!empty->getValid());
+    BOOST_TEST(text->getName() == "Retained text");
+    BOOST_TEST(text->getWidth() == width);
+    BOOST_TEST(text->getHeight() == height);
+    BOOST_TEST(empty->getWidth() == 1);
+    BOOST_TEST(empty->getHeight() == 1);
+    BOOST_CHECK_THROW((void)text->getSdlTexture(), ResourceException);
+    BOOST_CHECK_THROW((void)text->lock(), ResourceException);
+    BOOST_CHECK_THROW(text->unlock(), ResourceException);
+    BOOST_CHECK_THROW(text->setPixel(0, 0, color), ResourceException);
+    text.reset();
+    empty.reset();
+    BOOST_TEST(releases == 2);
+}
+
 BOOST_AUTO_TEST_CASE(fixed_width_text_applies_horizontal_alignment)
 {
     TestDirectory directory("nomad_entity_text_horizontal_alignment");
@@ -210,8 +262,9 @@ BOOST_AUTO_TEST_CASE(fixed_width_text_applies_horizontal_alignment)
     const auto black = Color{0, 0, 0, 255};
     constexpr NomadInteger textureWidth = 100;
 
-    const auto referenceTexture = std::unique_ptr<Texture>(
-        font->generateTexture(canvas, "Aligned", white, HorizontalAlignment::Left, 0, 0, 1.0f));
+    const auto referenceTexture = font->generateTexture(
+        canvas, "Aligned", white, HorizontalAlignment::Left, 0, 0, 1.0f
+    );
     const auto referenceWidth = static_cast<Coord>(referenceTexture->getWidth());
     const auto referenceHeight = static_cast<Coord>(referenceTexture->getHeight());
     canvas->clear(black);
@@ -229,8 +282,9 @@ BOOST_AUTO_TEST_CASE(fixed_width_text_applies_horizontal_alignment)
     };
 
     for (auto index = 0U; index < alignments.size(); ++index) {
-        const auto texture = std::unique_ptr<Texture>(
-            font->generateTexture(canvas, "Aligned", white, alignments[index], textureWidth, 0, 1.0f));
+        const auto texture = font->generateTexture(
+            canvas, "Aligned", white, alignments[index], textureWidth, 0, 1.0f
+        );
         const auto textureHeight = static_cast<Coord>(texture->getHeight());
         canvas->clear(black);
         canvas->renderTexture(
@@ -292,9 +346,9 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
 
     for (auto index = 0U; index < alignments.size(); ++index) {
         const auto alignment = alignments[index];
-        const auto texture = std::unique_ptr<Texture>(
-            font->generateTexture(
-                canvas, "Aligned", white, getHorizontalAlignment(alignment), textureWidth, 0, 1.0f));
+        const auto texture = font->generateTexture(
+            canvas, "Aligned", white, getHorizontalAlignment(alignment), textureWidth, 0, 1.0f
+        );
         const auto height = static_cast<Coord>(texture->getHeight());
         canvas->clear(black);
         canvas->renderTexture(texture.get(), {0, 0, textureWidth, height}, {0, 0, textureWidth, height});

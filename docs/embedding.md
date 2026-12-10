@@ -4154,6 +4154,37 @@ parsing. Create and configure the runtime and compiler explicitly, then use
 compilation, use the module host's compilation API so its configured compiler
 and module lifecycle are preserved.
 
+## Native texture references
+
+Native `Texture` uses `TextureRef` for strong ownership.
+`TextureManager::createTexture` and `FontObject::generateTexture` return owned
+references; keep these results directly rather than placing them in a
+`std::unique_ptr`. Catalog lookup and Canvas rendering still use borrowed
+`const Texture*` pointers, which do not extend the texture's lifetime.
+
+Texture creation identifies its owning `Game&`. When adopting an existing SDL
+texture, pass an owning `SdlTexturePtr` and the Game whose renderer created it.
+Null textures and textures from another renderer are rejected; ownership is
+cleaned up if adoption fails.
+
+Strong references keep the texture object and its name/dimensions alive, not
+the Game or renderer. `getValid()` reports whether the GPU texture is available.
+Game shutdown invalidates catalog and transient textures, including generated
+text textures, before the renderer is destroyed. Retained references then
+return false from `getValid()`. `getName()`, `getWidth()`, and `getHeight()` remain
+readable; `getSdlTexture()`, `lock()`, `unlock()`, and `setPixel()` throw
+`ResourceException`. Releasing the last reference after shutdown is safe.
+
+Temporary textures are released when their last reference is dropped; the
+Game does not retain every generated text texture until shutdown. While valid,
+creation, GPU use, and final release follow SDL's existing rendering-thread
+requirements. Retained invalid texture objects still count in
+`system.objectCount`; that count does not measure GPU allocations.
+
+Rebuild C++ consumers for these ownership and constructor-signature changes.
+This native API does not introduce a Nomad `Texture` class or change
+`game.loadImage` and its integer IDs.
+
 ## Persistent interpretation
 
 `Interpreter` is a non-owning facade over a caller-owned mutable

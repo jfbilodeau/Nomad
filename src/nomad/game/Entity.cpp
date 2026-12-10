@@ -231,7 +231,7 @@ void Entity::render(Canvas* canvas) {
             textHeight
         };
 
-        canvas->renderTexture(m_textTexture, source, destination);
+        canvas->renderTexture(m_textTexture.get(), source, destination);
     }
 }
 
@@ -1602,19 +1602,11 @@ ClosureRef Entity::getOnEndCollisionWith(const NomadInteger mask) const {
 }
 
 void Entity::invalidateTextTexture() {
-    if (m_textTexture) {
-        delete m_textTexture;
-
-        m_textTexture = nullptr;
-    }
+    m_textTexture.reset();
 }
 
 void Entity::generateTextTexture(Canvas* canvas) {
-    if (m_textTexture) {
-        delete m_textTexture;
-
-        m_textTexture = nullptr;
-    }
+    invalidateTextTexture();
 
     if (m_textFont == nullptr) {
         log::warning("No font set for entity '" + getName() + "'");

@@ -10,62 +10,91 @@
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 
+#include <algorithm>
 #include <cassert>
 #include <utility>
 
 namespace nomad {
 
-Texture::Texture(const NomadString& name, const NomadString& fileName, Game* game):
-    Resource(name)
-{
-    auto surface = IMG_Load(fileName.c_str());
+namespace {
 
-    SDL_Renderer* renderer = game->getCanvas()->getSdlRenderer();
-
-    m_texture = SDL_CreateTextureFromSurface(renderer, surface);
-
-    initTextureSize();
-
-    SDL_DestroySurface(surface);
-
-    if (m_texture == nullptr) {
+SdlTexturePtr loadImageTexture(const NomadString& fileName, Game& game) {
+    const auto surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>(
+        IMG_Load(fileName.c_str()),
+        SDL_DestroySurface
+    );
+    if (surface == nullptr) {
         throw ResourceException("Failed to load image: " + fileName + "\n" + SDL_GetError());
     }
+
+    return SdlTexturePtr(SDL_CreateTextureFromSurface(game.getCanvas()->getSdlRenderer(), surface.get()));
 }
 
-Texture::Texture(const NomadString &name, Game* game, NomadInteger width, NomadInteger height):
-    Resource(name),
-    m_width(width),
-    m_height(height)
+} // namespace
+
+void SdlTextureDeleter::operator()(SDL_Texture* texture) const noexcept {
+    SDL_DestroyTexture(texture);
+}
+
+Texture::Texture(const NomadString& name, const NomadString& fileName, Game& game):
+    Texture(name, game, loadImageTexture(fileName, game))
+{}
+
+Texture::Texture(
+    const NomadString& name,
+    Game& game,
+    const NomadInteger width,
+    const NomadInteger height
+):
+    Texture(
+        name,
+        game,
+        SdlTexturePtr(SDL_CreateTexture(
+            game.getCanvas()->getSdlRenderer(),
+            SDL_PIXELFORMAT_RGBA8888,
+            SDL_TEXTUREACCESS_TARGET,
+            static_cast<int>(width),
+            static_cast<int>(height)
+        ))
+    )
 {
-    auto renderer = game->getCanvas()->getSdlRenderer();
+    m_width = width;
+    m_height = height;
+}
 
-    m_texture = SDL_CreateTexture(
-        renderer,
-        SDL_PIXELFORMAT_RGBA8888,
-        SDL_TEXTUREACCESS_TARGET,
-        static_cast<int>(width),
-        static_cast<int>(height)
-    );
-
+Texture::Texture(const NomadString& name, Game& game, SdlTexturePtr texture):
+    Resource(name),
+    m_texture(std::move(texture))
+{
     if (m_texture == nullptr) {
-        throw ResourceException("Failed to create texture. Reason: " + NomadString(SDL_GetError()));
+        throw ResourceException("Failed to create texture '" + name + "': " + SDL_GetError());
     }
-}
 
-Texture::Texture(const NomadString &name, SDL_Texture *texture):
-    Resource(name),
-    m_texture(texture)
-{
+    if (SDL_GetRendererFromTexture(m_texture.get()) != game.getCanvas()->getSdlRenderer()) {
+        throw ResourceException("Cannot adopt texture '" + name + "' from another renderer");
+    }
+
     initTextureSize();
+    auto* manager = game.getResources()->getTextures();
+    manager->registerLiveTexture(this);
+    m_manager = manager;
 }
 
 Texture::~Texture() {
-    if (m_texture != nullptr) {
-        SDL_DestroyTexture(m_texture);
-
-        m_texture = nullptr;
+    if (m_manager != nullptr) {
+        m_manager->unregisterLiveTexture(this);
     }
+
+    detachManager();
+}
+
+void Texture::detachManager() noexcept {
+    m_manager = nullptr;
+    m_texture.reset();
+    m_locked = false;
+    m_pixels = nullptr;
+    m_pitch = 0;
+    m_pixelFormat = nullptr;
 }
 
 NomadInteger Texture::getWidth() const {
@@ -76,12 +105,17 @@ NomadInteger Texture::getHeight() const {
     return m_height;
 }
 
+bool Texture::getValid() const noexcept {
+    return m_texture != nullptr;
+}
+
 NomadBoolean Texture::lock() {
+    auto* texture = getSdlTexture();
     if (m_locked) {
         return false;
     }
 
-    auto result = SDL_LockTexture(m_texture, nullptr, &m_pixels, &m_pitch);
+    auto result = SDL_LockTexture(texture, nullptr, &m_pixels, &m_pitch);
 
     if (result != 0) {
         log::error("Failed to lock texture. Reason: " + NomadString(SDL_GetError()));
@@ -96,11 +130,12 @@ NomadBoolean Texture::lock() {
 }
 
 void Texture::unlock() {
+    auto* texture = getSdlTexture();
     if (!m_locked) {
         log::warning("Calling 'unlock' on an unlocked texture");
     }
 
-    SDL_UnlockTexture(m_texture);
+    SDL_UnlockTexture(texture);
 
     m_locked = false;
     m_pixels = nullptr;
@@ -112,6 +147,7 @@ void Texture::setPixel(
     const NomadInteger y,
     const Color color
 ) const {
+    (void)getSdlTexture();
     if (!m_locked) {
         log::warning("Attempting to set pixel on an unlocked texture");
         return;
@@ -135,15 +171,19 @@ void Texture::setPixel(
 }
 
 SDL_Texture* Texture::getSdlTexture() const {
-    assert(m_texture != nullptr);
+    if (!getValid()) {
+        throw ResourceException("Texture '" + getName() + "' is no longer available");
+    }
 
-    return m_texture;
+    return m_texture.get();
 }
 
 void Texture::initTextureSize() {
-    float width, height;
-
-    SDL_GetTextureSize(m_texture, &width, &height);
+    float width = 0.0f;
+    float height = 0.0f;
+    if (!SDL_GetTextureSize(getSdlTexture(), &width, &height)) {
+        throw ResourceException("Failed to read texture size: " + NomadString(SDL_GetError()));
+    }
 
     m_width = static_cast<NomadInteger>(width);
     m_height = static_cast<NomadInteger>(height);
@@ -156,6 +196,20 @@ TextureManager::TextureManager(ResourceManager* resources):
 {
 }
 
+TextureManager::~TextureManager() {
+    for (auto* texture : m_liveTextures) {
+        texture->detachManager();
+    }
+}
+
+void TextureManager::registerLiveTexture(Texture* texture) {
+    m_liveTextures.push_back(texture);
+}
+
+void TextureManager::unregisterLiveTexture(Texture* texture) noexcept {
+    std::erase(m_liveTextures, texture);
+}
+
 NomadId TextureManager::registerTexture(const NomadString& textureName) {
     log::debug("Loading texture: " + textureName);
 
@@ -164,11 +218,11 @@ NomadId TextureManager::registerTexture(const NomadString& textureName) {
     auto texture_id = toNomadId(m_textures.size());
 
     m_textures.emplace_back(
-        std::make_unique<Texture>(
+        TextureRef::adopt(new Texture(
             textureName,
             file_name,
-            m_resources->getGame()
-        )
+            *m_resources->getGame()
+        ))
     );
 
     return texture_id;
@@ -198,10 +252,12 @@ NomadIndex TextureManager::getTextureCount() const {
     return m_textures.size();
 }
 
-Texture * TextureManager::createTexture(const NomadString &name, NomadInteger width, NomadInteger height) const {
-    auto texture = new Texture(name, m_resources->getGame(), width, height);
-
-    return texture;
+TextureRef TextureManager::createTexture(
+    const NomadString& name,
+    const NomadInteger width,
+    const NomadInteger height
+) const {
+    return TextureRef::adopt(new Texture(name, *m_resources->getGame(), width, height));
 }
 
 void TextureManager::reserveAdditionalTextures(const NomadIndex additionalCount) {
@@ -212,7 +268,7 @@ void TextureManager::reserveAdditionalTextures(const NomadIndex additionalCount)
     m_textures.reserve(m_textures.size() + additionalCount);
 }
 
-void TextureManager::commitPreparedTextures(std::vector<std::unique_ptr<Texture>> textures) noexcept {
+void TextureManager::commitPreparedTextures(std::vector<TextureRef> textures) noexcept {
     assert(m_textures.capacity() - m_textures.size() >= textures.size());
 
     for (auto& texture : textures) {

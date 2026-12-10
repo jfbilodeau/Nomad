@@ -39,6 +39,7 @@ class Texture;
 
 using EntityObjectRef = Reference<EntityObject>;
 using FontObjectRef = Reference<FontObject>;
+using TextureRef = Reference<Texture>;
 
 class Entity {
 public:
@@ -372,7 +373,7 @@ private: // Data members
     NomadFloat m_textLineSpacing = 0;
     FontObjectRef m_textFont;
     Color m_textColor = Colors::Black;
-    Texture* m_textTexture = nullptr;
+    TextureRef m_textTexture;
 
     // Variable / Function
     VariableList m_variables;

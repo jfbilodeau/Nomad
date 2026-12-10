@@ -5,6 +5,8 @@
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Color.hpp>
 
+#include <nomad/game/resource/Texture.hpp>
+
 #include <nomad/script/NomadObject.hpp>
 #include <nomad/script/Reference.hpp>
 
@@ -14,7 +16,6 @@ namespace nomad {
 
 class Canvas;
 class FontManager;
-class Texture;
 
 class FontObject final : public NomadObject {
 public:
@@ -27,7 +28,7 @@ public:
     [[nodiscard]] NomadFloat getPointSize() const;
     [[nodiscard]] TTF_Font* getTtfFont() const;
 
-    [[nodiscard]] Texture* generateTexture(
+    [[nodiscard]] TextureRef generateTexture(
         const Canvas* canvas,
         const NomadString& text,
         const Color& color,
