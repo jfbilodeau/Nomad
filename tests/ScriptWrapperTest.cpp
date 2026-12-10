@@ -7,6 +7,9 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/collections/Array1dObject.hpp>
+#include <nomad/collections/Array2dObject.hpp>
+
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/modules/HubWrapper.hpp>
@@ -14,7 +17,9 @@
 
 #include <nomad/script/NomadObject.hpp>
 #include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptObject.hpp>
+#include <nomad/script/TypeManager.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
@@ -130,6 +135,18 @@ void bindForeignFixture(Runtime& runtime, VirtualMachine& machine, NomadInteger&
     });
     foreignApiForeignBindings::bindEchoHigherOrder(runtime, [](const foreignApi_HigherOrder& operation) {
         return operation;
+    });
+    foreignApiForeignBindings::bindEchoChildren(runtime, [](const Array1dObjectRef& values, NomadInteger) {
+        return values;
+    });
+    foreignApiForeignBindings::bindEchoStrings(runtime, [](const Array1dObjectRef& values, NomadInteger) {
+        return values;
+    });
+    foreignApiForeignBindings::bindEchoIntegers(runtime, [](const Array1dObjectRef& values) {
+        return values;
+    });
+    foreignApiForeignBindings::bindGetChildren(runtime, [&runtime] {
+        return Array1dObjectRef::adopt(new Array1dObject(runtime.getTypeByName("foreignApi.Child")));
     });
     foreignApiForeignBindings::bindGetCurrent(runtime, [&current] { return current; });
     foreignApiForeignBindings::bindSetCurrent(runtime, [&current](const NomadInteger value) { current = value; });
@@ -587,6 +604,155 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_tar
     BOOST_CHECK_THROW(foreignApi_CounterForeignBindings::bindConstructor<Receiver>(
         stale, [](NomadInteger value) { return new Receiver(value); }
     ), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(generated_array_bindings_share_ordinary_arrays_across_fields_values_and_callbacks) {
+    const auto objectsBefore = Runtime::getObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    {
+        Runtime runtime;
+        compileForeignFixture(runtime,
+            "holder = new foreignApi.ArrayHolder\n"
+            "assert holder.values.count == 0\n"
+            "values = new foreignApi.Child[2]\n"
+            "values[0] = new foreignApi.Child \"first\"\n"
+            "values[1] = new foreignApi.Child \"second\"\n"
+            "holder.items = values\n"
+            "alias = foreignApi.echoChildren holder.values -1\n"
+            "alias[0].label = \"shared\"\n"
+            "assert holder.values[0].label == \"shared\"\n"
+            "assert holder.items[1].label == \"second\"\n"
+            "foreignApi.sharedChildren = alias\n"
+            "return holder\n"
+        );
+        VirtualMachine machine(&runtime);
+        const Interpreter interpreter(machine);
+        auto current = NomadInteger{0};
+        bindForeignFixture(runtime, machine, current);
+        runtime.initializeScripts();
+        const auto result = interpreter.runFunction(runtime.getScriptFunctionId("main"), {});
+        const foreignApi_ArrayHolder holder(machine, result.getValue().getObjectValue());
+        auto values = holder.getValues(machine);
+        BOOST_TEST(values->getCount() == 2);
+        BOOST_TEST(holder.getItems(machine).get() == values.get());
+        BOOST_TEST(holder.invokeEcho(machine, values).get() == values.get());
+        foreignApiHub hub(machine);
+        BOOST_TEST(hub.getSharedChildren(machine).get() == values.get());
+        BOOST_TEST(hub.invokeEchoChildren(machine, values, -1).get() == values.get());
+        BOOST_TEST(hub.getChildren(machine)->getCount() == 0);
+
+        auto created = foreignApi_ArrayHolder::create(machine, values);
+        BOOST_TEST(created.getValues(machine).get() == values.get());
+        auto empty = foreignApi_ArrayHolder::create(machine);
+        BOOST_TEST(empty.getValues(machine)->getCount() == 0);
+        empty.setValues(machine, values);
+        BOOST_TEST(empty.getItems(machine).get() == values.get());
+        empty.setItems(machine, hub.getChildren(machine));
+        BOOST_TEST(empty.getValues(machine)->getCount() == 0);
+        BOOST_TEST(holder.getValues(machine)->getCount() == 2);
+
+        const auto state = foreignApi_ArrayState::create(machine, values);
+        auto copied = state;
+        BOOST_TEST(copied.getValues(machine).get() == values.get());
+        const auto defaultState = foreignApi_ArrayState::create(machine);
+        BOOST_TEST(defaultState.getValues(machine)->getCount() == 0);
+        copied.setValues(machine, defaultState.getValues(machine));
+        BOOST_TEST(copied.getValues(machine)->getCount() == 0);
+        BOOST_TEST(state.getValues(machine).get() == values.get());
+        BOOST_TEST(hub.invokeMakeArrayTransform(machine).invoke(machine, values).get() == values.get());
+
+        auto integers = Array1dObjectRef::adopt(new Array1dObject(runtime.getIntegerType(), 1));
+        RuntimeValue integer;
+        integer.setIntegerValue(19);
+        integers->setValue(0, integer);
+        BOOST_TEST(hub.invokeEchoIntegers(machine, integers).get() == integers.get());
+        auto strings = Array1dObjectRef::adopt(new Array1dObject(runtime.getStringType(), 1));
+        const auto text = makeBindingStringValue(*runtime.getStringType(), NomadString("embedded\0tail", 13));
+        strings->setValue(0, text.getValue());
+        const auto returned = hub.invokeEchoStrings(machine, strings, -1);
+        BOOST_TEST(returned.get() == strings.get());
+        RuntimeValue string;
+        const RuntimeValueGuard stringGuard(*runtime.getStringType(), &string);
+        returned->getValue(0, string);
+        BOOST_TEST(string.getStringObject()->getString() == NomadString("embedded\0tail", 13));
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(generated_array_bindings_reject_invalid_native_references_without_mutating_fields) {
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        Runtime other;
+        compileForeignFixture(other);
+        Runtime runtime;
+        compileForeignFixture(runtime);
+        VirtualMachine machine(&runtime);
+        auto current = NomadInteger{0};
+        bindForeignFixture(runtime, machine, current);
+        runtime.initializeScripts();
+        const auto* elementType = runtime.getTypeByName("foreignApi.Child");
+        auto values = Array1dObjectRef::adopt(new Array1dObject(elementType, 1));
+        auto holder = foreignApi_ArrayHolder::create(machine, values);
+        const auto strings = Array1dObjectRef::adopt(new Array1dObject(runtime.getStringType()));
+        const auto foreignValues = Array1dObjectRef::adopt(
+            new Array1dObject(other.getTypeByName("foreignApi.Child"))
+        );
+        const auto* arrayType = runtime.getTypeManager().getParameterizedType("Array1", {elementType});
+        BOOST_REQUIRE(arrayType != nullptr);
+        const auto matrix = Array2dObjectRef::adopt(new Array2dObject(elementType, 1, 1));
+        RuntimeValue matrixValue;
+        matrixValue.setObjectValue(matrix.get());
+        const InterpreterValue wrongRank(arrayType, matrixValue);
+        BOOST_CHECK_THROW((void)getBindingArrayValue(wrongRank), NomadException);
+        const auto unrelated = NomadObjectRef::adopt(new NomadObject);
+        RuntimeValue unrelatedValue;
+        unrelatedValue.setObjectValue(unrelated.get());
+        const InterpreterValue wrongPayload(arrayType, unrelatedValue);
+        BOOST_CHECK_THROW((void)getBindingArrayValue(wrongPayload), NomadException);
+        const auto referencesBefore = values->getReferenceCount();
+        for (auto attempt = 0; attempt < 3; ++attempt) {
+            BOOST_CHECK_THROW(holder.setValues(machine, strings), NomadException);
+            BOOST_CHECK_THROW(holder.setItems(machine, foreignValues), NomadException);
+            BOOST_CHECK_THROW(holder.setValues(machine, {}), NomadException);
+            BOOST_CHECK_THROW((void)holder.invokeEcho(machine, strings), NomadException);
+            BOOST_CHECK_THROW((void)foreignApi_ArrayHolder::create(machine, foreignValues), NomadException);
+            BOOST_TEST(holder.getValues(machine).get() == values.get());
+            BOOST_TEST(values->getReferenceCount() == referencesBefore);
+        }
+
+        const auto state = foreignApi_ArrayState::create(machine, values);
+        auto otherState = foreignApi_ArrayState::create(machine);
+        BOOST_CHECK_THROW(otherState.setValues(machine, strings), NomadException);
+        BOOST_TEST(otherState.getValues(machine)->getCount() == 0);
+        VirtualMachine otherMachine(&other);
+        BOOST_CHECK_THROW((void)state.toValue(otherMachine), NomadException);
+
+        foreignApiHub hub(machine);
+        BOOST_CHECK_THROW((void)hub.invokeMakeArrayTransform(machine).invoke(machine, foreignValues), NomadException);
+        const auto foreignIntegers = Array1dObjectRef::adopt(new Array1dObject(other.getIntegerType()));
+        BOOST_CHECK_THROW((void)hub.invokeEchoIntegers(machine, foreignIntegers), NomadException);
+        foreignApiForeignBindings::bindEchoChildren(runtime,
+            [foreignValues](const Array1dObjectRef&, NomadInteger) {
+                return foreignValues;
+            }
+        );
+        BOOST_CHECK_THROW((void)hub.invokeEchoChildren(machine, values, -1), NomadException);
+        foreignApiForeignBindings::bindEchoChildren(runtime,
+            [](const Array1dObjectRef&, NomadInteger) {
+                return Array1dObjectRef{};
+            }
+        );
+        VirtualMachine nullResultMachine(&runtime);
+        const foreignApiHub nullResultHub(nullResultMachine);
+        BOOST_CHECK_THROW(
+            (void)nullResultHub.invokeEchoChildren(nullResultMachine, values, -1),
+            NomadException
+        );
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_runtime_identity) {

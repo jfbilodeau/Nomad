@@ -523,6 +523,76 @@ BOOST_AUTO_TEST_CASE(foreign_binding_helper_names_reject_collisions_without_writ
     }
 }
 
+BOOST_AUTO_TEST_CASE(intrinsic_array_values_use_existing_native_references_without_generated_collections) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "class Sprite\nname = \"\"\nend\n"
+        "class Animation\n"
+        "init values:Sprite[]\nthis.frames = values\nend\n"
+        "prop values this.frames\nset this.frames = value\n"
+        "fun echo values:Array1<Sprite>\nreturn values\nend\nend\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.arrays.size() == 1U);
+    BOOST_TEST(model.arrays.front().elementType == "Sprite");
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("nomad::Array1dObjectRef getFrames(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("const nomad::Array1dObjectRef&") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class Array1_") == NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("nomad::makeBindingArrayValue(") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("nomad::getBindingArrayValue(") != NomadString::npos);
+    BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
+    auto options = fixture.getOptions();
+    options.check = true;
+    BOOST_TEST(generateModuleBindings(options).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(array_bindings_reject_unsupported_shapes_and_erased_cpp_overloads_before_writing) {
+    const BindingTestFixture fixture;
+    for (const auto* source : {
+        "class Values\nvalues = new int[2 3]\nend\n",
+        "class Values\nvalues = (new int[1]).toReadOnly\nend\n",
+        "class Values\ninit values:int[][]\nthis.values = values\nend\nend\n",
+        "class Values\nfun echo values:int[]\nreturn values\nend\n"
+            "fun echo values:string[]\nreturn values\nend\nend\n",
+        "class Values\ninit values:int[]\nend\ninit values:string[]\nend\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            fixture.setScript(source);
+            BOOST_CHECK_EXCEPTION(
+                (void)generateModuleBindings(fixture.getOptions()),
+                NomadException,
+                [](const NomadException& error) {
+                    const auto message = NomadStringView(error.what());
+
+                    return message.find("one-dimensional array") != NomadStringView::npos ||
+                        message.find("overload signature collision") != NomadStringView::npos;
+                }
+            );
+            BOOST_TEST(!std::filesystem::exists(fixture.getDirectory() / "generated"));
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(intrinsic_array_dependencies_include_only_the_referenced_element_wrapper) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['dependency']\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
+        "schema = 1\n[module]\nname = 'dependency'\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
+        "hub shared\nclass Sprite\nname = \"\"\nend\nclass Unused\nend\nend\n");
+    fixture.setScript("class Animation\ninit frames:shared.Sprite[]\nthis.frames = frames\nend\nend\n");
+    auto options = fixture.getOptions();
+    options.sdkDirectory = fixture.getDirectory() / "sdk";
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.arrays.size() == 1U);
+    BOOST_TEST(model.arrays.front().elementType == "shared.Sprite");
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class shared_Sprite final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("shared_Unused") == NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(foreign_hub_only_members_are_discoverable_without_declaring_a_type) {
     const BindingTestFixture fixture;
     fixture.setScript(

@@ -4,6 +4,9 @@
 
 #include <nomad/modules/BindingWrapperGenerator.hpp>
 
+#include <nomad/collections/Array1Type.hpp>
+#include <nomad/collections/ArrayType.hpp>
+
 #include <nomad/compiler/AccessPolicy.hpp>
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
@@ -591,6 +594,18 @@ void appendDelegate(BindingModel& model, const FunctionType& type) {
     model.delegates.push_back(std::move(description));
 }
 
+void appendArray(BindingModel& model, const ArrayType& type) {
+    if (
+        dynamic_cast<const Array1Type*>(&type) == nullptr ||
+        dynamic_cast<const ArrayType*>(type.getElementType()) != nullptr
+    ) {
+        generatorError("array value '" + type.getSourceTypeName() +
+            "' requires a writable one-dimensional array with non-array elements");
+    }
+
+    model.arrays.push_back({type.getTypeName(), type.getElementType()->getTypeName()});
+}
+
 struct HubSnapshot {
     std::set<NomadString> members;
     std::vector<BindingCallable> functions;
@@ -798,6 +813,10 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
         names.push_back(type.returnType);
     }
 
+    for (const auto& array : model.arrays) {
+        names.push_back(array.elementType);
+    }
+
     return names;
 }
 
@@ -865,9 +884,11 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     std::ranges::sort(model.sourceFiles, {}, &BindingSourceFile::path);
     std::set<NomadString> enumNames;
     for (const auto* type : types) {
+        const auto* classType = type->asClassType();
         if (
             dependencyTypes.contains(type->getTypeName()) ||
             type->asDelegate() != nullptr ||
+            (classType != nullptr && !classType->getTypeArguments().empty()) ||
             type->isInternal() ||
             runtime.getInaccessibleType(type) != nullptr
         ) {
@@ -936,7 +957,9 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
                 generatorError("unsupported or private value type '" + name + "'");
             }
 
-            if (const auto* callback = type->asCallback()) {
+            if (const auto* array = dynamic_cast<const ArrayType*>(type)) {
+                appendArray(model, *array);
+            } else if (const auto* callback = type->asCallback()) {
                 appendDelegate(model, *callback);
             } else if (const auto* enumeration = type->asEnum()) {
                 model.enums.push_back(describeEnum(*enumeration));
@@ -964,6 +987,7 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     std::ranges::sort(model.types, {}, &BindingWrapperType::name);
     std::ranges::sort(model.hubs, {}, &BindingWrapperHub::name);
     std::ranges::sort(model.delegates, {}, &BindingDelegate::name);
+    std::ranges::sort(model.arrays, {}, &BindingArray::name);
     validateModel(model);
     return model;
 }
@@ -981,6 +1005,10 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty() || !hub.foreignFunctionTemplates.empty();
     });
     header << "// " << generatedMarker << "\n\n#pragma once\n\n";
+    if (!model.arrays.empty()) {
+        header << "#include <nomad/collections/Array1dObject.hpp>\n\n";
+    }
+
     if (!model.delegates.empty()) {
         header << "#include <nomad/modules/CallbackTypeWrapper.hpp>\n";
     }

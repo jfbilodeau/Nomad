@@ -101,6 +101,20 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getPropertyBinding(0).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = foreignApiForeignImplementation::getChildren(*machine);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = foreignApiForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto returnValue = foreignApiForeignImplementation::getCurrent(*machine);
             machine->setIntegerResult(returnValue);
         });
@@ -108,7 +122,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto id = adapter.getPropertyBinding(1).setterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
@@ -118,7 +132,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto id = adapter.getPropertyBinding(2).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto returnValue = foreignApiForeignImplementation::getSnapshot(*machine);
@@ -198,6 +212,23 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getFunctionId(4);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            const auto tailArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = foreignApiForeignImplementation::invokeEchoChildren(*machine, valuesArgument, tailArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = foreignApiForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(5);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
             auto valueArgument = ::nomad::generated::foreign_fixture::foreignApi_Configuration(
                 *machine,
@@ -218,7 +249,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(5);
+        const auto id = adapter.getFunctionId(6);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
@@ -241,7 +272,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(6);
+        const auto id = adapter.getFunctionId(7);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -260,7 +291,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(7);
+        const auto id = adapter.getFunctionId(8);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -279,7 +310,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(8);
+        const auto id = adapter.getFunctionId(9);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -298,7 +329,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(9);
+        const auto id = adapter.getFunctionId(10);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -317,7 +348,23 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(10);
+        const auto id = adapter.getFunctionId(11);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            auto returnValue = foreignApiForeignImplementation::invokeEchoIntegers(*machine, valuesArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = foreignApiForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(12);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto valueArgument = foreignApi_ModeFromInteger(machine->getIntegerParameter(callable->getParameterOffset(0)));
@@ -328,7 +375,24 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = foreignApiForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(11);
+        const auto id = adapter.getFunctionId(13);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            const auto tailArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = foreignApiForeignImplementation::invokeEchoStrings(*machine, valuesArgument, tailArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = foreignApiForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(14);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));

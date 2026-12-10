@@ -117,7 +117,8 @@ names are errors.
 The generator supports class and struct fields, properties, methods,
 and constructor overloads, plus hub variables, constants, properties, and
 functions. Fields and callable signatures can contain primitive, string, enum,
-class, named delegate, and complete struct values, including empty structs. Referenced dependency
+class, named delegate, complete struct values, including empty structs, and
+writable one-dimensional arrays with non-array elements. Referenced dependency
 types receive wrappers; unrelated dependency declarations are omitted. Generated
 type wrappers are trusted C++ interfaces: private members, setters, and constructor
 overloads are accessible without relaxing Nomad source visibility.
@@ -132,7 +133,7 @@ Constructors, binding helpers, and delegate invocation retain `create`, `bind...
 and `invoke`, respectively.
 
 Generation analyzes scripts without running them or loading native modules.
-Anonymous callback signatures and generic value types are unsupported. Stored hub struct variables
+Anonymous callback signatures and other generic value types are unsupported. Stored hub struct variables
 are also unsupported; use a struct-valued hub property or function instead.
 General class/struct/hub usage is described under
 [bound wrappers](#runtime-type-adapters-and-bound-wrappers).
@@ -495,6 +496,21 @@ references. Return values are owned values, or `void`. Strings retain embedded
 nulls; struct arguments/results are independent snapshots. Enum values preserve
 their underlying integer without imposing a range restriction.
 
+Writable one-dimensional `T[]` and `Array1<T>` values map directly to the existing
+`nomad::Array1dObjectRef`, including in fields, properties, constructors, delegate
+signatures, and foreign callbacks. No per-element collection wrapper is generated.
+Aliases share the ordinary Nomad array and mutations; returning an array does
+not copy its elements. Zero-length arrays remain real array objects. Null C++
+references, wrong payloads, and incompatible element types or runtimes raise
+`NomadException` rather than becoming an empty array.
+
+Use the existing `Array1dObject` constructors and `getValue`/`setValue` methods
+for native access. Construct it with the receiving runtime's element descriptor
+and retain it with `Array1dObjectRef`. These references do not retain a VM or the
+runtime's type metadata; release them before that runtime is destroyed.
+Different element types share the same C++ reference type, so overloads that
+would have identical C++ signatures are rejected during generation.
+
 Copyable non-generic lambdas, free-function pointers, and matching `std::function`
 callbacks are supported. Mutable capture state persists across calls. Null/empty
 callbacks, wrong callable categories, stale signatures, and incompatible
@@ -512,8 +528,9 @@ runtimes with matching generated layouts.
 Callback exceptions follow the existing VM contract; these helpers add no global
 unwind policy or thread safety.
 
-Anonymous callback signatures and concrete generic collection signatures remain
-unsupported by typed wrappers. Foreign function templates use factory bindings
+Anonymous callback signatures, read-only/multidimensional/nested arrays, and other
+concrete generic collection signatures remain unsupported by typed wrappers.
+Foreign function templates use factory bindings
 as described above. Ordinary Nomad callables do not receive required native
 implementation entry points.
 

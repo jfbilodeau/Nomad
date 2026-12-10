@@ -4530,6 +4530,59 @@ lookup behavior into Nomad as a separate slice, preserving cache identity,
 lexical ordering, and missing-result behavior. Do not change Entity/Scene
 lifecycle or callback dispatch implicitly.
 
+##### Intrinsic array binding prerequisite: implemented and validated
+
+The user approved using the ordinary Nomad Array1<T>/T[] and its existing
+native Array1dObjectRef. There is no per-element generated collection class,
+new array implementation, source syntax, or VM instruction.
+
+Generated fields, properties, constructor/method/function signatures, named
+delegates, and foreign callbacks can carry writable rank-one arrays with
+non-array elements. Native references preserve array identity, shared mutations,
+ordinary defaults, zero-length arrays, and existing indexing behavior. Struct
+copies retain their array fields rather than copying the elements.
+
+Native boundaries validate the expected element descriptor and runtime.
+Unbound references, wrong payloads/ranks, and incompatible element types or
+runtimes fail explicitly; they do not become empty arrays. Array references
+retain neither a VM nor runtime metadata and must be released before their
+runtime is destroyed.
+
+Read-only, multidimensional, nested-array, and other generic collection binding
+signatures remain unsupported. Different element types use the same C++ reference
+type, so generation rejects method/function or constructor overloads whose C++
+signatures would collide. This does not restrict ordinary Nomad overloads.
+
+The original source-only Sprite[] generation probe now succeeds. Automatically
+registered generic iterator descriptors are not emitted as source classes;
+referenced array element wrappers and their dependencies are still discovered.
+The foreign fixture and its required native implementation contracts were
+regenerated. Production module declarations and retained bindings are unchanged.
+
+Validation completed:
+
+- The existing GCC binding CTest passed before the changes.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- Binding CTests passed on both compilers. Five focused regressions cover
+  ordinary array generation/dependencies, unsupported shapes, erased overload
+  collisions, shared fields/properties/struct copies/delegate and foreign
+  arguments/results, real empty arrays, embedded-null strings, wrong native
+  references, and lifetime cleanup.
+- Both compilers passed the automatic native implementation integration,
+  including its compile/link-negative and stale-contract checks. Its ordinary
+  Nomad test now verifies array result identity through shared element mutation,
+  including a trailing non-array argument.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- All five retained binding inventories pass generation freshness checks.
+- Full unit suites, Release/Linux/macOS execution, and manual gameplay were
+  not performed.
+
+Stop for review. The next separate slice is to agree source Animation
+keys/frame lists and suitable lookup behavior using ordinary Sprite[].
+Preserve cache identity, lexical ordering, missing-result behavior, playback,
+and transactional publication. Do not begin that migration or change
+Entity/Scene lifecycle and callback dispatch in this increment.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

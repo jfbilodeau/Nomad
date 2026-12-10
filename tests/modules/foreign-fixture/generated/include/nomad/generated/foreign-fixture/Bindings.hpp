@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/modules/CallbackTypeWrapper.hpp>
 #include <nomad/modules/ForeignBinding.hpp>
 #include <nomad/modules/HubWrapper.hpp>
@@ -25,12 +27,15 @@ class VirtualMachine;
 
 namespace nomad::generated::foreign_fixture {
 
+class foreignApi_ArrayHolder;
+class foreignApi_ArrayState;
 class foreignApi_Child;
 class foreignApi_Counter;
 class foreignApi_Data;
 class foreignApi_DelegateHolder;
 class foreignApi_Empty;
 class foreignApi_Action;
+class foreignApi_ArrayTransform;
 class foreignApi_DataTransform;
 class foreignApi_EmptyTransform;
 class foreignApi_Equivalent;
@@ -68,6 +73,82 @@ public:
 
 private:
     explicit foreignApi_Configuration(nomad::ScriptBindingObject binding);
+};
+
+class foreignApi_ArrayHolder final : public nomad::ObjectTypeWrapper {
+public:
+    foreignApi_ArrayHolder(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static foreignApi_ArrayHolder create(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static foreignApi_ArrayHolder create(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument
+    );
+    [[nodiscard]] nomad::Array1dObjectRef getValues(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setValues(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
+    [[nodiscard]] nomad::Array1dObjectRef getItems(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setItems(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
+    [[nodiscard]] static nomad::Array1dObjectRef invokeEcho(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument
+    );
+};
+
+class foreignApi_ArrayState final {
+public:
+    foreignApi_ArrayState(const foreignApi_ArrayState& other) noexcept;
+    foreignApi_ArrayState(foreignApi_ArrayState&& other) noexcept;
+    foreignApi_ArrayState& operator=(const foreignApi_ArrayState& other) noexcept;
+    foreignApi_ArrayState& operator=(foreignApi_ArrayState&& other) noexcept;
+    ~foreignApi_ArrayState();
+    foreignApi_ArrayState(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    foreignApi_ArrayState(
+        nomad::VirtualMachine& machine,
+        std::span<const nomad::RuntimeValue> storage
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
+    [[nodiscard]] static foreignApi_ArrayState create(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static foreignApi_ArrayState create(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument
+    );
+    [[nodiscard]] nomad::Array1dObjectRef getValues(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setValues(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
+
+private:
+    std::array<nomad::RuntimeValue, 1> m_values{};
 };
 
 class foreignApi_Child final : public nomad::ObjectTypeWrapper {
@@ -245,6 +326,16 @@ public:
         nomad::VirtualMachine& machine
     );
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::Array1dObjectRef getSharedChildren(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSharedChildren(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
+    [[nodiscard]] nomad::Array1dObjectRef getChildren(
+        nomad::VirtualMachine& machine
+    ) const;
     [[nodiscard]] nomad::NomadInteger getCurrent(
         nomad::VirtualMachine& machine
     ) const;
@@ -271,6 +362,11 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Child& valueArgument
     ) const;
+    [[nodiscard]] nomad::Array1dObjectRef invokeEchoChildren(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument,
+        nomad::NomadInteger tailArgument
+    ) const;
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Configuration invokeEchoConfiguration(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Configuration& valueArgument
@@ -296,9 +392,18 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
     ) const;
+    [[nodiscard]] nomad::Array1dObjectRef invokeEchoIntegers(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument
+    ) const;
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Mode invokeEchoMode(
         nomad::VirtualMachine& machine,
         ::nomad::generated::foreign_fixture::foreignApi_Mode valueArgument
+    ) const;
+    [[nodiscard]] nomad::Array1dObjectRef invokeEchoStrings(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument,
+        nomad::NomadInteger tailArgument
     ) const;
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_TextTransform invokeEchoTextDelegate(
         nomad::VirtualMachine& machine,
@@ -311,6 +416,10 @@ public:
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action invokeKeepAction(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Action& operationArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_ArrayTransform invokeKeepArray(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::foreign_fixture::foreignApi_ArrayTransform& operationArgument
     ) const;
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform invokeKeepData(
         nomad::VirtualMachine& machine,
@@ -331,6 +440,9 @@ public:
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Action invokeMakeAction(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Child& counterArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_ArrayTransform invokeMakeArrayTransform(
+        nomad::VirtualMachine& machine
     ) const;
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_DataTransform invokeMakeData(
         nomad::VirtualMachine& machine,
@@ -373,6 +485,27 @@ public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
     void invoke(
         nomad::VirtualMachine& machine
+    ) const;
+};
+
+class foreignApi_ArrayTransform final : public nomad::CallbackTypeWrapper {
+public:
+    explicit foreignApi_ArrayTransform(
+        nomad::VirtualMachine& machine
+    );
+    foreignApi_ArrayTransform(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    foreignApi_ArrayTransform(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::Array1dObjectRef invoke(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument
     ) const;
 };
 
@@ -659,6 +792,26 @@ public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
 
     template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::Array1dObjectRef>
+    static void bindGetChildren(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    template<typename Function>
         requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger>
     static void bindGetCurrent(
         nomad::Runtime& runtime,
@@ -666,7 +819,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto id = adapter.getPropertyBinding(1).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             auto returnValue = std::invoke(function);
@@ -682,7 +835,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto id = adapter.getPropertyBinding(1).setterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
@@ -698,7 +851,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto id = adapter.getPropertyBinding(2).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             auto returnValue = std::invoke(function);
@@ -798,6 +951,29 @@ public:
     }
 
     template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::Array1dObjectRef, const nomad::Array1dObjectRef&, nomad::NomadInteger>
+    static void bindEchoChildren(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(4);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            const auto tailArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = std::invoke(function, valuesArgument, tailArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    template<typename Function>
         requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_Configuration, const ::nomad::generated::foreign_fixture::foreignApi_Configuration&>
     static void bindEchoConfiguration(
         nomad::Runtime& runtime,
@@ -805,7 +981,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(4);
+        const auto id = adapter.getFunctionId(5);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -834,7 +1010,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(5);
+        const auto id = adapter.getFunctionId(6);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
@@ -863,7 +1039,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(6);
+        const auto id = adapter.getFunctionId(7);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -888,7 +1064,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(7);
+        const auto id = adapter.getFunctionId(8);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -913,7 +1089,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(8);
+        const auto id = adapter.getFunctionId(9);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -938,7 +1114,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(9);
+        const auto id = adapter.getFunctionId(10);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -956,6 +1132,28 @@ public:
     }
 
     template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::Array1dObjectRef, const nomad::Array1dObjectRef&>
+    static void bindEchoIntegers(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(11);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            auto returnValue = std::invoke(function, valuesArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    template<typename Function>
         requires nomad::binding::ForeignCallback<Function, ::nomad::generated::foreign_fixture::foreignApi_Mode, ::nomad::generated::foreign_fixture::foreignApi_Mode>
     static void bindEchoMode(
         nomad::Runtime& runtime,
@@ -963,12 +1161,35 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(10);
+        const auto id = adapter.getFunctionId(12);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto valueArgument = foreignApi_ModeFromInteger(machine->getIntegerParameter(callable->getParameterOffset(0)));
             auto returnValue = std::invoke(function, valueArgument);
             machine->setIntegerResult(foreignApi_ModeToInteger(returnValue));
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::Array1dObjectRef, const nomad::Array1dObjectRef&, nomad::NomadInteger>
+    static void bindEchoStrings(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(13);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            const auto tailArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = std::invoke(function, valuesArgument, tailArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -980,7 +1201,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(11);
+        const auto id = adapter.getFunctionId(14);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -1039,6 +1260,9 @@ public:
 
 class foreignApiForeignImplementation final {
 public:
+    static nomad::Array1dObjectRef getChildren(
+        nomad::VirtualMachine& machine
+    );
     static nomad::NomadInteger getCurrent(
         nomad::VirtualMachine& machine
     );
@@ -1065,6 +1289,11 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Child& valueArgument
     );
+    static nomad::Array1dObjectRef invokeEchoChildren(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument,
+        nomad::NomadInteger tailArgument
+    );
     static ::nomad::generated::foreign_fixture::foreignApi_Configuration invokeEchoConfiguration(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Configuration& valueArgument
@@ -1090,9 +1319,18 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder& operationArgument
     );
+    static nomad::Array1dObjectRef invokeEchoIntegers(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument
+    );
     static ::nomad::generated::foreign_fixture::foreignApi_Mode invokeEchoMode(
         nomad::VirtualMachine& machine,
         ::nomad::generated::foreign_fixture::foreignApi_Mode valueArgument
+    );
+    static nomad::Array1dObjectRef invokeEchoStrings(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valuesArgument,
+        nomad::NomadInteger tailArgument
     );
     static ::nomad::generated::foreign_fixture::foreignApi_TextTransform invokeEchoTextDelegate(
         nomad::VirtualMachine& machine,
@@ -1105,12 +1343,15 @@ void bindForeignImplementations(nomad::Runtime& runtime);
 struct DeferredTypes {
     const nomad::Type* foreignApiMode;
     const nomad::Type* foreignApiConfiguration;
+    const nomad::Type* foreignApiArrayHolder;
+    const nomad::Type* foreignApiArrayState;
     const nomad::Type* foreignApiChild;
     const nomad::Type* foreignApiCounter;
     const nomad::Type* foreignApiData;
     const nomad::Type* foreignApiDelegateHolder;
     const nomad::Type* foreignApiEmpty;
     const nomad::Type* foreignApiAction;
+    const nomad::Type* foreignApiArrayTransform;
     const nomad::Type* foreignApiDataTransform;
     const nomad::Type* foreignApiEmptyTransform;
     const nomad::Type* foreignApiEquivalent;

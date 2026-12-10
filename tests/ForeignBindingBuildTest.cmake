@@ -71,6 +71,7 @@ set(source [=[open hub api
     foreign fun transform value:int return int
     foreign fun transform value:string return string
     foreign fun echoCounter value:api.Counter marker:int return api.Counter
+    foreign fun echoArray values:int[] marker:int return int[]
     foreign fun echo value:T return T
 end
 ]=])
@@ -151,6 +152,12 @@ it "automatically binds every native contract entry" fun
     expect (counter.increment 2) == 23
     expect (api.echo 7) == 7
     expect (api.echo "generic") == "generic"
+    values = new int[1]
+    values[0] = 7
+    arrayAlias = api.echoArray values -1
+    arrayAlias[0] = 9
+    expect values[0] == 9
+    expect arrayAlias.count == 1
 end
 ]=])
 get_filename_component(manager "${NOMAD_BINDING_CLI}" NAME)
@@ -163,7 +170,7 @@ else()
 endif()
 check_command("Ordinary Nomad runtime uses automatic bindings" pass "${CMAKE_COMMAND}" -E env
     ${environment} -- "${sdk}/${manager}" test "${workspace}/project")
-if(NOT last_output MATCHES "Tests: 1; passed: 1; failed: 0; expectations: 8; failed expectations: 0")
+if(NOT last_output MATCHES "Tests: 1; passed: 1; failed: 0; expectations: 10; failed expectations: 0")
     message(FATAL_ERROR "Unexpected Nomad contract results:\n${last_output}")
 endif()
 

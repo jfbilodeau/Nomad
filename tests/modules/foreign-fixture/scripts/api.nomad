@@ -38,6 +38,33 @@ hub foreignApi
         value = 5
     end
 
+    class ArrayHolder
+        init
+        end
+
+        init values:foreignApi.Child[]
+            this.values = values
+        end
+
+        prop items this.values
+        set this.values = value
+
+        fun echo values:Array1<foreignApi.Child>
+            return values
+        end
+    end
+
+    struct ArrayState
+        init
+        end
+
+        init values:foreignApi.Child[]
+            this.values = values
+        end
+    end
+
+    delegate ArrayTransform values:foreignApi.Child[] return foreignApi.Child[]
+
     class DelegateHolder
         init operation:foreignApi.Measure
             this.operation = operation
@@ -85,6 +112,22 @@ hub foreignApi
     foreign fun echoEmptyDelegate operation:foreignApi.EmptyTransform return foreignApi.EmptyTransform
     foreign fun echoAction operation:foreignApi.Action return foreignApi.Action
     foreign fun echoHigherOrder operation:foreignApi.HigherOrder return foreignApi.HigherOrder
+    foreign fun echoChildren values:foreignApi.Child[] tail:int return foreignApi.Child[]
+    foreign fun echoStrings values:string[] tail:int return string[]
+    foreign fun echoIntegers values:int[] return int[]
+    foreign prop children:foreignApi.Child[]
+
+    sharedChildren = new foreignApi.Child[0]
+
+    fun keepArray operation:foreignApi.ArrayTransform
+        return operation
+    end
+
+    fun makeArrayTransform
+        return foreignApi.keepArray fun values
+            return values
+        end
+    end
 
     foreign prop current:int
     private set

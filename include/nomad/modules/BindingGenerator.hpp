@@ -52,6 +52,11 @@ struct BindingSourceFile {
     NomadString checksum;
 };
 
+struct BindingArray {
+    NomadString name;
+    NomadString elementType;
+};
+
 struct BindingModel {
     NomadString module;
     std::vector<BindingEnum> enums;
@@ -61,6 +66,7 @@ struct BindingModel {
     std::vector<BindingDelegate> delegates{};
     NomadString sourceDirectory{};
     std::vector<BindingSourceFile> sourceFiles{};
+    std::vector<BindingArray> arrays{};
 };
 
 struct BindingOutput {

@@ -71,6 +71,14 @@ api_Counter apiForeignImplementation::invokeEchoCounter(
     return value;
 }
 
+Array1dObjectRef apiForeignImplementation::invokeEchoArray(
+    VirtualMachine&,
+    const Array1dObjectRef& values,
+    const NomadInteger
+) {
+    return values;
+}
+
 #if NOMAD_BINDING_FAILURE_CASE != 5
 NomadString apiForeignImplementation::invokeTransform(VirtualMachine&, const NomadString& value) {
     return value;

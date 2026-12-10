@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/EnumType.hpp>
 #include <nomad/script/Property.hpp>
@@ -137,5 +139,7 @@ private:
 };
 
 [[nodiscard]] InterpreterValue makeBindingStringValue(const Type& type, const NomadString& text);
+[[nodiscard]] InterpreterValue makeBindingArrayValue(const Type& type, const Array1dObjectRef& array);
+[[nodiscard]] Array1dObjectRef getBindingArrayValue(const InterpreterValue& value);
 
 } // namespace nomad

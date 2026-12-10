@@ -80,8 +80,10 @@ one target.
 
 Supported declarations are enums, classes, structs, named delegates, and hubs. Fields,
 properties, methods/functions, and constructor overloads expose typed C++
-interfaces. Signatures support primitive, string, enum, class-reference, named delegate, and
-complete struct values. Generated type wrappers are trusted host interfaces:
+interfaces. Signatures support primitive, string, enum, class-reference, named
+delegate, complete struct values, and writable one-dimensional arrays with
+non-array elements. `T[]` and `Array1<T>` use the existing `Array1dObjectRef`
+in C++; they do not produce a separate collection wrapper. Generated type wrappers are trusted host interfaces:
 private fields, properties, methods, constructors, and setters are accessible
 from C++; Nomad source visibility is unchanged. Generated method and hub-function
 calls use `invoke` followed by the capitalized member name, such as
@@ -90,7 +92,8 @@ retain `get`/`set` names; constructors retain `create`. Referenced dependency ty
 are included without exporting unrelated
 dependency APIs.
 
-Anonymous callback signatures, generic value types, and stored hub struct variables are unsupported;
+Anonymous callback signatures, other generic value types, read-only/multidimensional/
+nested arrays, and stored hub struct variables are unsupported;
 hub properties/functions can carry structs. Foreign declarations written in Nomad
 are available to source analysis. Foreign class and public hub callables also
 produce typed helpers and required C++ implementation entry points,
@@ -101,6 +104,12 @@ Generation does not load C++-only declarations. Existing primitive/enum
 configuration classes retain their previous generated interface. See
 [implementation bindings](embedding.md#generated-implementation-binding-helpers)
 for callback types, ownership, and current limits.
+
+Array references preserve shared mutable storage and are checked against the
+expected element type and runtime at native boundaries. Null C++ references
+are rejected; an ordinary zero-length array remains valid. Overloads whose
+different array element types produce the same C++ signature are rejected
+during generation.
 
 `--check` reports stale or missing generated files with a nonzero exit code
 without writing anything. Generation preserves unrelated output files and rejects

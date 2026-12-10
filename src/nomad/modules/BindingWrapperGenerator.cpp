@@ -34,6 +34,10 @@ const BindingDelegate* findDelegate(const BindingModel& model, const NomadString
     return found != model.delegates.end() ? &*found : nullptr;
 }
 
+bool isArray(const BindingModel& model, const NomadString& name) {
+    return std::ranges::find(model.arrays, name, &BindingArray::name) != model.arrays.end();
+}
+
 NomadString scopeName(const BindingModel& model) {
     return "nomad::generated::" + identifier(model.module, '-');
 }
@@ -41,6 +45,10 @@ NomadString scopeName(const BindingModel& model) {
 NomadString valueCppType(const BindingModel& model, const NomadString& name) {
     if (isPrimitive(name) || name == VOID_TYPE_NAME) {
         return cppType(name);
+    }
+
+    if (isArray(model, name)) {
+        return "nomad::Array1dObjectRef";
     }
 
     return "::" + scopeName(model) + "::" + typeIdentifier(name);
@@ -66,6 +74,7 @@ void requireValueType(const BindingModel& model, const NomadString& name, const 
         findEnum(model, name) != nullptr ||
         isConfiguration(model, name) ||
         findDelegate(model, name) != nullptr ||
+        isArray(model, name) ||
         findWrapperType(model, name) != nullptr
     ) {
         return;
@@ -140,7 +149,7 @@ void addCallable(
     auto signature = name + "(";
     for (const auto& parameter : function.parameters) {
         requireValueType(model, parameter.type);
-        signature += parameter.type + ",";
+        signature += valueCppType(model, parameter.type) + ",";
         if (!parameters.insert(parameterName(parameter)).second) {
             generatorError("C++ parameter name collision in '" + owner + "." + function.name + "'");
         }
@@ -375,6 +384,10 @@ NomadString makeArgument(
     if (isPrimitive(parameter.type)) {
         return "nomad::InterpreterValue(" + valueType + ", nomad::RuntimeValue{" + name + "})";
     }
+    if (isArray(model, parameter.type)) {
+        return "nomad::makeBindingArrayValue(*" + valueType + ", " + name + ")";
+    }
+
     if (isConfiguration(model, parameter.type)) {
         return "nomad::InterpreterValue(&" + name +
             ".nomad::ScriptBindingObject::getBinding().getType(), " + name + "Value)";
@@ -409,7 +422,9 @@ void writeArguments(
     const NomadString& machine = "machine"
 ) {
     if (std::ranges::any_of(parameters, [&](const BindingField& parameter) {
-        return isPrimitive(parameter.type) || findEnum(model, parameter.type) != nullptr;
+        return isPrimitive(parameter.type) ||
+            findEnum(model, parameter.type) != nullptr ||
+            isArray(model, parameter.type);
     })) {
         source << "    const auto* callable = " << callable << ";\n";
     }
@@ -450,6 +465,10 @@ NomadString convertedResult(
         return "::" + scopeName(model) + "::" + typeIdentifier(type) +
             "FromInteger(" + value + ".getValue().getIntegerValue())";
     }
+    if (isArray(model, type)) {
+        return "nomad::getBindingArrayValue(" + value + ")";
+    }
+
     const auto cpp = valueCppType(model, type);
     const auto indent = NomadString(indentation, ' ');
     const auto argumentIndent = indent + "    ";
@@ -1157,6 +1176,9 @@ void writeForeignResult(std::ostream& header, const BindingModel& model, const N
                 "            );\n";
         } else if (findDelegate(model, type) != nullptr) {
             header << "            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();\n";
+        } else if (isArray(model, type)) {
+            header << "            const auto value = nomad::makeBindingArrayValue("
+                "*callable->getReturnType(), returnValue);\n";
         } else {
             header << "            const auto value = returnValue.toValue(*machine);\n";
         }
@@ -1461,13 +1483,20 @@ void validateWrapperModel(
         for (const auto& method : type.methods) {
             addCallable(model, members, typeNames, type.name, method);
         }
+        std::set<NomadString> constructors;
         for (const auto& constructor : type.constructors) {
             std::set<NomadString> parameters;
+            NomadString signature;
             for (const auto& parameter : constructor) {
                 requireValueType(model, parameter.type);
+                signature += valueCppType(model, parameter.type) + ",";
                 if (!parameters.insert(parameterName(parameter)).second) {
                     generatorError("C++ constructor parameter name collision for '" + type.name + "'");
                 }
+            }
+
+            if (!constructors.insert(signature).second) {
+                generatorError("C++ constructor overload signature collision for '" + type.name + "'");
             }
         }
 

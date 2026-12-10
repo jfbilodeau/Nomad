@@ -2,6 +2,8 @@
 
 #include <nomad/modules/TypeAdapter.hpp>
 
+#include <nomad/collections/Array1Type.hpp>
+
 #include <nomad/compiler/CompilerDiagnostic.hpp>
 
 #include <nomad/modules/AdapterResolution.hpp>
@@ -29,6 +31,20 @@ namespace {
 
 [[noreturn]] void adapterError(const NomadString& message) {
     throw NomadException("Type adapter: " + message);
+}
+
+Array1dObject* requireArrayValue(const Type& type, NomadObject* object) {
+    const auto* expected = dynamic_cast<const Array1Type*>(&type);
+    if (expected == nullptr) {
+        adapterError("expected a writable one-dimensional array type");
+    }
+
+    auto* array = dynamic_cast<Array1dObject*>(object);
+    if (array == nullptr || array->getElementType() != expected->getElementType()) {
+        adapterError("array has an incompatible element type or runtime, or is unbound");
+    }
+
+    return array;
 }
 
 const CompositeType* resolveAdapterType(Runtime& runtime, const BindingType& contract) {
@@ -286,6 +302,8 @@ void TypeAdapter::validateStructStorage(const std::span<const RuntimeValue> stor
 
         if (const auto* callback = type->asCallback()) {
             adapter::requireCallbackValue(*callback, object);
+        } else if (dynamic_cast<const Array1Type*>(type) != nullptr) {
+            (void)requireArrayValue(*type, object);
         } else if (const auto* script = object->asScriptObject()) {
             if (script->getClassType() != type) {
                 adapterError("object field belongs to another type or runtime");
@@ -348,6 +366,22 @@ InterpreterValue makeBindingStringValue(const Type& type, const NomadString& tex
     value.setStringValue(text);
 
     return InterpreterValue(&type, value);
+}
+
+InterpreterValue makeBindingArrayValue(const Type& type, const Array1dObjectRef& array) {
+    RuntimeValue value;
+    value.setObjectValue(requireArrayValue(type, array.get()));
+
+    return InterpreterValue(&type, value);
+}
+
+Array1dObjectRef getBindingArrayValue(const InterpreterValue& value) {
+    const auto* type = value.getType();
+    if (type == nullptr) {
+        adapterError("array value has no type");
+    }
+
+    return Array1dObjectRef(requireArrayValue(*type, value.getValue().getObjectValue()));
 }
 
 } // namespace nomad
