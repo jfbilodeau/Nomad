@@ -34,6 +34,7 @@
 #include <LanguageTestFixture.hpp>
 #include <TestDirectory.hpp>
 #include <TestGameEntity.hpp>
+#include <TestGameResources.hpp>
 #include <TestSystemFunctions.hpp>
 #include <TestGameGeometry.hpp>
 
@@ -1576,10 +1577,12 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_shares_source_native_and_legacy_s
 
 BOOST_AUTO_TEST_CASE(entity_animation_identity_defers_lookup_and_preserves_playback_requests) {
     auto game = createGame();
+    compileGameResources(runtime);
     runtime.initializeScripts();
-    Sprite firstFrame("identity0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite secondFrame("identity1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite thirdFrame("identity2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    const auto frameTexture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Sprite firstFrame(*game, "identity0", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite secondFrame(*game, "identity1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite thirdFrame(*game, "identity2", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     auto* animations = game->getResources()->getAnimations();
     for (const auto& key : {
         std::vector<NomadString>{"hero", "idle", "south"},
@@ -1666,6 +1669,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_defers_lookup_and_preserves_playb
 
 BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_callback_reload) {
     auto game = createGame();
+    compileGameResources(runtime);
     auto completions = 0;
     Entity* animatedEntity = nullptr;
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -1686,9 +1690,10 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
         "target.animationDuration = 3\nrecordAnimationCompletion\nend\nend"
     );
     runtime.initializeScripts();
-    Sprite firstFrame("clock0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite secondFrame("clock1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite thirdFrame("clock2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    const auto frameTexture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Sprite firstFrame(*game, "clock0", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite secondFrame(*game, "clock1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite thirdFrame(*game, "clock2", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     auto* animations = game->getResources()->getAnimations();
     (void)animations->registerAnimation("clock", "idle", "south", {&firstFrame, &secondFrame, &thirdFrame});
     const auto* animation = animations->getAnimation("clock", "idle", "south");
@@ -1871,6 +1876,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_callbacks_release_on_replacement_clear_and
 
 BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context_and_next_completion) {
     auto game = createGame();
+    compileGameResources(runtime);
     std::vector<NomadInteger> stages;
     Entity* animatedEntity = nullptr;
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -1899,8 +1905,9 @@ BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context
         "assert this.opacity == 0.25\nend\nend"
     );
     runtime.initializeScripts();
-    Sprite first("rearm0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite second("rearm1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    const auto frameTexture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Sprite first(*game, "rearm0", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second(*game, "rearm1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     auto* animations = game->getResources()->getAnimations();
     (void)animations->registerAnimation("callback", "idle", "south", {&first, &second});
     Scene scene(game.get(), 1);
@@ -1942,6 +1949,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context
 
 BOOST_AUTO_TEST_CASE(entity_animation_clip_changes_preserve_frame_index_and_reverse_boundary) {
     auto game = createGame();
+    compileGameResources(runtime);
     auto completions = 0;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "recordAnimationBoundary",
@@ -1952,10 +1960,11 @@ BOOST_AUTO_TEST_CASE(entity_animation_clip_changes_preserve_frame_index_and_reve
     ).isValid());
     const auto completion = compile("animationBoundary", "recordAnimationBoundary");
     runtime.initializeScripts();
-    Sprite first("boundary0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite second("boundary1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite third("boundary2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite fourth("boundary3", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    const auto frameTexture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Sprite first(*game, "boundary0", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second(*game, "boundary1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite third(*game, "boundary2", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite fourth(*game, "boundary3", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     Animation original("original", "idle", "south", {&first, &second, &third});
     Animation replacement("replacement", "idle", "south", {&first, &second, &third, &fourth});
     Scene scene(game.get(), 1);
@@ -2002,12 +2011,14 @@ BOOST_AUTO_TEST_CASE(entity_animation_clip_changes_preserve_frame_index_and_reve
 
 BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countdown_reload) {
     auto game = createGame();
-    Sprite first("completion0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite second("completion1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite third("completion2", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite replacementFirst("replacement0", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite replacementSecond("replacement1", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Sprite stopped("stopped", nullptr, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    compileGameResources(runtime);
+    const auto frameTexture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Sprite first(*game, "completion0", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second(*game, "completion1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite third(*game, "completion2", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite replacementFirst(*game, "replacement0", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite replacementSecond(*game, "replacement1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite stopped(*game, "stopped", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     Animation original("original", "idle", "south", {&first, &second, &third});
     Animation replacement("replacement", "idle", "south", {&replacementFirst, &replacementSecond});
     Entity* animatedEntity = nullptr;
@@ -4378,11 +4389,14 @@ BOOST_AUTO_TEST_CASE(script_preparation_runs_host_compilation_on_a_worker)
     auto game = createGame(false);
     const auto mainThread = std::this_thread::get_id();
     std::thread::id compilationThread;
-    game->prepareScripts([this, &compilationThread] {
+    const auto compilation = game->prepareScripts([this, &compilationThread] {
         compilationThread = std::this_thread::get_id();
         compile("prepared", "return 17\n");
+
+        return CompilationResult{};
     });
 
+    BOOST_REQUIRE(compilation.succeeded());
     BOOST_TEST(compilationThread != mainThread);
     RuntimeValue result;
     virtualMachine->executeFunction(runtime.getScriptFunctionId("prepared"), {}, result);
@@ -4398,8 +4412,10 @@ BOOST_AUTO_TEST_CASE(sprite_loading_is_deferred_until_script_preparation)
     auto compiled = false;
 
     BOOST_CHECK_THROW(
-        game->prepareScripts([&compiled] {
+        (void)game->prepareScripts([&compiled] {
             compiled = true;
+
+            return CompilationResult{};
         }),
         SpritePackerException
     );
@@ -4411,7 +4427,7 @@ BOOST_AUTO_TEST_CASE(script_preparation_propagates_host_compilation_failure)
     auto game = createGame(false);
 
     BOOST_CHECK_EXCEPTION(
-        game->prepareScripts([] {
+        (void)game->prepareScripts([]() -> CompilationResult {
             throw std::runtime_error("Host compilation failed");
         }),
         std::runtime_error,

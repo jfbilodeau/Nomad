@@ -110,7 +110,7 @@ TextureManager* ResourceManager::getTextures() {
     return &m_textures;
 }
 
-NomadIndex ResourceManager::loadSpriteRoots(
+PreparedSpriteBatch ResourceManager::prepareSpriteRoots(
     const std::vector<NomadPath>& directories,
     const bool directoriesExplicitlyConfigured,
     const NomadInteger maxTextureSize,
@@ -120,7 +120,6 @@ NomadIndex ResourceManager::loadSpriteRoots(
     std::vector<PackedSpriteGroup> groups;
     std::set<NomadString> groupNames;
     std::set<NomadString> spriteNames;
-    NomadIndex spriteCount = 0;
     const auto resourcePath = pathFromUtf8(m_basePath);
     const auto directoryRequired =
         directoriesExplicitlyConfigured && !missingDirectoriesAllowed;
@@ -141,8 +140,6 @@ NomadIndex ResourceManager::loadSpriteRoots(
                 );
             }
 
-            spriteCount += group.sprites.size();
-
             for (const auto& sprite : group.sprites) {
                 if (!spriteNames.insert(stringToLowerAscii(sprite.name)).second) {
                     throw SpriteCatalogException(
@@ -160,22 +157,14 @@ NomadIndex ResourceManager::loadSpriteRoots(
         );
     }
 
-    registerPackedSprites(groups);
-    return spriteCount;
+    return preparePackedSprites(groups);
 }
 
-void ResourceManager::registerPackedSprites(const std::vector<PackedSpriteGroup>& groups) {
+PreparedSpriteBatch ResourceManager::preparePackedSprites(const std::vector<PackedSpriteGroup>& groups) {
     std::set<NomadString> textureNames;
     std::set<NomadString> spriteNames;
     NomadIndex textureCount = 0;
     NomadIndex spriteCount = 0;
-
-    for (NomadIndex index = 0; index < m_textures.getTextureCount(); ++index) {
-        textureNames.insert(stringToLowerAscii(m_textures.getTexture(toNomadId(index))->getName()));
-    }
-    for (NomadIndex index = 0; index < m_sprites.getSpriteCount(); ++index) {
-        spriteNames.insert(stringToLowerAscii(m_sprites.getSprite(toNomadId(index))->getName()));
-    }
 
     for (const auto& group : groups) {
         if (group.name.empty()) {
@@ -218,15 +207,13 @@ void ResourceManager::registerPackedSprites(const std::vector<PackedSpriteGroup>
         }
     }
 
-    std::vector<TextureRef> textures;
-    std::vector<std::vector<const Texture*>> groupTextures;
-    textures.reserve(textureCount);
-    groupTextures.reserve(groups.size());
+    PreparedSpriteBatch batch;
+    batch.textures.reserve(textureCount);
+    batch.sprites.reserve(spriteCount);
     auto* renderer = m_game->getCanvas()->getSdlRenderer();
 
     for (const auto& group : groups) {
-        auto& pages = groupTextures.emplace_back();
-        pages.reserve(group.pages.size());
+        const auto textureOffset = batch.textures.size();
 
         for (NomadIndex pageIndex = 0; pageIndex < group.pages.size(); ++pageIndex) {
             const auto& page = group.pages[pageIndex];
@@ -240,31 +227,70 @@ void ResourceManager::registerPackedSprites(const std::vector<PackedSpriteGroup>
             }
 
             auto texture = TextureRef::adopt(new Texture(textureName, *m_game, std::move(sdlTexture)));
-            pages.push_back(texture.get());
-            textures.push_back(std::move(texture));
+            batch.textures.push_back(std::move(texture));
+        }
+
+        for (const auto& sprite : group.sprites) {
+            batch.sprites.push_back({
+                sprite.name,
+                batch.textures[textureOffset + sprite.page],
+                sprite.source,
+                sprite.frame
+            });
+        }
+    }
+
+    return batch;
+}
+
+void ResourceManager::publishPreparedSprites(PreparedSpriteBatch batch) {
+    std::set<NomadString> textureNames;
+    std::set<NomadString> spriteNames;
+    for (auto index = NomadIndex{0}; index < m_textures.getTextureCount(); ++index) {
+        textureNames.insert(stringToLowerAscii(m_textures.getTexture(toNomadId(index))->getName()));
+    }
+
+    for (auto index = NomadIndex{0}; index < m_sprites.getSpriteCount(); ++index) {
+        spriteNames.insert(stringToLowerAscii(m_sprites.getSprite(toNomadId(index))->getName()));
+    }
+
+    for (const auto& texture : batch.textures) {
+        if (!textureNames.insert(stringToLowerAscii(texture->getName())).second) {
+            throw ResourceException("Packed texture name is already registered: '" + texture->getName() + "'");
+        }
+    }
+
+    for (const auto& sprite : batch.sprites) {
+        if (!spriteNames.insert(stringToLowerAscii(sprite.name)).second) {
+            throw ResourceException("Packed sprite name is already registered: '" + sprite.name + "'");
         }
     }
 
     std::vector<std::unique_ptr<Sprite>> sprites;
-    sprites.reserve(spriteCount);
-
-    for (NomadIndex groupIndex = 0; groupIndex < groups.size(); ++groupIndex) {
-        const auto& group = groups[groupIndex];
-
-        for (const auto& sprite : group.sprites) {
-            sprites.push_back(std::make_unique<Sprite>(
-                sprite.name,
-                groupTextures[groupIndex][sprite.page],
-                sprite.source,
-                sprite.frame
-            ));
-        }
+    sprites.reserve(batch.sprites.size());
+    for (const auto& sprite : batch.sprites) {
+        sprites.push_back(std::make_unique<Sprite>(
+            *m_game,
+            sprite.name,
+            sprite.texture,
+            sprite.source,
+            sprite.frame
+        ));
     }
 
-    m_textures.reserveAdditionalTextures(textures.size());
+    m_textures.reserveAdditionalTextures(batch.textures.size());
     m_sprites.reserveAdditionalSprites(sprites.size());
-    m_textures.commitPreparedTextures(std::move(textures));
+    m_textures.commitPreparedTextures(std::move(batch.textures));
     m_sprites.commitPreparedSprites(std::move(sprites));
+}
+
+void ResourceManager::registerPackedSprites(const std::vector<PackedSpriteGroup>& groups) {
+    publishPreparedSprites(preparePackedSprites(groups));
+}
+
+void ResourceManager::releaseScriptState() noexcept {
+    m_animations.clearAnimations();
+    m_sprites.clearSprites();
 }
 
 NomadString ResourceManager::makeResourceName(const NomadString& basePath, const NomadString& fileName) {

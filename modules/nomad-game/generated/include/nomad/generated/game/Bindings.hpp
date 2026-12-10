@@ -32,6 +32,7 @@ class Point;
 class PointF;
 class Rectangle;
 class RectangleF;
+class Sprite;
 class Texture;
 class game_Entity;
 class PhysicsCollisionHandler;
@@ -457,6 +458,58 @@ public:
 
 private:
     std::array<nomad::RuntimeValue, 4> m_values{};
+};
+
+class Sprite final : public nomad::ObjectTypeWrapper {
+public:
+    Sprite(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static Sprite create(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& nameArgument,
+        const ::nomad::generated::game::Texture& textureArgument,
+        const ::nomad::generated::game::Rectangle& sourceArgument,
+        const ::nomad::generated::game::Rectangle& frameArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Rectangle getFrame(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setFrame(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Rectangle& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Rectangle getSource(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSource(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Rectangle& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Texture getTexture(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTexture(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Texture& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getWidth(
+        nomad::VirtualMachine& machine
+    ) const;
 };
 
 class Texture final : public nomad::ObjectTypeWrapper {
@@ -1485,6 +1538,7 @@ struct DeferredTypes {
     const nomad::Type* pointF;
     const nomad::Type* rectangle;
     const nomad::Type* rectangleF;
+    const nomad::Type* sprite;
     const nomad::Type* texture;
     const nomad::Type* entity;
     const nomad::Type* physicsCollisionHandler;

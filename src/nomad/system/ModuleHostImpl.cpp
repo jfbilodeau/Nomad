@@ -408,14 +408,24 @@ CompilationResult ModuleHostImpl::compileSources(const SourceBatch& sources, con
     }
     m_compilationFailed = true;
     CompilationResult result;
-    prepareCompilation([&] {
-        result = nomad::compileSources(sources, *m_compiler, target, m_compilerOptions);
-    });
+    try {
+        prepareCompilation([&] {
+            result = nomad::compileSources(sources, *m_compiler, target, m_compilerOptions);
+
+            return result;
+        });
+    } catch (...) {
+        m_compilationFailed = true;
+
+        throw;
+    }
+
     m_compilationFailed = !result.succeeded();
+
     return result;
 }
 
-void ModuleHostImpl::prepareCompilation(const std::function<void()>& compileScripts) {
+void ModuleHostImpl::prepareCompilation(const std::function<CompilationResult()>& compileScripts) {
     if (m_mode == ModuleMode::Packaging) {
         throw ModuleException("Packaging sessions cannot compile scripts");
     }
@@ -438,7 +448,7 @@ void ModuleHostImpl::prepareCompilation(const std::function<void()>& compileScri
         if (invoked.exchange(true)) {
             throw ModuleException("Compilation coordinator invoked compilation more than once");
         }
-        compileScripts();
+        return compileScripts();
     };
     {
         BOOST_SCOPE_EXIT_ALL(=) {

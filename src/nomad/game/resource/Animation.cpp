@@ -137,4 +137,8 @@ const Animation* AnimationManager::getAnimation(
     return m_animations[animation_id].get();
 }
 
+void AnimationManager::clearAnimations() noexcept {
+    m_animations.clear();
+}
+
 } // nomad

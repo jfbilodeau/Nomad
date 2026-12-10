@@ -735,6 +735,43 @@ BOOST_AUTO_TEST_CASE(game_module_texture_interface_rejects_source_construction_a
     }
 }
 
+BOOST_AUTO_TEST_CASE(game_module_sprite_descriptor_restricts_construction_but_not_ordinary_metadata) {
+    const TestDirectory directory("host-game-sprite-interface");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    const std::pair<NomadString, NomadString> attempts[]{
+        {"fun make texture:Texture\nreturn new Sprite \"sprite\" texture (new Rectangle) (new Rectangle)\nend",
+            "private"},
+        {"fun write value:Sprite\nvalue.width = 7\nend", "read-only"},
+        {"fun write value:Sprite\nvalue.height = 9\nend", "read-only"}
+    };
+    for (const auto& [source, expected] : attempts) {
+        BOOST_TEST_CONTEXT(source) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const auto compilation = host->compileSources(
+                {{{"main", {"sprite-interface.nomad", source}}}, {}},
+                CompilationTarget::Analysis
+            );
+            BOOST_TEST(!compilation.succeeded());
+            BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [&expected](const auto& diagnostic) {
+                return diagnostic.severity == CompilerDiagnosticSeverity::Error &&
+                    diagnostic.message.find(expected) != NomadString::npos;
+            }));
+        }
+    }
+
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const auto compilation = host->compileSources({{{"main", {"sprite-writes.nomad",
+        "fun write value:Sprite texture:Texture\n"
+        "value.name = \"changed\"\nvalue.texture = texture\n"
+        "value.source = new Rectangle 1 2 3 4\n"
+        "value.frame.x = 5\nend"
+    }}}, {}}, CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+}
+
 BOOST_AUTO_TEST_CASE(game_module_rectangle_edge_properties_reject_compiled_assignments) {
     const TestDirectory directory("host-game-read-only-edges");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
@@ -4028,6 +4065,14 @@ BOOST_AUTO_TEST_CASE(compilation_coordinator_clears_temporary_callbacks_on_all_e
                 BOOST_CHECK_THROW(
                     static_cast<void>(compileFixture(*host, CompilationTarget::Executable)),
                     NomadException
+                );
+                BOOST_CHECK_EXCEPTION(
+                    (void)host->run(),
+                    ModuleException,
+                    [](const ModuleException& error) {
+                        return NomadStringView(error.what()).find("after script compilation failed") !=
+                            NomadStringView::npos;
+                    }
                 );
             }
 

@@ -1115,7 +1115,7 @@ void Entity::setSpriteName(const NomadString& spriteName) {
     setSprite(sprite);
 }
 
-const NomadString& Entity::getSpriteName() const {
+NomadString Entity::getSpriteName() const {
     if (m_sprite == nullptr) {
         return NOMAD_EMPTY_STRING;
     }

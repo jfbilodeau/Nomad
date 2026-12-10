@@ -5,6 +5,8 @@
 #include <nomad/Nomad.hpp>
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/compiler/Compilation.hpp>
+
 #include <nomad/geometry/Point.hpp>
 #include <nomad/geometry/PointF.hpp>
 
@@ -42,6 +44,7 @@ class ScriptFunction;
 class Interpreter;
 class VirtualMachine;
 class WindowObject;
+struct PreparedSpriteBatch;
 
 using WindowObjectRef = Reference<WindowObject>;
 
@@ -130,7 +133,7 @@ public:
 
     void run();
     void quit();
-    void prepareScripts(std::function<void()> compile);
+    [[nodiscard]] CompilationResult prepareScripts(std::function<CompilationResult()> compile);
     void executeEntry();
     void onEntryExecuted();
     void releaseScriptState();
@@ -272,9 +275,9 @@ private:
     void createPathToFile(const NomadString& fileName) const;
     void loadTextIntoConst(const NomadString& languageCode) const;
 
-    void loadSpritesAndCompileScripts(std::function<void()> compile);
+    [[nodiscard]] CompilationResult loadSpritesAndCompileScripts(std::function<CompilationResult()> compile);
     [[nodiscard]] NomadIndex loadAudio();
-    [[nodiscard]] NomadIndex loadSprites();
+    [[nodiscard]] PreparedSpriteBatch prepareSprites();
 
     void render(Canvas* canvas) const;
     void update();

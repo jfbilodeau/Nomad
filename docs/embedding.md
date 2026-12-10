@@ -4157,6 +4157,68 @@ parsing. Create and configure the runtime and compiler explicitly, then use
 compilation, use the module host's compilation API so its configured compiler
 and module lifecycle are preserved.
 
+## Source Sprite descriptors and publication
+
+The game module's ordinary `Sprite` class stores its writable `name`, `texture`,
+`source`, and `frame` fields. `source` and `frame` are integer `Rectangle` values;
+`width` and `height` are read-only source properties derived from the logical
+source rectangle. The constructor is private to Nomad callers and available to
+trusted generated bindings. There is no separate native metadata store.
+
+Native `Sprite` construction takes `Game&`, a name, a real `TextureRef`, and the
+two native integer rectangles. The Game must have an attached execution VM and
+the compiled game module declarations, including `Sprite`, `Texture`, and
+integer geometry, matching the generated bindings. Bind native implementations
+before use. Construction executes the actual Nomad Sprite constructor.
+
+Native `getName`, `getSource`, `getFrame`, and `Entity::getSpriteName` now return
+owning snapshots rather than references into metadata storage. The native
+Sprite retains a generated descriptor handle and borrows its Game only for
+calls; native Sprite pointers must not outlive that Game or its script-state
+shutdown. Use `getDescriptor()` to copy the generated handle for Nomad arguments
+or longer-lived metadata access:
+
+```cpp
+const auto descriptor = sprite->getDescriptor();
+const auto value = descriptor.toValue(machine);
+```
+
+The handle and Nomad values reference the same object. Source edits are visible
+to native getters, lookup, and rendering. `getTexture()` still returns a borrowed
+native texture pointer. Retained descriptor handles can read metadata after Game
+shutdown using a live VM of their Runtime; their texture reports invalid.
+The Runtime must outlive all such script objects and handles.
+
+`Game::prepareScripts` now takes a callback returning `CompilationResult` and
+returns that result to the host. Check `succeeded()` and surface its diagnostics
+before running. The module compilation coordinator's
+`ModuleContext::compileScripts` returns the same result; it is still invoked
+exactly once. This preserves compiler errors returned without exceptions rather
+than treating them as successful preparation. Exceptions continue to propagate.
+Failed preparation also keeps the module host unrunnable, including failures
+that occur after the compiler has completed successfully.
+
+Loading and GPU upload run alongside compilation without constructing script
+descriptors. After both succeed, every descriptor is constructed on the calling
+thread before either catalog is committed. Publication happens before normal
+application initialization; it does not initialize application hubs or execute
+the entry script. Standalone hosts attach their VM before preparation and compile
+executable declarations in the callback. ModuleHost supplies this wiring.
+
+For manual batches, `ResourceManager::preparePackedSprites` and
+`prepareSpriteRoots` return a `PreparedSpriteBatch` owning staged textures and
+plain metadata. Neither changes the catalogs. `publishPreparedSprites` consumes
+the batch after compilation and commits only when all descriptor construction
+and capacity reservation succeeds. Dropping a batch releases its staged
+resources. `registerPackedSprites` performs the two operations synchronously
+for an already prepared host. The former immediate `loadSpriteRoots` API is
+replaced by the explicit prepare/publish boundary.
+
+Script-state shutdown releases catalog descriptors before Runtime metadata is
+destroyed and clears cached animation pointers to them. It does not change the
+existing texture invalidation boundary or retain the Game through a descriptor.
+Rebuild native modules and embedding callers for these API changes.
+
 ## Native texture references
 
 Native `Texture` uses `TextureRef` for strong ownership.

@@ -56,6 +56,7 @@ public:
         const std::vector<Sprite*>& frames
     );
     [[nodiscard]] const Animation* getAnimation(const NomadString& name, const NomadString& variant, const NomadString& direction);
+    void clearAnimations() noexcept;
 
 private:
     ResourceManager* m_resources;

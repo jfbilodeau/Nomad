@@ -39,6 +39,40 @@ Assign a registered sprite directly to an entity:
 this.sprite.name = "sprites.ui.heart"
 ```
 
+## Sprite descriptors
+
+The root `Sprite` class holds the same metadata used by native sprite lookup,
+rendering, and legacy entity APIs. Construction is private; the embedding host
+supplies registered descriptors rather than a new source-level loader.
+
+| Member | Type | Access |
+| --- | --- | --- |
+| `name` | `string` | Read/write resource name |
+| `texture` | `Texture` | Read/write texture reference |
+| `source` | `Rectangle` | Read/write logical size and trimming offsets |
+| `frame` | `Rectangle` | Read/write region in the texture page |
+| `width` | `int` | Read-only `source.width` |
+| `height` | `int` | Read-only `source.height` |
+
+Both rectangles use integer pixels. Rendering selects the texture region from
+`frame` and adds the `source.x`/`source.y` trimming offsets to the sprite position.
+The logical width and height are not the trimmed texture-region dimensions.
+
+Sprite references share edits. Reading a rectangle into another variable makes
+an independent value; assign it back to replace the stored rectangle. Direct
+paths such as `sprite.frame.x = 2` edit the stored value. Edits do not repack
+texture pages or rebuild cached animation frame lists.
+
+Descriptors and texture metadata may be retained after Game shutdown while
+their Runtime lives. `sprite.texture.valid` then reports false; the descriptor's
+name and rectangles remain readable. A reference does not keep the Game or its
+renderer alive.
+
+Asset loading and texture upload finish alongside compilation. Descriptors are
+published as a complete batch only after successful compilation and before
+application initializers execute. Failed loading, compilation, or descriptor
+construction does not publish the staged entries.
+
 ## Animations
 
 Animation frames use the naming convention:

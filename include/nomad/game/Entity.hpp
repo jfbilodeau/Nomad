@@ -217,7 +217,7 @@ public:
     [[nodiscard]] NomadInteger getLayer() const;
 
     void setSpriteName(const NomadString& spriteName);
-    [[nodiscard]] const NomadString& getSpriteName() const;
+    [[nodiscard]] NomadString getSpriteName() const;
 
     void setSprite(const Sprite* sprite);
     [[nodiscard]] const Sprite* getSprite() const;

@@ -48,7 +48,7 @@ struct ModuleContext {
     std::span<const NomadString> arguments;
     std::function<void(int)> requestExit;
     std::function<bool()> pollExit;
-    std::function<void()> compileScripts;
+    std::function<CompilationResult()> compileScripts;
     const ProjectMetadata* projectMetadata;
     VirtualMachine* virtualMachine = nullptr;
 };

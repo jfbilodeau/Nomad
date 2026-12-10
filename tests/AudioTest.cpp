@@ -77,7 +77,7 @@ std::unique_ptr<Game> createAudioGame(VirtualMachine& machine, GameOptions optio
     auto game = Game::createForRuntime(&runtime, options, false);
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
     auto compiler = runtime.createCompiler();
-    game->prepareScripts([&] {
+    (void)game->prepareScripts([&] {
         const auto result = compileSources(loadSourcePaths(paths), *compiler);
         if (!result.succeeded()) {
             NomadString message = "Failed to compile audio test scripts";
@@ -86,6 +86,8 @@ std::unique_ptr<Game> createAudioGame(VirtualMachine& machine, GameOptions optio
             }
             throw GameException(message);
         }
+
+        return result;
     });
     game->setVirtualMachine(machine);
     runtime.initializeScripts();

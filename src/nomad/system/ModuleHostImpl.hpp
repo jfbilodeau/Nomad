@@ -51,7 +51,7 @@ private:
         bool bindingsRegistered = false;
     };
 
-    void prepareCompilation(const std::function<void()>& compileScripts);
+    void prepareCompilation(const std::function<CompilationResult()>& compileScripts);
 
     NomadConfiguration m_configuration;
     ProjectMetadata m_projectMetadata;

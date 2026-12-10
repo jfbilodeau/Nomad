@@ -116,6 +116,11 @@ Scripts are initialized after compilation and resource preparation, before the
 runnable module starts. Initialization failure or a shutdown request prevents
 application startup.
 
+For the game module, sprite loading and GPU upload may overlap compilation.
+Source Sprite descriptors are published only after both succeed, as a complete
+batch before application initializers. A failed compilation result does not
+publish staged resources.
+
 All modules in a running or analyzed application share one Runtime. Embedding
 hosts allow one active application/analysis module session per process; end that
 session before starting another. Generated binding contracts are validated

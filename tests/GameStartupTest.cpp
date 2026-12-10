@@ -5,6 +5,7 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/GameBindings.hpp>
 #include <nomad/game/WindowObject.hpp>
 
 #include <nomad/game/resource/ResourceManager.hpp>
@@ -33,8 +34,11 @@
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 
+#include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -94,9 +98,13 @@ std::unique_ptr<Game> createPreparedGame(
     auto& runtime = *machine.getRuntime();
     compileSystemFunctions(runtime);
     auto game = Game::createForRuntime(&runtime, options, false);
+    game->setVirtualMachine(machine);
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
     auto compiler = runtime.createCompiler();
-    game->prepareScripts([&] {
+    compiler->registerSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    (void)game->prepareScripts([&] {
         const auto result = compileSources(loadSourcePaths(paths), *compiler);
         if (!result.succeeded()) {
             NomadString message = "Failed to compile functions";
@@ -105,8 +113,11 @@ std::unique_ptr<Game> createPreparedGame(
             }
             throw GameException(message);
         }
+
+        bindGameTypes(runtime);
+
+        return result;
     });
-    game->setVirtualMachine(machine);
 
     return game;
 }
@@ -348,7 +359,92 @@ BOOST_AUTO_TEST_CASE(reports_script_compilation_failure_after_loading_valid_spri
     const auto result = host->compileProject();
     BOOST_TEST(!result.succeeded());
     BOOST_TEST(!result.diagnostics.empty());
+    RuntimeValue window;
+    host->getRuntime()->getConstantValue(host->getRuntime()->getConstantId("game.window"), window);
+    auto& game = window.asObject<WindowObject>()->getGame();
+    BOOST_TEST(game.getResources()->getSprites()->getSpriteCount() == 0U);
+    BOOST_TEST(game.getResources()->getTextures()->getTextureCount() == 0U);
     BOOST_CHECK_THROW((void)host->run(), ModuleException);
+}
+
+BOOST_AUTO_TEST_CASE(publishes_source_sprites_after_compilation_and_before_application_initializers)
+{
+    TestDirectory directory("nomad_source_sprite_publication");
+    writeTextCatalogue(directory);
+    writePng(directory, "sprites/first.png");
+    writePng(directory, "sprites/second.png");
+    directory.write("scripts/main.nomad",
+        "hub publicationState\nready = markSpriteApplicationInitialization\nend\n");
+    selectDummyDrivers();
+    Runtime runtime;
+    compileSystemFunctions(runtime);
+    VirtualMachine machine(&runtime);
+    auto game = Game::createForRuntime(&runtime, makeOptions(directory), false);
+    game->setVirtualMachine(machine);
+    auto* resources = game->getResources();
+    const auto mainThread = std::this_thread::get_id();
+    std::thread::id compilationThread;
+    auto compilationFinished = std::atomic<bool>{false};
+    auto applicationInitialized = false;
+    auto constructions = 0;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeSpritePublication",
+        [&](VirtualMachine* active) {
+            ++constructions;
+            BOOST_TEST(active == &machine);
+            BOOST_TEST(std::this_thread::get_id() == mainThread);
+            BOOST_TEST(compilationFinished.load());
+            BOOST_TEST(!applicationInitialized);
+            BOOST_TEST(resources->getSprites()->getSpriteCount() == 0U);
+            BOOST_TEST(resources->getTextures()->getTextureCount() == 0U);
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "markSpriteApplicationInitialization",
+        [&] {
+            applicationInitialized = true;
+            BOOST_TEST(resources->getSprites()->getSpriteCount() == 2U);
+            BOOST_TEST(resources->getTextures()->getTextureCount() == 1U);
+
+            return true;
+        },
+        {},
+        ""
+    ).isValid());
+    auto sources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"},
+        SourceRoot{directory.getPath() / "scripts"}
+    });
+    const auto sprite = std::ranges::find(sources.sources, "$game.sprite", &ScriptSource::scriptName);
+    BOOST_REQUIRE(sprite != sources.sources.end());
+    const auto body = sprite->source.text.find("        this.name = name");
+    BOOST_REQUIRE(body != NomadString::npos);
+    sprite->source.text.insert(body, "        observeSpritePublication\n");
+    auto compiler = runtime.createCompiler();
+    const auto result = game->prepareScripts([&] {
+        compilationThread = std::this_thread::get_id();
+        const auto compilation = compileSources(sources, *compiler);
+        if (compilation.succeeded()) {
+            bindGameTypes(runtime);
+        }
+
+        compilationFinished.store(true);
+
+        return compilation;
+    });
+    BOOST_REQUIRE_MESSAGE(
+        result.succeeded(),
+        (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front()))
+    );
+    BOOST_TEST(compilationThread != mainThread);
+    BOOST_TEST(constructions == 2);
+    BOOST_TEST(!applicationInitialized);
+    BOOST_TEST(resources->getSprites()->getSpriteCount() == 2U);
+    runtime.initializeScripts();
+    BOOST_TEST(applicationInitialized);
 }
 
 BOOST_AUTO_TEST_CASE(reports_sprite_failure_after_successful_script_compilation)

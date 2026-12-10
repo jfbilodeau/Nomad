@@ -41,7 +41,9 @@ hubs with their own declarations.
 ## Texture references
 
 The root `Texture` class describes an existing native texture. References share
-the same resource rather than copying its pixels.
+the same resource rather than copying its pixels. A source
+[Sprite descriptor](sprites.md#sprite-descriptors) exposes its texture through
+the `texture` field.
 
 | Read-only property | Type | Meaning |
 | --- | --- | --- |

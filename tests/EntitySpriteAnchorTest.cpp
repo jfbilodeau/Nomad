@@ -3,6 +3,7 @@
 #include <TestDirectory.hpp>
 #include <TestGameEntity.hpp>
 #include <TestGameGeometry.hpp>
+#include <TestGameResources.hpp>
 #include <TestSystemFunctions.hpp>
 
 #include <nomad/game/Entity.hpp>
@@ -19,6 +20,7 @@
 #include <nomad/system/SystemFunctions.hpp>
 
 #include <nomad/game/resource/Sprite.hpp>
+#include <nomad/game/resource/ResourceManager.hpp>
 
 #include <boost/test/unit_test.hpp>
 
@@ -126,6 +128,7 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     game->setVirtualMachine(hostMachine);
     compileGameGeometry(*game->getRuntime());
     compileGameEntity(runtime);
+    compileGameResources(runtime);
     game->getRuntime()->initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(
@@ -136,7 +139,8 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
         75.0f,
         1
     );
-    const Sprite sprite("test", nullptr, Rectangle{0, 0, 32, 18}, Rectangle{0, 0, 32, 18});
+    const auto texture = game->getResources()->getTextures()->createTexture("test", 32, 18);
+    const Sprite sprite(*game, "test", texture, Rectangle{0, 0, 32, 18}, Rectangle{0, 0, 32, 18});
     entity.setSprite(&sprite);
     game->getCurrentContext()->reset(nullptr, &entity);
 

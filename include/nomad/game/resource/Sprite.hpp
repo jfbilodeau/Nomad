@@ -2,35 +2,42 @@
 
 #pragma once
 
-#include <nomad/geometry/Point.hpp>
-#include <nomad/geometry/Rectangle.hpp>
-
 #include <nomad/game/resource/Resource.hpp>
+#include <nomad/game/resource/Texture.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
+
+#include <nomad/geometry/Rectangle.hpp>
 
 namespace nomad {
 
-class Texture;
+class Game;
 
 ///////////////////////////////////////////////////////////////////////////////
 // Sprite
 ///////////////////////////////////////////////////////////////////////////////
 class Sprite {
 public:
-    Sprite(const NomadString& spriteName, const Texture* texture, const Rectangle& source, const Rectangle& frame);
+    Sprite(
+        Game& game,
+        const NomadString& spriteName,
+        const TextureRef& texture,
+        const Rectangle& source,
+        const Rectangle& frame
+    );
 
-    [[nodiscard]] const NomadString& getName() const;
-    [[nodiscard]] const Rectangle& getSource() const;
-    [[nodiscard]] const Rectangle& getFrame() const;
+    [[nodiscard]] NomadString getName() const;
+    [[nodiscard]] Rectangle getSource() const;
+    [[nodiscard]] Rectangle getFrame() const;
     [[nodiscard]] const Texture* getTexture() const;
+    [[nodiscard]] const generated::game::Sprite& getDescriptor() const;
 
     [[nodiscard]] NomadInteger getWidth() const;
     [[nodiscard]] NomadInteger getHeight() const;
 
 private:
-    NomadString m_name;
-    const Texture* m_texture;
-    Rectangle m_source;
-    Rectangle m_frame;
+    Game& m_game;
+    generated::game::Sprite m_descriptor;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -41,8 +48,8 @@ public:
     explicit SpriteManager(ResourceManager* resources);
 
     [[nodiscard]] NomadId registerSprite(
-        const NomadString& sprite_name,
-        const Texture* texture,
+        const NomadString& spriteName,
+        const TextureRef& texture,
         const Rectangle& source,
         const Rectangle& frame
     );
@@ -52,6 +59,7 @@ public:
     void getSpritesByPrefix(const NomadString& prefix, std::vector<Sprite*>& sprites) const;
     void reserveAdditionalSprites(NomadIndex additionalCount);
     void commitPreparedSprites(std::vector<std::unique_ptr<Sprite>> sprites) noexcept;
+    void clearSprites() noexcept;
 
 private:
     ResourceManager* m_resources;

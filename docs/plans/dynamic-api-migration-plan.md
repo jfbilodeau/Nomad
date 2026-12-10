@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls, requests/completion storage and numeric advancement, presentation, pause, geometry/vector, movement, and arrival state. Identity, layer, body/sprite/animation resources, text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls, requests/completion storage and numeric advancement, presentation, pause, geometry/vector, movement, and arrival state. Sprite metadata is source-owned behind the native selection/render bridge. Identity, layer, native body/texture resources, Animation data, text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -4452,6 +4452,83 @@ its native metadata with the ordinary source descriptor using integer Rectangle
 values and this Texture interface. Publication must stay transactional and run
 after compilation, not on the parallel loading path. Keep intrinsic-array
 binding support and Animation migration as later separate slices.
+
+##### Source Sprite metadata and transactional publication: implemented and validated
+
+The user approved replacing native Sprite metadata with one ordinary source
+descriptor. Sprite has a private constructor and writable name, texture, source,
+and frame fields; width and height are read-only source views of the logical
+source rectangle. Both rectangles are integer Rectangle values. There is no
+native metadata mirror, additional loader, new language restriction, or new VM
+instruction.
+
+The native Sprite is now a thin generated-handle bridge borrowing its Game for
+calls. Its name/source/frame getters and Entity::getSpriteName return owning
+snapshots; construction explicitly supplies Game and a real TextureRef.
+Native rendering, lookup, anchor/centering, and legacy readers observe the
+same source fields. Host fixtures supply compiled declarations, their VM, and
+real native textures rather than placeholder null-texture frames. Copies of the
+generated descriptor can survive Game shutdown while Runtime remains alive.
+
+PreparedSpriteBatch owns staged GPU textures and plain CPU metadata, not source
+objects. Native loading/upload still overlap compilation. On the calling thread,
+after both succeed, publication checks catalog collisions, constructs every
+source descriptor, and reserves both catalogs before either is committed.
+Dropping a staged/failed batch releases its ownership. There are no partially
+published staged entries on load, compile, or construction failure.
+
+Script-state shutdown releases catalog descriptors before Runtime metadata is
+destroyed and clears the native animation cache's borrowed Sprite pointers.
+Texture invalidation remains at the approved Game/renderer boundary. Native
+Animation ownership, lexical frame ordering, and lazy lookup policy are unchanged.
+
+The user separately approved propagating the existing CompilationResult through
+ModuleContext::compileScripts and Game::prepareScripts. Compiler errors can be
+returned without exceptions, so publication checks succeeded() rather than
+treating no exception as success. Existing diagnostics and worker/exception
+behavior remain available. A coupled host guard now preserves failure state if
+preparation throws after compiler completion; such a host cannot run application
+initializers or entry afterward.
+
+Validation completed:
+
+- The existing GCC startup/rendering and Entity-state CTests passed before
+  implementation.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- All ten selected GCC CTests passed: startup/rendering, Entity state, native
+  storage, game callbacks, tooling, bindings, audio, compiler exports, module/
+  runtime integration, and the packaged graphical consuming game.
+- Five new focused cases passed 79 native assertions, in addition to embedded
+  Nomad assertions. They cover shared mutable metadata/native identity, owning
+  snapshots, integer coordinates above float32's exact range, returned rectangle
+  copies, live texture replacement, private source construction, read-only views,
+  descriptor retention after Game teardown, and partial-descriptor rollback.
+- The actual second Nomad Sprite constructor was made to throw in an isolated
+  fixture: both catalogs stayed empty, the faulted VM was not reused, and SDL
+  cleanup verified staged GPU resources were invalidated once at teardown.
+- A construction observer verifies the caller thread and application VM, joined
+  successful compilation, no application initialization yet, and empty catalogs
+  during every descriptor constructor. Application initializers then see the
+  complete published batch.
+- A failed module compilation with valid assets leaves both catalogs empty.
+  Existing combined failure tests and the strengthened preparation-coordinator
+  before/after/skip startup guards pass. The final tooling rerun passed after
+  the guard fix.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Game binding generation is current and regenerated TextMate output is
+  reproducible. Exported documentation was checked for the exact writable
+  fields, integer read-only width/height, and no public constructor. Directly
+  related public/embedding/module guides were updated; refreshed strict MkDocs
+  validation passed.
+- Full unit suites, Release/Linux/macOS execution, hardware-GPU-specific checks,
+  and manual gameplay were not performed.
+
+Stop for review. Next review support for intrinsic-array values in the existing
+binding generator, so Animation can hold an ordinary Sprite[] without another
+collection or opaque bridge. Then move Animation keys/frame lists and suitable
+lookup behavior into Nomad as a separate slice, preserving cache identity,
+lexical ordering, and missing-result behavior. Do not change Entity/Scene
+lifecycle or callback dispatch implicitly.
 
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 

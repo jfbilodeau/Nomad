@@ -128,17 +128,18 @@ void Game::initialize()
     log::flush();
 }
 
-void Game::prepareScripts(std::function<void()> compile) {
-    loadSpritesAndCompileScripts(std::move(compile));
+CompilationResult Game::prepareScripts(std::function<CompilationResult()> compile) {
+    return loadSpritesAndCompileScripts(std::move(compile));
 }
 
-void Game::loadSpritesAndCompileScripts(std::function<void()> compile) {
+CompilationResult Game::loadSpritesAndCompileScripts(std::function<CompilationResult()> compile) {
     log::info("Loading sprites...");
 
     std::exception_ptr compilationFailure;
-    std::jthread compilationThread([&compile, &compilationFailure] {
+    CompilationResult compilation;
+    std::jthread compilationThread([&compile, &compilationFailure, &compilation] {
         try {
-            compile();
+            compilation = compile();
         } catch (...) {
             compilationFailure = std::current_exception();
         }
@@ -146,22 +147,15 @@ void Game::loadSpritesAndCompileScripts(std::function<void()> compile) {
 
     std::exception_ptr spriteFailure;
     const auto spriteStartTicks = SDL_GetTicks();
-    NomadIndex spriteCount = 0;
+    PreparedSpriteBatch sprites;
 
     try {
-        spriteCount = loadSprites();
+        sprites = prepareSprites();
     } catch (...) {
         spriteFailure = std::current_exception();
     }
 
     compilationThread.join();
-
-    if (!spriteFailure) {
-        log::info(
-            "Loaded " + toString(spriteCount) + " sprites in " +
-            toString(static_cast<NomadInteger>(SDL_GetTicks() - spriteStartTicks)) + "ms"
-        );
-    }
 
     if (spriteFailure && compilationFailure) {
         raiseError(
@@ -176,6 +170,19 @@ void Game::loadSpritesAndCompileScripts(std::function<void()> compile) {
     if (compilationFailure) {
         std::rethrow_exception(compilationFailure);
     }
+
+    if (!compilation.succeeded()) {
+        return compilation;
+    }
+
+    const auto spriteCount = sprites.sprites.size();
+    m_resourceManager->publishPreparedSprites(std::move(sprites));
+    log::info(
+        "Loaded " + toString(spriteCount) + " sprites in " +
+        toString(static_cast<NomadInteger>(SDL_GetTicks() - spriteStartTicks)) + "ms"
+    );
+
+    return compilation;
 }
 
 void Game::initializeHeadless()
@@ -241,6 +248,10 @@ void Game::releaseScriptState() {
         return true;
     });
     m_scenes.clear();
+    if (m_resourceManager != nullptr) {
+        m_resourceManager->releaseScriptState();
+    }
+
     m_currentContext.reset(nullptr, nullptr);
     m_onWindowClose.reset();
     m_onWindowGainFocus.reset();
@@ -1577,12 +1588,12 @@ void Game::loadTextIntoConst(const NomadString& languageCode) const {
     }
 }
 
-NomadIndex Game::loadSprites() {
+PreparedSpriteBatch Game::prepareSprites() {
     const auto directories = m_options.sprites.directories.value_or(
         std::vector<NomadPath>{"sprites"}
     );
 
-    return m_resourceManager->loadSpriteRoots(
+    return m_resourceManager->prepareSpriteRoots(
         directories,
         m_options.sprites.directories.has_value(),
         m_options.sprites.maxTextureSize.value_or(2048),

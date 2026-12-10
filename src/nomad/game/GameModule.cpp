@@ -110,7 +110,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     };
 
     if (context->mode == nomad::ModuleMode::Application) {
-        callbacks->prepareCompilation = [game, context] { game->prepareScripts(context->compileScripts); };
+        callbacks->prepareCompilation = [game, context] { (void)game->prepareScripts(context->compileScripts); };
         callbacks->run = [game] { return runModule(*game); };
         callbacks->exit = [game] { game->quit(); };
     }
