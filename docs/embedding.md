@@ -29,8 +29,8 @@ Neither the interpreter nor its context creates or owns a VM. Interpreters are
 noncopyable, and `interpreter.getVirtualMachine()` returns the borrowed VM by reference.
 
 Create an owning Runtime with `Runtime::create()`, which returns
-`std::unique_ptr<Runtime>`. Direct construction is private. This factory preserves
-the existing built-in initialization; it does not opt into core-first bootstrap.
+`std::unique_ptr<Runtime>`. Direct construction is private. The factory initializes
+the compiled-in core before returning; a core initialization failure throws.
 
 `Runtime::createVirtualMachine()` returns a new caller-owned VM. Retain that VM
 for repeated execution; Runtime does not cache or own an ordinary execution VM.
@@ -59,28 +59,30 @@ Runtime executes that once-only initialization using a temporary VM, then
 discards it.
 Raw VM `run` and prepared-frame execution retain their lower-level contracts.
 
-## Opt-in built-in core bootstrap POC
+## Built-in core initialization
 
-The experimental core bootstrap uses the regular Runtime with an explicit
-initialization stage:
+`Runtime::create()` is the single public creation factory:
 
 ```cpp
 #include <nomad/core/Bindings.hpp>
-#include <nomad/core/CoreModule.hpp>
 #include <nomad/script/Runtime.hpp>
 
-auto runtime = nomad::Runtime::createForBootstrap();
-nomad::registerCoreModule(*runtime);
+auto runtime = nomad::Runtime::create();
 auto compiler = runtime->createCompiler();
 ```
 
-Before core registration, this bootstrap Runtime has no `string` type.
-Register core before configuring or compiling string-dependent modules.
-Registration compiles the embedded core declarations, creates the canonical
-native-backed string type, and binds its generated foreign implementations.
-No SDK directory, module DLL, or source-file access is required. Repeating
-successful registration on the same Runtime has no effect; separate runtimes
-have separate metadata. Discard a Runtime if bootstrap fails.
+The factory compiles the embedded core declarations, creates the canonical
+native-backed string type, and binds its generated foreign implementations
+before callers configure or compile optional modules. Core is compiled into
+`Nomad::Language`, not loaded as a DLL module. No SDK directory or source-file
+access is required, and core is available with no configured modules. Do not
+list it as an optional DLL module.
+
+Core registration runs outside the Runtime constructor. A failure propagates
+without returning a partially initialized Runtime. Repeating `registerCoreModule`
+on a ready Runtime is harmless; separate runtimes have separate metadata.
+The former `createForBootstrap()` factory and legacy string registrations are
+removed.
 
 Core source declares all existing string properties and methods: `length`,
 `byteLength`, `isEmpty`, casing, trimming, and case-sensitive searches. Their
@@ -90,11 +92,9 @@ and operators retain their native registration. `StringBinding`
 aliases the generated core string handle; string parameters/results still use
 `NomadString`. Bindings retain no VM or Runtime; keep their Runtime alive.
 
-`Runtime::create()` and ModuleHost startup retain their existing initialization. They
-remain on the existing registration path during this opt-in POC; do not call
-`registerCoreModule` on a Runtime returned by `Runtime::create()`. The default cutover,
-other modules' shared-compilation lifecycle, and a string comparison API are
-separate work.
+ModuleHost uses the same factory. Optional modules retain their shared
+compilation lifecycle; creating core does not run application initializers or
+the application entry point.
 
 ### Native-backed source declarations
 
@@ -127,7 +127,7 @@ No implicit constructor or stored-field initializer is added.
 
 ### Direct native binding POC
 
-The generated core interface provides `registerStringType<Native>(runtime)`
+Internally, the generated core interface provides `registerStringType<Native>(runtime)`
 before source compilation and `bindStringMembers<Native>(runtime)` after its
 declarations exist. Core uses the existing `NomadStringObject`; it adds no
 adapter object, separate state allocation, or host-handle forwarding on native
@@ -158,8 +158,7 @@ string method contract.
 
 This POC supports properties and methods on factory-backed class interfaces.
 It does not add direct native constructors, change ordinary generated foreign
-implementation contracts, add a foreign indexer declaration, or switch the default
-startup to core-first. Generated host handles remain available for C++ callers
+implementation contracts, or add a foreign indexer declaration. Generated host handles remain available for C++ callers
 invoking Nomad, but are not used on the direct native invocation path.
 
 ## Experimental generated script bindings

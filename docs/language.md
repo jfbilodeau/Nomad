@@ -519,8 +519,8 @@ end
 Unlike an ordinary class, this creates the type through its native factory and
 contains only foreign member declarations. It adds no stored fields or implicit
 constructor. The type must not already exist. Declaring a foreign class without
-the matching host factory is an error. See the [core bootstrap POC](embedding.md#opt-in-built-in-core-bootstrap-poc)
-for the experimental string interface and its current opt-in boundary.
+the matching host factory is an error. See [built-in core initialization](embedding.md#built-in-core-initialization)
+for the source-declared string interface and its automatic availability.
 
 ## Private instance members
 

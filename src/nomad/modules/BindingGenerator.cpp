@@ -829,7 +829,8 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
 BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     const auto selected = loadModuleManifest(options.moduleDirectory);
     const auto createRuntime = [&selected] {
-        auto runtime = selected.name == "core" ? Runtime::createForBootstrap() : Runtime::create();
+        auto runtime = selected.name == "core" ?
+            std::unique_ptr<Runtime>(new Runtime) : Runtime::create();
         if (selected.name == "core") {
             generated::core::registerStringType<NomadStringObject>(*runtime);
         }

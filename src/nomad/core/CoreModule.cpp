@@ -20,7 +20,7 @@ void registerCoreModule(Runtime& runtime) {
     }
 
     if (runtime.getTypeByName(STRING_TYPE_NAME) != nullptr) {
-        throw NomadException("Core bootstrap requires Runtime::createForBootstrap()");
+        throw NomadException("Cannot initialize core: string is already declared");
     }
 
     generated::core::registerStringType<NomadStringObject>(runtime);

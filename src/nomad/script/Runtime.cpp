@@ -8,7 +8,7 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/FunctionTemplate.hpp>
 
-#include <nomad/core/Bindings.hpp>
+#include <nomad/core/CoreModule.hpp>
 
 #include <nomad/interpreter/InterpreterCallFrame.hpp>
 
@@ -54,14 +54,13 @@ void Runtime::decreaseObjectCount() noexcept {
 }
 
 std::unique_ptr<Runtime> Runtime::create() {
-    return std::unique_ptr<Runtime>(new Runtime(false));
+    auto runtime = std::unique_ptr<Runtime>(new Runtime);
+    registerCoreModule(*runtime);
+
+    return runtime;
 }
 
-std::unique_ptr<Runtime> Runtime::createForBootstrap() {
-    return std::unique_ptr<Runtime>(new Runtime(true));
-}
-
-Runtime::Runtime(const bool bootstrap):
+Runtime::Runtime():
     m_typeManager(*this),
     m_scriptBindings(std::make_unique<ScriptBindings>(*this))
 {
@@ -83,17 +82,12 @@ Runtime::Runtime(const bool bootstrap):
     }
 
     // Types
-    if (!bootstrap) {
-        generated::core::registerStringType<NomadStringObject>(*this);
-    }
-
     if (
         registerType(std::make_unique<VoidType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<IdType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FloatType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<IntegerType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<BooleanType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        (!bootstrap && createNativeClass(STRING_TYPE_NAME).isInvalid()) ||
         registerType(std::make_unique<FileNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionLineNumberType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
@@ -121,7 +115,6 @@ Runtime::Runtime(const bool bootstrap):
         m_booleanType == nullptr ||
         m_integerType == nullptr ||
         m_floatType == nullptr ||
-        (!bootstrap && m_stringType == nullptr) ||
         m_delegateCallbackType == nullptr ||
         m_delegateDispatchType == nullptr ||
         m_fileNameType == nullptr ||
@@ -233,11 +226,6 @@ Runtime::Runtime(const bool bootstrap):
     registerBinaryOperator(BinaryOperator::LessThanEqual, typeFloat, typeFloat, typeBoolean, OpCodes::op_float_less_than_or_equal, foldFloatBinaryLessThanEqual);
     registerBinaryOperator(BinaryOperator::GreaterThan, typeFloat, typeFloat, typeBoolean, OpCodes::op_float_greater_than, foldFloatBinaryGreaterThan);
     registerBinaryOperator(BinaryOperator::GreaterThanEqual, typeFloat, typeFloat, typeBoolean, OpCodes::op_float_greater_than_or_equal, foldFloatBinaryGreaterThanEqual);
-
-    if (!bootstrap) {
-        initializeStringMembers();
-        registerLegacyStringMembers(this);
-    }
 
     registerKeyword("fun", NomadDoc("Function declaration"));
     registerKeyword("class", NomadDoc("Declares a closed class type"));

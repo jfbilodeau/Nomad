@@ -76,19 +76,22 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
         }
     }
 
-    if (includeScript) {
+    {
         std::vector<const Type*> types;
         runtime->getTypes(types);
         for (const auto* type : types) {
             const auto* composite = type->asCompositeType();
             if (composite == nullptr || type->isInternal()) continue;
             for (const auto* variable : composite->getVariables()) {
-                if (!canAccessMember(*runtime, variable->getId())) continue;
+                if (!includeScript || !canAccessMember(*runtime, variable->getId())) continue;
                 members.emplace_back(variable->getId(), MemberType::Variable, type, variable->getName());
             }
             for (const auto* property : composite->getProperties()) {
                 if (
                     property->asNativeProperty() != nullptr ||
+                    (!includeScript &&
+                        runtime->getNativeMethod(property->getGetterCallableId()) == nullptr &&
+                        runtime->getNativeMethod(property->getSetterCallableId()) == nullptr) ||
                     !canAccessMember(*runtime, property->getId())
                 ) {
                     continue;
@@ -101,6 +104,7 @@ std::vector<MemberDocumentationInfo> getMemberDocumentation(const Runtime* runti
             }
             for (const auto* method : composite->getMethods()) {
                 if (
+                    !includeScript ||
                     method->asScriptMethod() == nullptr ||
                     method->getShortName().find('$') != NomadString::npos ||
                     !canAccessMember(*runtime, method->getId())

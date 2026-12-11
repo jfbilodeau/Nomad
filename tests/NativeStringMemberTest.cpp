@@ -130,7 +130,7 @@ static_assert(std::same_as<decltype(Runtime::create()), std::unique_ptr<Runtime>
 
 } // namespace
 
-BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_module_compilers_without_files) {
+BOOST_AUTO_TEST_CASE(native_core_factory_declares_string_and_serves_multiple_module_compilers_without_files) {
     const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
     const auto objectsBefore = Runtime::getObjectCount();
     {
@@ -140,9 +140,9 @@ BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_m
             std::filesystem::current_path(previousDirectory);
         };
         std::filesystem::current_path(directory.getPath());
-        auto runtime = Runtime::createForBootstrap();
-        BOOST_TEST(runtime->getStringType() == nullptr);
-        BOOST_TEST(runtime->getTypeByName("string") == nullptr);
+        auto runtime = Runtime::create();
+        BOOST_REQUIRE(runtime->getStringType() != nullptr);
+        BOOST_TEST(runtime->getStringType() == runtime->getTypeByName("string"));
         registerCoreModule(*runtime);
         const auto* stringType = runtime->getStringType();
         BOOST_REQUIRE(stringType != nullptr);
@@ -212,8 +212,8 @@ BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_m
 }
 
 BOOST_AUTO_TEST_CASE(native_core_string_bindings_are_runtime_local_and_preserve_defaults_and_faults) {
-    auto first = Runtime::createForBootstrap();
-    auto second = Runtime::createForBootstrap();
+    auto first = Runtime::create();
+    auto second = Runtime::create();
     registerCoreModule(*first);
     registerCoreModule(*second);
     BOOST_TEST(first->getStringType() != second->getStringType());
@@ -233,18 +233,14 @@ BOOST_AUTO_TEST_CASE(native_core_string_bindings_are_runtime_local_and_preserve_
     const auto fabricated = NomadObjectRef::adopt(new NomadObject);
     const StringBinding fabricatedValue(fresh, fabricated.get());
     BOOST_CHECK_THROW((void)fabricatedValue.getLength(fresh), NomadException);
-    const auto legacyOwner = Runtime::create();
-    auto& legacy = *legacyOwner;
-    BOOST_REQUIRE(legacy.getStringType() != nullptr);
-    BOOST_CHECK_THROW(registerCoreModule(legacy), NomadException);
 }
 
-BOOST_AUTO_TEST_CASE(native_core_starts_with_preserves_string_arguments_and_boolean_results_in_both_startup_paths) {
+BOOST_AUTO_TEST_CASE(native_core_starts_with_preserves_arguments_and_results_after_repeated_registration) {
     const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
     const auto objectsBefore = Runtime::getObjectCount();
-    for (const auto bootstrap : {false, true}) {
-        auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
-        if (bootstrap) {
+    for (const auto repeatRegistration : {false, true}) {
+        auto runtime = Runtime::create();
+        if (repeatRegistration) {
             registerCoreModule(*runtime);
         }
 
@@ -276,7 +272,7 @@ BOOST_AUTO_TEST_CASE(native_core_starts_with_preserves_string_arguments_and_bool
             const auto result = interpreter.runFunction(runtime->getScriptFunctionId("checkPrefix"), arguments);
             BOOST_TEST(result.getType() == runtime->getBooleanType());
             BOOST_TEST(result.getValue().getBooleanValue() == expected);
-            if (bootstrap) {
+            if (repeatRegistration) {
                 StringBinding binding(machine, receiver.getValue().getObjectValue());
                 BOOST_TEST(binding.invokeStartsWith(machine, prefix) == expected);
             }
@@ -289,9 +285,9 @@ BOOST_AUTO_TEST_CASE(native_core_starts_with_preserves_string_arguments_and_bool
 BOOST_AUTO_TEST_CASE(native_core_starts_with_rejects_invalid_operands_without_retaining_arguments) {
     const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
     const auto objectsBefore = Runtime::getObjectCount();
-    for (const auto bootstrap : {false, true}) {
-        auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
-        if (bootstrap) {
+    for (const auto repeatRegistration : {false, true}) {
+        auto runtime = Runtime::create();
+        if (repeatRegistration) {
             registerCoreModule(*runtime);
         }
 
@@ -316,7 +312,7 @@ BOOST_AUTO_TEST_CASE(native_core_starts_with_rejects_invalid_operands_without_re
             );
         }
 
-        if (bootstrap) {
+        if (repeatRegistration) {
             VirtualMachine machine(runtime.get());
             const auto fabricated = NomadObjectRef::adopt(new NomadObject);
             StringBinding binding(machine, fabricated.get());
@@ -331,9 +327,9 @@ BOOST_AUTO_TEST_CASE(native_core_uppercase_results_retain_owned_text_after_recei
     NomadStringObject::createEmpty()->releaseRef();
     const auto objectsBefore = Runtime::getObjectCount();
     {
-        for (const auto bootstrap : {false, true}) {
-            auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
-            if (bootstrap) {
+        for (const auto repeatRegistration : {false, true}) {
+            auto runtime = Runtime::create();
+            if (repeatRegistration) {
                 registerCoreModule(*runtime);
             }
 
@@ -369,7 +365,7 @@ BOOST_AUTO_TEST_CASE(native_core_uppercase_results_retain_owned_text_after_recei
                         BOOST_TEST(retained->getType() == runtime->getStringType());
                         BOOST_TEST(retained->getValue().getStringObject()->getString() == expected);
                         BOOST_TEST(receiver.getValue().getStringObject()->getString() == text);
-                        if (bootstrap) {
+                        if (repeatRegistration) {
                             StringBinding binding(machine, receiver.getValue().getObjectValue());
                             BOOST_TEST(binding.invokeToUpper(machine) == expected);
                         }
@@ -388,9 +384,9 @@ BOOST_AUTO_TEST_CASE(native_core_uppercase_results_retain_owned_text_after_recei
 BOOST_AUTO_TEST_CASE(native_core_uppercase_faults_preserve_the_existing_native_boundary_contract) {
     NomadStringObject::createEmpty()->releaseRef();
     const auto objectsBefore = Runtime::getObjectCount();
-    for (const auto bootstrap : {false, true}) {
-        auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
-        if (bootstrap) {
+    for (const auto repeatRegistration : {false, true}) {
+        auto runtime = Runtime::create();
+        if (repeatRegistration) {
             registerCoreModule(*runtime);
         }
 
@@ -408,7 +404,7 @@ BOOST_AUTO_TEST_CASE(native_core_uppercase_faults_preserve_the_existing_native_b
             );
         }
 
-        if (bootstrap) {
+        if (repeatRegistration) {
             VirtualMachine machine(runtime.get());
             const auto fabricated = NomadObjectRef::adopt(new NomadObject);
             StringBinding binding(machine, fabricated.get());
@@ -464,6 +460,19 @@ BOOST_AUTO_TEST_CASE(native_foreign_class_declarations_use_registered_factories_
         BOOST_TEST(!rejectedCompilation.succeeded());
         BOOST_TEST(rejected.getTypeByName("MissingBacking") == nullptr);
         BOOST_TEST(rejected.getTypeByName("NativeFields") == nullptr);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(textmate_includes_native_accessor_backed_core_properties) {
+    const auto runtime = Runtime::create();
+    std::ostringstream output;
+    generateTextMateGrammar(runtime.get(), output);
+    const auto grammar = boost::json::parse(output.str()).as_object();
+    const auto& pattern = grammar.at("repository").as_object().at("nativeMembers")
+        .as_object().at("patterns").as_array()[0].as_object().at("match").as_string();
+    const auto members = std::regex(NomadString(pattern.c_str()).substr(NomadString("(?<=\\.)").size()));
+    for (const auto* name : {"length", "byteLength", "isEmpty"}) {
+        BOOST_TEST(std::regex_match(name, members));
     }
 }
 

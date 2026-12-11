@@ -54,6 +54,8 @@ class Type;
 class ClassType;
 class EnumType;
 struct EnumValueDefinition;
+struct BindingGenerationOptions;
+struct BindingModel;
 
 using NomadStringObjectRef = Reference<NomadStringObject>;
 
@@ -116,7 +118,6 @@ private:
 
 public:
     [[nodiscard]] static std::unique_ptr<Runtime> create();
-    [[nodiscard]] static std::unique_ptr<Runtime> createForBootstrap();
     Runtime(const Runtime&) = delete;
     ~Runtime();
 
@@ -837,9 +838,10 @@ public:
     std::unique_ptr<VirtualMachine> createVirtualMachine();
 
 private:
-    explicit Runtime(bool bootstrap);
+    Runtime();
     void initializeStringMembers();
     friend void registerCoreModule(Runtime& runtime);
+    friend BindingModel analyzeModuleBindings(const BindingGenerationOptions& options);
     bool m_coreModuleRegistered = false;
 
     static std::atomic<NomadIndex> s_objectCount;

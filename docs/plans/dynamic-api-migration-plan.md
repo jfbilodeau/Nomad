@@ -5087,6 +5087,51 @@ for optional modules and explicit failure/ownership contracts for standalone
 hosts. Foreign indexer syntax, constructor/setter support, and comparison remain
 separate decisions. Resume deferred unit validation only with approval.
 
+##### Single core-initialized Runtime factory: implemented; MSVC build/smoke validated
+
+The user clarified the intended contract: one public Runtime::create that also
+initializes compiled-in core, without loading core as a DLL. This supersedes
+the earlier opt-in/explicit-public-bootstrap alternatives.
+
+Runtime::create allocates private bare state, registers/compiles/binds embedded
+core outside the constructor, and returns only after success. Failure unwinds
+the owning reference rather than returning a partial Runtime. The public
+createForBootstrap factory, bool constructor mode, and handwritten legacy string
+registrations are removed. A narrowly scoped private analysis path lets the
+binding generator analyze core declarations without first declaring them twice;
+it returns only binding metadata, not a second public Runtime creation API.
+
+ModuleHost and standalone hosts use the same ready-to-use factory. Optional
+module scripts still compile together. Core setup does not run application
+initializers or entry points, and repeated core registration is harmless.
+The metadata-only core script entry remains uncompiled, so executable function
+discovery continues to exclude it. The native string indexer is unchanged.
+
+A coupled native-member documentation issue was fixed: foreign accessor-backed
+properties are now classified as native alongside legacy native properties.
+This preserves highlighting for length/byteLength/isEmpty after their default
+registration switches to the source interface. Editor grammar was regenerated.
+Directly related tests and embedding/language documentation were updated.
+
+Validation completed:
+
+- MSVC-only nomad-language builds passed; no GCC or unit-target build/run.
+- An ordinary host smoke ran from an empty directory: ready string bindings,
+  idempotence, multiple runtimes, shared/reopened hubs, format strings, deferred
+  once-only application initialization, metadata-only core entry, no-module
+  ModuleHost analysis, and whole-scope object cleanup passed.
+- The real package-smoke project passed nomad check using its optional modules.
+- All six retained binding inventories are current, including core generation.
+- Native accessor property highlighting was checked in regenerated grammar.
+  Refreshed strict MkDocs and the whitespace check passed.
+- Owned smoke artifacts were removed. Unit/lifecycle/negative-contract runners,
+  other platforms, and gameplay remain deferred.
+
+Stop for review. Next agree a generic source declaration for foreign indexers
+before migrating the remaining native string indexer. Keep constructor/setter
+support, new comparison behavior, and animation catalog/sorting work separate.
+Resume unit execution only after approval.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user
