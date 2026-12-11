@@ -2,7 +2,6 @@
 
 #include <nomad/script/NativeMembers.hpp>
 
-#include <nomad/script/NativeString.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -31,22 +30,12 @@ void validateSearchOperands(VirtualMachine* virtualMachine, const NomadString& r
 
 } // namespace
 
-NomadInteger getStringLength(VirtualMachine& machine, const NomadString& text) {
-    try {
-        const auto codePoints = boost::locale::conv::utf_to_utf<char32_t>(text, boost::locale::conv::stop);
-
-        return static_cast<NomadInteger>(codePoints.size());
-    } catch (const boost::locale::conv::conversion_error&) {
-        machine.fault("Native string member 'length' requires valid UTF-8");
-    }
-}
-
 void registerLegacyStringLength(Runtime* runtime) {
     const auto lengthId = runtime->registerNativeClassProperty(runtime->getStringType()->getId(), {
         .valueType = runtime->getIntegerType(),
         .name = "length",
         .getter = [](VirtualMachine* machine, RuntimeValue& result) {
-            result.setIntegerValue(getStringLength(*machine, machine->getThisAs<NomadStringObject>()->getString()));
+            result.setIntegerValue(machine->getThisAs<NomadStringObject>()->getLength(*machine));
         },
         .setter = {},
         .documentation = NomadDoc("The number of characters (Unicode code points) in the string.")

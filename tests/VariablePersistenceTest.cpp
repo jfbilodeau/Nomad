@@ -42,7 +42,8 @@ boost::json::object parseObject(const char* text) {
 
 BOOST_AUTO_TEST_CASE(variable_persistence_saves_context_as_flat_pretty_json)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     SimpleVariableContext context;
 
     registerValue(context, "inventory.weapon.speed", runtime.getFloatType(), RuntimeValue{NomadFloat{0.5f}});
@@ -70,7 +71,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_saves_context_as_flat_pretty_json)
 
 BOOST_AUTO_TEST_CASE(variable_persistence_writes_floats_in_shortest_form)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     boost::json::object root;
 
     BOOST_REQUIRE(writeJsonVariable(&runtime, root, "settings.volume", runtime.getFloatType(), RuntimeValue{NomadFloat{0.1f}}));
@@ -80,7 +82,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_writes_floats_in_shortest_form)
 
 BOOST_AUTO_TEST_CASE(variable_persistence_round_trips_all_supported_types)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     SimpleVariableContext source;
 
     registerValue(source, "inventory.gold", runtime.getIntegerType(), RuntimeValue{NomadInteger{-42}});
@@ -109,7 +112,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_round_trips_all_supported_types)
 
 BOOST_AUTO_TEST_CASE(variable_persistence_round_trips_enums_by_member_name)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stateId = runtime.createEnum("State", {{"idle", 10}, {"walking", 20}});
     BOOST_REQUIRE(stateId.isValid());
     const auto* stateType = runtime.getType(stateId).value();
@@ -134,7 +138,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_round_trips_enums_by_member_name)
 
 BOOST_AUTO_TEST_CASE(variable_persistence_round_trips_uninitialized_enums_as_blank_strings)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stateId = runtime.createEnum("State", {{"idle", 1}, {"walking", 2}});
     BOOST_REQUIRE(stateId.isValid());
     const auto* stateType = runtime.getType(stateId).value();
@@ -159,7 +164,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_round_trips_uninitialized_enums_as_bla
 
 BOOST_AUTO_TEST_CASE(variable_persistence_resolves_enum_names_against_the_destination_type)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stateId = runtime.createEnum("State", {{"idle", 1}, {"walking", 2}});
     const auto directionId = runtime.createEnum("Direction", {{"idle", 10}, {"right", 20}});
     BOOST_REQUIRE(stateId.isValid());
@@ -186,7 +192,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_resolves_enum_names_against_the_destin
 
 BOOST_AUTO_TEST_CASE(variable_persistence_rejects_invalid_enum_names_and_numeric_values)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stateId = runtime.createEnum("State", {{"idle", 1}, {"walking", 2}});
     BOOST_REQUIRE(stateId.isValid());
     const auto* stateType = runtime.getType(stateId).value();
@@ -209,7 +216,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_rejects_invalid_enum_names_and_numeric
 
 BOOST_AUTO_TEST_CASE(variable_persistence_uses_variable_type_to_read_numbers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     SimpleVariableContext context;
 
     registerValue(context, "inventory.wholeFloat", runtime.getIntegerType(), RuntimeValue{NomadInteger{1}});
@@ -237,7 +245,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_uses_variable_type_to_read_numbers)
 
 BOOST_AUTO_TEST_CASE(variable_persistence_skips_mismatched_missing_and_unknown_values)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     SimpleVariableContext context;
 
     registerValue(context, "settings.fullscreen", runtime.getBooleanType(), RuntimeValue{false});
@@ -267,7 +276,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_skips_mismatched_missing_and_unknown_v
 
 BOOST_AUTO_TEST_CASE(variable_persistence_allows_parent_and_child_variable_names)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     SimpleVariableContext context;
     registerValue(context, "inventory.weapon", runtime.getStringType(), RuntimeValue{NomadString{"sword"}});
     registerValue(context, "inventory.weapon.attack", runtime.getIntegerType(), RuntimeValue{NomadInteger{2}});
@@ -289,7 +299,8 @@ BOOST_AUTO_TEST_CASE(variable_persistence_allows_parent_and_child_variable_names
 
 BOOST_AUTO_TEST_CASE(variable_persistence_rejects_unsupported_and_non_finite_values)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     boost::json::object root;
     const auto stateId = runtime.createEnum("State", {{"idle", 1}});
     BOOST_REQUIRE(stateId.isValid());

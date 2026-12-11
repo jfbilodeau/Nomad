@@ -16,7 +16,8 @@ int main(int argumentCount, char* arguments[]) {
     const auto testCase = std::string_view{arguments[1]};
     const auto terminate = [] { std::_Exit(86); };
     try {
-        nomad::Runtime runtime;
+        const auto runtimeOwner = nomad::Runtime::create();
+        auto& runtime = *runtimeOwner;
         if (testCase == "deferred-free") {
             const nomad::DeferredType type(&runtime, {"Unresolved"});
             std::set_terminate(terminate);

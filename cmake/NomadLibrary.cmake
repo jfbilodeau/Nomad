@@ -76,7 +76,6 @@ add_library(nomad-language SHARED
 
     ${NOMAD_BINDING_HEADERS}
     ${NOMAD_BINDING_SOURCES}
-    ${NOMAD_BINDING_MODULE_SOURCES}
     ${NOMAD_SOURCE_DIR}/nomad/core/CoreModule.cpp
 
     ${NOMAD_SOURCE_DIR}/nomad/interpreter/Interpreter.cpp

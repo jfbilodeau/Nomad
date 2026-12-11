@@ -1279,6 +1279,110 @@ void writeForeignProperties(
     }
 }
 
+void writeDirectNativeBindings(
+    const BindingModel& model,
+    const BindingWrapperType& type,
+    std::ostream& header
+) {
+    struct MemberBinding {
+        BindingCallable function;
+        NomadString target;
+        bool constant;
+    };
+    std::vector<MemberBinding> members;
+    for (auto slot = NomadIndex{0}; slot < type.foreignProperties.size(); ++slot) {
+        const auto& property = type.foreignProperties[slot];
+        const auto target = "adapter.getPropertyBinding(" + std::to_string(slot) + ")";
+        if (property.readable) {
+            members.push_back({
+                {"get" + accessorSuffix(property.name), {}, property.type},
+                target + ".getterId",
+                true
+            });
+        }
+
+        if (property.writable) {
+            members.push_back({
+                {"set" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME},
+                target + ".setterId",
+                false
+            });
+        }
+    }
+
+    for (auto slot = NomadIndex{0}; slot < type.foreignMethods.size(); ++slot) {
+        members.push_back({
+            type.foreignMethods[slot],
+            "adapter.getMethodBinding(" + std::to_string(slot) + ").id",
+            false
+        });
+    }
+
+    const auto name = typeIdentifier(type.name);
+    const auto suffix = accessorSuffix(name);
+    const auto conceptName = suffix + "Implementation";
+    header << "template<typename Native>\n"
+        "concept " << conceptName << " =\n"
+        "    nomad::binding::ForeignReceiver<Native> &&\n"
+        "    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&\n"
+        "    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&\n"
+        "    requires {\n";
+    for (const auto& member : members) {
+        const auto& function = member.function;
+        header << "        static_cast<" << valueCppType(model, function.returnType)
+            << " (Native::*)(nomad::VirtualMachine&";
+        for (const auto& parameter : function.parameters) {
+            header << ", " << parameterCppType(model, parameter.type);
+        }
+
+        header << ")" << (member.constant ? " const" : "") << ">(&Native::" << function.name << ");\n";
+    }
+
+    header << "    };\n\n"
+        "template<" << conceptName << " Native>\n"
+        "void register" << suffix << "Type(nomad::Runtime& runtime) {\n"
+        "    if (!runtime.registerNativeClassFactory(" << name << "::typeReference().name,\n"
+        "        [](nomad::Runtime* owner, nomad::TypeId id) {\n"
+        "            return std::make_unique<typename Native::TypeDescriptor>(owner, id);\n"
+        "        }\n"
+        "    )) {\n"
+        "        throw nomad::NomadException(\"Foreign binding: cannot register native backing for "
+        << type.name << "\");\n"
+        "    }\n"
+        "}\n\n"
+        "template<" << conceptName << " Native>\n"
+        "void bind" << suffix << "Members(nomad::Runtime& runtime) {\n"
+        "    const auto& adapter = " << name << "ForeignBindings::bind(runtime);\n";
+    for (const auto& member : members) {
+        const auto& function = member.function;
+        header << "    {\n"
+            "        const auto id = " << member.target << ";\n"
+            "        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());\n"
+            "        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {\n"
+            "            " << (member.constant ? "const " : "")
+            << "auto* receiver = dynamic_cast<Native*>(machine->getThis());\n"
+            "            if (receiver == nullptr) {\n"
+            "                throw nomad::NomadException(\"Foreign binding: incompatible native receiver for "
+            << type.name << "\");\n"
+            "            }\n\n";
+        writeForeignArguments(header, model, function.parameters);
+        header << (function.returnType == VOID_TYPE_NAME ? "            " : "            auto returnValue = ")
+            << "receiver->" << function.name << "(*machine";
+        for (const auto& parameter : function.parameters) {
+            header << ", " << parameterName(parameter);
+        }
+
+        header << ");\n";
+        if (function.returnType != VOID_TYPE_NAME) {
+            writeForeignResult(header, model, function.returnType);
+        }
+
+        header << "        });\n    }\n\n";
+    }
+
+    header << "}\n\n";
+}
+
 void writeForeignTypeBindings(
     const BindingModel& model,
     const BindingWrapperType& type,
@@ -1300,6 +1404,13 @@ void writeForeignTypeBindings(
         "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);\n\n";
     source << "const nomad::TypeAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
         "    return runtime.getScriptBindings().getTypeAdapter(" << contractName << "());\n}\n\n";
+    if (type.nativeBacked) {
+        header << "};\n\n";
+        writeDirectNativeBindings(model, type, header);
+
+        return;
+    }
+
     writeForeignProperties(header, model, type.foreignProperties, false);
     for (auto slot = NomadIndex{0}; slot < type.foreignMethods.size(); ++slot) {
         const auto& method = type.foreignMethods[slot];
@@ -1472,6 +1583,21 @@ void validateWrapperModel(
         if (type.kind != BindingTypeKind::Class && type.kind != BindingTypeKind::Struct) {
             generatorError("invalid wrapper kind for '" + type.name + "'");
         }
+        if (type.nativeBacked) {
+            if (type.kind != BindingTypeKind::Class || !type.foreignConstructors.empty()) {
+                generatorError("direct native bindings currently support class properties and methods, not constructors");
+            }
+
+            const auto suffix = accessorSuffix(name);
+            for (const auto& generated : {
+                suffix + "Implementation", "register" + suffix + "Type", "bind" + suffix + "Members"
+            }) {
+                if (!names.insert(generated).second) {
+                    generatorError("C++ direct native binding name collision: '" + generated + "'");
+                }
+            }
+        }
+
         auto members = reservedMembers(name);
         for (const auto& field : type.fields) {
             addAccessor(model, members, typeNames, type.name, field.name, field.type, true, true);
@@ -1504,10 +1630,14 @@ void validateWrapperModel(
             const auto foreignName = name + "ForeignBindings";
             if (
                 !names.insert(foreignName).second ||
-                !names.insert(name + "ForeignImplementation").second ||
+                (!type.nativeBacked && !names.insert(name + "ForeignImplementation").second) ||
                 type.kind != BindingTypeKind::Class
             ) {
                 generatorError("invalid or conflicting foreign class binding '" + type.name + "'");
+            }
+
+            if (type.nativeBacked) {
+                continue;
             }
 
             auto foreignMembers = reservedMembers(foreignName);
@@ -1616,7 +1746,7 @@ void renderWrapperBindings(const BindingModel& model, std::ostream& header, std:
 void renderForeignImplementations(const BindingModel& model, std::ostream& header, std::ostream& moduleSource) {
     moduleSource << "void bindForeignImplementations(nomad::Runtime& runtime) {\n";
     for (const auto& type : model.types) {
-        if (!hasForeignBindings(type)) {
+        if (!hasForeignBindings(type) || type.nativeBacked) {
             continue;
         }
 

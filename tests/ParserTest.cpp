@@ -25,7 +25,8 @@ using namespace nomad;
 
 BOOST_AUTO_TEST_CASE(expression_parser_preserves_grouping_signed_tokens_and_source_boundaries)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "syntax.nomad", "\n  (1 + 2) * -3 ]", 1000000000);
@@ -43,7 +44,8 @@ BOOST_AUTO_TEST_CASE(expression_parser_preserves_grouping_signed_tokens_and_sour
 
 BOOST_AUTO_TEST_CASE(expression_parser_does_not_execute_nested_call_arguments)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<NomadInteger> calls;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "syntax.record",
@@ -138,7 +140,8 @@ BOOST_AUTO_TEST_CASE(expression_parser_preserves_callback_and_format_preparation
 }
 
 BOOST_AUTO_TEST_CASE(block_discovery_preserves_builtin_statement_forms) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto checkBlockCount = [&](const NomadString& source, const NomadIndex expected) {
         BOOST_TEST_CONTEXT(source) {
@@ -187,7 +190,8 @@ BOOST_AUTO_TEST_CASE(block_discovery_preserves_builtin_statement_forms) {
 
 BOOST_AUTO_TEST_CASE(parser_reports_expression_errors_without_throwing)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "1 + (2 * 3");
@@ -202,7 +206,8 @@ BOOST_AUTO_TEST_CASE(parser_reports_expression_errors_without_throwing)
 
 BOOST_AUTO_TEST_CASE(parser_reports_unknown_statement)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "missing 1");
@@ -216,7 +221,8 @@ BOOST_AUTO_TEST_CASE(parser_reports_unknown_statement)
 
 BOOST_AUTO_TEST_CASE(statement_expression_parser_checks_syntax_without_resolving_or_evaluating_it)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto calls = 0;
     const auto valueId = runtime.registerNativeFunction("input.value", [&](VirtualMachine* machine) {
         ++calls;
@@ -264,7 +270,8 @@ BOOST_AUTO_TEST_CASE(statement_expression_parser_checks_syntax_without_resolving
 
 BOOST_AUTO_TEST_CASE(parser_recovers_after_errors_inside_blocks)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(
@@ -298,7 +305,8 @@ BOOST_AUTO_TEST_CASE(parser_recovers_after_errors_inside_blocks)
 
 BOOST_AUTO_TEST_CASE(parser_reports_unclosed_blocks)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "if 1 == 1\n    first = 1");
@@ -313,7 +321,8 @@ BOOST_AUTO_TEST_CASE(parser_reports_unclosed_blocks)
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_parse_errors_with_location)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"broken", {"broken.nomad", "total = 1\ntotal = (2"}}}, {}});
@@ -331,7 +340,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_reports_parse_errors_with_location)
 
 BOOST_AUTO_TEST_CASE(interpreter_context_reports_parse_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -351,7 +361,8 @@ BOOST_AUTO_TEST_CASE(interpreter_context_reports_parse_errors)
 
 BOOST_AUTO_TEST_CASE(parser_rejects_tokenizer_from_another_context)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext tokenizerContext(compiler.get());
     CompilerContext parserContext(compiler.get());
@@ -362,7 +373,8 @@ BOOST_AUTO_TEST_CASE(parser_rejects_tokenizer_from_another_context)
 
 BOOST_AUTO_TEST_CASE(compiler_context_reports_at_tokenizer_position)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "first = 1\nsecond = 2");
@@ -383,7 +395,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_reports_at_tokenizer_position)
 
 BOOST_AUTO_TEST_CASE(compile_functions_stops_after_pass_with_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     // The `fun` header is invalid, so its body must not be parsed as top-level code.

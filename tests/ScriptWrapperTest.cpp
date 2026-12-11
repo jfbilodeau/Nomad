@@ -216,7 +216,8 @@ static_assert(!std::is_trivially_copyable_v<adapters_Data>);
 BOOST_AUTO_TEST_SUITE(script_bindings)
 
 BOOST_AUTO_TEST_CASE(generated_bindings_access_private_members_without_relaxing_source_privacy) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileWrapperFixture(runtime);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
@@ -263,7 +264,8 @@ BOOST_AUTO_TEST_CASE(script_objects_own_native_resources_through_existing_foreig
     NomadStringObject::createEmpty()->releaseRef();
     const auto objectsBefore = Runtime::getObjectCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileForeignFixture(
             runtime,
             "class ResourceOwner\n"
@@ -304,7 +306,8 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
     const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileForeignFixture(runtime);
         VirtualMachine machine(&runtime);
         auto current = NomadInteger{0};
@@ -366,7 +369,8 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_inv
 }
 
 BOOST_AUTO_TEST_CASE(generated_recursive_delegate_wrappers_keep_the_receiver_as_the_invocation_target) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<NomadInteger> invocations;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "recordInvocation",
@@ -400,7 +404,8 @@ BOOST_AUTO_TEST_CASE(generated_recursive_delegate_wrappers_keep_the_receiver_as_
 }
 
 BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_reject_wrong_runtimes_or_signatures) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileForeignFixture(runtime);
     VirtualMachine machine(&runtime);
     auto current = NomadInteger{0};
@@ -433,7 +438,8 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
     object.setObjectValue(unrelated.get());
     const InterpreterValue invalid(runtime.getTypeByName("foreignApi.Measure"), object);
     BOOST_CHECK_THROW((void)foreignApi_Measure(machine, invalid), NomadException);
-    Runtime foreignRuntime;
+    const auto foreignRuntimeOwner = Runtime::create();
+    auto& foreignRuntime = *foreignRuntimeOwner;
     compileForeignFixture(foreignRuntime);
     VirtualMachine foreignMachine(&foreignRuntime);
     auto foreignCurrent = NomadInteger{0};
@@ -460,7 +466,8 @@ BOOST_AUTO_TEST_CASE(generated_delegate_bindings_preserve_unbound_values_and_rej
 }
 
 BOOST_AUTO_TEST_CASE(generated_delegate_invocation_propagates_failures_without_losing_retained_state) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "failGeneratedDelegate",
         [](VirtualMachine*) {
@@ -503,7 +510,8 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
     const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileForeignFixture(runtime,
             "counter = foreignApi.Counter.make 7\n"
             "assert (counter.advance 3) == 10\ncounter.replace 12\nassert counter.doubled == 24\n"
@@ -554,7 +562,8 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
 }
 
 BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_targets_and_cross_runtime_results) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileForeignFixture(runtime);
     VirtualMachine machine(&runtime);
     auto current = NomadInteger{0};
@@ -572,7 +581,8 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_tar
     BOOST_TEST(hub.invokeEcho(machine, NomadInteger{3}) == 4);
     BOOST_TEST(hub.invokeEcho(machine, NomadInteger{3}) == 5);
 
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     compileForeignFixture(other);
     VirtualMachine otherMachine(&other);
     foreignApiForeignBindings::bindEchoData(runtime,
@@ -590,7 +600,8 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_reject_empty_callbacks_stale_tar
     const auto localChild = foreignApi_Child::create(machine, "local");
     BOOST_CHECK_THROW((void)hub.invokeEchoChild(machine, localChild), NomadException);
 
-    Runtime stale;
+    const auto staleOwner = Runtime::create();
+    auto& stale = *staleOwner;
     auto compiler = stale.createCompiler();
     auto sources = loadSourceRoots(std::vector{
         SourceRoot{pathFromUtf8(NOMAD_TEST_FOREIGN_MODULE_DIRECTORY) / "scripts", "foreign-fixture"}
@@ -610,7 +621,8 @@ BOOST_AUTO_TEST_CASE(generated_array_bindings_share_ordinary_arrays_across_field
     const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileForeignFixture(runtime,
             "holder = new foreignApi.ArrayHolder\n"
             "assert holder.values.count == 0\n"
@@ -684,9 +696,11 @@ BOOST_AUTO_TEST_CASE(generated_array_bindings_share_ordinary_arrays_across_field
 BOOST_AUTO_TEST_CASE(generated_array_bindings_reject_invalid_native_references_without_mutating_fields) {
     const auto objectsBefore = Runtime::getObjectCount();
     {
-        Runtime other;
+        const auto otherOwner = Runtime::create();
+        auto& other = *otherOwner;
         compileForeignFixture(other);
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileForeignFixture(runtime);
         VirtualMachine machine(&runtime);
         auto current = NomadInteger{0};
@@ -756,7 +770,8 @@ BOOST_AUTO_TEST_CASE(generated_array_bindings_reject_invalid_native_references_w
 }
 
 BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_runtime_identity) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileWrapperFixture(runtime);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
@@ -775,7 +790,8 @@ BOOST_AUTO_TEST_CASE(generated_configuration_values_keep_legacy_references_and_r
     adaptersHub hub(machine);
     BOOST_TEST(hub.invokeAcceptConfiguration(machine, configuration).getValue() == 18);
 
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     compileWrapperFixture(other);
     VirtualMachine otherMachine(&other);
     auto incompatible = adapters_Configuration::create(otherMachine);
@@ -786,7 +802,8 @@ BOOST_AUTO_TEST_CASE(generated_wrappers_marshal_methods_properties_references_an
     const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileWrapperFixture(runtime);
         runtime.initializeScripts();
         VirtualMachine machine(&runtime);
@@ -828,7 +845,8 @@ BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields
     const auto objectsBefore = Runtime::getObjectCount();
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileWrapperFixture(runtime);
         runtime.initializeScripts();
         std::optional<adapters_Bundle> retained;
@@ -869,7 +887,8 @@ BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields
         BOOST_TEST(copy.getData(*machine).getLabel() == NomadString("copied\0label", 12));
         BOOST_TEST(copy.getChild(*machine).getObject() == child->getObject());
         BOOST_TEST(copy.invokeInspect(*machine, 1) == 8);
-        Runtime other;
+        const auto otherOwner = Runtime::create();
+        auto& other = *otherOwner;
         compileWrapperFixture(other);
         other.initializeScripts();
         auto otherMachine = other.createVirtualMachine();
@@ -887,7 +906,8 @@ BOOST_AUTO_TEST_CASE(inline_structs_preserve_nested_private_and_reference_fields
 BOOST_AUTO_TEST_CASE(inline_scalar_and_string_values_do_not_retain_runtime_metadata) {
     std::optional<foreignApi_Data> retained;
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         compileForeignFixture(runtime);
         VirtualMachine machine(&runtime);
         retained.emplace(foreignApi_Data::create(machine, 19, "retained"));
@@ -905,7 +925,8 @@ BOOST_AUTO_TEST_CASE(inline_layout_contracts_reject_reordered_added_and_nested_p
         "label = \"\"\n        value = 0",
         "value = 0\n        label = \"\"\n        private extra = 1"
     }) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto sources = loadSourceRoots(std::vector{
             SourceRoot{pathFromUtf8(NOMAD_TEST_WRAPPER_MODULE_DIRECTORY) / "scripts", "wrapper-fixture"}
         });
@@ -925,7 +946,8 @@ BOOST_AUTO_TEST_CASE(inline_layout_contracts_reject_reordered_added_and_nested_p
 }
 
 BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_snapshots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileWrapperFixture(runtime);
     VirtualMachine machine(&runtime);
     adaptersHub hub(machine);
@@ -962,7 +984,8 @@ BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_sn
     BOOST_TEST(nested.invokeEcho(machine, "!") == "nested!");
     BOOST_TEST(hub.getCount() == 27);
 
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     compileWrapperFixture(other);
     VirtualMachine otherMachine(&other);
     BOOST_CHECK_THROW((void)hub.invokeAdd(otherMachine, 1), NomadException);
@@ -974,7 +997,8 @@ BOOST_AUTO_TEST_CASE(generated_hub_wrappers_share_live_state_and_return_owned_sn
 }
 
 BOOST_AUTO_TEST_CASE(hub_adapters_resolve_existing_native_function_overloads) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("overloaded", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     BOOST_REQUIRE(runtime.registerHubNativeFunction(

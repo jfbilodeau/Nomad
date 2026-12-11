@@ -39,7 +39,8 @@ struct LogConfigurationFixture {
     test::TestDirectory directory{"nomad-script-logging"};
     boost::dll::shared_library library;
     Logger logger;
-    Runtime runtime;
+    std::unique_ptr<Runtime> runtimeOwner = Runtime::create();
+    Runtime& runtime = *runtimeOwner;
     std::unique_ptr<VirtualMachine> virtualMachine = runtime.createVirtualMachine();
     LogSinkId memoryId;
     RuntimeValue savedSink;

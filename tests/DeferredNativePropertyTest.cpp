@@ -39,7 +39,8 @@ BOOST_AUTO_TEST_SUITE(native_deferred_properties)
 
 BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_callbacks_and_keep_stable_ids) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         auto compiler = runtime.createCompiler();
         const auto ownerId = registerPropertyOwner(runtime);
@@ -150,7 +151,8 @@ BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_cal
 }
 
 BOOST_AUTO_TEST_CASE(script_class_properties_preserve_object_reference_ownership) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     const auto ownerId = registerPropertyOwner(runtime);
@@ -186,7 +188,8 @@ BOOST_AUTO_TEST_CASE(script_class_properties_preserve_object_reference_ownership
 
 BOOST_AUTO_TEST_CASE(missing_types_fail_with_property_context_before_applying_any_targets) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         const auto ownerId = registerPropertyOwner(runtime);
         const auto* known = compiler->deferType({"Known"});
@@ -220,7 +223,8 @@ BOOST_AUTO_TEST_CASE(missing_types_fail_with_property_context_before_applying_an
 BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejected) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
         for (const auto internal : {false, true}) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             auto compiler = runtime.createCompiler();
             const auto ownerId = registerPropertyOwner(runtime);
             const auto* invalid = internal ? runtime.getFunctionNameType() : runtime.getVoidType();
@@ -238,8 +242,10 @@ BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejecte
             }));
         }
     }
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto compiler = runtime.createCompiler();
     auto otherCompiler = other.createCompiler();
     const auto ownerId = registerPropertyOwner(runtime);
@@ -253,8 +259,10 @@ BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejecte
 }
 
 BOOST_AUTO_TEST_CASE(checked_resolution_preserves_readiness_until_central_completion) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto compiler = runtime.createCompiler();
     const auto ownerId = registerPropertyOwner(runtime);
     const auto stateId = runtime.createEnum("State", {{"Ready", 1}});

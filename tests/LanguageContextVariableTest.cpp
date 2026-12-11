@@ -39,7 +39,8 @@ static_assert(!std::is_invocable_v<decltype(&Compiler::addLoadContextVariable),
 BOOST_AUTO_TEST_SUITE(language_context_variables)
 
 BOOST_AUTO_TEST_CASE(invalid_handles_report_once_from_a_shared_origin_without_changing_values_or_tracking) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto& constRuntime = runtime;
     auto context = std::make_unique<SimpleVariableContext>();
     const auto* borrowedContext = context.get();
@@ -119,7 +120,8 @@ BOOST_AUTO_TEST_CASE(string_context_setter_failures_release_temporaries_and_pres
     const auto objectsBefore = Runtime::getObjectCount();
     for (const auto retainValueBeforeFailure : {false, true}) {
         {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             const auto contextId = runtime.registerVariableContext(
                 "failing",
                 "failing.",
@@ -157,7 +159,8 @@ BOOST_AUTO_TEST_CASE(string_context_setter_failures_release_temporaries_and_pres
 
 BOOST_AUTO_TEST_CASE(context_ids_support_lookup_iteration_and_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(VariableContextId{} == VariableContextId::INVALID);
     BOOST_TEST(runtime.getContextId("missing") == VariableContextId::INVALID);
     BOOST_TEST(runtime.getVariableContextIdByPrefix("missing.value") == VariableContextId::INVALID);
@@ -198,7 +201,8 @@ BOOST_AUTO_TEST_CASE(context_ids_support_lookup_iteration_and_catalog_growth)
 
 BOOST_AUTO_TEST_CASE(identifier_classification_distinguishes_context_prefixes_from_registered_variables)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto contextId = runtime.registerVariableContext(
         "values", "values.", std::make_unique<SimpleVariableContext>()
     );
@@ -227,7 +231,8 @@ BOOST_AUTO_TEST_CASE(identifier_classification_distinguishes_context_prefixes_fr
 
 BOOST_AUTO_TEST_CASE(global_handles_preserve_context_and_local_identity_after_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(ContextVariableId{} == ContextVariableId::INVALID);
     BOOST_TEST(runtime.getContextVariableId("missing.value") == ContextVariableId::INVALID);
     BOOST_TEST(runtime.registerOrUpdateContextVariable("missing.value", runtime.getIntegerType()) ==
@@ -288,7 +293,8 @@ BOOST_AUTO_TEST_CASE(global_handles_preserve_context_and_local_identity_after_gr
 
 BOOST_AUTO_TEST_CASE(hub_variable_registration_returns_global_handles_but_members_keep_local_ids)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerHub("example", HubMode::Opened).isValid());
     const auto id = runtime.registerHubVariable("example.answer");
     BOOST_REQUIRE(id.isValid());
@@ -311,7 +317,8 @@ BOOST_AUTO_TEST_CASE(hub_variable_registration_returns_global_handles_but_member
 
 BOOST_AUTO_TEST_CASE(context_prefix_resolution_preserves_hub_membership_and_first_prefix_precedence)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto parentHub = runtime.registerHub("lookup", HubMode::Opened);
     const auto childHub = runtime.registerHub("lookup.child", HubMode::Opened);
     BOOST_REQUIRE(parentHub.isValid());
@@ -386,7 +393,8 @@ BOOST_AUTO_TEST_CASE(context_prefix_resolution_preserves_hub_membership_and_firs
 
 BOOST_AUTO_TEST_CASE(context_loads_encode_global_handles_for_scalar_and_object_targets)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto contextId = runtime.registerVariableContext(
         "values", "values.", std::make_unique<SimpleVariableContext>());
     auto compiler = runtime.createCompiler();
@@ -422,7 +430,8 @@ BOOST_AUTO_TEST_CASE(context_loads_encode_global_handles_for_scalar_and_object_t
 
 BOOST_AUTO_TEST_CASE(interpreter_and_formatting_resolve_global_handles_in_multiple_contexts)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     runtime.registerVariableContext("first", "first.", std::make_unique<SimpleVariableContext>());
     runtime.registerVariableContext("second", "second.", std::make_unique<SimpleVariableContext>());
     auto machine = runtime.createVirtualMachine();

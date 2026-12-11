@@ -28,6 +28,10 @@ Types and callables used by a context must remain valid.
 Neither the interpreter nor its context creates or owns a VM. Interpreters are
 noncopyable, and `interpreter.getVirtualMachine()` returns the borrowed VM by reference.
 
+Create an owning Runtime with `Runtime::create()`, which returns
+`std::unique_ptr<Runtime>`. Direct construction is private. This factory preserves
+the existing built-in initialization; it does not opt into core-first bootstrap.
+
 `Runtime::createVirtualMachine()` returns a new caller-owned VM. Retain that VM
 for repeated execution; Runtime does not cache or own an ordinary execution VM.
 Each VM has independent stacks, results, receivers, and execution state, while
@@ -78,9 +82,9 @@ members and operators retain their existing implementations. `StringBinding`
 aliases the generated core string handle; string parameters/results still use
 `NomadString`. Bindings retain no VM or Runtime; keep their Runtime alive.
 
-Ordinary `Runtime` construction and ModuleHost startup are unchanged. They
+`Runtime::create()` and ModuleHost startup retain their existing initialization. They
 remain on the existing registration path during this opt-in POC; do not call
-`registerCoreModule` on an ordinarily constructed Runtime. The default cutover,
+`registerCoreModule` on a Runtime returned by `Runtime::create()`. The default cutover,
 other modules' shared-compilation lifecycle, and a string comparison API are
 separate work.
 
@@ -102,6 +106,34 @@ a closed ClassType with that owner, ID, and declared name. It runs only when
 the source declaration creates the type. Unknown factories, duplicate type
 names, incompatible descriptors, and non-foreign members are rejected.
 No implicit constructor or stored-field initializer is added.
+
+### Direct native binding POC
+
+The generated core interface provides `registerStringType<Native>(runtime)`
+before source compilation and `bindStringMembers<Native>(runtime)` after its
+declarations exist. Core uses the existing `NomadStringObject`; it adds no
+adapter object, separate state allocation, or host-handle forwarding on native
+calls.
+
+The implementation supplies a `TypeDescriptor` alias and exact native member
+signatures. The generated `StringImplementation` concept checks the descriptor
+constructor and members. Getters use `get<Property>(VirtualMachine&) const`,
+setters use `set<Property>(VirtualMachine&, value)`, and methods use their source
+name with the VM first. Parameters use the generated C++ value types, including
+const references for strings. Missing or incompatible declarations fail
+compilation; referenced methods without definitions fail native linking.
+
+Each generated entry point validates the native payload, marshals arguments,
+and calls the implementation directly. The string `getLength(machine)` overload
+counts Unicode code points; its existing parameterless `getLength()` remains
+the native byte count. Both bootstrap and legacy registration use that same
+character-count implementation.
+
+This POC supports properties and methods on factory-backed class interfaces.
+It does not add direct native constructors, change ordinary generated foreign
+implementation contracts, migrate other string members, or switch the default
+startup to core-first. Generated host handles remain available for C++ callers
+invoking Nomad, but are not used on the direct native invocation path.
 
 ## Experimental generated script bindings
 
@@ -3737,8 +3769,8 @@ existing Runtime lifetime requirement.
 #include <nomad/script/Runtime.hpp>
 
 void compileSources() {
-    nomad::Runtime runtime;
-    auto compiler = runtime.createCompiler();
+    auto runtime = nomad::Runtime::create();
+    auto compiler = runtime->createCompiler();
     nomad::SourceBatch batch{{
         {"init", {"untitled:init", "return helpers.answer"}},
         {"helpers.answer", {"untitled:answer", "return 42"}}
@@ -4402,8 +4434,8 @@ contexts and receiver wrappers.
 #include <iostream>
 
 void interpretInput() {
-    nomad::Runtime runtime;
-    auto machine = runtime.createVirtualMachine();
+    auto runtime = nomad::Runtime::create();
+    auto machine = runtime->createVirtualMachine();
     const nomad::Interpreter interpreter(*machine);
     nomad::InterpreterContext context(interpreter);
 

@@ -73,6 +73,10 @@ bool TypeManager::registerNativeClassFactory(const NomadString& name, NativeClas
     return m_nativeClassFactories.emplace(name, std::move(factory)).second;
 }
 
+bool TypeManager::hasNativeClassFactory(const NomadString& name) const {
+    return m_nativeClassFactories.contains(name);
+}
+
 TypeId TypeManager::createNativeClass(const NomadString& name) {
     const auto entry = m_nativeClassFactories.find(name);
     if (entry == m_nativeClassFactories.end() || !canRegisterClass(name, ClassMode::Closed)) {

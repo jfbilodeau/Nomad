@@ -34,7 +34,8 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     TestDirectory directory("nomad_entity_sprite_anchor");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     VirtualMachine hostMachine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
@@ -95,7 +96,8 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
 }
 
 BOOST_AUTO_TEST_CASE(source_anchor_overloads_work_without_native_game_resources) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     compileGameGeometry(runtime);
     compileGameEntity(runtime);
@@ -121,7 +123,8 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     TestDirectory directory("nomad_entity_center_sprite");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     VirtualMachine hostMachine(&runtime);
     auto game = Game::createHeadless(&runtime, options);

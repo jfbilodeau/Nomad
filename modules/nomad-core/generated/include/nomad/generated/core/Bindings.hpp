@@ -12,6 +12,9 @@
 #include <array>
 #include <span>
 
+#include <concepts>
+#include <memory>
+
 #include <functional>
 #include <utility>
 
@@ -44,33 +47,46 @@ class stringForeignBindings final {
 public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
 
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
-    static void bindGetLength(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
+};
+
+template<typename Native>
+concept StringImplementation =
+    nomad::binding::ForeignReceiver<Native> &&
+    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&
+    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&
+    requires {
+        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getLength);
+    };
+
+template<StringImplementation Native>
+void registerStringType(nomad::Runtime& runtime) {
+    if (!runtime.registerNativeClassFactory(string::typeReference().name,
+        [](nomad::Runtime* owner, nomad::TypeId id) {
+            return std::make_unique<typename Native::TypeDescriptor>(owner, id);
+        }
+    )) {
+        throw nomad::NomadException("Foreign binding: cannot register native backing for string");
+    }
+}
+
+template<StringImplementation Native>
+void bindStringMembers(nomad::Runtime& runtime) {
+    const auto& adapter = stringForeignBindings::bind(runtime);
+    {
         const auto id = adapter.getPropertyBinding(0).getterId;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for string");
+            }
+
+            auto returnValue = receiver->getLength(*machine);
             machine->setIntegerResult(returnValue);
         });
     }
 
-};
-
-class stringForeignImplementation final {
-public:
-    static nomad::NomadInteger getLength(
-        nomad::VirtualMachine& machine,
-        const string& receiver
-    );
-};
-
-void bindForeignImplementations(nomad::Runtime& runtime);
+}
 
 struct DeferredTypes {
     const nomad::Type* string;

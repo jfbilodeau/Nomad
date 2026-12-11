@@ -459,7 +459,8 @@ BOOST_AUTO_TEST_CASE(nested_script_receivers_and_empty_receiver_result_combinati
 }
 
 BOOST_AUTO_TEST_CASE(native_methods_use_distinct_receiver_argument_and_result_storage_and_allow_reentry) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("NativeHostMethodValue");
     const auto emptyId = runtime.registerStruct("NativeHostMethodEmpty");
     const auto* type = runtime.getTypeByName("NativeHostMethodValue");
@@ -540,7 +541,8 @@ BOOST_AUTO_TEST_CASE(native_methods_use_distinct_receiver_argument_and_result_st
 }
 
 BOOST_AUTO_TEST_CASE(native_empty_and_one_slot_receivers_keep_hidden_pointer_layouts_distinct) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("NativeMethodEmpty");
     const auto oneId = runtime.registerStruct("NativeMethodOne");
     const auto* emptyType = runtime.getTypeByName("NativeMethodEmpty");
@@ -585,7 +587,8 @@ BOOST_AUTO_TEST_CASE(native_empty_and_one_slot_receivers_keep_hidden_pointer_lay
 }
 
 BOOST_AUTO_TEST_CASE(validation_rejects_bad_calls_before_execution_and_source_struct_calls_are_enabled) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("CheckedStructReceiver");
     const auto otherId = runtime.registerStruct("OtherStructReceiver");
     const auto* type = runtime.getTypeByName("CheckedStructReceiver");
@@ -627,7 +630,8 @@ BOOST_AUTO_TEST_CASE(validation_rejects_bad_calls_before_execution_and_source_st
     const InterpreterValue boolean(runtime.getBooleanType(), RuntimeValue{true});
     const InterpreterValue other(runtime.getTypeByName("OtherStructReceiver"), std::span<const RuntimeValue>{});
     const InterpreterValue classReceiver(classType, RuntimeValue{});
-    Runtime foreignRuntime;
+    const auto foreignRuntimeOwner = Runtime::create();
+    auto& foreignRuntime = *foreignRuntimeOwner;
     const auto foreignId = foreignRuntime.registerStruct("CheckedStructReceiver");
     BOOST_REQUIRE(foreignRuntime.getTypeManager().registerScriptStructVariable(
         foreignId, "number", foreignRuntime.getIntegerType()
@@ -725,7 +729,8 @@ BOOST_AUTO_TEST_CASE(validation_rejects_bad_calls_before_execution_and_source_st
 }
 
 BOOST_AUTO_TEST_CASE(native_failures_discard_struct_replacements_but_keep_shared_object_side_effects) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass<ClassType>("FailedMethodOwner", ClassMode::Closed);
     const auto* ownerType = runtime.getType(ownerId).value()->asClassType();
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(ownerId, "number", runtime.getIntegerType()).isValid());
@@ -790,7 +795,8 @@ BOOST_AUTO_TEST_CASE(native_failures_discard_struct_replacements_but_keep_shared
 }
 
 BOOST_AUTO_TEST_CASE(native_struct_completion_stop_and_exceptions_restore_caller_state) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerStruct("NativeCompletionStruct");
     const auto* type = runtime.getTypeByName("NativeCompletionStruct");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "number", runtime.getIntegerType()).isValid());

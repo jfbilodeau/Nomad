@@ -40,6 +40,7 @@ public:
     );
     using NativeClassFactory = std::function<std::unique_ptr<ClassType>(Runtime*, TypeId)>;
     bool registerNativeClassFactory(const NomadString& name, NativeClassFactory factory);
+    [[nodiscard]] bool hasNativeClassFactory(const NomadString& name) const;
     [[nodiscard]] TypeId createNativeClass(const NomadString& name);
     template<std::derived_from<ClassType> Descriptor, typename... Arguments>
     [[nodiscard]] TypeId registerClass(

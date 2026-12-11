@@ -57,7 +57,8 @@ BOOST_AUTO_TEST_CASE(system_object_count_matches_runtime_and_rejects_assignment)
 BOOST_AUTO_TEST_SUITE(system_math)
 
 BOOST_AUTO_TEST_CASE(standalone_math_uses_the_callers_compiler_with_unresolved_host_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     const auto hostFunction = runtime.registerNativeFunction(
@@ -107,7 +108,8 @@ BOOST_AUTO_TEST_CASE(standalone_math_uses_the_callers_compiler_with_unresolved_h
 }
 
 BOOST_AUTO_TEST_CASE(system_math_reads_ordinary_module_files_and_honors_source_overrides) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     nomad::test::configureSystemCompiler(*compiler);
     CompilerContext context(compiler.get());

@@ -70,7 +70,8 @@ void checkSprite(const Entity& entity, const Sprite& expected) {
 struct ModuleGameFixture {
     TestDirectory directory{"nomad_module_game"};
     bool entryExecuted = false;
-    Runtime runtime;
+    std::unique_ptr<Runtime> runtimeOwner = Runtime::create();
+    Runtime& runtime = *runtimeOwner;
     std::unique_ptr<VirtualMachine> virtualMachine = runtime.createVirtualMachine();
     GameOptions options;
 
@@ -2371,7 +2372,8 @@ end
 }
 
 BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
-    Runtime sourceRuntime;
+    const auto sourceRuntimeOwner = Runtime::create();
+    auto& sourceRuntime = *sourceRuntimeOwner;
     compileSystemFunctions(sourceRuntime);
     VirtualMachine machine(&sourceRuntime);
     auto game = Game::createForRuntime(&sourceRuntime, options, true);
@@ -3586,7 +3588,8 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
     };
     for (const auto& [source, expected] : definitions) {
         BOOST_TEST_CONTEXT(expected) {
-            Runtime declarationRuntime;
+            const auto declarationRuntimeOwner = Runtime::create();
+            auto& declarationRuntime = *declarationRuntimeOwner;
             auto compiler = declarationRuntime.createCompiler();
             configureSystemCompiler(*compiler);
             CompilerContext context(compiler.get());

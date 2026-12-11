@@ -28,6 +28,7 @@ struct BindingWrapperType {
     std::vector<std::vector<BindingField>> foreignConstructors{};
     std::optional<BindingStructLayout> layout{};
     std::vector<NomadIndex> referenceSlots{};
+    bool nativeBacked = false;
 };
 
 struct BindingWrapperHub {

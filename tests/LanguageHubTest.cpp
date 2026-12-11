@@ -143,7 +143,8 @@ BOOST_AUTO_TEST_CASE(hub_property_contracts_reject_conflicts_read_only_writes_an
 }
 
 BOOST_AUTO_TEST_CASE(invalid_hub_owners_share_one_qualification_diagnostic) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& logger = log::getLogger();
     logger.flush();
     const auto previousLevel = logger.getLogLevel();
@@ -177,7 +178,8 @@ BOOST_AUTO_TEST_CASE(invalid_hub_owners_share_one_qualification_diagnostic) {
 }
 
 BOOST_AUTO_TEST_CASE(namespace_conflict_checks_do_not_log_and_registration_reports_once) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("conflicts", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     BOOST_REQUIRE(runtime.registerHubConstant(
@@ -243,7 +245,8 @@ BOOST_AUTO_TEST_CASE(namespace_conflict_checks_do_not_log_and_registration_repor
 }
 
 BOOST_AUTO_TEST_CASE(native_free_functions_do_not_join_hubs_before_or_after_hub_registration) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto beforeId = runtime.registerNativeFunction(
         "explicit.child.before",
         [](VirtualMachine* machine) { machine->setIntegerResult(17); },
@@ -344,7 +347,8 @@ BOOST_AUTO_TEST_CASE(native_hub_functions_keep_the_explicit_owner_when_nested_hu
 BOOST_AUTO_TEST_CASE(hub_script_functions_share_the_runtime_callable_catalog)
 {
     for (const auto mode : {HubMode::Opened, HubMode::Closed}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto hubId = runtime.registerHub("example.child", mode);
         BOOST_REQUIRE(hubId.isValid());
         const auto id = runtime.registerHubScriptFunction(hubId, "answer", "answer.nomad", "return 42");
@@ -377,7 +381,8 @@ BOOST_AUTO_TEST_CASE(hub_script_functions_share_the_runtime_callable_catalog)
 
 BOOST_AUTO_TEST_CASE(hub_script_function_validation_rejects_conflicts_without_publishing_callables)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     const auto count = runtime.getCallableCount();
@@ -412,7 +417,8 @@ BOOST_AUTO_TEST_CASE(hub_script_function_validation_rejects_conflicts_without_pu
 BOOST_AUTO_TEST_CASE(host_hub_registration_does_not_validate_member_identifier_syntax)
 {
     for (const auto* name : {"", "qualified.name", "name@hidden", "1name", "bad name"}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto scriptHub = runtime.registerHub("scripts", HubMode::Closed);
         const auto nativeHub = runtime.registerHub("natives", HubMode::Closed);
         const auto variableHub = runtime.registerHub("variables", HubMode::Closed);
@@ -438,7 +444,8 @@ BOOST_AUTO_TEST_CASE(host_hub_registration_does_not_validate_member_identifier_s
         BOOST_TEST(runtime.getConstantId("constants." + NomadString(name)) == constantId);
     }
     for (const auto* name : {"qualified.name", "name@hidden", "1name", "bad name"}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto hubId = runtime.registerHub("example", HubMode::Closed);
         BOOST_REQUIRE(runtime.registerHubEnum(hubId, "State", {{name, 1}}).isValid());
         BOOST_TEST(runtime.getConstantId("example.State." + NomadString(name)).isValid());
@@ -484,7 +491,8 @@ BOOST_AUTO_TEST_CASE(hub_variable_ids_share_existing_storage_and_script_type_res
 
 BOOST_AUTO_TEST_CASE(hub_variable_validation_preserves_existing_members_and_contexts)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     for (const auto invalidId : {HubId::INVALID, HubId{-2}, HubId{NOMAD_ID_MAX}}) {
@@ -560,7 +568,8 @@ BOOST_AUTO_TEST_CASE(hub_classes_use_local_names_and_preserve_class_modes)
 
 BOOST_AUTO_TEST_CASE(hub_class_registration_supports_specialized_descriptors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     const auto classId = runtime.registerHubClass<RangeType>(hubId, "Range", ClassMode::Closed);
@@ -582,7 +591,8 @@ BOOST_AUTO_TEST_CASE(hub_class_registration_supports_specialized_descriptors)
 
 BOOST_AUTO_TEST_CASE(hub_class_validation_does_not_publish_partial_registrations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     const auto reject = [&](const HubId ownerId, const NomadString& name, const ClassMode mode) {
@@ -651,8 +661,10 @@ BOOST_AUTO_TEST_CASE(hub_enums_and_constants_use_local_names_and_typed_script_va
 
 BOOST_AUTO_TEST_CASE(hub_enum_and_constant_validation_preserves_existing_members)
 {
-    Runtime runtime;
-    Runtime otherRuntime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     const auto value = RuntimeValue(NomadInteger{42});
@@ -691,7 +703,8 @@ BOOST_AUTO_TEST_CASE(hub_enum_and_constant_validation_preserves_existing_members
 
 BOOST_AUTO_TEST_CASE(hub_enums_reject_invalid_values_without_publishing_a_type_or_constants)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     for (const auto& values : std::vector<std::vector<EnumValueDefinition>>{
@@ -717,7 +730,8 @@ BOOST_AUTO_TEST_CASE(hub_constants_retain_object_values_without_taking_the_calle
 {
     const auto before = Runtime::getObjectCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto hubId = runtime.registerHub("example", HubMode::Opened);
         BOOST_REQUIRE(hubId.isValid());
         RuntimeValue value(NomadString{"retained text"});
@@ -739,7 +753,8 @@ BOOST_AUTO_TEST_CASE(direct_and_hub_constants_retain_class_references)
 {
     const auto before = Runtime::getObjectCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto hubId = runtime.registerHub("example", HubMode::Opened);
         BOOST_REQUIRE(hubId.isValid());
         auto& manager = runtime.getTypeManager();
@@ -811,8 +826,10 @@ BOOST_AUTO_TEST_CASE(hub_native_functions_use_local_names_and_shared_overload_re
 
 BOOST_AUTO_TEST_CASE(hub_native_function_validation_does_not_publish_partial_registrations)
 {
-    Runtime runtime;
-    Runtime otherRuntime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     const auto nativeFunctionCount = runtime.getNativeFunctions().size();
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
@@ -928,7 +945,8 @@ BOOST_AUTO_TEST_CASE(host_modes_control_script_extension_without_changing_mutabi
     const auto outcome = runSource("hub example\nvalue = 1\nend\nexample.value = 42\nreturn example.value");
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.integerValue == 42);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.registerHub("invalid", static_cast<HubMode>(0)).isInvalid());
     BOOST_TEST(!runtime.isHub("invalid"));
     BOOST_REQUIRE(runtime.registerHub("closed", HubMode::Closed).isValid());
@@ -982,7 +1000,8 @@ BOOST_AUTO_TEST_CASE(hub_references_require_qualification_in_every_context)
     );
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.integerValue == 11);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -992,7 +1011,8 @@ BOOST_AUTO_TEST_CASE(hub_references_require_qualification_in_every_context)
 
 BOOST_AUTO_TEST_CASE(open_is_reserved_and_requires_a_supported_declaration)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getKeywordId("open").isValid());
     auto compiler = runtime.createCompiler();
     ParseStatementFn parser;
@@ -1021,7 +1041,8 @@ BOOST_AUTO_TEST_CASE(open_is_reserved_and_requires_a_supported_declaration)
 
 BOOST_AUTO_TEST_CASE(hub_ids_support_independent_namespaces_and_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getHubId("missing") == HubId::INVALID);
     BOOST_TEST(runtime.getHub(HubId::INVALID) == nullptr);
     BOOST_TEST(runtime.getHub(HubId{-2}) == nullptr);
@@ -1059,7 +1080,8 @@ BOOST_AUTO_TEST_CASE(hub_ids_support_independent_namespaces_and_catalog_growth)
 
 BOOST_AUTO_TEST_CASE(native_registration_is_idempotent_and_reserves_names)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerHub("example", HubMode::Opened).isValid());
     BOOST_REQUIRE(runtime.registerHub("example", HubMode::Opened).isValid());
     BOOST_REQUIRE(runtime.registerHub("example.inner", HubMode::Opened).isValid());
@@ -1077,7 +1099,8 @@ BOOST_AUTO_TEST_CASE(native_registration_is_idempotent_and_reserves_names)
 
 BOOST_AUTO_TEST_CASE(native_hub_names_are_not_restricted_to_script_identifiers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     for (const auto* name : {"fun", "123", "with spaces", "with-hyphens", "9 host.child-name"}) {
         const auto id = runtime.registerHub(name, HubMode::Opened);
         BOOST_REQUIRE(id.isValid());
@@ -1148,7 +1171,8 @@ BOOST_AUTO_TEST_CASE(hub_qualified_dynamic_variables_remain_readable_and_writabl
 
 BOOST_AUTO_TEST_CASE(hub_qualified_read_only_dynamic_variables_remain_unwritable)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     BOOST_REQUIRE(runtime.registerHub("game", HubMode::Opened).isValid());
     BOOST_REQUIRE(runtime.registerDynamicVariable(
@@ -1249,7 +1273,8 @@ BOOST_AUTO_TEST_CASE(native_hubs_can_be_extended_by_scripts)
 
 BOOST_AUTO_TEST_CASE(hub_objects_index_members_without_duplicating_callable_ownership)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerHub("example", HubMode::Opened).isValid());
     const auto id = runtime.getHubId("example");
     const auto* hub = runtime.getHub(id);
@@ -1290,7 +1315,8 @@ BOOST_AUTO_TEST_CASE(hub_objects_index_members_without_duplicating_callable_owne
 
 BOOST_AUTO_TEST_CASE(explicit_hubs_adopt_existing_qualified_native_registrations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto constantId = runtime.registerConstant(
         "example.child.value", RuntimeValue(NomadInteger{42}), runtime.getIntegerType()
     );
@@ -1307,7 +1333,8 @@ BOOST_AUTO_TEST_CASE(explicit_hubs_adopt_existing_qualified_native_registrations
 
 BOOST_AUTO_TEST_CASE(failed_hub_rebuild_rolls_back_without_changing_existing_catalogs)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stableId = runtime.registerHub("stable", HubMode::Opened);
     BOOST_REQUIRE(stableId.isValid());
     const auto* stable = runtime.getHub(stableId);
@@ -1342,7 +1369,8 @@ BOOST_AUTO_TEST_CASE(failed_hub_rebuild_rolls_back_without_changing_existing_cat
 
 BOOST_AUTO_TEST_CASE(rebuilding_hubs_preserves_native_member_values_and_overloads)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto constantId = runtime.registerConstant(
         "example.child.answer", RuntimeValue(NomadInteger{42}), runtime.getIntegerType()
     );
@@ -1425,7 +1453,8 @@ BOOST_AUTO_TEST_CASE(rebuilding_hubs_preserves_native_member_values_and_overload
 
 BOOST_AUTO_TEST_CASE(initialization_is_explicit_and_independent_of_compiler_lifetime)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto secondVirtualMachine = runtime.createVirtualMachine();
     auto calls = 0;
@@ -1472,7 +1501,8 @@ BOOST_AUTO_TEST_CASE(initialization_is_explicit_and_independent_of_compiler_life
 
 BOOST_AUTO_TEST_CASE(analysis_resolves_members_without_installing_or_executing_initializers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{
@@ -1688,7 +1718,8 @@ BOOST_AUTO_TEST_CASE(duplicate_initializers_across_scripts_are_errors)
 
 BOOST_AUTO_TEST_CASE(initializer_diagnostics_keep_the_original_source)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{
@@ -1703,7 +1734,8 @@ BOOST_AUTO_TEST_CASE(initializer_diagnostics_keep_the_original_source)
 
 BOOST_AUTO_TEST_CASE(embedding_initializes_before_executing_functions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());

@@ -35,7 +35,8 @@ BOOST_AUTO_TEST_CASE(type_lookup_uses_strong_ids)
     static_assert(!std::is_invocable_v<decltype(&Runtime::getType), const Runtime&, NomadId>);
     static_assert(std::is_same_v<decltype(DelegateParameter{}.typeId), TypeId>);
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto integerId = runtime.getIntegerType()->getId();
     BOOST_REQUIRE(integerId.id != NOMAD_INVALID_ID);
     const auto integerType = runtime.getType(integerId);
@@ -76,8 +77,10 @@ BOOST_AUTO_TEST_CASE(fixed_type_getters_preserve_per_runtime_identity_through_re
         FILE_NAME_TYPE_NAME, FUNCTION_NAME_TYPE_NAME, FUNCTION_LINE_NUMBER_TYPE_NAME,
         DELEGATE_CALLBACK_TYPE_NAME, DELEGATE_DISPATCH_TYPE_NAME
     };
-    Runtime firstRuntime;
-    Runtime secondRuntime;
+    const auto firstRuntimeOwner = Runtime::create();
+    auto& firstRuntime = *firstRuntimeOwner;
+    const auto secondRuntimeOwner = Runtime::create();
+    auto& secondRuntime = *secondRuntimeOwner;
     std::array<const Type*, getters.size()> original{};
     for (auto index = NomadIndex{0}; index < getters.size(); ++index) {
         const auto* first = (firstRuntime.*getters[index])();
@@ -120,7 +123,8 @@ BOOST_AUTO_TEST_CASE(fixed_type_getters_preserve_per_runtime_identity_through_re
 
 BOOST_AUTO_TEST_CASE(types_report_their_runtime_storage_category)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const EnumType enumType(&runtime, TypeId::INVALID, "State", {{"idle", 1}});
 
     BOOST_TEST(static_cast<int>(runtime.getVoidType()->getStorage()) == static_cast<int>(TypeStorage::None));
@@ -133,7 +137,8 @@ BOOST_AUTO_TEST_CASE(types_report_their_runtime_storage_category)
 
 BOOST_AUTO_TEST_CASE(types_report_their_size_in_runtime_value_slots)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.createEnum("State", {{"idle", 1}}).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().getCallbackType(
         {runtime.getIntegerType(), runtime.getFloatType()}, runtime.getVoidType()
@@ -154,7 +159,8 @@ BOOST_AUTO_TEST_CASE(types_report_their_size_in_runtime_value_slots)
 
 BOOST_AUTO_TEST_CASE(class_value_size_is_independent_of_its_field_count)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass("Point", ClassMode::Closed);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value();
@@ -372,7 +378,8 @@ BOOST_AUTO_TEST_CASE(context_variables_reject_conflicting_types_across_functions
 
 BOOST_AUTO_TEST_CASE(interpreter_locals_can_change_type)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);
@@ -393,7 +400,8 @@ BOOST_AUTO_TEST_CASE(interpreter_locals_can_change_type)
 
 BOOST_AUTO_TEST_CASE(interpreter_context_variables_keep_their_type)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);

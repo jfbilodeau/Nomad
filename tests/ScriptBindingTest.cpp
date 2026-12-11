@@ -96,8 +96,10 @@ BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_the
 }
 
 BOOST_AUTO_TEST_CASE(generated_deferred_types_are_compiler_local_reusable_and_cover_all_binding_types) {
-    Runtime first;
-    Runtime second;
+    const auto firstOwner = Runtime::create();
+    auto& first = *firstOwner;
+    const auto secondOwner = Runtime::create();
+    auto& second = *secondOwner;
     auto firstCompiler = first.createCompiler();
     auto secondCompiler = second.createCompiler();
     const auto types = deferTypes(*firstCompiler);
@@ -132,7 +134,8 @@ BOOST_AUTO_TEST_CASE(generated_deferred_types_are_compiler_local_reusable_and_co
 }
 
 BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_stored_fields) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
     const auto before = Runtime::getObjectCount();
@@ -180,7 +183,8 @@ BOOST_AUTO_TEST_CASE(actual_generated_log_cpp_constructs_and_reads_and_writes_st
 }
 
 BOOST_AUTO_TEST_CASE(handles_retain_receivers_copy_and_move_without_transferring_runtime_ownership) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
     const auto before = Runtime::getObjectCount();
@@ -208,8 +212,10 @@ BOOST_AUTO_TEST_CASE(handles_retain_receivers_copy_and_move_without_transferring
 }
 
 BOOST_AUTO_TEST_CASE(runtime_local_ids_and_wrong_runtime_receiver_and_machine_are_checked) {
-    Runtime first;
-    Runtime second;
+    const auto firstOwner = Runtime::create();
+    auto& first = *firstOwner;
+    const auto secondOwner = Runtime::create();
+    auto& second = *secondOwner;
     BOOST_TEST(&first.getScriptBindings() != &second.getScriptBindings());
     BOOST_REQUIRE(second.createEnum("Padding", {{"Value", 1}}).isValid());
     auto secondCompiler = second.createCompiler();
@@ -250,12 +256,14 @@ BOOST_AUTO_TEST_CASE(runtime_local_ids_and_wrong_runtime_receiver_and_machine_ar
 }
 
 BOOST_AUTO_TEST_CASE(contract_rejects_missing_classes_wrong_field_types_and_enum_mappings) {
-    Runtime empty;
+    const auto emptyOwner = Runtime::create();
+    auto& empty = *emptyOwner;
     BOOST_CHECK_THROW((void)log_SinkConfiguration::bind(empty), NomadException);
     VirtualMachine emptyMachine(&empty);
     BOOST_CHECK_THROW((void)log_SinkConfiguration::create(emptyMachine), NomadException);
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto source = getLogBindingSource();
         const auto position = source.find("active = true");
         BOOST_REQUIRE(position != NomadString::npos);
@@ -265,7 +273,8 @@ BOOST_AUTO_TEST_CASE(contract_rejects_missing_classes_wrong_field_types_and_enum
         BOOST_CHECK_THROW((void)log_SinkConfiguration::create(machine), NomadException);
     }
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto source = getLogBindingSource();
         const auto position = source.find("        Debug\n        Info");
         BOOST_REQUIRE(position != NomadString::npos);
@@ -275,7 +284,8 @@ BOOST_AUTO_TEST_CASE(contract_rejects_missing_classes_wrong_field_types_and_enum
         BOOST_CHECK_THROW((void)log_SinkConfiguration::create(machine), NomadException);
     }
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto source = getLogBindingSource();
         const auto declaration = NomadString("    class SinkConfiguration\n");
         const auto position = source.find(declaration);
@@ -290,7 +300,8 @@ BOOST_AUTO_TEST_CASE(contract_rejects_missing_classes_wrong_field_types_and_enum
 }
 
 BOOST_AUTO_TEST_CASE(enum_accessors_round_trip_named_and_unnamed_values_without_validation) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
     auto configuration = log_SinkConfiguration::create(machine);
@@ -326,7 +337,8 @@ BOOST_AUTO_TEST_CASE(enum_accessors_round_trip_named_and_unnamed_values_without_
 }
 
 BOOST_AUTO_TEST_CASE(normal_class_initializers_run_once_per_construction_not_during_compilation_or_wrapping) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto calls = 0;
     BOOST_REQUIRE(runtime.registerNativeFunction("bindingDefault", [&calls](VirtualMachine* machine) {
         ++calls;
@@ -351,7 +363,8 @@ BOOST_AUTO_TEST_CASE(normal_class_initializers_run_once_per_construction_not_dur
 }
 
 BOOST_AUTO_TEST_CASE(reusable_support_checks_access_types_and_float_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& bindings = runtime.getScriptBindings();
     auto compiler = runtime.createCompiler();
     const auto result = compileSources({{{"settings", {"settings.nomad",
@@ -369,7 +382,8 @@ BOOST_AUTO_TEST_CASE(reusable_support_checks_access_types_and_float_storage) {
 }
 
 BOOST_AUTO_TEST_CASE(resolved_bindings_are_shared_and_keep_stable_slots_without_freezing_classes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
     const auto& binding = log_SinkConfiguration::bind(runtime);
@@ -400,7 +414,8 @@ BOOST_AUTO_TEST_CASE(resolved_bindings_are_shared_and_keep_stable_slots_without_
 
 BOOST_AUTO_TEST_CASE(struct_fields_are_rejected_without_poisoning_scalar_binding_contracts) {
     for (const auto* fields : {"", "number = 1\n", "number = 1\ntext = \"value\"\n"}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto& bindings = runtime.getScriptBindings();
         auto compiler = runtime.createCompiler();
         const auto source = NomadString{"struct Value\n"} + fields +
@@ -426,7 +441,8 @@ BOOST_AUTO_TEST_CASE(struct_fields_are_rejected_without_poisoning_scalar_binding
 }
 
 BOOST_AUTO_TEST_CASE(helper_owns_contract_snapshots_and_failed_bindings_do_not_poison_the_cache) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& bindings = runtime.getScriptBindings();
     BOOST_TEST(&bindings.getRuntime() == &runtime);
     auto compiler = runtime.createCompiler();
@@ -447,7 +463,8 @@ BOOST_AUTO_TEST_CASE(helper_owns_contract_snapshots_and_failed_bindings_do_not_p
 }
 
 BOOST_AUTO_TEST_CASE(runtime_owns_one_cache_shared_by_host_scopes_and_virtual_machines) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& bindings = runtime.getScriptBindings();
     compileLogBindingSource(runtime);
     VirtualMachine machine(&runtime);
@@ -479,7 +496,8 @@ BOOST_AUTO_TEST_CASE(runtime_owns_one_cache_shared_by_host_scopes_and_virtual_ma
 }
 
 BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_binding_vm) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     auto compiler = runtime.createCompiler();
     const auto sources = loadSourceRoots(std::vector{
@@ -504,7 +522,8 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
 
 BOOST_AUTO_TEST_CASE(source_texture_references_share_native_identity_and_survive_game_shutdown) {
     const TestDirectory directory("nomad_source_texture_reference");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     GameOptions options;
     options.resourcePath = directory.getPath().string();
@@ -585,7 +604,8 @@ end
 }
 
 BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_slot_arrays) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileGameGeometry(runtime);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
@@ -650,7 +670,8 @@ BOOST_AUTO_TEST_CASE(inline_geometry_values_share_adapters_but_own_independent_s
 }
 
 BOOST_AUTO_TEST_CASE(integer_geometry_bindings_preserve_full_width_values_and_typed_snapshots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileGameGeometry(runtime);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
@@ -688,7 +709,8 @@ BOOST_AUTO_TEST_CASE(integer_geometry_bindings_preserve_full_width_values_and_ty
 }
 
 BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate_cpp_behavior) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto sources = loadGameGeometrySources();
     for (auto& script : sources.sources) {
         if (script.scriptName == "$game.rectangleF") {
@@ -724,7 +746,8 @@ BOOST_AUTO_TEST_CASE(inline_geometry_executes_nomad_properties_without_duplicate
 }
 
 BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexact_contracts) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& bindings = runtime.getScriptBindings();
     compileLogBindingSource(runtime);
     const auto& legacy = log_SinkConfiguration::bind(runtime);
@@ -755,7 +778,8 @@ BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexa
     BOOST_CHECK_THROW((void)bindings.getTypeAdapter(changed), NomadException);
     BOOST_TEST(&bindings.getTypeAdapter(contract) == &adapter);
 
-    Runtime otherRuntime;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     compileGameGeometry(otherRuntime);
     compileGameGeometry(runtime);
     VirtualMachine machine(&runtime);
@@ -769,7 +793,8 @@ BOOST_AUTO_TEST_CASE(type_adapter_cache_reuses_legacy_bindings_and_rejects_inexa
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without_shadow_fields) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources({{{"objects", {"objects.nomad",
         "class Counter\nnumber = 0\ninit value:int\nthis.number = value\nend\n"
@@ -846,7 +871,8 @@ BOOST_AUTO_TEST_CASE(object_wrappers_support_script_and_native_receivers_without
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_assign_multislot_fields_with_owned_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources({{{"fields", {"fields.nomad",
         "struct Payload\nname = \"initial\"\nnumber = 3\nend\n"
@@ -876,7 +902,8 @@ BOOST_AUTO_TEST_CASE(object_wrappers_assign_multislot_fields_with_owned_values) 
 }
 
 BOOST_AUTO_TEST_CASE(struct_wrappers_preserve_accessor_setters_and_empty_value_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources({{{"values", {"values.nomad",
         "struct State\nname = \"initial\"\nnumber = 3\n"

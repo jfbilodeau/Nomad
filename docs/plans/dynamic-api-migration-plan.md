@@ -4873,6 +4873,76 @@ remaining string members and any separately needed declaration support before
 adding comparison and resuming source animation sorting. Do not silently turn
 the POC into the default or change other modules' compilation lifecycle.
 
+##### Direct native string bindings and Runtime creation factories: implemented and validated
+
+The user approved replacing wrapper-based native invocation with constrained
+generated functions. The POC remains limited to the existing core string.length
+interface and opt-in bootstrap; ordinary foreign implementation contracts and
+other string members are unchanged.
+
+Generated registerStringType<Native> installs the native descriptor factory
+before source compilation. Generated bindStringMembers<Native> validates and
+binds the declared interface afterward. Native supplies a TypeDescriptor alias
+and exact member signatures; generated concepts check both. The entry point
+validates its native receiver and invokes the implementation directly, without
+constructing a generated host handle or a separate adapter object.
+
+NomadStringObject remains the single native object, with its existing inline
+state. Its getLength(machine) overload counts Unicode code points; its existing
+parameterless getLength remains the byte count. Both legacy and core-first
+registration use the same character-count implementation. No separate state
+allocation, virtual interface, retained VM, new opcode, or duplicated string
+representation was introduced.
+
+The old core stringForeignImplementation forwarding definition and its
+standalone helper header were removed. The embedded language library no longer
+compiles the unneeded dynamic-module registration source. Generated host handles
+remain available to C++ callers invoking Nomad objects, but are not used in the
+direct native entry point.
+
+The user also requested factory-only Runtime creation. Runtime::create and
+Runtime::createForBootstrap both return unique_ptr<Runtime>; direct construction
+is private. create preserves the previous default initialization, while the
+explicit bootstrap factory still requires registerCoreModule. Production owners,
+1,020 direct test constructions, and embedding examples were migrated. A
+mechanical owner/reference transformation preserves test bodies, fixture
+interfaces, constness, and destruction order.
+
+Validation completed:
+
+- The existing GCC language/native-member and binding CTests passed directly
+  before implementation.
+- The full MSVC nomad_test target built, and MSVC language/native-member and
+  binding CTests passed.
+- The user reported the full GCC unit run passed 100%. Our root GCC build
+  attempts were stopped after two permission failures: Ninja log recompaction
+  and copying a test DLL while a CLion test process was running. No process
+  belonging to the user was stopped and no further root GCC build was started.
+- MSVC and GCC native implementation contract integration both passed. The
+  exported compile/link fixture probe verifies missing native methods and wrong
+  signatures fail compilation, while a declared method without a definition
+  fails linking. Existing foreign ABI/freshness/runtime integration is preserved.
+- Focused compile checks reject missing/incorrect length methods, incorrect VM
+  parameters, incompatible descriptor constructors, and public default Runtime
+  construction. Existing core runtime cases verify Unicode versus byte counts,
+  embedded nulls, invalid UTF-8, fabricated payload rejection, multiple runtimes,
+  no-filesystem bootstrap, and lifetime cleanup.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- Core and all five retained generated inventories are current. Generated
+  TextMate output is unchanged. Updated embedding documentation passed refreshed
+  strict MkDocs validation, and the whitespace check passed.
+
+The direct native POC currently covers factory-backed class properties/methods,
+not native constructors. Only the string getter is exercised end-to-end.
+Default core-first startup, the remaining string interface, Release/Linux/macOS,
+and gameplay validation remain outside this increment.
+
+Stop for review. Next select a setter/method or constructor extension and its
+native signature/ownership contract before generalizing the POC further. Keep
+the default core-first startup cutover and removal of temporary legacy
+registration as a separate reviewed slice. Comparison and source animation
+sorting follow those prerequisites rather than being added implicitly.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

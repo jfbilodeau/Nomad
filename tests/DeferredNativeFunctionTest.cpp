@@ -79,7 +79,8 @@ private:
 BOOST_AUTO_TEST_SUITE(native_deferred_functions)
 
 BOOST_AUTO_TEST_CASE(placeholders_are_compiler_owned_named_types_not_runtime_types_or_usable_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto* type = compiler->deferType({"Settings"});
     BOOST_TEST(type == compiler->deferType({"Settings"}));
@@ -102,7 +103,8 @@ BOOST_AUTO_TEST_CASE(placeholders_are_compiler_owned_named_types_not_runtime_typ
 
 BOOST_AUTO_TEST_CASE(unused_unresolved_placeholders_fail_compilation_including_analysis) {
     for (const auto target : {CompilationTarget::Executable, CompilationTarget::Analysis}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         (void)compiler->deferType({"Missing"});
         const auto result = compileSources({{{"main", {"main.nomad", "return 1"}}}, {}}, *compiler, target);
@@ -114,7 +116,8 @@ BOOST_AUTO_TEST_CASE(unused_unresolved_placeholders_fail_compilation_including_a
 }
 
 BOOST_AUTO_TEST_CASE(compiler_owns_targets_and_delivers_one_canonical_type_to_multiple_destinations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const Type* first = nullptr;
     const Type* second = nullptr;
     auto resolutions = 0;
@@ -141,7 +144,8 @@ BOOST_AUTO_TEST_CASE(compiler_owns_targets_and_delivers_one_canonical_type_to_mu
 }
 
 BOOST_AUTO_TEST_CASE(missing_target_types_fail_before_any_targets_are_applied_and_are_owned_until_teardown) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const Type* destination = nullptr;
     auto resolutions = 0;
     auto destructions = 0;
@@ -165,8 +169,10 @@ BOOST_AUTO_TEST_CASE(missing_target_types_fail_before_any_targets_are_applied_an
 }
 
 BOOST_AUTO_TEST_CASE(stable_parameter_and_return_targets_survive_callable_growth_and_check_destination_types) {
-    Runtime runtime;
-    Runtime foreign;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto foreignOwner = Runtime::create();
+    auto& foreign = *foreignOwner;
     auto compiler = runtime.createCompiler();
     const auto id = runtime.registerNativeFunction("echo", [](VirtualMachine*) {},
         {defParameter("value", compiler->deferType({"int"}), "")}, compiler->deferType({"int"}), "");
@@ -196,8 +202,10 @@ BOOST_AUTO_TEST_CASE(stable_parameter_and_return_targets_survive_callable_growth
 }
 
 BOOST_AUTO_TEST_CASE(public_resolution_apis_validate_slots_types_and_completion_without_friend_access) {
-    Runtime runtime;
-    Runtime foreign;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto foreignOwner = Runtime::create();
+    auto& foreign = *foreignOwner;
     auto compiler = runtime.createCompiler();
     const auto* placeholder = compiler->deferType({"int"});
     const auto id = runtime.registerNativeFunction("echoResolved",
@@ -250,7 +258,8 @@ BOOST_AUTO_TEST_CASE(public_resolution_apis_validate_slots_types_and_completion_
 }
 
 BOOST_AUTO_TEST_CASE(batch_completion_checks_all_pending_types_before_making_any_function_callable) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto* integer = compiler->deferType({"int"});
     auto calls = 0;
@@ -306,7 +315,8 @@ BOOST_AUTO_TEST_CASE(batch_completion_checks_all_pending_types_before_making_any
 
 BOOST_AUTO_TEST_CASE(deferred_callback_order_is_checked_before_any_pending_signatures_are_completed) {
     for (const auto target : {CompilationTarget::Executable, CompilationTarget::Analysis}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         const auto* action = compiler->deferType({"Action"});
         const auto* integer = compiler->deferType({"int"});
@@ -341,7 +351,8 @@ BOOST_AUTO_TEST_CASE(deferred_callback_order_is_checked_before_any_pending_signa
 }
 
 BOOST_AUTO_TEST_CASE(explicit_native_signature_completion_cannot_bypass_callback_order_validation) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(runtime.registerDelegate("Action", {}, runtime.getVoidType()).isValid());
     const auto id = runtime.registerNativeFunction(
@@ -369,7 +380,8 @@ BOOST_AUTO_TEST_CASE(explicit_native_signature_completion_cannot_bypass_callback
 }
 
 BOOST_AUTO_TEST_CASE(deferred_parameters_after_known_callbacks_can_resolve_to_more_callbacks) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(runtime.registerDelegate("Action", {}, runtime.getVoidType()).isValid());
     const auto* action = runtime.getTypeByName("Action");
@@ -400,7 +412,8 @@ BOOST_AUTO_TEST_CASE(deferred_parameters_after_known_callbacks_can_resolve_to_mo
 }
 
 BOOST_AUTO_TEST_CASE(generated_references_register_stable_ids_and_execute_the_script_native_cycle) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     const auto types = deferTypes(*compiler);
@@ -486,8 +499,10 @@ BOOST_AUTO_TEST_CASE(generated_references_register_stable_ids_and_execute_the_sc
 BOOST_AUTO_TEST_CASE(hub_enum_signatures_resolve_in_analysis_without_running_callbacks_or_emitting_code) {
     auto firstCalls = 0;
     auto secondCalls = 0;
-    Runtime first;
-    Runtime second;
+    const auto firstOwner = Runtime::create();
+    auto& first = *firstOwner;
+    const auto secondOwner = Runtime::create();
+    auto& second = *secondOwner;
     BOOST_REQUIRE(second.createEnum("Padding", {{"Value", 1}}).isValid());
     const auto resolve = [](Runtime& runtime, int& calls) {
         auto compiler = runtime.createCompiler();
@@ -522,7 +537,8 @@ BOOST_AUTO_TEST_CASE(hub_enum_signatures_resolve_in_analysis_without_running_cal
 }
 
 BOOST_AUTO_TEST_CASE(script_field_initializers_can_call_deferred_natives_registered_in_parse_callbacks) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto calls = 0;
     CallableId id;
     runtime.registerCompilerSetup([&](Compiler* compiler) {
@@ -558,7 +574,8 @@ BOOST_AUTO_TEST_CASE(script_field_initializers_can_call_deferred_natives_registe
 
 BOOST_AUTO_TEST_CASE(missing_or_void_parameter_types_and_missing_return_types_are_diagnostics) {
     for (const auto* name : {"Missing", "void"}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         const auto id = runtime.registerNativeFunction("unresolved",
             [](VirtualMachine*) {}, {defParameter("value", compiler->deferType({name}), "")}, runtime.getVoidType(), "");
@@ -572,7 +589,8 @@ BOOST_AUTO_TEST_CASE(missing_or_void_parameter_types_and_missing_return_types_ar
         BOOST_TEST(!runtime.getNativeFunction(id)->isSignatureResolved());
         BOOST_CHECK_THROW((void)runtime.getNativeFunction(id)->getFn(), NomadException);
     }
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto id = runtime.registerNativeFunction("missingReturn", [](VirtualMachine*) {}, {},
         compiler->deferType({"Missing"}), "");
@@ -593,7 +611,8 @@ BOOST_AUTO_TEST_CASE(missing_or_void_parameter_types_and_missing_return_types_ar
 }
 
 BOOST_AUTO_TEST_CASE(concrete_and_deferred_overloads_can_mix_void_and_value_returns) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     auto objectCalls = 0;
@@ -617,7 +636,8 @@ BOOST_AUTO_TEST_CASE(concrete_and_deferred_overloads_can_mix_void_and_value_retu
 }
 
 BOOST_AUTO_TEST_CASE(overload_conflicts_are_reported_after_type_resolution) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto firstId = runtime.registerNativeFunction("conflict", [](VirtualMachine*) {},
         {defParameter("value", compiler->deferType({"int"}), "")},
@@ -645,8 +665,10 @@ BOOST_AUTO_TEST_CASE(overload_conflicts_are_reported_after_type_resolution) {
 }
 
 BOOST_AUTO_TEST_CASE(invalid_declarations_are_rejected_without_publishing_a_callable) {
-    Runtime runtime;
-    Runtime foreign;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto foreignOwner = Runtime::create();
+    auto& foreign = *foreignOwner;
     auto compiler = runtime.createCompiler();
     auto foreignCompiler = foreign.createCompiler();
     const NativeFunctionFn callback = [](VirtualMachine*) {};
@@ -939,7 +961,8 @@ BOOST_AUTO_TEST_CASE(foreign_template_binding_failures_are_explicit_and_do_not_p
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 42);
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     BOOST_CHECK_THROW(runtime.specializeNativeFunctionTemplate(
         id, {other.getIntegerType()}, {defParameter("value", runtime.getIntegerType(), "")}, runtime.getIntegerType()
     ), NomadException);

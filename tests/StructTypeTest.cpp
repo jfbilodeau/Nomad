@@ -124,7 +124,8 @@ private:
 BOOST_AUTO_TEST_SUITE(struct_type)
 
 BOOST_AUTO_TEST_CASE(finalized_cleanup_uses_cached_nested_layouts_without_field_queries) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     CleanupLayoutProbeType* field = nullptr;
@@ -189,7 +190,8 @@ BOOST_AUTO_TEST_CASE(finalized_cleanup_uses_cached_nested_layouts_without_field_
 }
 
 BOOST_AUTO_TEST_CASE(type_category_predicates_distinguish_structs_classes_and_other_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("EmptyCategory");
     const auto nonemptyId = runtime.registerStruct("NonemptyCategory");
     BOOST_REQUIRE(emptyId.isValid() && nonemptyId.isValid());
@@ -240,7 +242,8 @@ BOOST_AUTO_TEST_CASE(type_category_predicates_distinguish_structs_classes_and_ot
 
 BOOST_AUTO_TEST_CASE(object_aggregate_assignment_cleans_partial_scratch_and_preserves_destination) {
     const auto before = RuntimeValue::getLiveStringCount();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     FailingFieldType* field = nullptr;
     const auto fieldId = manager.registerClass<FailingFieldType>("Failing", ClassMode::Closed, field);
@@ -277,7 +280,8 @@ BOOST_AUTO_TEST_CASE(object_aggregate_assignment_cleans_partial_scratch_and_pres
 }
 
 BOOST_AUTO_TEST_CASE(registration_identity_and_unresolved_layout_contracts) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerStruct("Point", "A point.");
     BOOST_REQUIRE(id.isValid());
     const auto* type = runtime.getTypeByName("Point")->asStructType();
@@ -291,7 +295,8 @@ BOOST_AUTO_TEST_CASE(registration_identity_and_unresolved_layout_contracts) {
     BOOST_TEST((type->getStorage() == TypeStorage::Struct));
     BOOST_TEST(type->sameType(type));
     BOOST_TEST(!type->sameType(nullptr));
-    Runtime otherRuntime;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     const auto otherId = otherRuntime.registerStruct("Point");
     BOOST_REQUIRE(otherId.isValid());
     BOOST_TEST(!type->sameType(otherRuntime.getTypeByName("Point")));
@@ -317,7 +322,8 @@ BOOST_AUTO_TEST_CASE(registration_identity_and_unresolved_layout_contracts) {
 }
 
 BOOST_AUTO_TEST_CASE(empty_and_nested_scalar_layouts_remain_distinct_from_void) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("Empty");
     const auto pointId = runtime.registerStruct("Point");
     const auto pairId = runtime.registerStruct("Pair");
@@ -364,7 +370,8 @@ BOOST_AUTO_TEST_CASE(empty_and_nested_scalar_layouts_remain_distinct_from_void) 
 }
 
 BOOST_AUTO_TEST_CASE(nested_owned_fields_copy_and_release_references_without_construction) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto payloadId = runtime.registerStruct("Payload");
     const auto wrapperId = runtime.registerStruct("Wrapper");
     const auto* payload = runtime.getTypeByName("Payload")->asStructType();
@@ -401,7 +408,8 @@ BOOST_AUTO_TEST_CASE(nested_owned_fields_copy_and_release_references_without_con
 }
 
 BOOST_AUTO_TEST_CASE(failed_nested_initialization_and_assignment_clear_partial_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingFieldType* field = nullptr;
     BOOST_REQUIRE(runtime.registerClass<FailingFieldType>(
         "Failure", ClassMode::Closed, field
@@ -447,7 +455,8 @@ BOOST_AUTO_TEST_CASE(nested_lifecycle_failures_release_resources_and_clear_every
     for (const auto failureAt : {NomadIndex{1}, NomadIndex{2}, NomadIndex{3}}) {
         for (const auto ownsDestination : {false, true}) {
             BOOST_TEST_CONTEXT("failure at field " << failureAt << ", owned destination " << ownsDestination) {
-                Runtime runtime;
+                const auto runtimeOwner = Runtime::create();
+                auto& runtime = *runtimeOwner;
                 auto& manager = runtime.getTypeManager();
                 FailingFieldType* field = nullptr;
                 BOOST_REQUIRE(manager.registerClass<FailingFieldType>(
@@ -532,7 +541,8 @@ BOOST_AUTO_TEST_CASE(nested_lifecycle_failures_release_resources_and_clear_every
 }
 
 BOOST_AUTO_TEST_CASE(inline_cycles_fail_but_reference_cycles_do_not) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto firstId = runtime.registerStruct("First");
     const auto secondId = runtime.registerStruct("Second");
     const auto* first = runtime.getTypeByName("First")->asStructType();
@@ -563,7 +573,8 @@ BOOST_AUTO_TEST_CASE(inline_cycles_fail_but_reference_cycles_do_not) {
 }
 
 BOOST_AUTO_TEST_CASE(nested_layout_failure_can_be_retried_without_stale_resolving_state) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     CleanupLayoutProbeType* field = nullptr;
     BOOST_REQUIRE(runtime.registerClass<CleanupLayoutProbeType>(
         "RetryLayoutField", ClassMode::Closed, field
@@ -592,7 +603,8 @@ BOOST_AUTO_TEST_CASE(nested_layout_failure_can_be_retried_without_stale_resolvin
 }
 
 BOOST_AUTO_TEST_CASE(stored_property_address_opcode_borrows_nested_storage_from_a_retained_stack_owner) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto innerId = runtime.registerStruct("AddressInner");
     const auto payloadId = runtime.registerStruct("AddressPayload");
@@ -709,7 +721,8 @@ BOOST_AUTO_TEST_CASE(stored_property_address_opcode_borrows_nested_storage_from_
 }
 
 BOOST_AUTO_TEST_CASE(stored_property_address_opcode_rejects_missing_ranges_and_non_storage_receivers) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto pairId = runtime.registerStruct("AddressPair");
     const auto emptyId = runtime.registerStruct("AddressEmpty");
     const auto ownerId = runtime.registerClass("GrowingAddressOwner", ClassMode::Opened);
@@ -800,7 +813,8 @@ BOOST_AUTO_TEST_CASE(stored_property_address_opcode_rejects_missing_ranges_and_n
 }
 
 BOOST_AUTO_TEST_CASE(local_cleanup_emits_only_owned_fields_at_full_width_nested_offsets) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("EmptyCleanup");
     const auto innerId = runtime.registerStruct("InnerCleanup");
     const auto outerId = runtime.registerStruct("OuterCleanup");
@@ -856,7 +870,8 @@ BOOST_AUTO_TEST_CASE(local_cleanup_emits_only_owned_fields_at_full_width_nested_
 
 BOOST_AUTO_TEST_CASE(function_return_releases_nested_struct_locals_and_preserves_scalar_neighbors) {
     const auto before = RuntimeValue::getLiveStringCount();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     RuntimeValue emptyDefault;
     runtime.getStringType()->initValue(&emptyDefault);
@@ -925,7 +940,8 @@ BOOST_AUTO_TEST_CASE(function_return_releases_nested_struct_locals_and_preserves
 }
 
 BOOST_AUTO_TEST_CASE(local_copy_emission_preserves_full_width_offsets_and_empty_self_copy) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("EmptyCopy");
     const auto innerId = runtime.registerStruct("InnerCopy");
     const auto outerId = runtime.registerStruct("OuterCopy");
@@ -983,7 +999,8 @@ BOOST_AUTO_TEST_CASE(local_copy_emission_preserves_full_width_offsets_and_empty_
 }
 
 BOOST_AUTO_TEST_CASE(local_copy_and_assignment_preserve_nested_values_and_reference_ownership) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto emptyId = runtime.registerStruct("CopyMarker");
     const auto innerId = runtime.registerStruct("CopyPayload");
@@ -1078,7 +1095,8 @@ BOOST_AUTO_TEST_CASE(local_copy_and_assignment_preserve_nested_values_and_refere
 }
 
 BOOST_AUTO_TEST_CASE(local_assignment_stages_overlapping_reference_ranges_in_both_directions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto pairId = runtime.registerStruct("OverlapPair");
     const auto backingId = runtime.registerStruct("OverlapBacking");
@@ -1156,7 +1174,8 @@ BOOST_AUTO_TEST_CASE(local_assignment_stages_overlapping_reference_ranges_in_bot
 }
 
 BOOST_AUTO_TEST_CASE(expressions_compile_into_local_storage_without_aggregate_registers) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto innerId = runtime.registerStruct("ExpressionPayload");
     const auto outerId = runtime.registerStruct("ExpressionWrapper");
@@ -1232,7 +1251,8 @@ BOOST_AUTO_TEST_CASE(expressions_compile_into_local_storage_without_aggregate_re
 }
 
 BOOST_AUTO_TEST_CASE(local_expression_destinations_handle_empty_structs_and_reject_invalid_targets) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("EmptyExpression");
     const auto* empty = runtime.getTypeByName("EmptyExpression")->asStructType();
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
@@ -1268,7 +1288,8 @@ BOOST_AUTO_TEST_CASE(local_expression_destinations_handle_empty_structs_and_reje
 }
 
 BOOST_AUTO_TEST_CASE(struct_local_assignments_allocate_staging_before_entry_and_release_it_after_use) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto innerId = runtime.registerStruct("AssignmentPayload");
     const auto outerId = runtime.registerStruct("AssignmentWrapper");
@@ -1373,7 +1394,8 @@ BOOST_AUTO_TEST_CASE(struct_local_assignments_allocate_staging_before_entry_and_
 }
 
 BOOST_AUTO_TEST_CASE(empty_struct_assignment_staging_occupies_no_physical_slots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerStruct("EmptyAssignment");
     const auto* empty = runtime.getTypeByName("EmptyAssignment")->asStructType();
     runtime.getTypeManager().finalizeCompositeFieldLayout(id);
@@ -1408,7 +1430,8 @@ BOOST_AUTO_TEST_CASE(empty_struct_assignment_staging_occupies_no_physical_slots)
 }
 
 BOOST_AUTO_TEST_CASE(scalar_parameter_bytecode_uses_offsets_after_wide_parameters) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto paddingId = runtime.registerStruct("ParameterPadding");
     const auto* padding = runtime.getTypeByName("ParameterPadding")->asStructType();
@@ -1504,7 +1527,8 @@ BOOST_AUTO_TEST_CASE(scalar_parameter_bytecode_uses_offsets_after_wide_parameter
 }
 
 BOOST_AUTO_TEST_CASE(parameter_copy_and_cleanup_use_reversed_nested_field_offsets) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("ParameterCopyEmpty");
     const auto innerId = runtime.registerStruct("ParameterCopyInner");
     const auto outerId = runtime.registerStruct("ParameterCopyOuter");
@@ -1594,7 +1618,8 @@ BOOST_AUTO_TEST_CASE(parameter_copy_and_cleanup_use_reversed_nested_field_offset
 }
 
 BOOST_AUTO_TEST_CASE(struct_parameter_assignment_to_local_copies_without_mutating_caller_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto innerTypeId = runtime.registerStruct("BorrowedPayload");
     const auto outerTypeId = runtime.registerStruct("BorrowedWrapper");
@@ -1780,7 +1805,8 @@ BOOST_AUTO_TEST_CASE(struct_parameter_assignment_to_local_copies_without_mutatin
 }
 
 BOOST_AUTO_TEST_CASE(mixed_struct_and_empty_arguments_keep_right_to_left_evaluation_and_cleanup) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto emptyId = runtime.registerStruct("EmptyArgument");
     const auto pairId = runtime.registerStruct("PairArgument");
@@ -1868,7 +1894,8 @@ BOOST_AUTO_TEST_CASE(mixed_struct_and_empty_arguments_keep_right_to_left_evaluat
 }
 
 BOOST_AUTO_TEST_CASE(borrowed_storage_emission_resolves_nested_offsets_and_ownership_opcodes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("StorageEmpty");
     const auto innerId = runtime.registerStruct("StorageInner");
     const auto outerId = runtime.registerStruct("StorageOuter");
@@ -1966,7 +1993,8 @@ BOOST_AUTO_TEST_CASE(borrowed_storage_emission_resolves_nested_offsets_and_owner
 BOOST_AUTO_TEST_CASE(borrowed_destination_copies_preserve_nested_values_and_release_replaced_ownership) {
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("BorrowCopyEmpty");
     const auto innerId = runtime.registerStruct("BorrowCopyInner");
     const auto outerId = runtime.registerStruct("BorrowCopyOuter");
@@ -2089,7 +2117,8 @@ BOOST_AUTO_TEST_CASE(borrowed_destination_copies_preserve_nested_values_and_rele
 
 BOOST_AUTO_TEST_CASE(compiler_destination_calls_emit_only_required_hidden_pointers) {
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto pointId = runtime.registerStruct("DestinationPoint");
     const auto emptyId = runtime.registerStruct("DestinationEmpty");
@@ -2218,7 +2247,8 @@ BOOST_AUTO_TEST_CASE(compiler_destination_calls_emit_only_required_hidden_pointe
 BOOST_AUTO_TEST_CASE(compiler_struct_method_calls_borrow_locals_parameters_and_enclosing_receivers) {
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto typeId = runtime.registerStruct("BorrowedPoint");
     const auto* type = runtime.getTypeByName("BorrowedPoint");
@@ -2392,7 +2422,8 @@ BOOST_AUTO_TEST_CASE(compiler_struct_method_calls_borrow_locals_parameters_and_e
 
 BOOST_AUTO_TEST_CASE(compiler_struct_method_calls_omit_empty_storage_and_preserve_void_and_reference_results) {
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto emptyId = runtime.registerStruct("BorrowedEmpty");
     const auto textId = runtime.registerStruct("BorrowedText");
@@ -3877,7 +3908,8 @@ BOOST_AUTO_TEST_CASE(source_struct_properties_share_nested_local_parameter_and_b
 }
 
 BOOST_AUTO_TEST_CASE(struct_property_storage_resolves_parameter_subvalue_anchor_operands) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("OffsetLeaf");
     const auto rootId = runtime.registerStruct("OffsetRoot");
     const auto* leaf = runtime.getTypeByName("OffsetLeaf");
@@ -4705,7 +4737,8 @@ BOOST_AUTO_TEST_CASE(struct_creation_initializes_properties_before_bodies_and_pr
 }
 
 BOOST_AUTO_TEST_CASE(unsupported_emission_operations_reject_scalar_fallback_without_writing_instructions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerStruct("Empty");
     const Type* type = runtime.getTypeByName("Empty");
     runtime.getTypeManager().finalizeCompositeFieldLayout(id);

@@ -129,13 +129,15 @@ BOOST_AUTO_TEST_SUITE(game_startup)
 BOOST_AUTO_TEST_CASE(game_borrows_the_host_machine_without_owning_its_lifetime) {
     TestDirectory directory("nomad_game_host_machine");
     GameOptions options = makeOptions(directory);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto compiler = runtime.createCompiler();
     auto game = Game::createHeadless(&runtime, options);
     BOOST_CHECK_THROW((void)game->getInterpreter(), GameException);
     BOOST_CHECK_THROW((void)game->getVirtualMachine(), GameException);
-    Runtime otherRuntime;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     VirtualMachine otherMachine(&otherRuntime);
     BOOST_CHECK_THROW(game->setVirtualMachine(otherMachine), GameException);
     game->setVirtualMachine(machine);
@@ -220,7 +222,8 @@ BOOST_AUTO_TEST_CASE(debug_startup_preserves_log_levels_without_the_log_module) 
                 logger.setLogLevel(level);
                 auto options = makeOptions(directory);
                 options.debug = debug;
-                Runtime runtime;
+                const auto runtimeOwner = Runtime::create();
+                auto& runtime = *runtimeOwner;
                 auto game = Game::createForRuntime(&runtime, options, headless);
 
                 if (!headless) {
@@ -307,7 +310,8 @@ BOOST_AUTO_TEST_CASE(prepares_sprites_before_direct_entry_execution)
     directory.write("scripts/main.nomad", "game.name = \"Initialized\"\n");
     selectDummyDrivers();
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createPreparedGame(machine, makeOptions(directory));
 
@@ -333,7 +337,8 @@ BOOST_AUTO_TEST_CASE(loads_compiled_sprite_catalog_instead_of_raw_pngs)
 
     auto options = makeOptions(directory);
     options.sprites.directories = std::vector<NomadPath>{"sprites", "mod/sprites"};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createPreparedGame(machine, options);
 
@@ -376,7 +381,8 @@ BOOST_AUTO_TEST_CASE(publishes_source_sprites_after_compilation_and_before_appli
     directory.write("scripts/main.nomad",
         "hub publicationState\nready = markSpriteApplicationInitialization\nend\n");
     selectDummyDrivers();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createForRuntime(&runtime, makeOptions(directory), false);
@@ -473,7 +479,8 @@ BOOST_AUTO_TEST_CASE(direct_preparation_reports_both_failures_after_joining_comp
     directory.write("scripts/main.nomad", "this is not valid Nomad code\n");
     selectDummyDrivers();
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     BOOST_CHECK_EXCEPTION(
         (void)createPreparedGame(machine, makeOptions(directory)),

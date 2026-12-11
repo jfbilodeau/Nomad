@@ -137,7 +137,7 @@ ModuleHostImpl::ModuleHostImpl(
         }
 
         try {
-            m_runtime = std::make_unique<Runtime>();
+            m_runtime = Runtime::create();
             m_compiler = m_runtime->createCompiler();
             if (isExecutionMode(mode)) {
                 m_virtualMachine = m_runtime->createVirtualMachine();

@@ -12,9 +12,12 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/core/Bindings.hpp>
+
 #include <nomad/script/EnumType.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/Member.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/ModuleManifest.hpp>
@@ -438,6 +441,7 @@ BindingWrapperType describeWrapperType(
         type.isStruct() ? BindingTypeKind::Struct : BindingTypeKind::Class,
         {}, {}, {}, {}
     };
+    result.nativeBacked = runtime.getTypeManager().hasNativeClassFactory(type.getTypeName());
     if (type.isStruct()) {
         result.layout = BindingStructLayout{type.getSize(), {}};
         const auto appendLayout = [&](auto&& append, const CompositeType& owner,
@@ -825,7 +829,12 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
 BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     const auto selected = loadModuleManifest(options.moduleDirectory);
     const auto createRuntime = [&selected] {
-        return selected.name == "core" ? Runtime::createForBootstrap() : std::make_unique<Runtime>();
+        auto runtime = selected.name == "core" ? Runtime::createForBootstrap() : Runtime::create();
+        if (selected.name == "core") {
+            generated::core::registerStringType<NomadStringObject>(*runtime);
+        }
+
+        return runtime;
     };
     const auto dependencies = dependencyManifests(options, selected);
     std::set<NomadString> dependencyTypes;
@@ -1002,10 +1011,17 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     const auto moduleNamespace = identifier(model.module, '-');
     const auto includePath = "nomad/generated/" + model.module + "/Bindings.hpp";
     const auto scope = "nomad::generated::" + moduleNamespace;
+    const auto nativeBindings = std::ranges::any_of(model.types, &BindingWrapperType::nativeBacked);
     std::ostringstream header;
     std::ostringstream source;
     const auto foreignBindings = std::ranges::any_of(model.types, [](const auto& type) {
         return !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
+    }) || std::ranges::any_of(model.hubs, [](const auto& hub) {
+        return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty() || !hub.foreignFunctionTemplates.empty();
+    });
+    const auto requiredImplementations = std::ranges::any_of(model.types, [](const auto& type) {
+        return !type.nativeBacked &&
+            (!type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty());
     }) || std::ranges::any_of(model.hubs, [](const auto& hub) {
         return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty() || !hub.foreignFunctionTemplates.empty();
     });
@@ -1034,6 +1050,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     header <<
         "#include <nomad/modules/TypeReference.hpp>\n\n"
         << (!model.types.empty() ? "#include <array>\n#include <span>\n\n" : "")
+        << (nativeBindings ? "#include <concepts>\n#include <memory>\n\n" : "")
         << (foreignBindings ? "#include <functional>\n#include <utility>\n\n" : "")
         << "namespace nomad {\nclass Compiler;\nclass Runtime;\nclass Type;\nclass VirtualMachine;\n}\n\nnamespace " << scope << " {\n\n";
     source << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
@@ -1140,7 +1157,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     std::ostringstream moduleSource;
     moduleSource << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
         "#include <nomad/system/Module.hpp>\n\n";
-    if (foreignBindings) {
+    if (requiredImplementations) {
         moduleSource << "namespace " << scope << " {\n\n";
         binding::renderForeignImplementations(model, header, moduleSource);
         moduleSource << "} // namespace " << scope << "\n\n";
@@ -1206,7 +1223,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         "    static const nomad::ModuleBindingCallbacks callbacks{\n"
         "        " << scope << "::registerBindings,\n"
         "        " << scope << "::releaseBindings"
-        << (foreignBindings ? ",\n        " + scope + "::bindForeignImplementations" : "") <<
+        << (requiredImplementations ? ",\n        " + scope + "::bindForeignImplementations" : "") <<
         "\n    };\n\n    return callbacks;\n}\n"
         "#endif\n";
     auto inventory = NomadString("# ") + generatedMarker +

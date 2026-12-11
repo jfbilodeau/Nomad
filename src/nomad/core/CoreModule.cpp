@@ -8,7 +8,6 @@
 #include <nomad/core/Bindings.hpp>
 #include <nomad/core/CoreSource.hpp>
 
-#include <nomad/script/NativeString.hpp>
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -24,6 +23,7 @@ void registerCoreModule(Runtime& runtime) {
         throw NomadException("Core bootstrap requires Runtime::createForBootstrap()");
     }
 
+    generated::core::registerStringType<NomadStringObject>(runtime);
     auto compiler = runtime.createCompiler();
     const SourceBatch sources{{{
         "$core.string",
@@ -42,22 +42,9 @@ void registerCoreModule(Runtime& runtime) {
     }
 
     runtime.initializeStringMembers();
-    generated::core::bindForeignImplementations(runtime);
+    generated::core::bindStringMembers<NomadStringObject>(runtime);
     generated::core::registerBindings(runtime);
     runtime.m_coreModuleRegistered = true;
 }
-
-namespace generated::core {
-
-NomadInteger stringForeignImplementation::getLength(VirtualMachine& machine, const StringBinding& receiver) {
-    const auto* value = dynamic_cast<const NomadStringObject*>(receiver.getObject());
-    if (value == nullptr) {
-        throw NomadException("Core string binding requires a native string value");
-    }
-
-    return getStringLength(machine, value->getString());
-}
-
-} // namespace generated::core
 
 } // namespace nomad

@@ -14,7 +14,8 @@ using namespace nomad;
 BOOST_AUTO_TEST_SUITE(iterator_objects)
 
 BOOST_AUTO_TEST_CASE(partial_advancement_failure_discards_current_and_allows_retry) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (const auto* type : std::array<const Type*, 2>{runtime.getIntegerType(), runtime.getStringType()}) {

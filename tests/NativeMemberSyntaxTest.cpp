@@ -40,7 +40,8 @@ std::unique_ptr<Expression> parseExpression(CompilerContext& context, ScriptFunc
 BOOST_AUTO_TEST_SUITE(native_member_syntax)
 
 BOOST_AUTO_TEST_CASE(parses_family_members_before_specialization_and_resolves_concrete_members) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto specializations = NomadIndex{0};
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Box", 1,
@@ -101,7 +102,8 @@ BOOST_AUTO_TEST_CASE(parses_family_members_before_specialization_and_resolves_co
 }
 
 BOOST_AUTO_TEST_CASE(resolves_property_on_literal) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -114,7 +116,8 @@ BOOST_AUTO_TEST_CASE(resolves_property_on_literal) {
 }
 
 BOOST_AUTO_TEST_CASE(resolves_property_on_qualified_local) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     ScriptFunction function(CallableId::INVALID, "test", "test.nomad", "");
@@ -128,7 +131,8 @@ BOOST_AUTO_TEST_CASE(resolves_property_on_qualified_local) {
 }
 
 BOOST_AUTO_TEST_CASE(resolves_method_arguments_using_receiver_type) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     ScriptFunction function(CallableId::INVALID, "test", "test.nomad", "");
@@ -142,7 +146,8 @@ BOOST_AUTO_TEST_CASE(resolves_method_arguments_using_receiver_type) {
 }
 
 BOOST_AUTO_TEST_CASE(resolves_chained_members_on_function_return) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -157,7 +162,8 @@ BOOST_AUTO_TEST_CASE(resolves_chained_members_on_function_return) {
 }
 
 BOOST_AUTO_TEST_CASE(rejects_reading_write_only_property) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -178,7 +184,8 @@ BOOST_AUTO_TEST_CASE(rejects_reading_write_only_property) {
 }
 
 BOOST_AUTO_TEST_CASE(rejects_writing_read_only_property) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     ScriptFunction function(CallableId::INVALID, "test", "test.nomad", "");
@@ -194,7 +201,8 @@ BOOST_AUTO_TEST_CASE(rejects_writing_read_only_property) {
 }
 
 BOOST_AUTO_TEST_CASE(allows_assigning_write_only_property) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     ScriptFunction function(CallableId::INVALID, "test", "test.nomad", "");
@@ -216,7 +224,8 @@ BOOST_AUTO_TEST_CASE(allows_assigning_write_only_property) {
 }
 
 BOOST_AUTO_TEST_CASE(chained_assignment_reads_receiver_but_only_requires_final_setter) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     BOOST_REQUIRE(runtime.registerNativeClassProperty(runtime.getTypeId("string"), {
@@ -236,7 +245,8 @@ BOOST_AUTO_TEST_CASE(chained_assignment_reads_receiver_but_only_requires_final_s
 }
 
 BOOST_AUTO_TEST_CASE(rejects_assignment_to_method) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     ScriptFunction function(CallableId::INVALID, "test", "test.nomad", "");
@@ -252,7 +262,8 @@ BOOST_AUTO_TEST_CASE(rejects_assignment_to_method) {
 }
 
 BOOST_AUTO_TEST_CASE(allows_object_method_on_temporary) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -273,7 +284,8 @@ BOOST_AUTO_TEST_CASE(allows_object_method_on_temporary) {
 }
 
 BOOST_AUTO_TEST_CASE(preserves_existing_qualified_identifier) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     ScriptFunction function(CallableId::INVALID, "test", "test.nomad", "");
@@ -288,7 +300,8 @@ BOOST_AUTO_TEST_CASE(preserves_existing_qualified_identifier) {
 }
 
 BOOST_AUTO_TEST_CASE(context_assignment_takes_precedence_over_native_member_names) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     runtime.registerVariableContext("entity", "this.", std::make_unique<SimpleVariableContext>());
     BOOST_REQUIRE(runtime.registerNativeClassProperty(runtime.getTypeId("string"), {
@@ -325,7 +338,8 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_indexer_syntax_and_types) {
         "\"text\"[0] = \"x\"", "value = \"text\"\nvalue[0] = \"x\""
     }) {
         BOOST_TEST_CONTEXT(source) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             auto compiler = runtime.createCompiler();
             CompilerContext context(compiler.get());
             compiler->registerSources(&context, {{{"test", {"test.nomad", source}}}, {}});

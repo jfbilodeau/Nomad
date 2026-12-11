@@ -7,8 +7,13 @@
 
 namespace nomad {
 
+class StringType;
+class VirtualMachine;
+
 class NomadStringObject final : public NomadObject {
 public:
+    using TypeDescriptor = StringType;
+
     // The returned object has one reference. Empty strings share a single instance.
     [[nodiscard]] static NomadStringObject* create(NomadStringView text);
     [[nodiscard]] static NomadStringObject* create(const NomadChar* text);
@@ -19,6 +24,7 @@ public:
 
     [[nodiscard]] const NomadChar* getText() const noexcept { return m_text.c_str(); }
     [[nodiscard]] NomadIndex getLength() const noexcept { return m_text.size(); }
+    [[nodiscard]] NomadInteger getLength(VirtualMachine& machine) const;
     [[nodiscard]] NomadStringView getView() const noexcept { return m_text; }
     [[nodiscard]] const NomadString& getString() const noexcept { return m_text; }
 

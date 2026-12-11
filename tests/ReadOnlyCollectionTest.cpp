@@ -45,7 +45,8 @@ void execute(Runtime& runtime, VirtualMachine& machine, const NomadString& sourc
 
 void reject(const NomadString& setup, const NomadString& expression) {
     BOOST_TEST_CONTEXT(expression) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         registerCollections(runtime);
         BOOST_TEST(!compile(runtime, setup + "\n" + expression));
         auto machine = runtime.createVirtualMachine();
@@ -64,7 +65,8 @@ void reject(const NomadString& setup, const NomadString& expression) {
 BOOST_AUTO_TEST_SUITE(read_only_collections)
 
 BOOST_AUTO_TEST_CASE(snapshot_factory_references_keep_copies_alive_after_other_handles_reset) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto before = Runtime::getObjectCount();
     {
         auto source = MapObjectRef::adopt(new MapObject(runtime.getIntegerType()));
@@ -98,7 +100,8 @@ BOOST_AUTO_TEST_CASE(snapshot_factory_references_keep_copies_alive_after_other_h
 }
 
 BOOST_AUTO_TEST_CASE(collection_iterable_factories_belong_to_their_specialized_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     registerCollections(runtime);
     const auto* integerType = runtime.getIntegerType();
     for (const auto* name : {"Array1", "ReadOnlyArray1", "List", "ReadOnlyList"}) {
@@ -127,7 +130,8 @@ BOOST_AUTO_TEST_CASE(list_snapshots_copy_containers_share_nested_values_and_rele
     NomadStringObject::createEmpty()->releaseRef();
     const auto before = Runtime::getObjectCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         registerCollections(runtime);
         execute(runtime, *virtualMachine,
@@ -169,7 +173,8 @@ BOOST_AUTO_TEST_CASE(list_mutators_and_constructors_are_unavailable_in_both_exec
 }
 
 BOOST_AUTO_TEST_CASE(native_lists_can_be_exposed_directly_as_read_only) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     registerCollections(runtime);
     const auto* type = runtime.getTypeManager().getParameterizedType("ReadOnlyList", {runtime.getIntegerType()});
@@ -187,7 +192,8 @@ BOOST_AUTO_TEST_CASE(map_snapshots_preserve_readers_and_shallow_copy_entries) {
     NomadStringObject::createEmpty()->releaseRef();
     const auto before = Runtime::getObjectCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         registerCollections(runtime);
         execute(runtime, *virtualMachine,
@@ -226,7 +232,8 @@ BOOST_AUTO_TEST_CASE(array_snapshots_preserve_rank_dimensions_and_shallow_values
     NomadStringObject::createEmpty()->releaseRef();
     const auto before = Runtime::getObjectCount();
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         registerCollections(runtime);
         execute(runtime, *virtualMachine,

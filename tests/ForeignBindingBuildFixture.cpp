@@ -2,6 +2,10 @@
 
 #include <nomad/generated/contract/Bindings.hpp>
 
+#include <nomad/core/Bindings.hpp>
+
+#include <nomad/script/NomadStringObject.hpp>
+
 #include <nomad/system/Module.hpp>
 
 namespace {
@@ -14,6 +18,20 @@ public:
 };
 
 using CounterObjectRef = nomad::Reference<CounterObject>;
+
+#if NOMAD_BINDING_FAILURE_CASE >= 8
+class DirectStringObject final : public nomad::NomadObject {
+public:
+    using TypeDescriptor = nomad::StringType;
+#if NOMAD_BINDING_FAILURE_CASE == 9
+    nomad::NomadFloat getLength(nomad::VirtualMachine&) const;
+#elif NOMAD_BINDING_FAILURE_CASE == 10
+    nomad::NomadInteger getLength(nomad::VirtualMachine&) const;
+#endif
+};
+#else
+using DirectStringObject = nomad::NomadStringObject;
+#endif
 
 } // namespace
 
@@ -109,5 +127,9 @@ NomadInteger api_CounterForeignImplementation::invokeIncrement(
 #endif
 
 } // namespace nomad::generated::contract
+
+NOMAD_MODULE_EXPORT void bindDirectStringFixture(nomad::Runtime& runtime) {
+    nomad::generated::core::bindStringMembers<DirectStringObject>(runtime);
+}
 
 NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext*, nomad::ModuleCallbacks*) {}

@@ -295,7 +295,8 @@ BOOST_AUTO_TEST_CASE(ReferenceSupportsForwardDeclaredMembersAndSafeDerivedToBase
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardAdoptsWithoutCopyingOrRetaining) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCopyType type(&runtime, TypeId::INVALID);
     auto destroyed = NomadIndex{0};
     RuntimeValue value;
@@ -314,7 +315,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardAdoptsWithoutCopyingOrRetaining) {
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansPopulatedOutputsOnReturnAndException) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCopyType type(&runtime, TypeId::INVALID);
     auto destroyed = NomadIndex{0};
     const auto populate = [&](const bool fail) {
@@ -344,7 +346,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansPopulatedOutputsOnReturnAndException
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardReleaseTransfersCleanupWithoutChangingSlots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCopyType type(&runtime, TypeId::INVALID);
     auto destroyed = NomadIndex{0};
     RuntimeValue source;
@@ -372,7 +375,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardReleaseTransfersCleanupWithoutChangingSlot
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardLeavesBorrowedReferencesAndSourcesUntouched) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType type(&runtime, TypeId::INVALID, "GuardSource", ClassMode::Closed);
     auto destroyed = NomadIndex{0};
     RuntimeValue source;
@@ -393,7 +397,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardLeavesBorrowedReferencesAndSourcesUntouche
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsNeighbors) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto innerId = manager.registerStruct("GuardInner");
     const auto outerId = manager.registerStruct("GuardOuter");
@@ -432,7 +437,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsN
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardAcceptsClearedAndZeroSlotStorage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCopyType type(&runtime, TypeId::INVALID);
     RuntimeValue cleared;
     {
@@ -455,7 +461,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardAcceptsClearedAndZeroSlotStorage) {
 }
 
 BOOST_AUTO_TEST_CASE(AssignmentScratchSizeReflectsExternalStorageRequirements) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getVoidType()->getAssignmentScratchSize() == 0U);
     BOOST_TEST(runtime.getIntegerType()->getAssignmentScratchSize() == 0U);
     BOOST_TEST(runtime.getStringType()->getAssignmentScratchSize() == 0U);
@@ -467,7 +474,8 @@ BOOST_AUTO_TEST_CASE(AssignmentScratchSizeReflectsExternalStorageRequirements) {
 }
 
 BOOST_AUTO_TEST_CASE(SingleSlotAssignmentUsesOptionalScratchAndPreservesNeighboringStorage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = runtime.getIntegerType();
     const RuntimeValue source{NomadInteger{17}};
     RuntimeValue destination{NomadInteger{99}};
@@ -487,7 +495,8 @@ BOOST_AUTO_TEST_CASE(SingleSlotAssignmentUsesOptionalScratchAndPreservesNeighbor
 }
 
 BOOST_AUTO_TEST_CASE(ZeroSlotAssignmentRequiresNoStorageAndHasNoInitializationSideEffects) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = runtime.getVoidType();
     type->assignValue(nullptr, nullptr);
     RuntimeValue source{NomadInteger{17}};
@@ -503,7 +512,8 @@ BOOST_AUTO_TEST_CASE(ZeroSlotAssignmentRequiresNoStorageAndHasNoInitializationSi
 }
 
 BOOST_AUTO_TEST_CASE(ClassAssignmentUsesLocalOrSuppliedScratchWithoutChangingReferenceSemantics) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType type(&runtime, TypeId::INVALID, "Element", ClassMode::Closed);
     NomadIndex sourceDestroyed = 0;
     NomadIndex destinationDestroyed = 0;
@@ -528,7 +538,8 @@ BOOST_AUTO_TEST_CASE(ClassAssignmentUsesLocalOrSuppliedScratchWithoutChangingRef
 }
 
 BOOST_AUTO_TEST_CASE(MultiSlotAssignmentRejectsMissingScratchBeforeMutatingValues) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     AssignmentStorageType type(&runtime, 3);
     std::array<RuntimeValue, 3> source{};
     std::array<RuntimeValue, 3> destination{};
@@ -544,7 +555,8 @@ BOOST_AUTO_TEST_CASE(MultiSlotAssignmentRejectsMissingScratchBeforeMutatingValue
 }
 
 BOOST_AUTO_TEST_CASE(MultiSlotAssignmentCleansPartialCopiesAndReusesScratchAfterFailure) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     for (auto failureSlot = NomadIndex{1}; failureSlot <= 3; ++failureSlot) {
         AssignmentStorageType type(&runtime, 3);
         std::array<NomadIndex, 6> destroyed{};
@@ -588,7 +600,8 @@ BOOST_AUTO_TEST_CASE(MultiSlotAssignmentCleansPartialCopiesAndReusesScratchAfter
 }
 
 BOOST_AUTO_TEST_CASE(MultiSlotAssignmentSupportsForwardBackwardOverlapAndSelfAssignment) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     for (const auto sourceOffset : {NomadIndex{0}, NomadIndex{1}}) {
         AssignmentStorageType type(&runtime, 3);
         std::array<NomadIndex, 4> destroyed{};
@@ -621,7 +634,8 @@ BOOST_AUTO_TEST_CASE(MultiSlotAssignmentSupportsForwardBackwardOverlapAndSelfAss
 }
 
 BOOST_AUTO_TEST_CASE(SingleSlotCopyFailurePreservesOwnedDestinationWithoutRepeatedCleanup) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCopyType type(&runtime, TypeId::INVALID);
     NomadIndex sourceDestroyed = 0;
     NomadIndex destinationDestroyed = 0;
@@ -649,7 +663,8 @@ BOOST_AUTO_TEST_CASE(SingleSlotCopyFailurePreservesOwnedDestinationWithoutRepeat
 }
 
 BOOST_AUTO_TEST_CASE(NonthrowingDestinationReleaseTransfersThePreparedCopy) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     AssignmentStorageType type(&runtime, 3);
     std::array<NomadIndex, 6> destroyed{};
     std::array<RuntimeValue, 3> source{};
@@ -675,7 +690,8 @@ BOOST_AUTO_TEST_CASE(NonthrowingDestinationReleaseTransfersThePreparedCopy) {
 }
 
 BOOST_AUTO_TEST_CASE(PointerLifecycleTouchesOnlyTheSelectedScalarSlot) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const Type* type = runtime.getIntegerType();
     std::array<RuntimeValue, 3> values{};
     values.front().setIntegerValue(41);
@@ -694,7 +710,8 @@ BOOST_AUTO_TEST_CASE(PointerLifecycleTouchesOnlyTheSelectedScalarSlot) {
 }
 
 BOOST_AUTO_TEST_CASE(PointerCopyReplacesOwnedReferencesAndPreservesSelfCopy) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType type(&runtime, TypeId::INVALID, "Element", ClassMode::Closed);
     NomadIndex sourceDestroyed = 0;
     NomadIndex destinationDestroyed = 0;
@@ -720,7 +737,8 @@ BOOST_AUTO_TEST_CASE(PointerCopyReplacesOwnedReferencesAndPreservesSelfCopy) {
 }
 
 BOOST_AUTO_TEST_CASE(VoidLifecycleRequiresNoStorageAndTouchesNoSlots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const Type* type = runtime.getVoidType();
     BOOST_TEST(type->getSize() == 0U);
     type->initValue(nullptr);
@@ -736,7 +754,8 @@ BOOST_AUTO_TEST_CASE(VoidLifecycleRequiresNoStorageAndTouchesNoSlots) {
 }
 
 BOOST_AUTO_TEST_CASE(KeyValueRetainsBothReferencesAndReleasesThemOnDestruction) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType type(&runtime, TypeId::INVALID, "Element", ClassMode::Closed);
     NomadIndex destroyed = 0;
     RuntimeValue value;
@@ -754,7 +773,8 @@ BOOST_AUTO_TEST_CASE(KeyValueRetainsBothReferencesAndReleasesThemOnDestruction) 
 }
 
 BOOST_AUTO_TEST_CASE(KeyValueReleasesPartialCopiesWhenEitherArgumentFails) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType type(&runtime, TypeId::INVALID, "Element", ClassMode::Closed);
     FailingCopyType failingType(&runtime, TypeId::INVALID);
     NomadIndex destroyed = 0;
@@ -776,7 +796,8 @@ BOOST_AUTO_TEST_CASE(KeyValueReleasesPartialCopiesWhenEitherArgumentFails) {
 }
 
 BOOST_AUTO_TEST_CASE(KeyValueReleasesPartiallyInitializedDefaults) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     class InitializingType final : public ClassType {
     public:
         InitializingType(Runtime* runtime, TypeId id, NomadIndex& destroyed):
@@ -810,7 +831,8 @@ BOOST_AUTO_TEST_CASE(KeyValueReleasesPartiallyInitializedDefaults) {
 }
 
 BOOST_AUTO_TEST_CASE(KeyValueDefaultsAndUnmanagedValuesNeedNoCleanup) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     UnmanagedType type(&runtime, TypeId::INVALID);
     KeyValueType pairType(&runtime, TypeId::INVALID, "KeyValue<Unmanaged Unmanaged>", ClassMode::Closed, &type, &type);
     RuntimeValue first;
@@ -826,7 +848,8 @@ BOOST_AUTO_TEST_CASE(KeyValueDefaultsAndUnmanagedValuesNeedNoCleanup) {
 }
 
 BOOST_AUTO_TEST_CASE(KeyValueRejectsInvalidTypes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integerType(&runtime, TypeId::INVALID);
     VoidType voidType(&runtime, TypeId::INVALID);
     BOOST_CHECK_THROW(KeyValueType(&runtime, TypeId::INVALID, "Invalid", ClassMode::Closed, nullptr, &integerType), NomadException);
@@ -843,7 +866,8 @@ BOOST_AUTO_TEST_CASE(KeyValueRejectsInvalidTypes) {
 }
 
 BOOST_AUTO_TEST_CASE(ReferenceHelpersHandleNullSelfAndReplacement) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     addRef(nullptr);
     releaseRef(nullptr);
     NomadIndex destroyed = 0;
@@ -863,7 +887,8 @@ BOOST_AUTO_TEST_CASE(ReferenceHelpersHandleNullSelfAndReplacement) {
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueProvidesBorrowedTypedObjectAccess) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     RuntimeValue value;
     BOOST_TEST(value.asObject<CountingObject>() == nullptr);
     NomadIndex destroyed = 0;
@@ -877,7 +902,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueProvidesBorrowedTypedObjectAccess) {
 }
 
 BOOST_AUTO_TEST_CASE(ListSkipsCleanupForUnmanagedElements) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     UnmanagedType elementType(&runtime, TypeId::INVALID);
     BOOST_TEST(!elementType.needsFree());
     auto* list = new ListObject(&elementType);
@@ -896,7 +922,8 @@ BOOST_AUTO_TEST_CASE(ListSkipsCleanupForUnmanagedElements) {
 }
 
 BOOST_AUTO_TEST_CASE(ArraySkipsCleanupForUnmanagedElements) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     UnmanagedType elementType(&runtime, TypeId::INVALID);
     {
         Array1dObject array(&elementType, 100);
@@ -906,7 +933,8 @@ BOOST_AUTO_TEST_CASE(ArraySkipsCleanupForUnmanagedElements) {
 }
 
 BOOST_AUTO_TEST_CASE(ListReleasesPartialCopyWhenAppendFails) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCopyType elementType(&runtime, TypeId::INVALID);
     NomadIndex destroyed = 0;
     auto* list = new ListObject(&elementType);
@@ -923,7 +951,8 @@ BOOST_AUTO_TEST_CASE(ListReleasesPartialCopyWhenAppendFails) {
 }
 
 BOOST_AUTO_TEST_CASE(ListRetainsAndReleasesStoredObjects) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType elementType(&runtime, TypeId::INVALID, "Element", ClassMode::Closed);
     NomadIndex destroyed = 0;
     auto* list = new ListObject(&elementType);
@@ -943,7 +972,8 @@ BOOST_AUTO_TEST_CASE(ListRetainsAndReleasesStoredObjects) {
 }
 
 BOOST_AUTO_TEST_CASE(ListInsertionCopiesAliasedValuesBeforeReallocation) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType elementType(&runtime, TypeId::INVALID, "Element", ClassMode::Closed);
     NomadIndex destroyed = 0;
     ListObject list(&elementType);
@@ -980,7 +1010,8 @@ BOOST_AUTO_TEST_CASE(ListInsertionCopiesAliasedValuesBeforeReallocation) {
 }
 
 BOOST_AUTO_TEST_CASE(ListFailedInsertionPreservesExistingElements) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     class ConditionalCopyType final : public ClassType {
     public:
         explicit ConditionalCopyType(Runtime* runtime, TypeId id): ClassType(runtime, id, "ConditionalCopy", ClassMode::Closed) {}
@@ -1014,7 +1045,8 @@ BOOST_AUTO_TEST_CASE(ListFailedInsertionPreservesExistingElements) {
 }
 
 BOOST_AUTO_TEST_CASE(ObjectDescriptorsInitializeNullReferences) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType type(&runtime, TypeId::INVALID, "Example", ClassMode::Closed);
     RuntimeValue value;
     type.initValue(&value);
@@ -1023,7 +1055,8 @@ BOOST_AUTO_TEST_CASE(ObjectDescriptorsInitializeNullReferences) {
 }
 
 BOOST_AUTO_TEST_CASE(ClassTypeSharesAndReleasesReferences) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType elementType(&runtime, TypeId::INVALID);
     ClassType type(&runtime, TypeId::INVALID, "Example", ClassMode::Closed);
     const auto before = Runtime::getObjectCount();
@@ -1044,7 +1077,8 @@ BOOST_AUTO_TEST_CASE(ClassTypeSharesAndReleasesReferences) {
 }
 
 BOOST_AUTO_TEST_CASE(CollectionObjectsUseReferenceCounting) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType elementType(&runtime, TypeId::INVALID);
     const auto before = Runtime::getObjectCount();
     for (auto* object : {
@@ -1064,7 +1098,8 @@ BOOST_AUTO_TEST_CASE(CollectionObjectsUseReferenceCounting) {
 }
 
 BOOST_AUTO_TEST_CASE(NewObjectHasOneReference) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     NomadIndex destroyed = 0;
     auto* object = new CountingObject(destroyed);
 
@@ -1074,7 +1109,8 @@ BOOST_AUTO_TEST_CASE(NewObjectHasOneReference) {
 }
 
 BOOST_AUTO_TEST_CASE(ObjectDeletesItselfWhenLastReferenceIsReleased) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     NomadIndex destroyed = 0;
     auto* object = new CountingObject(destroyed);
 

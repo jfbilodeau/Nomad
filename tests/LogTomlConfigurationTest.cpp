@@ -64,7 +64,8 @@ struct LogActivationFixture {
     TestDirectory directory{"nomad-log-activation"};
     boost::dll::shared_library library;
     Logger logger;
-    Runtime runtime;
+    std::unique_ptr<Runtime> runtimeOwner = Runtime::create();
+    Runtime& runtime = *runtimeOwner;
     ModuleCallbacks callbacks;
 
     LogActivationFixture() {

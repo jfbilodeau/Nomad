@@ -58,7 +58,8 @@ public:
 BOOST_AUTO_TEST_SUITE(interpreter_receivers)
 
 BOOST_AUTO_TEST_CASE(object_factory_retains_identity_after_the_source_value_is_destroyed) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("FactoryObject", ClassMode::Closed);
     const auto* owner = runtime.getType(ownerId).value()->asClassType();
     const auto numberProperty = runtime.getTypeManager().registerScriptClassVariable(ownerId, "number", runtime.getIntegerType());
@@ -93,7 +94,8 @@ BOOST_AUTO_TEST_CASE(object_factory_retains_identity_after_the_source_value_is_d
 }
 
 BOOST_AUTO_TEST_CASE(object_factory_supports_string_class_receivers_and_releases_its_reference) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     const auto* type = runtime.getStringType()->asClassType();
@@ -121,7 +123,8 @@ BOOST_AUTO_TEST_CASE(object_factory_supports_string_class_receivers_and_releases
 }
 
 BOOST_AUTO_TEST_CASE(struct_factory_borrows_storage_without_copying_or_releasing_it) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerStruct("FactoryStruct");
     const auto* owner = runtime.getType(ownerId).value()->asStructType();
     const auto numberProperty = runtime.getTypeManager().registerScriptStructVariable(ownerId, "number", runtime.getIntegerType());
@@ -157,7 +160,8 @@ BOOST_AUTO_TEST_CASE(struct_factory_borrows_storage_without_copying_or_releasing
 }
 
 BOOST_AUTO_TEST_CASE(struct_factory_supports_null_storage_for_zero_sized_structs_and_fields) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("FactoryEmpty");
     const auto* empty = runtime.getType(emptyId).value()->asStructType();
     const auto ownerId = runtime.registerStruct("FactoryEmptyOwner");
@@ -183,7 +187,8 @@ BOOST_AUTO_TEST_CASE(struct_factory_supports_null_storage_for_zero_sized_structs
 }
 
 BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and_support_empty_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("CompositeEmpty");
     const auto* empty = runtime.getTypeByName("CompositeEmpty")->asStructType();
     const auto leafId = runtime.registerStruct("CompositeLeaf");
@@ -246,7 +251,8 @@ BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_share_identity_and_support_stored_and_native_properties) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("ObjectCompositeLeaf");
     const auto* leaf = runtime.getTypeByName("ObjectCompositeLeaf")->asStructType();
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "number", runtime.getIntegerType()).isValid());
@@ -307,7 +313,8 @@ BOOST_AUTO_TEST_CASE(object_wrappers_share_identity_and_support_stored_and_nativ
 }
 
 BOOST_AUTO_TEST_CASE(struct_property_copy_failures_preserve_original_and_caller_owned_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCompositeCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCompositeCopyType>("CompositeCopy", ClassMode::Closed, field);
     BOOST_REQUIRE(fieldId.isValid());
@@ -371,7 +378,8 @@ BOOST_AUTO_TEST_CASE(struct_property_copy_failures_preserve_original_and_caller_
 }
 
 BOOST_AUTO_TEST_CASE(borrowed_property_update_failures_preserve_storage_and_sources) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCompositeCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCompositeCopyType>(
         "OwnedCompositeCopy", ClassMode::Closed, field);
@@ -725,7 +733,8 @@ BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke
 }
 
 BOOST_AUTO_TEST_CASE(method_backed_property_failures_clean_partial_values_and_preserve_callback_mutations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCompositeCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCompositeCopyType>("MethodAccessorCopy", ClassMode::Closed, field);
     const auto valueId = runtime.registerStruct("MethodAccessorPair");

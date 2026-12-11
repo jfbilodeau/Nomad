@@ -142,7 +142,8 @@ BOOST_AUTO_TEST_CASE(compiled_and_dynamic_converters_receive_complete_storage_no
         }
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto wideId = manager.reserveTypeId();
     BOOST_REQUIRE(manager.registerType(std::make_unique<WideFormatType>(&runtime, wideId)).isValid());
@@ -254,7 +255,8 @@ BOOST_AUTO_TEST_CASE(compiled_format_restores_execution_state_before_conversion_
         std::function<void(const RuntimeValue*)> inspect;
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto typeId = manager.reserveTypeId();
     auto type = std::make_unique<ObservedFormatType>(&runtime, typeId, "ObservedFormatValue", ClassMode::Closed);
@@ -366,7 +368,8 @@ BOOST_AUTO_TEST_CASE(conversion_failures_release_owned_dynamic_getter_values_in_
         }
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass<ThrowingFormatType>("ThrowingFormatValue", ClassMode::Closed);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value();
@@ -397,7 +400,8 @@ BOOST_AUTO_TEST_CASE(conversion_failures_release_owned_dynamic_getter_values_in_
 }
 
 BOOST_AUTO_TEST_CASE(partial_dynamic_getter_failures_release_owned_outputs_in_all_read_paths) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto getterCalls = 0;
     const auto variableId = runtime.registerDynamicVariable(
         "partialGetterValue",
@@ -440,7 +444,8 @@ BOOST_AUTO_TEST_CASE(partial_dynamic_getter_failures_release_owned_outputs_in_al
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_evaluation_clears_partial_results_and_preserves_successful_output) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -685,7 +690,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_operator_recovers_from_bad_placeholders)
 
 BOOST_AUTO_TEST_CASE(dynamic_format_reports_structured_diagnostics_and_continues)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -710,7 +716,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_reports_structured_diagnostics_and_continues
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_discards_previous_context_state_and_logs_current_diagnostics) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -779,7 +786,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_discards_previous_context_state_and_logs_cur
 
 BOOST_AUTO_TEST_CASE(dynamic_format_structured_errors_preserve_markers_recovery_and_locations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -824,7 +832,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_operator_validates_string_type_and_retains_s
 
 BOOST_AUTO_TEST_CASE(interpreter_format_entry_point_preserves_strict_placeholders)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -851,7 +860,8 @@ BOOST_AUTO_TEST_CASE(interpreter_format_entry_point_preserves_strict_placeholder
 
 BOOST_AUTO_TEST_CASE(dynamic_format_supports_nested_templates_and_quoted_braces)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -872,7 +882,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_supports_nested_templates_and_quoted_braces)
 
 BOOST_AUTO_TEST_CASE(dynamic_format_recovers_from_syntax_type_and_void_errors_before_side_effects)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -905,7 +916,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_recovers_from_syntax_type_and_void_errors_be
 
 BOOST_AUTO_TEST_CASE(dynamic_format_source_lines_do_not_change_expression_shape_or_recovery)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -942,7 +954,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_source_lines_do_not_change_expression_shape_
 
 BOOST_AUTO_TEST_CASE(dynamic_format_retains_one_ordered_error_per_invalid_expression_and_recovers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);

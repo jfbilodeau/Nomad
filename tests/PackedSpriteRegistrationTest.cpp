@@ -86,7 +86,8 @@ BOOST_AUTO_TEST_SUITE(packed_sprite_registration)
 BOOST_AUTO_TEST_CASE(owns_generated_textures_and_registers_page_qualified_sprites)
 {
     TestDirectory directory("nomad_packed_sprite_registration");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createTestGame(machine, directory);
     std::vector<PackedSpriteGroup> groups;
@@ -130,7 +131,8 @@ BOOST_AUTO_TEST_CASE(owns_generated_textures_and_registers_page_qualified_sprite
 BOOST_AUTO_TEST_CASE(rejects_a_batch_collision_without_partial_registration)
 {
     TestDirectory directory("nomad_packed_sprite_registration_collision");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createTestGame(machine, directory);
     PackedSpriteGroup existing;
@@ -177,7 +179,8 @@ BOOST_AUTO_TEST_CASE(rejects_a_batch_collision_without_partial_registration)
 BOOST_AUTO_TEST_CASE(retained_catalog_texture_is_invalidated_before_its_last_reference_is_released)
 {
     TestDirectory directory("nomad_packed_texture_reference");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto releases = 0;
     auto game = createTestGame(machine, directory);
@@ -223,7 +226,8 @@ BOOST_AUTO_TEST_CASE(retained_catalog_texture_is_invalidated_before_its_last_ref
 BOOST_AUTO_TEST_CASE(transient_texture_references_release_early_and_failed_creation_does_not_register)
 {
     TestDirectory directory("nomad_transient_texture_reference");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto releases = 0;
     auto game = createTestGame(machine, directory);
@@ -293,7 +297,8 @@ BOOST_AUTO_TEST_CASE(transient_texture_references_release_early_and_failed_creat
 BOOST_AUTO_TEST_CASE(rejects_invalid_metadata_without_registering_textures)
 {
     TestDirectory directory("nomad_packed_sprite_registration_invalid");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createTestGame(machine, directory);
     PackedSpriteGroup group;
@@ -316,7 +321,8 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_metadata_without_registering_textures)
 BOOST_AUTO_TEST_CASE(source_sprite_metadata_is_shared_precise_and_retained_without_a_game)
 {
     TestDirectory directory("nomad_source_sprite_metadata");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createTestGame(machine, directory);
     auto compiler = runtime.createCompiler();
@@ -398,7 +404,8 @@ BOOST_AUTO_TEST_CASE(source_animation_metadata_shares_frames_and_retains_uncatal
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         TestDirectory directory("nomad_source_animation_metadata");
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         VirtualMachine machine(&runtime);
         auto game = createTestGame(machine, directory);
         auto compiler = runtime.createCompiler();
@@ -518,7 +525,8 @@ end
 
 BOOST_AUTO_TEST_CASE(source_animation_preserves_lazy_prefix_lookup_lexical_order_and_cache_identity) {
     TestDirectory directory("nomad_source_animation_lookup");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createTestGame(machine, directory);
     const auto texture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
@@ -565,7 +573,8 @@ BOOST_AUTO_TEST_CASE(source_animation_preserves_lazy_prefix_lookup_lexical_order
 BOOST_AUTO_TEST_CASE(prepared_sprite_batch_stays_unpublished_and_rolls_back_partial_descriptors)
 {
     TestDirectory directory("nomad_prepared_sprite_batch");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto releases = 0;
     auto game = createTestGame(machine, directory);
@@ -603,7 +612,8 @@ BOOST_AUTO_TEST_CASE(prepared_sprite_batch_stays_unpublished_and_rolls_back_part
 BOOST_AUTO_TEST_CASE(source_constructor_failure_leaves_both_catalogs_unpublished)
 {
     TestDirectory directory("nomad_source_sprite_constructor_failure");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     auto constructions = 0;
     auto releases = 0;
@@ -667,7 +677,8 @@ BOOST_AUTO_TEST_CASE(source_constructor_failure_leaves_both_catalogs_unpublished
 BOOST_AUTO_TEST_CASE(rejects_frames_outside_the_page)
 {
     TestDirectory directory("nomad_packed_sprite_registration_frame");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime);
     auto game = createTestGame(machine, directory);
     PackedSpriteGroup group;

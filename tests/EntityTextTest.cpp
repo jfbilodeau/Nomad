@@ -78,7 +78,8 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
@@ -109,7 +110,8 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto game = Game::createHeadless(&runtime, options);
     auto* fonts = game->getResources()->getFonts();
     auto* font = fonts->registerFont("font.ttf", 13.0f);
@@ -125,7 +127,8 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createHeadless(&runtime, options);
@@ -200,7 +203,8 @@ BOOST_AUTO_TEST_CASE(text_texture_references_keep_metadata_but_not_game_resource
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto releases = 0;
     auto game = Game::createHeadless(&runtime, options);
     const auto font = FontObjectRef::adopt(
@@ -253,7 +257,8 @@ BOOST_AUTO_TEST_CASE(fixed_width_text_applies_horizontal_alignment)
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto game = Game::createHeadless(&runtime, options);
     auto* canvas = game->getCanvas();
     auto* font = game->getResources()->getFonts()->registerFont("font.ttf", 13.0f);
@@ -307,7 +312,8 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     VirtualMachine machine(&runtime);
     auto game = Game::createHeadless(&runtime, options);

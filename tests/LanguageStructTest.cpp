@@ -1006,7 +1006,8 @@ BOOST_AUTO_TEST_CASE(compiled_cross_file_hub_structs_preserve_zero_width_side_ef
 }
 
 BOOST_AUTO_TEST_CASE(struct_declarations_have_specialized_ast_members_and_source_spans) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources({{{"main", {"main.nomad", "return"}}}, {}},
         *compiler, CompilationTarget::Analysis).succeeded());
@@ -1068,7 +1069,8 @@ BOOST_AUTO_TEST_CASE(struct_declarations_have_specialized_ast_members_and_source
 }
 
 BOOST_AUTO_TEST_CASE(struct_member_scanning_balances_blocks_callbacks_and_loop_closers) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto* callbackType = runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getIntegerType());
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -1132,7 +1134,8 @@ BOOST_AUTO_TEST_CASE(struct_member_scanning_balances_blocks_callbacks_and_loop_c
 
 BOOST_AUTO_TEST_CASE(symbols_precede_cross_file_signatures_and_analysis_does_not_emit) {
     for (const auto reversed : {false, true}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         const auto instructionCount = runtime.getInstructions().size();
         const SourceBatch sources{{
@@ -1169,7 +1172,8 @@ BOOST_AUTO_TEST_CASE(symbols_precede_cross_file_signatures_and_analysis_does_not
 }
 
 BOOST_AUTO_TEST_CASE(fields_methods_overloads_and_nested_layouts_resolve_after_inference) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources({{{"main", {"members.nomad",
         "struct Outer\n"
@@ -1290,7 +1294,8 @@ BOOST_AUTO_TEST_CASE(struct_equality_rejects_empty_one_slot_and_multi_slot_value
     for (const auto* fields : {"", "number = 0\n", "text = \"owned\"\nnumber = 0\n"}) {
         for (const auto* operation : {"==", "!="}) {
             BOOST_TEST_CONTEXT("fields: " << fields << ", operator: " << operation) {
-                Runtime runtime;
+                const auto runtimeOwner = Runtime::create();
+                auto& runtime = *runtimeOwner;
                 auto compiler = runtime.createCompiler();
                 const auto source = NomadString{"struct Value\n"} + fields +
                     "end\nfirst = new Value\nsecond = new Value\nreturn first " + operation + " second";
@@ -1313,7 +1318,8 @@ BOOST_AUTO_TEST_CASE(inline_cycles_are_source_diagnostics_but_class_references_b
         "struct Loop\nvalue = new Loop\nend",
         "struct First\nvalue = new Second\nend\nstruct Second\nvalue = new First\nend"
     }) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         const auto result = compileSources({{{"main", {"cycle.nomad", source}}}, {}},
             *compiler, CompilationTarget::Analysis);
@@ -1326,7 +1332,8 @@ BOOST_AUTO_TEST_CASE(inline_cycles_are_source_diagnostics_but_class_references_b
         BOOST_TEST(diagnostic->line != NOMAD_INVALID_INDEX);
         BOOST_TEST(diagnostic->line > 0U);
     }
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources({{{"main", {"reference.nomad",
         "struct Value\nowner = new Owner\nend\nclass Owner\nvalue = new Value\nend"
@@ -1359,7 +1366,8 @@ BOOST_AUTO_TEST_CASE(invalid_declarations_conflicts_and_closed_field_discovery_a
         "open struct Point\nend"
     }) {
         BOOST_TEST_CONTEXT(source) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             auto compiler = runtime.createCompiler();
             const auto result = compileSources({{{"main", {"invalid.nomad", source}}}, {}},
                 *compiler, CompilationTarget::Analysis);
@@ -1385,7 +1393,8 @@ BOOST_AUTO_TEST_CASE(struct_generic_arguments_are_rejected_before_specialization
         "value = new KeyValue \"key\" (new Point)"
     }) {
         BOOST_TEST_CONTEXT(source) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             registerKeyValueType(&runtime);
             registerListType(&runtime);
             registerMapType(&runtime);

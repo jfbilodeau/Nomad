@@ -55,7 +55,8 @@ BOOST_AUTO_TEST_CASE(game_event_queue_releases_only_its_reference_to_retained_cl
     for (const auto entity : {false, true}) {
         for (const auto processed : {false, true}) {
             auto valueFreed = false;
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             TrackingType trackingType(&runtime, TypeId::INVALID, valueFreed);
             ScriptFunction function(CallableId{0}, "initializer", "initializer.nomad", "");
             function.createCapture(VariableId{0}, "capture", &trackingType);
@@ -182,7 +183,8 @@ BOOST_AUTO_TEST_CASE(game_event_queue_preserves_fifo_order)
 BOOST_AUTO_TEST_CASE(game_event_queue_releases_queued_closure_references)
 {
     auto valueFreed = false;
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     TrackingType trackingType(&runtime, TypeId::INVALID, valueFreed);
     ScriptFunction function(CallableId{0}, "function", "function.nomad", "");
     function.createCapture(VariableId{0}, "capture", &trackingType);
@@ -205,7 +207,8 @@ BOOST_AUTO_TEST_CASE(game_event_queue_retains_initializer_captures_until_complet
     for (const auto entity : {false, true}) {
         for (const auto processed : {false, true}) {
             auto valueFreed = false;
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             TrackingType trackingType(&runtime, TypeId::INVALID, valueFreed);
             ScriptFunction function(CallableId{0}, "initializer", "initializer.nomad", "");
             function.createCapture(VariableId{0}, "capture", &trackingType);

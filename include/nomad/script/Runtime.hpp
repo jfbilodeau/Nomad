@@ -115,7 +115,7 @@ private:
     };
 
 public:
-    Runtime();
+    [[nodiscard]] static std::unique_ptr<Runtime> create();
     [[nodiscard]] static std::unique_ptr<Runtime> createForBootstrap();
     Runtime(const Runtime&) = delete;
     ~Runtime();

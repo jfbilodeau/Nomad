@@ -175,7 +175,8 @@ BOOST_AUTO_TEST_CASE(module_test_sessions_reject_overlap_and_recover_after_teard
     auto& host = first.start(fixtureModules(), ModuleMode::Application);
     BOOST_REQUIRE(host.getRuntime() != nullptr);
     BOOST_REQUIRE(host.getVirtualMachine() != nullptr);
-    Runtime languageRuntime;
+    const auto languageRuntimeOwner = Runtime::create();
+    auto& languageRuntime = *languageRuntimeOwner;
     auto languageMachine = languageRuntime.createVirtualMachine();
     BOOST_TEST(languageMachine->getRuntime() == &languageRuntime);
     auto& packaging = second.start(fixtureModules(), ModuleMode::Packaging);
@@ -199,7 +200,8 @@ BOOST_AUTO_TEST_CASE(module_test_sessions_reject_overlap_and_recover_after_teard
 
 BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_between_sessions) {
     ModuleTestFixture fixture;
-    Runtime independent;
+    const auto independentOwner = Runtime::create();
+    auto& independent = *independentOwner;
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game", "log"});
     const auto game = std::ranges::find(modules, "game", &ModuleManifest::name);
     BOOST_REQUIRE(game != modules.end());
@@ -1436,7 +1438,8 @@ BOOST_AUTO_TEST_CASE(missing_game_entry_is_reported_during_startup)
 }
 
 BOOST_AUTO_TEST_CASE(range_overloads_are_reusable_iterables_in_compiler_and_interpreter) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const NomadString source =
         "total = 0\n"
@@ -1492,7 +1495,8 @@ BOOST_AUTO_TEST_CASE(range_overloads_are_reusable_iterables_in_compiler_and_inte
 }
 
 BOOST_AUTO_TEST_CASE(range_handles_integer_limits_and_rejects_zero_step_at_runtime) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext compilation(compiler.get());
@@ -1539,7 +1543,8 @@ BOOST_AUTO_TEST_CASE(range_handles_integer_limits_and_rejects_zero_step_at_runti
 }
 
 BOOST_AUTO_TEST_CASE(range_arguments_are_evaluated_once_and_loop_controls_use_normal_iteration) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto calls = 0;
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -2826,7 +2831,8 @@ BOOST_AUTO_TEST_CASE(collections_maps_remove_and_clear_without_logging_and_prese
 }
 
 BOOST_AUTO_TEST_CASE(collections_maps_release_partial_copies_and_preserve_entries_on_failure) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     class MapValueType final : public ClassType {
     public:
         explicit MapValueType(Runtime* runtime, TypeId id): ClassType(runtime, id, "MapValue", ClassMode::Closed) {}
@@ -2876,7 +2882,8 @@ BOOST_AUTO_TEST_CASE(collections_maps_release_partial_copies_and_preserve_entrie
 }
 
 BOOST_AUTO_TEST_CASE(collections_map_snapshots_own_references_and_release_partial_results) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     class SnapshotValueType final : public ClassType {
     public:
         explicit SnapshotValueType(Runtime* runtime, TypeId id): ClassType(runtime, id, "SnapshotValue", ClassMode::Closed) {}
@@ -3815,7 +3822,8 @@ BOOST_AUTO_TEST_CASE(compiler_rejects_invalid_object_construction) {
 }
 
 BOOST_AUTO_TEST_CASE(object_construction_reports_callback_failures) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto descriptorId = runtime.registerClass<ClassType>("Broken", ClassMode::Closed);
     BOOST_REQUIRE(descriptorId.isValid());
@@ -3917,7 +3925,8 @@ BOOST_AUTO_TEST_CASE(compiler_reports_invalid_parameterized_annotations) {
 }
 
 BOOST_AUTO_TEST_CASE(compiler_requires_registered_parameterized_family) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"init", {"init.nomad", "params value:List<int>"}}}, {}});
@@ -3970,7 +3979,8 @@ BOOST_AUTO_TEST_CASE(collections_interns_list_specializations) {
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("List", {}) == nullptr);
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("List", {runtime.getVoidType()}) == nullptr);
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("List", {nullptr}) == nullptr);
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("List", {other.getIntegerType()}) == nullptr);
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("Missing", {}) == nullptr);
     BOOST_TEST(!runtime.registerParameterizedType("List", 1, [](Runtime* owningRuntime, TypeId id, const auto&) {
@@ -4038,7 +4048,8 @@ BOOST_AUTO_TEST_CASE(collections_native_returns_do_not_allocate_unused_list_defa
 }
 
 BOOST_AUTO_TEST_CASE(parameterized_types_validate_factories_and_cache_by_arguments) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     NomadIndex calls = 0;
     BOOST_TEST(runtime.registerParameterizedType("Example", 1, [&calls](Runtime* owningRuntime, TypeId id, const auto& arguments) {
         ++calls;

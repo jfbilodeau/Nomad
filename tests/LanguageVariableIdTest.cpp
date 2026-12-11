@@ -62,7 +62,8 @@ BOOST_AUTO_TEST_SUITE(language_variable_ids)
 
 BOOST_AUTO_TEST_CASE(variable_layout_separates_logical_ids_from_physical_slots)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const VariableLayoutTestType emptyType(&runtime, 0);
     const VariableLayoutTestType pointType(&runtime, 3);
     const VariableLayoutTestType pairType(&runtime, 2);
@@ -91,7 +92,8 @@ BOOST_AUTO_TEST_CASE(variable_layout_separates_logical_ids_from_physical_slots)
 
 BOOST_AUTO_TEST_CASE(variable_layout_queries_reflect_current_type_metadata)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const VariableLayoutTestType emptyType(&runtime, 0);
     const VariableLayoutTestType pointType(&runtime, 3);
     VariableMap variables;
@@ -119,7 +121,8 @@ BOOST_AUTO_TEST_CASE(variable_layout_queries_reflect_current_type_metadata)
 
 BOOST_AUTO_TEST_CASE(variable_layout_reports_deferred_sizes_until_the_type_is_resolved)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     VariableMap variables;
     const auto deferred = variables.registerVariable("deferred", compiler->deferType({"Point"}));
@@ -134,7 +137,8 @@ BOOST_AUTO_TEST_CASE(variable_layout_reports_deferred_sizes_until_the_type_is_re
 
 BOOST_AUTO_TEST_CASE(variable_layout_checks_overflow_without_rejecting_representable_sizes)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto maximumSize = std::numeric_limits<NomadIndex>::max();
     const VariableLayoutTestType maximumType(&runtime, maximumSize);
     const VariableLayoutTestType emptyType(&runtime, 0);
@@ -155,7 +159,8 @@ BOOST_AUTO_TEST_CASE(variable_layout_checks_overflow_without_rejecting_represent
 
 BOOST_AUTO_TEST_CASE(variable_layout_rejects_invalid_variable_ids)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VariableMap variables;
     BOOST_CHECK_THROW((void)variables.getVariableOffset(VariableId{0}), NomadException);
     const auto first = variables.registerVariable("first", runtime.getIntegerType());
@@ -167,7 +172,8 @@ BOOST_AUTO_TEST_CASE(variable_layout_rejects_invalid_variable_ids)
 
 BOOST_AUTO_TEST_CASE(variable_map_ids_are_owner_local_and_stable)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VariableMap variables;
     VariableMap otherVariables;
     BOOST_TEST(VariableId{} == VariableId::INVALID);
@@ -206,7 +212,8 @@ BOOST_AUTO_TEST_CASE(variable_map_ids_are_owner_local_and_stable)
 
 BOOST_AUTO_TEST_CASE(context_iteration_and_entity_mirrors_use_typed_local_ids)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     SimpleVariableContext context;
     BOOST_TEST(context.getFirstVariableId() == VariableId::INVALID);
     const auto first = context.registerVariable("first", runtime.getIntegerType());
@@ -237,7 +244,8 @@ BOOST_AUTO_TEST_CASE(context_iteration_and_entity_mirrors_use_typed_local_ids)
 
 BOOST_AUTO_TEST_CASE(capture_sources_keep_variable_ids_separate_from_parameter_positions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ScriptFunction function(CallableId{}, "nested", "nested.nomad", "");
     const auto variableCapture = function.flagVariableAsCaptured(VariableId{2}, "local", runtime.getIntegerType());
     const auto parameterCapture = function.flagParameterAsCaptured(NomadId{2}, "argument", runtime.getStringType());
@@ -262,7 +270,8 @@ BOOST_AUTO_TEST_CASE(capture_sources_keep_variable_ids_separate_from_parameter_p
 
 BOOST_AUTO_TEST_CASE(local_loads_keep_existing_scalar_and_object_bytecode)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     ScriptFunction function(CallableId{}, "owner", "owner.nomad", "");
     for (const auto* type : std::array<const Type*, 2>{runtime.getIntegerType(), runtime.getStringType()}) {
@@ -296,7 +305,8 @@ BOOST_AUTO_TEST_CASE(local_loads_keep_existing_scalar_and_object_bytecode)
 
 BOOST_AUTO_TEST_CASE(interpreter_console_ids_preserve_lookup_and_reassignment)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);

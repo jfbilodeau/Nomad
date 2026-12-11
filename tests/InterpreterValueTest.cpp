@@ -44,7 +44,8 @@ public:
 BOOST_AUTO_TEST_SUITE(interpreter_values)
 
 BOOST_AUTO_TEST_CASE(scalars_copy_and_move_owned_references_in_single_slot_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
@@ -83,7 +84,8 @@ BOOST_AUTO_TEST_CASE(scalars_copy_and_move_owned_references_in_single_slot_stora
 }
 
 BOOST_AUTO_TEST_CASE(empty_and_moved_values_have_no_scalar_slot) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("EmptyScalarSlot");
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     const auto* empty = runtime.getTypeByName("EmptyScalarSlot");
@@ -110,7 +112,8 @@ BOOST_AUTO_TEST_CASE(empty_and_moved_values_have_no_scalar_slot) {
 }
 
 BOOST_AUTO_TEST_CASE(storage_transitions_preserve_empty_types_and_single_slot_struct_addresses) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto singleId = runtime.registerStruct("SingleSlot");
     const auto emptyId = runtime.registerStruct("EmptySlots");
     const auto* single = runtime.getTypeByName("SingleSlot");
@@ -170,7 +173,8 @@ BOOST_AUTO_TEST_CASE(storage_transitions_preserve_empty_types_and_single_slot_st
 }
 
 BOOST_AUTO_TEST_CASE(failed_scalar_and_array_copies_release_partial_ownership) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto fieldId = manager.registerClass<ThrowingCopyType>("ThrowingCopy", ClassMode::Closed);
     const auto* field = runtime.getTypeByName("ThrowingCopy");
@@ -199,7 +203,8 @@ BOOST_AUTO_TEST_CASE(failed_scalar_and_array_copies_release_partial_ownership) {
 }
 
 BOOST_AUTO_TEST_CASE(stored_property_updates_preserve_snapshots_and_validate_the_complete_path) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const auto emptyId = runtime.registerStruct("PropertyEmpty");
     const auto leafId = runtime.registerStruct("PropertyLeaf");
@@ -279,7 +284,8 @@ BOOST_AUTO_TEST_CASE(stored_property_updates_preserve_snapshots_and_validate_the
 }
 
 BOOST_AUTO_TEST_CASE(updated_storage_snapshots_outlive_the_interpreter_and_inputs) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("ValueOwner", ClassMode::Closed);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     const auto* owner = runtime.getTypeByName("ValueOwner")->asClassType();
@@ -322,7 +328,8 @@ BOOST_AUTO_TEST_CASE(updated_storage_snapshots_outlive_the_interpreter_and_input
 }
 
 BOOST_AUTO_TEST_CASE(property_reads_outlive_their_struct_and_preserve_reference_semantics) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const auto ownerId = runtime.registerClass("ReadValueOwner", ClassMode::Closed);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
@@ -362,7 +369,8 @@ BOOST_AUTO_TEST_CASE(property_reads_outlive_their_struct_and_preserve_reference_
 }
 
 BOOST_AUTO_TEST_CASE(empty_root_property_operations_preserve_types_without_slot_pointers) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const auto emptyId = runtime.registerStruct("EmptyPropertyValue");
     const auto rootId = runtime.registerStruct("EmptyPropertyRoot");
@@ -387,7 +395,8 @@ BOOST_AUTO_TEST_CASE(empty_root_property_operations_preserve_types_without_slot_
 }
 
 BOOST_AUTO_TEST_CASE(context_property_selectors_update_bindings_without_overwriting_results) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("ContextPropertyLeaf");
     const auto rootId = runtime.registerStruct("ContextPropertyRoot");
     const auto* leaf = runtime.getTypeByName("ContextPropertyLeaf");

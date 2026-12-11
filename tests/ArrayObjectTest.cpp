@@ -120,7 +120,8 @@ void FailingElementType::copyValue(const RuntimeValue* source, RuntimeValue* des
 BOOST_AUTO_TEST_SUITE(array_objects)
 
 BOOST_AUTO_TEST_CASE(invalid_indices_log_errors_and_return_fresh_owned_defaults) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     struct LogCapture {
         LogSinkId sinkId = log::createMemorySink();
         MemorySink& sink = *static_cast<MemorySink*>(log::getSink(sinkId));
@@ -155,7 +156,8 @@ BOOST_AUTO_TEST_CASE(invalid_indices_log_errors_and_return_fresh_owned_defaults)
 }
 
 BOOST_AUTO_TEST_CASE(invalid_read_default_initialization_failure_releases_partial_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingElementType elements(&runtime, TypeId::INVALID);
     {
         Array1dObject array(&elements);
@@ -170,7 +172,8 @@ BOOST_AUTO_TEST_CASE(invalid_read_default_initialization_failure_releases_partia
 }
 
 BOOST_AUTO_TEST_CASE(read_results_own_values_after_array_destruction_for_every_rank) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     ListType lists(&runtime, TypeId::INVALID, "List<int>", ClassMode::Closed, &integers);
     const auto before = Runtime::getObjectCount();
@@ -199,7 +202,8 @@ BOOST_AUTO_TEST_CASE(read_results_own_values_after_array_destruction_for_every_r
 }
 
 BOOST_AUTO_TEST_CASE(one_dimension_initializes_and_replaces_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     Array1dObject array(&integers, 4);
     BOOST_TEST(array.getElementType() == &integers);
@@ -220,7 +224,8 @@ BOOST_AUTO_TEST_CASE(one_dimension_initializes_and_replaces_values) {
 }
 
 BOOST_AUTO_TEST_CASE(multidimensional_elements_have_distinct_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     Array2dObject grid(&integers, 3, 4);
     Array3dObject volume(&integers, 3, 4, 2);
@@ -260,7 +265,8 @@ BOOST_AUTO_TEST_CASE(multidimensional_elements_have_distinct_storage) {
 }
 
 BOOST_AUTO_TEST_CASE(specialized_offsets_reject_each_invalid_coordinate_without_mutation) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     Array1dObject line(&integers, 2);
     Array2dObject grid(&integers, 2, 3);
@@ -295,7 +301,8 @@ BOOST_AUTO_TEST_CASE(specialized_offsets_reject_each_invalid_coordinate_without_
 }
 
 BOOST_AUTO_TEST_CASE(dimensions_and_element_types_are_validated_before_allocation) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     VoidType voidType(&runtime, TypeId::INVALID);
     FunctionNameType internalType(&runtime, TypeId::INVALID);
@@ -317,7 +324,8 @@ BOOST_AUTO_TEST_CASE(dimensions_and_element_types_are_validated_before_allocatio
 }
 
 BOOST_AUTO_TEST_CASE(default_values_include_zero_primitives_and_empty_strings) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     FloatType floats(&runtime, TypeId::INVALID);
     BooleanType booleans(&runtime, TypeId::INVALID);
@@ -353,7 +361,8 @@ BOOST_AUTO_TEST_CASE(default_values_include_zero_primitives_and_empty_strings) {
 }
 
 BOOST_AUTO_TEST_CASE(zero_sized_arrays_preserve_dimensions_and_skip_element_initialization) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingElementType type(&runtime, TypeId::INVALID);
     type.failInitialization = 1;
     Array1dObject line(&type, 0);
@@ -389,7 +398,8 @@ BOOST_AUTO_TEST_CASE(zero_sized_arrays_preserve_dimensions_and_skip_element_init
 }
 
 BOOST_AUTO_TEST_CASE(array_defaults_are_lazy_shared_and_separate_by_descriptor) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     const auto before = Runtime::getObjectCount();
     RuntimeValue survivor;
@@ -425,7 +435,8 @@ BOOST_AUTO_TEST_CASE(array_defaults_are_lazy_shared_and_separate_by_descriptor) 
 }
 
 BOOST_AUTO_TEST_CASE(each_array_rank_has_an_empty_default_that_rejects_writes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     const auto before = Runtime::getObjectCount();
     {
@@ -460,7 +471,8 @@ BOOST_AUTO_TEST_CASE(each_array_rank_has_an_empty_default_that_rejects_writes) {
 }
 
 BOOST_AUTO_TEST_CASE(rank_specific_typed_factories) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     static_assert(std::is_abstract_v<ArrayType>);
     IntegerType integers(&runtime, TypeId::INVALID);
     const auto before = Runtime::getObjectCount();
@@ -489,7 +501,8 @@ BOOST_AUTO_TEST_CASE(rank_specific_typed_factories) {
 }
 
 BOOST_AUTO_TEST_CASE(nested_defaults_share_arrays_but_not_mutable_lists) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     const auto before = Runtime::getObjectCount();
     {
@@ -519,7 +532,8 @@ BOOST_AUTO_TEST_CASE(nested_defaults_share_arrays_but_not_mutable_lists) {
 }
 
 BOOST_AUTO_TEST_CASE(partial_initialization_and_failed_replacement_release_owned_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto before = Runtime::getObjectCount();
     FailingElementType type(&runtime, TypeId::INVALID);
     type.failInitialization = 3;
@@ -548,7 +562,8 @@ BOOST_AUTO_TEST_CASE(partial_initialization_and_failed_replacement_release_owned
 }
 
 BOOST_AUTO_TEST_CASE(copying_arrays_does_not_construct_unused_defaults) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     IntegerType integers(&runtime, TypeId::INVALID);
     const auto before = Runtime::getObjectCount();
     {
@@ -618,7 +633,8 @@ BOOST_AUTO_TEST_CASE(empty_array_shapes_survive_snapshots_and_iteration) {
 }
 
 BOOST_AUTO_TEST_CASE(empty_caches_do_not_access_destroyed_element_descriptors) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto before = Runtime::getObjectCount();
     {
         auto elementType = std::make_unique<IntegerType>(&runtime, TypeId::INVALID);

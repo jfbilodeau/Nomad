@@ -2,6 +2,10 @@
 
 #include <nomad/script/NomadStringObject.hpp>
 
+#include <nomad/script/VirtualMachine.hpp>
+
+#include <boost/locale/encoding_utf.hpp>
+
 #include <atomic>
 #include <utility>
 
@@ -59,6 +63,16 @@ NomadStringObject* NomadStringObject::create(const NomadChar* text) {
 
 NomadStringObject* NomadStringObject::create(const NomadString& text) {
     return create(NomadStringView(text));
+}
+
+NomadInteger NomadStringObject::getLength(VirtualMachine& machine) const {
+    try {
+        const auto codePoints = boost::locale::conv::utf_to_utf<char32_t>(m_text, boost::locale::conv::stop);
+
+        return static_cast<NomadInteger>(codePoints.size());
+    } catch (const boost::locale::conv::conversion_error&) {
+        machine.fault("Native string member 'length' requires valid UTF-8");
+    }
 }
 
 NomadInteger NomadStringObject::getLiveCount() noexcept {

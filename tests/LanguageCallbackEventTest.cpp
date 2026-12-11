@@ -1016,7 +1016,8 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
                     static_cast<void>(interpreter.runFunction(*callbacks[0], wrongArguments)),
                     std::invalid_argument
                 );
-                Runtime foreignRuntime;
+                const auto foreignRuntimeOwner = Runtime::create();
+                auto& foreignRuntime = *foreignRuntimeOwner;
                 auto foreignMachine = foreignRuntime.createVirtualMachine();
                 BOOST_CHECK_THROW(
                     static_cast<void>(Interpreter{*foreignMachine}.runFunction(*callbacks[0], arguments)),
@@ -1170,7 +1171,8 @@ BOOST_AUTO_TEST_CASE(event_callback_adapters_copy_struct_captures_and_release_th
 }
 
 BOOST_AUTO_TEST_CASE(closure_storage_adopts_complete_slots_and_preserves_logical_empty_and_struct_captures) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("ClosureStorageEmpty");
     const auto* empty = runtime.getTypeByName("ClosureStorageEmpty");
     const auto singleId = runtime.registerStruct("ClosureStorageSingle");
@@ -1253,7 +1255,8 @@ BOOST_AUTO_TEST_CASE(closure_storage_adopts_complete_slots_and_preserves_logical
 }
 
 BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_empty_positions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto sharedId = runtime.registerClass("FrameCaptureShared", ClassMode::Closed);
     const auto* shared = runtime.getTypeByName("FrameCaptureShared")->asClassType();
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(sharedId, "number", runtime.getIntegerType()).isValid());
@@ -1457,7 +1460,8 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_em
 }
 
 BOOST_AUTO_TEST_CASE(receiver_captures_copy_borrowed_struct_storage_and_preserve_class_reference_identity) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("ReceiverCaptureValue");
     const auto* type = runtime.getTypeByName("ReceiverCaptureValue");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
@@ -1857,7 +1861,8 @@ BOOST_AUTO_TEST_SUITE(language_events)
 
 BOOST_AUTO_TEST_CASE(event_ids_support_registration_lookup_iteration_and_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getDelegateId("missing") == DelegateId::INVALID);
     BOOST_TEST(runtime.getFirstDelegateId() == DelegateId::INVALID);
     for (const auto id : {DelegateId::INVALID, DelegateId{-2}, DelegateId{0}, DelegateId{NOMAD_ID_MAX}}) {
@@ -1932,7 +1937,8 @@ BOOST_AUTO_TEST_CASE(event_definition_snapshots_are_explicit_detached_copies)
     const auto name = NomadString(128, 'e');
     const auto parameterName = NomadString(64, 'p');
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto integerId = runtime.getIntegerType()->getId();
         const auto id = runtime.registerDelegate(name, {{parameterName, integerId, "int"}});
         BOOST_REQUIRE(id.isValid());
@@ -1965,7 +1971,8 @@ BOOST_AUTO_TEST_CASE(event_definition_snapshots_are_explicit_detached_copies)
 
 BOOST_AUTO_TEST_CASE(borrowed_event_parameters_survive_reentrant_type_copy)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto eventId = DelegateId::INVALID;
     const DelegateDefinition* borrowed = nullptr;
     auto copyCount = NomadIndex{0};
@@ -2566,7 +2573,8 @@ BOOST_AUTO_TEST_CASE(function_discovery_returns_typed_empty_results_and_rejects_
     RuntimeValue incompatibleValue;
     incompatibleValue.setObjectValue(incompatible.get());
     expectFault(incompatibleValue, "incompatible");
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto otherId = other.registerDelegate("Foreign", {
         {"value", other.getIntegerType()->getId(), "int"}
     }, other.getIntegerType());

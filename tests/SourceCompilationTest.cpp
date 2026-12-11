@@ -37,7 +37,8 @@ BOOST_AUTO_TEST_CASE(checks_named_in_memory_sources_without_reading_files)
         {"init", {"untitled:init", "return helpers.answer"}},
         {"helpers.answer", {"untitled:answer", "return 42"}}
     }, {}};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -58,17 +59,20 @@ BOOST_AUTO_TEST_CASE(checks_editor_text_instead_of_disk_contents)
     BOOST_TEST(*batch.sources.front().source.filePath == file);
     batch.sources.front().source.text = "return 42";
 
-    Runtime editorRuntime;
+    const auto editorRuntimeOwner = Runtime::create();
+    auto& editorRuntime = *editorRuntimeOwner;
     auto editorCompiler = editorRuntime.createCompiler();
     BOOST_TEST(compileSources(batch, *editorCompiler).succeeded());
-    Runtime diskRuntime;
+    const auto diskRuntimeOwner = Runtime::create();
+    auto& diskRuntime = *diskRuntimeOwner;
     auto diskCompiler = diskRuntime.createCompiler();
     BOOST_TEST(!compileSources(loadSourcePaths(std::vector{file}), *diskCompiler).succeeded());
 }
 
 BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_compilation)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     runtime.registerNativeFunction(
         "test.accept",
         [](VirtualMachine*) {},
@@ -113,7 +117,8 @@ BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_compilation)
 
 BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_source_and_bytecode)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     runtime.registerNativeFunction("accept", [](VirtualMachine*) {},
         {defParameter("callback", runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getIntegerType()), "")},
         runtime.getVoidType(), "");
@@ -188,7 +193,8 @@ BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_sou
 
 BOOST_AUTO_TEST_CASE(runtime_retains_member_source_ranges_without_compiled_bytecode)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const SourceBatch batch{{{"main", {"editor:members",
         "class Counter\nfun broken amount:int\nreturn missing\nend\nend"}}}, {}};
     auto compiler = runtime.createCompiler();
@@ -205,7 +211,8 @@ BOOST_AUTO_TEST_CASE(runtime_retains_member_source_ranges_without_compiled_bytec
 
 BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_type_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const SourceBatch batch{{{"main", {"editor:main",
         "fun broken\nreturn missing\nend"}}}, {}};
 
@@ -224,7 +231,8 @@ BOOST_AUTO_TEST_CASE(backing_path_is_metadata_not_a_compilation_input)
     const auto missing = directory.getPath() / "not-created.nomad";
     const SourceBatch batch{{{"answer", {"editor:answer", "return 42", missing}}}, {}};
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
     BOOST_TEST(!std::filesystem::exists(missing));
@@ -233,7 +241,8 @@ BOOST_AUTO_TEST_CASE(backing_path_is_metadata_not_a_compilation_input)
 BOOST_AUTO_TEST_CASE(in_memory_diagnostics_keep_source_names_and_locations)
 {
     const SourceBatch batch{{{"broken", {"untitled:broken", "value = 1\nreturn missing"}}}, {}};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -250,7 +259,8 @@ BOOST_AUTO_TEST_CASE(batch_loading_errors_prevent_compilation)
         {{"broken", {"untitled:broken", "return missing"}}},
         {{CompilerDiagnosticSeverity::Error, "Could not load dependency", "untitled:dependency", 3, 4}}
     };
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -269,7 +279,8 @@ BOOST_AUTO_TEST_CASE(batch_loading_warnings_allow_compilation)
         {{"answer", {"untitled:answer", "return 42"}}},
         {{CompilerDiagnosticSeverity::Warning, "Source warning", "untitled:answer", 1, 1}}
     };
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -285,7 +296,8 @@ BOOST_AUTO_TEST_CASE(in_memory_function_name_collisions_are_rejected)
         {"answer", {"untitled:first", "return 1"}},
         {"answer", {"untitled:second", "return 2"}}
     }, {}};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -309,7 +321,8 @@ BOOST_AUTO_TEST_CASE(filesystem_adapter_retains_loading_errors_and_valid_sources
     BOOST_REQUIRE(batch.diagnostics.size() == 2U);
     BOOST_TEST(batch.diagnostics[0].sourceName == missing.generic_string());
     BOOST_TEST(batch.diagnostics[1].sourceName == invalid.generic_string());
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
 }
@@ -334,7 +347,8 @@ BOOST_AUTO_TEST_CASE(checks_a_single_source_file)
     TestDirectory directory("nomad_compilation_test_single");
     const auto source = directory.write("answer.nomad", "return 42");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
 
@@ -349,7 +363,8 @@ BOOST_AUTO_TEST_CASE(checks_source_files_recursively)
     directory.write("init.nomad", "return functions.answer");
     directory.write("functions/answer.nomad", "return 42");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{directory.getPath()}), *compiler);
 
@@ -363,7 +378,8 @@ BOOST_AUTO_TEST_CASE(checks_multiple_script_roots_in_one_compilation)
     const auto scripts = directory.write("scripts/init.nomad", "return helpers.answer").parent_path();
     const auto mods = directory.write("mods/helpers/answer.nomad", "return 42").parent_path().parent_path();
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{scripts, mods}), *compiler);
 
@@ -376,7 +392,8 @@ BOOST_AUTO_TEST_CASE(reports_compiler_diagnostics_without_executing_source)
     TestDirectory directory("nomad_compilation_test_diagnostic");
     const auto source = directory.write("broken.nomad", "return missing");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
 
@@ -392,7 +409,8 @@ BOOST_AUTO_TEST_CASE(reports_missing_paths)
     TestDirectory directory("nomad_compilation_test_missing");
     const auto missing = directory.getPath() / "missing.nomad";
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{missing}), *compiler);
 
@@ -407,7 +425,8 @@ BOOST_AUTO_TEST_CASE(dumps_generated_instructions_without_executing_source)
     TestDirectory directory("nomad_compilation_test_dump");
     const auto source = directory.write("answer.nomad", "return 42");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
     std::ostringstream instructions;
@@ -425,7 +444,8 @@ BOOST_AUTO_TEST_CASE(dumps_script_constructors_methods_and_their_call_targets)
         "fun read\nreturn this.value\nend\nend\n"
         "counter = new Counter 4\nreturn counter.read"
     );
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
     std::ostringstream instructions;
@@ -447,7 +467,8 @@ BOOST_AUTO_TEST_CASE(dumps_only_the_selected_function)
     directory.write("first.nomad", "return 1");
     directory.write("second.nomad", "return 2");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{directory.getPath()}), *compiler).succeeded());
     const auto* function = runtime.getScriptFunction(runtime.getScriptFunctionId("second"));
@@ -471,7 +492,8 @@ BOOST_AUTO_TEST_CASE(generates_documentation_without_executing_source)
         "return ANSWER"
     );
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
     std::ostringstream documentation;
@@ -499,7 +521,8 @@ BOOST_AUTO_TEST_CASE(documentation_uses_the_configured_compiler_roots_hooks_and_
     TestDirectory directory("nomad_compilation_test_configured_documentation");
     const auto declarations = directory.write("module/types.nomad", "class Settings\nend\n");
     const auto source = directory.write("application.nomad", "return 42");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     compiler->registerSourceRoots(std::vector<SourceRoot>{{declarations.parent_path(), "sample", true}});
     const auto id = runtime.registerNativeFunction("configure", [](VirtualMachine*) {},
@@ -538,7 +561,8 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
         "hub model\ncounter = new Counter 3\nclass Point\nx = 0\nend\nend\n"
         "probe\nreturn 0"
     );
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto callbackCalls = 0;
     runtime.registerNativeFunction("probe", [&](VirtualMachine*) { ++callbackCalls; },
         {}, runtime.getVoidType(), "");
@@ -609,7 +633,8 @@ BOOST_AUTO_TEST_CASE(generated_documentation_omits_private_class_and_struct_cons
         "class Reference\nprivate init secret:int\nend\nend\n"
         "struct Value\nprivate init secret:int\nend\ninit label:string\nend\nend\n"
     );
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
     BOOST_REQUIRE_MESSAGE(result.succeeded(),
@@ -639,7 +664,8 @@ BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_exec
         "struct Container\nempty = new model.Empty\nleaf = new model.Leaf 3\nend\nend\n"
         "fun consume value:model.Container empty:model.Empty\nreturn value\nend\n"
         "probe\nreturn 0");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hostType = runtime.registerStruct("HostDocumented", "A host-registered struct.");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(hostType, "hostNumber", runtime.getIntegerType()).isValid());
     auto callbackCalls = 0;
@@ -695,7 +721,8 @@ BOOST_AUTO_TEST_CASE(class_reference_overloads_have_deterministic_order)
     for (const auto reversed : {false, true}) {
         const auto source = directory.write("classes.nomad",
             "class Counter\nvalue = 1\n" + (reversed ? other + integer : integer + other) + "end");
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
         std::ostringstream documentation;
@@ -723,7 +750,8 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     );
 
     // A bare runtime knows only the language built-ins, so the engine symbols are unresolved.
-    Runtime bareRuntime;
+    const auto bareRuntimeOwner = Runtime::create();
+    auto& bareRuntime = *bareRuntimeOwner;
     auto bareCompiler = bareRuntime.createCompiler();
     const auto withoutEngine = compileSources(loadSourcePaths(std::vector{directory.getPath()}), *bareCompiler);
     BOOST_TEST(!withoutEngine.succeeded());
@@ -731,7 +759,8 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     GameOptions options;
     options.resourcePath = directory.getPath().generic_string();
 
-    Runtime gameRuntime;
+    const auto gameRuntimeOwner = Runtime::create();
+    auto& gameRuntime = *gameRuntimeOwner;
     auto game = Game::createHeadless(&gameRuntime, std::move(options));
     auto* runtime = game->getRuntime();
     BOOST_TEST(runtime->getTypeByName("body") == nullptr);

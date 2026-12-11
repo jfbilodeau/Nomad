@@ -8,6 +8,8 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/FunctionTemplate.hpp>
 
+#include <nomad/core/Bindings.hpp>
+
 #include <nomad/interpreter/InterpreterCallFrame.hpp>
 
 #include <nomad/modules/ScriptBindings.hpp>
@@ -21,7 +23,6 @@
 #include <nomad/script/NativeFunctions.hpp>
 #include <nomad/script/NativeMembers.hpp>
 #include <nomad/script/NativeProperty.hpp>
-#include <nomad/script/NativeString.hpp>
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/RegisterRangeType.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
@@ -52,8 +53,9 @@ void Runtime::decreaseObjectCount() noexcept {
     s_objectCount.fetch_sub(1, std::memory_order_relaxed);
 }
 
-Runtime::Runtime(): Runtime(false)
-{}
+std::unique_ptr<Runtime> Runtime::create() {
+    return std::unique_ptr<Runtime>(new Runtime(false));
+}
 
 std::unique_ptr<Runtime> Runtime::createForBootstrap() {
     return std::unique_ptr<Runtime>(new Runtime(true));
@@ -81,10 +83,8 @@ Runtime::Runtime(const bool bootstrap):
     }
 
     // Types
-    if (!registerNativeClassFactory(STRING_TYPE_NAME, [](Runtime* runtime, const TypeId id) {
-        return std::make_unique<StringType>(runtime, id);
-    })) {
-        throw NomadException("Failed to register native string backing");
+    if (!bootstrap) {
+        generated::core::registerStringType<NomadStringObject>(*this);
     }
 
     if (

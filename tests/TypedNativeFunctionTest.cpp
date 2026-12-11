@@ -228,7 +228,8 @@ BOOST_AUTO_TEST_CASE(global_functions_share_overloads_and_reject_conflicts_witho
 }
 
 BOOST_AUTO_TEST_CASE(invalid_registration_does_not_publish_a_callable) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     const auto before = runtime.getCallableCount();
@@ -284,7 +285,8 @@ BOOST_AUTO_TEST_CASE(string_results_copy_values_and_release_temporary_arguments)
 }
 
 BOOST_AUTO_TEST_CASE(host_calls_copy_string_values_and_own_results_independently) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerNativeFunction("append", [](NomadString text) {
         text += "!";
         return text;
@@ -344,7 +346,8 @@ BOOST_AUTO_TEST_CASE(callback_faults_preserve_existing_exception_and_cleanup_beh
 }
 
 BOOST_AUTO_TEST_CASE(host_calls_release_string_arguments_when_typed_callbacks_throw) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerNativeFunction("fail", [](NomadString) {
         throw VirtualMachineException("Callback failed");
     }, {{"text", ""}}, NomadDoc(""));
@@ -363,7 +366,8 @@ BOOST_AUTO_TEST_CASE(host_calls_release_string_arguments_when_typed_callbacks_th
 }
 
 BOOST_AUTO_TEST_CASE(typed_functions_are_available_to_the_interpreter) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerNativeFunction("measure", measureText,
         {{"text", ""}, {"scale", ""}}, NomadDoc("")).isValid());
     auto machine = runtime.createVirtualMachine();
@@ -376,7 +380,8 @@ BOOST_AUTO_TEST_CASE(typed_functions_are_available_to_the_interpreter) {
 
 BOOST_AUTO_TEST_CASE(typed_hub_functions_preserve_strings_in_the_interpreter) {
     for (const auto mode : {HubMode::Opened, HubMode::Closed}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto hubId = runtime.registerHub("example", mode);
         BOOST_REQUIRE(hubId.isValid());
         BOOST_REQUIRE(runtime.registerHubNativeFunction(hubId, "describe", describeValues, {

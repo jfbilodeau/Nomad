@@ -97,7 +97,8 @@ public:
 BOOST_AUTO_TEST_SUITE(interpreter_struct_calls)
 
 BOOST_AUTO_TEST_CASE(call_frame_results_borrow_writable_complete_storage_and_preserve_owned_snapshots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("FrameResult");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "text", runtime.getStringType()).isValid());
@@ -186,7 +187,8 @@ BOOST_AUTO_TEST_CASE(call_frame_results_borrow_writable_complete_storage_and_pre
 }
 
 BOOST_AUTO_TEST_CASE(wide_result_buffers_keep_published_addresses_and_release_values_during_unwinding) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerStruct("WideFrameResult");
     BOOST_REQUIRE(id.isValid());
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(
@@ -633,7 +635,8 @@ BOOST_AUTO_TEST_CASE(aggregate_calls_preserve_active_method_frames_during_native
 }
 
 BOOST_AUTO_TEST_CASE(raw_storage_push_checks_full_width_before_mutating_the_stack) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime, 4);
     machine.pushInteger(17);
     const std::array<RuntimeValue, 3> overflow{
@@ -651,7 +654,8 @@ BOOST_AUTO_TEST_CASE(raw_storage_push_checks_full_width_before_mutating_the_stac
 }
 
 BOOST_AUTO_TEST_CASE(partial_call_copies_and_initialization_failures_release_owned_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCallCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCallCopyType>("FailingCallField", ClassMode::Closed, field);
     const auto valueId = runtime.registerStruct("FailingCallValue");
@@ -803,7 +807,8 @@ BOOST_AUTO_TEST_CASE(host_script_calls_and_construction_return_independent_value
 }
 
 BOOST_AUTO_TEST_CASE(host_native_calls_and_factories_preserve_values_frames_and_registered_result_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("HostValue");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "text", runtime.getStringType()).isValid());
@@ -865,7 +870,8 @@ BOOST_AUTO_TEST_CASE(host_native_calls_and_factories_preserve_values_frames_and_
 }
 
 BOOST_AUTO_TEST_CASE(host_call_validation_rejects_bad_metadata_and_arguments_before_execution) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto calls = 0;
     const auto functionId = runtime.registerNativeFunction("hostCheckedCall", [&](VirtualMachine* active) {
         ++calls;
@@ -891,7 +897,8 @@ BOOST_AUTO_TEST_CASE(host_call_validation_rejects_bad_metadata_and_arguments_bef
     const InterpreterValue boolean(runtime.getBooleanType(), RuntimeValue{true});
     const InterpreterValue empty(runtime.getTypeByName("HostCheckedEmpty"), std::span<const RuntimeValue>{});
     const InterpreterValue voidValue(runtime.getVoidType(), std::span<const RuntimeValue>{});
-    Runtime otherRuntime;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     const InterpreterValue foreign(otherRuntime.getIntegerType(), RuntimeValue{NomadInteger{17}});
     auto moved = number;
     const auto movedDestination = std::move(moved);
@@ -1028,7 +1035,8 @@ BOOST_AUTO_TEST_CASE(ordinary_scalar_calls_use_the_prepared_frame_stack_boundary
 }
 
 BOOST_AUTO_TEST_CASE(raw_host_calls_reject_unexpanded_event_parameters_and_release_copied_arguments) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto calls = 0;
     const auto probeId = runtime.registerNativeFunction(
         "recordExpandedHostCall",
@@ -1145,7 +1153,8 @@ BOOST_AUTO_TEST_CASE(ordinary_scalar_copy_failures_release_arguments_and_result_
 }
 
 BOOST_AUTO_TEST_CASE(host_method_copy_failures_release_arguments_results_and_receiver_stack_references) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCallCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCallCopyType>("FailingMethodField", ClassMode::Closed, field);
     const auto ownerId = runtime.registerClass<ClassType>("FailingMethodOwner", ClassMode::Closed);
@@ -1208,7 +1217,8 @@ BOOST_AUTO_TEST_CASE(host_method_copy_failures_release_arguments_results_and_rec
 }
 
 BOOST_AUTO_TEST_CASE(native_object_methods_use_aggregate_storage_and_preserve_receiver_and_argument_bindings) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("NativeObjectMethodEmpty");
     const auto valueId = runtime.registerStruct("NativeObjectMethodValue");
     const auto* type = runtime.getTypeByName("NativeObjectMethodValue");
@@ -1338,7 +1348,8 @@ BOOST_AUTO_TEST_CASE(native_object_methods_use_aggregate_storage_and_preserve_re
 }
 
 BOOST_AUTO_TEST_CASE(aggregate_object_method_failures_release_partial_arguments_and_results) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCallCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCallCopyType>("ObjectAggregateCopyField", ClassMode::Closed, field);
     const auto valueId = runtime.registerStruct("ObjectAggregateCopyValue");
@@ -1768,7 +1779,8 @@ BOOST_AUTO_TEST_CASE(typed_closure_call_failures_release_capture_arguments_and_r
 }
 
 BOOST_AUTO_TEST_CASE(frame_and_closure_capture_copy_failures_release_completed_and_partial_slots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCallCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCallCopyType>(
         "ClosureCopyField",
@@ -1902,7 +1914,8 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_capture_copy_failures_release_completed_a
 }
 
 BOOST_AUTO_TEST_CASE(struct_method_copy_failures_and_stack_overflow_release_every_owned_snapshot) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingCallCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingCallCopyType>("StructMethodCopyField", ClassMode::Closed, field);
     const auto valueId = runtime.registerStruct("StructMethodCopyValue");

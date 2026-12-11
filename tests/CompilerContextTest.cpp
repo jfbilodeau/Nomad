@@ -65,7 +65,8 @@ BOOST_AUTO_TEST_CASE(hub_initializer_resolution_reuses_context_and_restores_scop
         for (const auto failure : {
             InitializerFailure::None, InitializerFailure::AstError, InitializerFailure::UnexpectedException
         }) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             const auto compiler = runtime.createCompiler();
             CompilerOptions options;
             options.setAssertionsEnabled(false);
@@ -116,7 +117,8 @@ BOOST_AUTO_TEST_CASE(hub_initializer_resolution_reuses_context_and_restores_scop
 
 BOOST_AUTO_TEST_CASE(compiler_context_imports_owned_diagnostics_with_counts_and_locations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     std::vector<CompilerDiagnostic> diagnostics{
@@ -147,7 +149,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_imports_owned_diagnostics_with_counts_and_
 
 BOOST_AUTO_TEST_CASE(compiler_context_starts_without_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     const CompilerContext context(compiler.get());
 
@@ -160,7 +163,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_starts_without_diagnostics)
 
 BOOST_AUTO_TEST_CASE(compiler_context_records_errors_and_warnings_in_order)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -197,7 +201,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_records_errors_and_warnings_in_order)
 
 BOOST_AUTO_TEST_CASE(unknown_identifier_resolution_reports_structured_metadata_without_changing_text)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "unknown.nomad", "missing", 7);
@@ -229,7 +234,8 @@ BOOST_AUTO_TEST_CASE(unknown_identifier_resolution_reports_structured_metadata_w
 
 BOOST_AUTO_TEST_CASE(compiler_context_warnings_do_not_count_as_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -242,7 +248,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_warnings_do_not_count_as_errors)
 
 BOOST_AUTO_TEST_CASE(compiler_context_copies_string_view_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     NomadString messageBacking = "xxview messageyy";
@@ -265,7 +272,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_copies_string_view_diagnostics)
 
 BOOST_AUTO_TEST_CASE(compiler_context_clears_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 

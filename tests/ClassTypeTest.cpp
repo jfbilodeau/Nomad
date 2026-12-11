@@ -124,7 +124,8 @@ const ClassType* createTestType(Runtime& runtime, const NomadString& name, const
 BOOST_AUTO_TEST_SUITE(class_type)
 
 BOOST_AUTO_TEST_CASE(runtime_finalization_rejects_invalid_and_non_composite_type_ids) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* owner = createTestType(runtime, "Fields", ClassMode::Closed);
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(owner->getId(), "value", runtime.getIntegerType()).isValid());
     const auto enumId = runtime.createEnum("State", {{"Ready", 1}});
@@ -140,7 +141,8 @@ BOOST_AUTO_TEST_CASE(runtime_finalization_rejects_invalid_and_non_composite_type
 }
 
 BOOST_AUTO_TEST_CASE(explicit_finalization_freezes_stored_fields_but_not_values_or_native_members) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* owner = createTestType(runtime, "Fields", ClassMode::Opened);
     const auto first = runtime.getTypeManager().registerScriptClassVariable(owner->getId(), "first", runtime.getFloatType());
     const auto second = runtime.getTypeManager().registerScriptClassVariable(owner->getId(), "second", runtime.getStringType());
@@ -211,7 +213,8 @@ BOOST_AUTO_TEST_CASE(explicit_finalization_freezes_stored_fields_but_not_values_
 }
 
 BOOST_AUTO_TEST_CASE(finalization_distinguishes_empty_inline_layouts_from_unresolved_layouts) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     InlineLayoutTestType* empty = nullptr;
     BOOST_REQUIRE(runtime.registerClass<InlineLayoutTestType>(
         "EmptyInline", ClassMode::Closed, empty
@@ -245,7 +248,8 @@ BOOST_AUTO_TEST_CASE(finalization_distinguishes_empty_inline_layouts_from_unreso
 }
 
 BOOST_AUTO_TEST_CASE(finalization_resolves_nested_inline_dependencies_before_containing_layouts) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     InlineLayoutTestType* point = nullptr;
     InlineLayoutTestType* pair = nullptr;
     BOOST_REQUIRE(runtime.registerClass<InlineLayoutTestType>(
@@ -287,7 +291,8 @@ BOOST_AUTO_TEST_CASE(finalization_resolves_nested_inline_dependencies_before_con
 
 BOOST_AUTO_TEST_CASE(finalization_rejects_direct_and_indirect_inline_cycles_without_committing_failed_layouts) {
     for (const auto indirect : {false, true}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         InlineLayoutTestType* first = nullptr;
         InlineLayoutTestType* second = nullptr;
         BOOST_REQUIRE(runtime.registerClass<InlineLayoutTestType>(
@@ -315,7 +320,8 @@ BOOST_AUTO_TEST_CASE(finalization_rejects_direct_and_indirect_inline_cycles_with
 }
 
 BOOST_AUTO_TEST_CASE(class_references_and_native_properties_do_not_create_inline_dependencies) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     InlineLayoutTestType* point = nullptr;
     InlineLayoutTestType* nativeOnly = nullptr;
     BOOST_REQUIRE(runtime.registerClass<InlineLayoutTestType>(
@@ -354,7 +360,8 @@ BOOST_AUTO_TEST_CASE(class_references_and_native_properties_do_not_create_inline
 }
 
 BOOST_AUTO_TEST_CASE(finalization_can_retry_unresolved_sizes_without_rolling_back_completed_dependencies) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     InlineLayoutTestType* empty = nullptr;
     FieldLayoutTestType* pending = nullptr;
     BOOST_REQUIRE(runtime.registerClass<InlineLayoutTestType>(
@@ -398,7 +405,8 @@ BOOST_AUTO_TEST_CASE(finalization_can_retry_unresolved_sizes_without_rolling_bac
 }
 
 BOOST_AUTO_TEST_CASE(finalization_checks_overflow_without_rejecting_maximum_offsets) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto maximumSize = std::numeric_limits<NomadIndex>::max();
     FieldLayoutTestType* maximum = nullptr;
     InlineLayoutTestType* empty = nullptr;
@@ -427,7 +435,8 @@ BOOST_AUTO_TEST_CASE(finalization_checks_overflow_without_rejecting_maximum_offs
 }
 
 BOOST_AUTO_TEST_CASE(composite_and_class_views_share_member_ownership_and_layout) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FieldLayoutTestType* owner = nullptr;
     BOOST_REQUIRE(runtime.registerClass<FieldLayoutTestType>(
         "Fields", ClassMode::Closed, owner, NomadIndex{1}
@@ -515,7 +524,8 @@ BOOST_AUTO_TEST_CASE(composite_and_class_views_share_member_ownership_and_layout
 }
 
 BOOST_AUTO_TEST_CASE(method_name_lookup_uses_the_owner_catalog_and_keeps_first_declarations_after_growth) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("MethodLookup", ClassMode::Closed);
     BOOST_REQUIRE(ownerId.isValid());
     auto* owner = runtime.getTypeManager().getMutableCompositeType(ownerId);
@@ -568,7 +578,8 @@ BOOST_AUTO_TEST_CASE(method_name_lookup_uses_the_owner_catalog_and_keeps_first_d
 }
 
 BOOST_AUTO_TEST_CASE(field_layout_separates_logical_indices_from_physical_slots) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FieldLayoutTestType* emptyType = nullptr;
     FieldLayoutTestType* pointType = nullptr;
     BOOST_REQUIRE(runtime.registerClass<FieldLayoutTestType>(
@@ -633,7 +644,8 @@ BOOST_AUTO_TEST_CASE(field_layout_separates_logical_indices_from_physical_slots)
 }
 
 BOOST_AUTO_TEST_CASE(empty_and_native_only_field_layouts_use_no_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* owner = createTestType(runtime, "Fields", ClassMode::Closed);
     BOOST_TEST(owner->getVariableCount() == 0U);
     BOOST_TEST(owner->getFieldStorageSize() == 0U);
@@ -653,7 +665,8 @@ BOOST_AUTO_TEST_CASE(empty_and_native_only_field_layouts_use_no_storage) {
 }
 
 BOOST_AUTO_TEST_CASE(field_layout_queries_follow_size_resolution) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FieldLayoutTestType* pendingType = nullptr;
     BOOST_REQUIRE(runtime.registerClass<FieldLayoutTestType>(
         "PendingWidth", ClassMode::Closed, pendingType, std::nullopt
@@ -692,7 +705,8 @@ BOOST_AUTO_TEST_CASE(field_layout_queries_follow_size_resolution) {
 }
 
 BOOST_AUTO_TEST_CASE(field_layout_checks_overflow_without_rejecting_representable_sizes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto maximumSize = std::numeric_limits<NomadIndex>::max();
     FieldLayoutTestType* maximumType = nullptr;
     FieldLayoutTestType* emptyType = nullptr;
@@ -721,7 +735,8 @@ BOOST_AUTO_TEST_CASE(field_layout_checks_overflow_without_rejecting_representabl
 }
 
 BOOST_AUTO_TEST_CASE(field_offsets_reject_invalid_and_foreign_property_ids) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* owner = createTestType(runtime, "Fields", ClassMode::Closed);
     const auto* other = createTestType(runtime, "Other", ClassMode::Closed);
     BOOST_CHECK_THROW((void)owner->getFieldOffset(MemberVariableId::INVALID), NomadException);
@@ -738,7 +753,8 @@ BOOST_AUTO_TEST_CASE(field_offsets_reject_invalid_and_foreign_property_ids) {
 }
 
 BOOST_AUTO_TEST_CASE(class_conversion_returns_the_original_descriptor_for_classes_and_derived_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const Type* opened = createTestType(runtime, "Opened", ClassMode::Opened);
     const Type* closed = createTestType(runtime, "Closed", ClassMode::Closed);
     BOOST_TEST(opened->asClassType() == opened);
@@ -756,7 +772,8 @@ BOOST_AUTO_TEST_CASE(class_conversion_returns_the_original_descriptor_for_classe
 }
 
 BOOST_AUTO_TEST_CASE(class_conversion_returns_null_for_non_class_descriptors) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto enumId = runtime.createEnum("State", {{"Ready", 1}});
     BOOST_REQUIRE(enumId.isValid());
     for (const auto* type : {
@@ -772,7 +789,8 @@ BOOST_AUTO_TEST_CASE(class_conversion_returns_null_for_non_class_descriptors) {
 }
 
 BOOST_AUTO_TEST_CASE(open_type_registers_and_reuses_property_ids) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "Point", ClassMode::Opened);
     BOOST_TEST(type->isOpen());
     const auto xId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "x", runtime.getFloatType());
@@ -793,7 +811,8 @@ BOOST_AUTO_TEST_CASE(open_type_registers_and_reuses_property_ids) {
 }
 
 BOOST_AUTO_TEST_CASE(closed_type_can_register_declared_properties) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "ClosedPoint", ClassMode::Closed);
     BOOST_TEST(!type->isOpen());
     BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "x", runtime.getFloatType()).isValid());
@@ -801,7 +820,8 @@ BOOST_AUTO_TEST_CASE(closed_type_can_register_declared_properties) {
 }
 
 BOOST_AUTO_TEST_CASE(explicit_initializer_metadata_is_owned_by_each_stored_property) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "Fields", ClassMode::Opened);
     const auto firstId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "first", runtime.getIntegerType());
     const auto secondId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "second", runtime.getStringType());
@@ -833,7 +853,8 @@ BOOST_AUTO_TEST_CASE(explicit_initializer_metadata_is_owned_by_each_stored_prope
 }
 
 BOOST_AUTO_TEST_CASE(property_type_cannot_be_redefined) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "Point", ClassMode::Opened);
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "x", runtime.getFloatType()).isValid());
     BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "x", runtime.getIntegerType()).isInvalid());
@@ -842,7 +863,8 @@ BOOST_AUTO_TEST_CASE(property_type_cannot_be_redefined) {
 }
 
 BOOST_AUTO_TEST_CASE(null_property_type_is_rejected) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "Point", ClassMode::Opened);
     BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "x", nullptr).isInvalid());
     BOOST_TEST(type->getVariableCount() == 0u);
@@ -850,7 +872,8 @@ BOOST_AUTO_TEST_CASE(null_property_type_is_rejected) {
 }
 
 BOOST_AUTO_TEST_CASE(variables_and_native_properties_have_separate_stable_type_owned_catalogs) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* first = createTestType(runtime, "First", ClassMode::Opened);
     const auto* second = createTestType(runtime, "Second", ClassMode::Opened);
     const auto scriptId = runtime.getTypeManager().registerScriptClassVariable(first->getId(), "value", runtime.getFloatType());
@@ -899,8 +922,10 @@ BOOST_AUTO_TEST_CASE(variables_and_native_properties_have_separate_stable_type_o
 }
 
 BOOST_AUTO_TEST_CASE(properties_require_registered_owners_and_types_and_reject_member_collisions) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto* type = createTestType(runtime, "Point", ClassMode::Opened);
     for (const auto id : {TypeId::INVALID, TypeId{-2}, TypeId{NOMAD_ID_MAX}, runtime.getIntegerType()->getId()}) {
         BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(id, "value", runtime.getIntegerType()).isInvalid());
@@ -952,7 +977,8 @@ BOOST_AUTO_TEST_CASE(type_owned_native_property_callbacks_are_destroyed_once) {
     auto destructions = 0;
     std::weak_ptr<int> observer;
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto* type = createTestType(runtime, "Owner", ClassMode::Opened);
         auto probe = std::shared_ptr<int>(new int{42}, [&destructions](int* value) {
             ++destructions;
@@ -976,7 +1002,8 @@ BOOST_AUTO_TEST_CASE(type_owned_native_property_callbacks_are_destroyed_once) {
 }
 
 BOOST_AUTO_TEST_CASE(native_class_types_use_explicit_modes_without_special_subclasses) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ClassType nativeType(&runtime, TypeId::INVALID, "NativeType", ClassMode::Closed);
     ClassType openNativeType(&runtime, TypeId::INVALID, "OpenNativeType", ClassMode::Opened);
 

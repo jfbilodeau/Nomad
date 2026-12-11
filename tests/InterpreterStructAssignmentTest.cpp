@@ -63,7 +63,8 @@ public:
 BOOST_AUTO_TEST_SUITE(interpreter_struct_assignments)
 
 BOOST_AUTO_TEST_CASE(borrowed_property_setters_validate_storage_before_selectors) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto typeId = manager.registerStruct("PropertyValidationOrder");
     const auto propertyId = manager.registerScriptStructVariable(typeId, "number", runtime.getIntegerType());
@@ -316,7 +317,8 @@ BOOST_AUTO_TEST_CASE(empty_receiver_writes_preserve_effects_without_storage_poin
 }
 
 BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingAssignmentCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingAssignmentCopyType>(
         "AssignmentCopy", ClassMode::Closed, field);
@@ -403,7 +405,8 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
 }
 
 BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingAssignmentCopyType* reference = nullptr;
     const auto referenceId = runtime.registerClass<FailingAssignmentCopyType>(
         "AssignmentUnreadReference", ClassMode::Closed, reference);

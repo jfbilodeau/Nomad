@@ -110,7 +110,8 @@ void compileTestConstructor(
 BOOST_AUTO_TEST_SUITE(language_script_object)
 
 BOOST_AUTO_TEST_CASE(fields_use_owner_local_slots_and_zeroed_raw_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* unrelated = createTestType(runtime, "Unrelated");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(unrelated->getId(), "other", runtime.getIntegerType()).isValid());
     const auto* type = createTestType(runtime, "Fields");
@@ -142,7 +143,8 @@ BOOST_AUTO_TEST_CASE(fields_use_owner_local_slots_and_zeroed_raw_storage) {
 }
 
 BOOST_AUTO_TEST_CASE(inline_struct_fields_use_physical_storage_and_copy_owned_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto emptyId = manager.registerStruct("EmptyMarker");
     const auto payloadId = manager.registerStruct("Payload");
@@ -222,7 +224,8 @@ BOOST_AUTO_TEST_CASE(inline_struct_fields_use_physical_storage_and_copy_owned_va
 }
 
 BOOST_AUTO_TEST_CASE(zero_and_single_slot_structs_do_not_use_scalar_field_access) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto emptyId = manager.registerStruct("Zero");
     const auto scalarId = manager.registerStruct("One");
@@ -258,7 +261,8 @@ BOOST_AUTO_TEST_CASE(zero_and_single_slot_structs_do_not_use_scalar_field_access
 }
 
 BOOST_AUTO_TEST_CASE(aggregate_field_assignment_supports_overlapping_source_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto tripleId = manager.registerStruct("Triple");
     const auto* triple = manager.getTypeByName("Triple")->asStructType();
@@ -291,7 +295,8 @@ BOOST_AUTO_TEST_CASE(aggregate_field_assignment_supports_overlapping_source_stor
 }
 
 BOOST_AUTO_TEST_CASE(allocation_and_stores_do_not_run_type_initializers) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto initialized = NomadIndex{0};
     auto destroyed = NomadIndex{0};
     const auto valueId = runtime.registerClass<InitializingType>(
@@ -324,7 +329,8 @@ BOOST_AUTO_TEST_CASE(allocation_and_stores_do_not_run_type_initializers) {
 }
 
 BOOST_AUTO_TEST_CASE(instances_have_independent_values_and_aliases_share_the_same_instance) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "Point");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "value", runtime.getIntegerType()).isValid());
     RuntimeValue owner;
@@ -343,7 +349,8 @@ BOOST_AUTO_TEST_CASE(instances_have_independent_values_and_aliases_share_the_sam
 }
 
 BOOST_AUTO_TEST_CASE(field_replacement_retains_references_and_handles_self_assignment) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "Owner");
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "first", type).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "second", type).isValid());
@@ -371,7 +378,8 @@ BOOST_AUTO_TEST_CASE(field_replacement_retains_references_and_handles_self_assig
 }
 
 BOOST_AUTO_TEST_CASE(partial_out_of_order_stores_release_values_without_initialization_tracking) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto initialized = NomadIndex{0};
     auto destroyed = NomadIndex{0};
     const auto countedId = runtime.registerClass<InitializingType>(
@@ -400,7 +408,8 @@ BOOST_AUTO_TEST_CASE(partial_out_of_order_stores_release_values_without_initiali
 }
 
 BOOST_AUTO_TEST_CASE(layout_does_not_resize_and_invalid_access_is_rejected) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_CHECK_THROW(ScriptObject(nullptr), NomadException);
     const auto* type = createTestType(runtime, "Layout");
     const auto firstId = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "first", runtime.getIntegerType());
@@ -421,7 +430,8 @@ BOOST_AUTO_TEST_CASE(layout_does_not_resize_and_invalid_access_is_rejected) {
 
 BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_preserve_ownership) {
     for (const auto interpreted : {false, true}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         const auto* type = createTestType(runtime, "Stored");
         BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "text", runtime.getStringType()).isValid());
@@ -504,7 +514,8 @@ BOOST_AUTO_TEST_CASE(compiled_and_interpreted_properties_share_storage_and_prese
 }
 
 BOOST_AUTO_TEST_CASE(property_dispatch_rejects_missing_storage_wrong_owners_and_invalid_ids) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = createTestType(runtime, "Owner");
     const auto* other = createTestType(runtime, "Other");
     const auto id = runtime.getTypeManager().registerScriptClassVariable(type->getId(), "value", runtime.getStringType());
@@ -815,7 +826,8 @@ BOOST_AUTO_TEST_CASE(script_receiver_frames_restore_across_script_and_native_cal
 }
 
 BOOST_AUTO_TEST_CASE(script_receiver_restores_after_nested_host_construction_and_failure) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto probe = runtime.registerInstruction("test.nestedReceiver", [](VirtualMachine* machine) {
         auto* object = machine->getThisAs<ScriptObject>();
@@ -866,7 +878,8 @@ BOOST_AUTO_TEST_CASE(script_receiver_restores_after_nested_host_construction_and
 }
 
 BOOST_AUTO_TEST_CASE(compiled_field_access_uses_full_width_physical_offsets_and_native_fallback) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const Type* prefix = runtime.getIntegerType();
     for (auto index = 0; prefix->getSize() <= toNomadIndex(NOMAD_ID_MAX); ++index) {
         const auto name = "FieldPadding" + std::to_string(index);
@@ -964,7 +977,8 @@ BOOST_AUTO_TEST_CASE(compiled_field_access_uses_full_width_physical_offsets_and_
 }
 
 BOOST_AUTO_TEST_CASE(specialized_fields_preserve_errors_for_instances_created_before_field_extension) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* owner = createTestType(runtime, "ExtendedFields");
     const auto beforeId = runtime.getTypeManager().registerScriptClassVariable(owner->getId(), "before", runtime.getIntegerType());
     BOOST_REQUIRE(beforeId.isValid());

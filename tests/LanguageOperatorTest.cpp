@@ -61,7 +61,8 @@ BOOST_AUTO_TEST_CASE(negative_zero_float_literal_keeps_its_sign)
 
 BOOST_AUTO_TEST_CASE(opcode_ids_support_registration_lookup_and_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const InstructionFn callback = [](VirtualMachine* virtualMachine) {
         virtualMachine->setIntegerResult(17);
     };

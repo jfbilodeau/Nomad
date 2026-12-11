@@ -88,7 +88,8 @@ BOOST_AUTO_TEST_CASE(dynamic_variable_registration_preserves_lvalue_callbacks_af
 {
     auto setterInvocations = NomadIndex{0};
     auto getterInvocations = NomadIndex{0};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto id = DynamicVariableId::INVALID;
     {
         const DynamicVariableSetFn setter = [&setterInvocations](VirtualMachine*, const RuntimeValue&) {
@@ -123,7 +124,8 @@ BOOST_AUTO_TEST_CASE(dynamic_variable_registration_preserves_moved_callbacks_aft
 {
     auto setterInvocations = NomadIndex{0};
     auto getterInvocations = NomadIndex{0};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto id = DynamicVariableId::INVALID;
     {
         DynamicVariableSetFn setter = [&setterInvocations](VirtualMachine*, const RuntimeValue&) {
@@ -158,7 +160,8 @@ BOOST_FIXTURE_TEST_CASE(
     string_lookup_failures_return_null_without_logging_or_changing_interned_objects,
     BoundsCheckReportingFixture
 ) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& logger = log::getLogger();
     logger.flush();
     const auto previousLevel = logger.getLogLevel();
@@ -200,7 +203,8 @@ BOOST_FIXTURE_TEST_CASE(
     instruction_function_lookup_rejects_invalid_ids_without_changing_registered_callbacks,
     BoundsCheckReportingFixture
 ) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerInstruction(
         "registry.testLookup",
         [](VirtualMachine*) {},
@@ -231,7 +235,8 @@ BOOST_FIXTURE_TEST_CASE(
     metadata_lookup_failures_throw_or_return_absence_without_logging,
     BoundsCheckReportingFixture
 ) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto instructionId = runtime.registerInstruction(
         "",
         [](VirtualMachine*) {},
@@ -330,7 +335,8 @@ BOOST_FIXTURE_TEST_CASE(
     constant_lookup_failures_leave_output_unchanged_without_logging_and_reads_remain_borrowed,
     BoundsCheckReportingFixture
 ) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = runtime.getStringType();
     RuntimeValue source(NomadString{"borrowed constant"});
     const RuntimeValueGuard sourceOwner(*type, &source);
@@ -376,7 +382,8 @@ BOOST_FIXTURE_TEST_CASE(
 
 BOOST_AUTO_TEST_CASE(string_ids_deduplicate_and_keep_borrowed_objects_stable)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(StringId{} == StringId::INVALID);
     BOOST_TEST(runtime.getStringId("missing") == StringId::INVALID);
     const auto id = runtime.registerString("original");
@@ -399,7 +406,8 @@ BOOST_AUTO_TEST_CASE(string_ids_deduplicate_and_keep_borrowed_objects_stable)
 
 BOOST_AUTO_TEST_CASE(format_string_ids_preserve_text_and_callable_identity)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const Runtime& readOnlyRuntime = runtime;
     const auto firstOwner = runtime.registerNativeFunction("first", [](VirtualMachine*) {},
         {}, runtime.getVoidType(), NomadDoc("First owner"));
@@ -437,7 +445,8 @@ BOOST_AUTO_TEST_CASE(format_string_ids_preserve_text_and_callable_identity)
 
 BOOST_AUTO_TEST_CASE(string_and_dynamic_loads_keep_raw_bytecode_operands)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto dynamicId = runtime.registerDynamicVariable("answer", {},
         [](VirtualMachine*, RuntimeValue& value) { value.setIntegerValue(42); },
         runtime.getIntegerType(), NomadDoc("Answer"));
@@ -476,7 +485,8 @@ BOOST_AUTO_TEST_CASE(string_and_dynamic_loads_keep_raw_bytecode_operands)
 
 BOOST_AUTO_TEST_CASE(dynamic_variable_ids_support_lookup_iteration_growth_and_format_segments)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(DynamicVariableId{} == DynamicVariableId::INVALID);
     BOOST_TEST(runtime.getDynamicVariableId("missing") == DynamicVariableId::INVALID);
     auto originalCount = NomadIndex{0};
@@ -540,7 +550,8 @@ BOOST_FIXTURE_TEST_CASE(
     host_dynamic_access_rejects_invalid_ids_and_missing_callbacks_without_logging,
     BoundsCheckReportingFixture
 ) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto reads = 0;
     auto writes = 0;
     const auto readOnlyId = runtime.registerDynamicVariable(
@@ -613,7 +624,8 @@ BOOST_FIXTURE_TEST_CASE(
 }
 
 BOOST_AUTO_TEST_CASE(host_dynamic_callback_exceptions_preserve_callback_side_effects) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     NomadInteger assigned = 0;
     const auto id = runtime.registerDynamicVariable(
         "hostThrowing",
@@ -655,7 +667,8 @@ BOOST_AUTO_TEST_CASE(string_dynamic_setters_release_temporaries_on_return_and_th
     const auto stringsBefore = RuntimeValue::getLiveStringCount();
     for (const auto retain : {false, true}) {
         for (const auto fail : {false, true}) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             const auto* type = runtime.getStringType();
             RuntimeValue retained;
             const RuntimeValueGuard retainedOwner(*type, &retained);
@@ -697,7 +710,8 @@ BOOST_AUTO_TEST_CASE(string_dynamic_setters_release_temporaries_on_return_and_th
     }
 
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto id = runtime.registerDynamicVariable(
             "stringReadOnly",
             {},
@@ -762,7 +776,8 @@ BOOST_AUTO_TEST_CASE(compiled_dynamic_writes_require_setters) {
 }
 
 BOOST_AUTO_TEST_CASE(format_identifier_resolution_requires_dynamic_getters) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerDynamicVariable(
         "permissionWrite",
         [](VirtualMachine*, const RuntimeValue&) {},

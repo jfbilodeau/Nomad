@@ -30,6 +30,37 @@
 
 using namespace nomad;
 
+namespace {
+
+struct MissingNativeStringLength : NomadObject {
+    using TypeDescriptor = StringType;
+};
+
+struct WrongNativeStringLength : NomadObject {
+    using TypeDescriptor = StringType;
+    NomadFloat getLength(VirtualMachine&) const;
+};
+
+struct WrongNativeStringParameter : NomadObject {
+    using TypeDescriptor = StringType;
+    NomadInteger getLength(const VirtualMachine&) const;
+};
+
+struct WrongNativeStringDescriptor : NomadObject {
+    using TypeDescriptor = ClassType;
+    NomadInteger getLength(VirtualMachine&) const;
+};
+
+static_assert(generated::core::StringImplementation<NomadStringObject>);
+static_assert(!generated::core::StringImplementation<MissingNativeStringLength>);
+static_assert(!generated::core::StringImplementation<WrongNativeStringLength>);
+static_assert(!generated::core::StringImplementation<WrongNativeStringParameter>);
+static_assert(!generated::core::StringImplementation<WrongNativeStringDescriptor>);
+static_assert(!std::is_default_constructible_v<Runtime>);
+static_assert(std::same_as<decltype(Runtime::create()), std::unique_ptr<Runtime>>);
+
+} // namespace
+
 BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_module_compilers_without_files) {
     const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
     const auto objectsBefore = Runtime::getObjectCount();
@@ -91,6 +122,10 @@ BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_m
             {&text, 1}
         );
         BOOST_TEST(result.getValue().getIntegerValue() == 4);
+        const auto* native = dynamic_cast<const NomadStringObject*>(text.getValue().getObjectValue());
+        BOOST_REQUIRE(native != nullptr);
+        BOOST_TEST(native->getLength() == 8U);
+        BOOST_TEST(native->getLength(machine) == 4);
         const StringBinding binding(machine, text.getValue().getObjectValue());
         BOOST_TEST(binding.getLength(machine) == 4);
         BOOST_TEST(binding.toValue(machine).getType() == stringType);
@@ -123,13 +158,15 @@ BOOST_AUTO_TEST_CASE(native_core_string_bindings_are_runtime_local_and_preserve_
     const auto fabricated = NomadObjectRef::adopt(new NomadObject);
     const StringBinding fabricatedValue(fresh, fabricated.get());
     BOOST_CHECK_THROW((void)fabricatedValue.getLength(fresh), NomadException);
-    Runtime legacy;
+    const auto legacyOwner = Runtime::create();
+    auto& legacy = *legacyOwner;
     BOOST_REQUIRE(legacy.getStringType() != nullptr);
     BOOST_CHECK_THROW(registerCoreModule(legacy), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(native_foreign_class_declarations_use_registered_factories_without_script_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto creations = 0;
     BOOST_REQUIRE(runtime.registerNativeClassFactory("NativeInterface", [&creations](Runtime* owner, TypeId id) {
         ++creations;
@@ -158,7 +195,8 @@ BOOST_AUTO_TEST_CASE(native_foreign_class_declarations_use_registered_factories_
         NomadString("foreign class string\nforeign prop length:int\nend"),
         NomadString("foreign class NativeFields\nvalue = 1\nend")
     }) {
-        Runtime rejected;
+        const auto rejectedOwner = Runtime::create();
+        auto& rejected = *rejectedOwner;
         BOOST_REQUIRE(rejected.registerNativeClassFactory("NativeFields", [](Runtime* owner, TypeId id) {
             return std::make_unique<ClassType>(owner, id, "NativeFields", ClassMode::Closed);
         }));
@@ -176,7 +214,8 @@ BOOST_AUTO_TEST_CASE(native_foreign_class_declarations_use_registered_factories_
 
 BOOST_AUTO_TEST_CASE(textmate_init_is_scoped_to_constructor_headers_not_global_keywords)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
@@ -206,7 +245,8 @@ BOOST_AUTO_TEST_CASE(textmate_init_is_scoped_to_constructor_headers_not_global_k
 }
 
 BOOST_AUTO_TEST_CASE(textmate_foreign_declarations_end_at_the_header_instead_of_consuming_class_end) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
@@ -230,7 +270,8 @@ BOOST_AUTO_TEST_CASE(textmate_foreign_declarations_end_at_the_header_instead_of_
 }
 
 BOOST_AUTO_TEST_CASE(textmate_delegate_headers_capture_type_names_without_opening_a_block) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
@@ -249,7 +290,8 @@ BOOST_AUTO_TEST_CASE(textmate_delegate_headers_capture_type_names_without_openin
 
 BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_folding)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
@@ -282,7 +324,8 @@ BOOST_AUTO_TEST_CASE(textmate_struct_headers_capture_type_names_and_support_fold
 }
 
 BOOST_AUTO_TEST_CASE(textmate_property_blocks_highlight_names_and_keep_set_contextual) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
@@ -353,7 +396,8 @@ BOOST_AUTO_TEST_CASE(textmate_property_blocks_highlight_names_and_keep_set_conte
 }
 
 BOOST_AUTO_TEST_CASE(textmate_property_shortcuts_keep_setters_scoped_and_support_hub_bodies) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
@@ -394,7 +438,8 @@ CallableId compileFunction(Runtime& runtime, const NomadString& source) {
 BOOST_AUTO_TEST_SUITE(native_string_members)
 
 BOOST_AUTO_TEST_CASE(registers_immutable_string_members) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     const auto lengthId = runtime.getNativeMemberId(runtime.getStringType(), "length");
     const auto toUpperId = runtime.getNativeMemberId(runtime.getStringType(), "toUpper");
@@ -416,7 +461,8 @@ BOOST_AUTO_TEST_CASE(registers_immutable_string_members) {
 }
 
 BOOST_AUTO_TEST_CASE(exports_string_members_to_documentation_and_textmate_grammar) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream documentation;
     std::ostringstream keywords;
     std::ostringstream grammar;
@@ -446,7 +492,8 @@ BOOST_AUTO_TEST_CASE(exports_string_members_to_documentation_and_textmate_gramma
 }
 
 BOOST_AUTO_TEST_CASE(textmate_grammar_supports_expression_interpolation_and_format_string_operator) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::ostringstream output;
     generateTextMateGrammar(&runtime, output);
     const auto grammar = boost::json::parse(output.str()).as_object();
@@ -489,7 +536,8 @@ BOOST_AUTO_TEST_CASE(textmate_grammar_supports_expression_interpolation_and_form
 }
 
 BOOST_AUTO_TEST_CASE(to_upper_does_not_modify_receiver) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);
@@ -504,7 +552,8 @@ BOOST_AUTO_TEST_CASE(to_upper_does_not_modify_receiver) {
 }
 
 BOOST_AUTO_TEST_CASE(exposes_byte_length_and_empty_properties) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);
@@ -523,7 +572,8 @@ BOOST_AUTO_TEST_CASE(exposes_byte_length_and_empty_properties) {
 }
 
 BOOST_AUTO_TEST_CASE(trim_methods_remove_locale_whitespace) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);
@@ -542,7 +592,8 @@ BOOST_AUTO_TEST_CASE(trim_methods_remove_locale_whitespace) {
 }
 
 BOOST_AUTO_TEST_CASE(search_methods_are_case_sensitive) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);
@@ -561,7 +612,8 @@ BOOST_AUTO_TEST_CASE(search_methods_are_case_sensitive) {
 }
 
 BOOST_AUTO_TEST_CASE(string_members_reject_malformed_utf8) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);

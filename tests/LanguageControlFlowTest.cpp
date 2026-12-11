@@ -51,7 +51,8 @@ BOOST_AUTO_TEST_SUITE(language_control_flow)
 
 BOOST_AUTO_TEST_CASE(keyword_ids_support_registration_lookup_and_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getKeywordId("missing") == KeywordId::INVALID);
     const auto builtinId = runtime.getKeywordId("new");
     BOOST_REQUIRE(builtinId.isValid());
@@ -91,7 +92,8 @@ BOOST_AUTO_TEST_CASE(keyword_ids_support_registration_lookup_and_catalog_growth)
 
 BOOST_AUTO_TEST_CASE(iterator_types_are_specialized_and_interned)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* integers = runtime.getTypeManager().getIteratorType(runtime.getIntegerType());
     const auto* strings = runtime.getTypeManager().getIteratorType(runtime.getStringType());
     BOOST_TEST(integers->getTypeName() == "Iterator<int>");
@@ -104,7 +106,8 @@ BOOST_AUTO_TEST_CASE(iterator_types_are_specialized_and_interned)
 
 BOOST_AUTO_TEST_CASE(add_iterable_owns_factory_metadata_and_association)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerClass("DefinitionSequence", ClassMode::Closed);
     BOOST_REQUIRE(id.isValid());
     const auto* type = runtime.getType(id).value()->asClassType();
@@ -157,7 +160,8 @@ BOOST_AUTO_TEST_CASE(add_iterable_owns_factory_metadata_and_association)
 
 BOOST_AUTO_TEST_CASE(add_iterable_rejects_invalid_definitions_before_publishing_a_factory)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerClass("InvalidDefinitionSequence", ClassMode::Closed);
     BOOST_REQUIRE(id.isValid());
     const auto* type = runtime.getType(id).value()->asClassType();
@@ -213,7 +217,8 @@ BOOST_AUTO_TEST_CASE(add_iterable_rejects_invalid_definitions_before_publishing_
 
 BOOST_AUTO_TEST_CASE(add_iterable_preserves_existing_member_conflicts_and_class_type_associations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerClass("ConflictingSequence", ClassMode::Closed);
     BOOST_REQUIRE(id.isValid());
     const auto* type = runtime.getType(id).value()->asClassType();
@@ -304,8 +309,10 @@ BOOST_AUTO_TEST_CASE(add_iterable_supports_compiled_and_interpreted_loops)
 
 BOOST_AUTO_TEST_CASE(iterable_metadata_belongs_to_the_registered_class_type)
 {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto descriptorId = runtime.registerClass("SequenceMetadata", ClassMode::Closed);
     BOOST_REQUIRE(descriptorId.isValid());
     auto* type = const_cast<ClassType*>(runtime.getType(descriptorId).value()->asClassType());
@@ -409,7 +416,8 @@ BOOST_AUTO_TEST_CASE(iterable_metadata_belongs_to_the_registered_class_type)
 
 BOOST_AUTO_TEST_CASE(range_iterable_metadata_is_exposed_by_its_owner)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* range = dynamic_cast<const ClassType*>(runtime.getTypeByName("Range"));
     BOOST_REQUIRE(range != nullptr);
     const auto owned = range->getIterableInfo();

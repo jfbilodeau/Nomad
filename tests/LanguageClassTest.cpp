@@ -54,7 +54,8 @@ BOOST_AUTO_TEST_SUITE(language_classes)
 
 BOOST_AUTO_TEST_CASE(init_is_contextual_not_a_globally_reserved_identifier)
 {
-    const Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    const auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getKeywordId("init").isInvalid());
     BOOST_TEST(runSource("init = 42\nreturn init").integerValue == 42);
     BOOST_TEST(runSource("fun init value:int\nreturn value\nend\nreturn init 42").integerValue == 42);
@@ -892,7 +893,8 @@ BOOST_AUTO_TEST_CASE(invalid_member_headers_duplicates_and_unclosed_bodies_are_r
 BOOST_AUTO_TEST_CASE(class_declarations_are_not_supported_by_the_interpreter)
 {
     for (const auto* source : {"class Point\nend", "open class Point\nend"}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto machine = runtime.createVirtualMachine();
         const Interpreter contextEvaluator(*machine);
         InterpreterContext context(contextEvaluator);

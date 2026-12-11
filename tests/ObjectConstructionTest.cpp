@@ -112,7 +112,8 @@ NomadObject* createTestObject(
 BOOST_AUTO_TEST_SUITE(object_construction)
 
 BOOST_AUTO_TEST_CASE(call_opcodes_have_specialized_operands) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     for (const auto& name : {OpCodes::op_call_script_function, OpCodes::op_call_script_method}) {
         const auto id = runtime.getInstructionId(name);
         BOOST_REQUIRE(id.isValid());
@@ -148,7 +149,8 @@ BOOST_AUTO_TEST_CASE(call_opcodes_have_specialized_operands) {
 }
 
 BOOST_AUTO_TEST_CASE(native_and_script_calls_share_argument_and_construction_bytecode) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "nativeEcho", [](VirtualMachine* machine) {
@@ -207,7 +209,8 @@ BOOST_AUTO_TEST_CASE(native_and_script_calls_share_argument_and_construction_byt
 }
 
 BOOST_AUTO_TEST_CASE(script_construction_bytecode_uses_linked_calls_and_ordinary_returns) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto id = compileConstruction(runtime,
         "hub model\nclass Point\nvalue = 10\n"
@@ -266,7 +269,8 @@ BOOST_AUTO_TEST_CASE(script_returns_select_compact_opcodes_and_release_owned_loc
     };
     for (auto localCount = NomadIndex{0}; localCount < returnNames.size(); ++localCount) {
         BOOST_TEST_CONTEXT("Local count: " << localCount) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             auto virtualMachine = runtime.createVirtualMachine();
             const auto* type = registerClass(runtime, "LocalObject");
             RuntimeValue owner;
@@ -307,7 +311,8 @@ BOOST_AUTO_TEST_CASE(script_returns_select_compact_opcodes_and_release_owned_loc
 }
 
 BOOST_AUTO_TEST_CASE(nested_script_calls_restore_parameter_local_and_receiver_frames) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "checkParameter", [](VirtualMachine* machine) {
             BOOST_TEST(machine->getEnclosingParameter(0).getIntegerValue() == machine->getIntegerParameter(0));
@@ -340,7 +345,8 @@ BOOST_AUTO_TEST_CASE(nested_script_calls_restore_parameter_local_and_receiver_fr
 }
 
 BOOST_AUTO_TEST_CASE(nested_script_constructor_fault_is_fatal_and_preserves_the_original_exception) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto failureCalls = 0;
     auto continuedCalls = 0;
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -371,7 +377,8 @@ BOOST_AUTO_TEST_CASE(nested_script_constructor_fault_is_fatal_and_preserves_the_
 }
 
 BOOST_AUTO_TEST_CASE(script_construction_orders_defaults_initializers_and_overloaded_bodies) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto calls = 0;
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -403,7 +410,8 @@ BOOST_AUTO_TEST_CASE(script_construction_orders_defaults_initializers_and_overlo
 }
 
 BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_constructor) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
@@ -432,7 +440,8 @@ BOOST_AUTO_TEST_CASE(receiver_captures_survive_native_reentry_and_outlive_the_co
 }
 
 BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound_native_receiver) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
@@ -473,7 +482,8 @@ BOOST_AUTO_TEST_CASE(native_methods_capture_the_enclosing_receiver_not_the_bound
 }
 
 BOOST_AUTO_TEST_CASE(host_arguments_remain_borrowed_while_script_parameter_slots_are_reassigned) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     compileConstruction(runtime,
         "class Item\nvalue = 7\nend\n"
@@ -504,7 +514,8 @@ BOOST_AUTO_TEST_CASE(host_arguments_remain_borrowed_while_script_parameter_slots
 }
 
 BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_reentry) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     ClosureRef closure;
     const auto* callbackType = runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType());
@@ -546,7 +557,8 @@ BOOST_AUTO_TEST_CASE(script_callback_capture_survives_nested_native_calls_and_re
 }
 
 BOOST_AUTO_TEST_CASE(script_construction_returns_the_instance_after_early_return_and_retains_arguments) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto id = compileConstruction(runtime,
         "class Label\n"
@@ -566,7 +578,8 @@ BOOST_AUTO_TEST_CASE(script_construction_returns_the_instance_after_early_return
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_constructs_compiled_classes_and_uses_shared_overload_resolution) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     static_cast<void>(compileConstruction(runtime,
         "class Point\nvalue = 1\n"
         "init value:int\nthis.value = value\nend\n"
@@ -594,7 +607,8 @@ BOOST_AUTO_TEST_CASE(interpreter_constructs_compiled_classes_and_uses_shared_ove
 }
 
 BOOST_AUTO_TEST_CASE(void_constructor_exit_transfers_instance_and_releases_nested_locals) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto id = compileConstruction(runtime,
         "class Child\nvalue = 5\nend\n"
@@ -636,7 +650,8 @@ BOOST_AUTO_TEST_CASE(void_constructor_exit_transfers_instance_and_releases_neste
 }
 
 BOOST_AUTO_TEST_CASE(constructor_arguments_use_the_outer_receiver_before_allocating_nested_instances) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto id = compileConstruction(runtime,
         "class Child\ninit value:int\nthis.value = value\nend\nend\n"
@@ -667,7 +682,8 @@ BOOST_AUTO_TEST_CASE(constructor_arguments_use_the_outer_receiver_before_allocat
 BOOST_AUTO_TEST_CASE(script_constructor_fault_terminates_compiled_host_and_interpreter_execution) {
     for (auto entry = 0; entry < 3; ++entry) {
         BOOST_TEST_CONTEXT("Entry point " << entry) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             auto virtualMachine = runtime.createVirtualMachine();
             auto failureCalls = 0;
             auto continuedCalls = 0;
@@ -727,7 +743,8 @@ BOOST_AUTO_TEST_CASE(script_constructor_defaults_are_synthesized_only_without_so
         "class Point\ninit value:int\nend\nend\nreturn new Point",
         "class Point\ninit value:int\nend\nend\nreturn new Point true"
     }) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         CompilerContext context(compiler.get());
         compiler->registerSources(&context, {{{"main", {"main.nomad", source}}}, {}});
@@ -738,7 +755,8 @@ BOOST_AUTO_TEST_CASE(script_constructor_defaults_are_synthesized_only_without_so
         BOOST_REQUIRE(type->getConstructors().size() == 1u);
         BOOST_TEST(type->getConstructors()[0]->getParameters().size() == 1u);
     }
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto id = compileConstruction(runtime, "class Empty\nend\nreturn new Empty");
     RuntimeValue result;
@@ -750,7 +768,8 @@ BOOST_AUTO_TEST_CASE(script_constructor_defaults_are_synthesized_only_without_so
 
 BOOST_AUTO_TEST_CASE(script_construction_resolves_hub_types_across_files_in_either_order) {
     for (const auto reversed : {false, true}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         auto compiler = runtime.createCompiler();
         CompilerContext context(compiler.get());
@@ -773,7 +792,8 @@ BOOST_AUTO_TEST_CASE(script_construction_resolves_hub_types_across_files_in_eith
 }
 
 BOOST_AUTO_TEST_CASE(add_constructor_resolves_ids_and_owns_metadata_and_callback) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerClass(runtime, "DefinitionObject");
     auto callbackCalls = 0;
     NomadInteger argument = 0;
@@ -822,7 +842,8 @@ BOOST_AUTO_TEST_CASE(add_constructor_resolves_ids_and_owns_metadata_and_callback
 }
 
 BOOST_AUTO_TEST_CASE(add_constructor_preserves_distinct_created_types_and_shared_overload_rules) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* owner = registerClass(runtime, "DefinitionFactory");
     const auto* createdType = registerClass(runtime, "DefinitionResult");
@@ -881,7 +902,8 @@ BOOST_AUTO_TEST_CASE(add_constructor_preserves_distinct_created_types_and_shared
 }
 
 BOOST_AUTO_TEST_CASE(add_constructor_rejects_invalid_definitions_without_partial_publication) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerClass(runtime, "InvalidDefinitionObject");
     const auto callback = [](VirtualMachine* machine) { machine->getResult().setObjectValue(new ConstructedObject); };
     const auto originalCount = runtime.getCallableCount();
@@ -914,7 +936,8 @@ BOOST_AUTO_TEST_CASE(add_constructor_rejects_invalid_definitions_without_partial
 }
 
 BOOST_AUTO_TEST_CASE(add_constructor_preserves_compiler_supplied_parameters) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* type = registerClass(runtime, "DefinitionLocated");
     NomadInteger line = 0;
@@ -934,7 +957,8 @@ BOOST_AUTO_TEST_CASE(add_constructor_preserves_compiler_supplied_parameters) {
 }
 
 BOOST_AUTO_TEST_CASE(inferred_constructors_resolve_execute_and_reuse_specializations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto specializations = NomadIndex{0};
     auto constructions = NomadIndex{0};
@@ -1010,7 +1034,8 @@ BOOST_AUTO_TEST_CASE(inferred_constructors_resolve_execute_and_reuse_specializat
 }
 
 BOOST_AUTO_TEST_CASE(inferred_constructors_validate_bindings_and_concrete_constructor_signatures) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Same", 1,
         [](Runtime* owningRuntime, TypeId id, const std::vector<const Type*>& arguments) {
@@ -1059,7 +1084,8 @@ BOOST_AUTO_TEST_CASE(inferred_constructors_validate_bindings_and_concrete_constr
 }
 
 BOOST_AUTO_TEST_CASE(inferred_constructor_arguments_match_compiled_evaluation_order) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     std::vector<NomadInteger> markers;
     runtime.registerNativeFunction(
@@ -1114,7 +1140,8 @@ BOOST_AUTO_TEST_CASE(inferred_constructor_arguments_match_compiled_evaluation_or
 
 BOOST_AUTO_TEST_CASE(inferred_constructors_require_a_matching_specialized_constructor) {
     for (const auto registerConstructor : {false, true}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         BOOST_REQUIRE(runtime.registerParameterizedType(
             "Box", 1,
             [](Runtime* owningRuntime, TypeId id, const std::vector<const Type*>& arguments) {
@@ -1148,7 +1175,8 @@ BOOST_AUTO_TEST_CASE(inferred_constructors_require_a_matching_specialized_constr
 }
 
 BOOST_AUTO_TEST_CASE(inferred_constructors_parse_from_signatures_without_specializing) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto factoryCalls = NomadIndex{0};
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Pair", 2,
@@ -1193,7 +1221,8 @@ BOOST_AUTO_TEST_CASE(inferred_constructors_parse_from_signatures_without_special
 }
 
 BOOST_AUTO_TEST_CASE(inferred_constructor_parsing_reports_missing_arguments_and_signatures) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Pair", 2, [](Runtime* owningRuntime, TypeId id, const std::vector<const Type*>& arguments) {
             return std::make_unique<ClassType>(owningRuntime, id, "Pair", ClassMode::Closed, arguments);
@@ -1224,7 +1253,8 @@ BOOST_AUTO_TEST_CASE(inferred_constructor_parsing_reports_missing_arguments_and_
 }
 
 BOOST_AUTO_TEST_CASE(inferred_constructor_parsing_reuses_concrete_and_hidden_parameter_shapes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto calls = NomadIndex{0};
     BOOST_REQUIRE(runtime.registerParameterizedType(
@@ -1288,7 +1318,8 @@ BOOST_AUTO_TEST_CASE(inferred_constructor_parsing_reuses_concrete_and_hidden_par
 }
 
 BOOST_AUTO_TEST_CASE(constructor_templates_store_generic_and_concrete_parameters_without_specializing) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto factoryCalls = NomadIndex{0};
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Example", 2,
@@ -1326,8 +1357,10 @@ BOOST_AUTO_TEST_CASE(constructor_templates_store_generic_and_concrete_parameters
 }
 
 BOOST_AUTO_TEST_CASE(constructor_templates_reject_invalid_definitions_without_reserving_signature) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto factory = [](Runtime* owningRuntime, TypeId id, const std::vector<const Type*>& arguments) {
         return std::make_unique<ClassType>(owningRuntime, id, "Example", ClassMode::Closed, arguments);
     };
@@ -1383,7 +1416,8 @@ BOOST_AUTO_TEST_CASE(constructor_templates_reject_invalid_definitions_without_re
 }
 
 BOOST_AUTO_TEST_CASE(constructor_template_registration_preserves_explicit_construction) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto calls = NomadIndex{0};
     BOOST_REQUIRE(runtime.registerParameterizedType(
@@ -1424,7 +1458,8 @@ BOOST_AUTO_TEST_CASE(constructor_template_registration_preserves_explicit_constr
 }
 
 BOOST_AUTO_TEST_CASE(constructor_inference_binds_static_types_without_creating_specializations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto factoryCalls = NomadIndex{0};
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Pair", 2,
@@ -1463,7 +1498,8 @@ BOOST_AUTO_TEST_CASE(constructor_inference_binds_static_types_without_creating_s
 }
 
 BOOST_AUTO_TEST_CASE(constructor_inference_supports_reordered_repeated_and_concrete_parameters) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Example", 2, [](Runtime* owningRuntime, TypeId id, const std::vector<const Type*>& arguments) {
             return std::make_unique<ClassType>(owningRuntime, id, "Example", ClassMode::Closed, arguments);
@@ -1495,8 +1531,10 @@ BOOST_AUTO_TEST_CASE(constructor_inference_supports_reordered_repeated_and_concr
 }
 
 BOOST_AUTO_TEST_CASE(constructor_inference_reports_failures_without_partial_bindings) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     BOOST_REQUIRE(runtime.registerParameterizedType(
         "Example", 1, [](Runtime* owningRuntime, TypeId id, const std::vector<const Type*>& arguments) {
             return std::make_unique<ClassType>(owningRuntime, id, "Example", ClassMode::Closed, arguments);
@@ -1569,7 +1607,8 @@ BOOST_AUTO_TEST_CASE(constructor_inference_reports_failures_without_partial_bind
 }
 
 BOOST_AUTO_TEST_CASE(constructors_accept_heterogeneous_arguments_and_type_specific_zero_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto calls = NomadIndex{0};
     const auto* type = registerClass(runtime, "Example");
@@ -1607,7 +1646,8 @@ BOOST_AUTO_TEST_CASE(constructors_accept_heterogeneous_arguments_and_type_specif
 
 BOOST_AUTO_TEST_CASE(constructor_faults_and_null_results_do_not_unwind_bytecode_arguments) {
     for (const auto returnsNull : {false, true}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto* type = registerClass(runtime, "Example");
         RuntimeValue* failedArgument = nullptr;
         BOOST_REQUIRE(runtime.registerNativeClassConstructor(type->getId(), {
@@ -1653,7 +1693,8 @@ BOOST_AUTO_TEST_CASE(constructor_faults_and_null_results_do_not_unwind_bytecode_
 }
 
 BOOST_AUTO_TEST_CASE(parameterless_constructors_are_explicitly_registered) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* type = registerClass(runtime, "Plain");
     BOOST_REQUIRE(runtime.registerNativeClassConstructor(type->getId(), {
@@ -1673,7 +1714,8 @@ BOOST_AUTO_TEST_CASE(parameterless_constructors_are_explicitly_registered) {
 }
 
 BOOST_AUTO_TEST_CASE(native_constructor_host_calls_preserve_registers_and_borrow_arguments) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerClass(runtime, "HostObject");
     auto calls = 0;
     const auto constructorId = runtime.registerNativeClassConstructor(type->getId(), {
@@ -1713,7 +1755,8 @@ BOOST_AUTO_TEST_CASE(native_constructor_host_calls_preserve_registers_and_borrow
 BOOST_AUTO_TEST_CASE(host_constructor_arguments_release_every_partial_copy_and_callback_failure) {
     auto copyCount = NomadIndex{0};
     auto failCopyAt = NomadIndex{0};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto argumentId = runtime.registerClass<nomad::test::FailingArgumentCopyType>(
         "ConstructorArgument", ClassMode::Closed, copyCount, failCopyAt
     );
@@ -1789,7 +1832,8 @@ BOOST_AUTO_TEST_CASE(host_constructor_arguments_release_every_partial_copy_and_c
 }
 
 BOOST_AUTO_TEST_CASE(host_script_construction_preserves_native_method_context_and_borrowed_arguments) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* childType = registerClass(runtime, "NativeChild");
     BOOST_REQUIRE(runtime.registerNativeClassConstructor(childType->getId(), {
@@ -1865,7 +1909,8 @@ BOOST_AUTO_TEST_CASE(host_script_construction_preserves_native_method_context_an
 }
 
 BOOST_AUTO_TEST_CASE(native_constructor_failure_releases_published_result_and_recovers) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerClass(runtime, "Fallible");
     const auto constructorId = runtime.registerNativeClassConstructor(type->getId(), {
         .parameters = {{runtime.getBooleanType()->getId(), "fail", ""}},
@@ -1902,7 +1947,8 @@ BOOST_AUTO_TEST_CASE(native_constructor_failure_releases_published_result_and_re
 }
 
 BOOST_AUTO_TEST_CASE(native_constructor_reentry_restores_the_stack_parameter_frame) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* innerType = registerClass(runtime, "InnerNative");
     const auto innerId = runtime.registerNativeClassConstructor(innerType->getId(), {
@@ -1942,7 +1988,8 @@ BOOST_AUTO_TEST_CASE(native_constructor_reentry_restores_the_stack_parameter_fra
 }
 
 BOOST_AUTO_TEST_CASE(source_parameters_are_supplied_by_the_compiler) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* type = registerClass(runtime, "Located");
     NomadString file;
@@ -1989,7 +2036,8 @@ BOOST_AUTO_TEST_CASE(source_parameters_are_supplied_by_the_compiler) {
 }
 
 BOOST_AUTO_TEST_CASE(registration_rejects_collisions_invalid_types_and_missing_factories) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerClass(runtime, "Example");
     const auto* otherType = registerClass(runtime, "Other");
     const auto callback = [](VirtualMachine* machine) { machine->getResult().setObjectValue(new ConstructedObject); };
@@ -2062,7 +2110,8 @@ BOOST_AUTO_TEST_CASE(registration_rejects_collisions_invalid_types_and_missing_f
 }
 
 BOOST_AUTO_TEST_CASE(overloads_select_by_argument_types_and_count_with_distinct_return_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     const auto* singleType = registerClass(runtime, "Single");
     const auto* pairType = registerClass(runtime, "Pair");
@@ -2128,9 +2177,11 @@ BOOST_AUTO_TEST_CASE(overloads_select_by_argument_types_and_count_with_distinct_
 }
 
 BOOST_AUTO_TEST_CASE(parameterized_constructor_registration_validates_and_reuses_specializations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto calls = NomadIndex{0};
     const auto initializer = [&](const NomadString& name, const std::vector<const Type*>& arguments) {
         ++calls;
@@ -2175,7 +2226,8 @@ BOOST_AUTO_TEST_CASE(parameterized_constructor_registration_validates_and_reuses
 }
 
 BOOST_AUTO_TEST_CASE(failed_parameterized_initialization_is_not_cached_as_success) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto attempts = 0;
     BOOST_REQUIRE(runtime.registerNativeParameterizedConstructor(
         "Create", 1,

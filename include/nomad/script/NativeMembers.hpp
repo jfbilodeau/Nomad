@@ -7,5 +7,6 @@ namespace nomad {
 class Runtime;
 
 void registerBuiltInNativeMembers(Runtime* runtime);
+void registerLegacyStringLength(Runtime* runtime);
 
 } // namespace nomad
