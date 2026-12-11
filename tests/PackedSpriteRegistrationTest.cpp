@@ -7,6 +7,7 @@
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
 
+#include <nomad/game/resource/Animation.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Sprite.hpp>
 #include <nomad/game/resource/SpritePacker.hpp>
@@ -15,6 +16,7 @@
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ProjectSession.hpp>
@@ -28,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -388,6 +391,175 @@ end
         runtime.getScriptFunctionId("checkRetainedSprite"),
         {&retained, 1}
     ));
+}
+
+BOOST_AUTO_TEST_CASE(source_animation_metadata_shares_frames_and_retains_uncatalogued_descriptors) {
+    const auto objectsBefore = Runtime::getObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    {
+        TestDirectory directory("nomad_source_animation_metadata");
+        Runtime runtime;
+        VirtualMachine machine(&runtime);
+        auto game = createTestGame(machine, directory);
+        auto compiler = runtime.createCompiler();
+        const auto compilation = compileSources({{{"animationMetadata", {"animation-metadata.nomad", R"nomad(
+fun editAnimation value:Animation
+    assert value.name == "original"
+    assert value.variant == "idle"
+    assert value.direction == "south"
+    assert value.frameCount == 2
+    assert value.nameIs "original" "idle" "south"
+    frames = value.frames
+    value.name = "edited"
+    value.variant = "run"
+    value.direction = "north"
+    value.frames = new Sprite[1]
+    value.frames[0] = frames[1]
+    frames[1].name = "edited-frame"
+    assert value.frames[0].name == "edited-frame"
+    assert value.frameCount == 1
+    return frames
+end
+
+fun checkRetainedAnimation value:Animation
+    assert value.name == "edited"
+    assert value.nameIs "edited" "run" "north"
+    assert value.frameCount == 1
+    assert value.frames[0].name == "edited-frame"
+    assert value.frames[0].width == 2
+    assert value.frames[0].texture.name == "animation-texture"
+    assert !value.frames[0].texture.valid
+end
+)nomad"}}}, {}}, *compiler);
+        BOOST_REQUIRE_MESSAGE(
+            compilation.succeeded(),
+            (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+        );
+        auto texture = game->getResources()->getTextures()->createTexture("animation-texture", 4, 4);
+        auto releases = 0;
+        BOOST_REQUIRE(SDL_SetPointerPropertyWithCleanup(
+            SDL_GetTextureProperties(texture->getSdlTexture()),
+            "nomad.test.animation.texture.release",
+            &releases,
+            [](void*, void* value) { ++*static_cast<int*>(value); },
+            nullptr
+        ));
+        std::unique_ptr<Animation> animation;
+        {
+            Sprite first(*game, "first", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+            Sprite second(*game, "second", texture, Rectangle{0, 0, 2, 2}, Rectangle{2, 0, 2, 2});
+            animation = std::make_unique<Animation>(
+                *game,
+                "original",
+                "idle",
+                "south",
+                std::vector<Sprite*>{&first, &second}
+            );
+        }
+
+        BOOST_TEST(game->getResources()->getSprites()->getSpriteCount() == 0U);
+        auto firstView = animation->getFrame(0);
+        BOOST_REQUIRE(firstView.has_value());
+        BOOST_TEST(firstView->getName() == "first");
+        BOOST_TEST(!animation->getFrame(2).has_value());
+        const auto& savedName = animation->getName();
+        const auto& savedVariant = animation->getVariant();
+        const auto& savedDirection = animation->getDirection();
+        auto descriptor = animation->getDescriptor();
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        const auto value = descriptor.toValue(caller);
+        const auto originals = getBindingArrayValue(interpreter.runFunction(
+            runtime.getScriptFunctionId("editAnimation"),
+            {&value, 1}
+        ));
+        BOOST_TEST(animation->getName() == "edited");
+        BOOST_TEST(animation->getVariant() == "run");
+        BOOST_TEST(animation->getDirection() == "north");
+        BOOST_TEST(animation->nameIs("edited", "run", "north"));
+        BOOST_TEST(!animation->nameIs("original", "idle", "south"));
+        BOOST_TEST(animation->getFrameCount() == 1U);
+        BOOST_TEST(originals->getCount() == 2U);
+        BOOST_TEST(descriptor.getFrames(caller).get() != originals.get());
+        {
+            const auto frame = animation->getLastFrame();
+            BOOST_REQUIRE(frame.has_value());
+            BOOST_TEST(frame->getName() == "edited-frame");
+            RuntimeValue original;
+            const RuntimeValueGuard guard(*originals->getElementType(), &original);
+            originals->getValue(1, original);
+            BOOST_TEST(frame->getDescriptor().getObject() == original.getObjectValue());
+        }
+
+        const auto embedded = NomadString("changed\0tail", 12);
+        descriptor.setName(caller, embedded);
+        BOOST_TEST(animation->getName() == embedded);
+        BOOST_TEST(animation->nameIs(embedded, "run", "north"));
+        descriptor.setName(caller, "edited");
+        BOOST_TEST(savedName == "original");
+        BOOST_TEST(savedVariant == "idle");
+        BOOST_TEST(savedDirection == "south");
+        BOOST_TEST(firstView->getName() == "first");
+        firstView.reset();
+        texture.reset();
+        animation.reset();
+        BOOST_TEST(releases == 0);
+        game.reset();
+        BOOST_TEST(releases == 1);
+        BOOST_CHECK_NO_THROW((void)interpreter.runFunction(
+            runtime.getScriptFunctionId("checkRetainedAnimation"),
+            {&value, 1}
+        ));
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(source_animation_preserves_lazy_prefix_lookup_lexical_order_and_cache_identity) {
+    TestDirectory directory("nomad_source_animation_lookup");
+    Runtime runtime;
+    VirtualMachine machine(&runtime);
+    auto game = createTestGame(machine, directory);
+    const auto texture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    auto* sprites = game->getResources()->getSprites();
+    for (const auto* name : {
+        "hero.idle.south.2",
+        "hero.idle.south.10",
+        "hero.idle.southwest.0",
+        "hero.idle.south.1"
+    }) {
+        (void)sprites->registerSprite(name, texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    }
+
+    auto* animations = game->getResources()->getAnimations();
+    const auto* animation = animations->getAnimation("hero", "idle", "south");
+    BOOST_REQUIRE(animation != nullptr);
+    BOOST_TEST(animation->getFrameCount() == 3U);
+    BOOST_TEST(animation->getFrame(0)->getName() == "hero.idle.south.1");
+    BOOST_TEST(animation->getFrame(1)->getName() == "hero.idle.south.10");
+    BOOST_TEST(animation->getFrame(2)->getName() == "hero.idle.south.2");
+    (void)sprites->registerSprite(
+        "hero.idle.south.0", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2}
+    );
+    BOOST_TEST(animations->getAnimation("hero", "idle", "south") == animation);
+    BOOST_TEST(animation->getFrameCount() == 3U);
+    BOOST_TEST(animations->getAnimation("hero", "missing", "south") == nullptr);
+    (void)sprites->registerSprite(
+        "hero.missing.south.0", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2}
+    );
+    const auto* recovered = animations->getAnimation("hero", "missing", "south");
+    BOOST_REQUIRE(recovered != nullptr);
+    BOOST_TEST(recovered->getFrameCount() == 1U);
+    auto descriptor = animation->getDescriptor();
+    descriptor.setName(machine, "renamed");
+    descriptor.setVariant(machine, "walk");
+    BOOST_TEST(animations->getAnimation("renamed", "walk", "south") == animation);
+    const auto frames = descriptor.getFrames(machine);
+    RuntimeValue empty;
+    frames->setValue(0, empty);
+    BOOST_TEST(!animation->getFrame(0).has_value());
+    BOOST_TEST(animation->getFrameCount() == 3U);
 }
 
 BOOST_AUTO_TEST_CASE(prepared_sprite_batch_stays_unpublished_and_rolls_back_partial_descriptors)

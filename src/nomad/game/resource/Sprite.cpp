@@ -54,6 +54,11 @@ Sprite::Sprite(
     m_descriptor(createSpriteDescriptor(game, spriteName, texture, source, frame))
 {}
 
+Sprite::Sprite(Game& game, const generated::game::Sprite& descriptor):
+    m_game(game),
+    m_descriptor(game.getVirtualMachine(), descriptor.getObject())
+{}
+
 NomadString Sprite::getName() const {
     return m_descriptor.getName(m_game.getVirtualMachine());
 }

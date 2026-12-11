@@ -21,6 +21,7 @@
 #include <nomad/game/resource/Sprite.hpp>
 
 #include <algorithm>
+#include <utility>
 
 namespace nomad {
 
@@ -108,20 +109,30 @@ void Entity::update(const Scene* scene) {
 
     // Update animation
     if (m_animation != nullptr) {
+        const auto frameCount = m_animation->getFrameCount();
+        if (frameCount == 0) {
+            m_sprite.reset();
+
+            return;
+        }
+
         auto& machine = game->getVirtualMachine();
         generated::game::game_Entity object(machine, m_entityObject.get());
+        if (!m_sprite) {
+            const auto frameIndex = static_cast<NomadIndex>(object.getAnimationFrameIndex(machine));
+            setAnimationFrame(m_animation->getFrame(frameIndex));
+        }
+
         if (object.invokeAdvanceAnimationCountdown(machine)) {
             const auto completed = object.invokeAdvanceAnimationFrame(
                 machine,
-                static_cast<NomadInteger>(m_animation->getFrameCount())
+                static_cast<NomadInteger>(frameCount)
             );
             if (completed) {
                 if (!object.getAnimationRepeat(machine)) {
-                    if (object.getAnimationReverse(machine)) {
-                        setSprite(m_animation->getFrame(0));
-                    } else {
-                        setSprite(m_animation->getFrame(m_animation->getFrameCount() - 1));
-                    }
+                    const auto frame = object.getAnimationReverse(machine) ?
+                        m_animation->getFrame(0) : m_animation->getLastFrame();
+                    setSprite(frame ? &*frame : nullptr);
                 }
 
                 const auto completion = object.getOnAnimationEnd(machine);
@@ -133,9 +144,15 @@ void Entity::update(const Scene* scene) {
 
             // Update sprite if the animation has not been stopped
             if (m_animation != nullptr) {
+                if (m_animation->getFrameCount() == 0) {
+                    m_sprite.reset();
+
+                    return;
+                }
+
                 object.invokeReloadAnimationCountdown(machine);
                 const auto frameIndex = static_cast<NomadIndex>(object.getAnimationFrameIndex(machine));
-                m_sprite = m_animation->getFrame(frameIndex);
+                setAnimationFrame(m_animation->getFrame(frameIndex));
             }
         }
     }
@@ -149,11 +166,11 @@ void Entity::render(Canvas* canvas) {
     const NomadFloat entity_x = getX();
     const NomadFloat entity_y = getY();
 
-    if (m_sprite != nullptr) {
+    if (m_sprite) {
         const auto sprite_x = entity_x - getSpriteX();
         const auto sprite_y = entity_y - getSpriteY();
 
-        canvas->renderSprite(m_sprite, sprite_x, sprite_y, getOpacity());
+        canvas->renderSprite(&*m_sprite, sprite_x, sprite_y, getOpacity());
     }
 
     if (m_textTexture == nullptr && !m_textValue.empty()) {
@@ -1116,7 +1133,7 @@ void Entity::setSpriteName(const NomadString& spriteName) {
 }
 
 NomadString Entity::getSpriteName() const {
-    if (m_sprite == nullptr) {
+    if (!m_sprite) {
         return NOMAD_EMPTY_STRING;
     }
 
@@ -1127,15 +1144,28 @@ void Entity::setSprite(const Sprite* sprite) {
     // Disable animation.
     m_animation = nullptr;
 
-    if (sprite == m_sprite) {
+    if (sprite == nullptr) {
+        m_sprite.reset();
+
         return;
     }
 
-    m_sprite = sprite;
+    if (m_sprite && sprite->getDescriptor().getObject() == m_sprite->getDescriptor().getObject()) {
+        return;
+    }
+
+    m_sprite.emplace(*sprite);
 }
 
 const Sprite* Entity::getSprite() const {
-    return m_sprite;
+    return m_sprite ? &*m_sprite : nullptr;
+}
+
+void Entity::setAnimationFrame(std::optional<Sprite> frame) {
+    m_sprite.reset();
+    if (frame) {
+        m_sprite.emplace(std::move(*frame));
+    }
 }
 
 void Entity::setSpriteX(NomadFloat x) {
@@ -1194,9 +1224,9 @@ void Entity::setAnimation(const Animation* animation) {
     }
 
     if (getAnimationReverse()) {
-        m_sprite = m_animation->getLastFrame();
+        setAnimationFrame(m_animation->getLastFrame());
     } else {
-        m_sprite = m_animation->getFrame(0);
+        setAnimationFrame(m_animation->getFrame(0));
     }
 }
 

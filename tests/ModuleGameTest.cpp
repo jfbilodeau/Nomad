@@ -47,6 +47,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -59,6 +60,12 @@ using namespace nomad;
 using namespace nomad::test;
 
 namespace {
+
+void checkSprite(const Entity& entity, const Sprite& expected) {
+    const auto* actual = entity.getSprite();
+    BOOST_REQUIRE(actual != nullptr);
+    BOOST_TEST(actual->getDescriptor().getObject() == expected.getDescriptor().getObject());
+}
 
 struct ModuleGameFixture {
     TestDirectory directory{"nomad_module_game"};
@@ -1609,14 +1616,14 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_defers_lookup_and_preserves_playb
     BOOST_TEST(alias.getAnimationDirty(*virtualMachine));
     entity.update(&scene);
     BOOST_TEST(entity.getAnimation() == idleSouth);
-    BOOST_TEST(entity.getSprite() == &secondFrame);
+    checkSprite(entity, secondFrame);
     BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
     alias.setAnimationName(*virtualMachine, "hero");
     alias.setAnimationVariant(*virtualMachine, "idle");
     alias.setAnimationDirection(*virtualMachine, "south");
     BOOST_TEST(!alias.getAnimationDirty(*virtualMachine));
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &secondFrame);
+    checkSprite(entity, secondFrame);
 
     alias.setAnimationDirection(*virtualMachine, "north");
     BOOST_TEST(entity.getAnimation() == idleSouth);
@@ -1630,7 +1637,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_defers_lookup_and_preserves_playb
     alias.setAnimationVariant(*virtualMachine, "walk");
     entity.update(&scene);
     BOOST_TEST(entity.getAnimation() == nullptr);
-    BOOST_TEST(entity.getSprite() == &firstFrame);
+    checkSprite(entity, firstFrame);
 
     entity.playAnimation("walk", 4, true, false);
     BOOST_TEST(alias.getAnimationDirty(*virtualMachine));
@@ -1711,55 +1718,236 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
     BOOST_TEST(completions == 0);
     entity.update(&scene);
     BOOST_TEST(entity.getAnimation() == animation);
-    BOOST_TEST(entity.getSprite() == &secondFrame);
+    checkSprite(entity, secondFrame);
     alias.setAnimationDuration(*virtualMachine, 4);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &secondFrame);
+    checkSprite(entity, secondFrame);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &thirdFrame);
+    checkSprite(entity, thirdFrame);
     alias.setAnimationDuration(*virtualMachine, 0);
     for (auto index = 0; index < 3; ++index) {
         entity.update(&scene);
-        BOOST_TEST(entity.getSprite() == &thirdFrame);
+        checkSprite(entity, thirdFrame);
         BOOST_TEST(completions == 0);
     }
 
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &firstFrame);
+    checkSprite(entity, firstFrame);
     BOOST_TEST(entity.getAnimation() == animation);
     BOOST_TEST(completions == 1);
     BOOST_TEST(alias.getAnimationDuration(*virtualMachine) == 3);
     for (auto index = 0; index < 2; ++index) {
         entity.update(&scene);
-        BOOST_TEST(entity.getSprite() == &firstFrame);
+        checkSprite(entity, firstFrame);
     }
 
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &secondFrame);
+    checkSprite(entity, secondFrame);
     alias.setAnimationReverse(*virtualMachine, true);
     alias.setAnimationRepeat(*virtualMachine, false);
     for (auto index = 0; index < 2; ++index) {
         entity.update(&scene);
-        BOOST_TEST(entity.getSprite() == &secondFrame);
+        checkSprite(entity, secondFrame);
     }
 
     entity.update(&scene);
     BOOST_TEST(entity.getAnimation() == nullptr);
-    BOOST_TEST(entity.getSprite() == &firstFrame);
+    checkSprite(entity, firstFrame);
     BOOST_TEST(completions == 2);
     entity.update(&scene);
     BOOST_TEST(completions == 2);
     entity.playAnimation("idle", 0, true, false);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &secondFrame);
+    checkSprite(entity, secondFrame);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &thirdFrame);
+    checkSprite(entity, thirdFrame);
     entity.setAnimationDuration(-1);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &firstFrame);
+    checkSprite(entity, firstFrame);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &secondFrame);
+    checkSprite(entity, secondFrame);
     BOOST_TEST(completions == 2);
+}
+
+BOOST_AUTO_TEST_CASE(entity_empty_animation_frames_suspend_and_resume_without_resetting_playback_state) {
+    auto game = createGame();
+    compileGameResources(runtime);
+    auto completions = 0;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordEmptyAnimationCompletion",
+        [&](VirtualMachine*) { ++completions; },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto completion = compile("emptyAnimationFrames", R"nomad(
+recordEmptyAnimationCompletion
+
+fun removeAnimationFrames value:Animation
+    frames = value.frames
+    value.frames = new Sprite[0]
+    assert value.frameCount == 0
+    return frames
+end
+)nomad");
+    runtime.initializeScripts();
+    const auto texture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Sprite first(*game, "first", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second(*game, "second", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite third(*game, "third", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Animation animation(*game, "clip", "idle", "south", {&first, &second, &third});
+    auto descriptor = animation.getDescriptor();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    entity.setAnimationDuration(4);
+    entity.setOnAnimationEnd(completion);
+    entity.setAnimation(&animation);
+    entity.update(&scene);
+    checkSprite(entity, second);
+    const generated::game::game_Entity state(*virtualMachine, entity.getEntityObject());
+    BOOST_TEST(state.getAnimationFrameIndex(*virtualMachine) == 1);
+    BOOST_TEST(state.getAnimationCountdown(*virtualMachine) == 4);
+    const Interpreter interpreter(*virtualMachine);
+    const auto value = descriptor.toValue(*virtualMachine);
+    const auto frames = getBindingArrayValue(interpreter.runFunction(
+        runtime.getScriptFunctionId("removeAnimationFrames"),
+        {&value, 1}
+    ));
+    for (auto index = 0; index < 3; ++index) {
+        entity.update(&scene);
+        BOOST_TEST(entity.getSprite() == nullptr);
+        BOOST_TEST(entity.getAnimation() == &animation);
+        BOOST_TEST(state.getAnimationFrameIndex(*virtualMachine) == 1);
+        BOOST_TEST(state.getAnimationCountdown(*virtualMachine) == 4);
+        BOOST_TEST(completions == 0);
+    }
+
+    descriptor.setFrames(*virtualMachine, frames);
+    entity.update(&scene);
+    checkSprite(entity, second);
+    BOOST_TEST(state.getAnimationFrameIndex(*virtualMachine) == 1);
+    BOOST_TEST(state.getAnimationCountdown(*virtualMachine) == 3);
+    for (auto index = 0; index < 3; ++index) {
+        entity.update(&scene);
+    }
+
+    checkSprite(entity, third);
+    BOOST_TEST(completions == 0);
+    for (auto index = 0; index < 4; ++index) {
+        entity.update(&scene);
+    }
+
+    checkSprite(entity, first);
+    BOOST_TEST(completions == 1);
+    Animation empty(*game, "empty", "idle", "south", {});
+    BOOST_TEST(!empty.getLastFrame().has_value());
+    Entity reverse(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    reverse.setAnimationReverse(true);
+    reverse.setAnimationRepeat(false);
+    reverse.setOnAnimationEnd(completion);
+    reverse.setAnimation(&empty);
+    const generated::game::game_Entity reverseState(*virtualMachine, reverse.getEntityObject());
+    for (auto index = 0; index < 3; ++index) {
+        reverse.update(&scene);
+        BOOST_TEST(reverse.getSprite() == nullptr);
+        BOOST_TEST(reverse.getAnimation() == &empty);
+        BOOST_TEST(reverseState.getAnimationFrameIndex(*virtualMachine) == 0);
+        BOOST_TEST(reverseState.getAnimationCountdown(*virtualMachine) == 0);
+        BOOST_TEST(completions == 1);
+    }
+
+    auto emptyDescriptor = empty.getDescriptor();
+    emptyDescriptor.setFrames(*virtualMachine, frames);
+    reverse.update(&scene);
+    BOOST_TEST(reverse.getAnimation() == nullptr);
+    checkSprite(reverse, first);
+    BOOST_TEST(completions == 2);
+}
+
+BOOST_AUTO_TEST_CASE(entity_selected_sprite_retains_shared_metadata_without_its_input_adapter) {
+    auto game = createGame();
+    compileGameResources(runtime);
+    runtime.initializeScripts();
+    const auto texture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        Sprite original(*game, "selected", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+        entity.setSprite(&original);
+        auto alias = original.getDescriptor();
+        alias.setName(*virtualMachine, "shared");
+        checkSprite(entity, original);
+    }
+
+    BOOST_REQUIRE(entity.getSprite() != nullptr);
+    BOOST_TEST(entity.getSpriteName() == "shared");
+    BOOST_TEST(entity.getSprite()->getTexture() == texture.get());
+    entity.setSprite(entity.getSprite());
+    BOOST_TEST(entity.getSpriteName() == "shared");
+    entity.setSprite(nullptr);
+    BOOST_TEST(entity.getSprite() == nullptr);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(entity_completion_can_empty_source_frames_before_countdown_reload) {
+    auto game = createGame();
+    compileGameResources(runtime);
+    auto completions = 0;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordEmptyAnimationCompletion",
+        [&](VirtualMachine*) { ++completions; },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile("emptyFramesAtCompletion", R"nomad(
+fun beginEmptyingAnimation target:game.Entity clip:Animation
+    target.playAnimationThen "idle" 3 true false fun
+        clip.frames = new Sprite[0]
+        recordEmptyAnimationCompletion
+    end
+end
+)nomad");
+    runtime.initializeScripts();
+    const auto texture = game->getResources()->getTextures()->createTexture("frames", 2, 2);
+    Sprite first(*game, "first", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    Sprite second(*game, "second", texture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
+    auto* animations = game->getResources()->getAnimations();
+    (void)animations->registerAnimation("clip", "idle", "south", {&first, &second});
+    const auto* animation = animations->getAnimation("clip", "idle", "south");
+    BOOST_REQUIRE(animation != nullptr);
+    auto descriptor = animation->getDescriptor();
+    const auto frames = descriptor.getFrames(*virtualMachine);
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    entity.setAnimationName("clip");
+    const generated::game::game_Entity state(*virtualMachine, entity.getEntityObject());
+    const std::array arguments{state.toValue(*virtualMachine), descriptor.toValue(*virtualMachine)};
+    const Interpreter interpreter(*virtualMachine);
+    (void)interpreter.runFunction(runtime.getScriptFunctionId("beginEmptyingAnimation"), arguments);
+    for (auto index = 0; index < 4; ++index) {
+        entity.update(&scene);
+    }
+
+    BOOST_TEST(completions == 1);
+    BOOST_TEST(animation->getFrameCount() == 0U);
+    BOOST_TEST(entity.getSprite() == nullptr);
+    BOOST_TEST(entity.getAnimation() == animation);
+    BOOST_TEST(state.getAnimationFrameIndex(*virtualMachine) == 0);
+    BOOST_TEST(state.getAnimationCountdown(*virtualMachine) == 0);
+    for (auto index = 0; index < 3; ++index) {
+        entity.update(&scene);
+        BOOST_TEST(state.getAnimationCountdown(*virtualMachine) == 0);
+        BOOST_TEST(completions == 1);
+    }
+
+    descriptor.setFrames(*virtualMachine, frames);
+    entity.update(&scene);
+    checkSprite(entity, second);
+    BOOST_TEST(state.getAnimationFrameIndex(*virtualMachine) == 1);
+    BOOST_TEST(state.getAnimationCountdown(*virtualMachine) == 3);
+    BOOST_TEST(completions == 1);
 }
 
 BOOST_AUTO_TEST_CASE(entity_animation_requests_share_source_callbacks_and_validate_native_adapters) {
@@ -1965,44 +2153,44 @@ BOOST_AUTO_TEST_CASE(entity_animation_clip_changes_preserve_frame_index_and_reve
     Sprite second(*game, "boundary1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     Sprite third(*game, "boundary2", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     Sprite fourth(*game, "boundary3", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Animation original("original", "idle", "south", {&first, &second, &third});
-    Animation replacement("replacement", "idle", "south", {&first, &second, &third, &fourth});
+    Animation original(*game, "original", "idle", "south", {&first, &second, &third});
+    Animation replacement(*game, "replacement", "idle", "south", {&first, &second, &third, &fourth});
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
     entity.setAnimationDuration(3);
     entity.setOnAnimationEnd(completion);
     entity.setAnimation(&original);
-    BOOST_TEST(entity.getSprite() == &first);
+    checkSprite(entity, first);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &second);
+    checkSprite(entity, second);
     entity.update(&scene);
     entity.setAnimation(&original);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &second);
+    checkSprite(entity, second);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &third);
+    checkSprite(entity, third);
     entity.setAnimation(&replacement);
-    BOOST_TEST(entity.getSprite() == &first);
+    checkSprite(entity, first);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &fourth);
+    checkSprite(entity, fourth);
     BOOST_TEST(completions == 0);
 
     entity.setAnimationDuration(1);
     entity.setAnimationReverse(true);
     entity.setAnimation(&original);
-    BOOST_TEST(entity.getSprite() == &third);
+    checkSprite(entity, third);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &third);
+    checkSprite(entity, third);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &second);
+    checkSprite(entity, second);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &third);
+    checkSprite(entity, third);
     BOOST_TEST(completions == 1);
     entity.setAnimationRepeat(false);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &second);
+    checkSprite(entity, second);
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &first);
+    checkSprite(entity, first);
     BOOST_TEST(entity.getAnimation() == nullptr);
     BOOST_TEST(completions == 2);
     entity.update(&scene);
@@ -2019,8 +2207,8 @@ BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countd
     Sprite replacementFirst(*game, "replacement0", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     Sprite replacementSecond(*game, "replacement1", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
     Sprite stopped(*game, "stopped", frameTexture, Rectangle{0, 0, 2, 2}, Rectangle{0, 0, 2, 2});
-    Animation original("original", "idle", "south", {&first, &second, &third});
-    Animation replacement("replacement", "idle", "south", {&replacementFirst, &replacementSecond});
+    Animation original(*game, "original", "idle", "south", {&first, &second, &third});
+    Animation replacement(*game, "replacement", "idle", "south", {&replacementFirst, &replacementSecond});
     Entity* animatedEntity = nullptr;
     auto completions = 0;
     auto replaceOnCompletion = false;
@@ -2031,7 +2219,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countd
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == animatedEntity);
             BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
             BOOST_TEST(animatedEntity->getAnimation() == &original);
-            BOOST_TEST(animatedEntity->getSprite() == &third);
+            checkSprite(*animatedEntity, third);
             if (replaceOnCompletion) {
                 animatedEntity->setAnimationDuration(3);
                 animatedEntity->setAnimation(&replacement);
@@ -2057,10 +2245,10 @@ BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countd
 
     BOOST_TEST(completions == 1);
     BOOST_TEST(entity.getAnimation() == nullptr);
-    BOOST_TEST(entity.getSprite() == &stopped);
+    checkSprite(entity, stopped);
     entity.update(&scene);
     BOOST_TEST(completions == 1);
-    BOOST_TEST(entity.getSprite() == &stopped);
+    checkSprite(entity, stopped);
     replaceOnCompletion = true;
     entity.setAnimation(&original);
     for (auto index = 0; index < 3; ++index) {
@@ -2069,15 +2257,15 @@ BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countd
 
     BOOST_TEST(completions == 2);
     BOOST_TEST(entity.getAnimation() == &replacement);
-    BOOST_TEST(entity.getSprite() == &replacementFirst);
+    checkSprite(entity, replacementFirst);
     for (auto index = 0; index < 2; ++index) {
         entity.update(&scene);
-        BOOST_TEST(entity.getSprite() == &replacementFirst);
+        checkSprite(entity, replacementFirst);
         BOOST_TEST(completions == 2);
     }
 
     entity.update(&scene);
-    BOOST_TEST(entity.getSprite() == &replacementSecond);
+    checkSprite(entity, replacementSecond);
     BOOST_TEST(completions == 2);
 }
 

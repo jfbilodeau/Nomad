@@ -4236,6 +4236,48 @@ destroyed and clears cached animation pointers to them. It does not change the
 existing texture invalidation boundary or retain the Game through a descriptor.
 Rebuild native modules and embedding callers for these API changes.
 
+## Source Animation descriptors and native frame views
+
+The game module's ordinary `Animation` stores writable `name`, `variant`,
+`direction`, and `frames:Sprite[]` fields. `frameCount` is a read-only view of
+the current array length, and `nameIs` compares the current keys. Source
+construction is private; trusted generated bindings can construct descriptors.
+The array uses the existing `Array1dObjectRef` marshalling.
+
+Native `Animation` construction now takes `Game&` before its key strings and
+frame vector. It copies references to the supplied Sprite descriptors into an
+ordinary array, not their C++ adapter addresses. Uncatalogued Sprite values are
+supported, and destroying an input adapter does not invalidate its frames.
+`getName`, `getVariant`, and `getDirection` return owning string snapshots.
+`getDescriptor()` exposes the same object used by native readers and playback.
+No native key or frame-order mirror is kept.
+
+Native `Animation::getFrame` and `getLastFrame` return `std::optional<Sprite>`.
+A present value is an owning thin view of the selected source Sprite; an
+out-of-range index, empty list, or unfilled element returns `std::nullopt`.
+`Sprite(Game&, const generated::game::Sprite&)` creates such a view without
+copying metadata or allocating another source Sprite.
+
+`Entity::setSprite` retains its input descriptor rather than borrowing the
+input adapter. `getSprite()` still returns a borrowed `const Sprite*`, now to
+the entity's selected view; use it only until selection changes or the entity
+is destroyed. Compare `getDescriptor().getObject()` to test shared Sprite
+identity, not the C++ adapter addresses.
+
+Native Sprite/Animation views borrow their Game for calls. They do not retain
+the Game or a VM and must not be used after Game/script-state shutdown. Copy
+generated descriptor handles for metadata that must survive shutdown, and
+keep their Runtime alive. Their textures report invalid after Game teardown.
+
+The existing manager preserves successful cache identity, exact prefix lookup,
+lexical frame ordering, and missing-prefix diagnostics. Cached frame arrays are
+not rebuilt when the sprite catalog changes. Native playback reads the current
+array on frame selection. At the next active update an empty list hides the
+sprite and freezes its frame/countdown state without notifications or clearing
+the selected animation. Repopulation resumes that state. Callback-driven empty
+lists are checked before countdown reload. Nonempty playback ordering and
+completion dispatch are unchanged.
+
 ## Native texture references
 
 Native `Texture` uses `TextureRef` for strong ownership.

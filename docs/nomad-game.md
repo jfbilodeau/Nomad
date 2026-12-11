@@ -66,6 +66,15 @@ Retaining a reference does not keep the Game or renderer alive. After Game
 shutdown, `valid` is false while the name and dimensions remain readable.
 Releasing the remaining references afterward is safe.
 
+## Sprite and animation descriptors
+
+The root `Sprite` and `Animation` classes expose shared mutable metadata supplied
+by the embedding host. Their constructors are private. Animation keys are
+`name`, `variant`, and `direction`; its ordinary `Sprite[]` frame list can be
+edited or replaced, and `frameCount` is read-only. Empty frame lists suspend
+playback without clearing the selected animation or resetting its counters.
+See [sprites and animations](sprites.md) for the full contracts.
+
 ## Geometry values
 
 The game module supplies four root struct types:

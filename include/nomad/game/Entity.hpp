@@ -14,6 +14,8 @@
 #include <nomad/game/GameExecutionContext.hpp>
 #include <nomad/game/PhysicsBody.hpp>
 
+#include <nomad/game/resource/Sprite.hpp>
+
 #include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/geometry/PointF.hpp>
@@ -24,6 +26,7 @@
 #include <nomad/script/Reference.hpp>
 
 #include <memory>
+#include <optional>
 
 namespace nomad {
 
@@ -34,7 +37,6 @@ class EntityObject;
 class FontObject;
 class Game;
 class Scene;
-class Sprite;
 class Texture;
 
 using EntityObjectRef = Reference<EntityObject>;
@@ -329,6 +331,7 @@ public:
 
 private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
+    void setAnimationFrame(std::optional<Sprite> frame);
     [[nodiscard]] bool getAnimationDirty() const;
     void setAnimationDirty(bool dirty);
     [[nodiscard]] bool getBodyInvalidated() const;
@@ -360,7 +363,7 @@ private: // Data members
     bool m_inCamera = false;
 
     // Visuals
-    const Sprite* m_sprite = nullptr;
+    std::optional<Sprite> m_sprite;
     const Animation* m_animation = nullptr;
 
     // Text

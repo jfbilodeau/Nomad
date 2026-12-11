@@ -772,6 +772,41 @@ BOOST_AUTO_TEST_CASE(game_module_sprite_descriptor_restricts_construction_but_no
     );
 }
 
+BOOST_AUTO_TEST_CASE(game_module_animation_descriptor_restricts_construction_but_not_ordinary_metadata) {
+    const TestDirectory directory("host-game-animation-interface");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    const std::pair<NomadString, NomadString> attempts[]{
+        {"value = new Animation \"clip\" \"idle\" \"south\" (new Sprite[0])", "private"},
+        {"fun write value:Animation\nvalue.frameCount = 7\nend", "read-only"}
+    };
+    for (const auto& [source, expected] : attempts) {
+        BOOST_TEST_CONTEXT(source) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const auto compilation = host->compileSources(
+                {{{"main", {"animation-interface.nomad", source}}}, {}},
+                CompilationTarget::Analysis
+            );
+            BOOST_TEST(!compilation.succeeded());
+            BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [&expected](const auto& diagnostic) {
+                return diagnostic.severity == CompilerDiagnosticSeverity::Error &&
+                    diagnostic.message.find(expected) != NomadString::npos;
+            }));
+        }
+    }
+
+    auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+    const auto compilation = host->compileSources({{{"main", {"animation-writes.nomad",
+        "fun write value:Animation sprite:Sprite\n"
+        "value.name = \"changed\"\nvalue.variant = \"run\"\nvalue.direction = \"north\"\n"
+        "value.frames = new Sprite[1]\nvalue.frames[0] = sprite\n"
+        "return value.nameIs \"changed\" \"run\" \"north\"\nend"
+    }}}, {}}, CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+}
+
 BOOST_AUTO_TEST_CASE(game_module_rectangle_edge_properties_reject_compiled_assignments) {
     const TestDirectory directory("host-game-read-only-edges");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});

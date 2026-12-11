@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/modules/CallbackTypeWrapper.hpp>
 #include <nomad/modules/ForeignBinding.hpp>
 #include <nomad/modules/HubWrapper.hpp>
@@ -25,6 +27,7 @@ class VirtualMachine;
 
 namespace nomad::generated::game {
 
+class Animation;
 class PhysicsBody;
 class PhysicsCollision;
 class PhysicsWorld;
@@ -94,6 +97,61 @@ enum class body : nomad::NomadInteger {
 class bodyBinding final {
 public:
     [[nodiscard]] static nomad::TypeReference typeReference();
+};
+
+class Animation final : public nomad::ObjectTypeWrapper {
+public:
+    Animation(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static Animation create(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& nameArgument,
+        const nomad::NomadString& variantArgument,
+        const nomad::NomadString& directionArgument,
+        const nomad::Array1dObjectRef& framesArgument
+    );
+    [[nodiscard]] nomad::NomadString getDirection(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setDirection(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::Array1dObjectRef getFrames(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setFrames(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getVariant(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVariant(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getFrameCount(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean invokeNameIs(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& nameArgument,
+        const nomad::NomadString& variantArgument,
+        const nomad::NomadString& directionArgument
+    );
 };
 
 class PhysicsBody final : public nomad::ObjectTypeWrapper {
@@ -1531,6 +1589,7 @@ struct DeferredTypes {
     const nomad::Type* bodyShape;
     const nomad::Type* physicsCollisionKind;
     const nomad::Type* body;
+    const nomad::Type* animation;
     const nomad::Type* physicsBody;
     const nomad::Type* physicsCollision;
     const nomad::Type* physicsWorld;

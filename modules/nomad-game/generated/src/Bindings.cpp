@@ -34,6 +34,182 @@ namespace {
 
 const nomad::BindingType& typeContract0() {
     static const nomad::BindingType contract{
+        "Animation",
+        nomad::BindingTypeKind::Class,
+        {
+            {"direction", "string"},
+            {"frames", "Array1<Sprite>"},
+            {"name", "string"},
+            {"variant", "string"},
+        },
+        {
+            {"frameCount", "int", true, false},
+        },
+        {
+            {"nameIs", {"string", "string", "string"}, "bool"},
+        },
+        {
+            {"string", "string", "string", "Array1<Sprite>"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+Animation::Animation(
+    nomad::VirtualMachine& machine,
+    nomad::NomadObject* object
+):
+    nomad::ObjectTypeWrapper(bind(*machine.getRuntime()), object)
+{}
+
+nomad::TypeReference Animation::typeReference() {
+    return {"Animation"};
+}
+
+const nomad::TypeAdapter& Animation::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(typeContract0());
+}
+
+nomad::InterpreterValue Animation::toValue(nomad::VirtualMachine& machine) const {
+    return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
+}
+
+Animation Animation::create(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& nameArgument,
+    const nomad::NomadString& variantArgument,
+    const nomad::NomadString& directionArgument,
+    const nomad::Array1dObjectRef& framesArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getConstructorId(0));
+    const std::array<nomad::InterpreterValue, 4> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, nameArgument),
+        nomad::makeBindingStringValue(*callable->getParameters()[1].type, variantArgument),
+        nomad::makeBindingStringValue(*callable->getParameters()[2].type, directionArgument),
+        nomad::makeBindingArrayValue(*callable->getParameters()[3].type, framesArgument)
+    };
+    const auto value = interpreter.construct(adapter.getConstructorId(0), arguments);
+
+    return Animation(machine, value.getValue().getObjectValue());
+}
+
+nomad::NomadString Animation::getDirection(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 0);
+
+    return value.getValue().getStringObject()->getString();
+}
+
+void Animation::setDirection(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::makeBindingStringValue(*adapter.getVariableBinding(0).valueType, valueArgument);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
+}
+
+nomad::Array1dObjectRef Animation::getFrames(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 1);
+
+    return nomad::getBindingArrayValue(value);
+}
+
+void Animation::setFrames(
+    nomad::VirtualMachine& machine,
+    const nomad::Array1dObjectRef& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::makeBindingArrayValue(*adapter.getVariableBinding(1).valueType, valueArgument);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 1, value);
+}
+
+nomad::NomadString Animation::getName(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 2);
+
+    return value.getValue().getStringObject()->getString();
+}
+
+void Animation::setName(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::makeBindingStringValue(*adapter.getVariableBinding(2).valueType, valueArgument);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
+}
+
+nomad::NomadString Animation::getVariant(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 3);
+
+    return value.getValue().getStringObject()->getString();
+}
+
+void Animation::setVariant(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::makeBindingStringValue(*adapter.getVariableBinding(3).valueType, valueArgument);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 3, value);
+}
+
+nomad::NomadInteger Animation::getFrameCount(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        0
+    );
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadBoolean Animation::invokeNameIs(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& nameArgument,
+    const nomad::NomadString& variantArgument,
+    const nomad::NomadString& directionArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, nameArgument),
+        nomad::makeBindingStringValue(*callable->getParameters()[1].type, variantArgument),
+        nomad::makeBindingStringValue(*callable->getParameters()[2].type, directionArgument)
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        0,
+        arguments
+    );
+
+    return result.getValue().getBooleanValue();
+}
+
+namespace {
+
+const nomad::BindingType& typeContract1() {
+    static const nomad::BindingType contract{
         "PhysicsBody",
         nomad::BindingTypeKind::Class,
         {
@@ -77,7 +253,7 @@ nomad::TypeReference PhysicsBody::typeReference() {
 }
 
 const nomad::TypeAdapter& PhysicsBody::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract0());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract1());
 }
 
 nomad::InterpreterValue PhysicsBody::toValue(nomad::VirtualMachine& machine) const {
@@ -288,7 +464,7 @@ void PhysicsBody::invokeSetVelocity(
 
 namespace {
 
-const nomad::BindingType& typeContract1() {
+const nomad::BindingType& typeContract2() {
     static const nomad::BindingType contract{
         "PhysicsCollision",
         nomad::BindingTypeKind::Struct,
@@ -350,7 +526,7 @@ nomad::TypeReference PhysicsCollision::typeReference() {
 }
 
 const nomad::TypeAdapter& PhysicsCollision::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract1());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract2());
 }
 
 nomad::InterpreterValue PhysicsCollision::toValue(nomad::VirtualMachine& machine) const {
@@ -433,7 +609,7 @@ void PhysicsCollision::setSecondShape(
 
 namespace {
 
-const nomad::BindingType& typeContract2() {
+const nomad::BindingType& typeContract3() {
     static const nomad::BindingType contract{
         "PhysicsWorld",
         nomad::BindingTypeKind::Class,
@@ -471,7 +647,7 @@ nomad::TypeReference PhysicsWorld::typeReference() {
 }
 
 const nomad::TypeAdapter& PhysicsWorld::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract2());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract3());
 }
 
 nomad::InterpreterValue PhysicsWorld::toValue(nomad::VirtualMachine& machine) const {
@@ -559,7 +735,7 @@ void PhysicsWorld::invokeStep(
 
 namespace {
 
-const nomad::BindingType& typeContract3() {
+const nomad::BindingType& typeContract4() {
     static const nomad::BindingType contract{
         "Point",
         nomad::BindingTypeKind::Struct,
@@ -620,7 +796,7 @@ nomad::TypeReference Point::typeReference() {
 }
 
 const nomad::TypeAdapter& Point::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract3());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract4());
 }
 
 nomad::InterpreterValue Point::toValue(nomad::VirtualMachine& machine) const {
@@ -711,7 +887,7 @@ void Point::invokeMove(
 
 namespace {
 
-const nomad::BindingType& typeContract4() {
+const nomad::BindingType& typeContract5() {
     static const nomad::BindingType contract{
         "PointF",
         nomad::BindingTypeKind::Struct,
@@ -772,7 +948,7 @@ nomad::TypeReference PointF::typeReference() {
 }
 
 const nomad::TypeAdapter& PointF::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract4());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract5());
 }
 
 nomad::InterpreterValue PointF::toValue(nomad::VirtualMachine& machine) const {
@@ -863,7 +1039,7 @@ void PointF::invokeMove(
 
 namespace {
 
-const nomad::BindingType& typeContract5() {
+const nomad::BindingType& typeContract6() {
     static const nomad::BindingType contract{
         "Rectangle",
         nomad::BindingTypeKind::Struct,
@@ -934,7 +1110,7 @@ nomad::TypeReference Rectangle::typeReference() {
 }
 
 const nomad::TypeAdapter& Rectangle::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract5());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract6());
 }
 
 nomad::InterpreterValue Rectangle::toValue(nomad::VirtualMachine& machine) const {
@@ -1145,7 +1321,7 @@ void Rectangle::invokeMove(
 
 namespace {
 
-const nomad::BindingType& typeContract6() {
+const nomad::BindingType& typeContract7() {
     static const nomad::BindingType contract{
         "RectangleF",
         nomad::BindingTypeKind::Struct,
@@ -1216,7 +1392,7 @@ nomad::TypeReference RectangleF::typeReference() {
 }
 
 const nomad::TypeAdapter& RectangleF::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract6());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract7());
 }
 
 nomad::InterpreterValue RectangleF::toValue(nomad::VirtualMachine& machine) const {
@@ -1427,7 +1603,7 @@ void RectangleF::invokeMove(
 
 namespace {
 
-const nomad::BindingType& typeContract7() {
+const nomad::BindingType& typeContract8() {
     static const nomad::BindingType contract{
         "Sprite",
         nomad::BindingTypeKind::Class,
@@ -1467,7 +1643,7 @@ nomad::TypeReference Sprite::typeReference() {
 }
 
 const nomad::TypeAdapter& Sprite::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract7());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract8());
 }
 
 nomad::InterpreterValue Sprite::toValue(nomad::VirtualMachine& machine) const {
@@ -1602,7 +1778,7 @@ nomad::NomadInteger Sprite::getWidth(
 
 namespace {
 
-const nomad::BindingType& typeContract8() {
+const nomad::BindingType& typeContract9() {
     static const nomad::BindingType contract{
         "Texture",
         nomad::BindingTypeKind::Class,
@@ -1640,7 +1816,7 @@ nomad::TypeReference Texture::typeReference() {
 }
 
 const nomad::TypeAdapter& Texture::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract8());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract9());
 }
 
 nomad::InterpreterValue Texture::toValue(nomad::VirtualMachine& machine) const {
@@ -1715,7 +1891,7 @@ nomad::NomadInteger Texture::getWidth(
 
 namespace {
 
-const nomad::BindingType& typeContract9() {
+const nomad::BindingType& typeContract10() {
     static const nomad::BindingType contract{
         "game.Entity",
         nomad::BindingTypeKind::Class,
@@ -1822,7 +1998,7 @@ nomad::TypeReference game_Entity::typeReference() {
 }
 
 const nomad::TypeAdapter& game_Entity::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(typeContract9());
+    return runtime.getScriptBindings().getTypeAdapter(typeContract10());
 }
 
 nomad::InterpreterValue game_Entity::toValue(nomad::VirtualMachine& machine) const {
@@ -3311,7 +3487,7 @@ void game_EntityCallback::invoke(
 
 namespace {
 
-const nomad::BindingType& foreignTypeContract0() {
+const nomad::BindingType& foreignTypeContract1() {
     static const nomad::BindingType contract{
         "PhysicsBody",
         nomad::BindingTypeKind::Class,
@@ -3345,12 +3521,12 @@ const nomad::BindingType& foreignTypeContract0() {
 } // namespace
 
 const nomad::TypeAdapter& PhysicsBodyForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract0());
+    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract1());
 }
 
 namespace {
 
-const nomad::BindingType& foreignTypeContract2() {
+const nomad::BindingType& foreignTypeContract3() {
     static const nomad::BindingType contract{
         "PhysicsWorld",
         nomad::BindingTypeKind::Class,
@@ -3377,12 +3553,12 @@ const nomad::BindingType& foreignTypeContract2() {
 } // namespace
 
 const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract2());
+    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract3());
 }
 
 namespace {
 
-const nomad::BindingType& foreignTypeContract8() {
+const nomad::BindingType& foreignTypeContract9() {
     static const nomad::BindingType contract{
         "Texture",
         nomad::BindingTypeKind::Class,
@@ -3408,7 +3584,7 @@ const nomad::BindingType& foreignTypeContract8() {
 } // namespace
 
 const nomad::TypeAdapter& TextureForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract8());
+    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract9());
 }
 
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
@@ -3416,6 +3592,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(BodyShapeBinding::typeReference()),
         compiler.deferType(PhysicsCollisionKindBinding::typeReference()),
         compiler.deferType(bodyBinding::typeReference()),
+        compiler.deferType(Animation::typeReference()),
         compiler.deferType(PhysicsBody::typeReference()),
         compiler.deferType(PhysicsCollision::typeReference()),
         compiler.deferType(PhysicsWorld::typeReference()),
@@ -3442,6 +3619,7 @@ void registerBindings(nomad::Runtime& runtime) {
         throw nomad::NomadException("Generated module bindings already belong to another runtime");
     }
 
+    (void)Animation::bind(runtime);
     (void)PhysicsBody::bind(runtime);
     (void)PhysicsCollision::bind(runtime);
     (void)PhysicsWorld::bind(runtime);

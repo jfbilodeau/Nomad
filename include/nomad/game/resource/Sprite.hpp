@@ -25,6 +25,7 @@ public:
         const Rectangle& source,
         const Rectangle& frame
     );
+    Sprite(Game& game, const generated::game::Sprite& descriptor);
 
     [[nodiscard]] NomadString getName() const;
     [[nodiscard]] Rectangle getSource() const;

@@ -156,7 +156,8 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     const generated::game::game_Entity alias(*machine, entity.getEntityObject());
     BOOST_TEST(alias.getSpriteX(*machine) == 16.0f);
     BOOST_TEST(alias.getSpriteY(*machine) == 9.0f);
-    BOOST_TEST(entity.getSprite() == &sprite);
+    BOOST_REQUIRE(entity.getSprite() != nullptr);
+    BOOST_TEST(entity.getSprite()->getDescriptor().getObject() == sprite.getDescriptor().getObject());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

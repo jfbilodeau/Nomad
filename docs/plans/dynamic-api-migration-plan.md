@@ -3791,7 +3791,7 @@ registrations and context consumers still use it.
 
 | Family | Current remaining boundary |
 | --- | --- |
-| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls, requests/completion storage and numeric advancement, presentation, pause, geometry/vector, movement, and arrival state. Sprite metadata is source-owned behind the native selection/render bridge. Identity, layer, native body/texture resources, Animation data, text state, and other callback registrations remain native. |
+| Entity | [entity.nomad](../../modules/nomad-game/scripts/entity.nomad) owns name, filter values, body configuration, sprite-anchor coordinates, animation identity/controls, requests/completion storage and numeric advancement, presentation, pause, geometry/vector, movement, and arrival state. Sprite/Animation metadata is source-owned behind the native selection/render bridge. Identity, layer, native body/texture resources, animation catalog/cache lookup, text state, and other callback registrations remain native. |
 | Scene | There is no source Scene declaration yet. Camera, name, tilemap dimensions, tint/z, events, and scheduling remain on the native Scene or ambient `scene.*` APIs. |
 | Context and selection | `scene.`, `this.`, and `other.` contexts remain registered. Custom storage and persistence are separate from declared fields. Other-entity reads use the first selection; writes and methods broadcast. Selection APIs and legacy entity functions remain. |
 | Game services | Master/audio/music settings, game metadata/clear color, and persisted debug settings still use dynamic getters/setters. Live audio state, setter effects, and debug persistence must not become snapshots. |
@@ -4582,6 +4582,125 @@ keys/frame lists and suitable lookup behavior using ordinary Sprite[].
 Preserve cache identity, lexical ordering, missing-result behavior, playback,
 and transactional publication. Do not begin that migration or change
 Entity/Scene lifecycle and callback dispatch in this increment.
+
+##### Source Animation descriptor: reviewed and approved
+
+The array-binding prerequisite is complete. Review of the current native
+resource/playback path identified a coupled interface decision:
+
+- Animation owns three key strings and an ordered vector of borrowed native
+  Sprite pointers. Its manager lazily matches the keys, gathers catalog sprites
+  by the exact name.variant.direction. prefix, sorts names lexically, and caches
+  only successful lookups. A missing prefix logs and returns no animation.
+- An ordinary Sprite[] retains source Sprite objects, not their C++ adapter
+  addresses. Entity currently stores a borrowed native Sprite pointer, and its
+  playback path assigns pointers returned by Animation. Native tests also use
+  uncatalogued stack Sprite adapters, so resolving frames by catalog name or
+  limiting them to catalog entries would change existing behavior.
+- Keeping a native frame-order vector beside Sprite[] would duplicate the
+  authoritative list. Instead, frame access can return an owning thin Sprite
+  view over the same source descriptor. Entity can retain such a view while
+  Canvas continues reading the source metadata through the existing bridge.
+  Source-object identity remains stable; C++ adapter-address identity would no
+  longer identify the selected frame.
+- Empty native registrations are currently accepted, but reverse selection
+  calls vector::back without checking for an empty list. Writable source arrays
+  make that an ordinary reachable state requiring an explicit playback policy,
+  not an implicit new array restriction.
+- Resource teardown already clears animations before catalog Sprite adapters
+  and before Runtime metadata is destroyed. Source frame references can retain
+  Sprite/Texture metadata under that same boundary without retaining Game,
+  its renderer, or GPU allocations.
+
+The user approved this implementation slice and the recommended empty-list
+policy:
+
+1. Add an ordinary source Animation with a private constructor and writable
+   name, variant, direction, and frames:Sprite[] fields. Add a read-only
+   frameCount view and source key matching.
+2. Replace native key/frame storage with the generated descriptor. Native
+   string getters return owning snapshots. Use the existing Array1dObjectRef
+   marshalling; do not generate or add another collection.
+3. Adapt native frame access and Entity's selected-sprite storage to owning thin
+   Sprite views, preserving the underlying source descriptor rather than C++
+   adapter addresses. Keep renderer metadata reads and native texture ownership
+   unchanged. Do not retain a parallel native frame list or add an inverse
+   descriptor-to-adapter registry.
+4. Empty-list policy: show no sprite and suspend frame advancement
+   and completion notifications until a nonempty frame list is available.
+   Keep the selected animation and its existing frame/countdown state.
+5. Preserve nonempty playback behavior, cache identity, deferred selection,
+   prefix matching, lexical ordering, missing-prefix diagnostics, transactional
+   resource publication, callback dispatch, and Entity/Scene lifecycle.
+
+Validation for that slice should cover source/native aliasing and array
+replacement, descriptor retention and texture invalidation, uncatalogued frames,
+empty/repopulated lists, reverse/nonrepeating/callback-driven playback, native
+getter snapshots, and unchanged lazy lexical lookup. Reuse the regular runtime
+and existing focused binding/game/startup checks.
+
+After review and this implementation slice, separately agree source ownership
+of the resource catalog/cache and lookup/sorting APIs. The sprite catalog is
+currently native-only; do not invent a new public catalog or lookup API or move
+the cache implicitly while migrating the descriptor.
+
+##### Source Animation data and owning frame views: implemented and validated
+
+The approved source Animation now owns writable name, variant, direction, and
+frames:Sprite[] values. Its constructor is private; frameCount and nameIs use
+ordinary Nomad code. Generated bindings expose the descriptor and existing
+Array1dObjectRef without another collection or native metadata mirror.
+
+Native Animation construction takes Game& and retains the supplied Sprite
+descriptors rather than native adapter addresses. Key getters return owning
+string snapshots. Frame access returns optional owning Sprite views, including
+uncatalogued frames; out-of-range and unfilled entries have no selected Sprite.
+Entity retains its selected descriptor even if an input adapter disappears.
+Native getSprite still returns a borrowed pointer to the selected view, but
+source-object identity, not adapter-address equality, identifies the Sprite.
+
+At the next active update an empty frame list hides the selected sprite and
+freezes its frame/countdown state without invoking completion callbacks or
+clearing the animation. Supplying frames resumes that state. The completion
+path rechecks for an emptied/replaced list before reloading the countdown.
+No new frame-count restriction or counter reset was added.
+
+Lazy cache identity, exact prefix matching, lexical sorting, retry after a
+missing lookup, nonempty timing/reverse/repeat/terminal-frame behavior,
+completion dispatch, transactional Sprite publication, native texture
+invalidation, and Entity/Scene lifecycle are preserved. Descriptors retain
+metadata after Game shutdown under the existing Runtime lifetime contract,
+not the Game, renderer, or GPU textures.
+
+Validation completed:
+
+- The existing GCC state and startup/resource CTests passed before changes.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- MSVC state and startup/resource CTests passed.
+- All seven selected GCC CTests passed: bindings, state, startup/resources,
+  tooling, compiler exports, module/runtime integration, and packaged graphical
+  smoke. The final state rerun also passed the added direct-selection lifetime
+  regression.
+- Six focused cases cover source/native metadata and array aliasing/replacement,
+  key snapshots and matching, uncatalogued frames and retained metadata after
+  Game teardown, actual one-time GPU cleanup, missing-prefix recovery and lexical
+  cache behavior, direct selected-Sprite ownership, empty/repopulated playback,
+  callback-driven emptying, and source construction/read-only diagnostics.
+  Source assertions run through the regular runtime.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- All retained generated bindings are current. TextMate output was regenerated
+  for the new exported API and is byte-for-byte reproducible. Exported docs
+  show the exact field/property/method types and no public constructor.
+- Public/embedding guides were updated, documentation staging regenerated,
+  and strict MkDocs passed. The whitespace check passed.
+- Full unit suites, Release/Linux/macOS execution, hardware-GPU-specific checks,
+  and manual gameplay were not performed.
+
+Stop for review. Next review the source-facing resource catalog/cache boundary,
+sprite enumeration, missing-lookup results, and sorting APIs before moving any
+of that behavior into Nomad. Reuse the current descriptors and ordinary arrays;
+do not add a competing catalog, duplicate state, or new public lookup contract
+without approval. Entity/Scene lifecycle and callback dispatch remain separate.
 
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
