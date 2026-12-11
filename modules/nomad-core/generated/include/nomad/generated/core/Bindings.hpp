@@ -55,7 +55,7 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& textArgument
     );
-    [[nodiscard]] nomad::NomadString invokeGetIndexedValue(
+    [[nodiscard]] nomad::NomadInteger invokeGetIndexedValue(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger indexArgument
     );
@@ -104,8 +104,8 @@ concept StringImplementation =
             requires { static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::endsWith); }
         );
         requires (
-            requires { static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger)>(&Native::getIndexedValue); } ||
-            requires { static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger) const>(&Native::getIndexedValue); }
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger)>(&Native::getIndexedValue); } ||
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger) const>(&Native::getIndexedValue); }
         );
         requires (
             requires { static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::startsWith); } ||
@@ -230,7 +230,7 @@ void bindStringMembers(nomad::Runtime& runtime) {
 
             const auto indexArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
             auto returnValue = receiver->getIndexedValue(*machine, indexArgument);
-            machine->setStringResult(returnValue);
+            machine->setIntegerResult(returnValue);
         });
     }
 

@@ -25,7 +25,7 @@ class DirectStringObject final : public nomad::NomadObject {
 public:
     using TypeDescriptor = nomad::StringType;
     nomad::NomadInteger getByteLength(nomad::VirtualMachine&) const { return 0; }
-    nomad::NomadString getIndexedValue(nomad::VirtualMachine&, nomad::NomadInteger) const { return {}; }
+    nomad::NomadInteger getIndexedValue(nomad::VirtualMachine&, nomad::NomadInteger) const { return 0; }
     nomad::NomadBoolean getIsEmpty(nomad::VirtualMachine&) const { return true; }
     nomad::NomadBoolean contains(nomad::VirtualMachine&, const nomad::NomadString&) const { return false; }
     nomad::NomadBoolean endsWith(nomad::VirtualMachine&, const nomad::NomadString&) const { return false; }

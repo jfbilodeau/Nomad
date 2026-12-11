@@ -45,7 +45,7 @@ NomadInteger NomadStringObject::getByteLength(VirtualMachine&) const {
     return static_cast<NomadInteger>(m_text.size());
 }
 
-NomadString NomadStringObject::getIndexedValue(VirtualMachine& machine, const NomadInteger index) const {
+NomadInteger NomadStringObject::getIndexedValue(VirtualMachine& machine, const NomadInteger index) const {
     if (!isValidUtf8(m_text)) {
         machine.fault("Native string member 'indexer' requires valid UTF-8");
     }
@@ -57,10 +57,7 @@ NomadString NomadStringObject::getIndexedValue(VirtualMachine& machine, const No
         );
     }
 
-    return boost::locale::conv::utf_to_utf<char>(
-        codePoints.substr(static_cast<NomadIndex>(index), 1),
-        boost::locale::conv::stop
-    );
+    return static_cast<NomadInteger>(codePoints[static_cast<NomadIndex>(index)]);
 }
 
 NomadBoolean NomadStringObject::getIsEmpty(VirtualMachine&) const {

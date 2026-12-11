@@ -1796,7 +1796,7 @@ BOOST_AUTO_TEST_CASE(string_indexer_is_read_only_and_documented) {
     BOOST_REQUIRE(info != nullptr);
     BOOST_TEST(static_cast<bool>(info->getFn));
     BOOST_TEST(!info->setFn);
-    BOOST_TEST(info->valueType == runtime.getStringType());
+    BOOST_TEST(info->valueType == runtime.getIntegerType());
     std::ostringstream documentation;
     generateNativeMemberDocumentation(&runtime, documentation);
     BOOST_TEST(documentation.str().find("string[index]") != NomadString::npos);

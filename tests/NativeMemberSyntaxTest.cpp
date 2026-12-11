@@ -335,7 +335,7 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_indexer_syntax_and_types) {
     for (const auto* source : {
         "return \"text\"[]", "return \"text\"[0 1]", "return \"text\"[0",
         "return \"text\"[\"0\"]", "return \"text\"[1.0]", "return 1[0]",
-        "\"text\"[0] = \"x\"", "value = \"text\"\nvalue[0] = \"x\""
+        "\"text\"[0] = 97", "value = \"text\"\nvalue[0] = 97"
     }) {
         BOOST_TEST_CONTEXT(source) {
             const auto runtimeOwner = Runtime::create();
@@ -345,7 +345,7 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_indexer_syntax_and_types) {
             compiler->registerSources(&context, {{{"test", {"test.nomad", source}}}, {}});
             BOOST_TEST(!compiler->compileFunctions(&context));
             BOOST_REQUIRE(context.getFirstError().has_value());
-            if (NomadString(source).find("= \"x\"") != NomadString::npos) {
+            if (NomadString(source).find("= 97") != NomadString::npos) {
                 BOOST_TEST(context.getFirstError()->message.find("read-only") != NomadString::npos);
             }
         }

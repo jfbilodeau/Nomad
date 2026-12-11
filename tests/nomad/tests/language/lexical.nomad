@@ -9,7 +9,7 @@ end
 it "keeps comment markers inside quoted strings" fun
     text = "a # b"
     expect text.length == 5
-    expect text[2] == "#"
+    expect text[2] == 35
     expect (text.startsWith "a ")
     expect (text.endsWith " b")
 end

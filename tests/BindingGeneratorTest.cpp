@@ -21,7 +21,7 @@ BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_direct_native_regis
     fixture.write("module.toml", "schema = 1\n[module]\nname = 'core'\n");
     fixture.setScript(
         "foreign class string\nforeign prop length:int\n"
-        "foreign prop [index:int]:string\n"
+        "foreign prop [index:int]:int\n"
         "foreign fun startsWith text:string return bool\n"
         "foreign fun toUpper return string\nend\n"
     );

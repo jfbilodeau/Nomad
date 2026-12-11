@@ -86,8 +86,8 @@ removed.
 
 Core source declares all existing string properties, methods, and the read-only
 indexer: `length`, `byteLength`, `isEmpty`, casing, trimming, case-sensitive
-searches, and `foreign prop [index:int]:string`. Their
-Unicode, embedded-null, read-only, and malformed-UTF-8 behavior is unchanged.
+searches, and `foreign prop [index:int]:int`. String indexing returns the Unicode
+code point as an integer, not a string. Other member behavior is unchanged.
 `byteLength` and `isEmpty` remain usable with malformed UTF-8. Operators retain
 their native registration. `StringBinding`
 aliases the generated core string handle; string parameters/results still use
@@ -108,7 +108,7 @@ foreign class string
     foreign prop length:int
     foreign prop byteLength:int
     foreign prop isEmpty:bool
-    foreign prop [index:int]:string
+    foreign prop [index:int]:int
     foreign fun contains text:string return bool
     foreign fun endsWith text:string return bool
     foreign fun startsWith text:string return bool
@@ -150,9 +150,10 @@ and calls the implementation directly. The string `getLength(machine)` overload
 counts Unicode code points; its existing parameterless `getLength()` remains
 the native byte count. The const `startsWith(machine, text)` method checks both
 strings for valid UTF-8 before comparing the full stored prefix.
-`getIndexedValue(machine, index)` returns an owning string containing one Unicode
-code point. It preserves embedded nulls and rejects malformed UTF-8, negative
-indices, and out-of-range indices.
+`getIndexedValue(machine, index)` and the generated
+`StringBinding::invokeGetIndexedValue(machine, index)` return a `NomadInteger`
+containing the Unicode code point; an embedded null returns zero. They reject
+malformed UTF-8, negative indices, and out-of-range indices.
 
 The casing and trimming methods return owning `NomadString` values. Generated marshalling
 returns an owned Nomad string without changing the receiver. The result remains

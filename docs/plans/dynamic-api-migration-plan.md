@@ -5218,6 +5218,35 @@ Stop for review. The string interface is now fully declared in
 core source. Further direct-native constructor/allocation and setter contracts,
 or comparison/animation-catalog behavior, require separate discussion.
 
+##### Integer code points from string indexing
+
+The user requested changing the string indexer result from a one-code-point
+string to int. Core now declares foreign prop [index:int]:int, and both native
+and generated host calls return NomadInteger. Generic indexers on other types
+retain their declared result types.
+
+String indices still count Unicode code points, not bytes or grapheme clusters.
+Embedded nulls return zero. Invalid UTF-8, negative/out-of-range indices, and
+read-only assignment retain their existing errors. No character-to-string API
+is included; that remains a later decision.
+
+Core bindings, affected fixtures, exact Unicode-value checks, ordinary Nomad
+string tests, and public documentation are updated.
+
+Validation completed with GCC only:
+
+- The nomad_test, nomadc, and nomad-runtime targets built successfully.
+- All 19 focused cases and 399 assertions passed. Exact values cover ASCII,
+  embedded nulls, combining marks, non-BMP characters, and U+10FFFF, with the
+  existing bounds, UTF-8, interpreter-recovery, and read-only checks retained.
+- The ordinary Nomad suite passed all 136 cases and 619 expectations.
+- Language/binding CTest shards and native build-contract integration passed.
+- Core binding freshness and refreshed strict MkDocs passed. Regenerated
+  TextMate output is unchanged. Whitespace checks passed.
+- No MSVC build, other-platform execution, or gameplay validation was run.
+
+Stop for review. Character-to-string conversion is not implemented.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

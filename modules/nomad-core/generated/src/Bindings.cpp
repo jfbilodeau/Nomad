@@ -34,7 +34,7 @@ const nomad::BindingType& typeContract0() {
         {
             {"contains", {"string"}, "bool"},
             {"endsWith", {"string"}, "bool"},
-            {"$indexer1$get", {"int"}, "string"},
+            {"$indexer1$get", {"int"}, "int"},
             {"startsWith", {"string"}, "bool"},
             {"toLower", {}, "string"},
             {"toUpper", {}, "string"},
@@ -154,7 +154,7 @@ nomad::NomadBoolean string::invokeEndsWith(
     return result.getValue().getBooleanValue();
 }
 
-nomad::NomadString string::invokeGetIndexedValue(
+nomad::NomadInteger string::invokeGetIndexedValue(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger indexArgument
 ) {
@@ -171,7 +171,7 @@ nomad::NomadString string::invokeGetIndexedValue(
         arguments
     );
 
-    return result.getValue().getStringObject()->getString();
+    return result.getValue().getIntegerValue();
 }
 
 nomad::NomadBoolean string::invokeStartsWith(
@@ -285,7 +285,7 @@ const nomad::BindingType& foreignTypeContract0() {
         {
             {"contains", {"string"}, "bool"},
             {"endsWith", {"string"}, "bool"},
-            {"$indexer1$get", {"int"}, "string"},
+            {"$indexer1$get", {"int"}, "int"},
             {"startsWith", {"string"}, "bool"},
             {"toLower", {}, "string"},
             {"toUpper", {}, "string"},

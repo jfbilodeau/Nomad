@@ -964,15 +964,16 @@ the [generated foreign bindings](embedding.md#source-declared-foreign-bindings).
 `private foreign prop [...]` follows ordinary member visibility rules.
 Source indexer declarations currently require class scope and do not accept `set`.
 
-Strings have a read-only `int` indexer. It returns one Unicode code point as a
-string, consistent with `length`, rather than one UTF-8 byte or a complete
-grapheme cluster. Negative indices, out-of-range indices, and invalid UTF-8 cause
-a runtime error. Assigning to a string index is a compile-time error.
+String indexing accepts an `int` index and returns the Unicode code point as
+an `int`, not a one-character string. Indices count code points, consistent with
+`length`, rather than UTF-8 bytes or complete grapheme clusters. An embedded null
+returns `0`. Negative indices, out-of-range indices, and invalid UTF-8 cause a
+runtime error. Assigning to a string index is a compile-time error.
 
 ```nomad
 text = "Nomad"
-letter = text[1] # "o"
-# text[1] = "a" # Invalid: string indexing is read-only.
+codePoint = text[1] # 111 (U+006F, "o")
+# text[1] = 97 # Invalid: string indexing is read-only.
 ```
 
 Indexing binds more tightly than binary operators. Parenthesize a compound

@@ -633,30 +633,31 @@ BOOST_AUTO_TEST_CASE(failed_method_preserves_object_mutations_and_restores_this)
 }
 
 BOOST_AUTO_TEST_CASE(string_indexing_handles_unicode_chains_and_precedence) {
-    for (const auto& [source, expected] : std::vector<std::pair<NomadString, NomadString>>{
-        {"return \"Nomad\"[1]", "o"},
-        {"return \"new\"[0]", "n"},
-        {"return \"[\"[0]", "["},
-        {"return \"]\"[0]", "]"},
-        {"return \"=\"[0]", "="},
-        {"return \"a\xC3\xA9\xF0\x9F\x98\x80\"[1]", "\xC3\xA9"},
-        {"return \"a\xC3\xA9\xF0\x9F\x98\x80\"[2]", "\xF0\x9F\x98\x80"},
-        {"return \"e\xCC\x81\"[1]", "\xCC\x81"},
-        {"return (\"nomad\".toUpper)[0]", "N"},
-        {"return \"Nomad\"[1 + 2].toUpper[0]", "A"},
-        {"fun name\nreturn \"Nomad\"\nend\nreturn (name)[4]", "d"},
-        {"return $\"letter={\"Nomad\"[1]}\"", "letter=o"},
+    for (const auto& [source, expected] : std::vector<std::pair<NomadString, NomadInteger>>{
+        {"return \"Nomad\"[1]", 111},
+        {"return \"new\"[0]", 110},
+        {"return \"[\"[0]", 91},
+        {"return \"]\"[0]", 93},
+        {"return \"=\"[0]", 61},
+        {"return \"a\xC3\xA9\xF0\x9F\x98\x80\"[1]", 0xE9},
+        {"return \"a\xC3\xA9\xF0\x9F\x98\x80\"[2]", 0x1F600},
+        {"return \"e\xCC\x81\"[1]", 0x301},
+        {"return \"\xF4\x8F\xBF\xBF\"[0]", 0x10FFFF},
+        {"return (\"nomad\".toUpper)[0]", 78},
+        {"return \"Nomad\"[1 + 2] + 1", 98},
+        {"fun name\nreturn \"Nomad\"\nend\nreturn (name)[4]", 100},
+        {"assert $\"codePoint={\"Nomad\"[1]}\" == \"codePoint=111\"\nreturn \"Nomad\"[1]", 111},
     }) {
         BOOST_TEST_CONTEXT(source) {
             const auto runtimeOwner = Runtime::create();
             auto& runtime = *runtimeOwner;
             auto virtualMachine = runtime.createVirtualMachine();
             const auto id = compileFunction(runtime, source);
+            BOOST_REQUIRE(runtime.getScriptFunction(id)->getReturnType() == runtime.getIntegerType());
             const auto before = Runtime::getObjectCount();
             RuntimeValue result;
             virtualMachine->executeFunction(id, {}, result);
-            BOOST_TEST(result.getStringObject()->getString() == expected);
-            runtime.getStringType()->freeValue(&result);
+            BOOST_TEST(result.getIntegerValue() == expected);
             BOOST_TEST(Runtime::getObjectCount() == before);
         }
     }
@@ -681,8 +682,9 @@ BOOST_AUTO_TEST_CASE(string_indexer_faults_and_interpreter_recovers) {
     BOOST_TEST(!context.getInterpreter().execute("(invalidText)[0]", context));
     BOOST_REQUIRE(context.hasError());
     BOOST_TEST(context.getFirstError()->message.find("UTF-8") != NomadString::npos);
-    BOOST_REQUIRE(context.getInterpreter().execute("\"hello\"[1].length", context));
-    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 1);
+    BOOST_REQUIRE(context.getInterpreter().execute("\"hello\"[1] + 1", context));
+    BOOST_TEST(context.getResult()->getType() == runtime.getIntegerType());
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 102);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_and_interpreted_indexers_keep_owner_identity_after_catalog_growth) {
