@@ -4943,6 +4943,150 @@ the default core-first startup cutover and removal of temporary legacy
 registration as a separate reviewed slice. Comparison and source animation
 sorting follow those prerequisites rather than being added implicitly.
 
+##### Direct string startsWith method: implemented and validated
+
+The user approved migrating one existing method, not adding functionality:
+core source now declares foreign fun startsWith text:string return bool.
+NomadStringObject implements the const native method with an explicit caller VM.
+Both legacy/default registration and the opt-in core-first path call that same
+implementation; no wrapper object, copied native state, or retained VM is added.
+
+The method preserves case-sensitive prefix matching, empty prefixes, multibyte
+text, embedded nulls, and full-string argument marshalling. Both operands must
+be valid UTF-8, including when a prefix is empty. Invalid operands retain the
+existing explicit fault message. Other string methods and their validation
+remain unchanged.
+
+Generated ordinary-method concepts now accept either const or non-const C++
+implementations with otherwise exact VM/parameter/return signatures. Getters
+still require their const signature and setters their mutable signature. This
+does not add source-level const syntax, conversions, or new VM instructions.
+
+Validation completed:
+
+- The existing GCC language and binding CTests passed directly before changes.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- Language/native-member, binding, and native implementation contract CTests
+  passed on both compilers. Three new method-specific cases reject missing
+  methods, incorrect string argument signatures, and declared-but-undefined
+  methods; all 13 compile/link-negative cases and existing freshness checks pass.
+- Two focused runtime cases cover both startup paths: compiled Nomad calls and
+  generated host calls check string arguments/boolean results, case sensitivity,
+  empty inputs, multibyte prefixes, embedded nulls, invalid operands, fabricated
+  receiver rejection, and typed native-call lifetime cleanup. Compile-time
+  probes verify both const and mutable methods and reject wrong signatures.
+- Fault-cleanup assertions target the typed native-call boundary. Existing
+  compiled-script exception unwinding is not changed or claimed by this slice.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations.
+- All six retained binding inventories are current. TextMate output is unchanged.
+  Updated embedding documentation passed regenerated staging and strict MkDocs.
+- The whitespace check passed and the owned grammar probe was removed. The
+  attached editor snapshot was read only; only repository files were edited.
+- Full unit suites, default core-first startup migration, other platforms,
+  native constructors/setters, comparison, and gameplay were not validated.
+
+Stop for review. Next review migrating one existing string-returning method,
+such as toUpper, to exercise owned string-result marshalling. Keep setters,
+constructor allocation/ownership policy, and default bootstrap cutover as
+separate reviewed increments; do not extend the string API or resume animation
+catalog/sorting changes implicitly.
+
+##### String counter removal and direct uppercase results: implemented; build/smoke validated
+
+The user approved removing the duplicate string-only instrumentation and
+continuing with the existing string-returning toUpper method. The user also
+requested holding off all unit-test execution; validation for this increment
+therefore consists of compilation, focused host smoke checks, and generated/
+documentation checks only.
+
+NomadStringObject no longer has s_liveCount, its per-instance counted flag, or
+getLiveCount. RuntimeValue::getLiveStringCount is removed too, without a shim or
+replacement counter. Strings continue participating in Runtime::getObjectCount;
+their reference counting and shared-empty-string lifetime are unchanged.
+
+Lifetime coverage now uses that existing object counter. Adjacent redundant
+string/object snapshots and assertions were merged. String-only checks were
+migrated, priming the shared empty value where needed. FunctionOutcome's
+string-only execution delta was retired: a general object delta during execution
+would also count legitimate retained closures and lazy cached arrays. Those
+cases use test/helper teardown scopes instead, retaining existing per-call
+object/reference checks. The captured-string case explicitly counts its closure
+as well. The counter-only instrumentation test was removed.
+
+Core source now declares foreign fun toUpper return string. A const native
+NomadStringObject method returns an owning NomadString, and the generated direct
+entry point marshals that result. Legacy/default registration uses the same
+implementation. Unicode uppercase behavior, embedded nulls, original receiver
+contents, and the malformed-UTF-8 fault message are preserved. No new source API,
+constructor/setter policy, VM instruction, or bootstrap cutover is introduced.
+
+Focused unit coverage was added for owned returned text, receiver/VM lifetime
+independence, malformed input, and native payload rejection. Existing signature
+probes and future compile/link fixtures were kept consistent with the expanded
+interface. These tests were compiled, not executed.
+
+Validation completed:
+
+- MSVC and CLion GCC nomad_test targets built successfully, compiling the
+  production changes and all affected test sources.
+- A small ordinary host smoke compiled and ran against each compiler's language
+  library. Both legacy/default and explicit core-first startup passed repeated
+  source/native calls, empty/multibyte/embedded-null uppercase results, unchanged
+  receivers, returned values retained after invoking VMs were destroyed, exact
+  UTF-8 errors, fabricated receiver rejection, and whole-scope object cleanup.
+- All six retained binding inventories are current. TextMate output is unchanged.
+- Updated embedding documentation passed regenerated staging and strict MkDocs.
+- The retired instrumentation has no remaining source/include/test references.
+  The whitespace check passed; owned migration/smoke artifacts were removed.
+- No CTest, unit executable, ordinary Nomad test suite, or compile/link-negative
+  test runner was executed. Migrated lifetime assertions remain runtime-unverified
+  until the user resumes unit tests. Other platforms and gameplay were not run.
+
+Stop for review. Next review the remaining existing string properties and
+methods as a bounded migration now that getters, string arguments, and owning
+string results have been smoke-checked. Keep foreign indexer declarations,
+native constructors/setters, comparison, and default core-first startup as
+separate decisions. Resume deferred unit validation only with approval.
+
+##### Remaining existing string members: migrated; MSVC build/smoke validated
+
+Core source now declares the remaining existing properties and methods:
+byteLength, isEmpty, toLower, trim, trimStart, trimEnd, endsWith, and contains.
+Together with length, startsWith, and toUpper, these use generated direct
+bindings in the opt-in core-first path. Default/legacy registration calls the
+same native implementations rather than retaining separate method bodies.
+The existing string indexer stays natively registered and unchanged.
+
+Unicode casing/whitespace, case-sensitive searches, embedded nulls, owned
+string results, and exact UTF-8 fault messages are preserved. byteLength and
+isEmpty still operate on malformed UTF-8; searches still validate both operands
+even for empty searches. No additional public string API, constructor/setter
+policy, comparison operation, or default bootstrap change was introduced.
+
+Existing concept probes and negative-contract stubs were kept consistent with
+the expanded interface, and the core consumer case now includes the migrated
+members. Unit execution remains paused.
+
+Validation completed:
+
+- Used MSVC only: one nomad-language production build and one focused host smoke
+  compilation. No GCC build or unit-target rebuild was performed.
+- The smoke passed with default and explicit core-first startup. It exercised
+  properties, Unicode casing/trimming, null-containing/case-sensitive searches,
+  empty searches, malformed receivers/arguments, raw properties on malformed
+  input, returned text outliving its VM, and whole-scope object cleanup. Compiled
+  source also exercised the unchanged Unicode string indexer.
+- The affected core binding inventory is current. Generated TextMate output is
+  unchanged. Refreshed strict MkDocs and the whitespace check passed.
+- Owned smoke artifacts were removed. Unit/negative-contract runners,
+  other platforms, and gameplay were not run.
+
+Stop for review. Next review switching normal startup to core-first and removing
+the temporary legacy string declarations, while retaining shared compilation
+for optional modules and explicit failure/ownership contracts for standalone
+hosts. Foreign indexer syntax, constructor/setter support, and comparison remain
+separate decisions. Resume deferred unit validation only with approval.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

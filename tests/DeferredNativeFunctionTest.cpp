@@ -19,12 +19,14 @@
 
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Documentation.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <BindingTestFixture.hpp>
 #include <LanguageTestFixture.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
@@ -743,6 +745,12 @@ BOOST_AUTO_TEST_CASE(foreign_templates_infer_unqualified_type_variables_and_reus
 }
 
 BOOST_AUTO_TEST_CASE(foreign_templates_substitute_nested_returns_from_static_signature_selectors) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     SystemLanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     fixture.addFunction("main",
@@ -785,7 +793,6 @@ BOOST_AUTO_TEST_CASE(foreign_templates_substitute_nested_returns_from_static_sig
     BOOST_TEST(selectedTypes.size() == 3U);
     BOOST_CHECK(std::ranges::find(selectedTypes, runtime.getTypeByName("Query")) != selectedTypes.end());
     BOOST_TEST(runtime.getNativeFunctionTemplate(runtime.getFunctionId("empty"))->getSpecializations().size() == 2U);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(foreign_templates_infer_trailing_callback_types_without_changing_invocation) {
@@ -1033,6 +1040,12 @@ BOOST_AUTO_TEST_CASE(foreign_caller_information_accepts_ordinary_host_values_and
 }
 
 BOOST_AUTO_TEST_CASE(foreign_template_overloads_keep_full_parameter_lists_after_source_selection) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     fixture.addFunction("main",
         "foreign fun echo value:Value file:filename line:linenumber return Value\n"
@@ -1071,7 +1084,6 @@ BOOST_AUTO_TEST_CASE(foreign_template_overloads_keep_full_parameter_lists_after_
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 42);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

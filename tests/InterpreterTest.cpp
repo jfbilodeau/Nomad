@@ -5,10 +5,12 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/Type.hpp>
@@ -195,6 +197,8 @@ BOOST_AUTO_TEST_CASE(interpreters_and_contexts_use_their_bound_virtual_machine) 
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_typed_values_own_complete_nested_storage_and_keep_moves_stable) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("ValueEmpty");
@@ -213,7 +217,6 @@ BOOST_AUTO_TEST_CASE(interpreter_typed_values_own_complete_nested_storage_and_ke
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(outerId, "empty", empty).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(outerId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         std::array<RuntimeValue, 5> source{};
@@ -275,12 +278,13 @@ BOOST_AUTO_TEST_CASE(interpreter_typed_values_own_complete_nested_storage_and_ke
         BOOST_TEST(source[2].getObjectValue()->getReferenceCount() == 1U);
         BOOST_TEST(source[3].getObjectValue()->getReferenceCount() == 1U);
         outer->freeValue(source.data());
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_executes_whole_struct_reads_and_assignments_from_host_storage) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto pairId = runtime.registerStruct("ConsolePair");
@@ -292,7 +296,6 @@ BOOST_AUTO_TEST_CASE(interpreter_executes_whole_struct_reads_and_assignments_fro
     runtime.getTypeManager().finalizeCompositeFieldLayout(pairId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     auto machine = runtime.createVirtualMachine();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -353,12 +356,17 @@ BOOST_AUTO_TEST_CASE(interpreter_executes_whole_struct_reads_and_assignments_fro
             context.setVoidResult();
             BOOST_TEST(context.getResult()->getStorage().empty());
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(frame_interpreter_copies_and_replaces_aggregate_parameters_and_locals_by_physical_offset) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto visits = 0;
@@ -467,14 +475,11 @@ BOOST_AUTO_TEST_CASE(frame_interpreter_copies_and_replaces_aggregate_parameters_
         "assert source.leaf.number == 7\nreturn result");
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 29);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(visits == 3);
@@ -625,6 +630,8 @@ BOOST_AUTO_TEST_CASE(interpreter_reports_source_execution_failures_as_diagnostic
 
 BOOST_AUTO_TEST_CASE(frame_interpreter_reads_live_parameters_locals_and_calls_on_active_vm)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     runtime.registerNativeFunction("test.native",
@@ -678,12 +685,12 @@ BOOST_AUTO_TEST_CASE(frame_interpreter_reads_live_parameters_locals_and_calls_on
     RuntimeValue text;
     text.setStringValue("hello");
 #ifdef NOMAD_DEBUG
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
 #endif
     const std::array captures{RuntimeValue{NomadInteger{6}}};
     machine->run(function, {RuntimeValue{NomadInteger{40}}, text}, captures);
 #ifdef NOMAD_DEBUG
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 #endif
     text.freeObjectValue();
 }
@@ -980,6 +987,8 @@ BOOST_AUTO_TEST_CASE(interpreter_context_executes_single_line_assignments_and_ex
 
 BOOST_AUTO_TEST_CASE(interactive_native_overloads_use_the_selected_return_type_in_either_order)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     for (const auto voidFirst : {false, true}) {
         const auto runtimeOwner = Runtime::create();
         auto& runtime = *runtimeOwner;
@@ -1009,7 +1018,7 @@ BOOST_AUTO_TEST_CASE(interactive_native_overloads_use_the_selected_return_type_i
         BOOST_REQUIRE((voidFirst ? registerValue() : registerVoid()).isValid());
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
-        const auto stringsBefore = RuntimeValue::getLiveStringCount();
+        const auto objectsBefore = Runtime::getObjectCount();
         {
             InterpreterContext context(interpreter);
             BOOST_REQUIRE(interpreter.execute("input.pick 7", context));
@@ -1045,12 +1054,14 @@ BOOST_AUTO_TEST_CASE(interactive_native_overloads_use_the_selected_return_type_i
             BOOST_TEST(valueCalls == 2);
         }
 
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(interactive_source_overloads_preserve_void_calls_and_owned_results_in_either_order)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     for (const auto voidFirst : {false, true}) {
         nomad::test::LanguageTestFixture fixture;
         const auto voidDeclaration = NomadString{
@@ -1069,7 +1080,7 @@ BOOST_AUTO_TEST_CASE(interactive_source_overloads_preserve_void_calls_and_owned_
         auto& runtime = fixture.getRuntime();
         runtime.initializeScripts();
         const Interpreter interpreter(fixture.getVirtualMachine());
-        const auto stringsBefore = RuntimeValue::getLiveStringCount();
+        const auto objectsBefore = Runtime::getObjectCount();
         {
             InterpreterContext context(interpreter);
             BOOST_REQUIRE(interpreter.execute("input.pick \"source result\"", context));
@@ -1087,7 +1098,7 @@ BOOST_AUTO_TEST_CASE(interactive_source_overloads_preserve_void_calls_and_owned_
             BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 2);
         }
 
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 

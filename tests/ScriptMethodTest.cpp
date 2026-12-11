@@ -6,10 +6,12 @@
 #include <nomad/interpreter/InterpreterReceiver.hpp>
 
 #include <nomad/script/Closure.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <array>
@@ -216,6 +218,12 @@ BOOST_AUTO_TEST_CASE(auto_static_methods_keep_their_owner_and_support_type_and_i
 }
 
 BOOST_AUTO_TEST_CASE(auto_static_inference_counts_receiver_captures_and_preserves_dynamic_formatting) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     for (const auto* declaration : {"class", "struct"}) {
         LanguageTestFixture fixture;
         auto& runtime = fixture.getRuntime();
@@ -244,7 +252,6 @@ BOOST_AUTO_TEST_CASE(auto_static_inference_counts_receiver_captures_and_preserve
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.text == "7");
-        BOOST_TEST(outcome.leakedStrings == 0);
         const auto* owner = runtime.getTypeByName("Counter")->asCompositeType();
         for (const auto* name : {"read", "captured", "literal"}) {
             BOOST_TEST(owner->getMethod(name)->getReceiverType() == nullptr);
@@ -545,6 +552,12 @@ BOOST_AUTO_TEST_CASE(interpreter_privacy_uses_lexical_frames_without_restricting
 }
 
 BOOST_AUTO_TEST_CASE(private_constructors_keep_lexical_access_in_factories_callbacks_and_formats) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     for (const auto* declaration : {"class", "struct"}) {
         LanguageTestFixture fixture;
         auto& runtime = fixture.getRuntime();
@@ -572,7 +585,6 @@ BOOST_AUTO_TEST_CASE(private_constructors_keep_lexical_access_in_factories_callb
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.text == "value:9");
-        BOOST_TEST(outcome.leakedStrings == 0);
     }
 }
 
@@ -777,6 +789,12 @@ BOOST_AUTO_TEST_CASE(property_getters_and_setters_enforce_return_and_member_cont
 }
 
 BOOST_AUTO_TEST_CASE(property_returned_structs_are_snapshots_with_explicit_whole_value_writeback) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     for (const auto& declaration : {"class", "struct"}) {
         const auto outcome = runSource(
             "struct Point\nx = 1\ntext = \"owned\"\n"
@@ -795,7 +813,6 @@ BOOST_AUTO_TEST_CASE(property_returned_structs_are_snapshots_with_explicit_whole
         BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 5);
-        BOOST_TEST(outcome.leakedStrings == 0);
     }
 }
 
@@ -899,6 +916,12 @@ BOOST_AUTO_TEST_CASE(property_accessors_preserve_receiver_and_value_captures_in_
 }
 
 BOOST_AUTO_TEST_CASE(overloads_resolve_by_owner_arity_and_argument_type) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "class Calculator\nbase = 10\n"
         "fun value\nreturn this.base\nend\n"
@@ -915,10 +938,15 @@ BOOST_AUTO_TEST_CASE(overloads_resolve_by_owner_arity_and_argument_type) {
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 29);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(methods_restore_receivers_after_nested_calls_and_argument_evaluation) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "class Child\nvalue = 2\n"
         "fun accept number:int\nthis.value = number\nreturn this\nend\n"
@@ -932,7 +960,6 @@ BOOST_AUTO_TEST_CASE(methods_restore_receivers_after_nested_calls_and_argument_e
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 14);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_interpreter_and_host_methods_preserve_parameter_copies) {
@@ -1144,6 +1171,12 @@ BOOST_AUTO_TEST_CASE(dynamic_formatting_reads_constructor_method_and_captured_re
 }
 
 BOOST_AUTO_TEST_CASE(frame_interpretation_reads_and_writes_constructor_and_method_bindings) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto constructorsSeen = 0;
@@ -1191,7 +1224,6 @@ BOOST_AUTO_TEST_CASE(frame_interpretation_reads_and_writes_constructor_and_metho
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE(!outcome.fault.has_value());
     BOOST_TEST(outcome.text == "22");
-    BOOST_TEST(outcome.leakedStrings == 0);
     BOOST_TEST(constructorsSeen == 1);
     BOOST_TEST(methodsSeen == 1);
 }
@@ -1213,6 +1245,8 @@ BOOST_AUTO_TEST_CASE(invalid_method_calls_report_source_diagnostics) {
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_host_script_methods_return_owned_values_and_preserve_argument_copies) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     fixture.addFunction("hostMethodTypes",
         "class HostMethodCounter\nvalue = 0\nlabel = \"initial\"\n"
@@ -1228,7 +1262,6 @@ BOOST_AUTO_TEST_CASE(interpreter_host_script_methods_return_owned_values_and_pre
     const auto echo = runtime.resolveMethod(type, "echo", {runtime.getStringType()});
     const auto readLabel = runtime.resolveMethod(type, "readLabel", {});
     BOOST_REQUIRE(add.isResolved() && clear.isResolved() && echo.isResolved() && readLabel.isResolved());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     {
         std::optional<InterpreterValue> retainedReceiver;
@@ -1275,7 +1308,6 @@ BOOST_AUTO_TEST_CASE(interpreter_host_script_methods_return_owned_values_and_pre
         BOOST_TEST(retainedReceiver->getValue().getObjectValue()->getReferenceCount() == 1U);
         BOOST_TEST(retainedText->getValue().getStringValue() == "BORROWED");
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
@@ -1316,6 +1348,8 @@ BOOST_AUTO_TEST_CASE(interpreter_methods_evaluate_the_receiver_before_right_to_l
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_and_host_object_methods_copy_struct_arguments_and_return_owned_structs) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     CallableId emptyMethodId;
@@ -1364,7 +1398,6 @@ BOOST_AUTO_TEST_CASE(interpreter_and_host_object_methods_copy_struct_arguments_a
     const auto read = runtime.resolveMethod(owner, "read", {type});
     BOOST_REQUIRE(exchange.isResolved() && emptyMethod.isResolved() && consume.isResolved() && read.isResolved());
     emptyMethodId = emptyMethod.id;
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -1424,7 +1457,6 @@ BOOST_AUTO_TEST_CASE(interpreter_and_host_object_methods_copy_struct_arguments_a
             BOOST_TEST(retained->getStorage()[0].getIntegerValue() == 10);
             BOOST_TEST(retained->getStorage()[1].getStringValue() == "updated");
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(frameVisits == 9);

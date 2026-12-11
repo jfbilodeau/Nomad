@@ -142,8 +142,4 @@ void RuntimeValue::freeObjectValue() noexcept {
     m_objectValue = nullptr;
 }
 
-NomadInteger RuntimeValue::getLiveStringCount() {
-    return NomadStringObject::getLiveCount();
-}
-
 } // namespace nomad

@@ -22,15 +22,10 @@ void faultOnInvalidUtf8(VirtualMachine* virtualMachine, const NomadStringView te
     }
 }
 
-void validateSearchOperands(VirtualMachine* virtualMachine, const NomadString& receiver, const NomadString& search,
-                            const NomadString& memberName) {
-    faultOnInvalidUtf8(virtualMachine, receiver, memberName);
-    faultOnInvalidUtf8(virtualMachine, search, memberName);
-}
-
 } // namespace
 
-void registerLegacyStringLength(Runtime* runtime) {
+void registerLegacyStringMembers(Runtime* runtime) {
+    const auto stringTypeId = runtime->getStringType()->getId();
     const auto lengthId = runtime->registerNativeClassProperty(runtime->getStringType()->getId(), {
         .valueType = runtime->getIntegerType(),
         .name = "length",
@@ -42,6 +37,133 @@ void registerLegacyStringLength(Runtime* runtime) {
     });
     if (lengthId.isInvalid()) {
         throw NomadException("Failed to register string length");
+    }
+
+    const auto startsWithId = runtime->registerNativeClassMethod(runtime->getStringType()->getId(), {
+        .name = "startsWith",
+        .parameters = {{runtime->getStringType()->getId(), "text", NomadParamDoc("The text to find")}},
+        .returnTypeId = runtime->getBooleanType()->getId(),
+        .function = [](VirtualMachine* machine) {
+            machine->setBooleanResult(machine->getThisAs<NomadStringObject>()->startsWith(
+                *machine,
+                machine->getStringParameter(0)->getString()
+            ));
+        },
+        .documentation = NomadDoc("Return true when the string starts with the given text.")
+    });
+    if (startsWithId.isInvalid()) {
+        throw NomadException("Failed to register string startsWith");
+    }
+
+    const auto toUpperId = runtime->registerNativeClassMethod(runtime->getStringType()->getId(), {
+        .name = "toUpper",
+        .parameters = {},
+        .returnTypeId = runtime->getStringType()->getId(),
+        .function = [](VirtualMachine* machine) {
+            machine->setStringResult(machine->getThisAs<NomadStringObject>()->toUpper(*machine));
+        },
+        .documentation = NomadDoc("Return an uppercase copy of the string.")
+    });
+    if (toUpperId.isInvalid()) {
+        throw NomadException("Failed to register string toUpper");
+    }
+
+    const auto byteLengthId = runtime->registerNativeClassProperty(stringTypeId, {
+        .valueType = runtime->getIntegerType(),
+        .name = "byteLength",
+        .getter = [](VirtualMachine* machine, RuntimeValue& result) {
+            result.setIntegerValue(machine->getThisAs<NomadStringObject>()->getByteLength(*machine));
+        },
+        .setter = {},
+        .documentation = NomadDoc("The number of bytes in the UTF-8 encoding of the string.")
+    });
+
+    const auto isEmptyId = runtime->registerNativeClassProperty(stringTypeId, {
+        .valueType = runtime->getBooleanType(),
+        .name = "isEmpty",
+        .getter = [](VirtualMachine* machine, RuntimeValue& result) {
+            result.setBooleanValue(machine->getThisAs<NomadStringObject>()->getIsEmpty(*machine));
+        },
+        .setter = {},
+        .documentation = NomadDoc("True when the string is empty.")
+    });
+    if (byteLengthId.isInvalid() || isEmptyId.isInvalid()) {
+        throw NomadException("Failed to register string properties");
+    }
+
+    const auto toLowerId = runtime->registerNativeClassMethod(stringTypeId, {
+        .name = "toLower",
+        .parameters = {},
+        .returnTypeId = stringTypeId,
+        .function = [](VirtualMachine* machine) {
+            machine->setStringResult(machine->getThisAs<NomadStringObject>()->toLower(*machine));
+        },
+        .documentation = NomadDoc("Return a lowercase copy of the string.")
+    });
+
+    const auto trimId = runtime->registerNativeClassMethod(stringTypeId, {
+        .name = "trim",
+        .parameters = {},
+        .returnTypeId = stringTypeId,
+        .function = [](VirtualMachine* machine) {
+            machine->setStringResult(machine->getThisAs<NomadStringObject>()->trim(*machine));
+        },
+        .documentation = NomadDoc("Return a copy with whitespace removed from both ends.")
+    });
+
+    const auto trimStartId = runtime->registerNativeClassMethod(stringTypeId, {
+        .name = "trimStart",
+        .parameters = {},
+        .returnTypeId = stringTypeId,
+        .function = [](VirtualMachine* machine) {
+            machine->setStringResult(machine->getThisAs<NomadStringObject>()->trimStart(*machine));
+        },
+        .documentation = NomadDoc("Return a copy with whitespace removed from the beginning.")
+    });
+
+    const auto trimEndId = runtime->registerNativeClassMethod(stringTypeId, {
+        .name = "trimEnd",
+        .parameters = {},
+        .returnTypeId = stringTypeId,
+        .function = [](VirtualMachine* machine) {
+            machine->setStringResult(machine->getThisAs<NomadStringObject>()->trimEnd(*machine));
+        },
+        .documentation = NomadDoc("Return a copy with whitespace removed from the end.")
+    });
+
+    const auto stringSearchParameters = std::vector<ParameterDefinition>{
+        {stringTypeId, "text", NomadParamDoc("The text to find")},
+    };
+
+    const auto endsWithId = runtime->registerNativeClassMethod(stringTypeId, {
+        .name = "endsWith",
+        .parameters = stringSearchParameters,
+        .returnTypeId = runtime->getTypeId("bool"),
+        .function = [](VirtualMachine* machine) {
+            machine->setBooleanResult(machine->getThisAs<NomadStringObject>()->endsWith(
+                *machine,
+                machine->getStringParameter(0)->getString()
+            ));
+        },
+        .documentation = NomadDoc("Return true when the string ends with the given text.")
+    });
+
+    const auto containsId = runtime->registerNativeClassMethod(stringTypeId, {
+        .name = "contains",
+        .parameters = stringSearchParameters,
+        .returnTypeId = runtime->getTypeId("bool"),
+        .function = [](VirtualMachine* machine) {
+            machine->setBooleanResult(machine->getThisAs<NomadStringObject>()->contains(
+                *machine,
+                machine->getStringParameter(0)->getString()
+            ));
+        },
+        .documentation = NomadDoc("Return true when the string contains the given text.")
+    });
+    if (toLowerId.isInvalid() || trimId.isInvalid() ||
+        trimStartId.isInvalid() || trimEndId.isInvalid() ||
+        endsWithId.isInvalid() || containsId.isInvalid()) {
+        throw NomadException("Failed to register string methods");
     }
 }
 
@@ -67,144 +189,6 @@ void registerBuiltInNativeMembers(Runtime* runtime) {
     });
     if (indexerId.isInvalid()) {
         throw NomadException("Failed to register string indexer");
-    }
-    const auto byteLengthId = runtime->registerNativeClassProperty(stringTypeId, {
-        .valueType = runtime->getIntegerType(),
-        .name = "byteLength",
-        .getter = [](VirtualMachine* machine, RuntimeValue& result) {
-            result.setIntegerValue(static_cast<NomadInteger>(machine->getThisAs<NomadStringObject>()->getLength()));
-        },
-        .setter = {},
-        .documentation = NomadDoc("The number of bytes in the UTF-8 encoding of the string.")
-    });
-
-    const auto isEmptyId = runtime->registerNativeClassProperty(stringTypeId, {
-        .valueType = runtime->getBooleanType(),
-        .name = "isEmpty",
-        .getter = [](VirtualMachine* machine, RuntimeValue& result) {
-            result.setBooleanValue(machine->getThisAs<NomadStringObject>()->getString().empty());
-        },
-        .setter = {},
-        .documentation = NomadDoc("True when the string is empty.")
-    });
-    if (byteLengthId.isInvalid() || isEmptyId.isInvalid()) {
-        throw NomadException("Failed to register string properties");
-    }
-
-    const auto toUpperId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "toUpper",
-        .parameters = {},
-        .returnTypeId = stringTypeId,
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            faultOnInvalidUtf8(virtualMachine, text, "toUpper");
-            virtualMachine->setStringResult(stringToUpper(text));
-        },
-        .documentation = NomadDoc("Return an uppercase copy of the string.")
-    });
-
-    const auto toLowerId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "toLower",
-        .parameters = {},
-        .returnTypeId = stringTypeId,
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            faultOnInvalidUtf8(virtualMachine, text, "toLower");
-            virtualMachine->setStringResult(stringToLower(text));
-        },
-        .documentation = NomadDoc("Return a lowercase copy of the string.")
-    });
-
-    const auto trimId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "trim",
-        .parameters = {},
-        .returnTypeId = stringTypeId,
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            faultOnInvalidUtf8(virtualMachine, text, "trim");
-            virtualMachine->setStringResult(stringTrimCopy(text));
-        },
-        .documentation = NomadDoc("Return a copy with whitespace removed from both ends.")
-    });
-
-    const auto trimStartId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "trimStart",
-        .parameters = {},
-        .returnTypeId = stringTypeId,
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            faultOnInvalidUtf8(virtualMachine, text, "trimStart");
-            virtualMachine->setStringResult(stringLeftTrimCopy(text));
-        },
-        .documentation = NomadDoc("Return a copy with whitespace removed from the beginning.")
-    });
-
-    const auto trimEndId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "trimEnd",
-        .parameters = {},
-        .returnTypeId = stringTypeId,
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            faultOnInvalidUtf8(virtualMachine, text, "trimEnd");
-            virtualMachine->setStringResult(stringRightTrimCopy(text));
-        },
-        .documentation = NomadDoc("Return a copy with whitespace removed from the end.")
-    });
-
-    const auto stringSearchParameters = std::vector<ParameterDefinition>{
-        {stringTypeId, "text", NomadParamDoc("The text to find")},
-    };
-
-    const auto startsWithId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "startsWith",
-        .parameters = stringSearchParameters,
-        .returnTypeId = runtime->getTypeId("bool"),
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            const auto& search = virtualMachine->getStringParameter(0)->getString();
-            validateSearchOperands(virtualMachine, text, search, "startsWith");
-            virtualMachine->setBooleanResult(text.starts_with(search));
-        },
-        .documentation = NomadDoc("Return true when the string starts with the given text.")
-    });
-
-    const auto endsWithId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "endsWith",
-        .parameters = stringSearchParameters,
-        .returnTypeId = runtime->getTypeId("bool"),
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            const auto& search = virtualMachine->getStringParameter(0)->getString();
-            validateSearchOperands(virtualMachine, text, search, "endsWith");
-            virtualMachine->setBooleanResult(text.ends_with(search));
-        },
-        .documentation = NomadDoc("Return true when the string ends with the given text.")
-    });
-
-    const auto containsId = runtime->registerNativeClassMethod(stringTypeId, {
-        .name = "contains",
-        .parameters = stringSearchParameters,
-        .returnTypeId = runtime->getTypeId("bool"),
-        .function = [](VirtualMachine* virtualMachine) {
-            const auto* instance = virtualMachine->getThisAs<NomadStringObject>();
-            const auto& text = instance->getString();
-            const auto& search = virtualMachine->getStringParameter(0)->getString();
-            validateSearchOperands(virtualMachine, text, search, "contains");
-            virtualMachine->setBooleanResult(text.find(search) != NomadString::npos);
-        },
-        .documentation = NomadDoc("Return true when the string contains the given text.")
-    });
-    if (toUpperId.isInvalid() || toLowerId.isInvalid() || trimId.isInvalid() ||
-        trimStartId.isInvalid() || trimEndId.isInvalid() || startsWithId.isInvalid() ||
-        endsWithId.isInvalid() || containsId.isInvalid()) {
-        throw NomadException("Failed to register string methods");
     }
 }
 

@@ -4,45 +4,21 @@
 
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/String.hpp>
+
 #include <boost/locale/encoding_utf.hpp>
 
-#include <atomic>
 #include <utility>
 
 namespace nomad {
 
-namespace {
-
-#ifdef NOMAD_DEBUG
-std::atomic<NomadInteger> s_liveCount{0};
-#endif
-
-} // namespace
-
-NomadStringObject::NomadStringObject(NomadString text, const bool counted):
-    m_text(std::move(text)),
-    m_counted(counted)
-{
-#ifdef NOMAD_DEBUG
-    if (m_counted) {
-        ++s_liveCount;
-    }
-#endif
-}
-
-NomadStringObject::~NomadStringObject() {
-#ifdef NOMAD_DEBUG
-    if (m_counted) {
-        --s_liveCount;
-    }
-#endif
-}
+NomadStringObject::NomadStringObject(NomadString text):
+    m_text(std::move(text))
+{}
 
 NomadStringObject* NomadStringObject::createEmpty() {
     // Intentionally never released: the shared empty string lives for the whole process.
-    static auto* const emptyString = [] {
-        return new NomadStringObject(NomadString(), false);
-    }();
+    static auto* const emptyString = new NomadStringObject(NomadString());
 
     emptyString->addRef();
 
@@ -54,7 +30,7 @@ NomadStringObject* NomadStringObject::create(const NomadStringView text) {
         return createEmpty();
     }
 
-    return new NomadStringObject(NomadString(text), true);
+    return new NomadStringObject(NomadString(text));
 }
 
 NomadStringObject* NomadStringObject::create(const NomadChar* text) {
@@ -63,6 +39,14 @@ NomadStringObject* NomadStringObject::create(const NomadChar* text) {
 
 NomadStringObject* NomadStringObject::create(const NomadString& text) {
     return create(NomadStringView(text));
+}
+
+NomadInteger NomadStringObject::getByteLength(VirtualMachine&) const {
+    return static_cast<NomadInteger>(m_text.size());
+}
+
+NomadBoolean NomadStringObject::getIsEmpty(VirtualMachine&) const {
+    return m_text.empty();
 }
 
 NomadInteger NomadStringObject::getLength(VirtualMachine& machine) const {
@@ -75,12 +59,68 @@ NomadInteger NomadStringObject::getLength(VirtualMachine& machine) const {
     }
 }
 
-NomadInteger NomadStringObject::getLiveCount() noexcept {
-#ifdef NOMAD_DEBUG
-    return s_liveCount.load();
-#else
-    return 0;
-#endif
+NomadBoolean NomadStringObject::contains(VirtualMachine& machine, const NomadString& text) const {
+    if (!isValidUtf8(m_text) || !isValidUtf8(text)) {
+        machine.fault("Native string member 'contains' requires valid UTF-8");
+    }
+
+    return m_text.find(text) != NomadString::npos;
+}
+
+NomadBoolean NomadStringObject::endsWith(VirtualMachine& machine, const NomadString& text) const {
+    if (!isValidUtf8(m_text) || !isValidUtf8(text)) {
+        machine.fault("Native string member 'endsWith' requires valid UTF-8");
+    }
+
+    return m_text.ends_with(text);
+}
+
+NomadBoolean NomadStringObject::startsWith(VirtualMachine& machine, const NomadString& text) const {
+    if (!isValidUtf8(m_text) || !isValidUtf8(text)) {
+        machine.fault("Native string member 'startsWith' requires valid UTF-8");
+    }
+
+    return m_text.starts_with(text);
+}
+
+NomadString NomadStringObject::toLower(VirtualMachine& machine) const {
+    if (!isValidUtf8(m_text)) {
+        machine.fault("Native string member 'toLower' requires valid UTF-8");
+    }
+
+    return stringToLower(m_text);
+}
+
+NomadString NomadStringObject::toUpper(VirtualMachine& machine) const {
+    if (!isValidUtf8(m_text)) {
+        machine.fault("Native string member 'toUpper' requires valid UTF-8");
+    }
+
+    return stringToUpper(m_text);
+}
+
+NomadString NomadStringObject::trim(VirtualMachine& machine) const {
+    if (!isValidUtf8(m_text)) {
+        machine.fault("Native string member 'trim' requires valid UTF-8");
+    }
+
+    return stringTrimCopy(m_text);
+}
+
+NomadString NomadStringObject::trimEnd(VirtualMachine& machine) const {
+    if (!isValidUtf8(m_text)) {
+        machine.fault("Native string member 'trimEnd' requires valid UTF-8");
+    }
+
+    return stringRightTrimCopy(m_text);
+}
+
+NomadString NomadStringObject::trimStart(VirtualMachine& machine) const {
+    if (!isValidUtf8(m_text)) {
+        machine.fault("Native string member 'trimStart' requires valid UTF-8");
+    }
+
+    return stringLeftTrimCopy(m_text);
 }
 
 } // namespace nomad

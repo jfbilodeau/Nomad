@@ -2,6 +2,7 @@
 
 #include <FailingIteratorObject.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 
@@ -14,9 +15,10 @@ using namespace nomad;
 BOOST_AUTO_TEST_SUITE(iterator_objects)
 
 BOOST_AUTO_TEST_CASE(partial_advancement_failure_discards_current_and_allows_retry) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (const auto* type : std::array<const Type*, 2>{runtime.getIntegerType(), runtime.getStringType()}) {
         RuntimeValue source;
@@ -62,7 +64,6 @@ BOOST_AUTO_TEST_CASE(partial_advancement_failure_discards_current_and_allows_ret
         }
     }
 
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 

@@ -16,9 +16,11 @@
 #include <nomad/log/MemorySink.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <array>
@@ -582,6 +584,12 @@ BOOST_AUTO_TEST_CASE(copying_arrays_does_not_construct_unused_defaults) {
 }
 
 BOOST_AUTO_TEST_CASE(arrays_are_available_without_registering_the_collections_module) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     fixture.addFunction("main",
         "line = new int[3]\nline[1] = 7\n"
@@ -597,7 +605,6 @@ BOOST_AUTO_TEST_CASE(arrays_are_available_without_registering_the_collections_mo
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 7);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(array_bracket_construction_preserves_runtime_dimension_validation) {
@@ -614,6 +621,12 @@ BOOST_AUTO_TEST_CASE(array_bracket_construction_preserves_runtime_dimension_vali
 }
 
 BOOST_AUTO_TEST_CASE(empty_array_shapes_survive_snapshots_and_iteration) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = nomad::test::runSource(
         "line = new int[0]\ngrid = new string[2 0]\nvolume = new int[2 0 3]\n"
         "assert line.count == 0\nassert line.shape[0] == 0\n"
@@ -629,7 +642,6 @@ BOOST_AUTO_TEST_CASE(empty_array_shapes_survive_snapshots_and_iteration) {
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 0);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(empty_caches_do_not_access_destroyed_element_descriptors) {

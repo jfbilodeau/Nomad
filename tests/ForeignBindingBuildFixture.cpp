@@ -23,11 +23,29 @@ using CounterObjectRef = nomad::Reference<CounterObject>;
 class DirectStringObject final : public nomad::NomadObject {
 public:
     using TypeDescriptor = nomad::StringType;
+    nomad::NomadInteger getByteLength(nomad::VirtualMachine&) const { return 0; }
+    nomad::NomadBoolean getIsEmpty(nomad::VirtualMachine&) const { return true; }
+    nomad::NomadBoolean contains(nomad::VirtualMachine&, const nomad::NomadString&) const { return false; }
+    nomad::NomadBoolean endsWith(nomad::VirtualMachine&, const nomad::NomadString&) const { return false; }
+    nomad::NomadString toLower(nomad::VirtualMachine&) const { return {}; }
+    nomad::NomadString trim(nomad::VirtualMachine&) const { return {}; }
+    nomad::NomadString trimEnd(nomad::VirtualMachine&) const { return {}; }
+    nomad::NomadString trimStart(nomad::VirtualMachine&) const { return {}; }
 #if NOMAD_BINDING_FAILURE_CASE == 9
     nomad::NomadFloat getLength(nomad::VirtualMachine&) const;
 #elif NOMAD_BINDING_FAILURE_CASE == 10
     nomad::NomadInteger getLength(nomad::VirtualMachine&) const;
+#elif NOMAD_BINDING_FAILURE_CASE >= 11
+    nomad::NomadInteger getLength(nomad::VirtualMachine&) const { return 0; }
 #endif
+#if NOMAD_BINDING_FAILURE_CASE == 12
+    nomad::NomadBoolean startsWith(nomad::VirtualMachine&, nomad::NomadString) const { return false; }
+#elif NOMAD_BINDING_FAILURE_CASE == 13
+    nomad::NomadBoolean startsWith(nomad::VirtualMachine&, const nomad::NomadString&) const;
+#elif NOMAD_BINDING_FAILURE_CASE != 11
+    nomad::NomadBoolean startsWith(nomad::VirtualMachine&, const nomad::NomadString&) const { return false; }
+#endif
+    nomad::NomadString toUpper(nomad::VirtualMachine&) const { return {}; }
 };
 #else
 using DirectStringObject = nomad::NomadStringObject;

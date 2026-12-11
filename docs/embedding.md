@@ -37,6 +37,12 @@ for repeated execution; Runtime does not cache or own an ordinary execution VM.
 Each VM has independent stacks, results, receivers, and execution state, while
 registered APIs and shared variables belong to their common runtime.
 
+`Runtime::getObjectCount()` counts all live NomadObjects, including strings.
+The string-only `NomadStringObject::getLiveCount()` and
+`RuntimeValue::getLiveStringCount()` diagnostics have been removed. Compare
+object counts over an appropriate ownership scope: retained values and shared
+empty values also contribute to the total.
+
 Use `machine->executeFunction(functionId, arguments)` to execute and discard a
 scalar/reference/void result without copying it. The overload taking a
 `RuntimeValue& returnValue` supplies an owned copy; free that copy through the
@@ -76,9 +82,11 @@ No SDK directory, module DLL, or source-file access is required. Repeating
 successful registration on the same Runtime has no effect; separate runtimes
 have separate metadata. Discard a Runtime if bootstrap fails.
 
-The POC migrates only `string.length`. It retains Unicode code-point counting,
-embedded-null handling, read-only access, and invalid-UTF-8 faults. Other string
-members and operators retain their existing implementations. `StringBinding`
+Core source declares all existing string properties and methods: `length`,
+`byteLength`, `isEmpty`, casing, trimming, and case-sensitive searches. Their
+Unicode, embedded-null, read-only, and malformed-UTF-8 behavior is unchanged.
+`byteLength` and `isEmpty` remain usable with malformed UTF-8. The string indexer
+and operators retain their native registration. `StringBinding`
 aliases the generated core string handle; string parameters/results still use
 `NomadString`. Bindings retain no VM or Runtime; keep their Runtime alive.
 
@@ -97,6 +105,16 @@ ScriptObject storage:
 ```nomad
 foreign class string
     foreign prop length:int
+    foreign prop byteLength:int
+    foreign prop isEmpty:bool
+    foreign fun contains text:string return bool
+    foreign fun endsWith text:string return bool
+    foreign fun startsWith text:string return bool
+    foreign fun toLower return string
+    foreign fun toUpper return string
+    foreign fun trim return string
+    foreign fun trimEnd return string
+    foreign fun trimStart return string
 end
 ```
 
@@ -119,19 +137,28 @@ The implementation supplies a `TypeDescriptor` alias and exact native member
 signatures. The generated `StringImplementation` concept checks the descriptor
 constructor and members. Getters use `get<Property>(VirtualMachine&) const`,
 setters use `set<Property>(VirtualMachine&, value)`, and methods use their source
-name with the VM first. Parameters use the generated C++ value types, including
+name with the VM first. A method implementation may be const or non-const;
+either form must have the exact generated parameter and return types. Getter
+and setter constness requirements are unchanged. Parameters use the generated C++ value types, including
 const references for strings. Missing or incompatible declarations fail
 compilation; referenced methods without definitions fail native linking.
 
 Each generated entry point validates the native payload, marshals arguments,
 and calls the implementation directly. The string `getLength(machine)` overload
 counts Unicode code points; its existing parameterless `getLength()` remains
-the native byte count. Both bootstrap and legacy registration use that same
-character-count implementation.
+the native byte count. The const `startsWith(machine, text)` method checks both
+strings for valid UTF-8 before comparing the full stored prefix. Both bootstrap
+and legacy registration use the same native implementations.
+
+The casing and trimming methods return owning `NomadString` values. Generated marshalling
+returns an owned Nomad string without changing the receiver. The result remains
+valid after its receiver or invoking VM is released, while its Runtime lives.
+Unicode casing, embedded nulls, and malformed-UTF-8 errors follow the existing
+string method contract.
 
 This POC supports properties and methods on factory-backed class interfaces.
 It does not add direct native constructors, change ordinary generated foreign
-implementation contracts, migrate other string members, or switch the default
+implementation contracts, add a foreign indexer declaration, or switch the default
 startup to core-first. Generated host handles remain available for C++ callers
 invoking Nomad, but are not used on the direct native invocation path.
 

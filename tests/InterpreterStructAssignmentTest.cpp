@@ -5,11 +5,13 @@
 #include <nomad/interpreter/InterpreterValue.hpp>
 
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <array>
@@ -109,6 +111,12 @@ BOOST_AUTO_TEST_CASE(borrowed_property_setters_validate_storage_before_selectors
 }
 
 BOOST_AUTO_TEST_CASE(named_roots_copy_nested_fields_and_preserve_shared_references) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto emptyCalls = 0;
@@ -130,7 +138,6 @@ BOOST_AUTO_TEST_CASE(named_roots_copy_nested_fields_and_preserve_shared_referenc
         "root.leaf.text = \"changed\"\nreturn root.leaf.number");
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     auto machine = runtime.createVirtualMachine();
     for (auto index = 0; index < 3; ++index) {
@@ -176,17 +183,21 @@ BOOST_AUTO_TEST_CASE(named_roots_copy_nested_fields_and_preserve_shared_referenc
             integerResult("(new AssignmentRoot).leaf.number = 7", 7);
             integerResult("root.leaf.number", 53);
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
-        BOOST_TEST(outcome.leakedStrings == 0);
     }
     BOOST_TEST(emptyCalls == 3);
 }
 
 BOOST_AUTO_TEST_CASE(frame_updates_preserve_rhs_sibling_changes_and_original_caller_copies) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     const auto textId = runtime.registerNativeFunction("assignmentText", [](VirtualMachine* machine) {
@@ -253,20 +264,19 @@ BOOST_AUTO_TEST_CASE(frame_updates_preserve_rhs_sibling_changes_and_original_cal
         "assert root.inspect == 43\nassert root.sibling == 71\nreturn root.leaf.number");
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 43);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(visits == 6);
 }
 
 BOOST_AUTO_TEST_CASE(empty_receiver_writes_preserve_effects_without_storage_pointers) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto effects = 0;
@@ -304,19 +314,19 @@ BOOST_AUTO_TEST_CASE(empty_receiver_writes_preserve_effects_without_storage_poin
     fixture.addFunction("main", "value = new EmptyAssignmentReceiver\nreturn value.inspect");
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(effects == 6);
 }
 
 BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     FailingAssignmentCopyType* field = nullptr;
@@ -332,7 +342,6 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "pair", pair).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
     auto machine = runtime.createVirtualMachine();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -353,7 +362,7 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
             context.clearResult();
             context.setVariable("root", root, oldValues);
             root->freeValue(oldValues.data());
-            const auto live = RuntimeValue::getLiveStringCount();
+            const auto live = Runtime::getObjectCount();
             for (NomadIndex failAt = 1; failAt <= copyStages; ++failAt) {
                 field->copyCount = 0;
                 field->failCopyAt = failAt;
@@ -365,7 +374,7 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
                 BOOST_TEST(context.getVariableStorage("root")[1].getStringValue() == "old second");
                 BOOST_TEST(context.getVariableStorage("source")[0].getObjectValue()->getReferenceCount() == 1U);
                 BOOST_TEST(context.getVariableStorage("source")[1].getObjectValue()->getReferenceCount() == 1U);
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+                BOOST_TEST(Runtime::getObjectCount() == live);
             }
             field->failCopyAt = 0;
             const InterpreterValue snapshot(root, context.getVariableStorage("root"));
@@ -392,19 +401,20 @@ BOOST_AUTO_TEST_CASE(failed_copying_before_commit_preserves_the_destination) {
                 BOOST_TEST(snapshot.getStorage()[1].getStringValue() == "old second");
                 BOOST_TEST(replacement.getStorage()[0].getStringValue() == "new first");
                 BOOST_TEST(replacement.getStorage()[1].getStringValue() == "new second");
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+                BOOST_TEST(Runtime::getObjectCount() == live);
             }
 
             field->failCopyAt = 0;
             BOOST_REQUIRE(context.getInterpreter().execute("root.pair = source", context));
             BOOST_TEST(context.getVariableStorage("root")[0].getStringValue() == "new first");
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     FailingAssignmentCopyType* reference = nullptr;
@@ -429,7 +439,6 @@ BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -514,12 +523,13 @@ BOOST_AUTO_TEST_CASE(stored_field_writes_do_not_copy_unrelated_fields) {
             BOOST_REQUIRE(interpreter.execute("root.leaf.number = 67", context));
             BOOST_TEST(objectReceiver->getMemberValue("value.leaf.number").getValue().getIntegerValue() == 41);
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(assignments_rebind_struct_roots_and_retain_object_and_temporary_owners) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     InterpreterContext* activeContext = nullptr;
@@ -555,7 +565,6 @@ BOOST_AUTO_TEST_CASE(assignments_rebind_struct_roots_and_retain_object_and_tempo
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -606,7 +615,6 @@ BOOST_AUTO_TEST_CASE(assignments_rebind_struct_roots_and_retain_object_and_tempo
             BOOST_TEST(context.getResult() == nullptr);
             failRight = false;
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }

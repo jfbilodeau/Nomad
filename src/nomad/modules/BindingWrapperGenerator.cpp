@@ -1284,10 +1284,16 @@ void writeDirectNativeBindings(
     const BindingWrapperType& type,
     std::ostream& header
 ) {
+    enum class ReceiverMode {
+        Constant = 1,
+        Mutable,
+        Either
+    };
+
     struct MemberBinding {
         BindingCallable function;
         NomadString target;
-        bool constant;
+        ReceiverMode receiverMode;
     };
     std::vector<MemberBinding> members;
     for (auto slot = NomadIndex{0}; slot < type.foreignProperties.size(); ++slot) {
@@ -1297,7 +1303,7 @@ void writeDirectNativeBindings(
             members.push_back({
                 {"get" + accessorSuffix(property.name), {}, property.type},
                 target + ".getterId",
-                true
+                ReceiverMode::Constant
             });
         }
 
@@ -1305,7 +1311,7 @@ void writeDirectNativeBindings(
             members.push_back({
                 {"set" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME},
                 target + ".setterId",
-                false
+                ReceiverMode::Mutable
             });
         }
     }
@@ -1314,7 +1320,7 @@ void writeDirectNativeBindings(
         members.push_back({
             type.foreignMethods[slot],
             "adapter.getMethodBinding(" + std::to_string(slot) + ").id",
-            false
+            ReceiverMode::Either
         });
     }
 
@@ -1329,13 +1335,22 @@ void writeDirectNativeBindings(
         "    requires {\n";
     for (const auto& member : members) {
         const auto& function = member.function;
-        header << "        static_cast<" << valueCppType(model, function.returnType)
-            << " (Native::*)(nomad::VirtualMachine&";
+        auto signature = valueCppType(model, function.returnType) + " (Native::*)(nomad::VirtualMachine&";
         for (const auto& parameter : function.parameters) {
-            header << ", " << parameterCppType(model, parameter.type);
+            signature += ", " + parameterCppType(model, parameter.type);
         }
 
-        header << ")" << (member.constant ? " const" : "") << ">(&Native::" << function.name << ");\n";
+        signature += ")";
+        const auto method = ">(&Native::" + function.name + ");";
+        if (member.receiverMode == ReceiverMode::Either) {
+            header << "        requires (\n"
+                "            requires { static_cast<" << signature << method << " } ||\n"
+                "            requires { static_cast<" << signature << " const" << method << " }\n"
+                "        );\n";
+        } else {
+            header << "        static_cast<" << signature
+                << (member.receiverMode == ReceiverMode::Constant ? " const" : "") << method << "\n";
+        }
     }
 
     header << "    };\n\n"
@@ -1359,7 +1374,7 @@ void writeDirectNativeBindings(
             "        const auto id = " << member.target << ";\n"
             "        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());\n"
             "        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {\n"
-            "            " << (member.constant ? "const " : "")
+            "            " << (member.receiverMode == ReceiverMode::Constant ? "const " : "")
             << "auto* receiver = dynamic_cast<Native*>(machine->getThis());\n"
             "            if (receiver == nullptr) {\n"
             "                throw nomad::NomadException(\"Foreign binding: incompatible native receiver for "

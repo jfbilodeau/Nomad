@@ -10,6 +10,7 @@
 
 #include <nomad/script/FormatString.hpp>
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/OpCode.hpp>
 #include <nomad/script/VariableContext.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -116,7 +117,8 @@ BOOST_AUTO_TEST_CASE(invalid_handles_report_once_from_a_shared_origin_without_ch
 }
 
 BOOST_AUTO_TEST_CASE(string_context_setter_failures_release_temporaries_and_preserve_retained_values) {
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto objectsBefore = Runtime::getObjectCount();
     for (const auto retainValueBeforeFailure : {false, true}) {
         {
@@ -152,7 +154,6 @@ BOOST_AUTO_TEST_CASE(string_context_setter_failures_release_temporaries_and_pres
             }
         }
 
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
@@ -459,7 +460,9 @@ BOOST_AUTO_TEST_CASE(interpreter_and_formatting_resolve_global_handles_in_multip
 
 BOOST_AUTO_TEST_CASE(compiled_context_reads_and_writes_preserve_scalar_and_string_values)
 {
-    const auto liveStringsBefore = RuntimeValue::getLiveStringCount();
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto liveObjectsBefore = Runtime::getObjectCount();
     {
         LanguageTestFixture fixture;
         auto& runtime = fixture.getRuntime();
@@ -476,7 +479,7 @@ BOOST_AUTO_TEST_CASE(compiled_context_reads_and_writes_preserve_scalar_and_strin
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.text == "17:46:first:second!");
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == liveStringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == liveObjectsBefore);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

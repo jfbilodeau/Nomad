@@ -10,6 +10,7 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
@@ -397,6 +398,8 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardLeavesBorrowedReferencesAndSourcesUntouche
 }
 
 BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsNeighbors) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
@@ -411,7 +414,6 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsN
     BOOST_REQUIRE(manager.registerScriptStructVariable(outerId, "number", runtime.getIntegerType()).isValid());
     manager.finalizeCompositeFieldLayout(outerId);
     BOOST_REQUIRE(outer->getSize() == 4U);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     std::array<RuntimeValue, 6> storage{};
     storage.front().setIntegerValue(37);
@@ -432,7 +434,6 @@ BOOST_AUTO_TEST_CASE(RuntimeValueGuardCleansFullWidthStorageWithoutReleasingItsN
     BOOST_TEST(storage[4].getIntegerValue() == 19);
     BOOST_TEST(storage.front().getIntegerValue() == 37);
     BOOST_TEST(storage.back().getIntegerValue() == 41);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 

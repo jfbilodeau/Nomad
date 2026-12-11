@@ -5,7 +5,9 @@
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <limits>
@@ -57,6 +59,12 @@ NomadInteger measureText(const NomadString& text, NomadFloat scale) noexcept {
 BOOST_AUTO_TEST_SUITE(native_typed_functions)
 
 BOOST_AUTO_TEST_CASE(free_functions_infer_types_and_preserve_parameter_metadata) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     const auto id = runtime.registerNativeFunction("describe", describeValues, {
@@ -82,7 +90,6 @@ BOOST_AUTO_TEST_CASE(free_functions_infer_types_and_preserve_parameter_metadata)
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE(!outcome.fault.has_value());
     BOOST_TEST(outcome.text == "value:7:ok");
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(noexcept_functions_and_captured_lambdas_return_primitive_values) {
@@ -261,6 +268,12 @@ BOOST_AUTO_TEST_CASE(invalid_registration_does_not_publish_a_callable) {
 }
 
 BOOST_AUTO_TEST_CASE(string_results_copy_values_and_release_temporary_arguments) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     BOOST_REQUIRE(runtime.registerNativeFunction("copyText", [](const NomadString& text) -> NomadString {
@@ -277,14 +290,14 @@ BOOST_AUTO_TEST_CASE(string_results_copy_values_and_release_temporary_arguments)
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE(!outcome.fault.has_value());
         BOOST_TEST(outcome.text == "temporary 7");
-        BOOST_TEST(outcome.leakedStrings == 0);
     }
     const auto empty = fixture.execute("empty");
     BOOST_TEST(empty.text.empty());
-    BOOST_TEST(empty.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(host_calls_copy_string_values_and_own_results_independently) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto id = runtime.registerNativeFunction("append", [](NomadString text) {
@@ -293,7 +306,7 @@ BOOST_AUTO_TEST_CASE(host_calls_copy_string_values_and_own_results_independently
     }, {{"text", ""}}, NomadDoc(""));
     BOOST_REQUIRE(id.isValid());
     auto machine = runtime.createVirtualMachine();
-    const auto before = RuntimeValue::getLiveStringCount();
+    const auto before = Runtime::getObjectCount();
     RuntimeValue argument(NomadString("a\0b", 3));
     for (auto index = 0; index < 20; ++index) {
         {
@@ -306,14 +319,16 @@ BOOST_AUTO_TEST_CASE(host_calls_copy_string_values_and_own_results_independently
         BOOST_TEST(argument.getStringObject()->getString() == NomadString("a\0b", 3));
         BOOST_TEST(argument.getObjectValue()->getReferenceCount() == 1U);
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == before + 1);
+        BOOST_TEST(Runtime::getObjectCount() == before + 1);
 #endif
     }
     argument.freeObjectValue();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(callback_faults_preserve_existing_exception_and_cleanup_behavior) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     auto manualRetainedStrings = NomadInteger{0};
     for (const auto typed : {false, true}) {
         LanguageTestFixture fixture;
@@ -331,11 +346,11 @@ BOOST_AUTO_TEST_CASE(callback_faults_preserve_existing_exception_and_cleanup_beh
         fixture.addFunction("recovery", "return 42");
         const auto compiled = fixture.compile();
         BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-        const auto before = RuntimeValue::getLiveStringCount();
+        const auto before = Runtime::getObjectCount();
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE(outcome.fault.has_value());
         BOOST_TEST(outcome.fault->find("Callback failed") != NomadString::npos);
-        const auto retainedStrings = RuntimeValue::getLiveStringCount() - before;
+        const auto retainedStrings = Runtime::getObjectCount() - before;
         if (typed) {
             BOOST_TEST(retainedStrings == manualRetainedStrings);
         } else {
@@ -346,6 +361,8 @@ BOOST_AUTO_TEST_CASE(callback_faults_preserve_existing_exception_and_cleanup_beh
 }
 
 BOOST_AUTO_TEST_CASE(host_calls_release_string_arguments_when_typed_callbacks_throw) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto id = runtime.registerNativeFunction("fail", [](NomadString) {
@@ -353,7 +370,7 @@ BOOST_AUTO_TEST_CASE(host_calls_release_string_arguments_when_typed_callbacks_th
     }, {{"text", ""}}, NomadDoc(""));
     BOOST_REQUIRE(id.isValid());
     auto machine = runtime.createVirtualMachine();
-    const auto before = RuntimeValue::getLiveStringCount();
+    const auto before = Runtime::getObjectCount();
     RuntimeValue argument(NomadString("temporary argument"));
     {
         const InterpreterValue value(runtime.getStringType(), argument);
@@ -362,7 +379,7 @@ BOOST_AUTO_TEST_CASE(host_calls_release_string_arguments_when_typed_callbacks_th
     }
     BOOST_TEST(argument.getObjectValue()->getReferenceCount() == 1U);
     argument.freeObjectValue();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(typed_functions_are_available_to_the_interpreter) {
@@ -379,6 +396,8 @@ BOOST_AUTO_TEST_CASE(typed_functions_are_available_to_the_interpreter) {
 }
 
 BOOST_AUTO_TEST_CASE(typed_hub_functions_preserve_strings_in_the_interpreter) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     for (const auto mode : {HubMode::Opened, HubMode::Closed}) {
         const auto runtimeOwner = Runtime::create();
         auto& runtime = *runtimeOwner;
@@ -388,7 +407,7 @@ BOOST_AUTO_TEST_CASE(typed_hub_functions_preserve_strings_in_the_interpreter) {
             {"text", ""}, {"count", ""}, {"scale", ""}, {"enabled", ""}
         }, NomadDoc("")).isValid());
         auto machine = runtime.createVirtualMachine();
-        const auto before = RuntimeValue::getLiveStringCount();
+        const auto before = Runtime::getObjectCount();
         {
             const Interpreter contextEvaluator(*machine);
             InterpreterContext context(contextEvaluator);
@@ -396,7 +415,7 @@ BOOST_AUTO_TEST_CASE(typed_hub_functions_preserve_strings_in_the_interpreter) {
             BOOST_REQUIRE(context.getResult() != nullptr);
             BOOST_TEST(context.getResult()->getValue().getStringObject()->getString() == "value:7:ok");
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == before);
+        BOOST_TEST(Runtime::getObjectCount() == before);
     }
 }
 

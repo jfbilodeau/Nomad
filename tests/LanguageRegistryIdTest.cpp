@@ -664,7 +664,9 @@ BOOST_AUTO_TEST_CASE(host_dynamic_callback_exceptions_preserve_callback_side_eff
 }
 
 BOOST_AUTO_TEST_CASE(string_dynamic_setters_release_temporaries_on_return_and_throw) {
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto retain : {false, true}) {
         for (const auto fail : {false, true}) {
             const auto runtimeOwner = Runtime::create();
@@ -724,7 +726,7 @@ BOOST_AUTO_TEST_CASE(string_dynamic_setters_release_temporaries_on_return_and_th
         BOOST_CHECK_THROW(runtime.setStringDynamicVariable(machine.get(), id, "discarded text"), std::exception);
     }
 
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_dynamic_reads_require_getters) {
@@ -848,6 +850,12 @@ BOOST_AUTO_TEST_CASE(supported_dynamic_permissions_work_in_scripts_and_interpret
 
 BOOST_AUTO_TEST_CASE(dynamic_ids_remain_live_in_scripts_interpreter_and_format_strings)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     NomadInteger answer = 42;
@@ -860,7 +868,6 @@ BOOST_AUTO_TEST_CASE(dynamic_ids_remain_live_in_scripts_interpreter_and_format_s
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.text == "value=43");
-    BOOST_TEST(outcome.leakedStrings == 0);
     BOOST_TEST(answer == 43);
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);

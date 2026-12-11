@@ -15,6 +15,7 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -400,8 +401,9 @@ end
 }
 
 BOOST_AUTO_TEST_CASE(source_animation_metadata_shares_frames_and_retains_uncatalogued_descriptors) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         TestDirectory directory("nomad_source_animation_metadata");
         const auto runtimeOwner = Runtime::create();
@@ -520,7 +522,6 @@ end
     }
 
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(source_animation_preserves_lazy_prefix_lookup_lexical_order_and_cache_identity) {

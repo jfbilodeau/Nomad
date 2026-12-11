@@ -19,7 +19,11 @@ BOOST_AUTO_TEST_SUITE(binding_generator)
 BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_direct_native_registration_and_member_calls) {
     const BindingTestFixture fixture;
     fixture.write("module.toml", "schema = 1\n[module]\nname = 'core'\n");
-    fixture.setScript("foreign class string\nforeign prop length:int\nend\n");
+    fixture.setScript(
+        "foreign class string\nforeign prop length:int\n"
+        "foreign fun startsWith text:string return bool\n"
+        "foreign fun toUpper return string\nend\n"
+    );
     const auto model = analyzeModuleBindings(fixture.getOptions());
     BOOST_REQUIRE(model.types.size() == 1U);
     BOOST_TEST(model.types.front().name == "string");
@@ -35,6 +39,17 @@ BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_direct_native_regis
     BOOST_TEST(outputs[0].content.find("typename Native::TypeDescriptor") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("void bindStringMembers(") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("receiver->getLength(*machine)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("receiver->startsWith(*machine, textArgument)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("receiver->toUpper(*machine)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("machine->setStringResult(returnValue)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find(
+        "nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>"
+        "(&Native::startsWith)"
+    ) != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find(
+        "nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>"
+        "(&Native::startsWith)"
+    ) != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("getLength(") != NomadString::npos);
     BOOST_TEST(outputs[3].content.find("stringForeignImplementation") == NomadString::npos);
     BOOST_TEST(outputs[3].content.find("#if !defined(NOMAD_EMBEDDED_BINDINGS)") != NomadString::npos);

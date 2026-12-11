@@ -2,6 +2,9 @@
 
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
+
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <string>
@@ -56,6 +59,12 @@ BOOST_AUTO_TEST_CASE(script_frames_fault_before_running_when_reserved_slots_exce
 
 BOOST_AUTO_TEST_CASE(callback_parameters_and_captures_keep_lexical_precedence_over_globals)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "hub second\nconst OFFSET = 10\nend\n"
         "fun first\nreturn 100\nend\n"
@@ -69,7 +78,6 @@ BOOST_AUTO_TEST_CASE(callback_parameters_and_captures_keep_lexical_precedence_ov
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 19);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(void_function_cannot_be_used_as_value)
@@ -232,6 +240,12 @@ BOOST_AUTO_TEST_CASE(caller_information_annotations_preserve_value_types_and_cal
 }
 
 BOOST_AUTO_TEST_CASE(caller_information_annotations_work_in_entry_and_member_headers) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     fixture.addFunction("entry", "params file:filename line:linenumber\nreturn file.length + line\n");
     fixture.addFunction("main",
@@ -246,7 +260,6 @@ BOOST_AUTO_TEST_CASE(caller_information_annotations_work_in_entry_and_member_hea
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue > 10);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(caller_information_types_reserve_their_names_and_keep_concrete_scope) {
@@ -263,6 +276,12 @@ BOOST_AUTO_TEST_CASE(caller_information_types_reserve_their_names_and_keep_concr
 }
 
 BOOST_AUTO_TEST_CASE(caller_information_overloads_match_written_arguments_before_injection) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "fun inspect value:int file:filename line:linenumber\n"
         "return $\"{file}:{line}:{value}\"\nend\n"
@@ -279,7 +298,6 @@ BOOST_AUTO_TEST_CASE(caller_information_overloads_match_written_arguments_before
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 42);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(caller_information_does_not_distinguish_duplicate_visible_signatures) {
@@ -296,6 +314,12 @@ BOOST_AUTO_TEST_CASE(caller_information_does_not_distinguish_duplicate_visible_s
 }
 
 BOOST_AUTO_TEST_CASE(member_and_constructor_overloads_inject_the_selected_source_layout) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "class Record\nvalue = 0\n"
         "init value:int file:filename\nassert file == \"main.nomad\"\nthis.value = value\nend\n"
@@ -311,7 +335,6 @@ BOOST_AUTO_TEST_CASE(member_and_constructor_overloads_inject_the_selected_source
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 30);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

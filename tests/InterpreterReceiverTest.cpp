@@ -9,11 +9,13 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/InstructionDump.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <array>
@@ -94,13 +96,15 @@ BOOST_AUTO_TEST_CASE(object_factory_retains_identity_after_the_source_value_is_d
 }
 
 BOOST_AUTO_TEST_CASE(object_factory_supports_string_class_receivers_and_releases_its_reference) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     const auto* type = runtime.getStringType()->asClassType();
     BOOST_REQUIRE(type != nullptr);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto receiver = [&]() {
             RuntimeValue value{NomadString{"retained"}};
@@ -119,10 +123,12 @@ BOOST_AUTO_TEST_CASE(object_factory_supports_string_class_receivers_and_releases
         }
         receiver.reset();
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(struct_factory_borrows_storage_without_copying_or_releasing_it) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerStruct("FactoryStruct");
@@ -133,7 +139,7 @@ BOOST_AUTO_TEST_CASE(struct_factory_borrows_storage_without_copying_or_releasing
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     std::array<RuntimeValue, 2> storage{
         RuntimeValue{NomadInteger{17}}, RuntimeValue{NomadString{"borrowed"}}
     };
@@ -156,7 +162,7 @@ BOOST_AUTO_TEST_CASE(struct_factory_borrows_storage_without_copying_or_releasing
     BOOST_CHECK_THROW(
         static_cast<void>(interpreter.createStructReceiver(*owner, nullptr)), std::invalid_argument);
     owner->freeValue(storage.data());
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(struct_factory_supports_null_storage_for_zero_sized_structs_and_fields) {
@@ -187,6 +193,8 @@ BOOST_AUTO_TEST_CASE(struct_factory_supports_null_storage_for_zero_sized_structs
 }
 
 BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and_support_empty_values) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("CompositeEmpty");
@@ -203,7 +211,7 @@ BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         std::array<RuntimeValue, 2> storage{
             RuntimeValue{NomadInteger{17}}, RuntimeValue{NomadString{"borrowed"}}
@@ -243,7 +251,7 @@ BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and
         BOOST_TEST(storage[1].getObjectValue()->getReferenceCount() == 1U);
         root->freeValue(storage.data());
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     InterpreterContext console(interpreter);
     BOOST_TEST(console.getReceiver() == nullptr);
     BOOST_CHECK_THROW(console.setReceiverProperty(leafProperty,
@@ -251,6 +259,8 @@ BOOST_AUTO_TEST_CASE(struct_wrappers_borrow_original_or_caller_owned_storage_and
 }
 
 BOOST_AUTO_TEST_CASE(object_wrappers_share_identity_and_support_stored_and_native_properties) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("ObjectCompositeLeaf");
@@ -282,7 +292,6 @@ BOOST_AUTO_TEST_CASE(object_wrappers_share_identity_and_support_stored_and_nativ
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     auto* object = new ScriptObject(owner);
     {
         InterpreterObjectReceiver wrapper(interpreter, *owner, object);
@@ -303,16 +312,17 @@ BOOST_AUTO_TEST_CASE(object_wrappers_share_identity_and_support_stored_and_nativ
         BOOST_TEST(wrapper.getMemberValue(leafProperty).getType() == leaf);
         BOOST_TEST(wrapper.getMemberValue("nativeNumber").getValue().getIntegerValue() == 41);
         BOOST_CHECK_THROW(static_cast<void>(wrapper.getMemberValue(failureProperty)), NomadException);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
     }
     BOOST_TEST(object->getReferenceCount() == 1U);
     object->releaseRef();
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(struct_property_copy_failures_preserve_original_and_caller_owned_storage) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     FailingCompositeCopyType* field = nullptr;
@@ -326,7 +336,7 @@ BOOST_AUTO_TEST_CASE(struct_property_copy_failures_preserve_original_and_caller_
     runtime.getTypeManager().finalizeCompositeFieldLayout(pairId);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto owned : {false, true}) {
         std::array<RuntimeValue, 2> storage{
             RuntimeValue{NomadString{"old first"}}, RuntimeValue{NomadString{"old second"}}
@@ -356,7 +366,7 @@ BOOST_AUTO_TEST_CASE(struct_property_copy_failures_preserve_original_and_caller_
             for (NomadIndex failAt = 1; failAt <= copyStages; ++failAt) {
                 field->failCopyAt = 0;
                 auto receiver = create();
-                const auto live = RuntimeValue::getLiveStringCount();
+                const auto live = Runtime::getObjectCount();
                 field->copyCount = 0;
                 field->failCopyAt = failAt;
                 BOOST_CHECK_THROW(receiver->setMemberValue(firstProperty, replacement), NomadException);
@@ -369,15 +379,17 @@ BOOST_AUTO_TEST_CASE(struct_property_copy_failures_preserve_original_and_caller_
                 BOOST_TEST(replacement.getValue().getObjectValue()->getReferenceCount() == 1U);
                 BOOST_TEST(storage[0].getObjectValue()->getReferenceCount() == (owned ? 2U : 1U));
                 BOOST_TEST(storage[1].getObjectValue()->getReferenceCount() == (owned ? 2U : 1U));
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+                BOOST_TEST(Runtime::getObjectCount() == live);
             }
         }
         pair->freeValue(storage.data());
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(borrowed_property_update_failures_preserve_storage_and_sources) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     FailingCompositeCopyType* field = nullptr;
@@ -392,7 +404,6 @@ BOOST_AUTO_TEST_CASE(borrowed_property_update_failures_preserve_storage_and_sour
     runtime.getTypeManager().finalizeCompositeFieldLayout(pairId);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     {
         std::array<RuntimeValue, 2> source{
@@ -417,7 +428,6 @@ BOOST_AUTO_TEST_CASE(borrowed_property_update_failures_preserve_storage_and_sour
         }
         BOOST_REQUIRE(copyStages > 0);
         storage.assign(receiver.getStorage());
-        const auto liveStrings = RuntimeValue::getLiveStringCount();
         const auto liveObjects = Runtime::getObjectCount();
         for (auto failAt = NomadIndex{1}; failAt <= copyStages; ++failAt) {
             field->copyCount = 0;
@@ -433,16 +443,20 @@ BOOST_AUTO_TEST_CASE(borrowed_property_update_failures_preserve_storage_and_sour
             BOOST_TEST(receiver.getStorage()[0].getObjectValue()->getReferenceCount() == 2U);
             BOOST_TEST(receiver.getStorage()[1].getObjectValue()->getReferenceCount() == 2U);
             BOOST_TEST(replacement.getValue().getObjectValue()->getReferenceCount() == 1U);
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == liveStrings);
             BOOST_TEST(Runtime::getObjectCount() == liveObjects);
         }
         field->failCopyAt = 0;
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(frame_context_receivers_survive_native_receiver_overrides_and_validate_frame_access) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto visits = 0;
@@ -546,12 +560,13 @@ BOOST_AUTO_TEST_CASE(frame_context_receivers_survive_native_receiver_overrides_a
     const auto outcome = fixture.execute("compositeFrameMain");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 0);
-    BOOST_TEST(outcome.leakedStrings == 0);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(visits == 6);
 }
 
 BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke_whole_value_setters) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     const auto sharedId = runtime.registerClass("AccessorMethodShared", ClassMode::Closed);
@@ -661,7 +676,6 @@ BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke
         {}, emptyType, "").isValid());
     fixture.addFunction("accessorMethodTypes", "return 0");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -723,7 +737,6 @@ BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke
             BOOST_TEST(retained->getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
             BOOST_TEST(retained->getStorage()[2].getObjectValue()->getReferenceCount() == 1U);
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
     BOOST_TEST(getterCalls > 0);
@@ -733,6 +746,8 @@ BOOST_AUTO_TEST_CASE(method_backed_struct_properties_return_snapshots_and_invoke
 }
 
 BOOST_AUTO_TEST_CASE(method_backed_property_failures_clean_partial_values_and_preserve_callback_mutations) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     FailingCompositeCopyType* field = nullptr;
@@ -777,7 +792,6 @@ BOOST_AUTO_TEST_CASE(method_backed_property_failures_clean_partial_values_and_pr
         .valueType = type, .name = "value", .getterMethodId = getter, .setterMethodId = setter
     });
     BOOST_REQUIRE(propertyId.isValid());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -797,18 +811,18 @@ BOOST_AUTO_TEST_CASE(method_backed_property_failures_clean_partial_values_and_pr
             machine->pushInteger(1234);
             machine->setIntegerResult(41);
             machine->setIntegerIntermediate(43);
-            const auto live = RuntimeValue::getLiveStringCount();
+            const auto live = Runtime::getObjectCount();
             for (auto failure = NomadIndex{1}; failure <= 4; ++failure) {
                 field->copyCount = 0;
                 field->failCopyAt = failure;
                 BOOST_CHECK_THROW(static_cast<void>(receiver->getMemberValue(propertyId)), NomadException);
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+                BOOST_TEST(Runtime::getObjectCount() == live);
                 BOOST_TEST(original.getStorage()[0].getObjectValue()->getReferenceCount() == 2U);
                 field->copyCount = 0;
                 BOOST_CHECK_THROW(receiver->setMemberValue(propertyId, replacement), NomadException);
                 BOOST_TEST(original.getStorage()[0].getObjectValue()->getReferenceCount() == 2U);
                 BOOST_TEST(replacement.getStorage()[0].getObjectValue()->getReferenceCount() == 1U);
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+                BOOST_TEST(Runtime::getObjectCount() == live);
                 BOOST_TEST(machine->getIntegerResult() == 41);
                 BOOST_TEST(machine->getIntegerIntermediate() == 43);
                 BOOST_TEST(machine->peekStack(0).getIntegerValue() == 1234);
@@ -817,7 +831,7 @@ BOOST_AUTO_TEST_CASE(method_backed_property_failures_clean_partial_values_and_pr
             field->failCopyAt = 0;
             failGetter = true;
             BOOST_CHECK_THROW(static_cast<void>(receiver->getMemberValue(propertyId)), NomadException);
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+            BOOST_TEST(Runtime::getObjectCount() == live);
             failGetter = false;
             InterpreterContext context(interpreter);
             context.setVariable("owner", owner, receiver->getValue().getStorage());
@@ -833,7 +847,6 @@ BOOST_AUTO_TEST_CASE(method_backed_property_failures_clean_partial_values_and_pr
             failSetter = false;
             machine->pop1();
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }

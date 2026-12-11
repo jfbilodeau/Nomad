@@ -27,9 +27,19 @@ const nomad::BindingType& typeContract0() {
         {
         },
         {
+            {"byteLength", "int", true, false},
+            {"isEmpty", "bool", true, false},
             {"length", "int", true, false},
         },
         {
+            {"contains", {"string"}, "bool"},
+            {"endsWith", {"string"}, "bool"},
+            {"startsWith", {"string"}, "bool"},
+            {"toLower", {}, "string"},
+            {"toUpper", {}, "string"},
+            {"trim", {}, "string"},
+            {"trimEnd", {}, "string"},
+            {"trimStart", {}, "string"},
         },
         {
         },
@@ -61,7 +71,7 @@ nomad::InterpreterValue string::toValue(nomad::VirtualMachine& machine) const {
     return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
 }
 
-nomad::NomadInteger string::getLength(
+nomad::NomadInteger string::getByteLength(
     nomad::VirtualMachine& machine
 ) const {
     const auto& adapter = bind(*machine.getRuntime());
@@ -75,6 +85,169 @@ nomad::NomadInteger string::getLength(
     return value.getValue().getIntegerValue();
 }
 
+nomad::NomadBoolean string::getIsEmpty(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        1
+    );
+
+    return value.getValue().getBooleanValue();
+}
+
+nomad::NomadInteger string::getLength(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        2
+    );
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadBoolean string::invokeContains(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& textArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, textArgument)
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        0,
+        arguments
+    );
+
+    return result.getValue().getBooleanValue();
+}
+
+nomad::NomadBoolean string::invokeEndsWith(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& textArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(1).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, textArgument)
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        1,
+        arguments
+    );
+
+    return result.getValue().getBooleanValue();
+}
+
+nomad::NomadBoolean string::invokeStartsWith(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& textArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, textArgument)
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        2,
+        arguments
+    );
+
+    return result.getValue().getBooleanValue();
+}
+
+nomad::NomadString string::invokeToLower(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        3,
+        {}
+    );
+
+    return result.getValue().getStringObject()->getString();
+}
+
+nomad::NomadString string::invokeToUpper(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        4,
+        {}
+    );
+
+    return result.getValue().getStringObject()->getString();
+}
+
+nomad::NomadString string::invokeTrim(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        5,
+        {}
+    );
+
+    return result.getValue().getStringObject()->getString();
+}
+
+nomad::NomadString string::invokeTrimEnd(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        6,
+        {}
+    );
+
+    return result.getValue().getStringObject()->getString();
+}
+
+nomad::NomadString string::invokeTrimStart(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        7,
+        {}
+    );
+
+    return result.getValue().getStringObject()->getString();
+}
+
 namespace {
 
 const nomad::BindingType& foreignTypeContract0() {
@@ -84,9 +257,19 @@ const nomad::BindingType& foreignTypeContract0() {
         {
         },
         {
+            {"byteLength", "int", true, false},
+            {"isEmpty", "bool", true, false},
             {"length", "int", true, false},
         },
         {
+            {"contains", {"string"}, "bool"},
+            {"endsWith", {"string"}, "bool"},
+            {"startsWith", {"string"}, "bool"},
+            {"toLower", {}, "string"},
+            {"toUpper", {}, "string"},
+            {"trim", {}, "string"},
+            {"trimEnd", {}, "string"},
+            {"trimStart", {}, "string"},
         },
         {
         },

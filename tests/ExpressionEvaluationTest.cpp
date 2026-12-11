@@ -9,6 +9,7 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -89,6 +90,8 @@ BOOST_AUTO_TEST_CASE(expression_values_do_not_use_the_published_context_result)
 
 BOOST_AUTO_TEST_CASE(expression_struct_results_own_their_values_after_ast_and_vm_destruction)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerStruct("AstOwnedValue");
@@ -101,7 +104,7 @@ BOOST_AUTO_TEST_CASE(expression_struct_results_own_their_values_after_ast_and_vm
         destination[0].setIntegerValue(17);
         destination[1].setStringValue("owned AST result");
     }, {}, type, "").isValid());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         std::optional<InterpreterValue> retained;
         {
@@ -124,7 +127,7 @@ BOOST_AUTO_TEST_CASE(expression_struct_results_own_their_values_after_ast_and_vm
         BOOST_TEST(snapshot.getStorage().data() != retained->getStorage().data());
         BOOST_TEST(snapshot.getStorage()[1].getStringValue() == "owned AST result");
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(expression_evaluation_reads_persistent_interpreter_variables)

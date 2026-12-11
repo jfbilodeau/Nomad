@@ -10,6 +10,7 @@
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/EnumType.hpp>
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/RangeType.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -1603,6 +1604,12 @@ BOOST_AUTO_TEST_CASE(hub_variable_reads_are_qualified_and_locals_still_shadow_th
 
 BOOST_AUTO_TEST_CASE(initializer_callbacks_keep_function_scope_and_retained_nested_captures)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     fixture.addFunction("signatures",
         "delegate Measure value:int return string\n"
@@ -1657,7 +1664,6 @@ return $"{Measure.invoke 1 firstOperation}/{Measure.invoke 2 secondOperation}"
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.text == "first:13/second:25");
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(initializer_callbacks_reject_entry_frame_captures_with_source_diagnostics)

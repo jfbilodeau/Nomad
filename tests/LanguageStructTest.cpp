@@ -20,12 +20,14 @@
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VariableContext.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
@@ -43,6 +45,12 @@ static_assert(!std::is_base_of_v<ClassDeclaration, StructDeclaration>);
 BOOST_AUTO_TEST_SUITE(language_structs)
 
 BOOST_AUTO_TEST_CASE(temporary_rooted_reads_preserve_nested_values_and_release_the_complete_root) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto roots = 0;
@@ -102,7 +110,6 @@ BOOST_AUTO_TEST_CASE(temporary_rooted_reads_preserve_nested_values_and_release_t
     const auto* readPoint = runtime.getScriptFunction(runtime.getScriptFunctionId("readPoint"));
     BOOST_REQUIRE(readPoint != nullptr);
     BOOST_TEST(readPoint->getVariableCount() == 2U);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         roots = 0;
@@ -110,13 +117,17 @@ BOOST_AUTO_TEST_CASE(temporary_rooted_reads_preserve_nested_values_and_release_t
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 38);
         BOOST_TEST(roots == 24);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(temporary_rooted_writes_and_methods_evaluate_the_root_once_before_arguments) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -154,7 +165,6 @@ BOOST_AUTO_TEST_CASE(temporary_rooted_writes_and_methods_evaluate_the_root_once_
     BOOST_TEST(forwarded->getVariableCount() == 1U);
     BOOST_TEST(forwarded->getVariableName(VariableId{0}).starts_with("$propertyReceiver"));
     const std::vector<NomadInteger> expectedCalls{1, 2, 1, 4, 1, 9, 1, 3, 2, 100};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -162,13 +172,17 @@ BOOST_AUTO_TEST_CASE(temporary_rooted_writes_and_methods_evaluate_the_root_once_
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 12);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(empty_temporary_properties_preserve_root_and_method_side_effects_without_slots) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -221,7 +235,6 @@ BOOST_AUTO_TEST_CASE(empty_temporary_properties_preserve_root_and_method_side_ef
     BOOST_REQUIRE(main != nullptr);
     BOOST_TEST(main->getVariableStorageSize() == 0U);
     const std::vector<NomadInteger> expectedCalls{1, 2, 1, 1, 3, 1, 1};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -229,8 +242,6 @@ BOOST_AUTO_TEST_CASE(empty_temporary_properties_preserve_root_and_method_side_ef
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         calls.clear();
         const auto owned = fixture.execute("owned");
@@ -238,13 +249,17 @@ BOOST_AUTO_TEST_CASE(empty_temporary_properties_preserve_root_and_method_side_ef
         BOOST_TEST(owned.integerValue == 19);
         const std::vector<NomadInteger> ownedCalls{4, 4, 2, 4, 3, 4, 4};
         BOOST_TEST(calls == ownedCalls, boost::test_tools::per_element());
-        BOOST_TEST(owned.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(free_function_return_forwarding_eliminates_intermediate_storage_and_copies) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     fixture.addFunction("main",
         "struct Payload\n"
@@ -298,19 +313,22 @@ BOOST_AUTO_TEST_CASE(free_function_return_forwarding_eliminates_intermediate_sto
     BOOST_TEST(callable->getVariableCount() == 0U);
     BOOST_REQUIRE(callable->getCallStorageLayout().returnOffset.has_value());
     BOOST_TEST(*callable->getCallStorageLayout().returnOffset == 1U);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 30);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(empty_free_function_return_forwarding_omits_storage_and_preserves_calls) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto calls = 0;
@@ -340,7 +358,6 @@ BOOST_AUTO_TEST_CASE(empty_free_function_return_forwarding_omits_storage_and_pre
         BOOST_TEST(dump.str().find(OpCodes::op_storage_parameter_address_push) == NomadString::npos);
         BOOST_TEST(dump.str().find(OpCodes::op_local_address_push) == NomadString::npos);
     }
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls = 0;
@@ -348,13 +365,17 @@ BOOST_AUTO_TEST_CASE(empty_free_function_return_forwarding_omits_storage_and_pre
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
         BOOST_TEST(calls == 2);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(construction_returns_preserve_initialization_order_early_returns_and_borrowed_receivers) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -419,7 +440,6 @@ BOOST_AUTO_TEST_CASE(construction_returns_preserve_initialization_order_early_re
     BOOST_TEST(*method->getCallStorageLayout().returnOffset == 2U);
     BOOST_TEST(*method->getCallStorageLayout().receiverOffset == 1U);
     const std::vector<NomadInteger> expectedCalls{2, 1, 10, 20, 2, 3, 10, 20, 10, 30, 10, 20};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -427,13 +447,17 @@ BOOST_AUTO_TEST_CASE(construction_returns_preserve_initialization_order_early_re
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 10);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(method_return_forwarding_preserves_stored_borrowed_and_temporary_receiver_values) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     fixture.addFunction("main",
         "struct Payload\n"
@@ -499,19 +523,22 @@ BOOST_AUTO_TEST_CASE(method_return_forwarding_preserves_stored_borrowed_and_temp
     BOOST_REQUIRE(callable->getCallStorageLayout().receiverOffset.has_value());
     BOOST_TEST(*callable->getCallStorageLayout().returnOffset == 2U);
     BOOST_TEST(*callable->getCallStorageLayout().receiverOffset == 1U);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 142);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(class_method_struct_results_support_local_and_forwarded_destinations_and_temporary_roots) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     fixture.addFunction("main",
         "struct ClassReturnEmpty\nend\n"
@@ -583,19 +610,22 @@ BOOST_AUTO_TEST_CASE(class_method_struct_results_support_local_and_forwarded_des
     BOOST_TEST(callable->getVariableCount() == 0U);
     BOOST_TEST(!callable->getCallStorageLayout().receiverOffset.has_value());
     BOOST_TEST(callable->getCallStorageLayout().returnOffset.value() == 1U);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 31);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(method_return_forwarding_handles_empty_receiver_and_result_combinations) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -634,7 +664,6 @@ BOOST_AUTO_TEST_CASE(method_return_forwarding_handles_empty_receiver_and_result_
         BOOST_TEST(dump.str().find(OpCodes::op_storage_parameter_set) == NomadString::npos);
     }
     const std::vector<NomadInteger> expectedCalls{1, 2, 3, 2};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -642,13 +671,17 @@ BOOST_AUTO_TEST_CASE(method_return_forwarding_handles_empty_receiver_and_result_
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 34);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(temporary_script_receivers_preserve_results_and_release_owned_fields_after_calls) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -697,19 +730,22 @@ BOOST_AUTO_TEST_CASE(temporary_script_receivers_preserve_results_and_release_own
         "return copy.read + (new Point 11).read");
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 21);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(temporary_receivers_are_evaluated_once_before_right_to_left_nested_arguments) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -737,7 +773,6 @@ BOOST_AUTO_TEST_CASE(temporary_receivers_are_evaluated_once_before_right_to_left
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
     const std::vector<NomadInteger> expectedCalls{1, 3, 2, 100};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -745,13 +780,17 @@ BOOST_AUTO_TEST_CASE(temporary_receivers_are_evaluated_once_before_right_to_left
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 6);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(empty_temporary_receivers_preserve_construction_copy_and_method_side_effects) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -779,7 +818,6 @@ BOOST_AUTO_TEST_CASE(empty_temporary_receivers_preserve_construction_copy_and_me
     BOOST_TEST(runtime.getTypeByName("Empty")->getSize() == 0U);
     BOOST_TEST(runtime.getScriptFunction(runtime.getScriptFunctionId("main"))->getVariableStorageSize() == 0U);
     const std::vector<NomadInteger> expectedCalls{1, 4, 2, 1, 5, 1, 3, 6, 1, 3};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -787,13 +825,17 @@ BOOST_AUTO_TEST_CASE(empty_temporary_receivers_preserve_construction_copy_and_me
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(compiled_constructors_run_field_initializers_before_selected_bodies) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -827,7 +869,6 @@ BOOST_AUTO_TEST_CASE(compiled_constructors_run_field_initializers_before_selecte
         "return first.x + second.y");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const std::vector<NomadInteger> expectedCalls{1, 2, 1, 3};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -835,13 +876,17 @@ BOOST_AUTO_TEST_CASE(compiled_constructors_run_field_initializers_before_selecte
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 35);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(compiled_parameters_returns_and_methods_preserve_independent_values) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     fixture.addFunction("main",
         "struct Counter\n"
@@ -865,19 +910,22 @@ BOOST_AUTO_TEST_CASE(compiled_parameters_returns_and_methods_preserve_independen
         "assert second.value == 17\n"
         "return original.value + first.value + second.value + copied.value");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 42);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(struct_receivers_shadow_runtime_this_contexts_in_members_callbacks_and_formats) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     const auto contextId = runtime.registerVariableContext(
@@ -920,10 +968,15 @@ BOOST_AUTO_TEST_CASE(struct_receivers_shadow_runtime_this_contexts_in_members_ca
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.floatValue == 11.0f);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(compiled_nested_structs_copy_fields_but_share_contained_class_references) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     fixture.addFunction("main",
         "class Label\ntext = \"shared\"\nend\n"
@@ -949,19 +1002,22 @@ BOOST_AUTO_TEST_CASE(compiled_nested_structs_copy_fields_but_share_contained_cla
         "assert player.name == \"player\"\nassert value.name == \"transform\"\n"
         "return value.location.x + player.transform.location.x + other.transform.location.x");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 27);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(compiled_cross_file_hub_structs_preserve_zero_width_side_effects) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     std::vector<NomadInteger> calls;
@@ -991,7 +1047,6 @@ BOOST_AUTO_TEST_CASE(compiled_cross_file_hub_structs_preserve_zero_width_side_ef
     BOOST_TEST(!emptyType->isVoid());
     BOOST_TEST(emptyType->getSize() == 0U);
     const std::vector<NomadInteger> expectedCalls{1, 2, 2, 1, 2};
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         calls.clear();
@@ -999,8 +1054,6 @@ BOOST_AUTO_TEST_CASE(compiled_cross_file_hub_structs_preserve_zero_width_side_ef
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.integerValue == 17);
         BOOST_TEST(calls == expectedCalls, boost::test_tools::per_element());
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
@@ -1228,6 +1281,12 @@ BOOST_AUTO_TEST_CASE(fields_methods_overloads_and_nested_layouts_resolve_after_i
 }
 
 BOOST_AUTO_TEST_CASE(original_layout_and_recursive_struct_frames_preserve_copies_references_and_empty_arguments) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     nomad::test::LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     fixture.addFunction("main",
@@ -1278,14 +1337,11 @@ BOOST_AUTO_TEST_CASE(original_layout_and_recursive_struct_frames_preserve_copies
     BOOST_TEST(printPoint->getParameterStorageSize() == 3U);
     BOOST_TEST(updatePoint->getParameterCount() == 3U);
     BOOST_TEST(updatePoint->getParameterStorageSize() == 5U);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.floatValue == 5.0f);
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }

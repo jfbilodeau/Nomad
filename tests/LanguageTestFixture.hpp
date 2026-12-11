@@ -26,8 +26,6 @@ struct FunctionOutcome {
     NomadFloat floatValue = 0.0f;
     NomadBoolean booleanValue = false;
     std::optional<NomadString> fault;
-    // Owned strings still allocated after the function returned and its result was released (debug builds only).
-    NomadInteger leakedStrings = 0;
 };
 
 // Fresh language runtime with native primitives, without loading the system module.

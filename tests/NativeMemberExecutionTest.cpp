@@ -14,6 +14,7 @@
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/Identifier.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
@@ -787,6 +788,8 @@ BOOST_AUTO_TEST_CASE(indexer_callbacks_release_operands_and_partial_results_on_f
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_indexer_failures_release_operands_and_partial_read_results) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     for (const auto* source : {"(new TestObject)[0]", "(new TestObject)[0] = \"assigned\""}) {
         const auto runtimeOwner = Runtime::create();
         auto& runtime = *runtimeOwner;
@@ -809,20 +812,20 @@ BOOST_AUTO_TEST_CASE(interpreter_indexer_failures_release_operands_and_partial_r
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
         InterpreterContext context(interpreter);
-        const auto stringsBefore = RuntimeValue::getLiveStringCount();
         const auto objectsBefore = Runtime::getObjectCount();
         BOOST_TEST(!interpreter.execute(source, context));
         BOOST_REQUIRE(context.hasError());
         BOOST_TEST(context.getFirstError()->message.find("Expected interpreter indexer failure") != NomadString::npos);
         BOOST_TEST(context.getResult() == nullptr);
         BOOST_TEST(indexerCalls == 1);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
     }
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_indexers_restore_borrowed_registers_on_success_and_failure) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto* type = registerTestObject(runtime);
@@ -847,7 +850,6 @@ BOOST_AUTO_TEST_CASE(interpreter_indexers_restore_borrowed_registers_on_success_
     const RuntimeValueGuard intermediateOwner(*runtime.getStringType(), &savedIntermediate);
     machine->setResult(savedResult);
     machine->setIntermediate(savedIntermediate);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (const auto formatting : {false, true}) {
         for (const auto failure : {false, true}) {
@@ -892,7 +894,6 @@ BOOST_AUTO_TEST_CASE(interpreter_indexers_restore_borrowed_registers_on_success_
             BOOST_TEST(machine->getIntermediate().getObjectValue() == savedIntermediate.getObjectValue());
             BOOST_TEST(savedResult.getObjectValue()->getReferenceCount() == 1U);
             BOOST_TEST(savedIntermediate.getObjectValue()->getReferenceCount() == 1U);
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
             BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         }
     }
@@ -1308,6 +1309,8 @@ BOOST_AUTO_TEST_CASE(indexers_support_arbitrary_arity_and_restore_native_paramet
 }
 
 BOOST_AUTO_TEST_CASE(host_method_calls_preserve_reference_semantics_and_return_owned_values) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto* type = registerTestObject(runtime);
@@ -1341,7 +1344,6 @@ BOOST_AUTO_TEST_CASE(host_method_calls_preserve_reference_semantics_and_return_o
         }
     });
     BOOST_REQUIRE(resetId.isValid() && selfId.isValid() && echoId.isValid());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     {
         std::optional<InterpreterValue> retainedText;
@@ -1386,7 +1388,6 @@ BOOST_AUTO_TEST_CASE(host_method_calls_preserve_reference_semantics_and_return_o
         BOOST_TEST(retainedText->getValue().getStringValue() == "original argument");
         BOOST_TEST(retainedText->getValue().getObjectValue()->getReferenceCount() == 1U);
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
@@ -1475,6 +1476,8 @@ BOOST_AUTO_TEST_CASE(host_method_validation_precedes_stack_changes_and_execution
 }
 
 BOOST_AUTO_TEST_CASE(host_method_reentry_and_failure_restore_receivers_arguments_and_registers) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto* type = registerTestObject(runtime);
@@ -1506,7 +1509,6 @@ BOOST_AUTO_TEST_CASE(host_method_reentry_and_failure_restore_receivers_arguments
         }
     });
     BOOST_REQUIRE(nestedId.isValid() && failingId.isValid());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
@@ -1523,12 +1525,12 @@ BOOST_AUTO_TEST_CASE(host_method_reentry_and_failure_restore_receivers_arguments
         machine->pushInteger(1234);
         const auto result = interpreter.runObjectMethod(receiver, nestedId, {&amount, 1});
         BOOST_TEST(result.getValue().getIntegerValue() == 7);
-        const auto live = RuntimeValue::getLiveStringCount();
+        const auto live = Runtime::getObjectCount();
         BOOST_CHECK_THROW(static_cast<void>(interpreter.runObjectMethod(receiver, failingId, {&text, 1})), NomadException);
         BOOST_TEST(receiver.getValue().asObject<TestObject>()->value == 99);
         BOOST_TEST(receiver.getValue().getObjectValue()->getReferenceCount() == 1U);
         BOOST_TEST(text.getValue().getObjectValue()->getReferenceCount() == 1U);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+        BOOST_TEST(Runtime::getObjectCount() == live);
         BOOST_TEST(machine->getResult().getObjectValue() == savedResult.getObjectValue());
         BOOST_TEST(machine->getIntermediate().getObjectValue() == savedIntermediate.getObjectValue());
         BOOST_TEST(machine->peekStack(0).getIntegerValue() == 1234);
@@ -1539,7 +1541,6 @@ BOOST_AUTO_TEST_CASE(host_method_reentry_and_failure_restore_receivers_arguments
         savedResult.freeObjectValue();
         savedIntermediate.freeObjectValue();
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 

@@ -1523,6 +1523,8 @@ BOOST_AUTO_TEST_CASE(missing_native_method_arguments_still_report_source_errors)
 }
 
 BOOST_AUTO_TEST_CASE(stored_property_opcodes_preserve_initializer_assignment_and_receiver_ownership) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     fixture.addFunction("main",
         "class Child\nnumber = 2\nlabel = \"child\"\nend\n"
@@ -1542,13 +1544,11 @@ BOOST_AUTO_TEST_CASE(stored_property_opcodes_preserve_initializer_assignment_and
     }
     BOOST_TEST(dump.str().find(OpCodes::op_native_property_get) == NomadString::npos);
     BOOST_TEST(dump.str().find(OpCodes::op_native_property_set) == NomadString::npos);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE(!outcome.fault.has_value());
         BOOST_TEST(outcome.text == "replacement");
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }

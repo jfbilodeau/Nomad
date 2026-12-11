@@ -24,19 +24,25 @@ public:
 
     [[nodiscard]] const NomadChar* getText() const noexcept { return m_text.c_str(); }
     [[nodiscard]] NomadIndex getLength() const noexcept { return m_text.size(); }
+    [[nodiscard]] NomadInteger getByteLength(VirtualMachine& machine) const;
+    [[nodiscard]] NomadBoolean getIsEmpty(VirtualMachine& machine) const;
     [[nodiscard]] NomadInteger getLength(VirtualMachine& machine) const;
+    [[nodiscard]] NomadBoolean contains(VirtualMachine& machine, const NomadString& text) const;
+    [[nodiscard]] NomadBoolean endsWith(VirtualMachine& machine, const NomadString& text) const;
+    [[nodiscard]] NomadBoolean startsWith(VirtualMachine& machine, const NomadString& text) const;
+    [[nodiscard]] NomadString toLower(VirtualMachine& machine) const;
+    [[nodiscard]] NomadString toUpper(VirtualMachine& machine) const;
+    [[nodiscard]] NomadString trim(VirtualMachine& machine) const;
+    [[nodiscard]] NomadString trimEnd(VirtualMachine& machine) const;
+    [[nodiscard]] NomadString trimStart(VirtualMachine& machine) const;
     [[nodiscard]] NomadStringView getView() const noexcept { return m_text; }
     [[nodiscard]] const NomadString& getString() const noexcept { return m_text; }
 
-    // Number of non-empty string objects currently alive. Only tracked in debug builds; always 0 otherwise.
-    [[nodiscard]] static NomadInteger getLiveCount() noexcept;
-
 private:
-    NomadStringObject(NomadString text, bool counted);
-    ~NomadStringObject() override;
+    explicit NomadStringObject(NomadString text);
+    ~NomadStringObject() override = default;
 
     NomadString m_text;
-    bool m_counted;
 };
 
 using NomadStringObjectRef = Reference<NomadStringObject>;

@@ -105,15 +105,11 @@ FunctionOutcome LanguageTestFixture::execute(const NomadString& functionName, co
     }
 
     RuntimeValue result;
-    const auto liveStringsBefore = RuntimeValue::getLiveStringCount();
-
     try {
         m_runtime.initializeScripts();
         m_virtualMachine->executeFunction(functionId, arguments, result);
     } catch (const NomadException& exception) {
         outcome.fault = exception.what();
-        outcome.leakedStrings = RuntimeValue::getLiveStringCount() - liveStringsBefore;
-
         return outcome;
     }
 
@@ -121,8 +117,6 @@ FunctionOutcome LanguageTestFixture::execute(const NomadString& functionName, co
 
     if (returnType == nullptr || returnType->isVoid()) {
         outcome.returnTypeName = m_runtime.getVoidType()->getTypeName();
-        outcome.leakedStrings = RuntimeValue::getLiveStringCount() - liveStringsBefore;
-
         return outcome;
     }
 
@@ -138,8 +132,6 @@ FunctionOutcome LanguageTestFixture::execute(const NomadString& functionName, co
     }
 
     returnType->freeValue(&result);
-    outcome.leakedStrings = RuntimeValue::getLiveStringCount() - liveStringsBefore;
-
     return outcome;
 }
 

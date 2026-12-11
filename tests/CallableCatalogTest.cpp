@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
@@ -21,6 +22,7 @@
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/NativeCallable.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/StructType.hpp>
@@ -1776,6 +1778,12 @@ BOOST_AUTO_TEST_CASE(call_matching_no_overload_is_a_compile_error)
 
 BOOST_AUTO_TEST_CASE(native_and_script_calls_share_expression_and_statement_dispatch)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     runtime.registerNativeFunction("test.pick", [](VirtualMachine* machine) {
@@ -1791,7 +1799,6 @@ BOOST_AUTO_TEST_CASE(native_and_script_calls_share_expression_and_statement_disp
     const auto outcome = fixture.execute("main");
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 30);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(different_arity_calls_use_the_longest_signature_regardless_of_registration_order)
@@ -1823,6 +1830,12 @@ BOOST_AUTO_TEST_CASE(different_arity_calls_use_the_longest_signature_regardless_
 }
 
 BOOST_AUTO_TEST_CASE(source_functions_and_hubs_share_type_and_arity_resolution_across_files) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     fixture.addFunction("first",
         "open hub choices\n"
@@ -1849,7 +1862,6 @@ BOOST_AUTO_TEST_CASE(source_functions_and_hubs_share_type_and_arity_resolution_a
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 242);
-    BOOST_TEST(outcome.leakedStrings == 0);
     auto& runtime = fixture.getRuntime();
     BOOST_TEST(runtime.getFunctionOverloadCount("select") == 4U);
     BOOST_TEST(runtime.getFunctionOverloadCount("choices.pick") == 4U);
@@ -1915,6 +1927,12 @@ BOOST_AUTO_TEST_CASE(native_and_source_implementations_can_share_an_overload_set
 }
 
 BOOST_AUTO_TEST_CASE(source_overloads_select_named_callbacks_and_parameterless_receivers_by_signature) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     fixture.addFunction("main",
         "class Result\nvalue = 9\nend\n"
@@ -1931,7 +1949,6 @@ BOOST_AUTO_TEST_CASE(source_overloads_select_named_callbacks_and_parameterless_r
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.integerValue == 30);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(foreign_and_source_declarations_share_a_hub_overload_set) {
@@ -1966,6 +1983,12 @@ BOOST_AUTO_TEST_CASE(foreign_and_source_declarations_share_a_hub_overload_set) {
 }
 
 BOOST_AUTO_TEST_CASE(mixed_void_and_value_overloads_follow_call_context_and_release_discarded_results) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     for (const auto nativeFunctions : {false, true}) {
         for (const auto voidFirst : {false, true}) {
             auto calls = NomadInteger{0};
@@ -2021,7 +2044,6 @@ BOOST_AUTO_TEST_CASE(mixed_void_and_value_overloads_follow_call_context_and_rele
             const auto outcome = fixture.execute("main");
             BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
             BOOST_TEST(outcome.text == "kept result");
-            BOOST_TEST(outcome.leakedStrings == 0);
             if (nativeFunctions) {
                 BOOST_TEST(calls == 4);
             }

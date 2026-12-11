@@ -6,9 +6,11 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/OpCode.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <cmath>
@@ -172,6 +174,12 @@ BOOST_AUTO_TEST_CASE(binary_operands_evaluate_left_first_in_compiled_and_interpr
 
 BOOST_AUTO_TEST_CASE(string_operands_evaluate_left_first_and_snapshot_before_right_side_effects)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     for (const auto* operation : {"==", "!="}) {
         BOOST_TEST_CONTEXT(operation) {
             LanguageTestFixture fixture;
@@ -207,7 +215,6 @@ BOOST_AUTO_TEST_CASE(string_operands_evaluate_left_first_and_snapshot_before_rig
             const auto snapshot = fixture.execute("snapshot");
             BOOST_REQUIRE(!snapshot.fault.has_value());
             BOOST_TEST(snapshot.booleanValue == expected);
-            BOOST_TEST(snapshot.leakedStrings == 0);
             order.clear();
             auto machine = runtime.createVirtualMachine();
             const Interpreter contextEvaluator(*machine);

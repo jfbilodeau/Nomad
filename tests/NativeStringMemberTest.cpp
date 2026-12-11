@@ -23,32 +23,95 @@
 #include <boost/scope_exit.hpp>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <regex>
 #include <sstream>
+#include <tuple>
+#include <utility>
 
 using namespace nomad;
 
 namespace {
 
-struct MissingNativeStringLength : NomadObject {
-    using TypeDescriptor = StringType;
+struct NativeStringProbeMembers {
+    NomadInteger getByteLength(VirtualMachine&) const;
+    NomadBoolean getIsEmpty(VirtualMachine&) const;
+    NomadBoolean contains(VirtualMachine&, const NomadString&) const;
+    NomadBoolean endsWith(VirtualMachine&, const NomadString&) const;
+    NomadString toLower(VirtualMachine&) const;
+    NomadString trim(VirtualMachine&) const;
+    NomadString trimEnd(VirtualMachine&) const;
+    NomadString trimStart(VirtualMachine&) const;
 };
 
-struct WrongNativeStringLength : NomadObject {
+struct MissingNativeStringLength : NomadObject, NativeStringProbeMembers {
+    using TypeDescriptor = StringType;
+    NomadBoolean startsWith(VirtualMachine&, const NomadString&) const;
+    NomadString toUpper(VirtualMachine&) const;
+};
+
+struct WrongNativeStringLength : NomadObject, NativeStringProbeMembers {
     using TypeDescriptor = StringType;
     NomadFloat getLength(VirtualMachine&) const;
+    NomadBoolean startsWith(VirtualMachine&, const NomadString&) const;
+    NomadString toUpper(VirtualMachine&) const;
 };
 
-struct WrongNativeStringParameter : NomadObject {
+struct WrongNativeStringParameter : NomadObject, NativeStringProbeMembers {
     using TypeDescriptor = StringType;
     NomadInteger getLength(const VirtualMachine&) const;
+    NomadBoolean startsWith(VirtualMachine&, const NomadString&) const;
+    NomadString toUpper(VirtualMachine&) const;
 };
 
-struct WrongNativeStringDescriptor : NomadObject {
+struct WrongNativeStringDescriptor : NomadObject, NativeStringProbeMembers {
     using TypeDescriptor = ClassType;
     NomadInteger getLength(VirtualMachine&) const;
+    NomadBoolean startsWith(VirtualMachine&, const NomadString&) const;
+    NomadString toUpper(VirtualMachine&) const;
+};
+
+struct MissingNativeStringMethod : NomadObject, NativeStringProbeMembers {
+    using TypeDescriptor = StringType;
+    NomadInteger getLength(VirtualMachine&) const;
+    NomadString toUpper(VirtualMachine&) const;
+};
+
+struct WrongNativeStringMethodArgument : NomadObject, NativeStringProbeMembers {
+    using TypeDescriptor = StringType;
+    NomadInteger getLength(VirtualMachine&) const;
+    NomadBoolean startsWith(VirtualMachine&, NomadString) const;
+    NomadString toUpper(VirtualMachine&) const;
+};
+
+struct WrongNativeStringMethodResult : NomadObject, NativeStringProbeMembers {
+    using TypeDescriptor = StringType;
+    NomadInteger getLength(VirtualMachine&) const;
+    NomadInteger startsWith(VirtualMachine&, const NomadString&) const;
+    NomadString toUpper(VirtualMachine&) const;
+};
+
+struct MutableNativeStringMethod : NomadObject, NativeStringProbeMembers {
+    using TypeDescriptor = StringType;
+    NomadInteger getLength(VirtualMachine&) const;
+    NomadBoolean startsWith(VirtualMachine&, const NomadString&);
+    NomadString toUpper(VirtualMachine&);
+};
+
+struct MissingNativeUppercaseResult : NomadObject, NativeStringProbeMembers {
+    using TypeDescriptor = StringType;
+    NomadInteger getLength(VirtualMachine&) const;
+    NomadBoolean startsWith(VirtualMachine&, const NomadString&) const;
+};
+
+struct BorrowedNativeUppercaseResult : NomadObject, NativeStringProbeMembers {
+    using TypeDescriptor = StringType;
+    NomadInteger getLength(VirtualMachine&) const;
+    NomadBoolean startsWith(VirtualMachine&, const NomadString&) const;
+    const NomadString& toUpper(VirtualMachine&) const;
 };
 
 static_assert(generated::core::StringImplementation<NomadStringObject>);
@@ -56,6 +119,12 @@ static_assert(!generated::core::StringImplementation<MissingNativeStringLength>)
 static_assert(!generated::core::StringImplementation<WrongNativeStringLength>);
 static_assert(!generated::core::StringImplementation<WrongNativeStringParameter>);
 static_assert(!generated::core::StringImplementation<WrongNativeStringDescriptor>);
+static_assert(!generated::core::StringImplementation<MissingNativeStringMethod>);
+static_assert(!generated::core::StringImplementation<WrongNativeStringMethodArgument>);
+static_assert(!generated::core::StringImplementation<WrongNativeStringMethodResult>);
+static_assert(generated::core::StringImplementation<MutableNativeStringMethod>);
+static_assert(!generated::core::StringImplementation<MissingNativeUppercaseResult>);
+static_assert(!generated::core::StringImplementation<BorrowedNativeUppercaseResult>);
 static_assert(!std::is_default_constructible_v<Runtime>);
 static_assert(std::same_as<decltype(Runtime::create()), std::unique_ptr<Runtime>>);
 
@@ -64,7 +133,6 @@ static_assert(std::same_as<decltype(Runtime::create()), std::unique_ptr<Runtime>
 BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_module_compilers_without_files) {
     const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         const nomad::test::TestDirectory directory("nomad_core_bootstrap");
         const auto previousDirectory = std::filesystem::current_path();
@@ -102,6 +170,14 @@ BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_m
             const auto compilation = compileSources({{{"secondModule", {"second.nomad",
                 "fun forwardCoreText text:string\n"
                 "assert \"a\".toUpper == \"A\"\n"
+                "assert \"A\".toLower == \"a\"\n"
+                "assert \" A \".trim == \"A\"\n"
+                "assert \" A \".trimStart == \"A \"\n"
+                "assert \" A \".trimEnd == \" A\"\n"
+                "assert \"A\".byteLength == 1\n"
+                "assert \"\".isEmpty\n"
+                "assert \"Nomad\".contains \"oma\"\n"
+                "assert \"Nomad\".endsWith \"ad\"\n"
                 "return measureCoreText text\nend"
             }, "second", "second.nomad"}}, {}}, *compiler);
             BOOST_REQUIRE_MESSAGE(
@@ -133,7 +209,6 @@ BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_m
     }
 
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_core_string_bindings_are_runtime_local_and_preserve_defaults_and_faults) {
@@ -162,6 +237,186 @@ BOOST_AUTO_TEST_CASE(native_core_string_bindings_are_runtime_local_and_preserve_
     auto& legacy = *legacyOwner;
     BOOST_REQUIRE(legacy.getStringType() != nullptr);
     BOOST_CHECK_THROW(registerCoreModule(legacy), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(native_core_starts_with_preserves_string_arguments_and_boolean_results_in_both_startup_paths) {
+    const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
+    const auto objectsBefore = Runtime::getObjectCount();
+    for (const auto bootstrap : {false, true}) {
+        auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
+        if (bootstrap) {
+            registerCoreModule(*runtime);
+        }
+
+        auto compiler = runtime->createCompiler();
+        const auto compilation = compileSources({{{"prefix", {"prefix.nomad",
+            "fun checkPrefix text:string prefix:string\nreturn text.startsWith prefix\nend"
+        }}}, {}}, *compiler);
+        BOOST_REQUIRE_MESSAGE(
+            compilation.succeeded(),
+            (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+        );
+        runtime->initializeScripts();
+        VirtualMachine machine(runtime.get());
+        const Interpreter interpreter(machine);
+        const std::array cases{
+            std::tuple{NomadString("Nomad"), NomadString("No"), true},
+            std::tuple{NomadString("Nomad"), NomadString("nom"), false},
+            std::tuple{NomadString(), NomadString(), true},
+            std::tuple{NomadString(), NomadString("a"), false},
+            std::tuple{NomadString("abc"), NomadString("abcd"), false},
+            std::tuple{NomadString("A\0tail", 6), NomadString("A\0", 2), true},
+            std::tuple{NomadString("A\0tail", 6), NomadString("A\0x", 3), false},
+            std::tuple{NomadString("\xC3\xA9" "clair"), NomadString("\xC3\xA9"), true}
+        };
+        for (const auto& [text, prefix, expected] : cases) {
+            const auto receiver = makeBindingStringValue(*runtime->getStringType(), text);
+            const auto argument = makeBindingStringValue(*runtime->getStringType(), prefix);
+            const std::array arguments{receiver, argument};
+            const auto result = interpreter.runFunction(runtime->getScriptFunctionId("checkPrefix"), arguments);
+            BOOST_TEST(result.getType() == runtime->getBooleanType());
+            BOOST_TEST(result.getValue().getBooleanValue() == expected);
+            if (bootstrap) {
+                StringBinding binding(machine, receiver.getValue().getObjectValue());
+                BOOST_TEST(binding.invokeStartsWith(machine, prefix) == expected);
+            }
+        }
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(native_core_starts_with_rejects_invalid_operands_without_retaining_arguments) {
+    const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
+    const auto objectsBefore = Runtime::getObjectCount();
+    for (const auto bootstrap : {false, true}) {
+        auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
+        if (bootstrap) {
+            registerCoreModule(*runtime);
+        }
+
+        runtime->initializeScripts();
+        const auto invalid = NomadString("\xFF", 1);
+        const std::array cases{
+            std::pair{invalid, NomadString()},
+            std::pair{NomadString(), invalid},
+            std::pair{NomadString("valid"), invalid}
+        };
+        for (const auto& [text, prefix] : cases) {
+            VirtualMachine machine(runtime.get());
+            const auto receiver = makeBindingStringValue(*runtime->getStringType(), text);
+            StringBinding binding(machine, receiver.getValue().getObjectValue());
+            BOOST_CHECK_EXCEPTION(
+                (void)binding.invokeStartsWith(machine, prefix),
+                NomadException,
+                [](const NomadException& exception) {
+                    return NomadString(exception.what()) ==
+                        "Native string member 'startsWith' requires valid UTF-8";
+                }
+            );
+        }
+
+        if (bootstrap) {
+            VirtualMachine machine(runtime.get());
+            const auto fabricated = NomadObjectRef::adopt(new NomadObject);
+            StringBinding binding(machine, fabricated.get());
+            BOOST_CHECK_THROW((void)binding.invokeStartsWith(machine, ""), NomadException);
+        }
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(native_core_uppercase_results_retain_owned_text_after_receivers_and_vms_are_released) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        for (const auto bootstrap : {false, true}) {
+            auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
+            if (bootstrap) {
+                registerCoreModule(*runtime);
+            }
+
+            auto compiler = runtime->createCompiler();
+            const auto compilation = compileSources({{{"uppercase", {"uppercase.nomad",
+                "fun uppercase text:string\nreturn text.toUpper\nend"
+            }}}, {}}, *compiler);
+            BOOST_REQUIRE_MESSAGE(
+                compilation.succeeded(),
+                (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+            );
+            runtime->initializeScripts();
+            std::optional<InterpreterValue> retained;
+            {
+                VirtualMachine machine(runtime.get());
+                const Interpreter interpreter(machine);
+                const std::array cases{
+                    std::pair{NomadString(), NomadString()},
+                    std::pair{NomadString("already UPPER"), NomadString("ALREADY UPPER")},
+                    std::pair{NomadString("h\xC3\xA9llo"), NomadString("H\xC3\x89LLO")},
+                    std::pair{
+                        NomadString("a\0b", 3) + "\xC3\xA9",
+                        NomadString("A\0B", 3) + "\xC3\x89"
+                    }
+                };
+                for (const auto& [text, expected] : cases) {
+                    for (auto iteration = 0; iteration < 3; ++iteration) {
+                        const auto receiver = makeBindingStringValue(*runtime->getStringType(), text);
+                        retained.emplace(interpreter.runFunction(
+                            runtime->getScriptFunctionId("uppercase"),
+                            {&receiver, 1}
+                        ));
+                        BOOST_TEST(retained->getType() == runtime->getStringType());
+                        BOOST_TEST(retained->getValue().getStringObject()->getString() == expected);
+                        BOOST_TEST(receiver.getValue().getStringObject()->getString() == text);
+                        if (bootstrap) {
+                            StringBinding binding(machine, receiver.getValue().getObjectValue());
+                            BOOST_TEST(binding.invokeToUpper(machine) == expected);
+                        }
+                    }
+                }
+            }
+
+            BOOST_TEST(retained->getValue().getStringObject()->getString() ==
+                NomadString("A\0B", 3) + "\xC3\x89");
+        }
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(native_core_uppercase_faults_preserve_the_existing_native_boundary_contract) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    for (const auto bootstrap : {false, true}) {
+        auto runtime = bootstrap ? Runtime::createForBootstrap() : Runtime::create();
+        if (bootstrap) {
+            registerCoreModule(*runtime);
+        }
+
+        {
+            VirtualMachine machine(runtime.get());
+            const auto invalid = makeBindingStringValue(*runtime->getStringType(), NomadString("\xFF", 1));
+            StringBinding binding(machine, invalid.getValue().getObjectValue());
+            BOOST_CHECK_EXCEPTION(
+                (void)binding.invokeToUpper(machine),
+                NomadException,
+                [](const NomadException& exception) {
+                    return NomadString(exception.what()) ==
+                        "Native string member 'toUpper' requires valid UTF-8";
+                }
+            );
+        }
+
+        if (bootstrap) {
+            VirtualMachine machine(runtime.get());
+            const auto fabricated = NomadObjectRef::adopt(new NomadObject);
+            StringBinding binding(machine, fabricated.get());
+            BOOST_CHECK_THROW((void)binding.invokeToUpper(machine), NomadException);
+        }
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_foreign_class_declarations_use_registered_factories_without_script_storage) {

@@ -6,6 +6,7 @@
 #include <nomad/interpreter/InterpreterStorage.hpp>
 
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/Type.hpp>
@@ -44,9 +45,10 @@ public:
 BOOST_AUTO_TEST_SUITE(interpreter_values)
 
 BOOST_AUTO_TEST_CASE(scalars_copy_and_move_owned_references_in_single_slot_storage) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         RuntimeValue source{NomadString{"scalar"}};
@@ -78,7 +80,6 @@ BOOST_AUTO_TEST_CASE(scalars_copy_and_move_owned_references_in_single_slot_stora
         }
         BOOST_TEST(source.getObjectValue()->getReferenceCount() == 1U);
         source.freeObjectValue();
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
@@ -112,6 +113,8 @@ BOOST_AUTO_TEST_CASE(empty_and_moved_values_have_no_scalar_slot) {
 }
 
 BOOST_AUTO_TEST_CASE(storage_transitions_preserve_empty_types_and_single_slot_struct_addresses) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto singleId = runtime.registerStruct("SingleSlot");
@@ -121,7 +124,6 @@ BOOST_AUTO_TEST_CASE(storage_transitions_preserve_empty_types_and_single_slot_st
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(singleId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(singleId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         std::array<RuntimeValue, 1> source{RuntimeValue{NomadString{"field"}}};
@@ -167,12 +169,13 @@ BOOST_AUTO_TEST_CASE(storage_transitions_preserve_empty_types_and_single_slot_st
         }
         BOOST_TEST(source[0].getObjectValue()->getReferenceCount() == 1U);
         single->freeValue(source.data());
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(failed_scalar_and_array_copies_release_partial_ownership) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
@@ -184,7 +187,6 @@ BOOST_AUTO_TEST_CASE(failed_scalar_and_array_copies_release_partial_ownership) {
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(aggregateId, "failing", field).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(aggregateId);
     const auto* aggregate = runtime.getTypeByName("FailingAggregateCopy");
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         std::array<RuntimeValue, 2> source{
@@ -197,12 +199,13 @@ BOOST_AUTO_TEST_CASE(failed_scalar_and_array_copies_release_partial_ownership) {
         BOOST_TEST(source[0].getObjectValue()->getReferenceCount() == 1U);
         BOOST_TEST(source[1].getObjectValue()->getReferenceCount() == 1U);
         aggregate->freeValue(source.data());
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(stored_property_updates_preserve_snapshots_and_validate_the_complete_path) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
@@ -219,7 +222,7 @@ BOOST_AUTO_TEST_CASE(stored_property_updates_preserve_snapshots_and_validate_the
     BOOST_REQUIRE(numberId.isValid() && textId.isValid() &&
         emptyPropertyId.isValid() && leafPropertyId.isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         std::array<RuntimeValue, 2> source{
             RuntimeValue{NomadInteger{17}}, RuntimeValue{NomadString{"original"}}};
@@ -280,10 +283,12 @@ BOOST_AUTO_TEST_CASE(stored_property_updates_preserve_snapshots_and_validate_the
         BOOST_CHECK_THROW(static_cast<void>(interpreter.getVariable(value, scalarTraversal)), std::invalid_argument);
         BOOST_TEST(value.getStorage()[0].getIntegerValue() == 17);
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(updated_storage_snapshots_outlive_the_interpreter_and_inputs) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("ValueOwner", ClassMode::Closed);
@@ -296,7 +301,6 @@ BOOST_AUTO_TEST_CASE(updated_storage_snapshots_outlive_the_interpreter_and_input
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "text", runtime.getStringType()).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "owner", owner).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -322,12 +326,13 @@ BOOST_AUTO_TEST_CASE(updated_storage_snapshots_outlive_the_interpreter_and_input
             BOOST_TEST(copy.getStorage().data() != result.getStorage().data());
             BOOST_TEST(copy.getStorage()[2].getObjectValue() == result.getStorage()[2].getObjectValue());
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(property_reads_outlive_their_struct_and_preserve_reference_semantics) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
@@ -343,7 +348,6 @@ BOOST_AUTO_TEST_CASE(property_reads_outlive_their_struct_and_preserve_reference_
     const auto leafPropertyId = runtime.getTypeManager().registerScriptStructVariable(rootId, "leaf", leaf);
     BOOST_REQUIRE(textId.isValid() && ownerPropertyId.isValid() && leafPropertyId.isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
@@ -363,7 +367,6 @@ BOOST_AUTO_TEST_CASE(property_reads_outlive_their_struct_and_preserve_reference_
             BOOST_CHECK_THROW(static_cast<void>(Interpreter{*machine}.getVariable(leafValue, "owner.number")),
                 std::invalid_argument);
         }
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }

@@ -236,7 +236,7 @@ Runtime::Runtime(const bool bootstrap):
 
     if (!bootstrap) {
         initializeStringMembers();
-        registerLegacyStringLength(this);
+        registerLegacyStringMembers(this);
     }
 
     registerKeyword("fun", NomadDoc("Function declaration"));

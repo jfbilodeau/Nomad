@@ -8,9 +8,11 @@
 
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/IteratorObject.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
@@ -580,16 +582,20 @@ BOOST_AUTO_TEST_CASE(iterable_for_checks_source_and_binding)
 
 BOOST_AUTO_TEST_CASE(iterable_for_supports_format_placeholders)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource("for value in range 2 3\nreturn $\"{value} {value + 1}\"\nend\nreturn \"\"");
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.text == "2 3");
-    BOOST_TEST(outcome.leakedStrings == 0);
     const auto dynamic = runSource(
         "for value in range 2 3\nreturn $(\"{value} {value + 1}\")\nend\nreturn \"\""
     );
     BOOST_REQUIRE_MESSAGE(dynamic.compiled, dynamic.diagnostics);
     BOOST_TEST(dynamic.text == "2 3");
-    BOOST_TEST(dynamic.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(loops_reject_invalid_conditions_and_control)
@@ -609,6 +615,12 @@ BOOST_AUTO_TEST_CASE(loops_reject_invalid_conditions_and_control)
 
 BOOST_AUTO_TEST_CASE(loop_return_releases_owned_locals)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "text = $\"hello{1}world\"\n"
         "while true\n"
@@ -618,7 +630,6 @@ BOOST_AUTO_TEST_CASE(loop_return_releases_owned_locals)
     );
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.text == "hello1world");
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(malformed_if_statements_are_rejected)

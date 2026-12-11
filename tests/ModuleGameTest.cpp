@@ -24,6 +24,7 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -602,6 +603,8 @@ BOOST_AUTO_TEST_SUITE_END()
 BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
 
 BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_when_registered) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     auto game = createGame();
     std::vector<NomadInteger> observed;
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -663,7 +666,6 @@ BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_wh
     game->executeFunction(install, &scene, &second);
     BOOST_TEST(warningCount() == 12);
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         for (const auto* name : {
             "NumberNotice", "TextNotice", "ObjectNotice", "StructNotice", "EmptyNotice", "VoidNotice"
@@ -678,7 +680,6 @@ BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_wh
 
         scene.triggerUserEvent("SceneNotice");
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
         BOOST_TEST(warningCount() == 12);
     }
 
@@ -696,6 +697,8 @@ BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_wh
 }
 
 BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_replace_themselves) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     auto game = createGame();
     std::vector<NomadInteger> observed;
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -738,7 +741,6 @@ BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_re
     entity.dispatchEvent(replacement);
     BOOST_TEST(observed == std::vector<NomadInteger>({17, 17}));
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     for (auto attempt = 0; attempt < 3; ++attempt) {
         BOOST_CHECK_EXCEPTION(
             entity.dispatchEvent({
@@ -752,7 +754,6 @@ BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_re
         );
         BOOST_TEST(observed.back() == 11);
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
     }
 
     entity.dispatchEvent(replacement);
@@ -1026,6 +1027,8 @@ BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retained_self_references) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     auto game = createGame();
     const auto initializer = compileObjectScript(
         "game.Scene",
@@ -1036,7 +1039,6 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
     );
     runtime.initializeScripts();
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     auto scene = std::make_unique<Scene>(game.get(), 1);
     const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
     RuntimeValue value;
@@ -1048,7 +1050,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
     BOOST_TEST(receiver->getMemberValue("label").getValue().getStringValue() == "scene-42");
     scene.reset();
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     const auto reportsMissingStorage = [](const NomadException& error) {
 
         return NomadString(error.what()).find("Stored property receiver has no matching field storage") !=
@@ -1063,7 +1065,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
     );
     BOOST_TEST(reference.getValue().getObjectValue()->getReferenceCount() == 2U);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_field_layouts_do_not_expand_after_creation) {
@@ -3878,6 +3880,8 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_invalidates_references) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     auto game = createGame();
     const auto initializer = compileObjectScript(
         "game.Entity",
@@ -3888,7 +3892,6 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     );
     runtime.initializeScripts();
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     auto scene = std::make_unique<Scene>(game.get(), 1);
     scene->addEntity(std::make_unique<Entity>(
         *scene,
@@ -3899,7 +3902,6 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
         0
     ));
     const auto objectsWithSecond = Runtime::getObjectCount();
-    const auto stringsWithSecond = RuntimeValue::getLiveStringCount();
     scene->addEntity(std::make_unique<Entity>(
         *scene,
         game->getEntityVariables(),
@@ -3927,7 +3929,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     scene->removeEntity(first);
     BOOST_TEST(scene->getEntityById(1) == nullptr);
     BOOST_TEST(Runtime::getObjectCount() == objectsWithSecond + 1);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsWithSecond);
+    BOOST_TEST(Runtime::getObjectCount() == objectsWithSecond);
     BOOST_TEST(nameSnapshot == "<entity1>");
     const auto reportsRemovedEntity = [](const NomadException& error) {
 
@@ -3957,7 +3959,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     BOOST_TEST(secondReceiver->getMemberValue("counter").getValue().getIntegerValue() == 42);
     scene.reset();
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 2);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_CHECK_EXCEPTION(
         (void)secondReference.getValue().asObject<EntityObject>()->getEntity(),
         NomadException,
@@ -4316,6 +4318,8 @@ end
 }
 
 BOOST_AUTO_TEST_CASE(canceling_queued_scene_initializers_releases_their_captured_values) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     auto game = createGame();
     const auto enqueue = compile(
         "cancelCapturedScene",
@@ -4326,11 +4330,11 @@ BOOST_AUTO_TEST_CASE(canceling_queued_scene_initializers_releases_their_captured
     RuntimeValue label;
     const RuntimeValueGuard labelOwner(*runtime.getStringType(), &label);
     label.setStringValue("captured");
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     virtualMachine->executeFunction(enqueue, {label});
-    BOOST_TEST(RuntimeValue::getLiveStringCount() > stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() > objectsBefore);
     game->releaseScriptState();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(game->getName().empty());
 }
 

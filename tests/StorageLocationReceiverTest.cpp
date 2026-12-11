@@ -8,6 +8,7 @@
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptObject.hpp>
@@ -58,6 +59,8 @@ public:
 BOOST_AUTO_TEST_SUITE(storage_location_receivers)
 
 BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_copying_unread_fields) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     EvaluationCopyType* field = nullptr;
@@ -88,7 +91,7 @@ BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_co
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         InterpreterContext context(interpreter);
         evaluation = &context;
@@ -126,10 +129,12 @@ BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_co
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 99);
         field->failCopies = false;
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_and_return_independent_snapshots) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("EvaluationTemporaryLeaf");
@@ -154,7 +159,7 @@ BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_a
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
     CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     std::optional<InterpreterValue> snapshot;
     {
         {
@@ -167,7 +172,7 @@ BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_a
             const auto result = location->withReceiver(context, [&](InterpreterReceiver& receiver) {
                 BOOST_TEST(calls == 1);
 #ifdef NOMAD_DEBUG
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+                BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
                 snapshot = receiver.getValue();
                 receiver.setMemberValue(numberId, InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}}));
@@ -177,17 +182,19 @@ BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_a
         }
         BOOST_TEST(calls == 1);
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
         BOOST_TEST(snapshot->getStorage()[0].getIntegerValue() == 17);
         BOOST_TEST(snapshot->getStorage()[1].getStringValue() == "temporary receiver");
         BOOST_TEST(snapshot->getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
     }
     snapshot.reset();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_cleared) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("EvaluationObjectLeaf");
@@ -204,7 +211,6 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     {
         InterpreterContext context(interpreter);
         RuntimeValue object;
@@ -244,7 +250,6 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
         BOOST_TEST(snapshot->getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
     }
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(zero_sized_nested_receivers_borrow_no_slots_and_keep_their_types) {
@@ -281,6 +286,8 @@ BOOST_AUTO_TEST_CASE(zero_sized_nested_receivers_borrow_no_slots_and_keep_their_
 }
 
 BOOST_AUTO_TEST_CASE(native_property_failures_release_temporary_object_receivers_and_partial_results) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("EvaluationFailureOwner", ClassMode::Closed);
@@ -308,11 +315,9 @@ BOOST_AUTO_TEST_CASE(native_property_failures_release_temporary_object_receivers
         ArgumentList{}, false);
     BOOST_REQUIRE(expression.resolve(&resolution, nullptr));
     const auto objectsBefore = Runtime::getObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
     BOOST_CHECK_THROW(static_cast<void>(expression.evaluate(context)), NomadException);
     BOOST_TEST(!context.hasError());
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
