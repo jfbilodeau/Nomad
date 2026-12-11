@@ -25,7 +25,8 @@ bool parseClassDefinition(
     Tokenizer* tokens,
     NomadString& name,
     std::vector<std::unique_ptr<CompositeMemberDeclaration>>& members,
-    const bool resolveParameters
+    const bool resolveParameters,
+    const bool foreign = false
 ) {
     if (!tokens->nextIdentifier(name)) {
 
@@ -61,6 +62,12 @@ bool parseClassDefinition(
             return false;
         }
 
+        if (foreign && !member->isNative()) {
+            context->addError("Foreign classes require foreign member declarations", tokens);
+
+            return false;
+        }
+
         if (resolveParameters && std::ranges::any_of(members, [&member](const auto& existing) {
 
             return member->conflictsWith(*existing);
@@ -85,20 +92,24 @@ bool preDeclareClass(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const ClassMode mode
+    const ClassMode mode,
+    const bool foreign = false
 ) {
     NomadString name;
     std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
-    if (!parseClassDefinition(context, function, tokens, name, members, false)) {
+    if (!parseClassDefinition(context, function, tokens, name, members, false, foreign)) {
 
         return false;
     }
 
     if (
         context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown ||
-        context->getRuntime()->registerClass(name, mode).isInvalid()
+        (foreign ? context->getRuntime()->createNativeClass(name) :
+            context->getRuntime()->registerClass(name, mode)).isInvalid()
     ) {
-        context->addError("Cannot declare class '" + name + "': identifier is already declared or invalid", tokens);
+        context->addError("Cannot declare class '" + name + (foreign ?
+            "': identifier is already declared, invalid, or has no native factory" :
+            "': identifier is already declared or invalid"), tokens);
 
         return false;
     }
@@ -109,11 +120,12 @@ bool preDeclareClass(
 bool registerClassMemberSignatures(
     CompilerContext* context,
     ScriptCallableBase* function,
-    Tokenizer* tokens
+    Tokenizer* tokens,
+    const bool foreign = false
 ) {
     NomadString name;
     std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
-    if (!parseClassDefinition(context, function, tokens, name, members, true)) {
+    if (!parseClassDefinition(context, function, tokens, name, members, true, foreign)) {
 
         return false;
     }
@@ -282,6 +294,10 @@ bool registerClassMemberSignatures(
         }
     }
 
+    if (foreign) {
+        return true;
+    }
+
     if (!initializerRegistered) {
         const auto id = runtime->registerScriptClassMethod(
             type->getId(), initializerName, {}, tokens->getSourceName(), tokens->getSource()
@@ -414,10 +430,26 @@ bool preParseClassStatement(
     return registerClassMemberSignatures(context, function, tokens);
 }
 
-std::unique_ptr<Statement> parseClassStatement(
+bool preParseForeignClassStatement(
     CompilerContext* context,
     ScriptCallableBase* function,
-    Tokenizer* tokens
+    Tokenizer* tokens,
+    const PreParsePhase phase
+) {
+    if (phase == PreParsePhase::Declarations) {
+        return preDeclareClass(context, function, tokens, ClassMode::Closed, true);
+    }
+
+    return registerClassMemberSignatures(context, function, tokens, true);
+}
+
+namespace {
+
+std::unique_ptr<Statement> parseClassDeclaration(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const bool foreign
 ) {
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
@@ -429,7 +461,7 @@ std::unique_ptr<Statement> parseClassStatement(
 
     NomadString name;
     std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
-    if (!parseClassDefinition(context, function, tokens, name, members, true)) {
+    if (!parseClassDefinition(context, function, tokens, name, members, true, foreign)) {
 
         return nullptr;
     }
@@ -448,7 +480,7 @@ std::unique_ptr<Statement> parseClassStatement(
         return nullptr;
     }
 
-    if (!parseClassMemberBodies(context, type, tokens, members)) {
+    if (!foreign && !parseClassMemberBodies(context, type, tokens, members)) {
 
         return nullptr;
     }
@@ -457,6 +489,24 @@ std::unique_ptr<Statement> parseClassStatement(
     declaration->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
 
     return declaration;
+}
+
+} // namespace
+
+std::unique_ptr<Statement> parseClassStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    return parseClassDeclaration(context, function, tokens, false);
+}
+
+std::unique_ptr<Statement> parseForeignClassStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    return parseClassDeclaration(context, function, tokens, true);
 }
 
 } // namespace nomad

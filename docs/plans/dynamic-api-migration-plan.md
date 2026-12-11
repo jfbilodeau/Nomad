@@ -4702,6 +4702,177 @@ of that behavior into Nomad. Reuse the current descriptors and ordinary arrays;
 do not add a competing catalog, duplicate state, or new public lookup contract
 without approval. Entity/Scene lifecycle and callback dispatch remain separate.
 
+##### Resource catalog/cache boundary: reviewed; string-ordering prerequisite proposed
+
+This increment reviews the remaining boundary; it does not migrate catalog
+ownership, expose lookup APIs, or change runtime code.
+
+Findings:
+
+- SpriteManager owns the ordered native Sprite adapters. Registration returns
+  their insertion index; exact-name lookup returns the first matching current
+  name. Prefix enumeration has one production consumer, lazy animation lookup.
+  Sprite descriptors remain mutable, so an index/map keyed only at registration
+  would change rename and duplicate-name behavior.
+- AnimationManager owns stable native Animation adapters. Lookup scans their
+  current source keys, returns the first matching cached descriptor, and only
+  builds a new entry on a successful prefix match. Missing results log and are
+  not cached; later registration may satisfy the same request. Explicit native
+  registration preserves the supplied frame order and must not be sorted as a
+  side effect of moving lazy frame ordering.
+- Entity still borrows its selected native Animation adapter and compares
+  adapter addresses to detect a repeated selection. Before replacing native
+  cache ownership, agree an owning descriptor-based Animation view and compare
+  source-object identity so an unchanged selection still does not reset its
+  countdown. The earlier owning Sprite-view work does not already solve this.
+- ResourceManager constructs every Sprite descriptor and reserves both catalogs
+  before either no-fail commit. Source catalog staging must finish all allocations
+  and script execution before publication. Do not append entries individually
+  or add fallible script calls after the texture commit.
+- Catalog/cache state must remain Game-scoped. A process/runtime-wide source hub
+  would change ownership; a source array synchronized with a separate native
+  registration list would duplicate authoritative state. Neither is approved.
+  Temporary array snapshots for a lookup/sort are not a second catalog.
+- Existing arrays support typed references, iteration, indexing, and allocation.
+  List/Map already exist, but require the collections module, which game does not
+  currently depend on. Typed generated bindings currently support arrays, not
+  those generic containers, including private fields. Do not invent a special
+  resource collection or silently expand module/binding dependencies.
+- There is no agreed public source missing-Sprite/Animation result contract.
+  Existing native null results and diagnostics must stay intact. Array results
+  naturally represent no matching frames; introducing nullable syntax, Option,
+  a fake descriptor, or a zero/one-element public lookup result is not approved.
+- Native string members already provide startsWith. It validates UTF-8, whereas
+  the current C++ prefix comparison accepts arbitrary bytes. This difference
+  must be resolved explicitly before replacing native prefix filtering.
+- Lexical sorting currently uses case-sensitive, locale-independent native
+  string ordering. Nomad string operators provide concatenation and equality,
+  not less/greater comparisons, and native string members provide no comparison
+  method. Existing arrays/lists also have no sort operation. A source sorting
+  routine therefore needs an ordinary ordering primitive first.
+
+Recommended next implementation slice, awaiting approval:
+
+1. Add string.compare text:string returning int through the existing native
+   member registration path.
+2. Recommended contract: return exactly -1, 0, or 1 for case-sensitive,
+   locale-independent lexicographic unsigned-byte ordering. Compare the entire
+   stored string, including embedded nulls. Treat invalid UTF-8 as bytes rather
+   than imposing a new resource-name restriction; this preserves native frame
+   ordering. Unicode collation, natural numeric sorting, and normalization are
+   not part of this proposal.
+3. Use ordinary calls and existing integer comparisons. Do not add string
+   relational operators, VM instructions, compiler special cases, resource-only
+   comparison functions, or a new general collection-sorting API.
+4. Validate empty/equal/prefix strings, upper/lower case, lexical numeric names,
+   multibyte text, embedded nulls, invalid byte sequences, and repeated calls
+   through the existing runtime/interpreter. Verify both ordering directions
+   and normalized result values, not just a successful build.
+
+After that reviewed prerequisite, discuss moving only lazy animation frame
+ordering into private ordinary Nomad code, preserving explicit registration
+order and committing a cache entry only after sorting/construction succeeds.
+Keep native prefix filtering and cache/catalog ownership unchanged in that
+slice. Then separately agree selected-Animation ownership and the Game-scoped
+catalog/public lookup/missing-result/publication contracts before their cutover.
+
+The user raised declaring string's foreign interface in a built-in module
+before adding compare. The comparison-only proposal is paused; neither it nor
+a built-in-module architecture has been approved.
+
+Recommended direction for discussion: a built-in core module, available with
+no configured modules and to standalone embedders, whose source declarations
+describe existing intrinsic types rather than replace them. Keep intrinsic
+string storage/identity/operators native, reuse the existing foreign binding
+contracts, and migrate current members without changing their behavior.
+Agree source declaration attachment and bootstrap ordering first: string is
+already a closed native ClassType, ordinary class declarations reject an
+existing identifier, and generated native receivers must preserve intrinsic
+string marshalling. Do not silently open string as an ordinary ScriptObject
+class, duplicate native/source declarations, or make bare Runtime users depend
+on the SDK filesystem/module host. Add compare only after that reviewed slice.
+
+Review evidence: native Sprite/Animation manager implementations, Entity
+selection, ResourceManager publication/teardown, existing lazy-lookup regressions,
+native string-member registrations, string operations, collection APIs and
+generated-binding type discovery. No C++ build or runtime test was needed for
+this plan-only review.
+
+##### Built-in core string interface POC: implemented and validated
+
+The user approved a revised, opt-in proof of concept rather than the earlier
+proposal to attach an interface to a preregistered string type:
+
+- Core source declares a native-backed string type through generated bindings.
+  An internal using alias exposes that generated binding.
+- Bootstrap is explicit: create the Runtime, register/compile/bind core first,
+  then configure and compile consumers. Preserve the existing shared compilation
+  for remaining modules; dependency-by-dependency compilation is not approved.
+- Keep ordinary Runtime construction and ModuleHost startup unchanged during
+  this POC. The user explicitly approved retaining the legacy path until a
+  separately reviewed default cutover.
+- Migrate only the existing length property. Do not add compare, migrate the
+  complete string interface, or change catalogs/animation behavior yet.
+
+The opt-in host sequence is Runtime::createForBootstrap followed by
+registerCoreModule. Before registration there is no string descriptor.
+The embedded core source declares foreign class string with foreign prop
+length:int. The generic native-class factory creates the canonical descriptor
+at that declaration; no ordinary ScriptObject storage or implicit constructor
+is added. Factory registration creates no type by itself.
+
+Core source and generated bindings are compiled into Nomad::Language, not a
+separately loaded module DLL. StringBinding aliases the generated core handle.
+String arguments/results retain their existing NomadString mapping, and the
+native backing still supplies string defaults, storage, and operators.
+Generated implementation contracts provide the required typed getter. Embedded
+bindings do not export the dynamic-module entry point or retain a process-wide
+single-Runtime registration guard.
+
+Successful core registration is once per Runtime and idempotent. Runtime-local
+metadata supports multiple live runtimes and later consumer compilers.
+Initialization failures are explicit and require discarding that Runtime.
+The old and new declaration paths reuse one native Unicode length implementation;
+there is no second string representation, VM implementation, or new opcode.
+
+The source foreign-class path reuses existing class-member parsing and foreign
+declaration/binding resolution. Factories supply the owning Runtime, reserved
+TypeId, name, and closed native descriptor. Unknown/mismatched factories,
+duplicate types, and non-foreign stored/body members are rejected.
+Ordinary class behavior is preserved.
+
+Validation completed:
+
+- The existing GCC language/native-member and binding CTests passed directly
+  before implementation.
+- MSVC and CLion GCC nomad_test targets built successfully.
+- MSVC language/native-member and binding CTests passed.
+- All six selected GCC CTests passed: language/native members, bindings,
+  remaining Runtime/type-manager units, tooling/hosts, compiler exports, and
+  automatic native implementation compile/link/freshness contracts.
+- Four focused cases cover source-driven type creation, generated getter and
+  deterministic binding generation, no implicit constructor/storage, generic
+  factories and rejected declarations, empty defaults, Unicode/embedded-null
+  counting, invalid UTF-8 and fabricated-payload faults, multiple runtimes and
+  consumer compilers, idempotence, and cleanup. Bootstrap executes from an empty
+  working directory with no configured SDK/module source roots.
+- The ordinary Nomad CLI passed all 135 cases and 615 expectations on the
+  unchanged default startup path.
+- Core and all five retained generated interfaces pass freshness checks.
+  TextMate grammar includes foreign-class headers and is byte reproducible.
+  Windows binary export inspection confirms that the core API is available
+  without a getModuleBindings export in nomad-language.
+- Directly related language/embedding guides were updated. Refreshed strict
+  MkDocs and the whitespace check passed. The owned grammar probe was removed.
+- Full unit suites, default core-first startup migration, Release/Linux/macOS
+  execution, and gameplay validation were not performed.
+
+Stop for review. Next review the production core-first startup/default Runtime
+cutover and removal of the temporary legacy registration path. Then select the
+remaining string members and any separately needed declaration support before
+adding comparison and resuming source animation sorting. Do not silently turn
+the POC into the default or change other modules' compilation lifecycle.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

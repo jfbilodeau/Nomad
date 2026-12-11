@@ -1,0 +1,9 @@
+// Generated from the built-in core module source. Do not edit.
+
+#pragma once
+
+namespace nomad::detail {
+
+inline constexpr auto coreStringSource = R"nomadCore(@NOMAD_CORE_STRING_SOURCE@)nomadCore";
+
+} // namespace nomad::detail

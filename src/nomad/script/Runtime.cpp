@@ -21,6 +21,7 @@
 #include <nomad/script/NativeFunctions.hpp>
 #include <nomad/script/NativeMembers.hpp>
 #include <nomad/script/NativeProperty.hpp>
+#include <nomad/script/NativeString.hpp>
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/RegisterRangeType.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
@@ -51,7 +52,14 @@ void Runtime::decreaseObjectCount() noexcept {
     s_objectCount.fetch_sub(1, std::memory_order_relaxed);
 }
 
-Runtime::Runtime():
+Runtime::Runtime(): Runtime(false)
+{}
+
+std::unique_ptr<Runtime> Runtime::createForBootstrap() {
+    return std::unique_ptr<Runtime>(new Runtime(true));
+}
+
+Runtime::Runtime(const bool bootstrap):
     m_typeManager(*this),
     m_scriptBindings(std::make_unique<ScriptBindings>(*this))
 {
@@ -73,13 +81,19 @@ Runtime::Runtime():
     }
 
     // Types
+    if (!registerNativeClassFactory(STRING_TYPE_NAME, [](Runtime* runtime, const TypeId id) {
+        return std::make_unique<StringType>(runtime, id);
+    })) {
+        throw NomadException("Failed to register native string backing");
+    }
+
     if (
         registerType(std::make_unique<VoidType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<IdType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FloatType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<IntegerType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<BooleanType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<StringType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
+        (!bootstrap && createNativeClass(STRING_TYPE_NAME).isInvalid()) ||
         registerType(std::make_unique<FileNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionLineNumberType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
@@ -107,7 +121,7 @@ Runtime::Runtime():
         m_booleanType == nullptr ||
         m_integerType == nullptr ||
         m_floatType == nullptr ||
-        m_stringType == nullptr ||
+        (!bootstrap && m_stringType == nullptr) ||
         m_delegateCallbackType == nullptr ||
         m_delegateDispatchType == nullptr ||
         m_fileNameType == nullptr ||
@@ -179,7 +193,6 @@ Runtime::Runtime():
     const auto* typeBoolean = getBooleanType();
     const auto* typeInteger = getIntegerType();
     const auto* typeFloat = getFloatType();
-    const auto* typeString = getStringType();
 
     registerUnaryOperator(UnaryOperator::Bang, typeBoolean, typeBoolean, OpCodes::op_boolean_not, foldBooleanUnaryBang);
     registerUnaryOperator(UnaryOperator::Plus, typeInteger, typeInteger, OpCodes::op_integer_absolute, foldIntegerUnaryPlus);
@@ -221,13 +234,10 @@ Runtime::Runtime():
     registerBinaryOperator(BinaryOperator::GreaterThan, typeFloat, typeFloat, typeBoolean, OpCodes::op_float_greater_than, foldFloatBinaryGreaterThan);
     registerBinaryOperator(BinaryOperator::GreaterThanEqual, typeFloat, typeFloat, typeBoolean, OpCodes::op_float_greater_than_or_equal, foldFloatBinaryGreaterThanEqual);
 
-    registerBinaryOperator(BinaryOperator::EqualEqual, typeString, typeString, typeBoolean, OpCodes::op_string_equal, foldStringBinaryEqualEqual);
-    registerBinaryOperator(BinaryOperator::BangEqual, typeString, typeString, typeBoolean, OpCodes::op_string_not_equal, foldStringBinaryBangEqual);
-
-    // Register build-in nativeFunctions
-    registerBuiltInNativeMembers(this);
-
-    registerCoreNativeFunctions(this);
+    if (!bootstrap) {
+        initializeStringMembers();
+        registerLegacyStringLength(this);
+    }
 
     registerKeyword("fun", NomadDoc("Function declaration"));
     registerKeyword("class", NomadDoc("Declares a closed class type"));
@@ -257,6 +267,20 @@ Runtime::Runtime():
     registerConstant("pi", RuntimeValue(NOMAD_PI), getFloatType());
 
     registerVariableContext("global", "global.", std::make_unique<SimpleVariableContext>());
+}
+
+void Runtime::initializeStringMembers() {
+    m_stringType = getTypeByName(STRING_TYPE_NAME);
+    if (m_stringType == nullptr || !m_stringType->isString()) {
+        throw NomadException("Core requires a native-backed string declaration");
+    }
+
+    registerBinaryOperator(BinaryOperator::EqualEqual, m_stringType, m_stringType, getBooleanType(),
+        OpCodes::op_string_equal, foldStringBinaryEqualEqual);
+    registerBinaryOperator(BinaryOperator::BangEqual, m_stringType, m_stringType, getBooleanType(),
+        OpCodes::op_string_not_equal, foldStringBinaryBangEqual);
+    registerBuiltInNativeMembers(this);
+    registerCoreNativeFunctions(this);
 }
 
 Runtime::~Runtime() {
@@ -2436,6 +2460,27 @@ bool Runtime::canRegisterClass(const NomadString& name, const ClassMode mode) co
         (mode == ClassMode::Opened || mode == ClassMode::Closed) &&
         getTypeId(name).isInvalid() &&
         canRegisterTypeName(name);
+}
+
+bool Runtime::registerNativeClassFactory(const NomadString& name, NativeClassFactory factory) {
+    if (name.empty() || !canRegisterTypeName(name)) {
+        return false;
+    }
+
+    return m_typeManager.registerNativeClassFactory(name, std::move(factory));
+}
+
+TypeId Runtime::createNativeClass(const NomadString& name) {
+    if (!canRegisterClass(name, ClassMode::Closed)) {
+        return TypeId::INVALID;
+    }
+
+    const auto id = m_typeManager.createNativeClass(name);
+    if (id.isValid()) {
+        publishTypeHub(*m_typeManager.getType(id).value());
+    }
+
+    return id;
 }
 
 TypeId Runtime::publishClass(

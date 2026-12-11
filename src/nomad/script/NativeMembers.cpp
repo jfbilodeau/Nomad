@@ -2,6 +2,7 @@
 
 #include <nomad/script/NativeMembers.hpp>
 
+#include <nomad/script/NativeString.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -30,6 +31,31 @@ void validateSearchOperands(VirtualMachine* virtualMachine, const NomadString& r
 
 } // namespace
 
+NomadInteger getStringLength(VirtualMachine& machine, const NomadString& text) {
+    try {
+        const auto codePoints = boost::locale::conv::utf_to_utf<char32_t>(text, boost::locale::conv::stop);
+
+        return static_cast<NomadInteger>(codePoints.size());
+    } catch (const boost::locale::conv::conversion_error&) {
+        machine.fault("Native string member 'length' requires valid UTF-8");
+    }
+}
+
+void registerLegacyStringLength(Runtime* runtime) {
+    const auto lengthId = runtime->registerNativeClassProperty(runtime->getStringType()->getId(), {
+        .valueType = runtime->getIntegerType(),
+        .name = "length",
+        .getter = [](VirtualMachine* machine, RuntimeValue& result) {
+            result.setIntegerValue(getStringLength(*machine, machine->getThisAs<NomadStringObject>()->getString()));
+        },
+        .setter = {},
+        .documentation = NomadDoc("The number of characters (Unicode code points) in the string.")
+    });
+    if (lengthId.isInvalid()) {
+        throw NomadException("Failed to register string length");
+    }
+}
+
 void registerBuiltInNativeMembers(Runtime* runtime) {
     const auto stringTypeId = runtime->getTypeId("string");
     const auto indexerId = runtime->registerNativeClassIndexer(stringTypeId, {
@@ -53,24 +79,6 @@ void registerBuiltInNativeMembers(Runtime* runtime) {
     if (indexerId.isInvalid()) {
         throw NomadException("Failed to register string indexer");
     }
-    const auto lengthId = runtime->registerNativeClassProperty(stringTypeId, {
-        .valueType = runtime->getIntegerType(),
-        .name = "length",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            const auto& text = virtualMachine->getThisAs<NomadStringObject>()->getString();
-
-            try {
-                const auto codePoints =
-                    boost::locale::conv::utf_to_utf<char32_t>(text, boost::locale::conv::stop);
-                result.setIntegerValue(static_cast<NomadInteger>(codePoints.size()));
-            } catch (const boost::locale::conv::conversion_error&) {
-                virtualMachine->fault("Native string member 'length' requires valid UTF-8");
-            }
-        },
-        .setter = {},
-        .documentation = NomadDoc("The number of characters (Unicode code points) in the string.")
-    });
-
     const auto byteLengthId = runtime->registerNativeClassProperty(stringTypeId, {
         .valueType = runtime->getIntegerType(),
         .name = "byteLength",
@@ -90,7 +98,7 @@ void registerBuiltInNativeMembers(Runtime* runtime) {
         .setter = {},
         .documentation = NomadDoc("True when the string is empty.")
     });
-    if (lengthId.isInvalid() || byteLengthId.isInvalid() || isEmptyId.isInvalid()) {
+    if (byteLengthId.isInvalid() || isEmptyId.isInvalid()) {
         throw NomadException("Failed to register string properties");
     }
 

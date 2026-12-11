@@ -49,6 +49,60 @@ Runtime executes that once-only initialization using a temporary VM, then
 discards it.
 Raw VM `run` and prepared-frame execution retain their lower-level contracts.
 
+## Opt-in built-in core bootstrap POC
+
+The experimental core bootstrap uses the regular Runtime with an explicit
+initialization stage:
+
+```cpp
+#include <nomad/core/Bindings.hpp>
+#include <nomad/core/CoreModule.hpp>
+#include <nomad/script/Runtime.hpp>
+
+auto runtime = nomad::Runtime::createForBootstrap();
+nomad::registerCoreModule(*runtime);
+auto compiler = runtime->createCompiler();
+```
+
+Before core registration, this bootstrap Runtime has no `string` type.
+Register core before configuring or compiling string-dependent modules.
+Registration compiles the embedded core declarations, creates the canonical
+native-backed string type, and binds its generated foreign implementations.
+No SDK directory, module DLL, or source-file access is required. Repeating
+successful registration on the same Runtime has no effect; separate runtimes
+have separate metadata. Discard a Runtime if bootstrap fails.
+
+The POC migrates only `string.length`. It retains Unicode code-point counting,
+embedded-null handling, read-only access, and invalid-UTF-8 faults. Other string
+members and operators retain their existing implementations. `StringBinding`
+aliases the generated core string handle; string parameters/results still use
+`NomadString`. Bindings retain no VM or Runtime; keep their Runtime alive.
+
+Ordinary `Runtime` construction and ModuleHost startup are unchanged. They
+remain on the existing registration path during this opt-in POC; do not call
+`registerCoreModule` on an ordinarily constructed Runtime. The default cutover,
+other modules' shared-compilation lifecycle, and a string comparison API are
+separate work.
+
+### Native-backed source declarations
+
+`foreign class` creates a type using a previously registered native class
+factory. It does not attach to an existing type or allocate ordinary
+ScriptObject storage:
+
+```nomad
+foreign class string
+    foreign prop length:int
+end
+```
+
+Hosts register factories through `Runtime::registerNativeClassFactory`.
+The factory receives the owning Runtime and a reserved TypeId, and must return
+a closed ClassType with that owner, ID, and declared name. It runs only when
+the source declaration creates the type. Unknown factories, duplicate type
+names, incompatible descriptors, and non-foreign members are rejected.
+No implicit constructor or stored-field initializer is added.
+
 ## Experimental generated script bindings
 
 `nomad generate-bindings <module-directory>` produces a C++ header, binding source,

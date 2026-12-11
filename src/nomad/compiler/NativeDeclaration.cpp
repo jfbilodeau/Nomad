@@ -3,6 +3,7 @@
 #include <nomad/compiler/NativeDeclaration.hpp>
 
 #include <nomad/compiler/CallableValidation.hpp>
+#include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/CompositeMemberDeclaration.hpp>
@@ -163,7 +164,7 @@ bool isNativeDeclaration(const Tokenizer* tokens) {
 
     const auto& declaration = tokens->getTokenAt(index + 1);
 
-    return declaration == "fun" || declaration == "prop" || declaration == "init";
+    return declaration == "fun" || declaration == "prop" || declaration == "init" || declaration == "class";
 }
 
 std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
@@ -452,6 +453,12 @@ bool preParseNativeStatement(
     Tokenizer* tokens,
     const PreParsePhase phase
 ) {
+    if (tokens->is("class")) {
+        tokens->next();
+
+        return preParseForeignClassStatement(context, function, tokens, phase);
+    }
+
     if (!isNativeDeclaration(tokens)) {
         return true;
     }
@@ -487,6 +494,12 @@ std::unique_ptr<Statement> parseNativeStatement(
     ScriptCallableBase* function,
     Tokenizer* tokens
 ) {
+    if (tokens->is("class")) {
+        tokens->next();
+
+        return parseForeignClassStatement(context, function, tokens);
+    }
+
     if (!checkNativeScope(context, function, tokens)) {
         return nullptr;
     }

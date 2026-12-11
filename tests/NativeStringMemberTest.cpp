@@ -2,22 +2,177 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+
+#include <nomad/core/Bindings.hpp>
+#include <nomad/core/CoreModule.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/Documentation.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <TestDirectory.hpp>
+
 #include <boost/json.hpp>
+#include <boost/scope_exit.hpp>
 
 #include <algorithm>
+#include <filesystem>
+#include <memory>
 #include <regex>
 #include <sstream>
 
 using namespace nomad;
+
+BOOST_AUTO_TEST_CASE(native_core_bootstrap_declares_string_and_serves_multiple_module_compilers_without_files) {
+    const auto sharedEmptyString = NomadStringObjectRef::adopt(NomadStringObject::createEmpty());
+    const auto objectsBefore = Runtime::getObjectCount();
+    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    {
+        const nomad::test::TestDirectory directory("nomad_core_bootstrap");
+        const auto previousDirectory = std::filesystem::current_path();
+        BOOST_SCOPE_EXIT_ALL(&) {
+            std::filesystem::current_path(previousDirectory);
+        };
+        std::filesystem::current_path(directory.getPath());
+        auto runtime = Runtime::createForBootstrap();
+        BOOST_TEST(runtime->getStringType() == nullptr);
+        BOOST_TEST(runtime->getTypeByName("string") == nullptr);
+        registerCoreModule(*runtime);
+        const auto* stringType = runtime->getStringType();
+        BOOST_REQUIRE(stringType != nullptr);
+        BOOST_TEST(stringType->isString());
+        BOOST_TEST(stringType->getRuntime() == runtime.get());
+        BOOST_TEST(stringType == runtime->getTypeByName("string"));
+        BOOST_TEST(stringType->asClassType()->getConstructors().empty());
+        const auto callableCount = runtime->getCallableCount();
+        registerCoreModule(*runtime);
+        BOOST_TEST(runtime->getStringType() == stringType);
+        BOOST_TEST(runtime->getCallableCount() == callableCount);
+        {
+            auto compiler = runtime->createCompiler();
+            const auto compilation = compileSources({{{"firstModule", {"first.nomad",
+                "fun measureCoreText text:string\nreturn text.length\nend"
+            }, "first", "first.nomad"}}, {}}, *compiler);
+            BOOST_REQUIRE_MESSAGE(
+                compilation.succeeded(),
+                (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+            );
+        }
+
+        {
+            auto compiler = runtime->createCompiler();
+            const auto compilation = compileSources({{{"secondModule", {"second.nomad",
+                "fun forwardCoreText text:string\n"
+                "assert \"a\".toUpper == \"A\"\n"
+                "return measureCoreText text\nend"
+            }, "second", "second.nomad"}}, {}}, *compiler);
+            BOOST_REQUIRE_MESSAGE(
+                compilation.succeeded(),
+                (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+            );
+        }
+
+        runtime->initializeScripts();
+        VirtualMachine machine(runtime.get());
+        const Interpreter interpreter(machine);
+        const auto text = makeBindingStringValue(
+            *stringType,
+            NomadString("A\0", 2) + "\xC3\xA9" + "\xF0\x9F\x99\x82"
+        );
+        const auto result = interpreter.runFunction(
+            runtime->getScriptFunctionId("forwardCoreText"),
+            {&text, 1}
+        );
+        BOOST_TEST(result.getValue().getIntegerValue() == 4);
+        const StringBinding binding(machine, text.getValue().getObjectValue());
+        BOOST_TEST(binding.getLength(machine) == 4);
+        BOOST_TEST(binding.toValue(machine).getType() == stringType);
+        BOOST_TEST(std::filesystem::is_empty(directory.getPath()));
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(native_core_string_bindings_are_runtime_local_and_preserve_defaults_and_faults) {
+    auto first = Runtime::createForBootstrap();
+    auto second = Runtime::createForBootstrap();
+    registerCoreModule(*first);
+    registerCoreModule(*second);
+    BOOST_TEST(first->getStringType() != second->getStringType());
+    VirtualMachine machine(first.get());
+    RuntimeValue empty;
+    const RuntimeValueGuard emptyGuard(*first->getStringType(), &empty);
+    first->getStringType()->initValue(&empty);
+    BOOST_REQUIRE(empty.getObjectValue() != nullptr);
+    const StringBinding value(machine, empty.getObjectValue());
+    BOOST_TEST(value.getLength(machine) == 0);
+    VirtualMachine other(second.get());
+    BOOST_TEST(value.getLength(other) == 0);
+    const auto invalid = makeBindingStringValue(*first->getStringType(), NomadString("\xFF", 1));
+    const StringBinding invalidValue(machine, invalid.getValue().getObjectValue());
+    BOOST_CHECK_THROW((void)invalidValue.getLength(machine), NomadException);
+    VirtualMachine fresh(first.get());
+    const auto fabricated = NomadObjectRef::adopt(new NomadObject);
+    const StringBinding fabricatedValue(fresh, fabricated.get());
+    BOOST_CHECK_THROW((void)fabricatedValue.getLength(fresh), NomadException);
+    Runtime legacy;
+    BOOST_REQUIRE(legacy.getStringType() != nullptr);
+    BOOST_CHECK_THROW(registerCoreModule(legacy), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(native_foreign_class_declarations_use_registered_factories_without_script_storage) {
+    Runtime runtime;
+    auto creations = 0;
+    BOOST_REQUIRE(runtime.registerNativeClassFactory("NativeInterface", [&creations](Runtime* owner, TypeId id) {
+        ++creations;
+
+        return std::make_unique<ClassType>(owner, id, "NativeInterface", ClassMode::Closed);
+    }));
+    BOOST_TEST(runtime.getTypeByName("NativeInterface") == nullptr);
+    auto compiler = runtime.createCompiler();
+    const auto compilation = compileSources({{{"nativeInterface", {"native-interface.nomad",
+        "foreign class NativeInterface\nforeign prop value:int\nend"
+    }}}, {}}, *compiler, CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* type = runtime.getTypeByName("NativeInterface")->asClassType();
+    BOOST_TEST(creations == 1);
+    BOOST_TEST(type->getVariables().empty());
+    BOOST_TEST(type->getConstructors().empty());
+    BOOST_TEST(type->getInitializer() == nullptr);
+    BOOST_REQUIRE(type->getProperty("value") != nullptr);
+    BOOST_TEST(type->getProperty("value")->getValueType() == runtime.getIntegerType());
+
+    for (const auto& source : {
+        NomadString("foreign class MissingBacking\nforeign prop value:int\nend"),
+        NomadString("foreign class string\nforeign prop length:int\nend"),
+        NomadString("foreign class NativeFields\nvalue = 1\nend")
+    }) {
+        Runtime rejected;
+        BOOST_REQUIRE(rejected.registerNativeClassFactory("NativeFields", [](Runtime* owner, TypeId id) {
+            return std::make_unique<ClassType>(owner, id, "NativeFields", ClassMode::Closed);
+        }));
+        auto rejectedCompiler = rejected.createCompiler();
+        const auto rejectedCompilation = compileSources(
+            {{{"rejected", {"rejected.nomad", source}}}, {}},
+            *rejectedCompiler,
+            CompilationTarget::Analysis
+        );
+        BOOST_TEST(!rejectedCompilation.succeeded());
+        BOOST_TEST(rejected.getTypeByName("MissingBacking") == nullptr);
+        BOOST_TEST(rejected.getTypeByName("NativeFields") == nullptr);
+    }
+}
 
 BOOST_AUTO_TEST_CASE(textmate_init_is_scoped_to_constructor_headers_not_global_keywords)
 {
@@ -61,6 +216,9 @@ BOOST_AUTO_TEST_CASE(textmate_foreign_declarations_end_at_the_header_instead_of_
     BOOST_TEST(std::regex_search(std::string("foreign fun measure amount:int return float"), header));
     BOOST_TEST(std::regex_search(std::string("    private foreign init number:int"), header));
     BOOST_TEST(!std::regex_search(std::string("native fun measure amount:int return float"), header));
+    const auto& classHeader = repository.at("classes").as_object().at("patterns").as_array()[0].as_object();
+    BOOST_TEST(std::regex_match(std::string("foreign class string"),
+        std::regex(classHeader.at("begin").as_string().c_str())));
     BOOST_TEST(declaration.at("end").as_string() == "$");
     const auto& property = repository.at("foreignProperties").as_object().at("patterns").as_array()[0].as_object();
     BOOST_TEST(std::regex_search(std::string("    foreign prop value:int"),

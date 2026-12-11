@@ -38,6 +38,9 @@ public:
         ClassMode mode,
         NomadString documentation = {}
     );
+    using NativeClassFactory = std::function<std::unique_ptr<ClassType>(Runtime*, TypeId)>;
+    bool registerNativeClassFactory(const NomadString& name, NativeClassFactory factory);
+    [[nodiscard]] TypeId createNativeClass(const NomadString& name);
     template<std::derived_from<ClassType> Descriptor, typename... Arguments>
     [[nodiscard]] TypeId registerClass(
         NomadString name,
@@ -222,6 +225,7 @@ private:
     );
     Runtime& m_runtime;
     std::vector<std::unique_ptr<Type>> m_types;
+    std::unordered_map<NomadString, NativeClassFactory> m_nativeClassFactories;
     std::vector<std::unique_ptr<DelegateDefinition>> m_delegates;
     std::vector<Variable*> m_variables;
     std::vector<Property*> m_properties;

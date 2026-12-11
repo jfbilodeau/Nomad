@@ -4,6 +4,7 @@
 
 #include <nomad/system/Module.hpp>
 
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
 NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
     static const nomad::ModuleBindingCallbacks callbacks{
         nomad::generated::log::registerBindings,
@@ -12,3 +13,4 @@ NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
 
     return callbacks;
 }
+#endif

@@ -65,6 +65,34 @@ bool TypeManager::canRegisterClass(const NomadString& name, const ClassMode mode
     return getTypeId(name).isInvalid();
 }
 
+bool TypeManager::registerNativeClassFactory(const NomadString& name, NativeClassFactory factory) {
+    if (name.empty() || !factory || getTypeId(name).isValid()) {
+        return false;
+    }
+
+    return m_nativeClassFactories.emplace(name, std::move(factory)).second;
+}
+
+TypeId TypeManager::createNativeClass(const NomadString& name) {
+    const auto entry = m_nativeClassFactories.find(name);
+    if (entry == m_nativeClassFactories.end() || !canRegisterClass(name, ClassMode::Closed)) {
+        return TypeId::INVALID;
+    }
+
+    const auto factory = entry->second;
+    const auto id = reserveTypeId();
+    if (id.isInvalid()) {
+        return TypeId::INVALID;
+    }
+
+    auto type = factory(&m_runtime, id);
+    if (type == nullptr) {
+        return TypeId::INVALID;
+    }
+
+    return registerClassDescriptor(id, name, ClassMode::Closed, std::move(type));
+}
+
 TypeId TypeManager::registerClassDescriptor(
     const TypeId id,
     const NomadString& name,

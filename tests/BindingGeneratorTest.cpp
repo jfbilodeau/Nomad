@@ -16,6 +16,26 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(binding_generator)
 
+BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_an_intrinsic_type_binding_and_required_getter) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml", "schema = 1\n[module]\nname = 'core'\n");
+    fixture.setScript("foreign class string\nforeign prop length:int\nend\n");
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.types.size() == 1U);
+    BOOST_TEST(model.types.front().name == "string");
+    BOOST_TEST(model.types.front().constructors.empty());
+    BOOST_REQUIRE(model.types.front().foreignProperties.size() == 1U);
+    BOOST_TEST(model.types.front().foreignProperties.front().name == "length");
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class string final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("class stringForeignImplementation final") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("getLength(") != NomadString::npos);
+    BOOST_TEST(outputs[3].content.find("stringForeignImplementation::getLength") != NomadString::npos);
+    BOOST_TEST(outputs[3].content.find("#if !defined(NOMAD_EMBEDDED_BINDINGS)") != NomadString::npos);
+    (void)generateModuleBindings(fixture.getOptions());
+    BOOST_TEST(generateModuleBindings(fixture.getOptions()).fresh);
+}
+
 BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) {
     const BindingTestFixture fixture;
     const auto model = analyzeModuleBindings(fixture.getOptions());

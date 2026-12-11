@@ -894,27 +894,35 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
     };
 }
 
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
 namespace {
 
 nomad::Runtime* s_moduleRuntime = nullptr;
 
 } // namespace
+#endif
 
 void registerBindings(nomad::Runtime& runtime) {
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
     if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {
         throw nomad::NomadException("Generated module bindings already belong to another runtime");
     }
+#endif
 
     (void)system_Closure::bind(runtime);
     (void)system_DelegateSignature::bind(runtime);
     (void)mathHub::bind(runtime);
     (void)systemHub::bind(runtime);
 
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
     s_moduleRuntime = &runtime;
+#endif
 }
 
 void releaseBindings() noexcept {
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
     s_moduleRuntime = nullptr;
+#endif
 }
 
 } // namespace nomad::generated::system

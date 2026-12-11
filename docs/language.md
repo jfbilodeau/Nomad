@@ -504,6 +504,24 @@ setters are accessible only in their declaring source file. A public hub
 property cannot expose a private type. Struct-valued hub getters produce
 snapshots and require whole-property assignment to write back changes.
 
+### Native-backed foreign classes
+
+An embedding host can provide a native class factory for a source declaration:
+
+```nomad
+foreign class NativeCounter
+    foreign prop value:int
+    set
+    foreign fun increment amount:int return int
+end
+```
+
+Unlike an ordinary class, this creates the type through its native factory and
+contains only foreign member declarations. It adds no stored fields or implicit
+constructor. The type must not already exist. Declaring a foreign class without
+the matching host factory is an error. See the [core bootstrap POC](embedding.md#opt-in-built-in-core-bootstrap-poc)
+for the experimental string interface and its current opt-in boundary.
+
 ## Private instance members
 
 Class and struct members are public by default. Prefix a stored variable,

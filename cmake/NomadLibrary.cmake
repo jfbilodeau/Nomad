@@ -1,3 +1,12 @@
+set(NOMAD_CORE_DIRECTORY "${CMAKE_SOURCE_DIR}/modules/nomad-core")
+include("${NOMAD_CORE_DIRECTORY}/generated/nomad-module.cmake")
+file(READ "${NOMAD_CORE_DIRECTORY}/scripts/string.nomad" NOMAD_CORE_STRING_SOURCE)
+configure_file(
+    "${CMAKE_CURRENT_LIST_DIR}/CoreSource.hpp.in"
+    "${NOMAD_GENERATED_INCLUDE_DIR}/nomad/core/CoreSource.hpp"
+    @ONLY
+)
+
 add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/Location.cpp
     ${NOMAD_SOURCE_DIR}/nomad/Nomad.cpp
@@ -64,6 +73,11 @@ add_library(nomad-language SHARED
 
     ${NOMAD_SOURCE_DIR}/nomad/compiler/statements/DelegateStatement.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/statements/ReturnStatement.cpp
+
+    ${NOMAD_BINDING_HEADERS}
+    ${NOMAD_BINDING_SOURCES}
+    ${NOMAD_BINDING_MODULE_SOURCES}
+    ${NOMAD_SOURCE_DIR}/nomad/core/CoreModule.cpp
 
     ${NOMAD_SOURCE_DIR}/nomad/interpreter/Interpreter.cpp
     ${NOMAD_SOURCE_DIR}/nomad/interpreter/InterpreterCallFrame.cpp
@@ -154,13 +168,14 @@ add_library(nomad-language SHARED
 )
 add_library(Nomad::Language ALIAS nomad-language)
 nomad_configure_library_target(nomad-language)
-target_compile_definitions(nomad-language PRIVATE NOMAD_LANGUAGE_BUILD)
+target_compile_definitions(nomad-language PRIVATE NOMAD_LANGUAGE_BUILD NOMAD_EMBEDDED_BINDINGS)
 
 target_include_directories(nomad-language
     PRIVATE ${NOMAD_SOURCE_DIR}
     PUBLIC
     $<BUILD_INTERFACE:${NOMAD_INCLUDE_DIR}>
     $<BUILD_INTERFACE:${NOMAD_GENERATED_INCLUDE_DIR}>
+    $<BUILD_INTERFACE:${NOMAD_CORE_DIRECTORY}/generated/include>
     $<INSTALL_INTERFACE:include>
 )
 target_link_libraries(nomad-language

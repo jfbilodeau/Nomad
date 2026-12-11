@@ -37,5 +37,12 @@ bool preParseOpenClassStatement(
     Tokenizer* tokens,
     PreParsePhase phase
 );
+bool preParseForeignClassStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    PreParsePhase phase
+);
 std::unique_ptr<Statement> parseClassStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
+std::unique_ptr<Statement> parseForeignClassStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 } // namespace nomad

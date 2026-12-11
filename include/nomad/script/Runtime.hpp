@@ -116,6 +116,7 @@ private:
 
 public:
     Runtime();
+    [[nodiscard]] static std::unique_ptr<Runtime> createForBootstrap();
     Runtime(const Runtime&) = delete;
     ~Runtime();
 
@@ -287,6 +288,9 @@ public:
         return publishClass(id, name, mode, std::move(type));
     }
     [[nodiscard]] TypeId registerStruct(NomadString name, NomadString documentation = {});
+    using NativeClassFactory = TypeManager::NativeClassFactory;
+    bool registerNativeClassFactory(const NomadString& name, NativeClassFactory factory);
+    [[nodiscard]] TypeId createNativeClass(const NomadString& name);
     [[nodiscard]] TypeId registerType(std::unique_ptr<Type> type);
     [[nodiscard]] const OpaqueIdType* registerOpaqueIdType(const NomadString& name, NomadDocArg);
     [[nodiscard]] TypeId createEnum(
@@ -833,6 +837,11 @@ public:
     std::unique_ptr<VirtualMachine> createVirtualMachine();
 
 private:
+    explicit Runtime(bool bootstrap);
+    void initializeStringMembers();
+    friend void registerCoreModule(Runtime& runtime);
+    bool m_coreModuleRegistered = false;
+
     static std::atomic<NomadIndex> s_objectCount;
 
     struct PrivateDeclarationName {

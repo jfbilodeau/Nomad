@@ -824,11 +824,15 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
 
 BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     const auto selected = loadModuleManifest(options.moduleDirectory);
+    const auto createRuntime = [&selected] {
+        return selected.name == "core" ? Runtime::createForBootstrap() : std::make_unique<Runtime>();
+    };
     const auto dependencies = dependencyManifests(options, selected);
     std::set<NomadString> dependencyTypes;
     std::map<NomadString, HubSnapshot> previousHubs;
     {
-        Runtime dependencyRuntime;
+        const auto dependencyStorage = createRuntime();
+        auto& dependencyRuntime = *dependencyStorage;
         if (!dependencies.empty()) {
             requireCompilation(loadSourceRoots(getModuleScriptRoots(dependencies)), dependencyRuntime);
         }
@@ -840,7 +844,8 @@ BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
         previousHubs = snapshotHubs(dependencyRuntime);
     }
 
-    Runtime runtime;
+    const auto runtimeStorage = createRuntime();
+    auto& runtime = *runtimeStorage;
     const auto sources = loadSourceRoots(getModuleScriptRoots(std::vector{selected}));
     if (sources.sources.empty() && sources.diagnostics.empty()) {
         generatorError("selected module has no script sources");
@@ -1165,11 +1170,15 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         "void releaseBindings() noexcept;\n\n"
         "} // namespace " << scope << "\n";
     source << "    };\n}\n\n"
-        "namespace {\n\nnomad::Runtime* s_moduleRuntime = nullptr;\n\n} // namespace\n\n"
+        "#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
+        "namespace {\n\nnomad::Runtime* s_moduleRuntime = nullptr;\n\n} // namespace\n"
+        "#endif\n\n"
         "void registerBindings(nomad::Runtime& runtime) {\n"
+        "#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
         "    if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {\n"
         "        throw nomad::NomadException(\"Generated module bindings already belong to another runtime\");\n"
-        "    }\n\n";
+        "    }\n"
+        "#endif\n\n";
     for (const auto& classType : model.classes) {
         source << "    (void)" << typeIdentifier(classType.name) << "::bind(runtime);\n";
     }
@@ -1183,16 +1192,23 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         source << "    (void)" << typeIdentifier(type.name) << "::bind(runtime);\n";
     }
 
-    source << "\n    s_moduleRuntime = &runtime;\n}\n\n"
-        "void releaseBindings() noexcept {\n    s_moduleRuntime = nullptr;\n}\n\n"
+    source << "\n#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
+        "    s_moduleRuntime = &runtime;\n"
+        "#endif\n}\n\n"
+        "void releaseBindings() noexcept {\n"
+        "#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
+        "    s_moduleRuntime = nullptr;\n"
+        "#endif\n}\n\n"
         "} // namespace " << scope << "\n";
     moduleSource <<
+        "#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
         "NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {\n"
         "    static const nomad::ModuleBindingCallbacks callbacks{\n"
         "        " << scope << "::registerBindings,\n"
         "        " << scope << "::releaseBindings"
         << (foreignBindings ? ",\n        " + scope + "::bindForeignImplementations" : "") <<
-        "\n    };\n\n    return callbacks;\n}\n";
+        "\n    };\n\n    return callbacks;\n}\n"
+        "#endif\n";
     auto inventory = NomadString("# ") + generatedMarker +
         "\n# Include explicitly from a consuming target; this file never runs the generator.\n"
         "set(NOMAD_BINDING_INCLUDE_DIRECTORY \"${CMAKE_CURRENT_LIST_DIR}/include\")\n"

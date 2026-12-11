@@ -336,6 +336,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
 } // namespace nomad::generated::system
 
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
 NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
     static const nomad::ModuleBindingCallbacks callbacks{
         nomad::generated::system::registerBindings,
@@ -345,3 +346,4 @@ NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
 
     return callbacks;
 }
+#endif

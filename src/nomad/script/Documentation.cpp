@@ -1001,7 +1001,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     repository["properties"] = createPatternRepositoryEntry(std::move(propertyDeclaration));
 
     object classDeclaration;
-    classDeclaration["begin"] = "^\\s*(?:(open|private)\\s+)?(class)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
+    classDeclaration["begin"] = "^\\s*(?:(open|private|foreign)\\s+)?(class)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:#.*)?$";
     classDeclaration["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "keyword.control.nomad"}})},

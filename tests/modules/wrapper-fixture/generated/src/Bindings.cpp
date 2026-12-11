@@ -1737,16 +1737,20 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
     };
 }
 
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
 namespace {
 
 nomad::Runtime* s_moduleRuntime = nullptr;
 
 } // namespace
+#endif
 
 void registerBindings(nomad::Runtime& runtime) {
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
     if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {
         throw nomad::NomadException("Generated module bindings already belong to another runtime");
     }
+#endif
 
     (void)adapters_Configuration::bind(runtime);
     (void)adapters_Bundle::bind(runtime);
@@ -1758,11 +1762,15 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)adapters_nestedHub::bind(runtime);
     (void)adapters_Inspect::bind(runtime);
 
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
     s_moduleRuntime = &runtime;
+#endif
 }
 
 void releaseBindings() noexcept {
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
     s_moduleRuntime = nullptr;
+#endif
 }
 
 } // namespace nomad::generated::wrapper_fixture
