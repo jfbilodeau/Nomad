@@ -55,6 +55,10 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& textArgument
     );
+    [[nodiscard]] nomad::NomadString invokeGetIndexedValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger indexArgument
+    );
     [[nodiscard]] nomad::NomadBoolean invokeStartsWith(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& textArgument
@@ -98,6 +102,10 @@ concept StringImplementation =
         requires (
             requires { static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::endsWith); } ||
             requires { static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::endsWith); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger)>(&Native::getIndexedValue); } ||
+            requires { static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger) const>(&Native::getIndexedValue); }
         );
         requires (
             requires { static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::startsWith); } ||
@@ -220,6 +228,21 @@ void bindStringMembers(nomad::Runtime& runtime) {
                 throw nomad::NomadException("Foreign binding: incompatible native receiver for string");
             }
 
+            const auto indexArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver->getIndexedValue(*machine, indexArgument);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getMethodBinding(3).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for string");
+            }
+
             const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             auto returnValue = receiver->startsWith(*machine, textArgument);
             machine->setBooleanResult(returnValue);
@@ -227,7 +250,7 @@ void bindStringMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getMethodBinding(3).id;
+        const auto id = adapter.getMethodBinding(4).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             auto* receiver = dynamic_cast<Native*>(machine->getThis());
@@ -241,7 +264,7 @@ void bindStringMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getMethodBinding(4).id;
+        const auto id = adapter.getMethodBinding(5).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             auto* receiver = dynamic_cast<Native*>(machine->getThis());
@@ -255,7 +278,7 @@ void bindStringMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getMethodBinding(5).id;
+        const auto id = adapter.getMethodBinding(6).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             auto* receiver = dynamic_cast<Native*>(machine->getThis());
@@ -269,7 +292,7 @@ void bindStringMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getMethodBinding(6).id;
+        const auto id = adapter.getMethodBinding(7).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             auto* receiver = dynamic_cast<Native*>(machine->getThis());
@@ -283,7 +306,7 @@ void bindStringMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getMethodBinding(7).id;
+        const auto id = adapter.getMethodBinding(8).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             auto* receiver = dynamic_cast<Native*>(machine->getThis());

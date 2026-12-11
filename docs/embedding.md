@@ -84,11 +84,12 @@ on a ready Runtime is harmless; separate runtimes have separate metadata.
 The former `createForBootstrap()` factory and legacy string registrations are
 removed.
 
-Core source declares all existing string properties and methods: `length`,
-`byteLength`, `isEmpty`, casing, trimming, and case-sensitive searches. Their
+Core source declares all existing string properties, methods, and the read-only
+indexer: `length`, `byteLength`, `isEmpty`, casing, trimming, case-sensitive
+searches, and `foreign prop [index:int]:string`. Their
 Unicode, embedded-null, read-only, and malformed-UTF-8 behavior is unchanged.
-`byteLength` and `isEmpty` remain usable with malformed UTF-8. The string indexer
-and operators retain their native registration. `StringBinding`
+`byteLength` and `isEmpty` remain usable with malformed UTF-8. Operators retain
+their native registration. `StringBinding`
 aliases the generated core string handle; string parameters/results still use
 `NomadString`. Bindings retain no VM or Runtime; keep their Runtime alive.
 
@@ -107,6 +108,7 @@ foreign class string
     foreign prop length:int
     foreign prop byteLength:int
     foreign prop isEmpty:bool
+    foreign prop [index:int]:string
     foreign fun contains text:string return bool
     foreign fun endsWith text:string return bool
     foreign fun startsWith text:string return bool
@@ -147,8 +149,10 @@ Each generated entry point validates the native payload, marshals arguments,
 and calls the implementation directly. The string `getLength(machine)` overload
 counts Unicode code points; its existing parameterless `getLength()` remains
 the native byte count. The const `startsWith(machine, text)` method checks both
-strings for valid UTF-8 before comparing the full stored prefix. Both bootstrap
-and legacy registration use the same native implementations.
+strings for valid UTF-8 before comparing the full stored prefix.
+`getIndexedValue(machine, index)` returns an owning string containing one Unicode
+code point. It preserves embedded nulls and rejects malformed UTF-8, negative
+indices, and out-of-range indices.
 
 The casing and trimming methods return owning `NomadString` values. Generated marshalling
 returns an owned Nomad string without changing the receiver. The result remains
@@ -161,7 +165,7 @@ factory-backed class interfaces. An indexer implementation uses
 `getIndexedValue(VirtualMachine&, indices...)`, with the generated argument and
 return types; it may be const or non-const.
 It does not add direct native constructors, change ordinary generated foreign
-implementation contracts, or migrate the built-in string indexer. Generated host handles remain available for C++ callers
+implementation contracts, or add writable string indexing. Generated host handles remain available for C++ callers
 invoking Nomad, but are not used on the direct native invocation path.
 
 ## Experimental generated script bindings

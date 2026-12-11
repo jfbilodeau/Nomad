@@ -5185,6 +5185,39 @@ Stop for review. After review, migrate the string indexer to this path
 while preserving Unicode code-point indexing, bounds faults, and read-only
 behavior. Constructor/setter support and comparison/catalog work remain separate.
 
+##### Source-declared string indexer
+
+The user approved migrating the existing string indexer after the generic
+read-only POC. Core now declares foreign prop [index:int]:string and binds it
+through the generated direct-native interface.
+
+The existing Unicode implementation moved to
+NomadStringObject::getIndexedValue with the caller VM. It retains code-point
+indexing, embedded nulls, invalid-UTF-8 faults, negative/out-of-range diagnostics,
+and read-only behavior. No decoding algorithm, opcode, or named Nomad method
+was added. The unused NativeMembers registration function and files were
+removed rather than retained as compatibility APIs.
+
+Core bindings were regenerated. Focused coverage verifies the source getter is
+bound, compiled cross-module indexing, and generated C++ reads of null and
+non-BMP code points.
+
+Validation completed with GCC only:
+
+- The nomad_test and nomadc targets built successfully.
+- All 18 focused cases and 364 assertions passed, covering core bootstrap,
+  generated host calls, Unicode chains, bounds/UTF-8 faults, and read-only access.
+- The language, binding, remaining-runtime, and tooling CTest shards passed.
+  The native build-contract integration passed, including ordinary runtime
+  execution and the retained missing/wrong implementation checks.
+- Core binding freshness and refreshed strict MkDocs passed. Regenerated
+  TextMate output is unchanged. Whitespace checks passed.
+- No MSVC build, other-platform execution, or gameplay validation was run.
+
+Stop for review. The string interface is now fully declared in
+core source. Further direct-native constructor/allocation and setter contracts,
+or comparison/animation-catalog behavior, require separate discussion.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

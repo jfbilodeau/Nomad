@@ -34,6 +34,7 @@ const nomad::BindingType& typeContract0() {
         {
             {"contains", {"string"}, "bool"},
             {"endsWith", {"string"}, "bool"},
+            {"$indexer1$get", {"int"}, "string"},
             {"startsWith", {"string"}, "bool"},
             {"toLower", {}, "string"},
             {"toUpper", {}, "string"},
@@ -153,20 +154,40 @@ nomad::NomadBoolean string::invokeEndsWith(
     return result.getValue().getBooleanValue();
 }
 
+nomad::NomadString string::invokeGetIndexedValue(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger indexArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{indexArgument})
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        2,
+        arguments
+    );
+
+    return result.getValue().getStringObject()->getString();
+}
+
 nomad::NomadBoolean string::invokeStartsWith(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& textArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(3).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, textArgument)
     };
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        2,
+        3,
         arguments
     );
 
@@ -181,7 +202,7 @@ nomad::NomadString string::invokeToLower(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        3,
+        4,
         {}
     );
 
@@ -196,7 +217,7 @@ nomad::NomadString string::invokeToUpper(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        4,
+        5,
         {}
     );
 
@@ -211,7 +232,7 @@ nomad::NomadString string::invokeTrim(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        5,
+        6,
         {}
     );
 
@@ -226,7 +247,7 @@ nomad::NomadString string::invokeTrimEnd(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        6,
+        7,
         {}
     );
 
@@ -241,7 +262,7 @@ nomad::NomadString string::invokeTrimStart(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        7,
+        8,
         {}
     );
 
@@ -264,6 +285,7 @@ const nomad::BindingType& foreignTypeContract0() {
         {
             {"contains", {"string"}, "bool"},
             {"endsWith", {"string"}, "bool"},
+            {"$indexer1$get", {"int"}, "string"},
             {"startsWith", {"string"}, "bool"},
             {"toLower", {}, "string"},
             {"toUpper", {}, "string"},

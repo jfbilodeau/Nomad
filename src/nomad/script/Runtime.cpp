@@ -21,7 +21,6 @@
 #include <nomad/script/FormatString.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NativeFunctions.hpp>
-#include <nomad/script/NativeMembers.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/RegisterRangeType.hpp>
@@ -267,7 +266,6 @@ void Runtime::initializeStringMembers() {
         OpCodes::op_string_equal, foldStringBinaryEqualEqual);
     registerBinaryOperator(BinaryOperator::BangEqual, m_stringType, m_stringType, getBooleanType(),
         OpCodes::op_string_not_equal, foldStringBinaryBangEqual);
-    registerBuiltInNativeMembers(this);
     registerCoreNativeFunctions(this);
 }
 

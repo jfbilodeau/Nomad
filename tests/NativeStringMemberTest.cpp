@@ -38,6 +38,7 @@ namespace {
 
 struct NativeStringProbeMembers {
     NomadInteger getByteLength(VirtualMachine&) const;
+    NomadString getIndexedValue(VirtualMachine&, NomadInteger) const;
     NomadBoolean getIsEmpty(VirtualMachine&) const;
     NomadBoolean contains(VirtualMachine&, const NomadString&) const;
     NomadBoolean endsWith(VirtualMachine&, const NomadString&) const;
@@ -178,6 +179,7 @@ BOOST_AUTO_TEST_CASE(native_core_factory_declares_string_and_serves_multiple_mod
                 "assert \"\".isEmpty\n"
                 "assert \"Nomad\".contains \"oma\"\n"
                 "assert \"Nomad\".endsWith \"ad\"\n"
+                "assert (text[3]).length == 1\n"
                 "return measureCoreText text\nend"
             }, "second", "second.nomad"}}, {}}, *compiler);
             BOOST_REQUIRE_MESSAGE(
@@ -202,8 +204,10 @@ BOOST_AUTO_TEST_CASE(native_core_factory_declares_string_and_serves_multiple_mod
         BOOST_REQUIRE(native != nullptr);
         BOOST_TEST(native->getLength() == 8U);
         BOOST_TEST(native->getLength(machine) == 4);
-        const StringBinding binding(machine, text.getValue().getObjectValue());
+        StringBinding binding(machine, text.getValue().getObjectValue());
         BOOST_TEST(binding.getLength(machine) == 4);
+        BOOST_TEST(binding.invokeGetIndexedValue(machine, 1) == NomadString(1, '\0'));
+        BOOST_TEST(binding.invokeGetIndexedValue(machine, 3) == "\xF0\x9F\x99\x82");
         BOOST_TEST(binding.toValue(machine).getType() == stringType);
         BOOST_TEST(std::filesystem::is_empty(directory.getPath()));
     }
@@ -724,6 +728,13 @@ BOOST_AUTO_TEST_CASE(registers_immutable_string_members) {
     const auto* toUpper = runtime.getNativeMemberMethod(*toUpperId);
     BOOST_REQUIRE(toUpper != nullptr);
     BOOST_TEST(toUpper->getReturnType() == runtime.getStringType());
+    const auto* indexer = runtime.getNativeIndexerInfo(runtime.getNativeIndexerId(runtime.getStringType(), 1));
+    BOOST_REQUIRE(indexer != nullptr);
+    const auto* getter = runtime.getNativeMethod(indexer->getterMethodId);
+    BOOST_REQUIRE(getter != nullptr);
+    BOOST_TEST(getter->hasImplementation());
+    BOOST_TEST(runtime.isPropertyAccessor(getter->getId()));
+    BOOST_TEST(getter->getReturnType() == runtime.getStringType());
 }
 
 BOOST_AUTO_TEST_CASE(exports_string_members_to_documentation_and_textmate_grammar) {

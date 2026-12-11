@@ -25,6 +25,7 @@ public:
     [[nodiscard]] const NomadChar* getText() const noexcept { return m_text.c_str(); }
     [[nodiscard]] NomadIndex getLength() const noexcept { return m_text.size(); }
     [[nodiscard]] NomadInteger getByteLength(VirtualMachine& machine) const;
+    [[nodiscard]] NomadString getIndexedValue(VirtualMachine& machine, NomadInteger index) const;
     [[nodiscard]] NomadBoolean getIsEmpty(VirtualMachine& machine) const;
     [[nodiscard]] NomadInteger getLength(VirtualMachine& machine) const;
     [[nodiscard]] NomadBoolean contains(VirtualMachine& machine, const NomadString& text) const;

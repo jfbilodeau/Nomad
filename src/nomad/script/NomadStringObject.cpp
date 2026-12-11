@@ -45,6 +45,24 @@ NomadInteger NomadStringObject::getByteLength(VirtualMachine&) const {
     return static_cast<NomadInteger>(m_text.size());
 }
 
+NomadString NomadStringObject::getIndexedValue(VirtualMachine& machine, const NomadInteger index) const {
+    if (!isValidUtf8(m_text)) {
+        machine.fault("Native string member 'indexer' requires valid UTF-8");
+    }
+
+    const auto codePoints = boost::locale::conv::utf_to_utf<char32_t>(m_text, boost::locale::conv::stop);
+    if (index < 0 || static_cast<NomadIndex>(index) >= codePoints.size()) {
+        machine.fault(
+            "String index " + toString(index) + " is out of bounds for size " + toString(codePoints.size())
+        );
+    }
+
+    return boost::locale::conv::utf_to_utf<char>(
+        codePoints.substr(static_cast<NomadIndex>(index), 1),
+        boost::locale::conv::stop
+    );
+}
+
 NomadBoolean NomadStringObject::getIsEmpty(VirtualMachine&) const {
     return m_text.empty();
 }
