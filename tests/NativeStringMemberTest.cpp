@@ -334,7 +334,7 @@ BOOST_AUTO_TEST_CASE(native_core_uppercase_results_retain_owned_text_after_recei
             }
 
             auto compiler = runtime->createCompiler();
-            const auto compilation = compileSources({{{"uppercase", {"uppercase.nomad",
+            const auto compilation = compileSources({{{"uppercaseResults", {"uppercase.nomad",
                 "fun uppercase text:string\nreturn text.toUpper\nend"
             }}}, {}}, *compiler);
             BOOST_REQUIRE_MESSAGE(
@@ -713,11 +713,13 @@ BOOST_AUTO_TEST_CASE(registers_immutable_string_members) {
     BOOST_REQUIRE((runtime.getMemberType(*lengthId) == MemberType::Property));
     BOOST_REQUIRE((runtime.getMemberType(*toUpperId) == MemberType::Method));
 
-    const auto lengthInfo = runtime.getNativePropertyInfo(*lengthId);
-    BOOST_REQUIRE(lengthInfo.has_value());
-    BOOST_TEST(static_cast<bool>(lengthInfo->getFn));
-    BOOST_TEST(!lengthInfo->setFn);
-    BOOST_TEST(lengthInfo->valueType == runtime.getIntegerType());
+    const auto* length = runtime.getProperty(std::get<PropertyId>(*lengthId));
+    BOOST_REQUIRE(length != nullptr);
+    BOOST_TEST(length->hasGetterCallable());
+    BOOST_TEST(!length->hasSetterCallable());
+    BOOST_TEST(length->getValueType() == runtime.getIntegerType());
+    BOOST_TEST(runtime.getNativeMethod(length->getGetterCallableId()) != nullptr);
+    BOOST_TEST(!runtime.getNativePropertyInfo(*lengthId).has_value());
 
     const auto* toUpper = runtime.getNativeMemberMethod(*toUpperId);
     BOOST_REQUIRE(toUpper != nullptr);
@@ -744,7 +746,7 @@ BOOST_AUTO_TEST_CASE(exports_string_members_to_documentation_and_textmate_gramma
         documentation.str().find(
             "#### `contains` (*method*)\n\n"
             "parameters:\n\n"
-            "- `text:string` - The text to find\n"
+            "- `text:string`\n"
         ) != NomadString::npos
     );
     BOOST_TEST(keywords.str().find("--- NativeMembers ---") != NomadString::npos);

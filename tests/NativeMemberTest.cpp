@@ -1011,7 +1011,13 @@ BOOST_AUTO_TEST_CASE(registers_read_only_write_only_and_read_write_properties) {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
 
-    const auto readOnlyId = runtime.getNativeMemberId(runtime.getStringType(), "length");
+    const auto readOnlyId = runtime.registerNativeClassProperty(runtime.getTypeId("string"), {
+        .valueType = runtime.getIntegerType(),
+        .name = "readOnly",
+        .getter = propertyGetter(),
+        .setter = {},
+        .documentation = NomadDoc("Read-only value")
+    });
     const auto writeOnlyId = runtime.registerNativeClassProperty(runtime.getTypeId("string"), {
         .valueType = runtime.getIntegerType(),
         .name = "sink",
@@ -1027,16 +1033,16 @@ BOOST_AUTO_TEST_CASE(registers_read_only_write_only_and_read_write_properties) {
         .documentation = NomadDoc("Read/write value")
     });
 
-    BOOST_REQUIRE(readOnlyId.has_value());
-    BOOST_REQUIRE((runtime.getMemberType(*readOnlyId) == MemberType::Property));
+    BOOST_REQUIRE(readOnlyId.isValid());
+    BOOST_REQUIRE((runtime.getMemberType(readOnlyId) == MemberType::Property));
     BOOST_REQUIRE(writeOnlyId.isValid());
     BOOST_REQUIRE(readWriteId.isValid());
 
-    const auto readOnlyInfo = runtime.getNativePropertyInfo(*readOnlyId);
+    const auto readOnlyInfo = runtime.getNativePropertyInfo(readOnlyId);
     BOOST_REQUIRE(readOnlyInfo.has_value());
-    BOOST_TEST(readOnlyInfo->id == std::get<PropertyId>(*readOnlyId));
+    BOOST_TEST(readOnlyInfo->id == readOnlyId);
     BOOST_TEST(readOnlyInfo->classType == runtime.getStringType());
-    BOOST_TEST(readOnlyInfo->name == "length");
+    BOOST_TEST(readOnlyInfo->name == "readOnly");
     BOOST_TEST(readOnlyInfo->valueType == runtime.getIntegerType());
     BOOST_TEST(static_cast<bool>(readOnlyInfo->getFn));
     BOOST_TEST(!readOnlyInfo->setFn);

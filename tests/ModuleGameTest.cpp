@@ -1050,7 +1050,6 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
     BOOST_TEST(receiver->getMemberValue("label").getValue().getStringValue() == "scene-42");
     scene.reset();
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
-    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     const auto reportsMissingStorage = [](const NomadException& error) {
 
         return NomadString(error.what()).find("Stored property receiver has no matching field storage") !=
@@ -1065,7 +1064,6 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
     );
     BOOST_TEST(reference.getValue().getObjectValue()->getReferenceCount() == 2U);
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
-    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_field_layouts_do_not_expand_after_creation) {
@@ -3929,7 +3927,6 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     scene->removeEntity(first);
     BOOST_TEST(scene->getEntityById(1) == nullptr);
     BOOST_TEST(Runtime::getObjectCount() == objectsWithSecond + 1);
-    BOOST_TEST(Runtime::getObjectCount() == objectsWithSecond);
     BOOST_TEST(nameSnapshot == "<entity1>");
     const auto reportsRemovedEntity = [](const NomadException& error) {
 
@@ -3959,7 +3956,6 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     BOOST_TEST(secondReceiver->getMemberValue("counter").getValue().getIntegerValue() == 42);
     scene.reset();
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 2);
-    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_CHECK_EXCEPTION(
         (void)secondReference.getValue().asObject<EntityObject>()->getEntity(),
         NomadException,

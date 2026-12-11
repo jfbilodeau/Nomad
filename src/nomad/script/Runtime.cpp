@@ -1581,12 +1581,21 @@ PropertyId Runtime::registerAccessorProperty(
         return PropertyId::INVALID;
     }
 
-    return m_typeManager.registerProperty(
+    const auto id = m_typeManager.registerProperty(
         owner,
         std::make_unique<ScriptProperty>(
             m_typeManager.getNextPropertyId(), owner, std::move(name), getter, setter
         )
     );
+    if (
+        id.isValid() &&
+        owner->asClassType() != nullptr &&
+        (getter->asNativeMethod() != nullptr || (setter != nullptr && setter->asNativeMethod() != nullptr))
+    ) {
+        catalogNativeProperty(id);
+    }
+
+    return id;
 }
 
 CallableId Runtime::registerScriptClassMethod(
@@ -2971,9 +2980,14 @@ void Runtime::validateNativePropertyTypes() {
 }
 
 void Runtime::catalogNativeProperty(const PropertyId id) {
-    const auto* property = getNativeProperty(id);
+    const auto* property = getProperty(id);
     if (
         property == nullptr ||
+        (
+            property->asNativeProperty() == nullptr &&
+            getNativeMethod(property->getGetterCallableId()) == nullptr &&
+            getNativeMethod(property->getSetterCallableId()) == nullptr
+        ) ||
         !ownsType(property->getClassType()) ||
         property->getClassType()->getProperty(property->getName()) != property
     ) {
@@ -3055,7 +3069,7 @@ std::optional<MemberReference> Runtime::getNativeMemberId(
     for (const auto memberId : overloads->second) {
         switch (getMemberType(memberId)) {
         case MemberType::Property: {
-            const auto* property = getNativeProperty(std::get<PropertyId>(memberId));
+            const auto* property = getProperty(std::get<PropertyId>(memberId));
             if (property != nullptr && property->getClassType() == classType) {
                 return memberId;
             }
@@ -3157,7 +3171,7 @@ void Runtime::getNativeMembers(const Type* classType, std::vector<MemberReferenc
         const auto type = getMemberType(memberId);
 
         if (type == MemberType::Property) {
-            const auto* property = getNativeProperty(std::get<PropertyId>(memberId));
+            const auto* property = getProperty(std::get<PropertyId>(memberId));
             if (property != nullptr && property->getClassType() == classType) {
                 members.push_back(memberId);
             }

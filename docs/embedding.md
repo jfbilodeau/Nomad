@@ -3309,8 +3309,13 @@ Member enumeration and overload APIs use `std::vector<MemberReference>`.
 `getMemberType(member)` returns `MemberType::Property`, `MemberType::Method`,
 or `MemberType::Unknown` for an invalid reference.
 Use `std::get_if` to inspect a reference's ID category.
+Lookup and enumeration include foreign class properties backed by native
+accessors. Use `getProperty(propertyId)` to inspect their metadata and getter
+and setter callable IDs.
 `getNativePropertyInfo(member)` returns `std::optional<NativePropertyInfo>`,
-empty when the reference is invalid or not a native property.
+empty when the reference is invalid or is not a property registered through
+the native-property API. Foreign accessor-backed properties do not expose
+this native-property registration metadata.
 `getNativeMemberMethod(member)` returns a native method or `nullptr`.
 `getNativeMethod(callableId)` accepts the same ID returned by method registration.
 Include `<nomad/script/Member.hpp>` for member references and `MemberType`; native property callbacks

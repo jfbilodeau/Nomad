@@ -19,10 +19,6 @@ void registerCoreModule(Runtime& runtime) {
         return;
     }
 
-    if (runtime.getTypeByName(STRING_TYPE_NAME) != nullptr) {
-        throw NomadException("Cannot initialize core: string is already declared");
-    }
-
     generated::core::registerStringType<NomadStringObject>(runtime);
     auto compiler = runtime.createCompiler();
     const SourceBatch sources{{{

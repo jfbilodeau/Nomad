@@ -119,6 +119,7 @@ BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_sou
 {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
+    const auto sourceIdentity = NomadString{"editor:members"};
     runtime.registerNativeFunction("accept", [](VirtualMachine*) {},
         {defParameter("callback", runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getIntegerType()), "")},
         runtime.getVoidType(), "");
@@ -172,6 +173,9 @@ BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_sou
     BOOST_TEST(runtime.getFunction(methodStart->getId()) == nullptr);
     std::vector<const ScriptCallableBase*> callables{nullptr};
     runtime.getScriptCallables(callables);
+    std::erase_if(callables, [&sourceIdentity](const auto* callable) {
+        return callable->getSourceIdentity() != sourceIdentity;
+    });
     BOOST_TEST(callables.size() == 6U);
     for (const auto* callable : callables) {
         BOOST_REQUIRE(callable != nullptr);
@@ -188,6 +192,9 @@ BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_sou
     BOOST_TEST(runtime.getScriptCallableAtInstructionIndex(NOMAD_INVALID_INDEX) == nullptr);
     BOOST_TEST(runtime.getScriptCallableByStartAddress(NOMAD_INVALID_INDEX) == nullptr);
     runtime.getScriptCallables(callables);
+    std::erase_if(callables, [&sourceIdentity](const auto* callable) {
+        return callable->getSourceIdentity() != sourceIdentity;
+    });
     BOOST_TEST(callables.size() == 6U);
 }
 

@@ -393,6 +393,7 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
         symbolRequest(11, "textDocument/signatureHelp", uri, source, "counter.read 3", 13) +
         symbolRequest(12, "textDocument/hover", uri, source, "counter.value", 10) +
         symbolRequest(13, "textDocument/signatureHelp", uri, source, "foreign fun measure", 19) +
+        symbolRequest(14, "textDocument/completion", uri, source, "counter.value", 9) +
         finish());
     std::ostringstream output;
     std::ostringstream errors;
@@ -413,6 +414,9 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
     BOOST_TEST(method[0].as_object().at("label").as_string() == "Counter.read amount:int -> int");
     BOOST_TEST(json::serialize(replies.at(12).at("result")).find("Counter.value:int") != NomadString::npos);
     BOOST_TEST(replies.at(13).at("result").is_null());
+    const auto& completions = replies.at(14).at("result").as_object().at("items").as_array();
+    BOOST_REQUIRE(completions.size() == 1U);
+    BOOST_TEST(completions[0].as_object().at("label").as_string() == "value");
 }
 
 BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_and_annotations) {

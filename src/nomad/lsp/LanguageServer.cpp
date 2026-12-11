@@ -349,17 +349,24 @@ ApiAnalysis analyzeApiSymbols(
     for (const auto id : members) {
         if (!canAccessMember(*runtime, id, declaringType, false, uri)) continue;
         if (runtime->getMemberType(id) == MemberType::Property) {
-            const auto info = runtime->getNativePropertyInfo(id);
-            if (!info) {
+            const auto* property = runtime->getProperty(std::get<PropertyId>(id));
+            if (property == nullptr) {
                 throw std::runtime_error("Registered native property is unavailable");
             }
-            const auto receiver = info->classType->getTypeName();
-            const auto value = info->valueType->getTypeName();
+
+            // Accessor-backed properties are already collected with composite declarations.
+            if (property->asNativeProperty() == nullptr) {
+                continue;
+            }
+
+            const auto receiver = property->getOwnerType()->getTypeName();
+            const auto value = property->getValueType()->getTypeName();
             const auto signature =
-                runtime->getDeclarationName(info->classType->getSourceTypeName()) + "." + info->name + ":" +
-                runtime->getDeclarationName(info->valueType->getSourceTypeName());
-            symbols.push_back({info->name, CompletionItemKind::Property,
-                signature, info->doc, value, receiver});
+                runtime->getDeclarationName(property->getOwnerType()->getSourceTypeName()) + "." +
+                property->getName() + ":" +
+                runtime->getDeclarationName(property->getValueType()->getSourceTypeName());
+            symbols.push_back({property->getName(), CompletionItemKind::Property,
+                signature, property->getDoc(), value, receiver});
         } else if (runtime->getMemberType(id) == MemberType::Method) {
             const auto* method = runtime->getNativeMemberMethod(id);
             if (method == nullptr) {

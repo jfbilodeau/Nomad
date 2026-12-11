@@ -5132,6 +5132,27 @@ before migrating the remaining native string indexer. Keep constructor/setter
 support, new comparison behavior, and animation catalog/sorting work separate.
 Resume unit execution only after approval.
 
+##### GCC unit recovery after default core initialization
+
+The user approved resuming the unit suite with GCC and removing the redundant
+core string-declaration precheck. Core registration remains idempotent.
+
+Foreign class properties backed by native accessors now participate in native
+member lookup, enumeration, and qualified-name conflict checks. Editor completion
+collects each property once. Host property metadata remains available through
+getProperty; foreign accessors do not fabricate legacy NativePropertyInfo.
+
+Existing fixtures now account for initialized core declarations and metadata-only
+script entries. Lifetime assertions still check exact object counts, including
+intentionally live wrappers and closures. The uppercase result fixture uses
+distinct script and function names so it invokes the intended function.
+
+GCC nomad_test builds passed, and all 10 unit CTest groups passed. Focused
+validation also covered native metadata, callable catalogs, source/bytecode
+lookup, qualified-name conflicts, and all 37 language-server cases. No MSVC build
+or new language feature was included in this recovery. Documentation staging was
+refreshed with the existing GCC tools; strict MkDocs and whitespace checks passed.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

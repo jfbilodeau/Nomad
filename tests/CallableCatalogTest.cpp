@@ -284,6 +284,8 @@ BOOST_AUTO_TEST_CASE(callable_names_distinguish_lookup_scope_from_source_and_nat
 BOOST_AUTO_TEST_CASE(source_callable_names_include_foreign_members_and_generated_accessors) {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
+    std::vector<const ScriptCallableBase*> originalCallables;
+    runtime.getScriptCallables(originalCallables);
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     const SourceText source{
@@ -348,6 +350,10 @@ BOOST_AUTO_TEST_CASE(source_callable_names_include_foreign_members_and_generated
     runtime.getScriptCallables(callables);
     auto hasGeneratedCallback = false;
     for (const auto* callable : callables) {
+        if (std::ranges::find(originalCallables, callable) != originalCallables.end()) {
+            continue;
+        }
+
         BOOST_TEST(callable->getSourceIdentity() == source.getIdentity());
         BOOST_TEST(callable->getFullName() == "math$" + callable->getQualifiedName());
         hasGeneratedCallback = hasGeneratedCallback || callable->isNested();
@@ -1031,6 +1037,8 @@ BOOST_AUTO_TEST_CASE(script_member_descriptors_are_type_owned_with_shared_compil
 {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
+    std::vector<ScriptFunction*> originalFunctions;
+    runtime.getScriptFunctions(originalFunctions);
     ClassType* type = nullptr;
     BOOST_REQUIRE(runtime.registerClass<ScriptCallableTestType>(
         "Point", ClassMode::Closed, type
@@ -1070,10 +1078,10 @@ BOOST_AUTO_TEST_CASE(script_member_descriptors_are_type_owned_with_shared_compil
     }
     std::vector<ScriptFunction*> functions;
     runtime.getScriptFunctions(functions);
-    BOOST_TEST(functions.empty());
+    BOOST_TEST(functions == originalFunctions, boost::test_tools::per_element());
     std::vector<const ScriptFunction*> readOnlyFunctions{nullptr};
     std::as_const(runtime).getScriptFunctions(readOnlyFunctions);
-    BOOST_TEST(readOnlyFunctions.empty());
+    BOOST_TEST(std::ranges::equal(readOnlyFunctions, originalFunctions));
 
     for (const auto id : {methodId, constructorId}) {
         auto* script = runtime.getScriptCallable(id);
@@ -1298,6 +1306,8 @@ BOOST_AUTO_TEST_CASE(script_function_views_and_state_survive_table_growth)
 {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
+    std::vector<ScriptFunction*> originalFunctions;
+    runtime.getScriptFunctions(originalFunctions);
     const auto scriptId = runtime.registerScriptFunction("script", "source.nomad", "return value");
     auto* script = runtime.getScriptFunction(scriptId);
     BOOST_REQUIRE(script != nullptr);
@@ -1335,7 +1345,7 @@ BOOST_AUTO_TEST_CASE(script_function_views_and_state_survive_table_growth)
     BOOST_TEST(script->getVariableType(script->getVariableId("local")) == runtime.getFloatType());
     BOOST_TEST(script->getVariableId("value").isInvalid());
     BOOST_TEST(script->getParameterType(script->getParameterId("value")) == runtime.getIntegerType());
-    BOOST_TEST(runtime.getScriptFunctionCount() == 1U);
+    BOOST_TEST(runtime.getScriptFunctionCount() == originalFunctions.size() + 1);
     BOOST_TEST(script->getFunctionLength() == 10U);
     BOOST_TEST(runtime.getScriptCallableAtLine("source.nomad", 3) == script);
     BOOST_TEST(runtime.getScriptCallableByStartAddress(10) == script);
@@ -1344,12 +1354,12 @@ BOOST_AUTO_TEST_CASE(script_function_views_and_state_survive_table_growth)
 
     std::vector<ScriptFunction*> scripts{nullptr};
     runtime.getScriptFunctions(scripts);
-    BOOST_REQUIRE(scripts.size() == 1U);
-    BOOST_TEST(scripts.front() == script);
+    originalFunctions.push_back(script);
+    BOOST_TEST(scripts == originalFunctions, boost::test_tools::per_element());
     std::vector<const ScriptFunction*> readOnlyScripts{nullptr};
     std::as_const(runtime).getScriptFunctions(readOnlyScripts);
     BOOST_REQUIRE(readOnlyScripts.size() == scripts.size());
-    BOOST_TEST(readOnlyScripts.front() == scripts.front());
+    BOOST_TEST(std::ranges::equal(readOnlyScripts, scripts));
 }
 
 BOOST_AUTO_TEST_CASE(duplicate_native_function_name_is_rejected)

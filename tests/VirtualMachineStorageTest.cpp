@@ -457,7 +457,6 @@ BOOST_AUTO_TEST_CASE(discarded_closure_struct_results_use_owned_storage_without_
             BOOST_TEST(machine.getIntegerResult() == 17);
             BOOST_TEST(machine.getIntermediate().getIntegerValue() == 23);
             BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
-            BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         }
 
         RuntimeValue unsupported;

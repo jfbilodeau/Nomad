@@ -312,7 +312,7 @@ BOOST_AUTO_TEST_CASE(object_wrappers_share_identity_and_support_stored_and_nativ
         BOOST_TEST(wrapper.getMemberValue(leafProperty).getType() == leaf);
         BOOST_TEST(wrapper.getMemberValue("nativeNumber").getValue().getIntegerValue() == 41);
         BOOST_CHECK_THROW(static_cast<void>(wrapper.getMemberValue(failureProperty)), NomadException);
-        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
     }
     BOOST_TEST(object->getReferenceCount() == 1U);
