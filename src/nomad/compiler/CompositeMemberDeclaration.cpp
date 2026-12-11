@@ -101,6 +101,13 @@ bool readMemberName(
 }
 
 CallableId findMemberCallable(const CompositeType* owner, const CompositeMemberDeclaration& member) {
+    if (member.getKind() == CompositeMemberKind::Indexer) {
+        const auto* type = owner->asClassType();
+        const auto* indexer = type != nullptr ? type->getNativeIndexer(member.getParameters().size()) : nullptr;
+
+        return indexer != nullptr ? indexer->getterMethodId : CallableId::INVALID;
+    }
+
     if (member.getKind() == CompositeMemberKind::Property) {
         const auto* property = owner->getProperty(member.getName());
 
@@ -487,6 +494,10 @@ bool CompositeMemberDeclaration::conflictsWith(const CompositeMemberDeclaration&
     if (m_name != other.m_name) {
 
         return false;
+    }
+
+    if (m_kind == CompositeMemberKind::Indexer && other.m_kind == CompositeMemberKind::Indexer) {
+        return m_parameters.size() == other.m_parameters.size();
     }
 
     if (

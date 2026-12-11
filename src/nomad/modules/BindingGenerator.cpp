@@ -487,6 +487,24 @@ BindingWrapperType describeWrapperType(
             property->hasGetterCallable(), property->hasSetterCallable()
         });
     }
+
+    if (const auto* classType = type.asClassType()) {
+        for (const auto* indexer : classType->getNativeIndexers()) {
+            const auto* getter = runtime.getNativeMethod(indexer->getterMethodId);
+            if (getter == nullptr) {
+                continue;
+            }
+
+            auto callable = describeCallable(*getter, "getIndexedValue");
+            callable.declarationName = getter->getShortName();
+            result.methods.push_back(callable);
+            if (includeForeignBindings) {
+                result.foreignMethods.push_back(std::move(callable));
+                implementations.insert(getter->getId());
+            }
+        }
+    }
+
     for (const auto* method : type.getMethods()) {
         if (
             includeForeignBindings &&

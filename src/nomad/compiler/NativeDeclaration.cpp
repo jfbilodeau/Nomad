@@ -12,6 +12,8 @@
 
 #include <nomad/script/Runtime.hpp>
 
+#include <nomad/system/String.hpp>
+
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -195,19 +197,30 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
         name = tokens->next().textValue;
     } else {
         tokens->next();
-        if (!tokens->nextIdentifier(name)) {
-            return nullptr;
-        }
+        if (kind == CompositeMemberKind::Property && tokens->is("[")) {
+            if (ownerDescription != "Class") {
+                context->addError("Foreign indexers require a class declaration scope", tokens);
 
-        if (
-            ((ownerDescription != "Function" || kind == CompositeMemberKind::Property) &&
-                name.find('.') != NomadString::npos) ||
-            context->getRuntime()->getKeywordId(name).isValid() ||
-            (kind == CompositeMemberKind::Method && name == "init" && ownerDescription != "Function")
-        ) {
-            context->addError("Foreign declaration requires an unqualified, non-reserved member name", tokens);
+                return nullptr;
+            }
 
-            return nullptr;
+            kind = CompositeMemberKind::Indexer;
+            name = "[]";
+        } else {
+            if (!tokens->nextIdentifier(name)) {
+                return nullptr;
+            }
+
+            if (
+                ((ownerDescription != "Function" || kind == CompositeMemberKind::Property) &&
+                    name.find('.') != NomadString::npos) ||
+                context->getRuntime()->getKeywordId(name).isValid() ||
+                (kind == CompositeMemberKind::Method && name == "init" && ownerDescription != "Function")
+            ) {
+                context->addError("Foreign declaration requires an unqualified, non-reserved member name", tokens);
+
+                return nullptr;
+            }
         }
     }
 
@@ -217,7 +230,29 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
     signature.returnType.type = declaredType;
     const auto allowTemplate = kind == CompositeMemberKind::Method && ownerDescription == "Function" &&
         context->getCompiler()->getObjectScriptClass(function) == nullptr;
-    if (kind == CompositeMemberKind::Property) {
+    if (kind == CompositeMemberKind::Indexer) {
+        tokens->next();
+        if (!resolveParameters) {
+            while (!tokens->endOfLine()) {
+                tokens->next();
+            }
+        } else {
+            if (!parser::parseParameters(context, tokens, parameters, "]") || !tokens->expect("]")) {
+                return nullptr;
+            }
+
+            if (parameters.empty()) {
+                context->addError("Foreign indexers require at least one index parameter", tokens);
+
+                return nullptr;
+            }
+        }
+    }
+
+    if (
+        kind == CompositeMemberKind::Property ||
+        (kind == CompositeMemberKind::Indexer && resolveParameters)
+    ) {
         if (!tokens->expect(":")) {
             return nullptr;
         }
@@ -234,7 +269,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
                 tokens->next();
             }
         }
-    } else if (resolveParameters) {
+    } else if (kind != CompositeMemberKind::Indexer && resolveParameters) {
         const auto parsed = allowTemplate ?
             parseFunctionTemplateParameters(context, tokens, parameters, signature) :
             parser::parseParameters(context, tokens, parameters, "return");
@@ -283,10 +318,16 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
 
     member->setVisibility(visibility);
     member->setSetterVisibility(visibility);
-    if (kind == CompositeMemberKind::Property) {
+    if (kind == CompositeMemberKind::Property || kind == CompositeMemberKind::Indexer) {
         const auto next = tokens->peekNextLine();
         const auto setterIndex = !next.empty() && next[0].textValue == "private" ? NomadIndex{1} : NomadIndex{0};
         if (next.size() > setterIndex && next[setterIndex].textValue == "set") {
+            if (kind == CompositeMemberKind::Indexer) {
+                context->addError("Foreign indexer declarations are read-only; set is not supported", tokens);
+
+                return nullptr;
+            }
+
             tokens->nextLine();
             member->setSetterLine(tokens->getLineIndex());
             if (setterIndex != 0) {
@@ -327,7 +368,43 @@ bool registerNativeMember(
     }
 
     auto id = CallableId::INVALID;
-    if (member.getKind() == CompositeMemberKind::Constructor) {
+    if (member.getKind() == CompositeMemberKind::Indexer) {
+        const auto* type = owner != nullptr ? owner->asClassType() : nullptr;
+        if (type == nullptr) {
+            context->addError("Foreign indexers require a class declaration scope", source);
+
+            return false;
+        }
+
+        const auto getterName = "$indexer" + toString(member.getParameters().size()) + "$get";
+        id = runtime->declareNativeMethod(type->getId(), {
+            .name = getterName,
+            .parameters = parameterDefinitions(member.getParameters()),
+            .returnTypeId = member.getDeclaredType()->getId(),
+            .function = nullptr,
+            .documentation = ""
+        });
+        std::vector<TypeId> indexTypes;
+        for (const auto& parameter : member.getParameters()) {
+            indexTypes.push_back(parameter.type->getId());
+        }
+
+        if (
+            id.isInvalid() ||
+            runtime->registerNativeClassIndexer(type->getId(), {
+                .valueTypeId = member.getDeclaredType()->getId(),
+                .indexTypes = std::move(indexTypes),
+                .getter = {},
+                .setter = {},
+                .documentation = "",
+                .getterMethodId = id
+            }).isInvalid()
+        ) {
+            context->addError("Cannot declare foreign indexer for '" + type->getTypeName() + "'", source);
+
+            return false;
+        }
+    } else if (member.getKind() == CompositeMemberKind::Constructor) {
         if (owner != nullptr) {
             id = runtime->declareNativeConstructor(owner->getId(), {
                 .parameters = parameterDefinitions(member.getParameters()),

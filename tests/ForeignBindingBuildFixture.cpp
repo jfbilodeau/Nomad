@@ -7,6 +7,7 @@
 #include <nomad/script/NomadStringObject.hpp>
 
 #include <nomad/system/Module.hpp>
+#include <nomad/system/String.hpp>
 
 namespace {
 
@@ -106,6 +107,16 @@ api_Counter apiForeignImplementation::invokeEchoCounter(
 ) {
     return value;
 }
+
+#if NOMAD_BINDING_FAILURE_CASE != 14
+NomadString api_CounterForeignImplementation::invokeGetIndexedValue(
+    VirtualMachine&,
+    const api_Counter& receiver,
+    const NomadInteger index
+) {
+    return toString(static_cast<CounterObject*>(receiver.getObject())->m_value + index);
+}
+#endif
 
 Array1dObjectRef apiForeignImplementation::invokeEchoArray(
     VirtualMachine&,

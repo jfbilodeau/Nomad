@@ -1541,6 +1541,12 @@ bool Runtime::isPropertyAccessor(const CallableId id) const {
         }
     }
 
+    for (const auto* indexer : m_nativeIndexers) {
+        if (indexer->getterMethodId == id) {
+            return true;
+        }
+    }
+
     return false;
 }
 
@@ -2195,7 +2201,8 @@ IndexerId Runtime::registerNativeClassIndexer(const TypeId ownerId, NativeIndexe
         *this,
 {
             IndexerId::INVALID, classType, std::move(indexTypes), *valueType,
-            std::move(definition.getter), std::move(definition.setter), definition.documentation
+            std::move(definition.getter), std::move(definition.setter), definition.documentation,
+            definition.getterMethodId
         }
     );
 }

@@ -5153,6 +5153,38 @@ lookup, qualified-name conflicts, and all 37 language-server cases. No MSVC buil
 or new language feature was included in this recovery. Documentation staging was
 refreshed with the existing GCC tools; strict MkDocs and whitespace checks passed.
 
+##### Generic read-only foreign indexer POC
+
+The user approved `foreign prop [index:int]:string` as a class-scoped,
+read-only declaration, with a generic POC before migrating string.
+
+The declaration uses an ordinary required native getter callable and the
+existing indexer execution path. Parameter/value types, index-count lookup,
+receiver/index evaluation order, and member visibility retain their existing
+contracts. No new VM instructions or named Nomad helper method are introduced.
+
+The existing generator supplies the getter's native binding contract and C++
+invocation wrapper. Ordinary module implementations define
+invokeGetIndexedValue; direct native objects implement getIndexedValue with the
+caller VM. Missing implementations remain link errors. Core string source and
+its handwritten indexer registration are deliberately unchanged.
+
+Validation completed with GCC only:
+
+- The compiler/generator and nomad_test targets built successfully.
+- Focused cases and both language/binding CTest shards passed, including
+  compiled and interpreter reads, generated invocation, multiple index counts,
+  exact operand order, visibility, invalid signatures, and read-only errors.
+- The native build-contract integration passed ordinary Nomad execution with
+  11 expectations and the missing-indexer-definition link failure. The existing
+  negative-contract cases and recovery build also passed.
+- All six retained binding inventories are current. Refreshed strict MkDocs
+  and whitespace checks passed. No MSVC build or gameplay validation was run.
+
+Stop for review. After review, migrate the string indexer to this path
+while preserving Unicode code-point indexing, bounds faults, and read-only
+behavior. Constructor/setter support and comparison/catalog work remain separate.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

@@ -11,6 +11,8 @@
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/String.hpp>
+
 #include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
@@ -22,6 +24,42 @@ using namespace nomad;
 using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(language_script_methods)
+
+BOOST_AUTO_TEST_CASE(foreign_indexers_reuse_native_calls_and_preserve_operand_order) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Completed) {
+            return;
+        }
+
+        const auto* type = runtime.getTypeByName("IndexedValues")->asClassType();
+        runtime.bindNativeMethod(type->getNativeIndexer(1)->getterMethodId, [](VirtualMachine* machine) {
+            machine->setStringResult(toString(machine->getIntegerParameter(0)));
+        });
+        runtime.bindNativeMethod(type->getNativeIndexer(2)->getterMethodId, [](VirtualMachine* machine) {
+            machine->setIntegerResult(machine->getIntegerParameter(0) * 10 + machine->getIntegerParameter(1));
+        });
+    });
+    fixture.addFunction("main",
+        "class IndexedValues\n"
+        "foreign prop [index:int]:string\n"
+        "foreign prop [row:int column:int]:int\nend\n"
+        "fun receiver\n"
+        "global.trace = global.trace * 10 + 1\nreturn new IndexedValues\nend\n"
+        "fun position value:int\n"
+        "global.trace = global.trace * 10 + value\nreturn value\nend\n"
+        "global.trace = 0\n"
+        "assert (receiver[(position 2) (position 3)]) == 23\n"
+        "assert global.trace == 132\n"
+        "values = new IndexedValues\nassert values[4] == \"4\"\n"
+        "return global.trace\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 132);
+}
 
 BOOST_AUTO_TEST_CASE(foreign_struct_declarations_reuse_typed_constructor_and_accessor_calls) {
     LanguageTestFixture fixture;
@@ -73,6 +111,15 @@ BOOST_AUTO_TEST_CASE(foreign_declarations_report_invalid_syntax_and_public_type_
         "class Owner\nforeign fun method this:int\nend\n",
         "class Owner\nprivate foreign init value:int\nend\nreturn new Owner 1\n",
         "class Owner\nforeign prop value:int\nend\nowner = new Owner\nowner.value = 1\n",
+        "class Owner\nforeign prop []:int\nend\n",
+        "class Owner\nforeign prop [index:int]:void\nend\n",
+        "class Owner\nforeign prop [index:int]:int\nset\nend\n",
+        "class Owner\nforeign prop [index:int]:int\nforeign prop [other:string]:int\nend\n",
+        "class Owner\nforeign prop [index:int]:int\nend\nowner = new Owner\nreturn owner[\"wrong\"]\n",
+        "class Owner\nforeign prop [index:int]:int\nend\nowner = new Owner\nowner[0] = 1\n",
+        "class Owner\nprivate foreign prop [index:int]:int\nend\nowner = new Owner\nreturn owner[0]\n",
+        "class Owner\nforeign prop [index:int]:int\nend\nowner = new Owner\nreturn owner.getIndexedValue 0\n",
+        "struct Owner\nforeign prop [index:int]:int\nend\n",
         "private class Secret\nend\nforeign fun expose value:Secret\n",
         "fun outer\nforeign fun nested\nend\n",
         "native fun former\n",

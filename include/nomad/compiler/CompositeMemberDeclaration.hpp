@@ -18,7 +18,8 @@ enum class CompositeMemberKind {
     Variable = 1,
     Constructor,
     Method,
-    Property
+    Property,
+    Indexer
 };
 
 struct CompositeMemberSourceLine {

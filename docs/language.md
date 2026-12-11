@@ -947,6 +947,23 @@ and value types, access permissions, and bounds behavior. Reading a write-only
 indexer or assigning through a read-only indexer is a compile-time error.
 Indexers can be chained with other indexers, properties, and methods.
 
+A class can declare a read-only foreign indexer:
+
+```nomad
+class TextLookup
+    foreign prop [index:int]:string
+end
+```
+
+Index parameters are named and typed like function parameters. Multiple
+parameters are separated by whitespace, for example
+`foreign prop [row:int column:int]:float`. A class may have one indexer for each
+number of indices; index types alone do not distinguish overloads.
+The declaration has no body or closing `end`. Its C++ getter is supplied through
+the [generated foreign bindings](embedding.md#source-declared-foreign-bindings).
+`private foreign prop [...]` follows ordinary member visibility rules.
+Source indexer declarations currently require class scope and do not accept `set`.
+
 Strings have a read-only `int` indexer. It returns one Unicode code point as a
 string, consistent with `length`, rather than one UTF-8 byte or a complete
 grapheme cluster. Negative indices, out-of-range indices, and invalid UTF-8 cause

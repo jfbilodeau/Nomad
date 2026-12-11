@@ -65,6 +65,7 @@ set(source [=[open hub api
         foreign init value:int
         foreign prop value:int
         set
+        foreign prop [index:int]:string
         foreign fun increment amount:int return int
     end
     foreign prop current:int
@@ -145,6 +146,7 @@ it "automatically binds every native contract entry" fun
     expect (api.transform "text") == "text"
     counter = new api.Counter 10
     expect counter.value == 10
+    expect counter[2] == "12"
     counter.value = 20
     alias = api.echoCounter counter -1
     alias.value = 21
@@ -170,7 +172,7 @@ else()
 endif()
 check_command("Ordinary Nomad runtime uses automatic bindings" pass "${CMAKE_COMMAND}" -E env
     ${environment} -- "${sdk}/${manager}" test "${workspace}/project")
-if(NOT last_output MATCHES "Tests: 1; passed: 1; failed: 0; expectations: 10; failed expectations: 0")
+if(NOT last_output MATCHES "Tests: 1; passed: 1; failed: 0; expectations: 11; failed expectations: 0")
     message(FATAL_ERROR "Unexpected Nomad contract results:\n${last_output}")
 endif()
 
@@ -218,7 +220,7 @@ if(NOT last_output MATCHES "script inventory changed")
 endif()
 generate_bindings()
 
-foreach(failure_case RANGE 1 13)
+foreach(failure_case RANGE 1 14)
     configure_fixture("${failure_case}")
     build_fixture("Reject incomplete or incompatible implementation ${failure_case}" fail)
     if(failure_case EQUAL 1)
@@ -237,6 +239,8 @@ foreach(failure_case RANGE 1 13)
         set(symbols bindStringMembers)
     elseif(failure_case EQUAL 13)
         set(symbols startsWith)
+    elseif(failure_case EQUAL 14)
+        set(symbols invokeGetIndexedValue)
     else()
         set(symbols getLength)
     endif()

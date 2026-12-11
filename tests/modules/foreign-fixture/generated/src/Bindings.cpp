@@ -452,6 +452,7 @@ const nomad::BindingType& typeContract3() {
             {"append", {"string"}, "string"},
             {"apply", {"int", "foreignApi.Measure"}, "int"},
             {"clear", {"int"}, "void"},
+            {"$indexer1$get", {"int"}, "string"},
             {"make", {"int"}, "foreignApi.Counter"},
             {"replace", {"int"}, "void"},
             {"reset", {"int"}, "void"},
@@ -620,18 +621,38 @@ void foreignApi_Counter::invokeClear(
     );
 }
 
+nomad::NomadString foreignApi_Counter::invokeGetIndexedValue(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger indexArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{indexArgument})
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        4,
+        arguments
+    );
+
+    return result.getValue().getStringObject()->getString();
+}
+
 ::nomad::generated::foreign_fixture::foreignApi_Counter foreignApi_Counter::invokeMake(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger initialArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{initialArgument})
     };
     const auto result = interpreter.runFunction(
-        adapter.getMethodBinding(4).id,
+        adapter.getMethodBinding(5).id,
         arguments
     );
 
@@ -647,14 +668,14 @@ void foreignApi_Counter::invokeReplace(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{amountArgument})
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        5,
+        6,
         arguments
     );
 }
@@ -665,14 +686,14 @@ void foreignApi_Counter::invokeReset(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(7).id);
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{amountArgument})
     };
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        6,
+        7,
         arguments
     );
 }
@@ -2200,6 +2221,7 @@ const nomad::BindingType& foreignTypeContract3() {
             {"advance", {"int"}, "int"},
             {"append", {"string"}, "string"},
             {"apply", {"int", "foreignApi.Measure"}, "int"},
+            {"$indexer1$get", {"int"}, "string"},
             {"reset", {"int"}, "void"},
         },
         {

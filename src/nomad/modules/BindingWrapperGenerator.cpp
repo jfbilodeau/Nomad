@@ -243,7 +243,8 @@ void writeProperties(std::ostream& output, const std::vector<BindingProperty>& p
 void writeCallables(std::ostream& output, const std::vector<BindingCallable>& functions) {
     output << "        {\n";
     for (const auto& function : functions) {
-        output << "            {\"" << function.name << "\", ";
+        output << "            {\"" << (function.declarationName.empty() ? function.name : function.declarationName)
+            << "\", ";
         writeTypeNames(output, function.parameters);
         output << ", \"" << function.returnType << "\"},\n";
     }

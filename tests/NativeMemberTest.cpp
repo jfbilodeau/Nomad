@@ -1400,6 +1400,32 @@ BOOST_AUTO_TEST_CASE(add_indexer_rejects_invalid_definitions_without_partial_pub
     BOOST_REQUIRE(runtime.registerNativeClassIndexer(type->getId(), definition).isValid());
 }
 
+BOOST_AUTO_TEST_CASE(indexer_getter_methods_validate_native_signatures) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto* type = registerTestType(runtime);
+    const auto integerId = runtime.getIntegerType()->getId();
+    const auto getterId = runtime.declareNativeMethod(type->getId(), {
+        "$indexer$get", {{integerId, "index", ""}}, integerId, {}, ""
+    });
+    BOOST_REQUIRE(getterId.isValid());
+    const auto originalCount = runtime.getNativeIndexers().size();
+    auto definition = NativeIndexerDefinition{integerId, {integerId}, {}, {}, "", getterId};
+    definition.getter = methodFunction();
+    BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), definition).isInvalid());
+    definition.getter = {};
+    definition.indexTypes = {runtime.getStringType()->getId()};
+    BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), definition).isInvalid());
+    definition.indexTypes = {integerId};
+    definition.valueTypeId = runtime.getStringType()->getId();
+    BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), definition).isInvalid());
+    BOOST_TEST(runtime.getNativeIndexers().size() == originalCount);
+    definition.valueTypeId = integerId;
+    const auto id = runtime.registerNativeClassIndexer(type->getId(), definition);
+    BOOST_REQUIRE(id.isValid());
+    BOOST_TEST(runtime.getNativeIndexerInfo(id)->getterMethodId == getterId);
+}
+
 BOOST_AUTO_TEST_CASE(indexer_registration_validates_types_and_accessors) {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;

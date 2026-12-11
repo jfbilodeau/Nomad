@@ -75,6 +75,18 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getMethodBinding(3).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto indexArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            const foreignApi_Counter receiver(*machine, machine->getThis());
+            auto returnValue = foreignApi_CounterForeignImplementation::invokeGetIndexedValue(*machine, receiver, indexArgument);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = foreignApi_CounterForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(4).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             const auto amountArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
             const foreignApi_Counter receiver(*machine, machine->getThis());
             foreignApi_CounterForeignImplementation::invokeReset(*machine, receiver, amountArgument);

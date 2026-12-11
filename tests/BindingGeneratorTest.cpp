@@ -21,6 +21,7 @@ BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_direct_native_regis
     fixture.write("module.toml", "schema = 1\n[module]\nname = 'core'\n");
     fixture.setScript(
         "foreign class string\nforeign prop length:int\n"
+        "foreign prop [index:int]:string\n"
         "foreign fun startsWith text:string return bool\n"
         "foreign fun toUpper return string\nend\n"
     );
@@ -39,6 +40,7 @@ BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_direct_native_regis
     BOOST_TEST(outputs[0].content.find("typename Native::TypeDescriptor") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("void bindStringMembers(") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("receiver->getLength(*machine)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("receiver->getIndexedValue(*machine, indexArgument)") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("receiver->startsWith(*machine, textArgument)") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("receiver->toUpper(*machine)") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("machine->setStringResult(returnValue)") != NomadString::npos);
@@ -534,13 +536,16 @@ BOOST_AUTO_TEST_CASE(foreign_bindings_and_invocation_wrappers_both_expose_privat
     BOOST_TEST(property->writable);
     BOOST_REQUIRE(counter->foreignProperties.size() == 1U);
     BOOST_TEST(counter->foreignProperties.front().writable);
-    BOOST_TEST(counter->foreignMethods.size() == 4U);
+    BOOST_TEST(counter->foreignMethods.size() == 5U);
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find("class foreignApi_CounterForeignBindings final") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("class foreignApiForeignBindings final") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("bindSetValue") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("static foreignApi_Counter create(") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("invokeReset(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("bindGetIndexedValue(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("invokeGetIndexedValue(") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("\"$indexer1$get\"") != NomadString::npos);
     BOOST_TEST(outputs[1].content.find("foreignTypeContract") != NomadString::npos);
     BOOST_TEST(outputs[1].content.find("foreignHubContract") != NomadString::npos);
 }
@@ -549,6 +554,7 @@ BOOST_AUTO_TEST_CASE(foreign_binding_helper_names_reject_collisions_without_writ
     const BindingTestFixture fixture;
     for (const auto* source : {
         "class Counter\nforeign prop value:int\nforeign fun getValue return int\nend\n",
+        "class Counter\nforeign prop [index:int]:int\nforeign fun getIndexedValue index:int return int\nend\n",
         "class Counter\nforeign init\nend\nclass CounterForeignBindings\nend\n",
         "hub api\nforeign fun read return int\nend\nclass apiForeignBindings\nend\n"
     }) {

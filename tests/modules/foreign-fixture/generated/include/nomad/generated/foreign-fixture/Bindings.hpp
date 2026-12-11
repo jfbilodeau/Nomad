@@ -213,6 +213,10 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadInteger amountArgument
     );
+    [[nodiscard]] nomad::NomadString invokeGetIndexedValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger indexArgument
+    );
     [[nodiscard]] static ::nomad::generated::foreign_fixture::foreignApi_Counter invokeMake(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger initialArgument
@@ -749,6 +753,23 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadString, Receiver&, nomad::NomadInteger>
+    static void bindGetIndexedValue(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getMethodBinding(3).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto indexArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>(), indexArgument);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
         requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
     static void bindReset(
         nomad::Runtime& runtime,
@@ -756,7 +777,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getMethodBinding(3).id;
+        const auto id = adapter.getMethodBinding(4).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto amountArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
@@ -1246,6 +1267,11 @@ public:
         const foreignApi_Counter& receiver,
         nomad::NomadInteger valueArgument,
         const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
+    );
+    static nomad::NomadString invokeGetIndexedValue(
+        nomad::VirtualMachine& machine,
+        const foreignApi_Counter& receiver,
+        nomad::NomadInteger indexArgument
     );
     static void invokeReset(
         nomad::VirtualMachine& machine,

@@ -14,6 +14,7 @@ struct BindingCallable {
     std::vector<BindingField> parameters;
     NomadString returnType;
     bool receiverless = false;
+    NomadString declarationName{};
 };
 
 struct BindingWrapperType {

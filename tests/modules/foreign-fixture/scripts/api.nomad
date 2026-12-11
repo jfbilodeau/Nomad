@@ -80,6 +80,8 @@ hub foreignApi
         foreign prop value:int
         private set
 
+        foreign prop [index:int]:string
+
         foreign fun advance amount:int return int
         foreign fun append suffix:string return string
         foreign fun apply value:int operation:foreignApi.Measure return int

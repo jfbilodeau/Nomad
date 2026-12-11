@@ -156,9 +156,12 @@ valid after its receiver or invoking VM is released, while its Runtime lives.
 Unicode casing, embedded nulls, and malformed-UTF-8 errors follow the existing
 string method contract.
 
-This POC supports properties and methods on factory-backed class interfaces.
+This POC supports properties, methods, and read-only foreign indexers on
+factory-backed class interfaces. An indexer implementation uses
+`getIndexedValue(VirtualMachine&, indices...)`, with the generated argument and
+return types; it may be const or non-const.
 It does not add direct native constructors, change ordinary generated foreign
-implementation contracts, or add a foreign indexer declaration. Generated host handles remain available for C++ callers
+implementation contracts, or migrate the built-in string indexer. Generated host handles remain available for C++ callers
 invoking Nomad, but are not used on the direct native invocation path.
 
 ## Experimental generated script bindings
@@ -533,6 +536,14 @@ and setters. Definitions take the active `VirtualMachine&` explicitly and
 instance definitions also borrow the generated receiver handle. Constructors
 transfer an owned, non-null `NomadObject*`; the host remains responsible for
 compatible native allocation and storage.
+
+For a class declaration such as `foreign prop [index:int]:string`, define
+`invokeGetIndexedValue(VirtualMachine&, const <Type>&, NomadInteger)` on its
+generated `<Type>ForeignImplementation`. The result uses the ordinary generated
+C++ value type, such as `NomadString` here. Multiple index counts generate C++
+overloads. Generated host handles expose `invokeGetIndexedValue(machine, ...)`;
+manual bindings use `bindGetIndexedValue<Receiver>(runtime, callback)`.
+These C++ names do not add a named Nomad method: source code uses `value[index]`.
 
 Foreign templates instead require a factory returning `NativeFunctionFn` from
 the type-argument vector, resolved parameter vector, and resolved result type.
@@ -5738,9 +5749,16 @@ ID categories. `getNativeIndexerInfo(id)` returns a borrowed
 `const NativeIndexerInfo*`, or `nullptr` for invalid or unregistered IDs.
 
 Invalid or non-class owner IDs, invalid value/index IDs, and definitions with
-neither callback are rejected without publishing an indexer. Definitions are
+no getter or setter are rejected without publishing an indexer. Definitions are
 owned inputs; modifying one after registration does not change the registered
 indexer.
+
+Instead of supplying `getter`, set `getterMethodId` to a declared native method
+on the same class. Its parameters must match `indexTypes` exactly and its return
+type must match `valueTypeId`; supplying both forms of getter is rejected.
+The method may be bound after declaration, before script initialization.
+The borrowed `NativeIndexerInfo` exposes the same getter ID, and execution uses
+the method's current implementation.
 
 ```cpp
 const auto* info = runtime.getNativeIndexerInfo(id);

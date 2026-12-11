@@ -1498,6 +1498,23 @@ bool IndexerExpression::resolveIndexer(CompilerContext* context, ScriptCallableB
             "' has no indexer with " + toString(m_indexes.size()) + " indices");
         return false;
     }
+
+    if (
+        info->getterMethodId.isValid() &&
+        !canAccessMember(
+            *runtime,
+            info->getterMethodId,
+            context->getCompiler()->getDeclaringType(function),
+            false,
+            function != nullptr ? function->getPath() : context->getSourceName()
+        )
+    ) {
+        reportError(context, function, "Cannot access private indexer for type '" +
+            getTypeDisplayName(m_receiver->getType()) + "'");
+
+        return false;
+    }
+
     for (auto index = NomadIndex{0}; index < m_indexes.size(); ++index) {
         if (!info->indexTypes[index]->acceptsArgument(m_indexes[index]->getType())) {
             reportError(context, function, "Indexer parameter " + toString(index + 1) + " requires type '" +

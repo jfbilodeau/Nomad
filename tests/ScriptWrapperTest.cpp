@@ -23,6 +23,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
+#include <nomad/system/String.hpp>
 
 #include <NativeCounterObject.hpp>
 
@@ -81,6 +82,11 @@ void bindForeignFixture(Runtime& runtime, VirtualMachine& machine, NomadInteger&
     foreignApi_CounterForeignBindings::bindSetValue<Receiver>(runtime, [](Receiver& receiver, const NomadInteger value) {
         receiver.setValue(value);
     });
+    foreignApi_CounterForeignBindings::bindGetIndexedValue<Receiver>(
+        runtime, [](const Receiver& receiver, const NomadInteger index) {
+            return toString(receiver.getValue() + index);
+        }
+    );
     foreignApi_CounterForeignBindings::bindAdvance<Receiver>(runtime, [](Receiver& receiver, const NomadInteger amount) {
         return receiver.advance(amount);
     });
@@ -515,6 +521,7 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
             "counter = foreignApi.Counter.make 7\n"
             "assert (counter.advance 3) == 10\ncounter.replace 12\nassert counter.doubled == 24\n"
             "counter.clear 4\nassert counter.value == 4\n"
+            "assert counter[3] == \"7\"\n"
             "assert (foreignApi.echo 19) == 19\n"
             "foreignApi.replaceCurrent 8\nassert foreignApi.current == 8\nreturn counter.value\n"
         );
@@ -533,6 +540,18 @@ BOOST_AUTO_TEST_CASE(generated_foreign_bindings_execute_private_construction_and
         counter.setValue(machine, 9);
         BOOST_TEST(counter.getValue(machine) == 9);
         counter.invokeReset(machine, 5);
+        BOOST_TEST(counter.invokeGetIndexedValue(machine, 2) == "7");
+        const Interpreter interpreter(machine);
+        InterpreterContext context(interpreter);
+        const auto evaluated = interpreter.execute("(foreignApi.Counter.make 6)[2]", context);
+        NomadString diagnostics;
+        for (const auto& diagnostic : context.getDiagnostics()) {
+            diagnostics += formatDiagnostic(diagnostic) + "\n";
+        }
+
+        BOOST_REQUIRE_MESSAGE(evaluated, diagnostics);
+        BOOST_REQUIRE(context.getResult() != nullptr);
+        BOOST_TEST(context.getResult()->getValue().getStringValue() == "8");
         const auto embedded = NomadString("text\0tail", 9);
         BOOST_TEST(counter.invokeAppend(machine, embedded) == NomadString("prefix\0", 7) + embedded);
         foreignApiHub hub(machine);
