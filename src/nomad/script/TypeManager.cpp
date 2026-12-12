@@ -8,6 +8,7 @@
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/Delegate.hpp>
 #include <nomad/script/EnumType.hpp>
+#include <nomad/script/ForeignClassAnalysisType.hpp>
 #include <nomad/script/StructType.hpp>
 
 #include <algorithm>
@@ -77,24 +78,39 @@ bool TypeManager::hasNativeClassFactory(const NomadString& name) const {
     return m_nativeClassFactories.contains(name);
 }
 
-TypeId TypeManager::createNativeClass(const NomadString& name) {
+TypeId TypeManager::createNativeClass(const NomadString& name, const bool allowAnalysis) {
     const auto entry = m_nativeClassFactories.find(name);
-    if (entry == m_nativeClassFactories.end() || !canRegisterClass(name, ClassMode::Closed)) {
+    if (
+        (entry == m_nativeClassFactories.end() && !allowAnalysis) ||
+        !canRegisterClass(name, ClassMode::Closed)
+    ) {
         return TypeId::INVALID;
     }
 
-    const auto factory = entry->second;
+    const auto factory = entry == m_nativeClassFactories.end() ? NativeClassFactory{} : entry->second;
     const auto id = reserveTypeId();
     if (id.isInvalid()) {
         return TypeId::INVALID;
     }
 
-    auto type = factory(&m_runtime, id);
+    auto type = factory ?
+        factory(&m_runtime, id) : std::make_unique<ForeignClassAnalysisType>(&m_runtime, id, name);
     if (type == nullptr) {
         return TypeId::INVALID;
     }
 
     return registerClassDescriptor(id, name, ClassMode::Closed, std::move(type));
+}
+
+void TypeManager::validateNativeClassFactories() const {
+    for (const auto& type : m_types) {
+        if (dynamic_cast<const ForeignClassAnalysisType*>(type.get()) != nullptr) {
+            throw NomadException(
+                "Foreign class '" + type->getTypeName() +
+                    "' has no registered native factory; analysis-only metadata cannot execute"
+            );
+        }
+    }
 }
 
 TypeId TypeManager::registerClassDescriptor(

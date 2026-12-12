@@ -64,6 +64,13 @@ Cross-target runtime selection is not supported.
 them or loading native modules. Pass `--sdk <directory>` when the scripts depend
 on other SDK modules.
 
+`foreign class` interfaces can be analyzed directly from source without a built
+native module. Their generated direct-native bindings provide type registration
+and member binding entry points for the owning C++ implementation. Referenced
+dependency interfaces do not require loading their native libraries either.
+Executable compilation still requires the real native type factories and
+implementations.
+
 The default output is `<module-directory>/generated`. An explicit `--output` is
 relative to the current working directory. Commit the generated files:
 

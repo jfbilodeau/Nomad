@@ -4,6 +4,7 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/CompilerDiagnostic.hpp>
 #include <nomad/compiler/CompilerOptions.hpp>
 
@@ -47,6 +48,8 @@ public:
     [[nodiscard]] const CompilerOptions& getOptions() const;
     [[nodiscard]] Runtime* getRuntime() const;
     [[nodiscard]] CompilerMode getMode() const;
+    [[nodiscard]] CompilationTarget getCompilationTarget() const;
+    void setCompilationTarget(CompilationTarget target);
     [[nodiscard]] const InterpreterContext* getInterpreterContext() const;
     [[nodiscard]] bool isHubInitializer() const;
     void setHubInitializer(bool hubInitializer);
@@ -112,6 +115,7 @@ private:
     Compiler* m_compiler;
     CompilerOptions m_options;
     CompilerMode m_mode;
+    CompilationTarget m_compilationTarget = CompilationTarget::Executable;
     const InterpreterContext* m_interpreterContext;
     bool m_hubInitializer;
     std::vector<CompilerDiagnostic> m_diagnostics;

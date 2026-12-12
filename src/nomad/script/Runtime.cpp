@@ -1196,6 +1196,8 @@ void Runtime::bindNativeConstructor(const CallableId id, NativeFunctionFn functi
 }
 
 void Runtime::validateNativeBindings() const {
+    m_typeManager.validateNativeClassFactories();
+
     for (const auto* callable : m_callables) {
         if (const auto* declaration = getNativeFunctionTemplate(callable->getId())) {
             if (!declaration->hasFactory()) {
@@ -2472,12 +2474,12 @@ bool Runtime::registerNativeClassFactory(const NomadString& name, NativeClassFac
     return m_typeManager.registerNativeClassFactory(name, std::move(factory));
 }
 
-TypeId Runtime::createNativeClass(const NomadString& name) {
+TypeId Runtime::createNativeClass(const NomadString& name, const bool allowAnalysis) {
     if (!canRegisterClass(name, ClassMode::Closed)) {
         return TypeId::INVALID;
     }
 
-    const auto id = m_typeManager.createNativeClass(name);
+    const auto id = m_typeManager.createNativeClass(name, allowAnalysis);
     if (id.isValid()) {
         publishTypeHub(*m_typeManager.getType(id).value());
     }

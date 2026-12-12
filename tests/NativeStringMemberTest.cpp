@@ -459,7 +459,7 @@ BOOST_AUTO_TEST_CASE(native_foreign_class_declarations_use_registered_factories_
         const auto rejectedCompilation = compileSources(
             {{{"rejected", {"rejected.nomad", source}}}, {}},
             *rejectedCompiler,
-            CompilationTarget::Analysis
+            CompilationTarget::Executable
         );
         BOOST_TEST(!rejectedCompilation.succeeded());
         BOOST_TEST(rejected.getTypeByName("MissingBacking") == nullptr);

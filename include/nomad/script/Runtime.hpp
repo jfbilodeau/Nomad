@@ -291,7 +291,7 @@ public:
     [[nodiscard]] TypeId registerStruct(NomadString name, NomadString documentation = {});
     using NativeClassFactory = TypeManager::NativeClassFactory;
     bool registerNativeClassFactory(const NomadString& name, NativeClassFactory factory);
-    [[nodiscard]] TypeId createNativeClass(const NomadString& name);
+    [[nodiscard]] TypeId createNativeClass(const NomadString& name, bool allowAnalysis = false);
     [[nodiscard]] TypeId registerType(std::unique_ptr<Type> type);
     [[nodiscard]] const OpaqueIdType* registerOpaqueIdType(const NomadString& name, NomadDocArg);
     [[nodiscard]] TypeId createEnum(

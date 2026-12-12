@@ -61,13 +61,14 @@ BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_direct_native_regis
 }
 
 BOOST_AUTO_TEST_CASE(direct_native_constructor_bindings_require_exact_static_factories) {
-    BindingWrapperType type{
-        "NativeCounter", BindingTypeKind::Class, {}, {}, {},
-        {{}, {{"value", "int"}, {"label", "string"}}}
-    };
-    type.foreignConstructors = type.constructors;
-    type.nativeBacked = true;
-    const BindingModel model{"constructor-fixture", {}, {}, {std::move(type)}};
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "foreign class NativeCounter\n"
+        "foreign init\nforeign init value:int label:string\nend\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.types.size() == 1U);
+    BOOST_TEST(model.types.front().nativeBacked);
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find(
         "static_cast<Native* (*)(nomad::VirtualMachine&)>(&Native::create)"
@@ -765,6 +766,30 @@ BOOST_AUTO_TEST_CASE(dependency_hub_extensions_generate_only_selected_members_wi
     const auto outputs = renderModuleBindings(model);
     BOOST_TEST(outputs[0].content.find("getMore") != NomadString::npos);
     BOOST_TEST(outputs[0].content.find("getCount") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(imported_foreign_classes_keep_their_own_native_binding_contracts) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['dependency']\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
+        "schema = 1\n[module]\nname = 'dependency'\n");
+    fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
+        "hub dependency\nforeign class Peer\nforeign prop value:int\nend\nend\n");
+    fixture.setScript(
+        "foreign class NativeCounter\nforeign init peer:dependency.Peer\nend\n"
+    );
+    auto options = fixture.getOptions();
+    options.sdkDirectory = fixture.getDirectory() / "sdk";
+    const auto model = analyzeModuleBindings(options);
+    const auto peer = std::ranges::find(model.types, "dependency.Peer", &BindingWrapperType::name);
+    BOOST_REQUIRE(peer != model.types.end());
+    BOOST_TEST(peer->nativeBacked);
+    BOOST_TEST(peer->foreignProperties.empty());
+    BOOST_TEST(peer->foreignMethods.empty());
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("registerNativeCounterType(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("registerDependency_PeerType(") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(imported_foreign_templates_are_metadata_not_generated_bindings) {

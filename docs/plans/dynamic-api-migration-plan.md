@@ -5282,6 +5282,45 @@ Stop for review. Next agree how module analysis obtains native class metadata
 before migrating a production factory-backed class. Keep string construction,
 code-point conversion, and setter/allocation extensions separate.
 
+##### Source-only analysis of foreign class interfaces
+
+The user approved describing foreign classes from source during analysis when
+no real native metadata factory is registered. Registered factories, including
+the canonical string descriptor, retain precedence and failure behavior.
+
+The shared compiler declaration path now creates analysis-only reference-class
+metadata. Executable compilation and initialization reject these descriptors;
+execution still requires actual factories and native bindings. No native DLL is
+loaded, native object instance allocated, source parser duplicated, or Runtime
+factory added.
+
+Binding generation classifies these interfaces as native-backed and uses the
+existing direct-native generator. Dependency interfaces remain owned by their
+modules. The constructor POC now generates its bindings from an ordinary module
+and source files with nomad generate-bindings, then loads those same sources for
+execution with its real native factory. Its handwritten model and fixture
+generator executable are removed.
+
+Validation completed with GCC only:
+
+- The test target and affected CLI/runtime/language-server consumers built.
+  Eight focused cases and 126 assertions passed for analysis-only interfaces,
+  factory precedence/failures, dependency metadata, editor support, and core.
+- Language, binding, and tooling unit shards passed. Compiler-export and LSP
+  process checks passed. The native build-contract integration passed normal
+  CLI generation, runtime construction, and all retained negative contracts.
+- The ordinary Nomad suite still passes all 136 cases and 619 expectations.
+- Older collection-chain fixtures were corrected to expect the approved
+  integer string code points, including a stale C++ string-pointer assertion.
+  Collection behavior and existing ownership checks were preserved.
+- All six binding inventories are current. Regenerated grammar is unchanged.
+  Refreshed strict MkDocs and whitespace checks passed; crash scratch was
+  removed. No MSVC build or gameplay validation was run.
+
+Stop for review. Next select and discuss one production native class migration.
+String constructors, code-point conversion, and further language/ownership
+changes remain separate.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

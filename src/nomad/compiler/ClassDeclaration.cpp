@@ -104,7 +104,9 @@ bool preDeclareClass(
 
     if (
         context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown ||
-        (foreign ? context->getRuntime()->createNativeClass(name) :
+        (foreign ? context->getRuntime()->createNativeClass(
+            name, context->getCompilationTarget() == CompilationTarget::Analysis
+        ) :
             context->getRuntime()->registerClass(name, mode)).isInvalid()
     ) {
         context->addError("Cannot declare class '" + name + (foreign ?

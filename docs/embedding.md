@@ -99,8 +99,8 @@ the application entry point.
 
 ### Native-backed source declarations
 
-`foreign class` creates a type using a previously registered native class
-factory. It does not attach to an existing type or allocate ordinary
+For executable compilation, `foreign class` creates a type using a previously
+registered native class factory. It does not attach to an existing type or allocate ordinary
 ScriptObject storage:
 
 ```nomad
@@ -123,9 +123,25 @@ end
 Hosts register factories through `Runtime::registerNativeClassFactory`.
 The factory receives the owning Runtime and a reserved TypeId, and must return
 a closed ClassType with that owner, ID, and declared name. It runs only when
-the source declaration creates the type. Unknown factories, duplicate type
+the source declaration creates the type. Missing factories during executable compilation, duplicate type
 names, incompatible descriptors, and non-foreign members are rejected.
 No implicit constructor or stored-field initializer is added.
+
+`CompilationTarget::Analysis` can resolve foreign class interfaces without
+registered factories. Binding generation and source-only editor analysis use
+this path without loading native modules. A registered factory still takes
+precedence, including its validation errors; analysis does not replace a failed
+factory with source-only metadata.
+
+Source-only descriptors cannot be used for executable compilation or script
+initialization. For execution, create a fresh Runtime, register the actual
+native type factories before compiling the declarations, then bind their
+implementations before initialization. No object state or instances are created
+for source-only foreign class metadata.
+`Runtime::validateNativeBindings()` rejects these descriptors;
+`TypeManager::validateNativeClassFactories()` performs that descriptor-only
+check. Compiler phase callbacks can inspect `CompilerContext::getCompilationTarget()`
+to distinguish analysis from executable compilation.
 
 ### Direct native binding POC
 
@@ -165,7 +181,7 @@ This POC supports constructors, properties, methods, and read-only foreign
 indexers on factory-backed class interfaces. An indexer implementation uses
 `getIndexedValue(VirtualMachine&, indices...)`, with the generated argument and
 return types; it may be const or non-const.
-For each declared `foreign init`, a native-backed binding model requires an exact
+For each declared `foreign init`, generated native-backed bindings require an exact
 static `Native::create(VirtualMachine&, arguments...)` overload returning
 `Native*`. Argument types match the generated C++ interface, including
 `const NomadString&` for strings. The factory receives the caller's VM and
@@ -173,7 +189,10 @@ transfers one owned reference to a non-null object. Do not retain the VM.
 Returning null or throwing reports a constructor failure; factories must release
 their own partially allocated state when throwing.
 
-The generated `bind<Type>Members(runtime)` binds these factories alongside the
+Generate native-backed interfaces with the ordinary `nomad generate-bindings`
+command; no handwritten binding model or built native module is required.
+Use `register<Type>Type<Native>(runtime)` before executable compilation and
+`bind<Type>Members<Native>(runtime)` afterward to bind these factories alongside the
 class members. Missing or incompatible factory declarations fail compilation;
 declared factories without definitions fail linking. Only explicitly declared
 constructors are exposed. The built-in string still has no constructors.

@@ -2924,6 +2924,8 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
     if (context == nullptr || context->getCompiler() != this) {
         throw NomadBug("Compilation requires this compiler's context");
     }
+
+    context->setCompilationTarget(target);
     if (!m_sourceRootsLoaded) {
         registerSources(context, {});
     }
@@ -3145,6 +3147,10 @@ bool Compiler::compileScripts(CompilerContext* context, const CompilationTarget 
     }
 
     reportExceptions({}, [&] {
+        if (target == CompilationTarget::Executable) {
+            m_runtime->getTypeManager().validateNativeClassFactories();
+        }
+
         prepareScriptInitialization(context);
     });
     if (hasNewErrors()) {

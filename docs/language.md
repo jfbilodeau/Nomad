@@ -518,8 +518,10 @@ end
 
 Unlike an ordinary class, this creates the type through its native factory and
 contains only foreign member declarations. It adds no stored fields or implicit
-constructor. The type must not already exist. Declaring a foreign class without
-the matching host factory is an error. See [built-in core initialization](embedding.md#built-in-core-initialization)
+constructor. The type must not already exist. Executable compilation requires
+the matching host factory. Source-only analysis can resolve the class interface
+without a native factory or implementation; this does not make the class
+executable. See [built-in core initialization](embedding.md#built-in-core-initialization)
 for the source-declared string interface and its automatic availability.
 
 ## Private instance members

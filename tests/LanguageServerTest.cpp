@@ -384,7 +384,7 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
     const auto uri = uriFor(directory.getPath() / "foreign.nomad");
     const NomadString source =
         "foreign fun measure amount:int return float\n"
-        "class Counter\nforeign init number:int\nforeign prop value:int\nset\n"
+        "foreign class Counter\nforeign init number:int\nforeign prop value:int\nset\n"
         "foreign fun read amount:int return int\nend\n"
         "counter = new Counter 1\nmeasured = measure 4\n"
         "result = counter.read 3\nvisible = counter.value\n";

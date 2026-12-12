@@ -2,71 +2,26 @@
 
 #include <DirectNativeConstructorFixture.hpp>
 
-#if defined(NOMAD_DIRECT_CONSTRUCTOR_GENERATOR)
-#include <nomad/modules/BindingGenerator.hpp>
-
-#include <nomad/system/Path.hpp>
-
-#include <filesystem>
-#include <fstream>
-#else
 #include <nomad/generated/direct-constructor/Bindings.hpp>
 
 #include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
-#include <array>
-#endif
+#include <nomad/system/Path.hpp>
 
+#include <array>
 #include <exception>
 #include <iostream>
 #include <utility>
+#include <vector>
 
 using namespace nomad;
-
-#if defined(NOMAD_DIRECT_CONSTRUCTOR_GENERATOR)
-
-int main(const int argumentCount, char** arguments) {
-    try {
-        if (argumentCount != 2) {
-            throw NomadException("Expected a direct-constructor output directory");
-        }
-
-        BindingWrapperType type{
-            "NativeCounter", BindingTypeKind::Class, {},
-            {{"value", "int", true, false}, {"label", "string", true, false}}, {},
-            {{}, {{"value", "int"}, {"label", "string"}}}
-        };
-        type.foreignProperties = type.properties;
-        type.foreignConstructors = type.constructors;
-        type.nativeBacked = true;
-        const BindingModel model{"direct-constructor", {}, {}, {std::move(type)}};
-        const auto directory = pathFromUtf8(arguments[1]);
-        for (const auto& output : renderModuleBindings(model)) {
-            const auto path = directory / output.path;
-            std::filesystem::create_directories(path.parent_path());
-            std::ofstream file(path, std::ios::binary);
-            file << output.content;
-            file.close();
-            if (!file) {
-                throw NomadException("Cannot write direct-constructor fixture: " + pathToUtf8(path));
-            }
-        }
-
-        return 0;
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-
-        return 1;
-    }
-}
-
-#else
 
 namespace nomad::test {
 
@@ -132,7 +87,7 @@ void expectConstructorFailure(Function function, const NomadString& expected) {
     throw NomadException("Expected constructor failure: " + expected);
 }
 
-void runConstructorFixture() {
+void runConstructorFixture(const NomadPath& moduleDirectory) {
     using Native = nomad::test::DirectNativeConstructorFixture;
     using Handle = generated::direct_constructor::NativeCounter;
     NomadStringObject::createEmpty()->releaseRef();
@@ -141,13 +96,10 @@ void runConstructorFixture() {
         auto runtime = Runtime::create();
         generated::direct_constructor::registerNativeCounterType<Native>(*runtime);
         auto compiler = runtime->createCompiler();
-        const auto compilation = compileSources({{{"direct", {"direct.nomad",
-            "foreign class NativeCounter\n"
-            "foreign init\nforeign init value:int label:string\n"
-            "foreign prop value:int\nforeign prop label:string\nend\n"
-            "fun makeNativeCounter value:int label:string\n"
-            "return new NativeCounter value label\nend\n"
-        }}}, {}}, *compiler);
+        const auto sources = loadSourceRoots(std::vector{
+            SourceRoot{moduleDirectory / "scripts", "direct-constructor"}
+        });
+        const auto compilation = compileSources(sources, *compiler);
         if (!compilation.succeeded()) {
             NomadString diagnostics;
             for (const auto& diagnostic : compilation.diagnostics) {
@@ -216,9 +168,13 @@ void runConstructorFixture() {
 
 } // namespace
 
-int main() {
+int main(const int argumentCount, char** arguments) {
     try {
-        runConstructorFixture();
+        if (argumentCount != 2) {
+            throw NomadException("Expected the direct-constructor module directory");
+        }
+
+        runConstructorFixture(pathFromUtf8(arguments[1]));
 
         return 0;
     } catch (const std::exception& error) {
@@ -227,5 +183,3 @@ int main() {
         return 1;
     }
 }
-
-#endif

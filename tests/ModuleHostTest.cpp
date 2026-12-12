@@ -2404,7 +2404,7 @@ BOOST_AUTO_TEST_CASE(collections_map_indexers_insert_replace_and_preserve_owned_
         "words[key] = \"hello\"",
         "key = \"changed\"",
         "words[\"name\"] = words[\"name\"]",
-        "assert words[\"name\"][1] == \"e\"",
+        "assert words[\"name\"][1] == 101",
         "words[\"name\"] = \"updated\"",
         "assert words[\"name\"] == \"updated\"",
         "assert words[\"missing\"] == \"\"",
@@ -3345,7 +3345,7 @@ BOOST_AUTO_TEST_CASE(collections_indexers_read_replace_chain_and_preserve_evalua
         "assert words[0] == \"hello\"\n"
         "replace words\n"
         "assert words[0].length == 7\n"
-        "assert words[0][0] == \"c\"\n"
+        "assert words[0][0] == 99\n"
         "nested = new List<List<string>>\n"
         "nested.append words\n"
         "nested[0][0] = \"updated\"\n"
@@ -3399,7 +3399,7 @@ BOOST_AUTO_TEST_CASE(array1_indexers_read_replace_and_preserve_references) {
         "assert words[0] == \"hello\"\n"
         "words[0] = words[0]\n"
         "replace words\n"
-        "assert words[0][0] == \"c\"\n"
+        "assert words[0][0] == 99\n"
         "nested = new Array1<List<int>> 1\n"
         "nested[0].append 7\n"
         "saved = nested[0]\n"
@@ -3456,7 +3456,7 @@ BOOST_AUTO_TEST_CASE(array2_indexers_read_write_chain_and_preserve_reference_sem
         "words = new Array2<string> 2 3\n"
         "words[1 2] = \"hello\"\n"
         "words[1 2] = words[1 2]\n"
-        "assert words[1 2][0] == \"h\"\n"
+        "assert words[1 2][0] == 104\n"
         "assert words[2 0] == \"\"\n"
         "replace words\n"
         "assert words[1 2].length == 7\n"
@@ -3511,7 +3511,7 @@ BOOST_AUTO_TEST_CASE(array2_indexers_work_in_interpreter_and_reject_invalid_synt
             "assert grid[2 0] == 0", "assert grid[0 3] == 0",
             "grid[2 0] = 9", "grid[0 3] = 9", "assert grid[0 1] == 123",
             "words = new Array2<string> 1 2", "words[0 1] = \"hello\"",
-            "words[0 1] = words[0 1]", "assert words[0 1][1] == \"e\"",
+            "words[0 1] = words[0 1]", "assert words[0 1][1] == 101",
             "nested = new Array2<List<int>> 1 2", "nested[0 1].append 7", "saved = nested[0 1]",
             "nested[0 1] = new List<int>", "assert saved[0] == 7", "assert nested[0 1].count == 0",
             "assert nested[-1 0].count == 0"
@@ -3571,7 +3571,7 @@ BOOST_AUTO_TEST_CASE(array3_indexers_work_in_compiled_scripts_and_interpreter) {
         "words = new Array3<string> 2 3 4",
         "words[1 2 3] = \"hello\"",
         "words[1 2 3] = words[1 2 3]",
-        "assert words[1 2 3][1] == \"e\"",
+        "assert words[1 2 3][1] == 101",
         "assert words[0 0 0] == \"\"",
         "words[0 0 4] = \"ignored\"",
         "assert words[0 0 4] == \"\"",
@@ -3700,7 +3700,8 @@ BOOST_AUTO_TEST_CASE(collections_indexers_work_in_interpreter_and_fault_without_
             BOOST_REQUIRE_MESSAGE(executed,
                 (context.getFirstError().has_value() ? context.getFirstError()->message : "Interpreter failed"));
         }
-        BOOST_TEST(context.getResult()->getValue().getStringObject()->getString() == "s");
+        BOOST_REQUIRE(context.getResult()->getType() == runtime.getIntegerType());
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 115);
         for (const auto* source : {"words[-1]", "words[1]", "words[1] = \"third\""}) {
             BOOST_TEST(!context.getInterpreter().execute(source, context));
             BOOST_REQUIRE(context.getFirstError().has_value());

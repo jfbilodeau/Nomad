@@ -15,6 +15,7 @@
 #include <nomad/core/Bindings.hpp>
 
 #include <nomad/script/EnumType.hpp>
+#include <nomad/script/ForeignClassAnalysisType.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/Member.hpp>
 #include <nomad/script/NomadStringObject.hpp>
@@ -441,7 +442,8 @@ BindingWrapperType describeWrapperType(
         type.isStruct() ? BindingTypeKind::Struct : BindingTypeKind::Class,
         {}, {}, {}, {}
     };
-    result.nativeBacked = runtime.getTypeManager().hasNativeClassFactory(type.getTypeName());
+    result.nativeBacked = runtime.getTypeManager().hasNativeClassFactory(type.getTypeName()) ||
+        dynamic_cast<const ForeignClassAnalysisType*>(&type) != nullptr;
     if (type.isStruct()) {
         result.layout = BindingStructLayout{type.getSize(), {}};
         const auto appendLayout = [&](auto&& append, const CompositeType& owner,

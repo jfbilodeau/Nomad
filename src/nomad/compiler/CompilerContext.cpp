@@ -159,6 +159,14 @@ NomadString CompilerContext::qualifyDeclaration(const NomadString& name) const {
     return m_hub.empty() ? name : m_hub + "." + name;
 }
 
+CompilationTarget CompilerContext::getCompilationTarget() const {
+    return m_compilationTarget;
+}
+
+void CompilerContext::setCompilationTarget(const CompilationTarget target) {
+    m_compilationTarget = target;
+}
+
 CompilerMode CompilerContext::getMode() const {
     return m_mode;
 }

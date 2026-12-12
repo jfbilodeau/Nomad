@@ -22,7 +22,9 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <filesystem>
+#include <memory>
 #include <sstream>
 #include <utility>
 
@@ -30,6 +32,98 @@ using namespace nomad;
 using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(compilation)
+
+BOOST_AUTO_TEST_CASE(analysis_resolves_foreign_classes_without_native_factories_or_instances) {
+    auto runtime = Runtime::create();
+    const auto objectsBefore = Runtime::getObjectCount();
+    const SourceBatch batch{{{"foreignAnalysis", {"editor:foreign",
+        "foreign class NativeCounter\n"
+        "foreign init initial:int\n"
+        "foreign prop value:int\n"
+        "foreign prop peer:NativePeer\n"
+        "foreign prop [index:int]:string\n"
+        "foreign fun read other:NativePeer return int\nend\n"
+        "foreign class NativePeer\nend\n"
+        "counter = new NativeCounter 1\nreturn counter.value\n"
+    }}}, {}};
+    auto compiler = runtime->createCompiler();
+    const auto result = compileSources(batch, *compiler, CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(
+        result.succeeded(),
+        (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front()))
+    );
+    const auto* counter = runtime->getTypeByName("NativeCounter")->asClassType();
+    const auto* peer = runtime->getTypeByName("NativePeer");
+    BOOST_REQUIRE(counter != nullptr);
+    BOOST_REQUIRE(peer != nullptr);
+    BOOST_TEST(!runtime->getTypeManager().hasNativeClassFactory("NativeCounter"));
+    BOOST_TEST(counter->getProperty("peer")->getValueType() == peer);
+    BOOST_TEST(counter->getMethod("read")->getReturnType() == runtime->getIntegerType());
+    BOOST_REQUIRE(counter->getConstructors().size() == 1U);
+    BOOST_TEST(counter->getNativeIndexer(1)->valueType == runtime->getStringType());
+    const auto* function = runtime->getScriptFunction(runtime->getScriptFunctionId("foreignAnalysis"));
+    BOOST_TEST(function->getReturnType() == runtime->getIntegerType());
+    BOOST_TEST(!function->isCompiled());
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    BOOST_CHECK_EXCEPTION(runtime->initializeScripts(), NomadException, [](const auto& error) {
+        return NomadString(error.what()).find("native factory") != NomadString::npos;
+    });
+
+    auto executableCompiler = runtime->createCompiler();
+    const auto executable = compileSources(
+        {{{"executable", {"exec.nomad", "return 1"}}}, {}},
+        *executableCompiler
+    );
+    BOOST_TEST(!executable.succeeded());
+    BOOST_TEST(std::ranges::any_of(executable.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("native factory") != NomadString::npos;
+    }));
+}
+
+BOOST_AUTO_TEST_CASE(analysis_uses_registered_native_descriptors_instead_of_source_only_metadata) {
+    auto runtime = Runtime::create();
+    const ClassType* descriptor = nullptr;
+    BOOST_REQUIRE(runtime->registerNativeClassFactory("NativeCounter", [&](Runtime* owner, const TypeId id) {
+        auto type = std::make_unique<ClassType>(owner, id, "NativeCounter", ClassMode::Closed);
+        descriptor = type.get();
+
+        return type;
+    }));
+    auto compiler = runtime->createCompiler();
+    const auto result = compileSources(
+        {{{"interface", {"native.nomad", "foreign class NativeCounter\nend\n"}}}, {}},
+        *compiler,
+        CompilationTarget::Analysis
+    );
+    BOOST_REQUIRE(result.succeeded());
+    BOOST_REQUIRE(descriptor != nullptr);
+    BOOST_TEST(runtime->getTypeByName("NativeCounter") == descriptor);
+    BOOST_CHECK_NO_THROW(runtime->validateNativeBindings());
+    auto executableCompiler = runtime->createCompiler();
+    BOOST_TEST(compileSources(
+        {{{"executable", {"exec.nomad", "return 1"}}}, {}},
+        *executableCompiler
+    ).succeeded());
+}
+
+BOOST_AUTO_TEST_CASE(analysis_does_not_replace_a_failing_registered_native_factory) {
+    auto runtime = Runtime::create();
+    auto calls = 0;
+    BOOST_REQUIRE(runtime->registerNativeClassFactory("NativeCounter", [&](Runtime*, TypeId) {
+        ++calls;
+
+        return std::unique_ptr<ClassType>{};
+    }));
+    auto compiler = runtime->createCompiler();
+    const auto result = compileSources(
+        {{{"interface", {"native.nomad", "foreign class NativeCounter\nend\n"}}}, {}},
+        *compiler,
+        CompilationTarget::Analysis
+    );
+    BOOST_TEST(!result.succeeded());
+    BOOST_TEST(calls == 1);
+    BOOST_TEST(runtime->getTypeByName("NativeCounter") == nullptr);
+}
 
 BOOST_AUTO_TEST_CASE(checks_named_in_memory_sources_without_reading_files)
 {
