@@ -13,6 +13,7 @@
 #include <nomad/game/VariablePersistence.hpp>
 #include <nomad/game/WindowObject.hpp>
 
+#include <nomad/game/resource/AudioObject.hpp>
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Texture.hpp>
@@ -1303,6 +1304,7 @@ void Game::initRuntime() {
     generated::game::registerPhysicsWorldType<PhysicsWorld>(*m_runtime);
     generated::game::registerPhysicsBodyType<PhysicsBody>(*m_runtime);
     generated::game::registerFontType<FontObject>(*m_runtime);
+    generated::game::registerAudioType<AudioObject>(*m_runtime);
 
     for (const auto* hubName : {
         "game",
@@ -1322,13 +1324,6 @@ void Game::initRuntime() {
 
 void Game::initObjects() {
     log::info("Initializing objects");
-
-    if (m_runtime->registerClass(
-        "Audio", ClassMode::Closed,
-        NomadDoc("A sound effect that can be played, paused, resumed, stopped, looped, and adjusted independently.")
-    ).isInvalid()) {
-        raiseError("Failed to create Audio type");
-    }
 
     const auto hubId = m_runtime->getHubId("game");
     if (m_runtime->registerHubClass(

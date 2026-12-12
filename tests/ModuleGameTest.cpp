@@ -81,6 +81,7 @@ struct ModuleGameFixture {
         game->setVirtualMachine(*virtualMachine);
         compileGameEntity(runtime);
         game->registerFontFunctions();
+        game->registerAudioFunctions();
 
         return game;
     }

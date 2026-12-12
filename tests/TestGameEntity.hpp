@@ -6,6 +6,10 @@
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/game/resource/AudioObject.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/ProjectSession.hpp>
@@ -16,13 +20,14 @@
 
 namespace nomad::test {
 
-inline SourceBatch loadGameEntitySources(const bool includeFont = false) {
+inline SourceBatch loadGameEntitySources(const bool includeFont = false, const bool includeAudio = false) {
     auto sources = loadSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
-    std::erase_if(sources.sources, [includeFont](const ScriptSource& source) {
+    std::erase_if(sources.sources, [includeFont, includeAudio](const ScriptSource& source) {
         return source.scriptName != "$game.body" && source.scriptName != "$game.entity" &&
-            (!includeFont || source.scriptName != "$game.font");
+            (!includeFont || source.scriptName != "$game.font") &&
+            (!includeAudio || source.scriptName != "$game.audio");
     });
 
     return sources;
@@ -31,13 +36,19 @@ inline SourceBatch loadGameEntitySources(const bool includeFont = false) {
 inline void compileGameEntity(Runtime& runtime) {
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
+    const auto includeAudio = runtime.getTypeByName("Audio") == nullptr &&
+        runtime.getTypeManager().hasNativeClassFactory("Audio");
     compiler->registerSources(&context, loadGameEntitySources(
         runtime.getTypeByName("Font") == nullptr &&
-        runtime.getTypeManager().hasNativeClassFactory("Font")
+        runtime.getTypeManager().hasNativeClassFactory("Font"),
+        includeAudio
     ));
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity declaration compilation failed"));
+    if (includeAudio) {
+        generated::game::bindAudioMembers<AudioObject>(runtime);
+    }
 }
 
 } // namespace nomad::test

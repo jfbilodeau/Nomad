@@ -84,6 +84,7 @@ public:
     void setVirtualMachine(VirtualMachine& machine);
     void registerBodyFunctions();
     void registerFontFunctions();
+    void registerAudioFunctions();
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 

@@ -5,10 +5,13 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/GameBindings.hpp>
 
 #include <nomad/game/resource/Audio.hpp>
 #include <nomad/game/resource/AudioObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/log/Logger.hpp>
 #include <nomad/log/MemorySink.hpp>
@@ -19,6 +22,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
+#include <nomad/system/ProjectSession.hpp>
 #include <nomad/system/SystemFunctions.hpp>
 
 #include <TestDirectory.hpp>
@@ -77,6 +81,14 @@ std::unique_ptr<Game> createAudioGame(VirtualMachine& machine, GameOptions optio
     auto game = Game::createForRuntime(&runtime, options, false);
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
     auto compiler = runtime.createCompiler();
+    compiler->registerSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
+        if (phase == CompilationPhase::Parse && !context->hasError()) {
+            game->registerAudioFunctions();
+        }
+    });
     (void)game->prepareScripts([&] {
         const auto result = compileSources(loadSourcePaths(paths), *compiler);
         if (!result.succeeded()) {
@@ -86,6 +98,8 @@ std::unique_ptr<Game> createAudioGame(VirtualMachine& machine, GameOptions optio
             }
             throw GameException(message);
         }
+
+        bindGameTypes(runtime);
 
         return result;
     });
@@ -192,6 +206,8 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_preloaded_audio_instances)
         "game.audio.volume = 0.5\n"
         "adjust sound\n"
         "assert alias.volume == 0.25\n"
+        "sound.play\n"
+        "assert !sound.looping\n"
         "sound.playLoop\n"
         "sound.playOnceThen audioFinished\n"
         "sound.pause\n"
@@ -217,6 +233,8 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_preloaded_audio_instances)
     const auto* audioType = game->getRuntime()->getTypeByName("Audio");
 
     BOOST_REQUIRE(audioType != nullptr);
+    BOOST_TEST(dynamic_cast<const AudioType*>(audioType) != nullptr);
+    BOOST_TEST(audioType->asClassType()->getConstructors().empty());
     BOOST_TEST(
         audioType->getDocumentation() ==
         "A sound effect that can be played, paused, resumed, stopped, looped, and adjusted independently."
@@ -435,14 +453,35 @@ BOOST_AUTO_TEST_CASE(audio_reference_can_be_released_after_manager_shutdown)
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     auto game = createHeadlessGame(runtime, directory);
+    auto compiler = runtime.createCompiler();
+    const auto compilation = compileSources(loadSourcePaths(std::vector<NomadPath>{
+        getSdkDirectory() / "modules" / "game" / "scripts" / "audio.nomad"
+    }), *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    generated::game::bindAudioMembers<AudioObject>(runtime);
     auto* audio = game->getResources()->getAudio();
     BOOST_REQUIRE(audio->loadAudioRoots(directory.getPath(), {"audio"}, true) == 1U);
     auto* object = audio->createAudioObject("audio.hit");
     BOOST_REQUIRE(object != nullptr);
+    VirtualMachine machine(&runtime);
+    generated::game::Audio value(machine, object);
+    value.setVolume(machine, 0.5f);
+    BOOST_TEST(value.getVolume(machine) == 0.5f);
+    value.invokePlayLoop(machine);
+    BOOST_TEST(value.getLooping(machine));
     object->playLoop();
     game.reset();
     BOOST_TEST(object->getResource() == nullptr);
     BOOST_TEST(!object->isPlaying());
+    BOOST_CHECK_EXCEPTION((void)value.getVolume(machine), NomadException, [](const auto& error) {
+        return NomadString(error.what()).find("Audio resource is no longer available") != NomadString::npos;
+    });
+    BOOST_CHECK_THROW((void)value.getPlaying(machine), NomadException);
+    BOOST_CHECK_THROW(value.invokePlay(machine), NomadException);
+    BOOST_CHECK_THROW(value.invokeStop(machine), NomadException);
     releaseRef(object);
 }
 

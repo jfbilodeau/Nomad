@@ -31,6 +31,7 @@ class VirtualMachine;
 namespace nomad::generated::game {
 
 class Animation;
+class Audio;
 class Font;
 class PhysicsBody;
 class PhysicsCollision;
@@ -155,6 +156,48 @@ public:
         const nomad::NomadString& nameArgument,
         const nomad::NomadString& variantArgument,
         const nomad::NomadString& directionArgument
+    );
+};
+
+class Audio final : public nomad::ObjectTypeWrapper {
+public:
+    Audio(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] nomad::NomadBoolean getLooping(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getPaused(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getPlaying(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getVolume(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVolume(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    void invokePause(
+        nomad::VirtualMachine& machine
+    );
+    void invokePlay(
+        nomad::VirtualMachine& machine
+    );
+    void invokePlayLoop(
+        nomad::VirtualMachine& machine
+    );
+    void invokeResume(
+        nomad::VirtualMachine& machine
+    );
+    void invokeStop(
+        nomad::VirtualMachine& machine
     );
 };
 
@@ -1106,6 +1149,196 @@ public:
     ) const;
 };
 
+class AudioForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+
+};
+
+template<typename Native>
+concept AudioImplementation =
+    nomad::binding::ForeignReceiver<Native> &&
+    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&
+    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&
+    requires {
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getLooping);
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getPaused);
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getPlaying);
+        static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&) const>(&Native::getVolume);
+        static_cast<void (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::setVolume);
+        requires (
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&)>(&Native::pause); } ||
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&) const>(&Native::pause); }
+        );
+        requires (
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&)>(&Native::play); } ||
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&) const>(&Native::play); }
+        );
+        requires (
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&)>(&Native::playLoop); } ||
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&) const>(&Native::playLoop); }
+        );
+        requires (
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&)>(&Native::resume); } ||
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&) const>(&Native::resume); }
+        );
+        requires (
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&)>(&Native::stop); } ||
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&) const>(&Native::stop); }
+        );
+    };
+
+template<AudioImplementation Native>
+void registerAudioType(nomad::Runtime& runtime) {
+    if (!runtime.registerNativeClassFactory(Audio::typeReference().name,
+        [](nomad::Runtime* owner, nomad::TypeId id) {
+            return std::make_unique<typename Native::TypeDescriptor>(owner, id);
+        }
+    )) {
+        throw nomad::NomadException("Foreign binding: cannot register native backing for Audio");
+    }
+}
+
+template<AudioImplementation Native>
+void bindAudioMembers(nomad::Runtime& runtime) {
+    const auto& adapter = AudioForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            auto returnValue = receiver->getLooping(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            auto returnValue = receiver->getPaused(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            auto returnValue = receiver->getPlaying(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(3).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            auto returnValue = receiver->getVolume(*machine);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(3).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            receiver->setVolume(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto id = adapter.getMethodBinding(0).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            receiver->pause(*machine);
+        });
+    }
+
+    {
+        const auto id = adapter.getMethodBinding(1).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            receiver->play(*machine);
+        });
+    }
+
+    {
+        const auto id = adapter.getMethodBinding(2).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            receiver->playLoop(*machine);
+        });
+    }
+
+    {
+        const auto id = adapter.getMethodBinding(3).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            receiver->resume(*machine);
+        });
+    }
+
+    {
+        const auto id = adapter.getMethodBinding(4).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            receiver->stop(*machine);
+        });
+    }
+
+}
+
 class FontForeignBindings final {
 public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
@@ -1587,6 +1820,7 @@ struct DeferredTypes {
     const nomad::Type* physicsCollisionKind;
     const nomad::Type* body;
     const nomad::Type* animation;
+    const nomad::Type* audio;
     const nomad::Type* font;
     const nomad::Type* physicsBody;
     const nomad::Type* physicsCollision;

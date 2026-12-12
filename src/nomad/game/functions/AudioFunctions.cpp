@@ -82,42 +82,6 @@ void Game::initAudioFunctions() {
 
     const auto audioHubId = m_runtime->getHubId("game.audio");
     const auto musicHubId = m_runtime->getHubId("game.music");
-    const auto* audioType = static_cast<const ClassType*>(m_runtime->getTypeByName("Audio"));
-    if (audioType == nullptr) {
-        raiseError("Audio type is not registered");
-    }
-    const auto audioTypeId = m_runtime->getTypeId("Audio");
-
-    const auto loadAudioFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "load",
-        [this](VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            auto* audio = m_resourceManager->getAudio();
-
-            if (!audio->isAvailable()) {
-                virtualMachine->fault("Audio playback is unavailable");
-            }
-
-            executeAudioAction(virtualMachine, [&] {
-                auto* object = audio->createAudioObject(resourceName);
-                if (object == nullptr) {
-                    virtualMachine->fault("Failed to load Audio '" + resourceName + "'");
-                }
-                virtualMachine->getResult().setObjectValue(object);
-            });
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a preloaded sound effect.")
-            )
-        },
-        audioType,
-        NomadDoc("Creates a controllable audio instance for a preloaded sound effect.")
-    );
-
     const auto pauseAllFunctionId = m_runtime->registerHubNativeFunction(
         audioHubId,
         "pauseAll",
@@ -156,133 +120,6 @@ void Game::initAudioFunctions() {
         m_runtime->getVoidType(),
         NomadDoc("Stops every playing or paused sound effect.")
     );
-
-    const auto volumeId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getFloatType(),
-        .name = "volume",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setFloatValue(getAudioObject(virtualMachine)->getVolume());
-        },
-        .setter = [](VirtualMachine* virtualMachine, const RuntimeValue& value) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->setVolume(value.getFloatValue());
-            });
-        },
-        .documentation = NomadDoc("The sound-effect instance volume from 0.0 to 1.0.")
-    });
-
-    const auto playingId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getBooleanType(),
-        .name = "playing",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setBooleanValue(getAudioObject(virtualMachine)->isPlaying());
-        },
-        .setter = {},
-        .documentation = NomadDoc("Whether the sound effect is currently playing.")
-    });
-
-    const auto pausedId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getBooleanType(),
-        .name = "paused",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setBooleanValue(getAudioObject(virtualMachine)->isPaused());
-        },
-        .setter = {},
-        .documentation = NomadDoc("Whether the sound effect is currently paused.")
-    });
-
-    const auto loopingId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getBooleanType(),
-        .name = "looping",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setBooleanValue(getAudioObject(virtualMachine)->isLooping());
-        },
-        .setter = {},
-        .documentation = NomadDoc("Whether the sound effect will repeat indefinitely.")
-    });
-    if (volumeId.isInvalid() || playingId.isInvalid() || pausedId.isInvalid() || loopingId.isInvalid()) {
-        raiseError("Failed to register Audio properties");
-    }
-
-    const auto playId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "play",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->playOnce();
-            });
-        },
-        .documentation = NomadDoc("Plays the sound effect once from the beginning.")
-    });
-
-    const auto playLoopId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "playLoop",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->playLoop();
-            });
-        },
-        .documentation = NomadDoc("Plays the sound effect repeatedly.")
-    });
-
-    const auto playOnceThenId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "playOnceThen",
-        .parameters = {{
-            m_runtime->getCallbackType({}, m_runtime->getVoidType())->getId(),
-            "callback",
-            NomadParamDoc("Function to execute after the sound effect finishes.")
-        }},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->playOnceThen(createCompletionCallback(this, virtualMachine, 0));
-            });
-        },
-        .documentation = NomadDoc("Plays the sound effect once and invokes a callback when it finishes.")
-    });
-
-    const auto pauseId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "pause",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->pause();
-            });
-        },
-        .documentation = NomadDoc("Pauses the sound effect.")
-    });
-
-    const auto resumeId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "resume",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->resume();
-            });
-        },
-        .documentation = NomadDoc("Resumes the paused sound effect.")
-    });
-
-    const auto stopId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "stop",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->stop();
-            });
-        },
-        .documentation = NomadDoc("Stops the sound effect.")
-    });
-    if (playId.isInvalid() || playLoopId.isInvalid() || playOnceThenId.isInvalid() ||
-        pauseId.isInvalid() || resumeId.isInvalid() || stopId.isInvalid()) {
-        raiseError("Failed to register Audio methods");
-    }
 
     const auto playMusicFunctionId = m_runtime->registerHubNativeFunction(
         musicHubId,
@@ -390,7 +227,6 @@ void Game::initAudioFunctions() {
     );
 
     if (
-        loadAudioFunctionId.isInvalid() ||
         pauseAllFunctionId.isInvalid() ||
         resumeAllFunctionId.isInvalid() ||
         stopAllFunctionId.isInvalid() ||
@@ -404,6 +240,61 @@ void Game::initAudioFunctions() {
         raiseError("Failed to register audio and music hub functions");
     }
 
+}
+
+void Game::registerAudioFunctions() {
+    const auto* audioType = static_cast<const ClassType*>(m_runtime->getTypeByName("Audio"));
+    if (audioType == nullptr) {
+        raiseError("Audio type is not registered");
+    }
+
+    const auto loadAudioFunctionId = m_runtime->registerHubNativeFunction(
+        m_runtime->getHubId("game.audio"),
+        "load",
+        [this](VirtualMachine* virtualMachine) {
+            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
+            auto* audio = m_resourceManager->getAudio();
+
+            if (!audio->isAvailable()) {
+                virtualMachine->fault("Audio playback is unavailable");
+            }
+
+            executeAudioAction(virtualMachine, [&] {
+                auto* object = audio->createAudioObject(resourceName);
+                if (object == nullptr) {
+                    virtualMachine->fault("Failed to load Audio '" + resourceName + "'");
+                }
+                virtualMachine->getResult().setObjectValue(object);
+            });
+        },
+        {
+            defParameter(
+                "name",
+                m_runtime->getStringType(),
+                NomadParamDoc("The extensionless dotted name of a preloaded sound effect.")
+            )
+        },
+        audioType,
+        NomadDoc("Creates a controllable audio instance for a preloaded sound effect.")
+    );
+    const auto playOnceThenId = m_runtime->registerNativeClassMethod(audioType->getId(), {
+        .name = "playOnceThen",
+        .parameters = {{
+            m_runtime->getCallbackType({}, m_runtime->getVoidType())->getId(),
+            "callback",
+            NomadParamDoc("Function to execute after the sound effect finishes.")
+        }},
+        .returnTypeId = m_runtime->getTypeId("void"),
+        .function = [this](VirtualMachine* virtualMachine) {
+            executeAudioAction(virtualMachine, [&] {
+                getAudioObject(virtualMachine)->playOnceThen(createCompletionCallback(this, virtualMachine, 0));
+            });
+        },
+        .documentation = NomadDoc("Plays the sound effect once and invokes a callback when it finishes.")
+    });
+    if (loadAudioFunctionId.isInvalid() || playOnceThenId.isInvalid()) {
+        raiseError("Failed to register Audio loading and completion");
+    }
 }
 
 } // namespace nomad

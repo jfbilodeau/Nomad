@@ -5463,6 +5463,44 @@ Validation completed with GCC only:
 Stop for review. Next review Audio's existing native interface and
 callback/lifetime contracts before migration.
 
+##### Audio state and non-callback playback bindings
+
+The user approved migrating Audio's state properties and non-callback playback
+operations first. The foreign class declares writable volume, read-only playing/
+paused/looping, and play/playLoop/pause/resume/stop, without a constructor.
+
+The real native descriptor and generated direct bindings reuse AudioObject's
+existing track, clamping, playback, and shutdown behavior. VM-taking entries
+retain the existing detached-resource fault and do not retain the caller VM.
+Handwritten registrations for migrated members are removed.
+
+game.audio.load and Audio.playOnceThen register during the existing Parse phase.
+Completion capture and dispatch remain on their existing Game-managed native
+path, including scene/entity IDs, cancellation, and callback collection. Music
+completion code is unchanged. No new callback signature, context ownership,
+delegate, or VM instruction is introduced by this partial migration.
+
+Game bindings, standalone fixtures, and directly affected host documentation are
+updated.
+
+Validation completed with GCC only:
+
+- The nomad_test target built the descriptor, generated bindings, and affected
+  consumers successfully.
+- All 18 focused cases and 236 assertions passed, including scripted playback/
+  state, generated host reads/actions, detached-resource faults, live-instance
+  ownership, natural completion, cancellation, and music behavior.
+- The complete binding, tooling, remaining-runtime, game callback, and game
+  startup/text CTest shards passed. The package-smoke project passed normal
+  module loading.
+- Game binding freshness and refreshed strict MkDocs passed. Regenerated
+  TextMate output is unchanged. Whitespace checks passed.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop for review. Next discuss the completion binding/context contract before
+source-declaring playOnceThen. Its current Game-managed implementation remains
+in place.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

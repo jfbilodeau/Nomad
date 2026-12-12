@@ -46,6 +46,12 @@ inline void compileGameResources(Runtime& runtime) {
         });
     }
 
+    if (runtime.getTypeByName("Audio") != nullptr) {
+        std::erase_if(sources.sources, [](const ScriptSource& source) {
+            return source.scriptName == "$game.audio";
+        });
+    }
+
     compiler->registerSources(&context, sources);
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();

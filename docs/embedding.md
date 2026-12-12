@@ -4031,12 +4031,13 @@ without loading sources. ModuleHost performs these steps through the system
 module's hooks, including its application-shutdown callback.
 
 Game initialization registers the native Texture, PhysicsWorld, PhysicsBody,
-and Font type factories
+Font, and Audio type factories
 before source compilation. Standalone hosts without a Game register
 `generated::game::registerTextureType<nomad::Texture>(runtime)`,
 `generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)`,
-`generated::game::registerPhysicsBodyType<nomad::PhysicsBody>(runtime)`, and
-`generated::game::registerFontType<nomad::FontObject>(runtime)` first,
+`generated::game::registerPhysicsBodyType<nomad::PhysicsBody>(runtime)`,
+`generated::game::registerFontType<nomad::FontObject>(runtime)`, and
+`generated::game::registerAudioType<nomad::AudioObject>(runtime)` first,
 then call `bindGameTypes(runtime)` after compiling the game declarations.
 This binds the resource implementations without initializing scripts, creating
 resource instances, or owning an execution VM. ModuleHost performs the
@@ -4049,6 +4050,18 @@ declares the type. ModuleHost performs this during Parse. Standalone hosts with
 a Game call `Game::registerFontFunctions()` from their compiler's Parse hook,
 before resolving application scripts that use those APIs. Loading, text
 measurement/rendering, and shutdown invalidation are unchanged.
+
+The Audio source interface exposes volume/state properties and
+`play`/`playLoop`/`pause`/`resume`/`stop` through direct native bindings. Generated
+Audio handles wrap existing AudioObject instances and declare no constructor.
+Their operations still reject resources detached during shutdown.
+
+`game.audio.load` and `Audio.playOnceThen` remain Game-managed native APIs.
+Standalone hosts call `Game::registerAudioFunctions()` from their Parse hook
+after the Audio declaration is available; ModuleHost does this automatically.
+`playOnceThen` is not yet declared in the source interface or exposed by the
+generated C++ Audio handle. Its existing scene/entity capture, cancellation,
+and later Game-context dispatch are unchanged, as are music completions.
 
 `nomad::PhysicsWorld::create(machine, gravityX, gravityY)` transfers one owned
 native reference to its caller. The generated

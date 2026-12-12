@@ -32,6 +32,7 @@ list(SORT _nomad_binding_sources)
 set(_nomad_expected_binding_sources
     [[module.toml]]
     [[scripts/animation.nomad]]
+    [[scripts/audio.nomad]]
     [[scripts/body.nomad]]
     [[scripts/entity.nomad]]
     [[scripts/font.nomad]]
@@ -65,6 +66,7 @@ endfunction()
 
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[module.toml]] "e4c15f3497051c0ac7d29c59b7f0e5b614886d4b")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/animation.nomad]] "2fb1865b371eb4185a86436e5338d7437d1207cb")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/audio.nomad]] "e75c92b77c474b5ba274689c9e871047cc6355c2")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/body.nomad]] "97526460793765b1e82b828941a282c3aa2e79e0")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/entity.nomad]] "b3405a5e89de6b71d5d3318427ee0a498343df27")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/font.nomad]] "32cb5ae52456eced5d9aa9a1ae40dae7c51605e3")
@@ -77,6 +79,6 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectang
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangleF.nomad]] "1dd3bffa016b0bef047b674b3eae002a41c9ca95")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/sprite.nomad]] "7fe619eb5736ccf4f809a18a73e8070b2547aea6")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/texture.nomad]] "0f51aa8a27b8fe1d1cfef871c4a24f8e4fa19bcd")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "b5335996ce9aaf51674047a0f52f2d6d607d1f3f")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "249a8f74e52b0d7b6422573ec511312ed1ae5f43")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "9d535815c7c74acef32ef731991224979084bee0")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "d61b8aabcd6e3afb4ac94e8f1f732887350274d6")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "e6971132b12bee2b92997a13ebfb8f05da531a4f")

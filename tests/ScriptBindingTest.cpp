@@ -12,6 +12,7 @@
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
+#include <nomad/game/resource/AudioObject.hpp>
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Texture.hpp>
@@ -82,6 +83,7 @@ static_assert(generated::game::TextureImplementation<::nomad::Texture>);
 static_assert(generated::game::PhysicsWorldImplementation<::nomad::PhysicsWorld>);
 static_assert(generated::game::PhysicsBodyImplementation<::nomad::PhysicsBody>);
 static_assert(generated::game::FontImplementation<::nomad::FontObject>);
+static_assert(generated::game::AudioImplementation<::nomad::AudioObject>);
 
 BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_their_names) {
     const auto sinkReference = log_SinkConfiguration::typeReference();
@@ -510,6 +512,7 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
     generated::game::registerPhysicsWorldType<::nomad::PhysicsWorld>(runtime);
     generated::game::registerPhysicsBodyType<::nomad::PhysicsBody>(runtime);
     generated::game::registerFontType<::nomad::FontObject>(runtime);
+    generated::game::registerAudioType<::nomad::AudioObject>(runtime);
     auto compiler = runtime.createCompiler();
     const auto sources = loadSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}

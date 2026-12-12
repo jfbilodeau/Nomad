@@ -72,6 +72,7 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/Audio.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/AudioDiscovery.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/AudioObject.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/game/resource/AudioType.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/Font.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/FontObject.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/FontType.cpp
