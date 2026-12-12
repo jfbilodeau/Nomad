@@ -5247,6 +5247,41 @@ Validation completed with GCC only:
 
 Stop for review. Character-to-string conversion is not implemented.
 
+##### Direct-native constructor allocation POC
+
+The user approved extending direct-native bindings with an exact static
+Native::create(VirtualMachine&, arguments...) returning Native*. The factory
+transfers one owned reference to a non-null object, with the caller VM passed
+explicitly and never retained.
+
+The generator binds declared foreign init overloads through the existing native
+constructor execution and argument marshalling paths. Null results use the same
+failure contract as ordinary foreign constructors. Existing member binding,
+ownership, language syntax, and VM instructions are unchanged. Core string
+declarations do not gain constructors.
+
+The test class uses an explicit native-backed BindingModel rendered through the
+existing public generator API. Automatic discovery of arbitrary native class
+factories during module analysis is not added by this POC.
+
+Validation completed with GCC only:
+
+- The nomad_test target built successfully. Focused generation checks and the
+  complete binding CTest shard passed.
+- The native build-contract integration passed. The POC compiles and executes
+  default/parameterized factories, compiled Nomad construction, embedded-null
+  arguments, single-reference transfer, null rejection, exception cleanup, and
+  recovery. Missing factories, wrong return/VM/string parameter types fail
+  compilation; a declared factory without a definition fails linking.
+- The existing native negative contracts and recovery build still pass.
+  All six retained binding inventories are current with unchanged output.
+- Refreshed strict MkDocs and whitespace validation passed. Owned failed-test
+  scratch was removed. No MSVC build or gameplay validation was run.
+
+Stop for review. Next agree how module analysis obtains native class metadata
+before migrating a production factory-backed class. Keep string construction,
+code-point conversion, and setter/allocation extensions separate.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

@@ -161,12 +161,25 @@ valid after its receiver or invoking VM is released, while its Runtime lives.
 Unicode casing, embedded nulls, and malformed-UTF-8 errors follow the existing
 string method contract.
 
-This POC supports properties, methods, and read-only foreign indexers on
-factory-backed class interfaces. An indexer implementation uses
+This POC supports constructors, properties, methods, and read-only foreign
+indexers on factory-backed class interfaces. An indexer implementation uses
 `getIndexedValue(VirtualMachine&, indices...)`, with the generated argument and
 return types; it may be const or non-const.
-It does not add direct native constructors, change ordinary generated foreign
-implementation contracts, or add writable string indexing. Generated host handles remain available for C++ callers
+For each declared `foreign init`, a native-backed binding model requires an exact
+static `Native::create(VirtualMachine&, arguments...)` overload returning
+`Native*`. Argument types match the generated C++ interface, including
+`const NomadString&` for strings. The factory receives the caller's VM and
+transfers one owned reference to a non-null object. Do not retain the VM.
+Returning null or throwing reports a constructor failure; factories must release
+their own partially allocated state when throwing.
+
+The generated `bind<Type>Members(runtime)` binds these factories alongside the
+class members. Missing or incompatible factory declarations fail compilation;
+declared factories without definitions fail linking. Only explicitly declared
+constructors are exposed. The built-in string still has no constructors.
+
+This does not change ordinary generated foreign implementation contracts or
+add writable string indexing. Generated host handles remain available for C++ callers
 invoking Nomad, but are not used on the direct native invocation path.
 
 ## Experimental generated script bindings

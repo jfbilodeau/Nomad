@@ -1200,6 +1200,13 @@ void writeForeignResult(std::ostream& header, const BindingModel& model, const N
     }
 }
 
+void writeForeignConstructorResult(std::ostream& output) {
+    output << "            if (object == nullptr) {\n"
+        "                throw nomad::NomadException(\"Foreign binding: constructor returned a null object\");\n"
+        "            }\n\n"
+        "            machine->getResult().setObjectValue(object);\n";
+}
+
 void writeForeignBinder(
     std::ostream& header,
     const BindingModel& model,
@@ -1247,10 +1254,7 @@ void writeForeignBinder(
 
     header << ");\n";
     if (constructor) {
-        header << "            if (object == nullptr) {\n"
-            "                throw nomad::NomadException(\"Foreign binding: constructor returned a null object\");\n"
-            "            }\n\n"
-            "            machine->getResult().setObjectValue(object);\n";
+        writeForeignConstructorResult(header);
     } else if (function.returnType != VOID_TYPE_NAME) {
         writeForeignResult(header, model, function.returnType);
     }
@@ -1328,12 +1332,24 @@ void writeDirectNativeBindings(
     const auto name = typeIdentifier(type.name);
     const auto suffix = accessorSuffix(name);
     const auto conceptName = suffix + "Implementation";
+    const auto constructorSignature = [&](const std::vector<BindingField>& parameters) {
+        auto signature = NomadString{"Native* (*)(nomad::VirtualMachine&"};
+        for (const auto& parameter : parameters) {
+            signature += ", " + parameterCppType(model, parameter.type);
+        }
+
+        return signature + ")";
+    };
     header << "template<typename Native>\n"
         "concept " << conceptName << " =\n"
         "    nomad::binding::ForeignReceiver<Native> &&\n"
         "    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&\n"
         "    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&\n"
         "    requires {\n";
+    for (const auto& constructor : type.foreignConstructors) {
+        header << "        static_cast<" << constructorSignature(constructor) << ">(&Native::create);\n";
+    }
+
     for (const auto& member : members) {
         const auto& function = member.function;
         auto signature = valueCppType(model, function.returnType) + " (Native::*)(nomad::VirtualMachine&";
@@ -1369,6 +1385,25 @@ void writeDirectNativeBindings(
         "template<" << conceptName << " Native>\n"
         "void bind" << suffix << "Members(nomad::Runtime& runtime) {\n"
         "    const auto& adapter = " << name << "ForeignBindings::bind(runtime);\n";
+    for (auto slot = NomadIndex{0}; slot < type.foreignConstructors.size(); ++slot) {
+        const auto& constructor = type.foreignConstructors[slot];
+        header << "    {\n"
+            "        const auto id = adapter.getConstructorId(" << slot << ");\n"
+            "        const auto* callable = &nomad::binding::requireForeignConstructor(runtime, id, adapter.getType());\n"
+            "        runtime.bindNativeConstructor(id, [callable](nomad::VirtualMachine* machine) {\n";
+        writeForeignArguments(header, model, constructor);
+        header << "            const auto factory = static_cast<" << constructorSignature(constructor)
+            << ">(&Native::create);\n"
+            "            auto* object = factory(*machine";
+        for (const auto& parameter : constructor) {
+            header << ", " << parameterName(parameter);
+        }
+
+        header << ");\n";
+        writeForeignConstructorResult(header);
+        header << "        });\n    }\n\n";
+    }
+
     for (const auto& member : members) {
         const auto& function = member.function;
         header << "    {\n"
@@ -1534,10 +1569,7 @@ void writeRequiredImplementation(
 
     moduleSource << ");\n";
     if (constructor) {
-        moduleSource << "            if (object == nullptr) {\n"
-            "                throw nomad::NomadException(\"Foreign binding: constructor returned a null object\");\n"
-            "            }\n\n"
-            "            machine->getResult().setObjectValue(object);\n";
+        writeForeignConstructorResult(moduleSource);
     } else if (function.returnType != VOID_TYPE_NAME) {
         writeForeignResult(moduleSource, model, function.returnType);
     }
@@ -1600,8 +1632,8 @@ void validateWrapperModel(
             generatorError("invalid wrapper kind for '" + type.name + "'");
         }
         if (type.nativeBacked) {
-            if (type.kind != BindingTypeKind::Class || !type.foreignConstructors.empty()) {
-                generatorError("direct native bindings currently support class properties and methods, not constructors");
+            if (type.kind != BindingTypeKind::Class) {
+                generatorError("direct native bindings require a class type");
             }
 
             const auto suffix = accessorSuffix(name);

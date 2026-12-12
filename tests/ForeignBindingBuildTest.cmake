@@ -6,6 +6,9 @@ set(workspace "${NOMAD_BINDING_BUILD_ROOT}/case-${identifier}")
 file(MAKE_DIRECTORY "${workspace}/module/scripts")
 file(COPY "${NOMAD_BINDING_BUILD_ENVIRONMENT}" DESTINATION "${workspace}")
 configure_file("${NOMAD_BINDING_BUILD_FIXTURE}" "${workspace}/implementation.cpp" COPYONLY)
+configure_file("${NOMAD_DIRECT_CONSTRUCTOR_FIXTURE}" "${workspace}/DirectNativeConstructorFixture.cpp" COPYONLY)
+configure_file("${NOMAD_DIRECT_CONSTRUCTOR_HEADER}" "${workspace}/DirectNativeConstructorFixture.hpp" COPYONLY)
+set(direct_constructor_failure_case 0)
 
 function(check_command description expectation)
     execute_process(
@@ -50,7 +53,8 @@ function(configure_fixture failure_case)
         -G "${NOMAD_BINDING_BUILD_GENERATOR}" ${platform}
         "-DCMAKE_CXX_COMPILER=${NOMAD_BINDING_BUILD_COMPILER}"
         "-DCMAKE_BUILD_TYPE=${NOMAD_BINDING_BUILD_CONFIGURATION}"
-        "-DNOMAD_BINDING_FAILURE_CASE=${failure_case}")
+        "-DNOMAD_BINDING_FAILURE_CASE=${failure_case}"
+        "-DNOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE=${direct_constructor_failure_case}")
 endfunction()
 
 function(build_fixture description expectation)
@@ -99,6 +103,30 @@ set_target_properties(contract PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/module/$<0:>")
 if(WIN32)
     set_target_properties(contract PROPERTIES PREFIX "")
+endif()
+
+add_executable(direct-constructor-generator EXCLUDE_FROM_ALL DirectNativeConstructorFixture.cpp)
+target_include_directories(direct-constructor-generator PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}" ${NOMAD_BINDING_BUILD_INCLUDES})
+target_link_libraries(direct-constructor-generator PRIVATE "${NOMAD_BINDING_BUILD_LIBRARY}")
+target_compile_definitions(direct-constructor-generator PRIVATE
+    BOOST_ALL_NO_LIB NOMAD_DIRECT_CONSTRUCTOR_GENERATOR NOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE=0
+    $<$<CONFIG:Debug>:NOMAD_DEBUG>)
+set_target_properties(direct-constructor-generator PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/direct/$<0:>")
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/direct/include/nomad/generated/direct-constructor/Bindings.hpp")
+    add_executable(direct-constructor-poc EXCLUDE_FROM_ALL
+        DirectNativeConstructorFixture.cpp direct/src/Bindings.cpp)
+    target_include_directories(direct-constructor-poc PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/direct/include"
+        ${NOMAD_BINDING_BUILD_INCLUDES})
+    target_link_libraries(direct-constructor-poc PRIVATE "${NOMAD_BINDING_BUILD_LIBRARY}")
+    target_compile_definitions(direct-constructor-poc PRIVATE
+        BOOST_ALL_NO_LIB NOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE=${NOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE}
+        $<$<CONFIG:Debug>:NOMAD_DEBUG>)
+    set_target_properties(direct-constructor-poc PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/direct/$<0:>")
 endif()
 ]=])
 
@@ -264,5 +292,45 @@ endforeach()
 
 configure_fixture(0)
 build_fixture("Complete implementation recovers after failures" pass)
+
+check_command("Build direct-constructor fixture generator" pass "${CMAKE_COMMAND}"
+    --build "${workspace}/build" --config "${NOMAD_BINDING_BUILD_CONFIGURATION}"
+    --target direct-constructor-generator --parallel 2)
+set(executable_suffix)
+if(WIN32)
+    set(executable_suffix ".exe")
+endif()
+check_command("Generate native-backed constructor fixture" pass "${CMAKE_COMMAND}" -E env
+    ${environment} -- "${workspace}/build/direct/direct-constructor-generator${executable_suffix}"
+    "${workspace}/direct")
+configure_fixture(0)
+check_command("Build direct-native constructor POC" pass "${CMAKE_COMMAND}"
+    --build "${workspace}/build" --config "${NOMAD_BINDING_BUILD_CONFIGURATION}"
+    --target direct-constructor-poc --parallel 2)
+check_command("Run direct-native constructor POC" pass "${CMAKE_COMMAND}" -E env
+    ${environment} -- "${workspace}/build/direct/direct-constructor-poc${executable_suffix}")
+
+foreach(direct_constructor_failure_case RANGE 1 5)
+    configure_fixture(0)
+    check_command("Reject direct-native constructor implementation ${direct_constructor_failure_case}" fail
+        "${CMAKE_COMMAND}" --build "${workspace}/build" --config "${NOMAD_BINDING_BUILD_CONFIGURATION}"
+        --target direct-constructor-poc --parallel 2)
+    if(direct_constructor_failure_case EQUAL 5)
+        if(NOT last_output MATCHES "create" OR
+            NOT last_output MATCHES "LNK20[01][19]|undefined reference|undefined symbol")
+            message(FATAL_ERROR "Missing native factory did not fail linking:\n${last_output}")
+        endif()
+    elseif(NOT last_output MATCHES "NativeCounterImplementation|constraints|constraint|no matching|no instance")
+        message(FATAL_ERROR "Native factory signature failed for the wrong reason:\n${last_output}")
+    endif()
+endforeach()
+
+set(direct_constructor_failure_case 0)
+configure_fixture(0)
+check_command("Recover direct-native constructor POC" pass "${CMAKE_COMMAND}"
+    --build "${workspace}/build" --config "${NOMAD_BINDING_BUILD_CONFIGURATION}"
+    --target direct-constructor-poc --parallel 2)
+check_command("Re-run direct-native constructor POC" pass "${CMAKE_COMMAND}" -E env
+    ${environment} -- "${workspace}/build/direct/direct-constructor-poc${executable_suffix}")
 file(REMOVE_RECURSE "${workspace}")
 message(STATUS "Foreign implementation build contracts passed.")

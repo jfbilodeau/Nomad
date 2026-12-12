@@ -10,6 +10,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
+#include <utility>
 
 using namespace nomad;
 using namespace nomad::test;
@@ -57,6 +58,28 @@ BOOST_AUTO_TEST_CASE(core_foreign_string_interface_generates_direct_native_regis
     BOOST_TEST(outputs[3].content.find("#if !defined(NOMAD_EMBEDDED_BINDINGS)") != NomadString::npos);
     (void)generateModuleBindings(fixture.getOptions());
     BOOST_TEST(generateModuleBindings(fixture.getOptions()).fresh);
+}
+
+BOOST_AUTO_TEST_CASE(direct_native_constructor_bindings_require_exact_static_factories) {
+    BindingWrapperType type{
+        "NativeCounter", BindingTypeKind::Class, {}, {}, {},
+        {{}, {{"value", "int"}, {"label", "string"}}}
+    };
+    type.foreignConstructors = type.constructors;
+    type.nativeBacked = true;
+    const BindingModel model{"constructor-fixture", {}, {}, {std::move(type)}};
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find(
+        "static_cast<Native* (*)(nomad::VirtualMachine&)>(&Native::create)"
+    ) != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find(
+        "static_cast<Native* (*)(nomad::VirtualMachine&, nomad::NomadInteger, "
+        "const nomad::NomadString&)>(&Native::create)"
+    ) != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("runtime.bindNativeConstructor(id,") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("factory(*machine, valueArgument, labelArgument)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("constructor returned a null object") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("NativeCounterForeignImplementation") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) {
