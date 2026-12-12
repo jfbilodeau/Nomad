@@ -5,6 +5,7 @@
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
+#include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/Texture.hpp>
 
 #include <nomad/generated/game/Bindings.hpp>
@@ -17,6 +18,7 @@ void bindGameTypes(Runtime& runtime) {
     generated::game::bindTextureMembers<Texture>(runtime);
     generated::game::bindPhysicsWorldMembers<PhysicsWorld>(runtime);
     generated::game::bindPhysicsBodyMembers<PhysicsBody>(runtime);
+    generated::game::bindFontMembers<FontObject>(runtime);
 }
 
 } // namespace nomad

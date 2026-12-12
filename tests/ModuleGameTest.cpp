@@ -80,6 +80,7 @@ struct ModuleGameFixture {
         auto game = Game::createForRuntime(&runtime, options, headless);
         game->setVirtualMachine(*virtualMachine);
         compileGameEntity(runtime);
+        game->registerFontFunctions();
 
         return game;
     }

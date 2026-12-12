@@ -743,6 +743,25 @@ BOOST_AUTO_TEST_CASE(game_module_texture_interface_rejects_source_construction_a
     }
 }
 
+BOOST_AUTO_TEST_CASE(game_module_font_interface_remains_opaque) {
+    const TestDirectory directory("host-game-font-interface");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    for (const auto* source : {
+        "return new Font\n",
+        "fun inspect value:Font\nreturn value.name\nend\n",
+        "fun inspect value:Font\nreturn value.pointSize\nend\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
+            const auto compilation = host->compileSources(
+                {{{"main", {"font-interface.nomad", source}}}, {}},
+                CompilationTarget::Analysis
+            );
+            BOOST_TEST(!compilation.succeeded());
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(game_module_sprite_descriptor_restricts_construction_but_not_ordinary_metadata) {
     const TestDirectory directory("host-game-sprite-interface");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});

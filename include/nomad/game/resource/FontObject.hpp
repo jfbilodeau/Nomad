@@ -5,6 +5,7 @@
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Color.hpp>
 
+#include <nomad/game/resource/FontType.hpp>
 #include <nomad/game/resource/Texture.hpp>
 
 #include <nomad/script/NomadObject.hpp>
@@ -19,6 +20,8 @@ class FontManager;
 
 class FontObject final : public NomadObject {
 public:
+    using TypeDescriptor = FontType;
+
     FontObject(const NomadString& name, const NomadString& fileName, NomadFloat pointSize);
     FontObject(const FontObject&) = delete;
     FontObject& operator=(const FontObject&) = delete;

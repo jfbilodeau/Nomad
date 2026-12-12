@@ -5429,6 +5429,40 @@ Validation completed with GCC only:
 Stop for review. Next review Font's existing native API and lifetime contracts
 and agree the source-interface migration scope before implementing it.
 
+##### Opaque source-declared Font interface
+
+The user approved moving only Font's existing opaque interface to foreign class
+Font, without properties, methods, or a constructor. Native loading, text
+measurement/rendering, ownership, and shutdown behavior remain unchanged.
+
+The generator now supports memberless native-backed declarations and keeps
+dependency factory registration owned by the declaring module. A real FontType
+descriptor is registered before source compilation. The existing game.loadFont,
+legacy setText functions, and legacy text.font variables register during Parse
+after the source type is available. Their signatures and implementations are
+preserved; no deferred-type mechanism or new runtime is introduced.
+
+Standalone hosts use registerFontFunctions from their Parse hook. Production
+and focused fixture code reuse the existing declaration and binding paths.
+The font lifetime test loads through the actual game.loadFont API and retains
+the same native object through Game shutdown.
+
+Validation completed with GCC only:
+
+- The generator and nomad_test targets built successfully.
+- All eight focused cases and 170 assertions passed: memberless binding
+  generation, dependency ownership, staged signatures, opaque source access,
+  real game.loadFont execution, entity retention, and safe release after shutdown.
+- The complete binding, tooling, remaining-runtime, game callback, and game
+  startup/text CTest shards passed. The package-smoke project passed its normal
+  module-loading check.
+- All six binding inventories are current. Refreshed strict MkDocs and whitespace
+  checks passed. Regenerated TextMate output is unchanged.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop for review. Next review Audio's existing native interface and
+callback/lifetime contracts before migration.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

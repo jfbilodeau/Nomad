@@ -22,11 +22,6 @@ void Game::initGameFunctions() {
     log::debug("Initializing game functions");
 
     const auto hubId = m_runtime->getHubId("game");
-    const auto* fontType = m_runtime->getTypeByName("Font");
-    if (fontType == nullptr) {
-        raiseError("Font type is not registered");
-    }
-
     const auto currentSceneId = m_runtime->registerHubNativeFunction(
         hubId,
         "scene",
@@ -181,23 +176,6 @@ void Game::initGameFunctions() {
         NomadDoc("Returns true if this function is executing in a scene.")
     );
 
-    const auto loadFontId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "loadFont",
-        [this](VirtualMachine* interpreter) {
-            const auto& fontName = interpreter->getStringParameter(0)->getString();
-            const auto fontSize = interpreter->getIntegerParameter(1);
-
-            auto* font = m_resourceManager->getFonts()->registerFont(fontName, static_cast<NomadFloat>(fontSize));
-            interpreter->getResult().setObjectValue(font);
-        }, {
-            defParameter("fontName", m_runtime->getStringType(), NomadParamDoc("Name of the font to load.")),
-            defParameter("fontSize", m_runtime->getIntegerType(), NomadParamDoc("Size of the font in point to load.")),
-        },
-        fontType,
-        NomadDoc("Loads a font from a file and returns a Font object.")
-    );
-
     const auto loadImageId = m_runtime->registerHubNativeFunction(
         hubId,
         "loadImage",
@@ -269,13 +247,39 @@ void Game::initGameFunctions() {
         createSceneByNameThenId.isInvalid() ||
         createSceneThenId.isInvalid() ||
         isInSceneId.isInvalid() ||
-        loadFontId.isInvalid() ||
         loadImageId.isInvalid() ||
         triggerId.isInvalid()
     ) {
         raiseError("Failed to register game hub functions");
     }
 
+}
+
+void Game::initGameFontFunctions() {
+    const auto* fontType = m_runtime->getTypeByName("Font");
+    if (fontType == nullptr) {
+        raiseError("Font type is not registered");
+    }
+
+    const auto loadFontId = m_runtime->registerHubNativeFunction(
+        m_runtime->getHubId("game"),
+        "loadFont",
+        [this](VirtualMachine* interpreter) {
+            const auto& fontName = interpreter->getStringParameter(0)->getString();
+            const auto fontSize = interpreter->getIntegerParameter(1);
+
+            auto* font = m_resourceManager->getFonts()->registerFont(fontName, static_cast<NomadFloat>(fontSize));
+            interpreter->getResult().setObjectValue(font);
+        }, {
+            defParameter("fontName", m_runtime->getStringType(), NomadParamDoc("Name of the font to load.")),
+            defParameter("fontSize", m_runtime->getIntegerType(), NomadParamDoc("Size of the font in point to load.")),
+        },
+        fontType,
+        NomadDoc("Loads a font from a file and returns a Font object.")
+    );
+    if (loadFontId.isInvalid()) {
+        raiseError("Failed to register game.loadFont");
+    }
 }
 
 } // namespace nomad

@@ -83,6 +83,7 @@ public:
     [[nodiscard]] VirtualMachine& getVirtualMachine() const;
     void setVirtualMachine(VirtualMachine& machine);
     void registerBodyFunctions();
+    void registerFontFunctions();
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 
@@ -240,13 +241,16 @@ private:
     void initFunctions();
     void initAudioFunctions();
     void initGameFunctions();
+    void initGameFontFunctions();
     void initInputFunctions();
     void initOtherEntityBodyFunctions();
+    void initOtherEntityFontFunctions();
     void initOtherEntityFunctions();
     void initSceneFunctions();
     void initSceneMethods();
     void initSystemFunctions();
     void initThisEntityBodyFunctions();
+    void initThisEntityFontFunctions();
     void initThisEntityFunctions();
     void initWindowFunctions();
     void initWindowProperties();
@@ -259,8 +263,10 @@ private:
     void initGameDynamicVariables();
     void initInputDynamicVariables();
     void initOtherDynamicVariables();
+    void initOtherFontDynamicVariables();
     void initSceneDynamicVariables() const;
     void initThisDynamicVariables();
+    void initThisFontDynamicVariables();
 
     void initDebugConsole();
 

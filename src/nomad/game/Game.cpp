@@ -13,6 +13,7 @@
 #include <nomad/game/VariablePersistence.hpp>
 #include <nomad/game/WindowObject.hpp>
 
+#include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Texture.hpp>
 
@@ -1301,6 +1302,7 @@ void Game::initRuntime() {
     generated::game::registerTextureType<Texture>(*m_runtime);
     generated::game::registerPhysicsWorldType<PhysicsWorld>(*m_runtime);
     generated::game::registerPhysicsBodyType<PhysicsBody>(*m_runtime);
+    generated::game::registerFontType<FontObject>(*m_runtime);
 
     for (const auto* hubName : {
         "game",
@@ -1326,13 +1328,6 @@ void Game::initObjects() {
         NomadDoc("A sound effect that can be played, paused, resumed, stopped, looped, and adjusted independently.")
     ).isInvalid()) {
         raiseError("Failed to create Audio type");
-    }
-
-    if (m_runtime->registerClass(
-        "Font", ClassMode::Closed,
-        NomadDoc("A font at a specific point size for displaying text.")
-    ).isInvalid()) {
-        raiseError("Failed to create Font type");
     }
 
     const auto hubId = m_runtime->getHubId("game");
@@ -1405,6 +1400,14 @@ void Game::registerBodyFunctions() {
 
     initThisEntityBodyFunctions();
     initOtherEntityBodyFunctions();
+}
+
+void Game::registerFontFunctions() {
+    initGameFontFunctions();
+    initThisEntityFontFunctions();
+    initOtherEntityFontFunctions();
+    initThisFontDynamicVariables();
+    initOtherFontDynamicVariables();
 }
 
 void Game::initFunctions() {

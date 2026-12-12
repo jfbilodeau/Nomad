@@ -39,7 +39,14 @@ inline SourceBatch loadGameResourceSources() {
 inline void compileGameResources(Runtime& runtime) {
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
-    compiler->registerSources(&context, loadGameResourceSources());
+    auto sources = loadGameResourceSources();
+    if (runtime.getTypeByName("Font") != nullptr) {
+        std::erase_if(sources.sources, [](const ScriptSource& source) {
+            return source.scriptName == "$game.font";
+        });
+    }
+
+    compiler->registerSources(&context, sources);
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error ? formatDiagnostic(*error) : "Game resource compilation failed"));

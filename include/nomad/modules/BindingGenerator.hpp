@@ -30,6 +30,7 @@ struct BindingWrapperType {
     std::optional<BindingStructLayout> layout{};
     std::vector<NomadIndex> referenceSlots{};
     bool nativeBacked = false;
+    bool declaresNativeType = false;
 };
 
 struct BindingWrapperHub {

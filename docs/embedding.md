@@ -178,7 +178,10 @@ Unicode casing, embedded nulls, and malformed-UTF-8 errors follow the existing
 string method contract.
 
 This POC supports constructors, properties, methods, and read-only foreign
-indexers on factory-backed class interfaces. An indexer implementation uses
+indexers on factory-backed class interfaces, including opaque declarations with
+no members. Memberless interfaces still generate native type-registration and
+metadata-binding entry points; they do not add an implicit constructor.
+An indexer implementation uses
 `getIndexedValue(VirtualMachine&, indices...)`, with the generated argument and
 return types; it may be const or non-const.
 For each declared `foreign init`, generated native-backed bindings require an exact
@@ -4027,15 +4030,25 @@ The former `registerSystemFunctions` convenience API is removed.
 without loading sources. ModuleHost performs these steps through the system
 module's hooks, including its application-shutdown callback.
 
-Game initialization registers the native Texture, PhysicsWorld, and PhysicsBody type factories
+Game initialization registers the native Texture, PhysicsWorld, PhysicsBody,
+and Font type factories
 before source compilation. Standalone hosts without a Game register
 `generated::game::registerTextureType<nomad::Texture>(runtime)`,
-`generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)`, and
-`generated::game::registerPhysicsBodyType<nomad::PhysicsBody>(runtime)` first,
+`generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)`,
+`generated::game::registerPhysicsBodyType<nomad::PhysicsBody>(runtime)`, and
+`generated::game::registerFontType<nomad::FontObject>(runtime)` first,
 then call `bindGameTypes(runtime)` after compiling the game declarations.
 This binds the resource implementations without initializing scripts, creating
 resource instances, or owning an execution VM. ModuleHost performs the
 registration and binding through the game module's existing compilation hooks.
+
+`Font` is an opaque foreign class with no generated constructor or members.
+Its existing `game.loadFont`, `this.setText`/`other.setText`, and
+`this.text.font`/`other.text.font` signatures are registered after the source
+declares the type. ModuleHost performs this during Parse. Standalone hosts with
+a Game call `Game::registerFontFunctions()` from their compiler's Parse hook,
+before resolving application scripts that use those APIs. Loading, text
+measurement/rendering, and shutdown invalidation are unchanged.
 
 `nomad::PhysicsWorld::create(machine, gravityX, gravityY)` transfers one owned
 native reference to its caller. The generated

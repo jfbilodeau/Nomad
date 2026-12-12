@@ -1119,7 +1119,8 @@ void writeDelegateWrapper(
 }
 
 bool hasForeignBindings(const BindingWrapperType& type) {
-    return !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
+    return type.declaresNativeType ||
+        !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
 }
 
 bool hasForeignBindings(const BindingWrapperHub& hub) {
@@ -1332,6 +1333,7 @@ void writeDirectNativeBindings(
     const auto name = typeIdentifier(type.name);
     const auto suffix = accessorSuffix(name);
     const auto conceptName = suffix + "Implementation";
+    const auto hasCallableMembers = !type.foreignConstructors.empty() || !members.empty();
     const auto constructorSignature = [&](const std::vector<BindingField>& parameters) {
         auto signature = NomadString{"Native* (*)(nomad::VirtualMachine&"};
         for (const auto& parameter : parameters) {
@@ -1344,8 +1346,10 @@ void writeDirectNativeBindings(
         "concept " << conceptName << " =\n"
         "    nomad::binding::ForeignReceiver<Native> &&\n"
         "    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&\n"
-        "    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&\n"
-        "    requires {\n";
+        "    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId>";
+    if (hasCallableMembers) {
+        header << " &&\n    requires {\n";
+    }
     for (const auto& constructor : type.foreignConstructors) {
         header << "        static_cast<" << constructorSignature(constructor) << ">(&Native::create);\n";
     }
@@ -1370,8 +1374,8 @@ void writeDirectNativeBindings(
         }
     }
 
-    header << "    };\n\n"
-        "template<" << conceptName << " Native>\n"
+    header << (hasCallableMembers ? "    };\n\n" : ";\n\n")
+        << "template<" << conceptName << " Native>\n"
         "void register" << suffix << "Type(nomad::Runtime& runtime) {\n"
         "    if (!runtime.registerNativeClassFactory(" << name << "::typeReference().name,\n"
         "        [](nomad::Runtime* owner, nomad::TypeId id) {\n"
@@ -1383,8 +1387,12 @@ void writeDirectNativeBindings(
         "    }\n"
         "}\n\n"
         "template<" << conceptName << " Native>\n"
-        "void bind" << suffix << "Members(nomad::Runtime& runtime) {\n"
-        "    const auto& adapter = " << name << "ForeignBindings::bind(runtime);\n";
+        "void bind" << suffix << "Members(nomad::Runtime& runtime) {\n";
+    if (hasCallableMembers) {
+        header << "    const auto& adapter = " << name << "ForeignBindings::bind(runtime);\n";
+    } else {
+        header << "    (void)" << name << "ForeignBindings::bind(runtime);\n";
+    }
     for (auto slot = NomadIndex{0}; slot < type.foreignConstructors.size(); ++slot) {
         const auto& constructor = type.foreignConstructors[slot];
         header << "    {\n"

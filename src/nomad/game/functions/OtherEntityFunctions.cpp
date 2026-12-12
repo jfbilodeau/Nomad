@@ -52,6 +52,10 @@ void Game::initOtherEntityBodyFunctions() {
 #include <nomad/game/functions/_EntityBodyFunctions.inl>
 }
 
+void Game::initOtherEntityFontFunctions() {
+#include <nomad/game/functions/_EntityFontFunctions.inl>
+}
+
 void Game::initOtherEntityFunctions() {
     log::debug("Initializing other entity functions");
 

@@ -104,6 +104,11 @@ std::unique_ptr<Game> createPreparedGame(
     compiler->registerSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
+    compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
+        if (phase == CompilationPhase::Parse && !context->hasError()) {
+            game->registerFontFunctions();
+        }
+    });
     (void)game->prepareScripts([&] {
         const auto result = compileSources(loadSourcePaths(paths), *compiler);
         if (!result.succeeded()) {
@@ -430,6 +435,11 @@ BOOST_AUTO_TEST_CASE(publishes_source_sprites_after_compilation_and_before_appli
     BOOST_REQUIRE(body != NomadString::npos);
     sprite->source.text.insert(body, "        observeSpritePublication\n");
     auto compiler = runtime.createCompiler();
+    compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
+        if (phase == CompilationPhase::Parse && !context->hasError()) {
+            game->registerFontFunctions();
+        }
+    });
     const auto result = game->prepareScripts([&] {
         compilationThread = std::this_thread::get_id();
         const auto compilation = compileSources(sources, *compiler);

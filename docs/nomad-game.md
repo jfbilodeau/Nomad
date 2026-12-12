@@ -640,5 +640,8 @@ this.setText font "Hello"
 
 `Font` objects cannot be created with `new`. Assignments share the same font,
 which remains alive while a variable or entity references it.
+The game module declares `Font` as an opaque foreign class with no source-visible
+properties or methods. Game shutdown closes the native font; retained references
+can still be released safely afterward.
 For C++ object ownership, see
 [object reference helpers](embedding.md#object-reference-helpers).

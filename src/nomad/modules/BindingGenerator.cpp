@@ -444,6 +444,7 @@ BindingWrapperType describeWrapperType(
     };
     result.nativeBacked = runtime.getTypeManager().hasNativeClassFactory(type.getTypeName()) ||
         dynamic_cast<const ForeignClassAnalysisType*>(&type) != nullptr;
+    result.declaresNativeType = includeForeignBindings && result.nativeBacked;
     if (type.isStruct()) {
         result.layout = BindingStructLayout{type.getSize(), {}};
         const auto appendLayout = [&](auto&& append, const CompositeType& owner,
@@ -1036,7 +1037,8 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     std::ostringstream header;
     std::ostringstream source;
     const auto foreignBindings = std::ranges::any_of(model.types, [](const auto& type) {
-        return !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
+        return type.declaresNativeType ||
+            !type.foreignProperties.empty() || !type.foreignMethods.empty() || !type.foreignConstructors.empty();
     }) || std::ranges::any_of(model.hubs, [](const auto& hub) {
         return !hub.foreignProperties.empty() || !hub.foreignFunctions.empty() || !hub.foreignFunctionTemplates.empty();
     });

@@ -83,6 +83,23 @@ BOOST_AUTO_TEST_CASE(direct_native_constructor_bindings_require_exact_static_fac
     BOOST_TEST(outputs[0].content.find("NativeCounterForeignImplementation") == NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(memberless_foreign_classes_generate_native_metadata_without_constructors) {
+    const BindingTestFixture fixture;
+    fixture.setScript("foreign class NativeHandle\nend\n");
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.types.size() == 1U);
+    BOOST_TEST(model.types.front().nativeBacked);
+    BOOST_TEST(model.types.front().declaresNativeType);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("concept NativeHandleImplementation") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("void registerNativeHandleType(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("(void)NativeHandleForeignBindings::bind(runtime)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("&Native::create") == NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("requires {\n    };") == NomadString::npos);
+    (void)generateModuleBindings(fixture.getOptions());
+    BOOST_TEST(generateModuleBindings(fixture.getOptions()).fresh);
+}
+
 BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) {
     const BindingTestFixture fixture;
     const auto model = analyzeModuleBindings(fixture.getOptions());
@@ -775,7 +792,7 @@ BOOST_AUTO_TEST_CASE(imported_foreign_classes_keep_their_own_native_binding_cont
     fixture.write(NomadPath("sdk") / "modules" / "dependency" / "module.toml",
         "schema = 1\n[module]\nname = 'dependency'\n");
     fixture.write(NomadPath("sdk") / "modules" / "dependency" / "scripts" / "types.nomad",
-        "hub dependency\nforeign class Peer\nforeign prop value:int\nend\nend\n");
+        "hub dependency\nforeign class Peer\nend\nend\n");
     fixture.setScript(
         "foreign class NativeCounter\nforeign init peer:dependency.Peer\nend\n"
     );
@@ -785,6 +802,7 @@ BOOST_AUTO_TEST_CASE(imported_foreign_classes_keep_their_own_native_binding_cont
     const auto peer = std::ranges::find(model.types, "dependency.Peer", &BindingWrapperType::name);
     BOOST_REQUIRE(peer != model.types.end());
     BOOST_TEST(peer->nativeBacked);
+    BOOST_TEST(!peer->declaresNativeType);
     BOOST_TEST(peer->foreignProperties.empty());
     BOOST_TEST(peer->foreignMethods.empty());
     const auto outputs = renderModuleBindings(model);

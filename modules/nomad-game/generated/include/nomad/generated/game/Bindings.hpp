@@ -31,6 +31,7 @@ class VirtualMachine;
 namespace nomad::generated::game {
 
 class Animation;
+class Font;
 class PhysicsBody;
 class PhysicsCollision;
 class PhysicsWorld;
@@ -155,6 +156,17 @@ public:
         const nomad::NomadString& variantArgument,
         const nomad::NomadString& directionArgument
     );
+};
+
+class Font final : public nomad::ObjectTypeWrapper {
+public:
+    Font(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
 };
 
 class PhysicsBody final : public nomad::ObjectTypeWrapper {
@@ -1094,6 +1106,34 @@ public:
     ) const;
 };
 
+class FontForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+
+};
+
+template<typename Native>
+concept FontImplementation =
+    nomad::binding::ForeignReceiver<Native> &&
+    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&
+    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId>;
+
+template<FontImplementation Native>
+void registerFontType(nomad::Runtime& runtime) {
+    if (!runtime.registerNativeClassFactory(Font::typeReference().name,
+        [](nomad::Runtime* owner, nomad::TypeId id) {
+            return std::make_unique<typename Native::TypeDescriptor>(owner, id);
+        }
+    )) {
+        throw nomad::NomadException("Foreign binding: cannot register native backing for Font");
+    }
+}
+
+template<FontImplementation Native>
+void bindFontMembers(nomad::Runtime& runtime) {
+    (void)FontForeignBindings::bind(runtime);
+}
+
 class PhysicsBodyForeignBindings final {
 public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
@@ -1547,6 +1587,7 @@ struct DeferredTypes {
     const nomad::Type* physicsCollisionKind;
     const nomad::Type* body;
     const nomad::Type* animation;
+    const nomad::Type* font;
     const nomad::Type* physicsBody;
     const nomad::Type* physicsCollision;
     const nomad::Type* physicsWorld;

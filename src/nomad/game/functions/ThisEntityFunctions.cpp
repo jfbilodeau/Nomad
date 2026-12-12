@@ -50,6 +50,10 @@ void Game::initThisEntityBodyFunctions() {
 #include <nomad/game/functions/_EntityBodyFunctions.inl>
 }
 
+void Game::initThisEntityFontFunctions() {
+#include <nomad/game/functions/_EntityFontFunctions.inl>
+}
+
 void Game::initThisEntityFunctions() {
     log::debug("Initializing this entity functions");
 

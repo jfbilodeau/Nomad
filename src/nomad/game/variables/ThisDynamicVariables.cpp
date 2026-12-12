@@ -28,6 +28,10 @@ namespace nomad {
 
 #define END_SINGLE_ENTITY_BLOCK(default_value)
 
+void Game::initThisFontDynamicVariables() {
+#include <nomad/game/variables/_EntityFontDynamicVariables.inl>
+}
+
 void Game::initThisDynamicVariables() {
     log::debug("Initializing this dynamic variables");
 
