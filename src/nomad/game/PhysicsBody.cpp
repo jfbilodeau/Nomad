@@ -2,6 +2,8 @@
 
 #include <nomad/game/PhysicsBody.hpp>
 
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <cmath>
 #include <cstdint>
 #include <utility>
@@ -28,6 +30,17 @@ b2ShapeDef createShapeDefinition(
 }
 
 } // namespace
+
+PhysicsBody* PhysicsBody::create(
+    VirtualMachine&,
+    const generated::game::PhysicsWorld& world,
+    const generated::game::body type
+) {
+    return new PhysicsBody(
+        PhysicsWorldRef(dynamic_cast<PhysicsWorld*>(world.getObject())),
+        static_cast<BodyType>(type)
+    );
+}
 
 PhysicsBody::PhysicsBody(PhysicsWorldRef world, const BodyType type):
     m_world(std::move(world))
@@ -85,6 +98,22 @@ NomadFloat PhysicsBody::getAngle() const {
     return b2Rot_GetAngle(b2Body_GetRotation(getBodyId()));
 }
 
+NomadBoolean PhysicsBody::getValid(VirtualMachine&) const {
+    return getValid();
+}
+
+NomadFloat PhysicsBody::getX(VirtualMachine&) const {
+    return getX();
+}
+
+NomadFloat PhysicsBody::getY(VirtualMachine&) const {
+    return getY();
+}
+
+NomadFloat PhysicsBody::getAngle(VirtualMachine&) const {
+    return getAngle();
+}
+
 void PhysicsBody::setTransform(
     const NomadFloat x,
     const NomadFloat y,
@@ -98,6 +127,15 @@ void PhysicsBody::setTransform(
     b2Body_SetTransform(bodyId, {x, y}, b2MakeRot(angle));
 }
 
+void PhysicsBody::setTransform(
+    VirtualMachine&,
+    const NomadFloat x,
+    const NomadFloat y,
+    const NomadFloat angle
+) {
+    setTransform(x, y, angle);
+}
+
 void PhysicsBody::setVelocity(const NomadFloat x, const NomadFloat y) {
     const auto bodyId = getBodyId();
     if (!std::isfinite(x) || !std::isfinite(y)) {
@@ -105,6 +143,10 @@ void PhysicsBody::setVelocity(const NomadFloat x, const NomadFloat y) {
     }
 
     b2Body_SetLinearVelocity(bodyId, {x, y});
+}
+
+void PhysicsBody::setVelocity(VirtualMachine&, const NomadFloat x, const NomadFloat y) {
+    setVelocity(x, y);
 }
 
 b2ShapeId PhysicsBody::addCircle(
@@ -132,6 +174,38 @@ b2ShapeId PhysicsBody::addCircle(
     }
 
     return shapeId;
+}
+
+NomadInteger PhysicsBody::addCircle(
+    VirtualMachine&,
+    const generated::game::PointF& center,
+    const NomadFloat radius,
+    const NomadInteger category,
+    const NomadInteger mask,
+    const NomadBoolean sensor
+) {
+    return getPhysicsShapeToken(addCircle(
+        {center.getX(), center.getY()},
+        radius,
+        category,
+        mask,
+        sensor
+    ));
+}
+
+NomadInteger PhysicsBody::addRectangle(
+    VirtualMachine&,
+    const generated::game::RectangleF& rectangle,
+    const NomadInteger category,
+    const NomadInteger mask,
+    const NomadBoolean sensor
+) {
+    return getPhysicsShapeToken(addRectangle(
+        {rectangle.getX(), rectangle.getY(), rectangle.getWidth(), rectangle.getHeight()},
+        category,
+        mask,
+        sensor
+    ));
 }
 
 b2ShapeId PhysicsBody::addRectangle(
@@ -182,6 +256,14 @@ void PhysicsBody::setContactEvents(const b2ShapeId shapeId, const NomadBoolean e
     b2Shape_EnableContactEvents(shapeId, enabled);
 }
 
+void PhysicsBody::setContactEvents(
+    VirtualMachine&,
+    const NomadInteger shape,
+    const NomadBoolean enabled
+) {
+    setContactEvents(getPhysicsShapeId(shape), enabled);
+}
+
 void PhysicsBody::destroy() noexcept {
     if (getValid()) {
         b2DestroyBody(m_bodyId);
@@ -189,6 +271,10 @@ void PhysicsBody::destroy() noexcept {
 
     m_bodyId = {};
     m_world.reset();
+}
+
+void PhysicsBody::destroy(VirtualMachine&) {
+    destroy();
 }
 
 } // namespace nomad

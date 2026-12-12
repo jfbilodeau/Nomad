@@ -1,4 +1,4 @@
-class PhysicsBody
+foreign class PhysicsBody
     foreign init world:PhysicsWorld type:body
     foreign prop valid:bool
     foreign prop x:float

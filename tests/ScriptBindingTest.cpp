@@ -9,6 +9,7 @@
 
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
+#include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
 #include <nomad/game/resource/ResourceManager.hpp>
@@ -78,6 +79,7 @@ static_assert(std::is_trivially_copyable_v<generated::game::RectangleF>);
 static_assert(sizeof(ObjectTypeWrapper) == sizeof(NomadObjectRef));
 static_assert(generated::game::TextureImplementation<::nomad::Texture>);
 static_assert(generated::game::PhysicsWorldImplementation<::nomad::PhysicsWorld>);
+static_assert(generated::game::PhysicsBodyImplementation<::nomad::PhysicsBody>);
 
 BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_their_names) {
     const auto sinkReference = log_SinkConfiguration::typeReference();
@@ -504,6 +506,7 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
     compileSystemFunctions(runtime);
     generated::game::registerTextureType<::nomad::Texture>(runtime);
     generated::game::registerPhysicsWorldType<::nomad::PhysicsWorld>(runtime);
+    generated::game::registerPhysicsBodyType<::nomad::PhysicsBody>(runtime);
     auto compiler = runtime.createCompiler();
     const auto sources = loadSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
@@ -527,14 +530,79 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
         BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
+    const auto* bodyType = runtime.getTypeByName("PhysicsBody")->asClassType();
+    BOOST_REQUIRE(dynamic_cast<const PhysicsBodyType*>(bodyType) != nullptr);
+    {
+        const auto fabricated = NomadObjectRef::adopt(new NomadObject);
+        const generated::game::PhysicsWorld invalidWorld(machine, fabricated.get());
+        BOOST_CHECK_THROW(
+            (void)generated::game::PhysicsBody::create(machine, invalidWorld, generated::game::body::dynamic),
+            NomadException
+        );
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     auto world = generated::game::PhysicsWorld::create(machine, 0.0f, 0.0f);
     BOOST_TEST(world.getObject()->getReferenceCount() == 1U);
+    const auto objectsWithWorld = Runtime::getObjectCount();
+    BOOST_CHECK_THROW(
+        (void)generated::game::PhysicsBody::create(machine, world, generated::game::bodyFromInteger(0)),
+        NomadException
+    );
+    BOOST_TEST(Runtime::getObjectCount() == objectsWithWorld);
+    BOOST_TEST(world.getObject()->getReferenceCount() == 1U);
     auto body = generated::game::PhysicsBody::create(machine, world, generated::game::body::dynamic);
+    BOOST_TEST(body.getObject()->getReferenceCount() == 1U);
+    BOOST_TEST(world.getObject()->getReferenceCount() == 2U);
+    const auto circleToken = body.invokeAddCircle(
+        machine,
+        generated::game::PointF::create(machine, -1.0f, 2.0f),
+        3.0f,
+        4,
+        -1,
+        false
+    );
+    const auto rectangleToken = body.invokeAddRectangle(
+        machine,
+        generated::game::RectangleF::create(machine, 2.0f, 3.0f, 4.0f, 6.0f),
+        8,
+        2,
+        true
+    );
+    const auto circleId = getPhysicsShapeId(circleToken);
+    const auto rectangleId = getPhysicsShapeId(rectangleToken);
+    const auto circle = b2Shape_GetCircle(circleId);
+    const auto rectangle = b2Shape_GetPolygon(rectangleId);
+    BOOST_TEST(circle.center.x == -1.0f);
+    BOOST_TEST(circle.center.y == 2.0f);
+    BOOST_TEST(circle.radius == 3.0f);
+    BOOST_TEST(rectangle.centroid.x == 4.0f);
+    BOOST_TEST(rectangle.centroid.y == 6.0f);
+    BOOST_TEST(b2Shape_GetFilter(circleId).categoryBits == 4U);
+    BOOST_TEST(b2Shape_GetFilter(rectangleId).maskBits == 2U);
+    BOOST_TEST(!b2Shape_IsSensor(circleId));
+    BOOST_TEST(b2Shape_IsSensor(rectangleId));
+    body.invokeSetContactEvents(machine, circleToken, true);
+    BOOST_TEST(b2Shape_AreContactEventsEnabled(circleId));
+    BOOST_CHECK_THROW(body.invokeSetContactEvents(machine, 0, true), NomadException);
+    body.invokeSetTransform(machine, 0.0f, -2.0f, 0.25f);
+    const auto expectedAngle = b2Rot_GetAngle(b2MakeRot(0.25f));
+    BOOST_TEST(body.getAngle(machine) == expectedAngle, boost::test_tools::tolerance(0.0001f));
     body.invokeSetVelocity(machine, 2.0f, 0.0f);
     world.invokeStep(machine, 0.5f);
     BOOST_TEST(body.getX(machine) == 1.0f, boost::test_tools::tolerance(0.001f));
+    BOOST_TEST(body.getY(machine) == -2.0f, boost::test_tools::tolerance(0.001f));
     body.invokeDestroy(machine);
+    BOOST_TEST(!body.getValid(machine));
+    BOOST_TEST(!b2Shape_IsValid(circleId));
+    BOOST_TEST(!b2Shape_IsValid(rectangleId));
+    BOOST_TEST(world.getObject()->getReferenceCount() == 1U);
+    BOOST_CHECK_NO_THROW(body.invokeDestroy(machine));
     world.invokeDestroy(machine);
+    BOOST_CHECK_THROW(
+        (void)generated::game::PhysicsBody::create(machine, world, generated::game::body::dynamic),
+        NomadException
+    );
 }
 
 BOOST_AUTO_TEST_CASE(source_texture_references_share_native_identity_and_survive_game_shutdown) {

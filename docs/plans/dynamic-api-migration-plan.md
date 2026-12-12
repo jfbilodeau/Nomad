@@ -5391,6 +5391,44 @@ Validation completed with GCC only:
 Stop for review. Next discuss migrating PhysicsBody, including typed geometry
 arguments and shape-token methods, through the same production direct-native path.
 
+##### Production PhysicsBody direct-native bindings
+
+The user approved the next increment after PhysicsWorld. PhysicsBody is now a
+foreign class with its existing world/body constructor, read-only state
+properties, transform/velocity methods, shape-token APIs, and destroy method.
+
+The native type supplies its metadata descriptor and caller-VM factory/member
+signatures. Game initialization and existing compilation hooks register and
+bind the real native type alongside Texture and PhysicsWorld. Standalone hosts
+register its factory before compiling and retain bindGameTypes afterward.
+Handwritten PhysicsBody forwarding implementations are removed.
+
+Generated geometry snapshots convert through the same native geometry and
+shape-token paths. Existing world retention, shape ownership, contact-event
+checks, validation, and destruction behavior are unchanged. A fabricated
+non-native world is rejected by the existing constructor's live-world check.
+No new VM instructions, syntax, state, or argument restrictions are added.
+
+Game bindings, focused production coverage, and host documentation are updated.
+
+Validation completed with GCC only:
+
+- The nomad_test target built the native descriptor, direct constructor/member
+  bindings, and affected consumers successfully.
+- All 14 focused cases and 199 assertions passed. Generated geometry arguments
+  preserve local shape coordinates, sensor/filter settings, tokens, and contact
+  event configuration. Constructor failures release ownership; bodies retain
+  their worlds until destruction. Existing native validation, collision
+  snapshots, callback recovery, and scene physics remain covered.
+- The complete binding, tooling, game callback, and game startup/resource CTest
+  shards passed. The package-smoke project passed normal module loading.
+- Game binding freshness and refreshed strict MkDocs passed. Regenerated
+  TextMate output is unchanged. Whitespace checks passed.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop for review. Next review Font's existing native API and lifetime contracts
+and agree the source-interface migration scope before implementing it.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

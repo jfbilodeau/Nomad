@@ -7,6 +7,7 @@
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Canvas.hpp>
 #include <nomad/game/EntityVariableContext.hpp>
+#include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/VariablePersistence.hpp>
@@ -1299,6 +1300,7 @@ void Game::initRuntime() {
 
     generated::game::registerTextureType<Texture>(*m_runtime);
     generated::game::registerPhysicsWorldType<PhysicsWorld>(*m_runtime);
+    generated::game::registerPhysicsBodyType<PhysicsBody>(*m_runtime);
 
     for (const auto* hubName : {
         "game",

@@ -4027,10 +4027,11 @@ The former `registerSystemFunctions` convenience API is removed.
 without loading sources. ModuleHost performs these steps through the system
 module's hooks, including its application-shutdown callback.
 
-Game initialization registers the native Texture and PhysicsWorld type factories
+Game initialization registers the native Texture, PhysicsWorld, and PhysicsBody type factories
 before source compilation. Standalone hosts without a Game register
-`generated::game::registerTextureType<nomad::Texture>(runtime)` and
-`generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)` first,
+`generated::game::registerTextureType<nomad::Texture>(runtime)`,
+`generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)`, and
+`generated::game::registerPhysicsBodyType<nomad::PhysicsBody>(runtime)` first,
 then call `bindGameTypes(runtime)` after compiling the game declarations.
 This binds the resource implementations without initializing scripts, creating
 resource instances, or owning an execution VM. ModuleHost performs the
@@ -4044,6 +4045,14 @@ validation. Collision enumeration uses the caller's VM without retaining it;
 the native `forEachCollision(machine, handler)` and generated
 `invokeForEachCollision(machine, handler)` preserve snapshot ordering and
 propagate handler errors.
+
+`nomad::PhysicsBody::create(machine, world, type)` accepts a generated PhysicsWorld
+handle and the generated `body` enum, returning one owned native reference.
+The world must contain a live native PhysicsWorld; the body retains that world
+until destruction. Generated geometry arguments use `generated::game::PointF`
+and `RectangleF` snapshots. Shape methods return the same opaque integer tokens;
+native geometry overloads and existing validation remain available.
+These operations do not retain the caller VM.
 
 The private Entity constructor takes `id:int x:float y:float` and initializes
 ordinary field storage, including its name, RectangleF, and three PointF values.
