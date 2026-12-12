@@ -717,7 +717,7 @@ BOOST_AUTO_TEST_CASE(game_module_texture_interface_rejects_source_construction_a
     const TestDirectory directory("host-game-texture-interface");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
     const std::pair<NomadString, NomadString> attempts[]{
-        {"value = new Texture", "private"},
+        {"value = new Texture", "constructor"},
         {"fun write value:Texture\nvalue.name = \"changed\"\nend", "read-only"},
         {"fun write value:Texture\nvalue.width = 7\nend", "read-only"},
         {"fun write value:Texture\nvalue.height = 9\nend", "read-only"},

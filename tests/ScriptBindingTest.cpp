@@ -75,6 +75,7 @@ static_assert(std::is_standard_layout_v<generated::game::RectangleF>);
 static_assert(std::is_trivially_copyable_v<generated::game::PointF>);
 static_assert(std::is_trivially_copyable_v<generated::game::RectangleF>);
 static_assert(sizeof(ObjectTypeWrapper) == sizeof(NomadObjectRef));
+static_assert(generated::game::TextureImplementation<::nomad::Texture>);
 
 BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_their_names) {
     const auto sinkReference = log_SinkConfiguration::typeReference();
@@ -499,6 +500,7 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
+    generated::game::registerTextureType<::nomad::Texture>(runtime);
     auto compiler = runtime.createCompiler();
     const auto sources = loadSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
@@ -528,6 +530,8 @@ BOOST_AUTO_TEST_CASE(source_texture_references_share_native_identity_and_survive
     GameOptions options;
     options.resourcePath = directory.getPath().string();
     auto game = Game::createHeadless(&runtime, options);
+    BOOST_TEST(runtime.getTypeManager().hasNativeClassFactory("Texture"));
+    BOOST_TEST(runtime.getTypeByName("Texture") == nullptr);
     auto compiler = runtime.createCompiler();
     auto sources = loadSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
@@ -550,6 +554,9 @@ end
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
     bindGameTypes(runtime);
+    const auto* type = runtime.getTypeByName("Texture")->asClassType();
+    BOOST_REQUIRE(dynamic_cast<const TextureType*>(type) != nullptr);
+    BOOST_TEST(type->getConstructors().empty());
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
     game->setVirtualMachine(machine);
@@ -593,12 +600,13 @@ end
         ));
     }
 
-    const auto invalid = generated::game::Texture::create(machine);
+    const auto fabricated = NomadObjectRef::adopt(new NomadObject);
+    const generated::game::Texture invalid(machine, fabricated.get());
     BOOST_CHECK_EXCEPTION(
         (void)invalid.getValid(machine),
         NomadException,
         [](const NomadException& error) {
-            return NomadStringView(error.what()).find("native Texture resource") != NomadStringView::npos;
+            return NomadStringView(error.what()).find("incompatible native receiver for Texture") != NomadStringView::npos;
         }
     );
 }

@@ -15,6 +15,9 @@
 #include <array>
 #include <span>
 
+#include <concepts>
+#include <memory>
+
 #include <functional>
 #include <utility>
 
@@ -579,9 +582,6 @@ public:
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
-    [[nodiscard]] static Texture create(
-        nomad::VirtualMachine& machine
-    );
     [[nodiscard]] nomad::NomadInteger getHeight(
         nomad::VirtualMachine& machine
     ) const;
@@ -1405,71 +1405,91 @@ class TextureForeignBindings final {
 public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
 
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
-    static void bindGetHeight(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
+};
+
+template<typename Native>
+concept TextureImplementation =
+    nomad::binding::ForeignReceiver<Native> &&
+    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&
+    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&
+    requires {
+        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getHeight);
+        static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&) const>(&Native::getName);
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getValid);
+        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getWidth);
+    };
+
+template<TextureImplementation Native>
+void registerTextureType(nomad::Runtime& runtime) {
+    if (!runtime.registerNativeClassFactory(Texture::typeReference().name,
+        [](nomad::Runtime* owner, nomad::TypeId id) {
+            return std::make_unique<typename Native::TypeDescriptor>(owner, id);
+        }
+    )) {
+        throw nomad::NomadException("Foreign binding: cannot register native backing for Texture");
+    }
+}
+
+template<TextureImplementation Native>
+void bindTextureMembers(nomad::Runtime& runtime) {
+    const auto& adapter = TextureForeignBindings::bind(runtime);
+    {
         const auto id = adapter.getPropertyBinding(0).getterId;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
+            }
+
+            auto returnValue = receiver->getHeight(*machine);
             machine->setIntegerResult(returnValue);
         });
     }
 
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadString, Receiver&>
-    static void bindGetName(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
+    {
         const auto id = adapter.getPropertyBinding(1).getterId;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
+            }
+
+            auto returnValue = receiver->getName(*machine);
             machine->setStringResult(returnValue);
         });
     }
 
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadBoolean, Receiver&>
-    static void bindGetValid(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
+    {
         const auto id = adapter.getPropertyBinding(2).getterId;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
+            }
+
+            auto returnValue = receiver->getValid(*machine);
             machine->setBooleanResult(returnValue);
         });
     }
 
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
-    static void bindGetWidth(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
+    {
         const auto id = adapter.getPropertyBinding(3).getterId;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
+            }
+
+            auto returnValue = receiver->getWidth(*machine);
             machine->setIntegerResult(returnValue);
         });
     }
 
-};
+}
 
 class PhysicsBodyForeignImplementation final {
 public:
@@ -1560,26 +1580,6 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat gravityXArgument,
         nomad::NomadFloat gravityYArgument
-    );
-};
-
-class TextureForeignImplementation final {
-public:
-    static nomad::NomadInteger getHeight(
-        nomad::VirtualMachine& machine,
-        const Texture& receiver
-    );
-    static nomad::NomadString getName(
-        nomad::VirtualMachine& machine,
-        const Texture& receiver
-    );
-    static nomad::NomadBoolean getValid(
-        nomad::VirtualMachine& machine,
-        const Texture& receiver
-    );
-    static nomad::NomadInteger getWidth(
-        nomad::VirtualMachine& machine,
-        const Texture& receiver
     );
 };
 

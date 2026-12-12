@@ -12,6 +12,9 @@
 #include <nomad/game/WindowObject.hpp>
 
 #include <nomad/game/resource/ResourceManager.hpp>
+#include <nomad/game/resource/Texture.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -1292,6 +1295,8 @@ void Game::initResourcePath() {
 
 void Game::initRuntime() {
     log::info("Initializing function runtime");
+
+    generated::game::registerTextureType<Texture>(*m_runtime);
 
     for (const auto* hubName : {
         "game",

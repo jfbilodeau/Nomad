@@ -4470,11 +4470,17 @@ creation, GPU use, and final release follow SDL's existing rendering-thread
 requirements. Retained invalid texture objects still count in
 `system.objectCount`; that count does not measure GPU allocations.
 
-Compile the game module's ordinary `Texture` declaration and bind the module's
-generated foreign implementations before exposing textures to Nomad. ModuleHost
-does this automatically; standalone hosts use `bindGameTypes(runtime)` after
-compilation. The four source properties are read-only: `name:string`,
-`width:int`, `height:int`, and `valid:bool`. Source construction is private.
+Compile the game module's `foreign class Texture` declaration and bind its
+generated direct-native members before exposing textures to Nomad. ModuleHost
+does this automatically. `Game::createForRuntime` and `Game::createHeadless`
+register the native type factory before source compilation.
+
+Standalone hosts without a Game register
+`generated::game::registerTextureType<nomad::Texture>(runtime)` before compiling
+the game declarations, then call `bindGameTypes(runtime)` afterward.
+The four source properties are read-only: `name:string`, `width:int`,
+`height:int`, and `valid:bool`. The foreign class declares no constructor;
+neither source code nor generated C++ handles can construct a separate Texture.
 
 Wrap the existing native object instead of constructing a separate resource:
 

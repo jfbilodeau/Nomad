@@ -109,6 +109,22 @@ bool Texture::getValid() const noexcept {
     return m_texture != nullptr;
 }
 
+NomadString Texture::getName(VirtualMachine&) const {
+    return Resource::getName();
+}
+
+NomadInteger Texture::getWidth(VirtualMachine&) const {
+    return getWidth();
+}
+
+NomadInteger Texture::getHeight(VirtualMachine&) const {
+    return getHeight();
+}
+
+NomadBoolean Texture::getValid(VirtualMachine&) const {
+    return getValid();
+}
+
 NomadBoolean Texture::lock() {
     auto* texture = getSdlTexture();
     if (m_locked) {

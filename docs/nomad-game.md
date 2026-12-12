@@ -58,7 +58,7 @@ fun describeTexture texture:Texture
 end
 ```
 
-Texture values are supplied by the embedding host. The constructor is private;
+Texture values are supplied by the embedding host. The foreign class declares no constructor;
 there is no new loader or GPU-operation API in this interface.
 `game.loadImage` continues to return its existing integer IDs.
 

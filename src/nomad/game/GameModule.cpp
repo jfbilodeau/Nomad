@@ -9,6 +9,10 @@
 #include <nomad/game/GamePackaging.hpp>
 #include <nomad/game/GameResourceCheck.hpp>
 
+#include <nomad/game/resource/Texture.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
 
@@ -91,6 +95,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
     callbacks->parse = [game, registered = false](nomad::CompilerContext* compilerContext) mutable {
         if (!registered && !compilerContext->hasError()) {
+            nomad::generated::game::bindTextureMembers<nomad::Texture>(*compilerContext->getRuntime());
             game->registerBodyFunctions();
             registered = true;
         }

@@ -1793,7 +1793,6 @@ const nomad::BindingType& typeContract9() {
         {
         },
         {
-            {},
         },
         {
         }
@@ -1821,16 +1820,6 @@ const nomad::TypeAdapter& Texture::bind(nomad::Runtime& runtime) {
 
 nomad::InterpreterValue Texture::toValue(nomad::VirtualMachine& machine) const {
     return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
-}
-
-Texture Texture::create(
-    nomad::VirtualMachine& machine
-) {
-    const auto& adapter = bind(*machine.getRuntime());
-    const nomad::Interpreter interpreter(machine);
-    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
-
-    return Texture(machine, value.getValue().getObjectValue());
 }
 
 nomad::NomadInteger Texture::getHeight(

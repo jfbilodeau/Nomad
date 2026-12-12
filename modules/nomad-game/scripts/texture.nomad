@@ -1,7 +1,4 @@
-class Texture
-    private init
-    end
-
+foreign class Texture
     foreign prop name:string
     foreign prop width:int
     foreign prop height:int

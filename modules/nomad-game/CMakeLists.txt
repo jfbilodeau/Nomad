@@ -80,6 +80,7 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/SpritePacker.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/Text.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/Texture.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/game/resource/TextureType.cpp
 
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/GameDynamicVariables.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/InputDynamicVariables.cpp

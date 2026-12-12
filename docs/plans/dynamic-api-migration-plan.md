@@ -5321,6 +5321,40 @@ Stop for review. Next select and discuss one production native class migration.
 String constructors, code-point conversion, and further language/ownership
 changes remain separate.
 
+##### Production Texture direct-native bindings
+
+The user approved Texture as the first production native class migration:
+four read-only properties, no public constructor, and unchanged resource
+loading, GPU ownership, and shutdown invalidation.
+
+The source interface is now foreign class Texture without a dummy private
+constructor. The native object supplies its metadata descriptor and exact
+caller-VM getter overloads through the existing generated direct-native path.
+The Game registers the real factory during setup and its module binds the
+getters during the existing Parse phase. Standalone hosts retain
+bindGameTypes after compiling their declarations.
+
+Handwritten Texture forwarding implementations are removed. The existing
+native getters, resource manager, GPU allocation, retained references, and
+invalidation behavior remain unchanged. Game bindings are regenerated.
+
+Validation completed with GCC only:
+
+- The nomad_test target built the native descriptor, generated bindings, and
+  affected consumers successfully.
+- All six focused cases passed: standalone factory registration, direct getter
+  calls, retained native identity, read-only/no-constructor enforcement, packed
+  texture ownership, transient release, and shutdown invalidation.
+- The complete binding, tooling, and game startup/resource CTest shards passed.
+  The real package-smoke project passed its normal module-loading check.
+- Game binding freshness and refreshed strict MkDocs passed. Regenerated
+  TextMate output is unchanged. Whitespace checks passed.
+- Resource checks were headless. No MSVC build or gameplay run was performed.
+
+Stop for review. Next discuss migrating PhysicsWorld to the production
+direct-native constructor path, keeping collision callbacks and ownership
+contracts intact.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

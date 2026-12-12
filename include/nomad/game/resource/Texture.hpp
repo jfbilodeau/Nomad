@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/game/resource/Resource.hpp>
+#include <nomad/game/resource/TextureType.hpp>
 
 #include <nomad/game/Color.hpp>
 
@@ -21,6 +22,7 @@ namespace nomad {
 class Game;
 class ResourceManager;
 class TextureManager;
+class VirtualMachine;
 
 struct SdlTextureDeleter {
     void operator()(SDL_Texture* texture) const noexcept;
@@ -33,6 +35,9 @@ using SdlTexturePtr = std::unique_ptr<SDL_Texture, SdlTextureDeleter>;
 ///////////////////////////////////////////////////////////////////////////////
 class Texture : public Resource, public NomadObject {
 public:
+    using TypeDescriptor = TextureType;
+    using Resource::getName;
+
     Texture(const NomadString& name, const NomadString& fileName, Game& game);
     Texture(
         const NomadString& name,
@@ -47,6 +52,10 @@ public:
     [[nodiscard]] NomadInteger getWidth() const;
     [[nodiscard]] NomadInteger getHeight() const;
     [[nodiscard]] bool getValid() const noexcept;
+    [[nodiscard]] NomadString getName(VirtualMachine& machine) const;
+    [[nodiscard]] NomadInteger getWidth(VirtualMachine& machine) const;
+    [[nodiscard]] NomadInteger getHeight(VirtualMachine& machine) const;
+    [[nodiscard]] NomadBoolean getValid(VirtualMachine& machine) const;
 
     // Lock the texture to access its pixels
     [[nodiscard]] NomadBoolean lock();
