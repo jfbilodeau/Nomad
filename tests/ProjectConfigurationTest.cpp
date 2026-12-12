@@ -3,6 +3,8 @@
 #include <nomad/game/GameConfiguration.hpp>
 
 #include <nomad/project/ProjectConfiguration.hpp>
+
+#include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/Path.hpp>
 
 #include <TestDirectory.hpp>
@@ -62,6 +64,52 @@ exclude = ["**/*.psd", "development/**"]
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(project_configuration)
+
+BOOST_AUTO_TEST_CASE(compiler_options_resolve_cli_then_toml_then_defaults)
+{
+    for (const auto enabledByDefault : {false, true}) {
+        CompilerOptions defaults;
+        defaults.setAssertionsEnabled(enabledByDefault);
+        for (const auto configured : {std::optional<bool>{}, std::optional<bool>{false}, std::optional<bool>{true}}) {
+            NomadConfiguration configuration;
+            if (configured) {
+                configuration.setBoolean("compiler.assertions", *configured);
+            }
+
+            BOOST_TEST(readCompilerOptions(configuration, {}, defaults).getAssertionsEnabled() ==
+                configured.value_or(enabledByDefault));
+            const std::vector<NomadString> enable{"--assertions"};
+            const std::vector<NomadString> disable{"--no-assertions"};
+            const std::vector<NomadString> application{"--", "--assertions", "--no-assertions"};
+            BOOST_TEST(readCompilerOptions(configuration, enable, defaults).getAssertionsEnabled());
+            BOOST_TEST(!readCompilerOptions(configuration, disable, defaults).getAssertionsEnabled());
+            BOOST_TEST(readCompilerOptions(configuration, application, defaults).getAssertionsEnabled() ==
+                configured.value_or(enabledByDefault));
+        }
+    }
+
+    const std::vector<NomadString> conflicting{"--assertions", "--no-assertions"};
+    BOOST_CHECK_THROW((void)readCompilerOptions({}, conflicting), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(compiler_configuration_rejects_invalid_sections_and_non_boolean_assertions)
+{
+    const TestDirectory directory("nomad_invalid_compiler_configuration");
+    for (const auto* invalid : {
+        "compiler = false", "[compiler]\nassertions = 1",
+        "[compiler]\nassertions = \"false\"", "[compiler]\nassertions = []"
+    }) {
+        auto configuration = NomadConfiguration::parse(COMPLETE_CONFIGURATION);
+        configuration.merge(NomadConfiguration::parse(invalid));
+        BOOST_CHECK_EXCEPTION(
+            (void)loadNomadProject(directory.write(NOMAD_PROJECT_FILE_NAME, configuration.serialize())),
+            NomadConfigurationException,
+            [](const auto& error) {
+                return NomadStringView(error.what()).find("compiler") != NomadStringView::npos;
+            }
+        );
+    }
+}
 
 BOOST_AUTO_TEST_CASE(project_loading_preserves_script_settings_for_the_compiler)
 {

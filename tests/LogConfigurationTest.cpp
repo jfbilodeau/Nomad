@@ -39,7 +39,8 @@ struct LogConfigurationFixture {
     test::TestDirectory directory{"nomad-script-logging"};
     boost::dll::shared_library library;
     Logger logger;
-    Runtime runtime;
+    std::unique_ptr<Runtime> runtimeOwner = Runtime::create();
+    Runtime& runtime = *runtimeOwner;
     std::unique_ptr<VirtualMachine> virtualMachine = runtime.createVirtualMachine();
     LogSinkId memoryId;
     RuntimeValue savedSink;
@@ -68,15 +69,7 @@ struct LogConfigurationFixture {
         };
         ModuleCallbacks callbacks;
         library.get<RegisterModuleFn>("registerModule")(&context, &callbacks);
-        BOOST_REQUIRE(static_cast<bool>(callbacks.compilationCompleted));
         compiler->registerSourceRoots(getModuleScriptRoots(modules));
-        compiler->registerPhaseHook([completed = callbacks.compilationCompleted](
-            CompilerContext* compilerContext, const CompilationPhase phase
-        ) {
-            if (phase == CompilationPhase::Completed) {
-                completed(compilerContext);
-            }
-        });
         const auto compilation = compileSources({}, *compiler);
         BOOST_REQUIRE_MESSAGE(compilation.succeeded(), (compilation.diagnostics.empty() ?
             "Log module compilation failed" : compilation.diagnostics.front().message));
@@ -144,7 +137,7 @@ struct LogConfigurationFixture {
 
 const RuntimeValue& field(const ScriptObject& object, const NomadString& name) {
     const auto* type = object.getClassType();
-    return object.getField(type->getFieldIndex(type->getProperty(name)->getId()));
+    return object.getField(type->getFieldIndex(type->getVariable(name)->getId()));
 }
 
 } // namespace
@@ -180,7 +173,7 @@ BOOST_AUTO_TEST_CASE(configuration_objects_are_script_objects_with_matching_defa
 }
 
 BOOST_AUTO_TEST_CASE(logger_aliases_expose_live_native_settings_without_leaking_references) {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     logger.setLogLevel(LogLevel::Warning);
     BOOST_TEST(execute("return log.logger.level").getIntegerValue() == static_cast<NomadInteger>(LogLevel::Warning));
     (void)execute(
@@ -193,7 +186,7 @@ BOOST_AUTO_TEST_CASE(logger_aliases_expose_live_native_settings_without_leaking_
     BOOST_TEST(execute("return log.logger.level").getIntegerValue() == static_cast<NomadInteger>(LogLevel::Debug));
     BOOST_TEST(execute("return log.logger.deliveryMode").getIntegerValue() ==
         static_cast<NomadInteger>(LogDeliveryMode::Synchronous));
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(logger_properties_use_the_receiver_and_reject_missing_instances) {
@@ -203,25 +196,25 @@ BOOST_AUTO_TEST_CASE(logger_properties_use_the_receiver_and_reject_missing_insta
     auto machine = runtime.createVirtualMachine();
     RuntimeValue receiver;
     RuntimeValue result;
-    BOOST_CHECK_THROW(machine->getProperty(levelId, receiver, result), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->setProperty(levelId, receiver,
+    BOOST_CHECK_THROW(machine->getNativeProperty(levelId, receiver, result), VirtualMachineException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(levelId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug))), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->getProperty(deliveryId, receiver, result), VirtualMachineException);
-    BOOST_CHECK_THROW(machine->setProperty(deliveryId, receiver,
+    BOOST_CHECK_THROW(machine->getNativeProperty(deliveryId, receiver, result), VirtualMachineException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(deliveryId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogDeliveryMode::Synchronous))), VirtualMachineException);
     Logger otherLogger;
     otherLogger.setLogLevel(LogLevel::Warning);
     receiver.setObjectValue(new LoggerObject(otherLogger));
-    machine->getProperty(levelId, receiver, result);
+    machine->getNativeProperty(levelId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogLevel::Warning));
-    machine->setProperty(levelId, receiver, RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug)));
-    machine->getProperty(levelId, receiver, result);
+    machine->setNativeProperty(levelId, receiver, RuntimeValue(static_cast<NomadInteger>(LogLevel::Debug)));
+    machine->getNativeProperty(levelId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogLevel::Debug));
-    machine->getProperty(deliveryId, receiver, result);
+    machine->getNativeProperty(deliveryId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogDeliveryMode::Buffered));
-    machine->setProperty(deliveryId, receiver,
+    machine->setNativeProperty(deliveryId, receiver,
         RuntimeValue(static_cast<NomadInteger>(LogDeliveryMode::Synchronous)));
-    machine->getProperty(deliveryId, receiver, result);
+    machine->getNativeProperty(deliveryId, receiver, result);
     BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(LogDeliveryMode::Synchronous));
     BOOST_TEST((logger.getLogLevel() == LogLevel::Info));
     BOOST_TEST((logger.getDeliveryMode() == LogDeliveryMode::Synchronous));
@@ -366,7 +359,7 @@ BOOST_AUTO_TEST_CASE(file_sinks_support_typed_removal_and_stale_handle_checks) {
 }
 
 BOOST_AUTO_TEST_CASE(sink_objects_alias_and_release_without_removing_the_sink) {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     auto result = execute(
         "options = new log.SinkConfiguration\noptions.active = false\n"
         "sink = log.createConsoleSink options\n"
@@ -378,7 +371,7 @@ BOOST_AUTO_TEST_CASE(sink_objects_alias_and_release_without_removing_the_sink) {
     (void)execute("savedSink.active = false");
     BOOST_TEST(!logger.getSink(id)->getActive());
     savedSink.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     BOOST_REQUIRE(logger.getSink(id) != nullptr);
     BOOST_TEST(!logger.getSink(id)->getActive());
     logger.removeSink(id);
@@ -619,13 +612,13 @@ BOOST_AUTO_TEST_CASE(configuration_lifetimes_do_not_retain_objects_after_executi
         "first = new log.FileSinkConfiguration\n"
         "second = first\nsecond.name = \"session\"\nreturn first.maxFiles\n"
     );
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     for (auto index = 0; index < 20; ++index) {
         RuntimeValue result;
         virtualMachine->executeFunction(id, {savedSink}, result);
         BOOST_TEST(result.getIntegerValue() == 10);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(analysis_exposes_types_without_applying_logging_configuration) {

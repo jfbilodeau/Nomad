@@ -3,3 +3,8 @@
 
 # Retained binding artifacts are checked byte-for-byte against deterministic generator output.
 modules/nomad-log/generated/** text eol=lf
+
+# These lexical fixtures preserve their original source bytes, including EOF comments.
+tests/nomad/scripts/lexicalComments/** text eol=lf
+tests/nomad/scripts/lexicalVoid/** -text whitespace=-blank-at-eol,-blank-at-eof
+tests/nomad/scripts/windowsLines.nomad -text whitespace=cr-at-eol

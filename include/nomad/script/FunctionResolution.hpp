@@ -4,6 +4,9 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/Callable.hpp>
+
+#include <optional>
 #include <vector>
 
 namespace nomad {
@@ -18,6 +21,13 @@ enum class ResolveStatus {
     NoMatchingTypes,     // Some accept this many arguments, but none accepts these types.
     Ambiguous,           // Several callables match equally well.
     UnresolvedSignature, // Native declarations still contain deferred types or await validation.
+    UnresolvedArguments,
+};
+
+struct OverloadArgument {
+    const Type* type = nullptr;
+    std::optional<NomadIndex> callbackParameterCount;
+    bool pending = false;
 };
 
 struct ResolveResult {
@@ -26,8 +36,9 @@ struct ResolveResult {
     CallableId id = CallableId{};
     // The callables that were considered; when Ambiguous, the ones that tied.
     std::vector<CallableId> candidates;
-    // The argument types supplied by the caller; null entries are compiler-supplied arguments.
+    // Known argument types; null entries can be pending or compiler-supplied.
     std::vector<const Type*> argumentTypes;
+    NomadString error;
 
     [[nodiscard]] bool isResolved() const { return status == ResolveStatus::Resolved; }
 };
@@ -41,21 +52,26 @@ struct ConstructorInferenceResult {
     [[nodiscard]] bool isResolved() const { return status == ResolveStatus::Resolved; }
 };
 
-// How the parser consumes the tokens of a parameter. A call is parsed before its overload is selected, so every
-// overload of a name must agree on the shape of each parameter.
+// How the parser consumes the tokens of a parameter.
 enum class ParameterShape {
     Value = 1,      // An ordinary value argument, parsed as an expression independently of the expected type.
-    SourceFile,     // Hidden `$file`; supplied by the compiler and consumes no tokens.
+    SourceFile,     // Caller filename; supplied without consuming tokens.
     SourceFunction, // Hidden `$function`; supplied by the compiler and consumes no tokens.
-    SourceLine,     // Hidden `$line`; supplied by the compiler and consumes no tokens.
+    SourceLine,     // Caller line number; supplied without consuming tokens.
     EventDispatch,
     EventCallback,
     // Also covers predicates: the predicate type is a callback type, and the parser treats it as one.
     Callback,
 };
 
+[[nodiscard]] constexpr bool isSourceParameter(const ParameterShape shape) {
+    return shape == ParameterShape::SourceFile ||
+        shape == ParameterShape::SourceFunction ||
+        shape == ParameterShape::SourceLine;
+}
+
 // Shapes that produce exactly one argument and whose parsing does not depend on the parameter type. Only these can
-// appear in an overloaded callable: the other shapes either consume a variable number of tokens or produce a variable
+// appear in a free-function overload: the other shapes either consume a variable number of tokens or produce a variable
 // number of arguments, which would make the parse ambiguous before an overload is chosen.
 [[nodiscard]] constexpr bool isOverloadableShape(const ParameterShape shape) {
     return shape == ParameterShape::Value ||

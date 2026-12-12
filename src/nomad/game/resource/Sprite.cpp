@@ -2,46 +2,99 @@
 
 #include <nomad/game/resource/Sprite.hpp>
 
-#include <nomad/game/resource/Texture.hpp>
+#include <nomad/game/Game.hpp>
+
 #include <nomad/game/resource/ResourceManager.hpp>
+#include <nomad/game/resource/Texture.hpp>
 
 #include <cassert>
 #include <utility>
 
 namespace nomad {
 
-///////////////////////////////////////////////////////////////////////////////
-// Sprite
-Sprite::Sprite(const NomadString& spriteName, const Texture* texture, const Rectangle& source, const Rectangle& frame):
-    m_name(spriteName),
-    m_texture(texture),
-    m_source(source),
-    m_frame(frame)
-{
+namespace {
+
+generated::game::Sprite createSpriteDescriptor(
+    Game& game,
+    const NomadString& name,
+    const TextureRef& texture,
+    const Rectangle& source,
+    const Rectangle& frame
+) {
+    auto& machine = game.getVirtualMachine();
+    const generated::game::Texture textureValue(machine, texture.get());
+    const auto sourceValue = generated::game::Rectangle::create(
+        machine,
+        source.getLeft(),
+        source.getTop(),
+        source.getWidth(),
+        source.getHeight()
+    );
+    const auto frameValue = generated::game::Rectangle::create(
+        machine,
+        frame.getLeft(),
+        frame.getTop(),
+        frame.getWidth(),
+        frame.getHeight()
+    );
+
+    return generated::game::Sprite::create(machine, name, textureValue, sourceValue, frameValue);
 }
 
-const NomadString& Sprite::getName() const {
-    return m_name;
+} // namespace
+
+Sprite::Sprite(
+    Game& game,
+    const NomadString& spriteName,
+    const TextureRef& texture,
+    const Rectangle& source,
+    const Rectangle& frame
+):
+    m_game(game),
+    m_descriptor(createSpriteDescriptor(game, spriteName, texture, source, frame))
+{}
+
+Sprite::Sprite(Game& game, const generated::game::Sprite& descriptor):
+    m_game(game),
+    m_descriptor(game.getVirtualMachine(), descriptor.getObject())
+{}
+
+NomadString Sprite::getName() const {
+    return m_descriptor.getName(m_game.getVirtualMachine());
 }
 
-const Rectangle& Sprite::getSource() const {
-    return m_source;
+Rectangle Sprite::getSource() const {
+    const auto source = m_descriptor.getSource(m_game.getVirtualMachine());
+
+    return {source.getX(), source.getY(), source.getWidth(), source.getHeight()};
 }
 
-const Rectangle& Sprite::getFrame() const {
-    return m_frame;
+Rectangle Sprite::getFrame() const {
+    const auto frame = m_descriptor.getFrame(m_game.getVirtualMachine());
+
+    return {frame.getX(), frame.getY(), frame.getWidth(), frame.getHeight()};
 }
 
 const Texture* Sprite::getTexture() const {
-    return m_texture;
+    const auto value = m_descriptor.getTexture(m_game.getVirtualMachine());
+    const auto* texture = dynamic_cast<const Texture*>(value.getObject());
+    if (texture == nullptr) {
+        throw ResourceException("Sprite requires a native Texture resource");
+    }
+
+    return texture;
+}
+
+const generated::game::Sprite& Sprite::getDescriptor() const {
+    return m_descriptor;
 }
 
 NomadInteger Sprite::getWidth() const {
-    return m_source.getWidth();
+    return m_descriptor.getWidth(m_game.getVirtualMachine());
 }
 
 NomadInteger Sprite::getHeight() const {
-    return m_source.getHeight();
+    return m_descriptor.getHeight(m_game.getVirtualMachine());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -52,13 +105,17 @@ SpriteManager::SpriteManager(ResourceManager* resources):
 
 
 NomadId SpriteManager::registerSprite(
-    const NomadString& sprite_name, const Texture* texture, const Rectangle& source, const Rectangle& frame
+    const NomadString& spriteName,
+    const TextureRef& texture,
+    const Rectangle& source,
+    const Rectangle& frame
 ) {
     auto id = toNomadId(m_sprites.size());
 
     m_sprites.emplace_back(
         std::make_unique<Sprite>(
-            sprite_name,
+            *m_resources->getGame(),
+            spriteName,
             texture,
             source,
             frame
@@ -112,6 +169,10 @@ void SpriteManager::commitPreparedSprites(std::vector<std::unique_ptr<Sprite>> s
     for (auto& sprite : sprites) {
         m_sprites.push_back(std::move(sprite));
     }
+}
+
+void SpriteManager::clearSprites() noexcept {
+    m_sprites.clear();
 }
 
 } // nomad

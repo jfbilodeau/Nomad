@@ -18,5 +18,9 @@ namespace nomad {
     ModuleMode mode,
     std::vector<NomadString> arguments = {}
 );
+[[nodiscard]] std::unique_ptr<ModuleHost> createTestSession(
+    const NomadPath& target,
+    std::vector<NomadString> arguments = {}
+);
 
 } // namespace nomad

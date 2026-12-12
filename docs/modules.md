@@ -16,16 +16,17 @@ The SDK provides:
 
 | Module | Features |
 | --- | --- |
-| [collections](nomad-collections.md) | Typed lists, fixed-size 1D/2D/3D arrays, and string-keyed maps with indexed access. |
+| [collections](nomad-collections.md) | Typed lists, key/value pairs, and string-keyed maps with indexed access. |
 | [log](nomad-log.md) | Structured logging through the open `log` hub. |
-| [system](nomad-system.md) | Math functions, conversions, and orderly shutdown. |
+| [system](nomad-system.md) | Math functions, conversions, callable discovery, and orderly shutdown. |
 | [game](nomad-game.md) | Windows, input, graphics, audio, scenes, entities, and game resources. Requires `system`. |
 | [os](nomad-os.md) | Startup arguments, environment, platform and architecture enums, and paths through the `os` hub. Requires `collections`. |
+| [test](nomad-test.md) | Named test cases and nonfatal expectations without a game loop. Requires `collections` and `system`. |
 
 Dependencies are selected automatically. Listing only `game` also
 loads `system`. A system-only project can select `["system"]`
 without opening a game window. An empty list selects only the fundamental
-language runtime, including built-in strings and `print`.
+language runtime, including built-in strings, fixed-size arrays, and `print`.
 
 `log` is independent of the other modules. Select it explicitly for structured
 logging; neither `system` nor `game` loads it automatically.
@@ -96,6 +97,14 @@ Qualifying public APIs with a hub is recommended, not required. Module file
 bodies are internal; declare a public function for callable helpers. Merely
 loading or compiling a module does not execute its file bodies.
 
+Modules may configure `[tests].directories` in `module.toml`, using the same
+relative-directory rules as an application's test configuration. The default
+is `["tests"]`. These paths are excluded from ordinary module script loading
+and application packaging, including when nested below `scripts`. Opt-in source
+loading selects one target module's tests, not its dependencies' tests. See
+[Test directories](configuration.md#test-directories) and
+[running module tests](nomad-test.md#run-module-tests).
+
 ## Ordering and startup
 
 Nomad visits the requested modules in listed order, visits their dependencies
@@ -107,11 +116,36 @@ Scripts are initialized after compilation and resource preparation, before the
 runnable module starts. Initialization failure or a shutdown request prevents
 application startup.
 
+For the game module, sprite loading and GPU upload may overlap compilation.
+Source Sprite descriptors are published only after both succeed, as a complete
+batch before application initializers. A failed compilation result does not
+publish staged resources.
+
+All modules in a running or analyzed application share one Runtime. Embedding
+hosts allow one active application/analysis module session per process; end that
+session before starting another. Generated binding contracts are validated
+automatically after successful compilation when their module exports the
+generated registration hook. This validation does not execute script code.
+Generated native modules also wire their required foreign implementations
+automatically before function-body parsing. Their CMake integration rejects
+stale generation and missing native definitions; see
+[required implementations](embedding.md#required-module-implementations).
+
 Exactly one configured module must provide a run callback to run an application.
 Each runnable module owns its entry convention. The game module executes
 `game.entry` (default `main`), which must take no arguments and return `void`,
 then runs its main-thread event loop. API-only modules such as `system`
 do not provide a runnable entry.
+The `test` module instead runs registration file entries followed by their named
+cases. For ordinary `run`, select it in a separate test-project configuration,
+not alongside `game`.
+
+`nomad test` loads modules in `Test` mode, with the same host-owned Runtime and
+application VM used for execution. Modules own their test initialization and
+must not register their ordinary application runner in this mode. The test
+module supplies the run callback; the game module initializes headlessly and
+does not launch its entry or event loop. The host applies the same module
+callbacks and compilation rules without game-specific handling.
 
 `system.exit` requests orderly shutdown after the current script invocation.
 

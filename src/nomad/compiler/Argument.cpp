@@ -4,13 +4,100 @@
 
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
+#include <nomad/compiler/CompilerDiagnostic.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
-#include <nomad/script/VirtualMachine.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/VirtualMachine.hpp>
+
+#include <nomad/system/Path.hpp>
+#include <nomad/system/String.hpp>
 
 namespace nomad {
+
+std::unique_ptr<Argument> createSourceArgument(
+    const NomadIndex line,
+    const NomadIndex column,
+    const Type* type,
+    const ScriptCallableBase& function
+) {
+    switch (type->getRuntime()->getParameterShape(type)) {
+        case ParameterShape::SourceFile:
+            return createFileNameArgument(
+                line,
+                column,
+                type,
+                pathToUtf8(pathFromUtf8(function.getRelativeSourcePath()).filename())
+            );
+
+        case ParameterShape::SourceFunction:
+            return createFunctionNameArgument(line, column, type, function.getQualifiedName());
+
+        case ParameterShape::SourceLine:
+            return createLineNumberArgument(line, column, type);
+
+        default:
+            throw NomadBug("Source argument requires a compiler-supplied parameter type");
+    }
+}
+
+CallableId resolveCallbackFunction(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const NomadString& name,
+    const FunctionType* callbackType,
+    const NomadIndex line,
+    const NomadIndex column
+) {
+    auto* runtime = context->getRuntime();
+    const auto report = [&](const NomadString& message) {
+        context->addError(message, function != nullptr ? function->getPath() : context->getSourceName(), line, column);
+    };
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+    auto id = runtime->getScriptFunctionId(registeredName);
+    if (runtime->getFunctionOverloadCount(registeredName) > 1) {
+        std::vector<const Type*> types;
+        for (auto index = NomadIndex{0}; index < callbackType->getParameterCount(); ++index) {
+            types.push_back(callbackType->getParameterType(toNomadId(index)));
+        }
+
+        const auto resolution = runtime->resolveFunction(registeredName, types);
+        if (!resolution.isResolved()) {
+            report(describeResolveFailure(name, resolution));
+
+            return CallableId::INVALID;
+        }
+
+        id = runtime->getScriptFunction(resolution.id) != nullptr ? resolution.id : CallableId::INVALID;
+    }
+
+    const auto* callback = runtime->getScriptFunction(id);
+    if (callback == nullptr) {
+        report("Unknown callback function name '" + name + "'");
+
+        return CallableId::INVALID;
+    }
+
+    if (callback->getParameterCount() - callback->getCaptureCount() != callbackType->getParameterCount()) {
+        report("Callback function '" + name + "' has incorrect number of parameters");
+
+        return CallableId::INVALID;
+    }
+
+    for (auto index = NomadIndex{0}; index < callbackType->getParameterCount(); ++index) {
+        const auto expected = callbackType->getParameterType(toNomadId(index));
+        const auto actual = callback->getParameterType(toNomadId(index));
+        if (expected == nullptr || actual == nullptr || !expected->sameType(actual)) {
+            report("Callback function '" + name + "' parameter type mismatch at index " + toString(index));
+
+            return CallableId::INVALID;
+        }
+    }
+
+    return id;
+}
 
 
 //////////////////////////////////////////////////////////////////////////////
@@ -30,7 +117,12 @@ public:
     );
 
     [[nodiscard]] const Type* resolveOverloadType(CompilerContext* context, ScriptCallableBase* function) override;
+    [[nodiscard]] OverloadArgument getOverloadArgument(
+        CompilerContext* context,
+        ScriptCallableBase* function
+    ) override;
     [[nodiscard]] NomadIndex getStackValueCount() const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -80,35 +172,43 @@ private:
 };
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackArgument
+// DelegateCallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
-class EventCallbackArgument : public Argument {
+class DelegateCallbackArgument : public Argument {
 public:
-    EventCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, EventId eventId, CallableId functionId);
+    DelegateCallbackArgument(
+        NomadIndex line,
+        NomadIndex column,
+        const Type* type,
+        DelegateId delegateId,
+        std::unique_ptr<Argument> callback
+    );
 
     [[nodiscard]]
     NomadIndex getStackValueCount() const override { return 2; }
+    [[nodiscard]] bool usesReceiver() const override { return m_callback->usesReceiver(); }
 
 protected:
+    void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
 
 private:
-    EventId m_eventId;
-    CallableId m_functionId;
+    DelegateId m_delegateId;
+    std::unique_ptr<Argument> m_callback;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventDispatchArgument
+// DelegateDispatchArgument
 ///////////////////////////////////////////////////////////////////////////////
-class EventDispatchArgument : public Argument {
+class DelegateDispatchArgument : public Argument {
 public:
-    EventDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const EventDefinition& eventDefinition);
+    DelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
 
 protected:
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
 
 private:
-    const EventDefinition m_eventDefinition;
+    const DelegateDefinition m_delegateDefinition;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -180,12 +280,27 @@ bool ExpressionArgument::resolveExpression(CompilerContext* context, ScriptCalla
     return m_expression->resolve(context, function);
 }
 
+bool ExpressionArgument::usesReceiver() const {
+    return m_expression->usesReceiver();
+}
+
 const Type* ExpressionArgument::resolveOverloadType(CompilerContext* context, ScriptCallableBase* function) {
     if (!resolveExpression(context, function)) {
         return nullptr;
     }
 
     return m_expression->getType();
+}
+
+OverloadArgument ExpressionArgument::getOverloadArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function
+) {
+    OverloadArgument argument;
+    argument.type = resolveOverloadType(context, function);
+    argument.pending = argument.type == nullptr;
+
+    return argument;
 }
 
 void ExpressionArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
@@ -297,8 +412,15 @@ void CallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* f
 }
 
 void CallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
+    const auto* constructor = compiler->getRuntime()->getCallbackConstructor(getType()->asCallback());
+    compiler->addOpCode(OpCodes::op_push_this);
     compiler->addOpCode(OpCodes::op_id_push_v);
     compiler->addIndex(toNomadIndex(m_functionId.id));
+    compiler->addOpCode(OpCodes::op_create_native_object);
+    compiler->addId(constructor->getId().id);
+    compiler->addOpCode(OpCodes::op_pop_1);
+    compiler->addOpCode(OpCodes::op_pop_this);
+    getType()->emitMoveResultToStack(*compiler);
 }
 
 InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const {
@@ -311,7 +433,7 @@ InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const
     }
     if (function->getFunctionStart() == NOMAD_INVALID_INDEX) {
         throw AstException(
-            "Callback function '" + function->getName() +
+            "Callback function '" + function->getQualifiedName() +
             "' is not compiled; interpreter callbacks must reference compiled named functions",
             getLine(),
             getColumn()
@@ -334,49 +456,56 @@ InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const
         }
     }
 
-    return InterpreterValue(getType(), RuntimeValue{m_functionId.id});
+    const auto closure = context.getInterpreter().getVirtualMachine().createClosure(runtime, m_functionId);
+    RuntimeValue value;
+    value.setObjectValue(closure.get());
+
+    return InterpreterValue(getType(), value);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackArgument
+// DelegateCallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
-EventCallbackArgument::EventCallbackArgument(
+DelegateCallbackArgument::DelegateCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    EventId eventId,
-    CallableId functionId
+    DelegateId delegateId,
+    std::unique_ptr<Argument> callback
 ):
     Argument(line, column, type),
-    m_eventId(eventId),
-    m_functionId(functionId)
+    m_delegateId(delegateId),
+    m_callback(std::move(callback))
 {
 }
 
-void EventCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
+void DelegateCallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
+    static_cast<void>(m_callback->resolve(context, function));
+}
+
+void DelegateCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* function) {
+    m_callback->generateCode(compiler, function);
     compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_functionId.id));
-    compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_eventId.id));
+    compiler->addIndex(toNomadIndex(m_delegateId.id));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackArgument
+// DelegateDispatchArgument
 ///////////////////////////////////////////////////////////////////////////////
-EventDispatchArgument::EventDispatchArgument(
+DelegateDispatchArgument::DelegateDispatchArgument(
     const NomadIndex line,
     const NomadIndex column,
     const Type* type,
-    const EventDefinition& eventDefinition
+    const DelegateDefinition& delegateDefinition
 ):
     Argument(line, column, type),
-    m_eventDefinition(eventDefinition)
+    m_delegateDefinition(delegateDefinition)
 {
 }
 
-void EventDispatchArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
+void DelegateDispatchArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
     compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_eventDefinition.id.id));
+    compiler->addIndex(toNomadIndex(m_delegateDefinition.id.id));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -480,23 +609,23 @@ std::unique_ptr<Argument> createCallbackArgument(
     return std::make_unique<CallbackArgument>(line, column, type, functionId);
 }
 
-std::unique_ptr<Argument> createEventCallbackArgument(
+std::unique_ptr<Argument> createDelegateCallbackArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    EventId eventId,
-    CallableId functionId
+    DelegateId delegateId,
+    std::unique_ptr<Argument> callback
 ) {
-    return std::make_unique<EventCallbackArgument>(line, column, type, eventId, functionId);
+    return std::make_unique<DelegateCallbackArgument>(line, column, type, delegateId, std::move(callback));
 }
 
-std::unique_ptr<Argument> createEventDispatchArgument(
+std::unique_ptr<Argument> createDelegateDispatchArgument(
     NomadIndex line,
     NomadIndex column,
     const Type* type,
-    const EventDefinition& eventDefinition
+    const DelegateDefinition& delegateDefinition
 ) {
-    return std::make_unique<EventDispatchArgument>(line, column, type, eventDefinition);
+    return std::make_unique<DelegateDispatchArgument>(line, column, type, delegateDefinition);
 }
 
 std::unique_ptr<Argument> createFileNameArgument(

@@ -17,10 +17,11 @@ enum class IdentifierType {
     Statement,
     NativeFunction,
     ScriptFunction,
-    Event,
+    Delegate,
     Constant,
     DynamicVariable,
     ContextVariable,
+    HubProperty,
     FunctionVariable,
     Parameter,
     Receiver,
@@ -31,12 +32,13 @@ struct IdentifierDefinition {
     const Type* valueType = nullptr;
     union {
         CallableId nativeFunctionId = CallableId{};
-        EventId eventId;
+        DelegateId delegateId;
         VariableId variableId;
         NomadId parameterId;
         ConstantId constantId;
         DynamicVariableId dynamicVariableId;
         ContextVariableId contextVariableId;
+        PropertyId propertyId;
         CallableId functionId;
     };
 };

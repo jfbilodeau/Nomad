@@ -18,6 +18,14 @@ Type::Type(Runtime* runtime, const TypeId id, NomadString documentation):
     }
 }
 
+NomadString Type::getSourceTypeName() const {
+    return getTypeName();
+}
+
+const Type* Type::getActualType() const {
+    return this;
+}
+
 NomadIndex Type::getParameterStackValueCount() const {
     return getSize();
 }
@@ -422,7 +430,7 @@ bool Type::acceptsArgument(const Type* argumentType) const {
 }
 
 bool Type::isInternal() const {
-    return getTypeName().starts_with(FUNCTION_INTERNAL_NAME_PREFIX);
+    return getSourceTypeName().starts_with(FUNCTION_INTERNAL_NAME_PREFIX);
 }
 
 NomadString Type::toString(const RuntimeValue* value) const {
@@ -436,6 +444,12 @@ NomadString Type::toString(const RuntimeValue* value) const {
 bool Type::sameType(const Type* other) const {
     if (other == nullptr) {
         return false;
+    }
+
+    const auto* actualType = getActualType();
+    const auto* otherActualType = other->getActualType();
+    if (actualType != this || otherActualType != other) {
+        return actualType->sameType(otherActualType);
     }
 
     if (other == this) {
@@ -453,7 +467,7 @@ const FunctionType* Type::asCallback() const {
     return nullptr;
 }
 
-const EventType * Type::asEvent() const {
+const DelegateType * Type::asDelegate() const {
     return nullptr;
 }
 
@@ -499,7 +513,7 @@ NomadString getTypeDisplayName(const Type* type) {
     }
 
     const auto prefix = type->asEnum() == nullptr ? NomadString{} : NomadString{"enum "};
-    return prefix + type->getTypeName();
+    return prefix + type->getSourceTypeName();
 }
 
 } // namespace nomad

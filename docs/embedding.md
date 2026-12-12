@@ -28,17 +28,29 @@ Types and callables used by a context must remain valid.
 Neither the interpreter nor its context creates or owns a VM. Interpreters are
 noncopyable, and `interpreter.getVirtualMachine()` returns the borrowed VM by reference.
 
+Create an owning Runtime with `Runtime::create()`, which returns
+`std::unique_ptr<Runtime>`. Direct construction is private. The factory initializes
+the compiled-in core before returning; a core initialization failure throws.
+
 `Runtime::createVirtualMachine()` returns a new caller-owned VM. Retain that VM
 for repeated execution; Runtime does not cache or own an ordinary execution VM.
 Each VM has independent stacks, results, receivers, and execution state, while
 registered APIs and shared variables belong to their common runtime.
 
+`Runtime::getObjectCount()` counts all live NomadObjects, including strings.
+The string-only `NomadStringObject::getLiveCount()` and
+`RuntimeValue::getLiveStringCount()` diagnostics have been removed. Compare
+object counts over an appropriate ownership scope: retained values and shared
+empty values also contribute to the total.
+
 Use `machine->executeFunction(functionId, arguments)` to execute and discard a
 scalar/reference/void result without copying it. The overload taking a
 `RuntimeValue& returnValue` supplies an owned copy; free that copy through the
 function's return type. Supply separate output storage, not the VM's result
-register. Closure-pointer overloads provide the same ownership contract.
-Explicit struct arguments/results require typed interpreter calls instead.
+register. Closure-pointer overloads provide the same ownership contract; the
+no-result closure overload additionally discards full and empty struct results
+without copying them and restores the enclosing VM registers. Explicit struct
+arguments and returned struct values require typed interpreter calls instead.
 
 The host is responsible for calling `Runtime::initializeScripts()` before
 executing scripts that need shared initialization. VM execution does not
@@ -47,11 +59,157 @@ Runtime executes that once-only initialization using a temporary VM, then
 discards it.
 Raw VM `run` and prepared-frame execution retain their lower-level contracts.
 
+## Built-in core initialization
+
+`Runtime::create()` is the single public creation factory:
+
+```cpp
+#include <nomad/core/Bindings.hpp>
+#include <nomad/script/Runtime.hpp>
+
+auto runtime = nomad::Runtime::create();
+auto compiler = runtime->createCompiler();
+```
+
+The factory compiles the embedded core declarations, creates the canonical
+native-backed string type, and binds its generated foreign implementations
+before callers configure or compile optional modules. Core is compiled into
+`Nomad::Language`, not loaded as a DLL module. No SDK directory or source-file
+access is required, and core is available with no configured modules. Do not
+list it as an optional DLL module.
+
+Core registration runs outside the Runtime constructor. A failure propagates
+without returning a partially initialized Runtime. Repeating `registerCoreModule`
+on a ready Runtime is harmless; separate runtimes have separate metadata.
+The former `createForBootstrap()` factory and legacy string registrations are
+removed.
+
+Core source declares all existing string properties, methods, and the read-only
+indexer: `length`, `byteLength`, `isEmpty`, casing, trimming, case-sensitive
+searches, and `foreign prop [index:int]:int`. String indexing returns the Unicode
+code point as an integer, not a string. Other member behavior is unchanged.
+`byteLength` and `isEmpty` remain usable with malformed UTF-8. Operators retain
+their native registration. `StringBinding`
+aliases the generated core string handle; string parameters/results still use
+`NomadString`. Bindings retain no VM or Runtime; keep their Runtime alive.
+
+ModuleHost uses the same factory. Optional modules retain their shared
+compilation lifecycle; creating core does not run application initializers or
+the application entry point.
+
+### Native-backed source declarations
+
+For executable compilation, `foreign class` creates a type using a previously
+registered native class factory. It does not attach to an existing type or allocate ordinary
+ScriptObject storage:
+
+```nomad
+foreign class string
+    foreign prop length:int
+    foreign prop byteLength:int
+    foreign prop isEmpty:bool
+    foreign prop [index:int]:int
+    foreign fun contains text:string return bool
+    foreign fun endsWith text:string return bool
+    foreign fun startsWith text:string return bool
+    foreign fun toLower return string
+    foreign fun toUpper return string
+    foreign fun trim return string
+    foreign fun trimEnd return string
+    foreign fun trimStart return string
+end
+```
+
+Hosts register factories through `Runtime::registerNativeClassFactory`.
+The factory receives the owning Runtime and a reserved TypeId, and must return
+a closed ClassType with that owner, ID, and declared name. It runs only when
+the source declaration creates the type. Missing factories during executable compilation, duplicate type
+names, incompatible descriptors, and non-foreign members are rejected.
+No implicit constructor or stored-field initializer is added.
+
+`CompilationTarget::Analysis` can resolve foreign class interfaces without
+registered factories. Binding generation and source-only editor analysis use
+this path without loading native modules. A registered factory still takes
+precedence, including its validation errors; analysis does not replace a failed
+factory with source-only metadata.
+
+Source-only descriptors cannot be used for executable compilation or script
+initialization. For execution, create a fresh Runtime, register the actual
+native type factories before compiling the declarations, then bind their
+implementations before initialization. No object state or instances are created
+for source-only foreign class metadata.
+`Runtime::validateNativeBindings()` rejects these descriptors;
+`TypeManager::validateNativeClassFactories()` performs that descriptor-only
+check. Compiler phase callbacks can inspect `CompilerContext::getCompilationTarget()`
+to distinguish analysis from executable compilation.
+
+### Direct native binding POC
+
+Internally, the generated core interface provides `registerStringType<Native>(runtime)`
+before source compilation and `bindStringMembers<Native>(runtime)` after its
+declarations exist. Core uses the existing `NomadStringObject`; it adds no
+adapter object, separate state allocation, or host-handle forwarding on native
+calls.
+
+The implementation supplies a `TypeDescriptor` alias and exact native member
+signatures. The generated `StringImplementation` concept checks the descriptor
+constructor and members. Getters use `get<Property>(VirtualMachine&) const`,
+setters use `set<Property>(VirtualMachine&, value)`, and methods use their source
+name with the VM first. A method implementation may be const or non-const;
+either form must have the exact generated parameter and return types. Getter
+and setter constness requirements are unchanged. Parameters use the generated C++ value types, including
+const references for strings. Missing or incompatible declarations fail
+compilation; referenced methods without definitions fail native linking.
+
+Each generated entry point validates the native payload, marshals arguments,
+and calls the implementation directly. The string `getLength(machine)` overload
+counts Unicode code points; its existing parameterless `getLength()` remains
+the native byte count. The const `startsWith(machine, text)` method checks both
+strings for valid UTF-8 before comparing the full stored prefix.
+`getIndexedValue(machine, index)` and the generated
+`StringBinding::invokeGetIndexedValue(machine, index)` return a `NomadInteger`
+containing the Unicode code point; an embedded null returns zero. They reject
+malformed UTF-8, negative indices, and out-of-range indices.
+
+The casing and trimming methods return owning `NomadString` values. Generated marshalling
+returns an owned Nomad string without changing the receiver. The result remains
+valid after its receiver or invoking VM is released, while its Runtime lives.
+Unicode casing, embedded nulls, and malformed-UTF-8 errors follow the existing
+string method contract.
+
+This POC supports constructors, properties, methods, and read-only foreign
+indexers on factory-backed class interfaces, including opaque declarations with
+no members. Memberless interfaces still generate native type-registration and
+metadata-binding entry points; they do not add an implicit constructor.
+An indexer implementation uses
+`getIndexedValue(VirtualMachine&, indices...)`, with the generated argument and
+return types; it may be const or non-const.
+For each declared `foreign init`, generated native-backed bindings require an exact
+static `Native::create(VirtualMachine&, arguments...)` overload returning
+`Native*`. Argument types match the generated C++ interface, including
+`const NomadString&` for strings. The factory receives the caller's VM and
+transfers one owned reference to a non-null object. Do not retain the VM.
+Returning null or throwing reports a constructor failure; factories must release
+their own partially allocated state when throwing.
+
+Generate native-backed interfaces with the ordinary `nomad generate-bindings`
+command; no handwritten binding model or built native module is required.
+Use `register<Type>Type<Native>(runtime)` before executable compilation and
+`bind<Type>Members<Native>(runtime)` afterward to bind these factories alongside the
+class members. Missing or incompatible factory declarations fail compilation;
+declared factories without definitions fail linking. Only explicitly declared
+constructors are exposed. The built-in string still has no constructors.
+
+This does not change ordinary generated foreign implementation contracts or
+add writable string indexing. Generated host handles remain available for C++ callers
+invoking Nomad, but are not used on the direct native invocation path.
+
 ## Experimental generated script bindings
 
-`nomad generate-bindings <module-directory>` produces a C++ header, source, and
-`nomad-module.cmake` inventory. Generate explicitly and commit the outputs; use
-`--check` in a separate freshness check. See [CLI reference](cli.md#experimental-module-bindings)
+`nomad generate-bindings <module-directory>` produces a C++ header, binding source,
+module-registration source, and `nomad-module.cmake` inventory.
+Generate explicitly and commit the outputs; use
+`--check` to verify freshness without writing files. See [CLI reference](cli.md#experimental-module-bindings)
 for supported declaration shapes and dependency discovery.
 
 Consume the inventory explicitly; it never invokes a generator:
@@ -63,16 +221,80 @@ target_include_directories(my_host PRIVATE "${NOMAD_BINDING_INCLUDE_DIRECTORY}")
 target_link_libraries(my_host PRIVATE Nomad::Language)
 ```
 
+For the owning native module, use the generated CMake function:
+
+```cmake
+include("${MODULE_DIRECTORY}/generated/nomad-module.cmake")
+add_library(my_module SHARED Module.cpp Implementations.cpp)
+nomad_add_module_bindings(my_module)
+target_link_libraries(my_module PRIVATE Nomad::Language)
+```
+
+This includes `${NOMAD_BINDING_MODULE_SOURCES}` and enforces strict native
+linking: a missing required foreign implementation fails the module build.
+The inventory also rejects changed, added, or removed script inputs and changed
+generated files. Regenerate bindings before building after these changes.
+Line-ending differences between LF and CRLF do not invalidate the inventory.
+These checks do not run the generator during a build.
+
+The module source exports `getModuleBindings`, which lets `ModuleHost` automatically
+validate/register the generated contracts after successful compilation, including
+VM-less analysis, and before script initialization. Do not compile this
+module-only source into hosts combining bindings from several modules: each DLL
+has one such entry point. Merely loading or registering a DLL does not require
+its script types to have been compiled.
+
+The generated module state borrows its session's Runtime; it does not own it or
+retain a VM. Resolved metadata stays in the Runtime-owned cache. The host clears
+that borrowed state during teardown before unloading the DLL, allowing a later
+session to register a different Runtime even when the library remains loaded.
+Contract validation errors are compilation diagnostics and prevent startup.
+The same generated module entry automatically wires required foreign
+implementations during the existing parse phase, before function bodies need
+generic specializations. No handwritten bind-all call is required.
+Custom DLL hosts can obtain the `ModuleBindingCallbacks` table through
+`GetModuleBindingsFn`: call its non-null `bindImplementations(runtime)` callback
+after declaration collection and before parsing bodies, `registerBindings(runtime)` after successful
+compilation and `releaseBindings()` after runtime teardown, before unloading
+the DLL. Registration against a different Runtime without releasing the previous
+module state fails explicitly. Rebuild native modules and hosts together against
+the same SDK.
+
 Generated names live in `nomad::generated::<module-name>` with module hyphens
 changed to underscores. Qualified script type names use underscores in C++;
 for example `log.FileSinkConfiguration` becomes `log_FileSinkConfiguration`
 in `nomad::generated::log`. Stored fields expose `getXXX()` and `setXXX(value)`.
-Enum names and numeric mappings are preserved. Unsupported names and collisions
-are errors rather than silently renamed APIs.
+Enum numeric mappings and script names are preserved. Enum members that are C++
+keywords receive a trailing underscore in C++ (`static` becomes `static_`);
+other member names are unchanged. Collisions after escaping and other unsupported
+names are errors.
 
-Generated wrappers remain class-based. Struct declarations and struct-valued
-binding fields are rejected, including one-slot and empty structs; use the
-typed interpreter APIs below for complete struct values instead.
+The generator supports class and struct fields, properties, methods,
+and constructor overloads, plus hub variables, constants, properties, and
+functions. Fields and callable signatures can contain primitive, string, enum,
+class, named delegate, complete struct values, including empty structs, and
+writable one-dimensional arrays with non-array elements. Referenced dependency
+types receive wrappers; unrelated dependency declarations are omitted. Generated
+type wrappers are trusted C++ interfaces: private members, setters, and constructor
+overloads are accessible without relaxing Nomad source visibility.
+
+Generated method and hub-function names start with `invoke`, followed directly
+by the capitalized source name: `setVel` becomes `invokeSetVel`, not
+`invoke_SetVel`. Overloads keep the same generated name. Stored-variable and
+property accessors retain their `get`/`set` names, so a `vel` property can coexist
+with a `setVel` method without a C++ naming conflict. Leading underscores are
+preserved after the prefix: a private `_v` field exposes `get_v` and `set_v`.
+Constructors, binding helpers, and delegate invocation retain `create`, `bind...`,
+and `invoke`, respectively.
+
+Generation analyzes scripts without running them or loading native modules.
+Anonymous callback signatures and other generic value types are unsupported. Stored hub struct variables
+are also unsupported; use a struct-valued hub property or function instead.
+General class/struct/hub usage is described under
+[bound wrappers](#runtime-type-adapters-and-bound-wrappers).
+
+Configuration classes with primitive/enum fields and a single parameterless
+constructor retain the existing interface below.
 
 Enum fields additionally expose an integer getter and setter overload:
 
@@ -127,35 +349,35 @@ Bundle pointers remain placeholders, not forwarding types; use resolved native
 signatures or runtime type lookup after compilation.
 
 Compile the module scripts into the host runtime before using a wrapper.
-`ModuleHost` includes selected modules' scripts automatically. Bare runtimes
-must compile those declarations explicitly.
+`ModuleHost` includes selected modules' scripts automatically and invokes the
+generated DLL registration hook when the owning module includes it. Bare runtimes
+must compile those declarations explicitly; ordinary generated value operations
+and `bind(runtime)` still validate their contracts on demand.
 
 ```cpp
 #include <nomad/generated/log/Bindings.hpp>
-#include <nomad/modules/ScriptBindings.hpp>
+#include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 // runtime already contains the compiled module script declarations.
-nomad::ScriptBindings bindings(runtime);
 nomad::VirtualMachine machine(&runtime);
 using Settings = nomad::generated::log::log_FileSinkConfiguration;
-const auto& binding = Settings::bind(bindings); // Optional eager validation and cache initialization.
-auto settings = Settings::create(bindings, machine);
+const auto& binding = Settings::bind(runtime); // Optional eager validation.
+auto settings = Settings::create(machine);
 settings.setDirectory("logs");
-auto sameObject = Settings(bindings, settings.getObject());
+auto sameObject = Settings(machine, settings.getObject());
 ```
 
-- `create(bindings, machine)` runs the ordinary script constructor and class field
+- `create(machine)` runs the ordinary script constructor and class field
   initializers. Defaults are not copied into C++. Compiling/generating bindings,
   wrapping an existing receiver, and copying a wrapper do not run initializers.
-- The first `bind(bindings)`, construction, or wrapping validates the runtime-local class, exact stored-field
+- The first `bind(runtime)`, construction, or wrapping validates the runtime-local class, exact stored-field
   names and types, ordinary zero-argument constructor, and referenced enum
-  names/numeric mappings. Native properties and unsupported shapes are rejected.
-  The helper caches the resolved class, constructor ID, property IDs, field
-  indexes. Equivalent contracts share one immutable binding in
-  that helper, never global mutable IDs. Subsequent wrappers reuse it. Separate
-  helpers have independent caches, even when associated with the same runtime.
-- Generated classes derive from `ScriptBindingObject`, inheriting receiver
+  names/numeric mappings. Accessor properties and unsupported shapes are rejected.
+  The helper caches the resolved class, constructor ID, member-variable IDs, field
+  indexes. Equivalent contracts share one binding in the Runtime-owned cache,
+  never global mutable IDs. All VMs belonging to that Runtime reuse it.
+- Configuration-class wrappers derive from `ScriptBindingObject`, inheriting receiver
   ownership, `getObject()`, `getRuntime()`, and `getBinding()`. Field accessors use
   numeric contract slots mapped to cached runtime field indexes, not string
   lookups or repeated schema validation. Contract slots are independent of script
@@ -165,24 +387,497 @@ auto sameObject = Settings(bindings, settings.getObject());
   Copies retain another reference; moves transfer it. Destruction releases it.
   `getObject()` is borrowed; use `addRef()` if retaining it beyond the wrapper.
   No `shared_ptr` is put in a `RuntimeValue`.
-- The runtime must outlive the helper, wrappers, and receivers. The helper must
-  outlive all returned binding references and wrappers that use them. Do not
+- The runtime owns the cache and must outlive returned binding references,
+  reference-valued wrappers, and receivers. Do not
   unload or replace registered types/bytecode while wrappers are live. Neither
-  helpers nor wrappers extend runtime lifetime or make access thread-safe.
+  bindings nor wrappers extend runtime lifetime or make access thread-safe.
 - Wrong runtime, VM, class receiver, missing declarations, field-type mismatch,
   and enum mapping mismatch throw `NomadException`.
   Moved-from handles cannot be accessed. Strings cross the interface by value
   with their full length, including embedded nulls.
 
 `<nomad/modules/ScriptBindingObject.hpp>` supplies the shared wrapper base.
-`ScriptBindings::getClassBinding(contract)` retains its own contract snapshot, so
+`Runtime::getScriptBindings()` returns the canonical runtime-owned cache; hosts
+do not need to construct or retain a separate `ScriptBindings`.
+Its `getClassBinding(contract)` retains a contract snapshot, so
 the input contract need not outlive the call. The returned `ScriptClassBinding`
-and all wrappers must remain within the helper's and runtime's lifetimes. Its primitive slot
+and reference-valued wrappers must remain within the runtime's lifetime. Its primitive slot
 accessors check bounds and access types; integer access can also read/write a
 contracted enum without validating its numeric value.
 
 Host-side binding support is available under `<nomad/modules/...>`, including
 `BindingGenerator.hpp` for programmatic generation.
+
+## Source-declared foreign bindings
+
+Foreign declarations use ordinary class/struct/hub metadata and existing native
+call instructions. Module registration configures compilation; module and user
+sources compile together. Use `ModuleCallbacks::compilationCompleted` to attach
+C++ implementations after the declarations are available.
+
+Nomad uses the contextual `foreign` modifier; the C++ `Native*` API names below
+remain unchanged.
+
+`Runtime::bindNativeFunction(id, function)`, `bindNativeMethod(id, function)`,
+and `bindNativeConstructor(id, function)` accept existing callable IDs and
+`NativeFunctionFn` callbacks. They do not register another signature. An invalid
+target kind/ID or empty callback throws `NomadException`; a successful binding
+may be replaced later without freezing declarations.
+
+For a foreign property, obtain its getter/setter callable IDs from property
+metadata. Class/struct accessors are native methods; hub accessors are native
+functions. Bind only declared accessors. The implicit setter parameter is named
+`value` and has the property's declared type.
+
+`declareNativeFunction`, `declareNativeMethod`, and `declareNativeConstructor`
+register signatures without requiring callbacks. Ordinary `registerNative*`
+APIs still require their implementations. `registerAccessorProperty` connects
+class/struct method accessors; `registerHubAccessorProperty` connects hub
+function accessors. Both accept native or Nomad callables. The former
+`registerScriptAccessorProperty` API has been replaced.
+
+`Runtime::validateNativeBindings()` reports missing native implementations.
+Application startup validates bindings before script initializers and entry
+execution; `initializeScripts()` also validates before starting initialization.
+Missing-binding failures do not execute initializers and can be retried after
+binding the implementation. Source-only analysis does not require bindings and
+does not execute them.
+
+C++ native constructors keep their existing allocation/initialization contract:
+return an owned, non-null object reference for class construction, or populate
+the supplied typed storage for struct construction. Host code must supply
+compatible receiver/storage pairing and initialize any required Nomad fields;
+foreign declarations do not unify native and script allocation paths.
+
+### Foreign function template bindings
+
+Source foreign free/hub function templates have their own
+`NativeFunctionTemplate` metadata in the Runtime callable catalog. Their
+declaration IDs are not executable native functions.
+`Runtime::getNativeFunctionTemplate(id)` borrows that metadata; ordinary
+`getNativeFunction(id)` returns null for a template declaration. Parameter and
+return spelling is available through `Callable::getParameterTypeName(index)` and
+`getReturnTypeName()`, including generic patterns.
+
+Bind the source declaration using
+`Runtime::bindNativeFunctionTemplate(id, factory)`. The factory receives the
+inferred type arguments, concrete parameters, and concrete return type, and
+returns an ordinary `NativeFunctionFn`. It may capture the supplied type pointers,
+which belong to the Runtime; do not retain references to the supplied vectors.
+The generated callback receives the caller's VM through the existing native-call
+contract. It must obey the ordinary result ownership and aggregate-storage rules.
+The VM result register is borrowed scratch. Build an owned copy in initialized
+local storage and transfer it with `setResult`; do not use `getResult()` as an
+owned destination for `Type::copyValue`.
+
+For a source declaration such as:
+
+```nomad
+foreign fun empty signature:delegate<Callback> return Callback[]
+```
+
+a host using the fundamental language runtime can bind:
+
+```cpp
+runtime.bindNativeFunctionTemplate(
+    runtime.getFunctionId("empty"),
+    [](
+        const std::vector<const nomad::Type*>&,
+        const std::vector<nomad::Parameter>&,
+        const nomad::Type* returnType
+    ) -> nomad::NativeFunctionFn {
+        const auto* array = dynamic_cast<const nomad::Array1Type*>(returnType);
+        if (array == nullptr) {
+            throw nomad::NomadException("Expected an Array1 specialization");
+        }
+
+        return [array](nomad::VirtualMachine* machine) {
+            nomad::RuntimeValue result;
+            array->initValue(&result);
+            machine->setResult(result);
+        };
+    }
+);
+```
+
+Include `<nomad/collections/Array1Type.hpp>` and
+`<nomad/collections/Array1dObject.hpp>` alongside the Runtime/VM headers.
+Array types are registered automatically by Runtime and are supplied by
+`Nomad::Language`; no collections module is required for this binding.
+The source array spellings normalize to the existing native descriptors:
+`T[]` and `T[*]` use `Array1<T>`, and two/three stars use `Array2<T>`/`Array3<T>`.
+`Type::getTypeName()` preserves those native names; `getSourceTypeName()` reports
+the bracket spelling for mutable arrays. No additional storage type is created.
+Concrete specializations are shared across VMs in the Runtime and reused for the
+same inferred type arguments. Binding after compilation populates already
+created specializations. Replacing a factory updates those implementations
+without freezing declarations.
+
+Invalid IDs, empty factories, and factories returning empty callbacks raise
+`NomadException`. Binding prepares existing implementations before replacing the
+factory; a failing replacement does not publish an empty implementation.
+Startup validation requires factories even for unused template declarations.
+Source-only compilation and analysis do not require or execute implementations.
+
+Readonly `Runtime::resolveFunction`/`resolveCallables` do not instantiate
+templates; use the compiler or Interpreter source-call path for inference.
+`Runtime::specializeNativeFunctionTemplate` registers a validated concrete
+signature and returns its ordinary native callable ID.
+
+Generated public hub bindings support foreign function templates through
+specialization factories. A template does not receive a concrete invocation
+wrapper: its generated `bind<Name>Factory` helper accepts the ordinary
+`NativeFunctionTemplateFactory` signature. The owning module must define the
+generated `create<Name>Specialization` implementation entry point.
+Overloaded generic declarations that would share the same factory-helper name
+are rejected during generation.
+
+### Required module implementations
+
+For each source foreign class or public hub callable, generation declares a
+`<Type>ForeignImplementation` or `<Hub>ForeignImplementation` class in
+`Bindings.hpp`. Define every declared function in the owning module's C++
+sources. The generated module entry references each definition automatically.
+
+For example:
+
+```cpp
+namespace nomad::generated::sample {
+
+NomadObject* sample_CounterForeignImplementation::construct(
+    VirtualMachine&,
+    NomadInteger initial
+) {
+    return new CounterObject(initial);
+}
+
+NomadInteger sample_CounterForeignImplementation::getValue(
+    VirtualMachine&,
+    const sample_Counter& receiver
+) {
+    return static_cast<CounterObject*>(receiver.getObject())->getValue();
+}
+
+NomadInteger sample_CounterForeignImplementation::invokeAdvance(
+    VirtualMachine&,
+    const sample_Counter& receiver,
+    NomadInteger amount
+) {
+    return static_cast<CounterObject*>(receiver.getObject())->advance(amount);
+}
+
+} // namespace nomad::generated::sample
+```
+
+Required methods and hub functions use `invoke<Name>`, properties use
+`get<Name>`/`set<Name>`, and constructors use `construct`. Every declared
+overload and accessor needs its own definition, including private class members
+and setters. Definitions take the active `VirtualMachine&` explicitly and
+instance definitions also borrow the generated receiver handle. Constructors
+transfer an owned, non-null `NomadObject*`; the host remains responsible for
+compatible native allocation and storage.
+
+For a class declaration such as `foreign prop [index:int]:string`, define
+`invokeGetIndexedValue(VirtualMachine&, const <Type>&, NomadInteger)` on its
+generated `<Type>ForeignImplementation`. The result uses the ordinary generated
+C++ value type, such as `NomadString` here. Multiple index counts generate C++
+overloads. Generated host handles expose `invokeGetIndexedValue(machine, ...)`;
+manual bindings use `bindGetIndexedValue<Receiver>(runtime, callback)`.
+These C++ names do not add a named Nomad method: source code uses `value[index]`.
+
+Foreign templates instead require a factory returning `NativeFunctionFn` from
+the type-argument vector, resolved parameter vector, and resolved result type.
+Factories run during specialization, without a VM. Their returned callbacks
+receive the actual caller's VM through the existing native callback interface.
+
+A definition with an incompatible signature fails C++ compilation. An omitted
+definition fails native linking, even if no script currently calls it. Added
+foreign declarations first fail the CMake freshness check; after regeneration
+their missing definitions fail linking. Runtime-loaded source overrides still
+receive shared binding-contract validation, since they are not visible to the
+C++ compiler. These checks do not freeze Runtime declarations or prevent rebinding.
+
+Generation rejects unsupported owned foreign declarations rather than silently
+leaving them outside the required contract. This includes foreign struct
+receivers, foreign free functions outside hubs, and inaccessible foreign owners
+or file-private hub declarations. Such language declarations remain available
+to hosts using the manual runtime APIs instead of generated module contracts.
+
+### Generated implementation-binding helpers
+
+`generate-bindings` emits a separate `<Type>ForeignBindings` class for foreign
+class callables and `<Hub>ForeignBindings` for public foreign hub callables.
+Qualified Nomad names are flattened in the same way as other generated names.
+These lower-level helpers remain available to embedded hosts and for deliberate
+runtime rebinding. They do not replace the required definitions in an owning
+generated module. Do not register duplicate signatures or manually unpack VM
+arguments when a typed helper is available.
+
+For `sample.Counter`, for example:
+
+```cpp
+using CounterBindings = nomad::generated::sample::sample_CounterForeignBindings;
+
+CounterBindings::bindConstructor<CounterObject>(
+    runtime,
+    [](nomad::NomadInteger initial) {
+        return new CounterObject(initial);
+    }
+);
+CounterBindings::bindGetValue<CounterObject>(
+    runtime,
+    [](const CounterObject& object) {
+        return object.getValue();
+    }
+);
+CounterBindings::bindAdvance<CounterObject>(
+    runtime,
+    [](CounterObject& object, nomad::NomadInteger amount) {
+        return object.advance(amount);
+    }
+);
+```
+
+`CounterObject` must derive from `NomadObject`. Constructor callbacks transfer an
+owned, non-null pointer; method/accessor callbacks borrow a correctly paired C++
+receiver by reference. The host remains responsible for compatible allocation
+and field storage. Hub callbacks take only their declared parameters.
+
+Helpers are named `bind<Method>`, `bindGet<Property>`, `bindSet<Property>`, and
+`bindConstructor`. Overloads are selected by the callback's exact C++ signature,
+without repeating Nomad parameter names or types at the binding site. Private
+class methods/constructors and private setters can be bound by the trusted host
+and invoked through the generated type wrapper.
+Referenced dependency types do not gain implementation-binding helpers.
+
+Parameter/result mappings are the same as generated wrappers: `NomadBoolean`,
+`NomadInteger`, `NomadFloat`, `NomadString`, generated enums, class-reference
+wrappers, generated named-delegate wrappers, and full struct-value wrappers. Numeric and enum types must match
+exactly; no implicit C++ numeric conversions are accepted. Parameters may use
+values or const references when copyable; noncopyable wrappers use const
+references. Return values are owned values, or `void`. Strings retain embedded
+nulls; struct arguments/results are independent snapshots. Enum values preserve
+their underlying integer without imposing a range restriction.
+
+Writable one-dimensional `T[]` and `Array1<T>` values map directly to the existing
+`nomad::Array1dObjectRef`, including in fields, properties, constructors, delegate
+signatures, and foreign callbacks. No per-element collection wrapper is generated.
+Aliases share the ordinary Nomad array and mutations; returning an array does
+not copy its elements. Zero-length arrays remain real array objects. Null C++
+references, wrong payloads, and incompatible element types or runtimes raise
+`NomadException` rather than becoming an empty array.
+
+Use the existing `Array1dObject` constructors and `getValue`/`setValue` methods
+for native access. Construct it with the receiving runtime's element descriptor
+and retain it with `Array1dObjectRef`. These references do not retain a VM or the
+runtime's type metadata; release them before that runtime is destroyed.
+Different element types share the same C++ reference type, so overloads that
+would have identical C++ signatures are rejected during generation.
+
+Copyable non-generic lambdas, free-function pointers, and matching `std::function`
+callbacks are supported. Mutable capture state persists across calls. Null/empty
+callbacks, wrong callable categories, stale signatures, and incompatible
+reference-valued results raise `NomadException`. A binding may be replaced; a failed replacement
+does not install an empty callback.
+
+Declaration-binding helpers take `Runtime&` and work without a VM. Generated
+wrappers acquire the cache from the active VM's Runtime automatically. Captured
+references must outlive the callback's use. Do not
+retain references to callback argument wrappers after returning; copy the value
+or typed object/delegate handle instead. Struct values and ordinary class handles
+retain neither an interpreter nor a VM. Reference-valued fields must still belong
+to the runtime receiving them. Scalar/string-only structs can be passed between
+runtimes with matching generated layouts.
+Callback exceptions follow the existing VM contract; these helpers add no global
+unwind policy or thread safety.
+
+Anonymous callback signatures, read-only/multidimensional/nested arrays, and other
+concrete generic collection signatures remain unsupported by typed wrappers.
+Foreign function templates use factory bindings
+as described above. Ordinary Nomad callables do not receive required native
+implementation entry points.
+
+## Runtime type adapters and bound wrappers
+
+`TypeAdapter` resolves a `BindingType` contract against one runtime. Contracts
+describe the stored variables, properties, method signatures, and constructor
+overloads a wrapper uses; additional class members are allowed. Generated struct
+contracts require the exact physical layout, including private fields and nested
+structs. Changed field types, ordering, counts, or widths require regenerating
+bindings. Each requested
+signature must match exactly, including its return type. Missing members or
+incompatible types raise `NomadException` when the adapter is bound.
+
+`ScriptBindings::getTypeAdapter(contract)` owns a contract snapshot and caches
+the resolved type, member IDs, field indexes/offsets, accessor IDs, and callable
+IDs. Obtain it through `Runtime::getScriptBindings()`; all VMs in one Runtime
+share the cache, which does not retain any VM. Equivalent contracts reuse the
+same adapter. Failed binding
+does not publish an adapter. Existing generated configuration-class bindings use
+the same metadata resolver and keep their stricter shape and enum contracts.
+Adapters do not freeze declarations or automatically rebind later overloads.
+
+`HubAdapter` resolves a `BindingHub` contract, and
+`ScriptBindings::getHubAdapter(contract)` caches hub, variable, constant,
+property/accessor, and function IDs independently of object/struct adapters.
+`HubWrapper` exposes live hub state without an object receiver. Its functions
+and computed properties take the caller's VM explicitly and use the existing
+typed execution machinery. No interpreter or VM is retained. Multiple facades for the
+same hub observe the same variable state.
+
+`ObjectTypeWrapper` holds only an owning reference to an existing `NomadObject`.
+It does not retain an adapter, binding cache, VM, interpreter, or allocated
+receiver. Construction and each operation take the required adapter explicitly;
+properties and methods also take an interpreter. It supports stored fields, script properties,
+native callback properties, and methods through the existing interpreter APIs.
+A native object must match its registered C++/Nomad pairing; objects without
+script storage do not expose a runtime type tag for the wrapper to verify.
+
+`StructTypeWrapper` either borrows an `InterpreterStorage&` or owns a copy of an
+`InterpreterValue`. Stored fields use cached offsets; properties and methods
+invoke their actual Nomad callables. This dynamic-storage facade remains available
+for handwritten host contracts; generated structs no longer derive from it.
+The low-level facades offer field, property, and method operations with
+contract slot indexes. These return or accept complete typed `InterpreterValue`
+values, including structs and empty values. Receiverless methods use ordinary
+function invocation. Host access remains trusted, including private setters
+explicitly requested by a handwritten contract.
+
+Generated ordinary classes use pointer-sized `ObjectTypeWrapper` handles and
+still reference ordinary `ScriptObject` instances or registered native objects.
+Copying a class handle retains the same object; it does not allocate another
+object or receiver. Hubs use `HubWrapper`. Qualified names use underscores;
+hub wrappers add a `Hub` suffix, so `api.nested` becomes `api_nestedHub`.
+Class/struct constructors, including private constructors, expose
+`create(machine, arguments...)`. Instance
+methods, computed properties, wrapping existing values, and stored class-field
+access also take the caller's VM. The generated API has no `Interpreter`
+overloads or explicit `ScriptBindings` parameters. Calls still use the existing
+typed interpreter machinery internally, without storing its temporary facade.
+Receiverless methods are static C++ functions. Declaration validation uses
+`bind(runtime)`, including in VM-less analysis.
+
+Generated structs own an inline `std::array<RuntimeValue, N>` with no contextual
+pointers or per-value storage allocation. Stored scalar/string/enum access does
+not need a VM; other stored fields take the VM for runtime-local type validation.
+Reference-free structs are standard-layout and trivially copyable. Structs with
+owned strings, objects, or delegates retain/release those slots during ordinary
+C++ copy, move, assignment, and destruction; nested struct values are copied
+while their object/delegate fields remain shared references. Constructors still
+run the actual Nomad initializers and constructor bodies. The public C++ default
+constructor on reference-free values only clears slots; use `create` for Nomad
+defaults. Reference-owning values must be constructed from Nomad or typed storage.
+
+Computed struct getters and instance methods are non-const C++ calls because
+Nomad code can mutate the receiver. Stored-field getters remain const. Executing
+Nomad code still uses ordinary call-frame and argument/result storage; inline
+values do not promise allocation-free invocation.
+
+### Generated delegate wrappers
+
+Each public named delegate produces a copyable C++ wrapper derived from
+`CallbackTypeWrapper`. For example, `delegate api.Measure value:int return int`
+produces `api_Measure`. It retains the existing `ClosureRef`; copying the wrapper
+preserves closure identity and does not recapture surrounding values.
+
+Construct a wrapper from `(machine, closureRef)` or
+`(machine, interpreterValue)`. The value must have a compatible delegate
+signature and belong to the same runtime; a nonempty closure must reference a
+compiled script function registered in that runtime. Incompatible values throw
+`NomadException`. `(machine)` constructs an unbound value. Unbound delegates
+can be stored, passed, and returned without becoming valid call targets.
+
+Call `operation.invoke(machine, arguments...)` for typed arguments and a
+typed result. Nomad source uses `MyDelegate.invoke arguments... operation`;
+the C++ wrapper uses the same type-level callable on the supplied VM and
+supports void results, strings with embedded nulls, enums, object references,
+complete/empty structs, and other named delegates. The VM must belong
+to the wrapper's runtime; unbound invocation fails explicitly. Callback
+exceptions propagate without changing the saved captures.
+
+Low-level host calls to a delegate's `invoke` function also pass its declared
+arguments first and the target delegate last. The generated C++ method signature
+is unchanged. For recursive signatures where an argument has the same delegate
+type as the target, type checking cannot detect a reversed target.
+
+Delegate wrappers do not retain an interpreter or VM. Their runtime-owned
+metadata must outlive the delegate wrapper. Object/struct results retain no
+execution context, so the supplied VM only needs to live through the
+call. `getClosure()`
+borrows the retained `ClosureRef`; copy it to retain a separate reference.
+`getValue()` returns an owned typed `InterpreterValue`.
+
+Generated foreign helpers accept/return the corresponding typed delegate
+wrappers, not callable IDs or arbitrary C++ lambdas. A foreign implementation
+may copy a delegate argument for later invocation. Creating a Nomad delegate
+from an arbitrary C++ callable is not supported by these wrappers.
+
+The game module supplies generated integer `nomad::generated::game::Point` and
+`nomad::generated::game::Rectangle` wrappers, and floating-point
+`nomad::generated::game::PointF` and `nomad::generated::game::RectangleF` wrappers.
+Use the `F` names for existing Entity/physics geometry; the base names now use
+`NomadInteger` fields and constructor arguments. The former handwritten
+`NomadPoint`/`NomadRectangle` headers and names are removed without aliases:
+
+```cpp
+#include <nomad/generated/game/Bindings.hpp>
+#include <nomad/script/VirtualMachine.hpp>
+
+// Compile the game module scripts and initialize the runtime before construction.
+using PointF = nomad::generated::game::PointF;
+using RectangleF = nomad::generated::game::RectangleF;
+auto point = PointF::create(machine, 10.0f, 20.0f);
+point.setX(12.0f);
+point.invokeMove(machine, 3.0f, -2.0f);
+
+auto rectangle = RectangleF::create(
+    machine,
+    0.0f,
+    0.0f,
+    100.0f,
+    50.0f
+);
+auto corner = rectangle.getTopLeft(machine);
+corner.invokeMove(machine, 10.0f, 5.0f); // Changes the PointF, not the RectangleF.
+```
+
+These wrappers expose named field getters/setters, `invokeMove`, and the rectangle's
+read-only properties. `getTopLeft()` and `getSize()` return independent owned
+point snapshots of the corresponding coordinate type. Nomad constructors and
+computed accessors run the supplied Nomad code rather than reproducing it in C++. Construction from
+`PointF(machine, interpreterValue)` or `PointF(machine, storageSpan)` copies the
+complete value and validates its layout; neither form borrows storage or runs a
+constructor. `toValue(machine)` creates an owned typed `InterpreterValue` for
+marshalling without colliding with a field accessor named `getValue()`.
+
+Use ordinary C++ copying for independent struct values. Moving an inline value
+does not preserve its slot address; regenerate pointers/spans from the new
+owner. Reference-free moves can leave the source unchanged. Reference-owning
+moves clear the source's slots; string-field access on an unbound/moved-from
+value raises `NomadException`. `getStorage()` borrows read-only slots;
+`getReference()` exposes mutable or const contiguous slots for existing VM
+storage APIs. These views expire when their owning value is destroyed and must
+not be retained across moves. Raw mutation must honor each slot's type and
+reference ownership. Use existing interpreter storage/receiver APIs when
+borrowing a live Nomad struct rather than copying it.
+
+Generated class references are non-null wrappers, not optional values.
+A null or incompatible class reference raises `NomadException` when wrapped;
+game objects and native resources keep their existing removal/validity checks
+when used. Class-valued fields, parameters, and results retain
+normal reference semantics; struct-valued results are owned snapshots and need
+explicit assignment to write back. Strings preserve their full length,
+including embedded nulls.
+
+Generated ordinary class handles and inline structs do not retain
+`ScriptBindings`, adapters, a VM, or an interpreter. Runtime-owned metadata must
+still outlive referenced ScriptObjects, closures, and native resources. A
+scalar/string-only value can outlive the runtime; its field access and cleanup
+need no metadata. Legacy generated configuration-class handles and hub/delegate
+facades borrow cached metadata owned by the Runtime, not a separately owned
+cache. No generated wrapper retains an interpreter or VM. Wrappers do not
+make VM access thread-safe or extend runtime lifetime. C++-only declaration analysis and
+game-object adoption remain separate work.
 
 ### C++ logging
 
@@ -491,7 +1186,7 @@ Classes and structs are composite types; an empty struct is still a struct and
 not `void`. Use `asClassType()`, `asStructType()`, or `asCompositeType()` when you
 need the corresponding descriptor instead of a boolean result.
 
-`CompositeType::getProperty(name)` and `getMethod(name)` return borrowed
+`CompositeType::getVariable(name)`, `getProperty(name)`, and `getMethod(name)` return borrowed
 descriptors or `nullptr` when absent. Method lookup includes native and script
 declarations owned by the composite, even when not indexed for native-member
 lookup. It returns the first declaration for an overloaded name without
@@ -533,13 +1228,13 @@ runtime ownership and catalog identity.
 callback types, and ordinary value parameters. A null type has ordinary value
 shape. The query does not register types or validate names.
 `Runtime::getParameterShape` exposes the same classification. Constructor
-inference permits omitted arguments for the hidden source shapes (`$file`,
-`$function`, and `$line`).
+inference permits omitted arguments for source parameters (`filename`,
+`$function`, and `linenumber`).
 
 The existing Runtime lookup methods remain available with the same behavior.
 Finalize layouts through `runtime.getTypeManager().finalizeCompositeFieldLayout(id)`.
 Declare stored fields with
-`TypeManager::registerScriptClassProperty` or `registerScriptStructProperty`.
+`TypeManager::registerScriptClassVariable` or `registerScriptStructVariable`.
 Register native class accessors with `Runtime::registerNativeClassProperty`.
 Register class methods and constructors with the explicit
 native/script class APIs on Runtime. The runtime also exposes
@@ -557,9 +1252,9 @@ same owner constructor catalog.
 The former TypeManager execution-member registration entry points have no
 forwarding aliases. Register methods, constructors, native properties, indexers,
 and iterable factories directly on Runtime. Type declarations, stored-field
-declarations, layout finalization, and type/property catalogs remain on TypeManager.
-Property IDs still come from that catalog; registered properties are available
-through both TypeManager and Runtime lookups.
+declarations, layout finalization, and variable/property catalogs remain on TypeManager.
+Member-variable and property IDs come from separate catalogs; both categories
+are available through TypeManager and Runtime lookups.
 
 Struct constructor callables return `void`; `Constructor::getConstructedType()`
 identifies the struct value produced by construction. Their call layout includes
@@ -570,14 +1265,14 @@ Class factories still return their declared constructed class type.
 
 Registered native and script struct constructors support `new` expressions into
 local destinations, including staged assignments, argument copies, returns,
-and class property initializers. Compiled source can declare closed structs with
+and class field initializers. Compiled source can declare closed structs with
 field initializers, constructor-inferred fields, overloaded `init` bodies, and
 methods. Structs may be nested inline in structs and classes. Copies, ordinary
 parameters, and returns have independent struct storage; contained class fields
 retain reference semantics. Methods mutate their stored receiver. Empty structs
 occupy no slots but still run constructor and method side effects. The interpreter
 supports owned struct values, construction, and free-function arguments/results;
-it can also read and assign stored struct properties through named, frame-backed,
+it can also read and assign stored struct variables through named, frame-backed,
 nested, class-owned, and temporary roots. Interpreted method calls borrow named, frame-backed,
 nested, object-owned, and temporary struct receivers. Host snapshot-based
 struct-method calls return explicit updated receiver/result values.
@@ -585,15 +1280,18 @@ struct-method calls return explicit updated receiver/result values.
 Use `Runtime::registerClass`, `registerStruct`, `createEnum`, and
 `registerOpaqueIdType` when declaring public APIs. They coordinate type
 registration and namespace publication. TypeManager owns the type and event
-catalogs, allocates type/property/event IDs, and provides catalog-only creation
-APIs. Callable IDs belong to Runtime.
-`TypeManager::getProperty(id)` and `Runtime::getProperty(id)` return the same
-borrowed property descriptor, or `nullptr` for an invalid or unregistered ID.
+catalogs, allocates type/member-variable/property/event IDs, and provides
+catalog-only creation APIs. Callable IDs belong to Runtime.
+`TypeManager::getVariable(id)` and `Runtime::getVariable(id)` expose the same
+stored-variable descriptor; their `getProperty(id)` counterparts expose accessor
+properties. Invalid or unregistered IDs return `nullptr`.
 For custom member descriptors, construct them with the ID from
-`Runtime::getNextCallableId()` (methods and constructors) or
-`TypeManager::getNextPropertyId()` (properties), then pass them to
+`Runtime::getNextCallableId()` (methods and constructors),
+`TypeManager::getNextMemberVariableId()` (stored variables), or
+`TypeManager::getNextPropertyId()` (accessor properties), then pass them to
 `Runtime::registerMethod(owner, method)`, `registerConstructor(owner, constructor)`,
-or `TypeManager::registerProperty(owner, property)`. IDs are fixed at construction
+`TypeManager::registerVariable(owner, variable)`, or
+`TypeManager::registerProperty(owner, property)`. IDs are fixed at construction
 and cannot be changed. These calls transfer descriptor ownership to the declaring
 type and return an invalid ID on rejection without publishing a catalog entry.
 
@@ -748,13 +1446,25 @@ Runtime enum creation rather than register operators separately.
 and returns a borrowed descriptor. Its TypeManager counterpart creates only a
 catalog entry with an opaque name.
 `TypeManager::getCallbackType(parameterTypes, returnType)` interns callback descriptors by
-their exact parameter and return-type pointers. Matching signatures reuse a
+compatible parameter and return types. Matching signatures reuse a
 descriptor; different signatures have distinct IDs even when their type names
 match. `TypeManager::getPredicateType()` returns the parameterless callback whose
 result is this catalog's boolean type. It reuses the same descriptor as
 `getCallbackType({}, booleanType)`. If the catalog has no boolean entry, it throws
 `NomadException` without logging or creating a callback; it does not borrow a
 return type from another catalog.
+
+`Runtime::getCallbackType(parameterTypes, returnType)` also prepares the callback
+type's ordinary runtime methods. Use it when exposing callback-valued signatures
+from C++; TypeManager remains the catalog-only interface. The returned
+`FunctionType` uses object-reference storage and has a typed native `invoke`
+method discoverable through the normal class member APIs.
+
+`Runtime::getCallbackConstructor(type)` returns the trusted native construction
+adapter for a resolved callback type owned by that Runtime, preparing its
+methods if necessary. Invalid or unresolved types throw `NomadException`.
+The constructor is private to Nomad code. Hosts normally create closure values
+with `VirtualMachine::createClosure` instead.
 
 Creation also registers typed constants named `EnumName.MemberName` and
 same-enum equality and inequality operators. Existing script enum syntax is
@@ -812,29 +1522,45 @@ registration order, ending at `ConstantId::INVALID`. Hub constant members also
 contain a `ConstantId`. Constant IDs do not implicitly convert to integers or
 other ID categories.
 
-### Event IDs
+### Delegate IDs
 
-Include `<nomad/script/Event.hpp>` for `EventId`, `EventDefinition`, and
-`EventDispatch`. `Runtime::registerEvent(name, parameters)` returns an `EventId`,
-or `EventId::INVALID` when registration fails. Duplicate names are logged and
-rejected without replacing the original definition. `getEventId(name)` returns
-`EventId::INVALID` when absent; `getEventDefinition(id)` borrows a
-`const EventDefinition*`, or returns `nullptr` for an invalid or unregistered ID
+Include `<nomad/script/Delegate.hpp>` for `DelegateId`, `DelegateDefinition`, and
+`DelegateDispatch`. `Runtime::registerDelegate(name, parameters, returnType)` returns a `DelegateId`,
+or `DelegateId::INVALID` when registration fails. Duplicate names are logged and
+rejected without replacing the original definition. `getDelegateId(name)` returns
+`DelegateId::INVALID` when absent; `getDelegateDefinition(id)` borrows a
+`const DelegateDefinition*`, or returns `nullptr` for an invalid or unregistered ID
 without logging.
 
-`TypeManager::createEvent(name, parameters)` creates a catalog-only event and
-its EventType, without publishing hub members. Names are opaque strings;
-duplicate names return `EventId::INVALID` without logging. Use
-`Runtime::registerEvent` for public declarations: catalog-only events are not
+The source spelling is `delegate`.
+Omitting `returnType` declares a void signature. `DelegateDefinition::callbackType`
+borrows the named `FunctionType` signature; `getReturnType()` exposes its result.
+`Runtime::getTypeByName(name)` resolves that callback signature for parameter
+annotations. Signature compatibility compares parameter types/order and return
+type; the declaration's separate DelegateId keeps registration and dispatch
+identities distinct.
+
+`TypeManager::createDelegate(name, parameters, returnType)` creates a catalog-only
+delegate declaration, named callback signature, and DelegateType without publishing hub
+members. Names are opaque strings;
+duplicate names return `DelegateId::INVALID` without logging. Use
+`Runtime::registerDelegate` for public declarations: catalog-only delegates are not
 adopted when hubs are registered later, and public registration still rejects
 names already present in the catalog.
 
-Runtime and TypeManager event lookup/enumeration APIs read the same catalog
+Runtime and TypeManager delegate lookup/enumeration APIs read the same catalog
 and return the same IDs and definition pointers, including catalog-only
-declarations. TypeManager owns the definitions and allocates their EventIds.
-EventType keeps its own detached declaration metadata.
+declarations. TypeManager owns the definitions and allocates their DelegateIds.
+DelegateType borrows its declaration metadata from the catalog.
 
-Borrowed definitions and their metadata remain read-only and address-stable
+Source compilation predeclares delegate names with `Runtime::declareDelegate(name)`
+before completing their signatures through `resolveDelegateSignature`. TypeManager
+provides corresponding catalog-only operations. `FunctionType::isSignatureResolved`
+distinguishes an incomplete declaration; do not invoke callbacks or retain
+parameter-slot addresses before resolution completes. `FunctionType::resolveSignature`
+completes a signature once; a repeated or null-result-type resolution throws.
+
+After signature resolution, borrowed definitions and their metadata remain read-only and address-stable
 through subsequent event registrations, including reentrant registration from
 host callbacks. They remain valid until the owning Runtime is destroyed; do not
 retain them beyond that lifetime. This does not make concurrent registration
@@ -842,25 +1568,67 @@ thread-safe. Check the pointer before reading a name or parameters, or use its
 presence directly when only testing whether an ID is registered.
 
 Allocation and construction exceptions propagate; event registration is not a
-whole-registration transaction. A definition retained after EventType
+whole-registration transaction. A definition retained after DelegateType
 construction fails remains queryable but is not published by later hub
 rebuilding. A completed public declaration retains its publication intent if
 hub insertion subsequently throws, so later rebuilding can still adopt it.
 
 For independently mutable or longer-lived metadata, explicitly copy the
-definition after checking the pointer: `EventDefinition snapshot = *definition;`.
-The snapshot owns its metadata, but its IDs still belong to the issuing runtime.
+definition after checking the pointer: `DelegateDefinition snapshot = *definition;`.
+The snapshot owns its name/parameter metadata, but its IDs, callbackType,
+signatureType, and signature descriptor still belong to the issuing runtime.
+Do not retain those views or use the descriptor past that Runtime.
 
-`getFirstEventId` and `getNextEventId` enumerate registered events in registration
-order, ending at `EventId::INVALID`. IDs belong to the runtime that issued them
+`getFirstDelegateId` and `getNextDelegateId` enumerate declarations in registration
+order, ending at `DelegateId::INVALID`. IDs belong to the runtime that issued them
 and remain stable as more events are registered. Event definitions, hub event
-members, and dispatch requests use `EventId`; scene, layer, and entity IDs are
+members, and dispatch requests use `DelegateId`; scene, layer, and entity IDs are
 separate identities. Event IDs do not implicitly convert to integers or other ID
 categories.
 
-Event callback and dispatch native APIs receive raw IDs through the existing
-VM parameter slots. Construct `EventId{machine->getIdParameter(0)}` before looking
-up the definition or forwarding a dispatch request.
+### Delegate signature descriptors
+
+Source `delegate` values are immutable signature descriptors, not Closure
+objects. `delegate<T>` selects a concrete declared signature while ordinary
+`T` parameters continue to accept executable callbacks. Source names such as
+`Measure` can be passed or returned as signature values.
+
+`Runtime::getGenericDelegateType()` borrows the metadata-only descriptor type.
+Its canonical runtime name is `$GenericDelegate`; its source spelling is
+`delegate`. `Type::getSourceTypeName()` reports the public annotation spelling,
+which equals `getTypeName()` for ordinary types. Type lookup recognizes both
+canonical and public spellings.
+
+`Runtime::getDelegateSignatureType(id)` borrows the concrete selector type.
+`Runtime::getDelegateSignature(id)` returns a strong
+`DelegateSignatureObjectRef` to the canonical signature value. Signature values
+are separate from Runtime constants. Invalid or incomplete declarations throw
+NomadException without a success-shaped result.
+Both kinds use ordinary object-value copying and release; descriptor objects
+have the `DelegateSignatureObjectRef` strong-reference alias.
+
+Each declaration owns one descriptor referencing its stable catalog metadata.
+`DelegateType::initValue` selects that descriptor for a typed selector and
+initializes bare delegate storage as unbound. Load the system module's source
+declarations and bind its foreign members to expose the read-only name,
+parameterCount, and returnTypeName properties. Class/member lookup on descriptor
+types uses the source `system.DelegateSignature` declaration; property getters
+receive the original descriptor object. Descriptors do not contain
+captures or provide invoke/empty members. Unbound property access raises the
+existing missing-instance error. Descriptor references must not outlive Runtime.
+
+The native delegate-callback registration pseudo-parameter is available through
+`Runtime::getDelegateCallbackType()`, under the internal `$DelegateCallback` name.
+It retains its delegate-ID-plus-callback argument behavior. Bare source `delegate`
+now means signature metadata, not that expanded native argument shape.
+Typed callback namespace invocation and empty-value APIs are unchanged.
+
+Delegate registration and dispatch receive the delegate identity in the
+first slot: construct `DelegateId{machine->getIdParameter(0)}` before lookup or
+dispatch. A registration parameter additionally supplies a borrowed `Closure*`
+in slot 1. Retain it with
+`ClosureRef(machine->getParameter(1).asObject<Closure>())` when storing a handler.
+The delegate ID remains distinct from the callback reference.
 
 ### Keyword IDs
 
@@ -1340,13 +2108,13 @@ changes the caller's enclosing object receiver. Empty results execute the call
 without a destination pointer; one-slot structs still use struct return storage.
 
 Compiled native/script class methods can return structs for local values,
-arguments, property initializers, staged assignments, discarded calls, and
+arguments, field initializers, staged assignments, discarded calls, and
 temporary-rooted field access. Returned structs own independent field storage;
 contained class references retain ordinary shared reference semantics.
 
 Compiled member expressions can call registered struct methods on locals,
 ordinary parameters, a struct method's `this`, and nested struct properties
-rooted in that storage. They can also borrow stored struct properties from
+rooted in that storage. They can also borrow stored struct variables from
 class objects, including nested structs and temporary class-object results.
 The object expression is evaluated once before explicit arguments, and its
 owned reference remains on the stack until argument and descriptor cleanup
@@ -1368,11 +2136,11 @@ the same rules. Interpreter struct construction and member calls remain separate
 Stored struct properties rooted in locals, ordinary struct parameters,
 borrowed struct `this`, class objects, or temporary struct values can be read
 and assigned in compiled scripts.
-Nested scalar/reference properties load and store directly. Struct property
+Nested scalar/reference fields load and store directly. Struct field
 values can be copied into locals, passed as ordinary arguments, or returned.
-Aggregate property assignments evaluate the complete right-hand side in reserved
-local storage before replacing the property, including self-assignment and
-method calls that mutate the target. Reference properties retain ordinary
+Aggregate field assignments evaluate the complete right-hand side in reserved
+local storage before replacing the field, including self-assignment and
+method calls that mutate the target. Reference fields retain ordinary
 reference semantics. Empty property calls and assignment expressions still
 execute their side effects.
 
@@ -1384,7 +2152,7 @@ fields are released. Extracted strings, class references, and struct copies
 remain independently owned. Assigning to or calling a mutating method on a
 temporary field changes only that temporary, except for shared class references
 stored in its fields. Empty fields still evaluate and release their root.
-The interpreter can read stored struct properties through these roots and owns
+The interpreter can read stored struct variables through these roots and owns
 the extracted value. It can invoke methods on stored and temporary struct
 receivers and assign their stored fields. Method-backed native struct-valued
 properties support interpreter access; their getters return owned temporaries,
@@ -1398,8 +2166,8 @@ stage the complete value before replacement, including self-assignment and
 RHS method calls that mutate the destination. Reference properties keep their
 ordinary reference semantics.
 
-Class properties can have struct-valued explicit initializers, and constructor
-assignments can infer struct-valued properties. Their default initialization
+Class variables can have struct-valued explicit initializers, and constructor
+assignments can infer struct-valued variables. Their default initialization
 uses existing type defaults recursively; copying or initializing storage does
 not run a struct constructor. Existing initializer restrictions on user-written
 `this` expressions remain unchanged.
@@ -1414,7 +2182,7 @@ structs; contained class references remain shared. See
 stored struct property. Its logical root remains stable until physical offsets
 are computed during emission. Types and nested property layouts must be
 finalized before deriving properties or emitting storage operations.
-`getProperty(property)` derives same-owner stored struct property storage.
+`getVariable(variable)` derives same-owner stored struct field storage.
 `emitLoad` loads scalar/reference registers or pushes owned aggregate copies;
 `emitStoreResult` replaces a scalar/reference leaf and transfers ownership of
 the result register. `emitCopyToLocal` and `emitCopyFromLocal` require same-type
@@ -1428,11 +2196,11 @@ complete assignment lowering. The expression must be resolved and same-type;
 struct assignments require a same-type reserved staging local disjoint from
 the destination and source. Scalar/reference assignments need no staging local.
 
-`StorageLocation(ownerExpression, property)` describes a stored struct property
-of a resolved class expression. The expression must have the property's owner
-type and remain alive through emission; native properties are not supported.
-`getProperty` can further select nested stored struct properties.
-`StorageLocation(property)` instead selects the enclosing class receiver; the
+`StorageLocation(ownerExpression, variable)` describes a stored struct field
+of a resolved class expression. The expression must have the variable's owner
+type and remain alive through emission; accessor properties are not supported.
+`getVariable` can further select nested stored struct variables.
+`StorageLocation(variable)` instead selects the enclosing class receiver; the
 caller must have the matching resolved receiver type.
 Both forms support receiver addresses, value loads, local copies, and assignments.
 `emitRetainOwner` evaluates the class expression into one owned stack slot;
@@ -1451,7 +2219,7 @@ use `emitAssignment` to prepare and clean up that scope.
 `StorageLocation(valueExpression, variableId)` describes a resolved temporary
 struct in a same-type reserved local. The expression must remain alive through
 emission, and the local must be disjoint from destinations and argument storage.
-`getProperty` preserves this root's lifetime across nested field selection.
+`getVariable` preserves this root's lifetime across nested field selection.
 `emitRetainOwner(compiler, caller)` evaluates the root into the local;
 `emitFreeOwner(compiler, caller)` releases the complete root's owned fields.
 Value loads, local copies, assignments, and struct method calls sequence these
@@ -1637,76 +2405,222 @@ for class types and their subclasses, including strings, or `nullptr` for other 
 descriptor as a borrowed `const CompositeType*` for classes, their subclasses,
 and structs,
 or `nullptr` for types without composite metadata. The composite view exposes the type
-name, openness, initializer name, properties, constructors, methods, and field
-layout queries. It refers to the same member catalog and IDs as the class view.
+name, openness, initializer name, variables, properties, constructors, methods,
+and field layout queries. Its descriptors and IDs are the same as the class view.
 Existing `ClassType` member APIs remain available through
 `<nomad/script/ClassType.hpp>`. Class values retain their one-slot reference and
 ownership behavior.
 
-Register the owner type with the runtime before declaring its properties.
-`TypeManager::registerScriptClassProperty(ownerTypeId, name, valueType)` declares a stored/script
-property and returns a `PropertyId`, or `PropertyId::INVALID` on failure.
-The owner ID is resolved within the manager's runtime and must identify a class type.
-The value type must also be registered with the same runtime and must be public
-and non-void. Repeating a declaration with the same name and type returns its
-existing ID. Conflicting declarations are logged and rejected without changing
-the type's properties. Host declarations are permitted on both open and closed
-types; openness controls whether scripts may add external declarations.
+Variables own stored field values. Properties have accessor code and no field
+storage. These categories have separate metadata and ID types.
 
-`registerScriptStructProperty(ownerTypeId, name, valueType)` provides the same
+Register the owner type with the runtime before declaring its members.
+`TypeManager::registerScriptClassVariable(ownerTypeId, name, valueType)` declares
+a stored class variable and returns a `MemberVariableId`, or
+`MemberVariableId::INVALID` on failure. The owner ID must identify a class type
+in the manager's runtime. The value type must be registered with that runtime,
+non-internal, and non-void. Repeating a declaration with the same name and type
+returns its existing ID. Conflicting definitions are logged and rejected without
+changing the type. Host declarations are permitted on open and closed types;
+openness controls whether scripts may add external fields.
+
+`registerScriptStructVariable(ownerTypeId, name, valueType)` provides the same
 stored-field contract for struct owners. Each operation rejects the other
 owner category, invalid or unused IDs, and invalid value types with a logged
 error. Field names are stored as supplied; identifier syntax is validated by
-the compiler, not by these registration operations. These declarations create storage metadata,
-not native accessor callbacks. Names already used by native properties or
+the compiler, not by these registration operations. These declarations create
+`Variable` metadata, not accessor callbacks. Names already used by properties or
 native/script methods are rejected by the declaring type's member catalog,
 including methods not indexed for Runtime native-member lookup. Method-name
-collisions use the catalog's property-duplicate diagnostic. Register stored fields
+collisions are logged as conflicting variable declarations. Register stored fields
 through TypeManager's explicit
 class or struct operation; the owner category is selected by the host.
 
-`Runtime::getProperty(id)` returns metadata for native or script properties;
-`getNativeProperty(id)` returns only native properties. Invalid or unregistered
-IDs return `nullptr`. Include `<nomad/script/Property.hpp>` for `PropertyId`
-and common metadata, and `<nomad/script/NativeProperty.hpp>` for native metadata.
-Use `getId()`, `getClassType()`, `getName()`, `getValueType()`, and `getDoc()`
-to inspect a class property. `getOwnerType()` returns its borrowed
-`const CompositeType*` owner; `getClassType()` retains the class-specific view.
-`hasExplicitInitializer()` reports whether a stored field
-has a declaration initializer; assignments inside constructor bodies do not set
-this flag. `Runtime::setPropertyHasExplicitInitializer(propertyId, value)` updates
-that metadata for a stored property and rejects invalid IDs and native properties.
-`ClassType::getProperty(name)`, `getProperty(id)`, and `getProperties()` expose
-the owner's properties as borrowed const pointers. IDs and pointers remain
-stable as more properties are registered and are valid for the owning runtime's
-lifetime. Property IDs are runtime-wide, not per-object field offsets.
+`Runtime::getVariable(id)` accepts `MemberVariableId` and returns stored-variable
+metadata. `Runtime::getProperty(id)` accepts `PropertyId` and returns native or
+script accessor metadata; `getNativeProperty(id)` returns only native properties.
+Invalid or unregistered IDs return `nullptr`. Include
+`<nomad/script/Variable.hpp>` for `Variable`/`MemberVariableId`,
+`<nomad/script/Property.hpp>` for `Property`/`PropertyId`, and
+`<nomad/script/NativeProperty.hpp>` for native accessors.
+
+Both descriptors provide `getId()`, `getClassType()`, `getOwnerType()`,
+`getName()`, `getValueType()`, and `getDoc()`. `getOwnerType()` returns a borrowed
+`const CompositeType*`; `getClassType()` is `nullptr` for struct owners.
+Only `Variable` provides `hasExplicitInitializer()`: constructor assignments do
+not set this flag. `Runtime::setVariableHasExplicitInitializer(variableId, value)`
+updates it for a valid stored variable.
+
+`CompositeType::getVariable(name)`, `getVariable(id)`, and `getVariables()` expose
+stored members. `getProperty(name)`, `getProperty(id)`, and `getProperties()`
+expose accessors only. The corresponding counts are `getVariableCount()` and
+`getPropertyCount()`. Returned pointers are borrowed and remain stable until
+runtime destruction, including when more members are declared. IDs are
+runtime-wide within their separate catalogs, not field indices; do not convert
+between `MemberVariableId` and `PropertyId`. Member-variable IDs are also distinct
+from the `VariableId` used for callable locals.
+
+`Runtime::getMemberId(type, name)` returns an optional `MemberReference` for a
+stored variable, property, or method, including script and unindexed methods.
+`getMemberType(member)` distinguishes the category. `getMemberValueType(member)`
+returns the variable/property value type, or `nullptr` for methods or invalid
+members. Use `resolveMethod` to select a method overload.
+
+Stored variables, properties, and method callables expose `getVisibility()` and
+`setVisibility(MemberVisibility)`. Include `<nomad/script/Member.hpp>`
+for `MemberVisibility::Public` and `MemberVisibility::Private`; members are public
+by default. Properties also provide `getSetterVisibility()` and
+`setSetterVisibility()`. A private property's effective setter visibility is
+always private.
+
+Include `<nomad/compiler/AccessPolicy.hpp>` for
+`nomad::canAccessMember(runtime, member, declaringType, assignment, sourceName)`.
+It queries language visibility without reading or writing a value and takes a
+`const Runtime&`. `declaringType` defaults to
+`nullptr`, meaning an external caller; `assignment` defaults to `false` and
+selects setter visibility when `true`. Private access requires the lexical
+declaring type, not merely the type of an available receiver. Invalid members
+return `false`. The optional `sourceName` grants access to file-private owner
+types only in their declaring source. Presence of a getter/setter is a separate
+contract.
+
+`nomad::canAccessConstructor(runtime, id, declaringType, sourceName)` applies
+the same lexical/source access rules to a selected constructor. Invalid
+constructor IDs return `false`; overload selection is a separate operation.
+The former Runtime query methods are removed.
+
+Metadata lookup and overload resolution still return private members.
+Trusted host member/callable APIs do not enforce language privacy; use the query
+when presenting script-visible members. Interpreter source expressions enforce
+privacy, with lexical access retained when evaluating an active compiled
+member or nested callback frame. See
+[private instance members](language.md#private-instance-members) for source rules.
+
+File-private declarations retain normal type, callable, constant, and context
+variable IDs. Their registered names are path-qualified and distinct from the
+names used in source code. `Runtime::resolveDeclarationName(name, sourceName)`
+returns the private registered name visible in that source, or the supplied
+name when no private declaration shadows it. Use the returned name with the
+ordinary catalog lookups. `getDeclarationName(registeredName)` returns the
+original source spelling.
+
+`canAccessDeclaration(registeredName, sourceName)` checks file visibility;
+an omitted source name denotes an external caller.
+`getInaccessibleType(type, sourceName)` returns the first private type unavailable
+to that source, including one nested in a parameterized or callback type, or
+`nullptr` when none is inaccessible. The queried types must belong to the runtime.
+`TypeManager::getTypeArguments(type)` returns the registered type arguments,
+including callback parameters and return types, without traversing stored fields.
+
+`registerPrivateDeclarationName(name, sourceName, sourceIdentity)` reserves a
+source-scoped name alias, not a type or execution ID. The identity should be the
+full backing path when available, or a unique virtual-source identity otherwise.
+The operation returns the registered name, reuses an existing alias for the same
+source/name, and logs and returns an empty string for missing names or identities.
+It does not register the declaration itself.
+
+Source `prop` declarations expose `ScriptProperty` metadata after compilation.
+Their type comes from the getter's return value; it may be unresolved before
+type inference completes. `getGetterMethodId()` and `getSetterMethodId()` expose the accessor
+callables, with `CallableId::INVALID` for an absent setter.
+`hasGetterMethod()`/`hasSetterMethod()` report method presence without executing
+the accessor. Accessors borrow the existing class or struct receiver and
+return ordinary owned values. A returned struct is a snapshot; nested edits
+do not call a setter automatically.
+
+`Runtime::registerAccessorProperty(ownerId, name, getterId, setterId)`
+also declares a property from registered Nomad or native methods. The getter
+must belong to the exact class/struct owner, take no explicit
+arguments, and return a non-void value. An optional setter belongs to the same
+owner, takes one argument matching the getter's type, and returns `void`.
+Finish compilation and type inference before invoking the accessors.
+Invalid owners, signatures, and member-name collisions are logged and return
+`PropertyId::INVALID`. Source-defined write-only properties are not supported.
+See [computed properties](language.md#computed-properties) for source syntax.
+
+Hub properties use the same `PropertyId` catalog. Their
+`getDeclaringHub()` identifies the borrowed hub owner; `getOwnerType()` and
+`getClassType()` return `nullptr`. Instance properties instead return
+`nullptr` from `getDeclaringHub()`.
+
+`Runtime::getHubProperty(qualifiedName)` returns hub-property metadata, including
+private declarations when their registered name is supplied. A hub's
+`getMember(name)` exposes its `PropertyId` in `HubMember`. Properties do not
+have context-variable IDs or add stored hub values.
+
+`getGetterCallableId()`/`getSetterCallableId()` and
+`hasGetterCallable()`/`hasSetterCallable()` cover method-backed instance
+properties and function-backed hub properties. Absent accessors return invalid
+IDs. Callback-only native accessors still use their native getter/setter
+callbacks rather than callable IDs.
+
+`Runtime::registerScriptHubProperty(qualifiedName, path, source, hasSetter)`
+declares a property in an existing hub and its receiverless script accessor
+functions. The getter's inferred result supplies the property's type; the
+optional setter's `value` parameter uses that type and its result is `void`.
+Missing hubs and conflicting names are logged and return `PropertyId::INVALID`.
+Compile the accessor bodies before invocation. The host can use
+`Interpreter::runFunction` with the accessor IDs; returned structs retain
+ordinary owned-value semantics.
+
+`canAccessHubProperty(propertyId, sourceName, assignment)` queries file-scoped
+read or setter visibility. Supply an empty source name for an external caller.
+As with other host APIs, direct callable invocation remains trusted.
+
+Callables expose `getReceiverType()` separately from their declaring owner,
+available through `getClassType()` or `getDeclaringHub()`. Hub-owned functions
+and accessors have no receiver and use the ordinary function-call APIs.
+Receiver-independent source class/struct methods are automatically static:
+`getClassType()` still identifies their declaring type, while
+`getReceiverType()` returns `nullptr`. Constructors, property accessors, native
+methods, and object-script file bodies retain their receivers.
+
+Static method IDs remain method IDs; `Runtime::getFunction(id)` does not
+reclassify them as free functions. `Interpreter::runFunction(callableId,
+arguments)` invokes native functions, compiled free functions, and compiled
+receiverless script methods using typed arguments
+and returns an owned `InterpreterValue`, including complete struct results.
+It rejects unknown, receiver-bound, or uncompiled callables and invalid arguments
+with `std::invalid_argument` before execution. Existing object/struct method
+APIs may still invoke static methods through an instance, without providing
+that instance as the callee's receiver.
+
+Language visibility applies to interpreter source calls, not trusted direct
+host invocation. Active static frames retain declaring-type and source-file
+access rights without a `this` binding.
+`VirtualMachine::getScriptReceiver()` returns `nullptr` for static methods and
+free functions, rather than the caller's saved receiver. Host callbacks that
+need an instance receiver must be called from a method that explicitly uses
+`this` in its Nomad source.
 
 The name overload on `CompositeType` (including class and struct descriptors)
 accepts a borrowed `NomadStringView`; names need not be null-terminated and are
 not retained. Existing string arguments remain valid. Rebuild C++ hosts and
 native modules against the updated name-lookup signature.
 
-`ClassType::getFieldIndex(id)` returns the zero-based owner-local logical index
-for a stored/script property. Indices remain stable when properties are appended.
-Native properties do not occupy field indices; native, invalid, and other owners'
-property IDs return `NOMAD_INVALID_INDEX`. Index order follows successful
+`ClassType::getFieldIndex(id)` accepts a `MemberVariableId` and returns its
+zero-based owner-local logical field index. Indices remain stable as variables
+are appended. Properties have no member-variable ID or field index.
+Invalid and other owners' variable IDs return `NOMAD_INVALID_INDEX`.
+Index order follows successful
 registration order, not necessarily source declaration order.
 
 `ClassType::getFieldOffset(id)` returns the stored field's zero-based physical
 offset in `RuntimeValue` slots. It sums the current `Type::getSize()` values of
 preceding stored fields. `getFieldStorageSize()` sums all stored field sizes.
-Native properties contribute no slots, even when their value types are unresolved;
+Properties contribute no slots, even when their value types are unresolved;
 these queries do not invoke property callbacks. Empty and native-only field
 layouts have storage size zero, while the class's reference size remains one.
 
 Without explicit finalization, offsets and storage size are calculated on demand.
 A zero-width field retains
-its logical index and property ID and can share an offset with another field.
+its logical index and member-variable ID and can share an offset with another field.
 Offsets require resolved sizes only for preceding stored fields; total storage
 size requires all stored field sizes. Required unresolved-size errors propagate,
 and arithmetic overflow raises `NomadException`. Unlike `getFieldIndex()`, the
-offset query raises `NomadException` for native, missing, or other owners'
-property IDs. Representable offsets, including the maximum `NomadIndex`, are
+offset query raises `NomadException` for missing or other owners'
+variable IDs. `PropertyId` is not accepted by either field query.
+Representable offsets, including the maximum `NomadIndex`, are
 valid results rather than invalid-ID sentinels. These metadata queries do not
 allocate or resize object storage; use physical offsets or complete field views
 rather than assuming one slot per stored field.
@@ -1716,7 +2630,7 @@ layout using an ID from the owning runtime. Invalid IDs and non-composite types
 raise `NomadException`. Type descriptors remain available through const pointers;
 `isFieldLayoutFinalized()` reports whether finalization succeeded. It recursively
 finalizes stored inline-struct dependencies, but does not traverse class-reference
-fields or native properties. Direct and indirect inline cycles, required
+fields or accessor properties. Direct and indirect inline cycles, required
 unresolved sizes, and arithmetic overflow raise `NomadException`. A failed owner
 remains unfinalized and can be retried after its metadata is corrected;
 successfully finalized dependencies remain finalized.
@@ -1728,16 +2642,16 @@ through the existing queries, and a class's reference size remains one.
 the total slot count and each stored field's type, offset, and width. They
 require a finalized layout; calling either before successful finalization
 terminates the process. Empty stored fields are included with width zero;
-native properties are excluded. The views remain valid for the descriptor's
+properties are excluded. The views remain valid for the descriptor's
 lifetime, including repeated finalization and later native-member registration.
 Repeated finalization is a no-op. New stored-field registrations are logged and
 rejected after finalization; redeclaring an existing field with the same name and
-type retains its ID. Native properties, methods, constructors, initializer flags,
+type retains its ID. Properties, methods, constructors, initializer flags,
 and stored field values may still change without altering the layout.
 Finalization is explicit: ordinary compilation does not automatically finalize
 existing class layouts.
 
-Compiled code and the interpreter can read and assign stored properties on
+Compiled code and the interpreter can read and assign stored variables on
 host-provided, initialized `ScriptObject` instances, as well as instances created
 with `new`. Script construction runs field initialization before the selected
 source `init` body. Classes without a source `init` have a parameterless constructor.
@@ -1747,7 +2661,7 @@ source `init` body. Classes without a source `init` have a parameterless constru
 `StructType` is declared in `<nomad/script/StructType.hpp>` and derives from
 `CompositeType`, not `ClassType`. Register a closed descriptor with
 `Runtime::registerStruct(name, documentation = {})`, add stored fields with
-`runtime.getTypeManager().registerScriptStructProperty(ownerId, name, valueType)`,
+`runtime.getTypeManager().registerScriptStructVariable(ownerId, name, valueType)`,
 then call `runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId)`.
 Invalid or reserved names are logged and registration returns `TypeId::INVALID`.
 Use `Type::asStructType()` to inspect its category.
@@ -1832,31 +2746,40 @@ aggregate calls. Use typed invocation APIs for complete struct values.
 ### Script object storage
 
 `ScriptObject` (include `<nomad/script/ScriptObject.hpp>`) provides fixed
-instance storage for stored properties. Construct it with a `const ClassType*`
+instance storage for stored variables. Construct it with a `const ClassType*`
 whose field layout has been resolved. The runtime and its type descriptors must
-outlive the object. Native properties do not occupy storage slots.
+outlive the object. Properties do not occupy storage slots.
+
+For ready-to-use instances, use `Interpreter::construct` or a generated factory;
+they run normal Nomad field initialization and the selected constructor.
+Nomad fields can hold native objects through their registered types and ordinary
+reference ownership. Native objects use the existing foreign-constructor bindings.
+
+### Stored field access and initialization
 
 Direct allocation snapshots each stored field's type, physical offset, and size.
 Inline struct layouts must be finalized before allocation; allocation does not
 freeze an enclosing open class. Each instance's storage remains fixed if fields
-are later added to that class. Native properties have no stored-field index.
+are later added to that class. Properties have no stored-field index.
 `getFieldCount()` counts logical stored fields, not physical slots.
 `getField(index)` and `setField(index, value)` use logical stored-field indices
 and support only single-slot, non-struct fields. Their physical offsets may
 differ from their indices when an earlier field is a struct.
 
-Compiled single-slot scalar/reference stored-property access uses specialized
+Compiled single-slot scalar/reference stored-variable access uses specialized
 opcodes with full-width physical offsets. The compiler selects stored versus
 native access and the field's ownership behavior; execution does not resolve
-property IDs, field indices, declared types, or stored-field widths.
+member-variable IDs, field indices, declared types, or stored-field widths.
 Reference writes copy/retain the result before releasing the previous field;
 the result remains owned by the caller. Self-assignment preserves ownership.
 Explicit initializers, inferred defaults, constructor writes, and ordinary
-property reads/assignments use the same compiler selection path.
+field reads/assignments use the same compiler selection path.
 
 `NomadObject::asScriptObject()` returns a borrowed `ScriptObject` pointer, or
 `nullptr` for objects without script field storage. Mutable and const overloads
 preserve the object's identity and do not retain references.
+Native objects supplying this storage support scalar and struct fields in both
+compiled code and the interpreter, including nested struct mutation.
 
 The VM checks that the receiver supplies script storage through this query and
 that the offset fits its allocated storage. Missing receivers and objects
@@ -1959,16 +2882,16 @@ Destinations may be on the fixed VM stack or in caller-owned heap storage.
 The caller owns their field values and eventually calls the struct type's
 `freeValue`. Assignment must stage creation before replacing a live destination.
 
-Registered generated property initializers run before native or script struct
-constructor bodies. They evaluate explicit property initializers in order and
-default-initialize remaining properties. Without a registered property initializer,
+Registered field initializers run before native or script struct
+constructor bodies. They evaluate explicit variable initializers in order and
+default-initialize remaining variables. Without a registered field initializer,
 creation supplies ordinary type defaults before the constructor body.
 Copying a nested struct does not execute its constructor.
 
 The low-level VM creation entry points allocate no argument or bookkeeping storage.
 Native factories and script objects allocate their actual object storage;
 initializer and constructor code can itself allocate values. Struct lifecycle
-operations traverse properties without allocating temporary catalogs.
+operations traverse stored variables without allocating temporary catalogs.
 Interpreter construction evaluates arguments right-to-left, copies complete
 argument values, and keeps destination storage alive through initialization and
 the constructor body.
@@ -1993,7 +2916,7 @@ and binds it as `this`; it does not invoke a constructor.
 returns a borrowed const value; `setField(index, value)` copies a value of the
 field's declared type, retaining object references and releasing the previous
 value. Callers must supply the correct value type. Both use owner-local
-`NomadIndex` slots, not `PropertyId` values. Out-of-range slots throw
+`NomadIndex` slots, not `MemberVariableId` or `PropertyId` values. Out-of-range slots throw
 `NomadException`. Raw storage is accessible immediately; the compiler ensures
 that script construction populates every field before the source constructor
 body runs. A raw null string slot is not an initialized empty string.
@@ -2003,17 +2926,20 @@ Instances never resize when type metadata changes. Finish field discovery
 before creating instances. This API does not attach fields to native objects.
 Reference cycles are not collected.
 
-`VirtualMachine::getProperty(id, receiver, result)` and
-`setProperty(id, receiver, value)` dispatch native properties to their registered
-callbacks and stored properties to instance storage. A stored-property receiver
-must be a `ScriptObject` of the property's owning type. Null
-receivers, missing storage, mismatched owners, and invalid property IDs raise
-errors. Getters copy an owned result; callers must release object-valued results
-using the property's value type. Setters retain their own copy without consuming
-the caller's value. Pass empty result storage to a getter.
+`VirtualMachine::getVariable(id, receiver, result)` and
+`setVariable(id, receiver, value)` access a stored class variable using its
+`MemberVariableId`. The receiver must supply initialized `ScriptObject` storage
+for that variable's owner. Null receivers, missing storage, mismatched owners,
+and invalid IDs raise errors. Reads copy an owned result; release object-valued
+results through the variable's value type. Writes retain a copy without consuming
+the caller's value. Pass empty result storage, or a live value of the same return
+type, to a raw getter.
 
-The existing `getNativeProperty` and `setNativeProperty` host APIs remain
-native-only.
+`getNativeProperty`/`setNativeProperty` instead take `PropertyId` and invoke raw
+native accessor callbacks. They do not accept script or method-backed properties.
+Use typed receiver `getMemberValue`/`setMemberValue` operations for those accessors
+and for complete struct-valued fields/results. Raw native getter callbacks
+require cleared result storage.
 
 ### Native property creation
 
@@ -2089,7 +3015,14 @@ reference, struct, and empty-struct values use the existing typed method-call
 contracts, including independent struct arguments/results and synchronous
 aggregate calls.
 
-Use `InterpreterObjectReceiver::getProperty`/`setProperty`, context receiver
+`Property::hasGetterMethod()` and `hasSetterMethod()` report whether the
+corresponding accessor is a method, for both script and native properties.
+Use `getGetterMethodId()` or `getSetterMethodId()` to retrieve its callable ID.
+Callback-only native accessors report `false` for these queries; use
+`NativeProperty::hasGetterCallback()` and `hasSetterCallback()` to inspect
+their callbacks.
+
+Use `InterpreterObjectReceiver::getMemberValue`/`setMemberValue`, context receiver
 setters, or interpreted source after registering the methods. Getters produce
 owned snapshots. Whole-property assignment invokes the setter after evaluating
 the RHS. Setting a field or calling a mutating method through a getter result
@@ -2128,7 +3061,7 @@ unsupported.
 For low-level integration, `Runtime::canRegisterNativeMember` checks registered
 class ownership, collisions, and shared native-member parameter signatures,
 returning an error description on failure. `Runtime::catalogNativeProperty(id)`
-indexes an already registered native property; invalid IDs, stored properties,
+indexes an already registered native property; invalid IDs, stored variables,
 duplicate indexing, and incompatible signatures throw `NomadException`.
 Ordinary host code should use the manager registration API instead.
 
@@ -2197,6 +3130,49 @@ Each category offers conversions to its implementation: `asNativeFunction()` /
 with its specialized type, or `nullptr` when the implementation does not match.
 Script methods and script constructors are available on compiled classes.
 
+All callable categories expose consistent naming metadata:
+
+| Getter | Example |
+| --- | --- |
+| `getShortName()` | `clamp` |
+| `getQualifiedName()` | `math.clamp` |
+| `getFullName()` | `math$math.clamp` |
+
+Methods include their declaring type, such as `game.Entity.move`. Constructors
+use `init`, such as `game.Entity.init`. Compiler-generated accessors and
+initializers retain their reserved `$` names within the declaring scope.
+`CompositeType::getInitializerName()` returns the owner-local `$init` name.
+
+Source-declared foreign callables use their Nomad declaration's filename, not
+the C++ implementation location. Binding or replacing a foreign implementation
+does not change these names. C++-only callables use
+`cpp:<filename>$<registration-function>$<QualifiedName>`, for example
+`cpp:SystemFunctions$registerConversions$toFloat`. Native registration captures
+its caller's existing `Location`; free-function, method, constructor, and iterable
+registration APIs accept an optional explicit `Location`. Template arguments
+and generated lambda names are not part of the registration-function component.
+`Location` is available from `<nomad/Location.hpp>` without logging headers.
+Its `function` field retains the compiler signature for logging;
+`getFunctionName()` returns the logical function name for MSVC and GCC signatures.
+Anonymous programmatic sources use `<anonymous>`; C++ global initializers use
+`<global>` for the registration-function component.
+
+The filename component omits the extension. When a source snapshot has a backing
+file, that file supplies its filename and normalized identity rather than the
+snapshot's diagnostic label. `getSourceIdentity()` retains that complete identity.
+Basenames and full names need not be unique: overloads share names, and unrelated
+files can have the same basename. Use the callable ID and signature to identify
+an overload; file-private visibility still follows the complete source identity.
+
+These queries also exist on `ScriptCallableBase`. Names are prepared during
+registration/compilation; they add no name lookup or allocation to VM dispatch.
+The former callable `getName()` is removed. Use `getShortName()` for owner-local
+method lookup and `getQualifiedName()` for free-function names and display.
+`Runtime::getFunctionLookupKey(id)` returns the registration index key when
+inspecting file-private functions or generated hub accessors. It accepts only
+registered free-function IDs and throws `NomadException` otherwise. These keys
+are not additional callable names and need not equal a qualified name.
+
 `Callable::getParameterOffset(parameterId)` returns the physical stack-slot
 offset of a logical parameter, measured from the first parameter.
 `getParameterStorageSize()` returns the total parameter slot count, or zero for
@@ -2247,7 +3223,7 @@ address. These lookups return `nullptr` when no callable matches.
 Function-only ID lookups and enumeration still exclude methods and constructors.
 `getScriptFunctionCount()` counts registered script functions, excluding native
 functions, methods, and constructors. `getScriptFunctionName(id)` returns their
-name, or an empty optional for an invalid ID or a different callable category.
+qualified name, or an empty optional for an invalid ID or a different callable category.
 `getScriptFunctions` clears the supplied vector and lists registered script functions
 in catalog order. Mutable runtimes accept `std::vector<ScriptFunction*>`;
 const runtimes accept `std::vector<const ScriptFunction*>`. Both views borrow
@@ -2279,15 +3255,62 @@ Only declarations published in that Runtime's callable table are candidates;
 owner-local unpublished declarations and descriptors from other runtimes are
 excluded, even when their numeric IDs collide.
 The selected ID or pointer can be retained without repeating name resolution.
-Function overloads are selected by parameter count and types, independently of
-their implementation. Different parameter counts require all parameters to be
-ordinary values. Overloads with compiler-supplied source parameters
-must retain the same count and parameter shapes. All overloads under a name must
-agree on whether they return a value.
-Registration of overloaded free functions is currently supported for native
-functions; script-defined overload declarations are not yet supported.
+For an explicit candidate list, `resolveCallables(candidateIds, arguments)`
+accepts `OverloadArgument` descriptors containing known types, a `pending` flag,
+and an optional known callback parameter count. Set `pending` for an argument
+whose type is still unresolved. A null type without that flag does not
+distinguish overloads; a known callback count still constrains callback arity.
+Exact matches outrank compatible matches, and candidate order does not break
+ties.
+
+On success, `ResolveResult::id` identifies the selected callable. A compatible
+candidate with pending argument types returns `UnresolvedArguments` without
+selecting an ID. `argumentTypes` contains the known input types, with null
+entries where a type was not supplied. The former layout resolver and
+callable/layout result metadata are removed.
+
+Include `<nomad/compiler/CompilerDiagnostic.hpp>` and call the free function
+`nomad::describeResolveFailure(name, result)` to format a resolution failure.
+It returns an empty string for a resolved result. The former
+`Runtime::describeResolveFailure` method is removed; resolution still returns
+the same structured `ResolveResult`.
+
+Direct Nomad calls select function overloads by the count and types of written
+arguments, independently of their implementation. Compiler-supplied source
+parameters are omitted during selection and supplied for the selected signature.
+Their number and placement may differ between overloads. Return types and
+compiler-supplied parameters do not distinguish otherwise identical visible
+signatures.
+Host resolution and direct C++ invocations still use the full physical parameter
+list, including source parameters.
+Native and script-defined free functions, including hub members, can share
+overload sets. Selection does not depend on the implementation kind.
 Native and script functions use the same call syntax in expressions and
-statements. A statement discards any returned value.
+statements. Overloads may mix void and value returns. A statement discards any
+returned value; a value context rejects a selected void overload without falling
+back to another signature.
+
+Source declarations and Runtime native function, hub-function, class/struct
+method, and constructor registrations require callback parameters to form a
+contiguous final block. Source method overloads and all constructor overloads on
+the same owner must also have identical callback tails: presence, count, and
+types in the same order. Ordinary value prefixes may differ. Native method
+overload restrictions are unchanged; these checks do not compare unrelated
+owners' methods.
+
+Known invalid native registrations are logged and return `CallableId::INVALID`
+before publishing the callable. Functions using compiler-owned deferred types
+are checked after resolution; a callback-order failure leaves the signature
+uncallable and produces a compilation diagnostic or explicit completion error.
+Include `<nomad/compiler/CallableValidation.hpp>` and use
+`nomad::validateCallbackParameterOrder(parameters, error)` or
+`nomad::validateCallbackOverload(existing, parameters, error)` to check
+declared signatures before registration. These free functions replace the
+former Runtime methods and do not require an active Compiler. They return false
+and describe the rejection in `error`; exclude hidden captures from the declared
+parameter view.
+`nomad::haveSameParameterTypes(first, second)` compares parameter counts and
+exact type identities, ignoring parameter names and documentation.
 
 Functions, methods, and constructors share the `CallableId` type. Callable IDs
 do not implicitly convert to integers or other ID categories.
@@ -2296,15 +3319,33 @@ both native and script.
 `functionExists(name)` tests for a registered free function, native or script.
 `getFunctionId(name)` returns the first free-function overload as a `CallableId`,
 or `CallableId::INVALID` when absent. It does not select an overload.
-`getScriptFunctionId(name)` and `getNativeFunctionId(name)` restrict this lookup
-to the corresponding source category, returning `CallableId::INVALID` for a
-different source or an absent name.
+`getScriptFunctionId(name)` and `getNativeFunctionId(name)` return the first
+overload in the corresponding source category, or `CallableId::INVALID` when
+that category is absent. Neither selects an overload by signature.
 `getFunctionIds(name, ids)` replaces the supplied vector with all free-function
 overload IDs in registration order. `getFunctionOverloadCount(name)` returns
 their count. These name queries do not log and exclude methods and constructors,
 including members with the same name as a free function.
 Use `getCallable(id)` for any-category lookup by an existing ID; it returns a
 borrowed descriptor or `nullptr` for an invalid ID.
+
+`registerScriptFunction(name, path, source)` retains unique-name registration for
+hosts that populate a script's parameters later. The overload taking an explicit
+`std::vector<Parameter>` registers a source declaration's header and permits
+same-name signatures. Parameter-signature conflicts are checked during compilation.
+`Compiler::createFunction` accepts an ordinary parameter vector; an omitted or
+empty vector supplies no initial parameters. Source-file entry registration still
+reports name collisions immediately.
+Include `<nomad/compiler/CallableValidation.hpp>` and use
+`nomad::validateFunctionOverload(runtime, id, error)` to check a registered free
+function's parameter signature against its scope's other signatures. An invalid
+or non-function ID throws `NomadException`.
+`nomad::canOverloadCallable(runtime, name, parameters, error, excludedId)` checks
+whether a proposed signature can join a free-function overload set. Pass the
+Runtime lookup key; the optional `excludedId` omits an already registered
+signature. Both functions borrow a const Runtime, return false with a rejection
+description in `error`, and neither log nor register or complete callables.
+They replace the former Runtime methods and do not require an active Compiler.
 
 `Runtime::registerNativeClassProperty` returns a `PropertyId`;
 `Runtime::registerNativeClassMethod` and `registerNativeStructMethod` return
@@ -2314,13 +3355,18 @@ the method's `CallableId`. Their failure results are `PropertyId::INVALID` and
 It returns the first native member matching that owner and name without selecting
 an overload. If the name is absent or no native member belongs to that owner,
 the result is empty without logging. Unwrap a successful result to inspect the member's
-`std::variant<PropertyId, CallableId>` ID category.
+`std::variant<MemberVariableId, PropertyId, CallableId>` ID category.
 Member enumeration and overload APIs use `std::vector<MemberReference>`.
 `getMemberType(member)` returns `MemberType::Property`, `MemberType::Method`,
 or `MemberType::Unknown` for an invalid reference.
 Use `std::get_if` to inspect a reference's ID category.
+Lookup and enumeration include foreign class properties backed by native
+accessors. Use `getProperty(propertyId)` to inspect their metadata and getter
+and setter callable IDs.
 `getNativePropertyInfo(member)` returns `std::optional<NativePropertyInfo>`,
-empty when the reference is invalid or not a native property.
+empty when the reference is invalid or is not a property registered through
+the native-property API. Foreign accessor-backed properties do not expose
+this native-property registration metadata.
 `getNativeMemberMethod(member)` returns a native method or `nullptr`.
 `getNativeMethod(callableId)` accepts the same ID returned by method registration.
 Include `<nomad/script/Member.hpp>` for member references and `MemberType`; native property callbacks
@@ -2509,6 +3555,23 @@ callbacks, type references, and conflicting declarations are logged and return
 `CallableId::INVALID` without adding a function. Referenced types must belong to
 the receiving runtime; hidden source parameter types are supported.
 
+Source `filename` and `linenumber` are registered caller-information types.
+`Parameter::type` retains the declared descriptor; `Callable::getParameterTypeName()`
+reports its source name. Existing type-based parameter-shape lookup supplies
+basename/1-based line arguments without consuming tokens.
+
+`Type::getActualType() const` returns the type used for value expressions. Its
+default is `this`; `filename` maps to the Runtime's string type and `linenumber`
+to its integer type. These mappings preserve storage and ownership. Script
+parameter values, inferred locals/returns, primitive operations, and host
+argument compatibility use those actual types without per-parameter flags.
+Direct host invocations still supply every physical parameter value.
+`Runtime::getFileNameType()` and `getLineNumberType()` return those same public
+descriptors. There are no separate `$file` or `$line` type registrations.
+Native and Nomad calls both receive basenames for `filename`; `$function`
+remains an internal type supplying the calling function name.
+See [Caller information](language.md#caller-information).
+
 `registerNativeFunction`, including its typed overload, registers an ordinary
 module/free function. A qualified name such as `"log.info"` does not make it a
 hub member, and registering a hub later does not adopt it. To expose an existing
@@ -2591,9 +3654,13 @@ initialize scripts and invoke the runnable module. The module receives fully
 initialized scripting state and owns its entry-point convention. The game
 module executes `game.entry` through its retained caller-owned VM.
 
+Standard exceptions from initialization or module execution are reported as
+`ModuleException`, preserving their diagnostic message. Callers should catch the
+host exception rather than depend on a module-specific exception type.
+
 Use `ModuleHost::compileProject()` to load configured script roots and compile them.
 It returns a `CompilationResult` containing diagnostics and error/warning counts;
-the caller chooses how to display them. Application sessions produce executable
+the caller chooses how to display them. Application and test sessions produce executable
 scripts, analysis sessions perform analysis, and packaging sessions cannot
 compile. For supplied text or editor overrides, use `compileSources(sourceBatch, target)`.
 Neither form executes initializers or an entry function. Failed compilation prevents
@@ -2607,12 +3674,23 @@ Create a host with `ModuleHost::create(...)`, which returns a
 `std::unique_ptr<ModuleHost>`. `ModuleHost` is a pure virtual interface; callers
 do not construct or depend on its concrete implementation.
 
+Only one application, test, or analysis module-host session may be active per process.
+All its modules share one Runtime, and that Runtime can serve multiple VMs.
+Attempting to create an overlapping module-runtime session raises
+`ModuleException` before loading modules; destroy the previous host before
+starting another. Runtime-free packaging sessions and independent bare language
+Runtimes do not reserve this module-session slot. Failed host startup releases
+the slot.
+
 `ModuleContext::compiler` is the host-owned compiler, available during native
-module registration in application and analysis sessions. `ModuleHost::getCompiler()`
+module registration in application, test, and analysis sessions. `ModuleHost::getCompiler()`
 returns that same compiler. Use it for deferred types and compilation targets;
 host compilation and phase callbacks use this instance. Packaging supplies neither
 a runtime nor a compiler. Shutdown callbacks run before the compiler and runtime
 are destroyed, and both are destroyed before module libraries are unloaded.
+Generated binding-release callbacks run after host execution state and module
+callback objects are destroyed but before DLL unload. They only clear borrowed
+module state; they must not access the already-destroyed Runtime.
 
 `<nomad/compiler/Compilation.hpp>` provides `CompilationResult` and
 `compileSources(batch, compiler, target)`. Compilation uses the supplied compiler
@@ -2649,9 +3727,81 @@ compilation fails; an unknown requested dump function is an error.
 Omitted metadata defaults to blank fields, including for standalone tooling.
 Metadata does not control compilation.
 
+`ModuleHost` owns the Runtime, Compiler, and application VirtualMachine.
+`getVirtualMachine()` and `ModuleContext::virtualMachine` expose a borrowed
+application VM; both are `nullptr` in analysis and packaging modes. Modules must
+release their borrowed execution views during shutdown, before the host destroys
+the VM and Runtime.
+
+`ModuleMode::Test` is an execution session on that same host-owned VM.
+`isExecutionMode(mode)` is true for `Application` and `Test`. Modules are
+responsible for their test initialization and should not install an ordinary
+application entry or loop in test mode; the test module supplies the run
+callback. The game module handles headless testing and attaches the supplied
+VM itself. No game-specific startup is implemented by the module host.
+
+`createTestSession(target, arguments)` in `<nomad/system/ProjectSession.hpp>`
+accepts an application or built/staged module directory, or its manifest.
+It resolves the test framework dependencies and returns an uncompiled host
+in test mode. Call `compileProject()`, inspect its diagnostics, then `run()`.
+Selected test roots are registered before source loading; ordinary declarations
+compile without executing their file-entry bodies. The source-owned runner
+filters registration entries by their actual owner and reserved test prefix.
+
+`resolveModules(directory, requested, overrides)` accepts an optional span of
+explicit module manifests. Overrides replace matching SDK identities through
+transitive dependency resolution, so a selected module under test is loaded
+once even when the framework also depends on it. Override names must be valid
+and distinct. The supplied target must contain its matching built native
+library; no SDK native implementation is substituted for missing target code.
+
 There is no standalone `Game::create()` startup path. Use a game-module host
 for applications; `Game::createForRuntime` registers the game API against a
-borrowed runtime without compiling or executing scripts.
+borrowed runtime without compiling or executing scripts. `Game::createHeadless`
+also requires a caller-owned Runtime; it initializes dummy-driver game resources
+but does not create a Runtime or an application VM.
+
+The game module attaches the host VM after successful compilation, before script
+initialization and entry execution. SDL/window/splash setup, resource preparation,
+and parallel sprite loading/compilation retain their existing timing. Analysis
+exposes the game API without attaching an application VM.
+
+Direct C++ callers retain their Runtime and VM until Game is destroyed. Call
+`Game::setVirtualMachine(machine)` before executing scripts through Game or
+constructing game objects that use generated wrappers. The VM must belong to the
+same Runtime. Reattaching the same VM is harmless; replacing an attached VM with a
+different one is rejected. `getVirtualMachine()` and `getInterpreter()` throw
+`GameException` when no application VM is attached.
+
+Game owns its game-specific ScriptBindings cache and Interpreter facade, not the
+borrowed Runtime or VM. `releaseScriptState()` releases game script state and
+detaches the execution facade; it does not destroy host services. The debug
+console's isolated evaluation/inspection VMs are separate from the application VM
+and retain their existing ownership.
+
+`Game::createScene(sceneName, initClosure, postCreateClosure)` and
+`Game::addEntityToScene(sceneId, initClosure, ...)` receive initializer
+`ClosureRef` handles instead of callable IDs. Copy a handle to retain a separate
+reference, or move it to transfer that reference. Create closures with
+`VirtualMachine::createClosure(runtime, callableId)` while the defining frame is
+active if captures are needed. Named functions without captures use the same
+API. Closures must belong to the game's Runtime and match the existing
+parameterless initializer contract.
+
+For a callback already received from Nomad, retain its existing closure instead
+of recapturing it with `createClosure`.
+
+The creation queue retains its initializer references until execution or cancellation.
+Construction precedes the initializer, followed by the optional post-create
+closure. The game context targets the created scene/entity while lexical
+captures remain intact. Initializer failures propagate without invoking the
+post-create closure. Release queued game state before destroying the Runtime.
+
+`EventRegistrationManager` registration methods accept `ClosureRef` handles.
+`getClosureForSystemEvent`, `getClosureForUserEvent`, and
+`getClosureForMaskEvent` return a retained reference, or an empty reference when
+no handler is registered. Scene/entity updates, input actions, systems, and
+timers likewise retain closures rather than callable IDs.
 
 Embedders invoking callbacks or using their own VM without a module host must
 call `Runtime::initializeScripts()` first. It executes script initializers once;
@@ -2672,11 +3822,28 @@ identifies a backing file, not a request to read it: the supplied text is always
 authoritative, including unsaved editor changes and files not yet created.
 Untitled documents and interpreter input can leave it unset.
 `ScriptSource` pairs that text with an explicit `scriptName`. This is the
-source-level name used to register the script's compiled runtime function.
+source-level identity used to register an ordinary script's free function or
+an object script's initializer method.
 It also retains an `owner` (empty for application sources) and `relativePath`
 when loaded from a root. Module sources use `$owner.relative.file` script names;
 their diagnostic source names remain paths or editor document names.
 `SourceBatch` holds script sources and any diagnostics from loading them.
+
+Runtime-owned script callables retain their source provenance after compilation.
+`ScriptCallableBase::getSourceModule()` returns the supplied owner, and
+`getRelativeSourcePath()` returns its script-root-relative path with `/`
+separators. Direct snapshots without `relativePath` retain `sourceName` as their
+source path. `getPath()` remains the original diagnostic source name.
+`isScriptEntry()` distinguishes a file's entry body from its helpers and nested
+callbacks. Application sources have an empty source module; a hub does not set
+module ownership.
+
+Host-created script callables default to an empty module, their supplied source
+label, and non-entry status. Hosts can supply explicit provenance with
+`setSourceProvenance(module, relativePath)` and `setScriptEntry(bool)`.
+The system module exposes these values through typed closure target
+[metadata](nomad-system.md#closure-target-metadata); closures retain their
+existing Runtime lifetime requirement.
 
 ```cpp
 #include <nomad/compiler/Compiler.hpp>
@@ -2684,8 +3851,8 @@ their diagnostic source names remain paths or editor document names.
 #include <nomad/script/Runtime.hpp>
 
 void compileSources() {
-    nomad::Runtime runtime;
-    auto compiler = runtime.createCompiler();
+    auto runtime = nomad::Runtime::create();
+    auto compiler = runtime->createCompiler();
     nomad::SourceBatch batch{{
         {"init", {"untitled:init", "return helpers.answer"}},
         {"helpers.answer", {"untitled:answer", "return 42"}}
@@ -2701,11 +3868,39 @@ void compileSources() {
 `registerSources` accepts a batch of script inputs; a single script is a batch
 with one entry. It copies the input, so the batch may be changed or destroyed
 after registration. It appends sources; it does not replace already registered
-functions. Duplicate script names are reported immediately to the supplied
-`CompilerContext`. That same context collects loading and compilation diagnostics;
+functions. Ordinary script-name conflicts are reported immediately to the supplied
+`CompilerContext`; object-script member conflicts are reported during compilation.
+That same context collects loading and compilation diagnostics;
 compilation refuses to proceed if it already contains errors. Use a fresh runtime
 for independent analysis snapshots, or provide a runtime containing the host APIs
 needed by the scripts. Compilation does not execute scripts.
+
+Pass `CompilerOptions` as the second `CompilerContext` constructor argument to
+configure a compilation:
+
+```cpp
+nomad::CompilerOptions options;
+options.setAssertionsEnabled(false);
+nomad::CompilerContext context(compiler.get(), options);
+```
+
+The context owns a copy of the options, available through `getOptions()`.
+Assertions are enabled by default. When disabled, assertion conditions are still
+parsed and type-checked, but are not executed and produce no assertion
+instructions or failure messages. The setting applies to application and module
+sources compiled with that context.
+
+The convenience `compileSources(batch, compiler, target, options)` function
+accepts the same options. Module hosts resolve `compiler.assertions` and
+command-line overrides for the project: development defaults to enabled and
+packaged configurations default to disabled. Hosts without a project section
+retain enabled assertions by default. This is independent of debug mode.
+
+`serializeReleaseProject` and `packageProject` accept an optional final
+`CompilerOptions` argument to override packaged compilation settings. Without
+it, packaging uses explicit TOML settings or disabled assertions by default.
+The packaged configuration records the effective setting; sources are not
+rewritten.
 
 `registerSourceRoots(roots)` configures additional `SourceRoot` entries before
 the first `registerSources` call. Each entry supplies a path, optional owner
@@ -2713,6 +3908,369 @@ name, and a `required` flag. The compiler discovers these roots with the first
 batch (or when compilation starts without a batch); supplied snapshots override
 matching backing files. Module hosts configure their resolved module roots
 automatically, including for compiler tools using the host's runtime.
+
+`SourceRoot::excludedPaths` skips filesystem subtrees during disk discovery and
+editor overlay loading. Paths use normal filesystem resolution, independently
+of the root's path. An explicitly included root can opt those files back in.
+`namePrefix` prefixes file-entry identities without changing diagnostic paths,
+root-relative provenance, or module ownership.
+
+Use `getTestSourceRoots(configuration, projectDirectory)` for an application's
+configured test roots, or `getTestSourceRoots(moduleManifest)` for one module.
+Load the result with `loadSourceRoots`; no dependency tests are added. Default
+missing test directories are optional, while explicit roots are required.
+`getTestPaths(configuration)` returns the validated relative directory settings.
+Test file entries receive reserved `$tests.<root-number>` identity prefixes, so
+same-named production files and different test roots remain distinct.
+
+Register selected test roots with the compiler before its first source batch
+when combining tests with automatically discovered module sources. This keeps
+selected test snapshots included while ordinary roots continue to exclude them.
+These APIs load or compile sources; they do not execute registration entries,
+run cases, or select an application runner.
+
+### Object scripts
+
+Call `Compiler::registerObjectScriptRoots(roots)` before registering source
+snapshots to associate directories with public class receiver types. Each
+`ObjectScriptRoot` contains a `path` and `receiverTypeName`. These mappings classify
+sources; they do not discover additional files. Include their directories in
+ordinary source roots or a batch loaded with `loadSourcePaths`.
+
+```cpp
+const std::vector<nomad::SourceRoot> sources{{projectDirectory / "scripts"}};
+const std::vector<nomad::ObjectScriptRoot> objects{
+    {projectDirectory / "scripts" / "entities", "Entity"}
+};
+compiler->registerSourceRoots(sources);
+compiler->registerObjectScriptRoots(objects);
+```
+
+In this example, `scripts/entities/player.nomad` retains the identity
+`entities.player`, but its file body becomes a method of `Entity`, not a free
+function. The receiver class may be registered by the host or declared in another
+source file. Missing, internal, or non-class receiver types are compilation
+errors. Mappings assigning different receiver types to the same file are errors.
+Path matching follows source-loader rules, including case-insensitive matching
+on Windows, and preserves editor snapshots.
+
+For in-memory sources, set `ScriptSource::receiverTypeName` directly. Leaving it
+empty uses ordinary source rules unless a directory mapping matches the backing
+`filePath`. A direct receiver choice must agree with matching mappings.
+
+Object-script file bodies can declare typed parameters with `params`, infer
+stored fields through `this.field` assignments, and return values using ordinary
+method return rules. They operate on an existing receiver; they do not allocate
+or automatically initialize objects. Native receivers need the existing
+[stored-field storage contract](#script-object-storage) when their scripts add
+fields.
+
+The game module's scene and entity references support stored fields declared by
+host-configured object scripts targeting `game.Scene` or `game.Entity`. Each
+object-script extension field starts at its type default. Entity's source-declared
+fields use the normal class field initializers and private constructor before
+the queued initializer/post-create callbacks. References to the same instance
+share those fields; different instances have independent values. Compile field
+declarations before creating instances: adding fields later does not resize them.
+
+For native entities, `Entity::getEntityObject()` returns a borrowed `EntityObject`.
+Use `Interpreter::createObjectReceiver` or `InterpreterValue` to retain a reference
+for host invocation. The scene still owns the native entity; retaining its reference
+does not prevent removal. `EntityObject::getEntity()` raises `NomadException` after
+the entity has been removed. Entities cannot be constructed with `new game.Entity`.
+
+Native C++ entity construction takes a `Scene&` belonging to an initialized
+`Game`. The Game and scene must outlive the entity; sceneless entities and scenes
+without a Game are not supported. The Game's runtime must provide compiled
+`PointF`, `RectangleF`, `body`, `BodyShape`, and `game.Entity` declarations matching the generated
+interfaces. The game module compiles these scripts automatically. Standalone C++
+Game hosts compile them before script initialization or entity construction;
+Entity geometry needs no native implementation binding. Creating a Game still
+neither compiles declarations nor executes an entry script.
+
+Entity steering also requires the system math APIs. ModuleHost loads the game's
+system dependency automatically through ordinary module source roots and compiler
+hooks. Hosts managing their own Runtime and compiler use the same source-loading
+APIs and native binding entry points:
+
+```cpp
+auto compiler = runtime.createCompiler();
+const auto modules = nomad::resolveModules(sdkDirectory / "modules", {"system"});
+compiler->registerSourceRoots(nomad::getModuleScriptRoots(modules));
+nomad::registerSystemPrimitives(&runtime);
+compiler->registerPhaseHook([&runtime, bound = false](
+    nomad::CompilerContext*,
+    const nomad::CompilationPhase phase
+) mutable {
+    if (phase == nomad::CompilationPhase::Parse && !bound) {
+        nomad::registerSystemHubFunctions(&runtime);
+        bound = true;
+    }
+});
+nomad::CompilerContext context(compiler.get());
+compiler->registerSources(&context, applicationSources);
+if (!compiler->compileFunctions(&context)) {
+    for (const auto& diagnostic : context.getDiagnostics()) {
+        nomad::log::error(nomad::formatDiagnostic(diagnostic));
+    }
+
+    throw nomad::NomadException("System and application source compilation failed");
+}
+```
+
+Configure all source and object-script roots before registering source snapshots.
+The compiler reads the module files and honors ordinary source overrides; no
+Nomad scripts are embedded in the native system library. The parse hook binds the
+foreign declarations after their signatures are available. Compile before
+invoking math from C++ or the interpreter.
+
+The former `registerSystemFunctions` convenience API is removed.
+`registerSystemPrimitives(&runtime)` registers breakpoint/conversion functions;
+`registerSystemHubFunctions(&runtime)` binds existing math foreign declarations
+without loading sources. ModuleHost performs these steps through the system
+module's hooks, including its application-shutdown callback.
+
+Game initialization registers the native Texture, PhysicsWorld, PhysicsBody,
+and Font type factories
+before source compilation. Standalone hosts without a Game register
+`generated::game::registerTextureType<nomad::Texture>(runtime)`,
+`generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)`,
+`generated::game::registerPhysicsBodyType<nomad::PhysicsBody>(runtime)`, and
+`generated::game::registerFontType<nomad::FontObject>(runtime)` first,
+then call `bindGameTypes(runtime)` after compiling the game declarations.
+This binds the resource implementations without initializing scripts, creating
+resource instances, or owning an execution VM. ModuleHost performs the
+registration and binding through the game module's existing compilation hooks.
+
+`Font` is an opaque foreign class with no generated constructor or members.
+Its existing `game.loadFont`, `this.setText`/`other.setText`, and
+`this.text.font`/`other.text.font` signatures are registered after the source
+declares the type. ModuleHost performs this during Parse. Standalone hosts with
+a Game call `Game::registerFontFunctions()` from their compiler's Parse hook,
+before resolving application scripts that use those APIs. Loading, text
+measurement/rendering, and shutdown invalidation are unchanged.
+
+`nomad::PhysicsWorld::create(machine, gravityX, gravityY)` transfers one owned
+native reference to its caller. The generated
+`generated::game::PhysicsWorld::create(machine, gravityX, gravityY)` returns an
+owning handle to that same kind of native resource. Both preserve gravity
+validation. Collision enumeration uses the caller's VM without retaining it;
+the native `forEachCollision(machine, handler)` and generated
+`invokeForEachCollision(machine, handler)` preserve snapshot ordering and
+propagate handler errors.
+
+`nomad::PhysicsBody::create(machine, world, type)` accepts a generated PhysicsWorld
+handle and the generated `body` enum, returning one owned native reference.
+The world must contain a live native PhysicsWorld; the body retains that world
+until destruction. Generated geometry arguments use `generated::game::PointF`
+and `RectangleF` snapshots. Shape methods return the same opaque integer tokens;
+native geometry overloads and existing validation remain available.
+These operations do not retain the caller VM.
+
+The private Entity constructor takes `id:int x:float y:float` and initializes
+ordinary field storage, including its name, RectangleF, and three PointF values.
+The ID supplies the default name, such as `<entity1>`; ID allocation and ownership
+remain native. Generated `game_Entity::create(machine, id, x, y)` accepts the same
+inputs. Name and geometry access also work on plain class-internal constructor
+storage. Class-internal construction does not create scene membership or native
+resources.
+Scene factories replace the default name with the initializer's qualified
+function name before invoking it, preserving their existing naming behavior.
+
+`Entity::getName()` returns an owning `NomadString` value, not a borrowed
+reference. A returned name remains valid after renaming or removing the entity.
+`Entity::setName`, generated name accessors, typed source members, and legacy
+`this.name`/`other.name` consumers share the same source field. Naming, by-name
+selection, animation-name fallback, diagnostics, and debugger display use that
+value; there is no parallel native name store.
+
+Entity's `mask`, `collisionMask`, and `sensorMask` are source-owned integer
+fields, initially zero. Native setters/getters, generated accessors, typed
+source members, and legacy contexts share those values. Body generation uses
+`mask` as the category and the other two masks for solid/sensor shapes; a zero
+filter mask omits that shape. Integer bit patterns, including negative values,
+are preserved.
+
+Mask assignments alone do not invalidate or rebuild a body. Changes apply at a
+later body creation/rebuild, including one requested through the unchanged
+`Entity::invalidatePhysicsBody()` host API. Body shape/type/dimensions,
+invalidation flags, and resource ownership remain unchanged.
+
+Entity body configuration and its private rebuild flag are source-owned.
+The source `setNoBody`, `setCircleBody`, and `setRectangleBody` methods are also
+used by the existing C++ setters and legacy entry points. Read-only source
+properties expose `bodyShape`, `bodyType`, `bodyWidth`, `bodyHeight`, and
+`bodyRadius`; the native getters read those same values. `BodyShape` is declared
+alongside `body` in `body.nomad`, preserving native shape values `1`, `2`, and `3`
+for None, Rectangle, and Circle. Standalone hosts compile these declarations
+with Entity; no native body bindings are needed for source-only configuration.
+
+Selecting no body again is a no-op. Circle/rectangle methods always request a
+rebuild, preserve unused dimensions, and do not validate dimensions early.
+Native PhysicsBody creation, validation, replacement, and destruction still run
+at the existing synchronization boundary. A failed build leaves the rebuild
+request pending. Layer changes, scene/removal ownership, mask-write timing, and
+native hit-testing formulas are unchanged.
+
+`Runtime::getScriptBindings()` provides the shared binding cache; Game no longer
+owns a separate cache or exposes `getScriptBindings()`. `Game::getVirtualMachine()`
+and `getInterpreter()` borrow the host-provided execution VM and its facade.
+Calls using either must not outlive the Game or access its VM concurrently. Entity
+construction invokes the actual Nomad Entity, `PointF`, and `RectangleF`
+constructors: one RectangleF and three PointF values per entity. Missing geometry types
+or constructor overloads produce compilation diagnostics for the Entity source.
+C++ coordinate and size access executes the ordinary Nomad property accessors on
+the host's VM. Generated
+geometry bindings require the exact stored-field layout; regenerate them after
+adding, reordering, or changing geometry fields.
+
+`Entity::getPosition()`, `getSize()`, `getPreviousPosition()`, `getVelocity()`,
+`getDestination()`, and `getSpriteAnchor()` return independent `PointF` snapshots, not live views or
+mutable aliases. Position retains its existing anchor/body-coordinate meaning;
+these values are not sprite or collision bounding boxes. Existing coordinate
+setter, movement-destination, and size behavior is unchanged. Rebuild native C++
+consumers for these constructor and accessor changes.
+
+Entity's source `spriteX` and `spriteY` fields are initially zero and share their
+values with native anchor accessors, rendering, and legacy context APIs. Source
+`setSpriteAnchor` accepts two floats or a PointF; generated calls use
+`invokeSetSpriteAnchor(machine, ...)`. Anchor changes do not move the entity,
+change its destination, or replace native sprite/animation resources. The C++
+`getSpriteAnchor()` now returns an owning value instead of a borrowed reference.
+There is no extra PointF construction per Entity.
+
+Entity's writable source properties `animationName`, `animationVariant`, and
+`animationDirection` share the values used by native and legacy context APIs.
+Only changed text requests deferred lookup. An empty animation name uses the
+entity's name at lookup time; changing the entity name alone does not request it.
+Both native `playAnimation` overloads continue to request lookup even for an
+unchanged variant.
+
+`Entity::getAnimationName()`, `getAnimationVariant()`, and
+`getAnimationDirection()` now return owning `NomadString` snapshots rather than
+borrowed references. Previously returned values remain unchanged after later
+property writes or entity destruction. Rebuild C++ consumers for these return
+type changes.
+
+Entity's `animationDuration`, `animationRepeat`, and `animationReverse` are
+source-owned fields, initially `1`, `true`, and `false`. Native setters/getters,
+generated accessors, typed source references, legacy contexts, and both native
+`playAnimation` overloads share those values.
+
+Control writes do not reset the active frame countdown, restart an animation,
+or request resource lookup. Duration changes apply when the countdown next
+reloads, including changes made by a completion callback before that reload.
+Zero/negative durations remain allowed. Frame counters, resource lookup,
+callback storage/dispatch, and native playback behavior are unchanged.
+
+Source Entity requests use `playAnimation` and `playAnimationThen`, exposed as
+`invokePlayAnimation(machine, ...)` and `invokePlayAnimationThen(machine, ...)`
+by generated bindings. The latter accepts `game_EntityCallback`. The Entity
+retains one completion callback; requests without a callback clear it.
+Dispatch retains the active callback through its return, even if it replaces
+or clears the stored value. Detachment releases the stored callback through the
+existing Entity field-storage cleanup.
+
+The native `Entity::setOnAnimationEnd` and `playAnimation` overloads continue to
+accept `ClosureRef` or `CallableId`. Callable IDs are converted using the
+receiving runtime's existing closure-capture rules. Both forms must have the
+same parameterless, void-returning signature already required by Nomad;
+incompatible signatures or runtimes are rejected before replacing the callback.
+Use `CallableId::INVALID` or an empty `ClosureRef` to clear it.
+
+The unused callable-ID-only `Entity::getOnAnimationEnd()` is removed. Trusted
+hosts can inspect the complete source-held value through the generated
+`game_Entity::getOnAnimationEnd(machine)` binding instead. Rebuild native
+consumers for this API change.
+
+The generated `game_Entity` handle exposes the same stored `rectangle`,
+`previousPosition`, `velocity`, and `destination` values. Struct getters return
+independent inline values; use their generated setters to write a changed value
+back. Direct backing-field writes do not update movement destinations or mark
+position/velocity for physics synchronization. Use coordinate properties and the
+tracked movement methods when those side effects are required.
+
+The source `setVelocity` and `move` overloads accept either two floats or a
+PointF. Generated C++ calls use `invokeSetVelocity(machine, ...)`,
+`invokeSetVelocityX`, `invokeSetVelocityY`, `invokeMove`, and `invokeStopMoving`.
+The generated `setVelocity(machine, point)` remains the raw stored-field setter;
+it is not the tracked `invokeSetVelocity` method. Native Entity setters/move
+controls call the same source implementations without constructing replacement
+Points. Cardinal/angle conversion remains a native adapter.
+
+Tracked pair setters refresh physics only when coordinates differ; axis setters
+always refresh. Move and stop cancel active move-to motion, while velocity setters
+do not. The destination, speed, and retained arrival callback are not cleared by
+cancellation.
+
+Move-to setup and steering execute Nomad methods through the host VM.
+`Entity::update` keeps the inactive-request gate and runs steering after the
+existing update systems/callbacks. Arrival callbacks are stored as
+`game.EntityCallback` delegates. Completion clears the active movement before
+dispatch but retains the callback and its captures until replacement or entity
+destruction. A callback can start a new movement without the previous completion
+overwriting it.
+
+Native `Entity::moveTo` overloads accept an optional `ClosureRef`; the callable-ID
+overloads are removed. Create a closure with `machine.createClosure(runtime, id)`
+when starting from a compiled function ID. The legacy context `moveTo` and
+`moveToThen` entry points retain their coordinate forms. Frame scheduling and dispatch still use
+the arriving entity's game VM, scene/entity context, and cleared `other`
+selection, while preserving the callback's lexical captures. Callback failures
+propagate without automatically retrying the completed request.
+
+The generated `invokeMoveTo(machine, ...)` overloads accept coordinates or a
+generated PointF and a speed, without a callback.
+`invokeMoveToThen(machine, ...)` accepts the same destinations and speed followed
+by a `game_EntityCallback` value. The reusable source delegate is named
+`game.EntityCallback`; the former `game.EntityArrival` name is removed.
+The former private `beginMoveTo` method and generated
+`invokeBeginMoveTo` API are removed. Native movement forwarders use the same
+source implementation. See [entity movement](nomad-game.md#entity-movement) for
+typed and legacy context calls.
+
+`invokeAdvanceMovement(machine, framesPerSecond)` exposes private steering to
+trusted hosts. Steering
+returns the completed delegate, or an empty delegate when no callback is due;
+it does not invoke the callback. A default-unbound delegate also represents no
+callback. Use the native `Entity::moveTo`/`update` APIs for scene-created entities
+when game-context dispatch is required.
+
+The same generated handle exposes stored `paused`/`speed` fields and the Nomad
+`invokePause(machine)`/`invokeUnpause(machine)` methods. Native `Entity::setPause` and generated
+`setPaused` update only the stored state; they do not force a physics velocity
+refresh. Native and generated pause/unpause methods also schedule the body's
+velocity change while preserving the stored velocity. Both move-to overloads
+store their speed in the source field; subsequent native or source speed changes
+affect the active movement on its next update. These source members need no
+additional native implementation bindings.
+
+Scene or entity removal releases its stored fields, including owned strings and
+objects. Retained references cannot access those fields after removal. This does
+not guarantee release of temporary values evaluated by a later failing compiled
+method.
+
+Object-script file bodies must still be invoked explicitly by the host; the game factories and
+project directory configuration do not yet enable them automatically. Existing
+`scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
+The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
+`game.Entity`. Source name, filter, body configuration, presentation, geometry/vector,
+pause, speed, sprite-anchor, and animation-control state is shared with native accessors and existing legacy contexts. Other engine
+state and callbacks have not yet been migrated.
+Do not switch existing entity initializer files to object scripts until their
+engine members and factory binding have been migrated.
+
+Named `fun` declarations become methods shared by all scripts targeting the same
+class. They use typed headers and ordinary overload/conflict rules, cannot
+introduce fields, and require explicit receiver calls such as `this.moveHome`.
+Inline callbacks retain the existing receiver-capture behavior. Object scripts
+and their methods are not free-function callback names.
+
+Select a file initializer with `Runtime::resolveMethod`, using its receiver type
+and source identity, then invoke the result through `Interpreter::runObjectMethod`
+with an initialized receiver. Filename-qualified entries are currently exposed
+for host initializer selection; game factory binding and bound named-method
+callbacks are not supplied by this compiler/embedding increment.
 
 Custom statements register with
 `registerParseStatementFn(name, availability, parser, preParser, blockMode, blockClassifier)`.
@@ -2722,6 +4280,8 @@ The optional pre-parser receives `PreParsePhase::Declarations` first, then
 `PreParsePhase::Signatures`. Publish early type/namespace declarations in the
 first phase and resolve signatures in the second without registering declarations
 again. Interpreter-only statements do not run pre-parsers during compilation.
+Object-script declaration pre-parsers can receive a null callable in the
+declarations phase; their receiver-bound callable is available for signatures.
 Statements default to `StatementBlockMode::None`. Use `Statement` for a block
 opened at the start of a line, or `Inline` for a block that can start anywhere
 on the line, such as a callback. Each opening requires a matching `end`.
@@ -2735,6 +4295,11 @@ Parser and AST callbacks receive a `ScriptCallableBase*`, so the same callbacks
 can work with script functions, methods, and constructors. The interface exposes
 parameters, local variables, captures, source locations, and compilation ranges;
 it does not make a method or constructor a free function.
+
+Custom AST nodes that use the current receiver report that through
+`AstNode::usesReceiver()`. Composite nodes include receiver dependencies from
+their children. This query must be syntax-only and must not require resolved
+types; it is used after parsing to classify source methods.
 
 `createFunction(context, scriptId, functionName)` creates a declared or generated
 function within an existing script. Obtain the script ID with
@@ -2808,6 +4373,167 @@ parsing. Create and configure the runtime and compiler explicitly, then use
 compilation, use the module host's compilation API so its configured compiler
 and module lifecycle are preserved.
 
+## Source Sprite descriptors and publication
+
+The game module's ordinary `Sprite` class stores its writable `name`, `texture`,
+`source`, and `frame` fields. `source` and `frame` are integer `Rectangle` values;
+`width` and `height` are read-only source properties derived from the logical
+source rectangle. The constructor is private to Nomad callers and available to
+trusted generated bindings. There is no separate native metadata store.
+
+Native `Sprite` construction takes `Game&`, a name, a real `TextureRef`, and the
+two native integer rectangles. The Game must have an attached execution VM and
+the compiled game module declarations, including `Sprite`, `Texture`, and
+integer geometry, matching the generated bindings. Bind native implementations
+before use. Construction executes the actual Nomad Sprite constructor.
+
+Native `getName`, `getSource`, `getFrame`, and `Entity::getSpriteName` now return
+owning snapshots rather than references into metadata storage. The native
+Sprite retains a generated descriptor handle and borrows its Game only for
+calls; native Sprite pointers must not outlive that Game or its script-state
+shutdown. Use `getDescriptor()` to copy the generated handle for Nomad arguments
+or longer-lived metadata access:
+
+```cpp
+const auto descriptor = sprite->getDescriptor();
+const auto value = descriptor.toValue(machine);
+```
+
+The handle and Nomad values reference the same object. Source edits are visible
+to native getters, lookup, and rendering. `getTexture()` still returns a borrowed
+native texture pointer. Retained descriptor handles can read metadata after Game
+shutdown using a live VM of their Runtime; their texture reports invalid.
+The Runtime must outlive all such script objects and handles.
+
+`Game::prepareScripts` now takes a callback returning `CompilationResult` and
+returns that result to the host. Check `succeeded()` and surface its diagnostics
+before running. The module compilation coordinator's
+`ModuleContext::compileScripts` returns the same result; it is still invoked
+exactly once. This preserves compiler errors returned without exceptions rather
+than treating them as successful preparation. Exceptions continue to propagate.
+Failed preparation also keeps the module host unrunnable, including failures
+that occur after the compiler has completed successfully.
+
+Loading and GPU upload run alongside compilation without constructing script
+descriptors. After both succeed, every descriptor is constructed on the calling
+thread before either catalog is committed. Publication happens before normal
+application initialization; it does not initialize application hubs or execute
+the entry script. Standalone hosts attach their VM before preparation and compile
+executable declarations in the callback. ModuleHost supplies this wiring.
+
+For manual batches, `ResourceManager::preparePackedSprites` and
+`prepareSpriteRoots` return a `PreparedSpriteBatch` owning staged textures and
+plain metadata. Neither changes the catalogs. `publishPreparedSprites` consumes
+the batch after compilation and commits only when all descriptor construction
+and capacity reservation succeeds. Dropping a batch releases its staged
+resources. `registerPackedSprites` performs the two operations synchronously
+for an already prepared host. The former immediate `loadSpriteRoots` API is
+replaced by the explicit prepare/publish boundary.
+
+Script-state shutdown releases catalog descriptors before Runtime metadata is
+destroyed and clears cached animation pointers to them. It does not change the
+existing texture invalidation boundary or retain the Game through a descriptor.
+Rebuild native modules and embedding callers for these API changes.
+
+## Source Animation descriptors and native frame views
+
+The game module's ordinary `Animation` stores writable `name`, `variant`,
+`direction`, and `frames:Sprite[]` fields. `frameCount` is a read-only view of
+the current array length, and `nameIs` compares the current keys. Source
+construction is private; trusted generated bindings can construct descriptors.
+The array uses the existing `Array1dObjectRef` marshalling.
+
+Native `Animation` construction now takes `Game&` before its key strings and
+frame vector. It copies references to the supplied Sprite descriptors into an
+ordinary array, not their C++ adapter addresses. Uncatalogued Sprite values are
+supported, and destroying an input adapter does not invalidate its frames.
+`getName`, `getVariant`, and `getDirection` return owning string snapshots.
+`getDescriptor()` exposes the same object used by native readers and playback.
+No native key or frame-order mirror is kept.
+
+Native `Animation::getFrame` and `getLastFrame` return `std::optional<Sprite>`.
+A present value is an owning thin view of the selected source Sprite; an
+out-of-range index, empty list, or unfilled element returns `std::nullopt`.
+`Sprite(Game&, const generated::game::Sprite&)` creates such a view without
+copying metadata or allocating another source Sprite.
+
+`Entity::setSprite` retains its input descriptor rather than borrowing the
+input adapter. `getSprite()` still returns a borrowed `const Sprite*`, now to
+the entity's selected view; use it only until selection changes or the entity
+is destroyed. Compare `getDescriptor().getObject()` to test shared Sprite
+identity, not the C++ adapter addresses.
+
+Native Sprite/Animation views borrow their Game for calls. They do not retain
+the Game or a VM and must not be used after Game/script-state shutdown. Copy
+generated descriptor handles for metadata that must survive shutdown, and
+keep their Runtime alive. Their textures report invalid after Game teardown.
+
+The existing manager preserves successful cache identity, exact prefix lookup,
+lexical frame ordering, and missing-prefix diagnostics. Cached frame arrays are
+not rebuilt when the sprite catalog changes. Native playback reads the current
+array on frame selection. At the next active update an empty list hides the
+sprite and freezes its frame/countdown state without notifications or clearing
+the selected animation. Repopulation resumes that state. Callback-driven empty
+lists are checked before countdown reload. Nonempty playback ordering and
+completion dispatch are unchanged.
+
+## Native texture references
+
+Native `Texture` uses `TextureRef` for strong ownership.
+`TextureManager::createTexture` and `FontObject::generateTexture` return owned
+references; keep these results directly rather than placing them in a
+`std::unique_ptr`. Catalog lookup and Canvas rendering still use borrowed
+`const Texture*` pointers, which do not extend the texture's lifetime.
+
+Texture creation identifies its owning `Game&`. When adopting an existing SDL
+texture, pass an owning `SdlTexturePtr` and the Game whose renderer created it.
+Null textures and textures from another renderer are rejected; ownership is
+cleaned up if adoption fails.
+
+Strong references keep the texture object and its name/dimensions alive, not
+the Game or renderer. `getValid()` reports whether the GPU texture is available.
+Game shutdown invalidates catalog and transient textures, including generated
+text textures, before the renderer is destroyed. Retained references then
+return false from `getValid()`. `getName()`, `getWidth()`, and `getHeight()` remain
+readable; `getSdlTexture()`, `lock()`, `unlock()`, and `setPixel()` throw
+`ResourceException`. Releasing the last reference after shutdown is safe.
+
+Temporary textures are released when their last reference is dropped; the
+Game does not retain every generated text texture until shutdown. While valid,
+creation, GPU use, and final release follow SDL's existing rendering-thread
+requirements. Retained invalid texture objects still count in
+`system.objectCount`; that count does not measure GPU allocations.
+
+Compile the game module's `foreign class Texture` declaration and bind its
+generated direct-native members before exposing textures to Nomad. ModuleHost
+does this automatically. `Game::createForRuntime` and `Game::createHeadless`
+register the native type factory before source compilation.
+
+Standalone hosts without a Game register
+`generated::game::registerTextureType<nomad::Texture>(runtime)` before compiling
+the game declarations, then call `bindGameTypes(runtime)` afterward.
+The four source properties are read-only: `name:string`, `width:int`,
+`height:int`, and `valid:bool`. The foreign class declares no constructor;
+neither source code nor generated C++ handles can construct a separate Texture.
+
+Wrap the existing native object instead of constructing a separate resource:
+
+```cpp
+const nomad::generated::game::Texture view(machine, texture.get());
+const auto argument = view.toValue(machine);
+```
+
+Here `texture` is a `TextureRef` and `machine` belongs to the runtime containing
+the compiled game declarations. The generated handle and Nomad arguments retain
+the same object. Source property reads and generated getters continue to work
+with a caller VM after Game shutdown; validity becomes false but metadata is
+preserved. These metadata getters do not create or retain a Game/renderer.
+They reject a fabricated source object that is not backed by a native texture.
+
+Rebuild C++ consumers for these ownership and constructor-signature changes.
+The source interface does not add a loader or change `game.loadImage` and its
+integer IDs.
+
 ## Persistent interpretation
 
 `Interpreter` is a non-owning facade over a caller-owned mutable
@@ -2827,8 +4553,8 @@ contexts and receiver wrappers.
 #include <iostream>
 
 void interpretInput() {
-    nomad::Runtime runtime;
-    auto machine = runtime.createVirtualMachine();
+    auto runtime = nomad::Runtime::create();
+    auto machine = runtime->createVirtualMachine();
     const nomad::Interpreter interpreter(*machine);
     nomad::InterpreterContext context(interpreter);
 
@@ -2850,9 +4576,11 @@ multiline `if`, `while`, `until`, `do`, and `for` statements. It also accepts a
 single expression, empty input, and void calls. This is the single general
 source-execution API; the former public `evaluateExpression` API has been removed.
 Use `context.getResult()` for the owned typed result, including a void value when
-the input produces no value. Each call clears the context's previous result and
-diagnostics. Syntax, type-resolution, and execution failures return `false` with
-diagnostics and no result.
+the input produces no value. A standalone single-line call preserves the selected
+overload's result regardless of registration order. A selected void overload is
+valid as a statement, but not where a value is required. Each call clears the
+context's previous result and diagnostics. Syntax, type-resolution, and execution
+failures return `false` with diagnostics and no result.
 
 The `SourceText` overload uses its name for input diagnostics:
 
@@ -3009,10 +4737,10 @@ copies have independent storage. Strings and class references are retained for
 the value's lifetime; referenced class objects retain their normal mutable
 reference semantics.
 
-`Interpreter::getProperty(receiver, property)` returns an owned field value
+`Interpreter::getVariable(receiver, variable)` returns an owned field value
 without modifying the receiver. It accepts either:
 
-- A runtime-local `PropertyId` for a direct stored field of the receiver's type.
+- A runtime-local `MemberVariableId` for a direct stored field of the receiver's type.
   An ID for a nested field cannot be applied directly to its outer struct.
 - A `NomadStringView` containing a field name or dotted path, such as `"leaf"` or
   `"leaf.number"`, relative to the supplied receiver.
@@ -3027,8 +4755,8 @@ For example:
 
 ```cpp
 const Interpreter interpreter(*machine);
-const auto leaf = interpreter.getProperty(rootValue, "leaf");
-const auto number = interpreter.getProperty(leaf, numberPropertyId);
+const auto leaf = interpreter.getVariable(rootValue, "leaf");
+const auto number = interpreter.getVariable(leaf, numberVariableId);
 ```
 
 Unknown names, invalid or wrong-owner IDs, empty paths/segments, and non-struct
@@ -3036,7 +4764,7 @@ owners throw `std::invalid_argument`. Failed copying releases partial results
 and leaves the receiver unchanged. Reads require no interpreter context and do
 not change a context's result.
 
-`Interpreter::setProperty(structType, storage, property, value)` updates
+`Interpreter::setVariable(structType, storage, variable, value)` updates
 borrowed mutable struct storage. The span must contain exactly
 `structType.getSize()` slots; empty structs use empty spans. The selector accepts
 the same direct IDs and field names/dotted paths described above. The replacement
@@ -3147,11 +4875,14 @@ frames have wrappers, including empty structs. Receiver access validates that
 the originating script frame is still active. The returned wrapper must not be
 used after that frame or context ends.
 
-The common API provides `getType()`, `getValue()`, `getProperty(property)`,
-`setProperty(property, value)`, and `callMethod(methodId, arguments)`.
-Reads and method results return owned typed values. Property
-selectors are IDs or names; dotted paths traverse nested stored struct fields.
-Direct object properties can use registered native accessors. Execution and
+The common API provides `getType()`, `getValue()`, `getMemberValue(member)`,
+`setMemberValue(member, value)`, and `callMethod(methodId, arguments)`.
+Reads and method results return owned typed values. Member
+selectors are `MemberReference` values containing `MemberVariableId` or
+`PropertyId`, or names/dotted paths. Paths traverse stored struct fields and
+property-result snapshots. Source and method-backed native accessors borrow
+the receiver; nested edits to a struct getter result remain temporary.
+Direct object properties may also use raw native callbacks. Execution and
 copy failures throw; general source execution reports them through diagnostics.
 
 For a resolved AST receiver location, include
@@ -3221,12 +4952,16 @@ and `Interpreter::construct(constructorId, arguments)` use the interpreter's
 borrowed VM and take `std::span<const InterpreterValue>` in logical parameter order.
 They dispatch native and compiled script callables and return an owned
 `InterpreterValue`; no `InterpreterContext` is required or modified.
+`runFunction` accepts any supported callable that does not require a receiver,
+including auto-static class/struct methods. Methods that need an instance use
+the typed object/struct method APIs instead.
 Use a registered constructor ID for construction, including struct constructors
 whose callable return type is void. Native class factories return the registered
 constructed type, which can differ from their declaring type.
 
 Arguments must belong to the VM's runtime and match the resolved signature's
-type-acceptance and storage rules. Invalid IDs, wrong callable kinds, unresolved
+type-acceptance and storage rules. Invalid IDs, receiver-required function calls,
+wrong callable kinds, unresolved
 signatures, uncompiled script bodies, and mismatched arguments throw
 `std::invalid_argument` before execution. Execution and value-copy failures
 propagate to the caller. Argument structs are independent copies; contained
@@ -3403,9 +5138,11 @@ assignment value.
 
 `InterpreterContext::setVariableProperty(name, property, value)` updates a
 stored field in a named variable or frame parameter/local.
-`setReceiverProperty(property, value)` updates a property through the active
-class or struct receiver wrapper. Each accepts either a direct `PropertyId` or
-a field name/dotted stored-struct path.
+`setReceiverProperty(member, value)` updates a stored variable or accessor
+through the active class or struct receiver wrapper. The named-variable setter
+accepts a `MemberVariableId` or a stored-field path. The receiver setter accepts
+a `MemberReference` containing `MemberVariableId` or `PropertyId`, or a
+member name/dotted path.
 Struct updates assign only the selected field in current storage, so unrelated
 fields are not copied and field changes made during the RHS are preserved.
 Failed field copying before replacement leaves that destination unchanged;
@@ -3414,11 +5151,27 @@ accessor side effects are not rolled back. These setters do not change the
 context's result; source assignment
 statements separately publish their owned assignment snapshots.
 
-Method-backed native struct-valued properties support typed interpreter/host
+Source and method-backed native struct-valued properties support typed interpreter/host
 receiver access and compiled getter/setter calls. Struct captures, typed callback
 invocation, and struct-aware format expressions are supported.
 
 ### Closure capture storage
+
+Nomad callback parameters contain borrowed `Closure*` object values, not callable
+IDs. For a normal callback parameter, use
+`machine->getParameter(index).asObject<Closure>()`; construct a `ClosureRef` from
+that pointer when retaining it beyond the native call. Do not pass callback
+parameters to `getCallableIdParameter` or recreate their closures. Named and
+inline callback arguments capture before the native consumer runs; forwarding
+and copying retain the same closure and its original captures.
+
+`Closure` derives from `NomadObject` and uses its reference-counting contract.
+`VirtualMachine::createClosure` returns a `ClosureRef`, an alias for
+`Reference<Closure>`. Copies retain the same closure; moves transfer the
+reference. Copying a handle does not recapture or clone captured values.
+Separately retained references keep the closure and its captures alive after
+another handle is reset. Raw closure-pointer invocation APIs borrow the closure
+for the call; keep a reference alive until the call finishes.
 
 `Closure` owns one flat buffer containing complete captures in logical capture
 order. Scalars/references occupy their normal slots, structs occupy all their
@@ -3488,11 +5241,20 @@ Copying/execution failures propagate to the host;
 temporary argument/result cleanup occurs, but shared-object side effects are
 not rolled back. Fatal VM fault recovery remains unsupported.
 
-`VirtualMachine::executeFunction(closure, rawArguments)` and its raw-result overload
-also accept struct captures, so existing event/game callback adapters can invoke
-them without reading captures as scalars. These adapters retain their scalar/
-reference explicit-argument and scalar/reference/void result limits. Use the typed
-interpreter overload for aggregate explicit arguments or results.
+`VirtualMachine::executeFunction(closure, rawArguments)` accepts struct captures
+and discards results of any type, including full and empty structs, without
+copying a result just to release it. Its typed call storage releases returned
+references and struct fields and restores the enclosing VM registers.
+The raw-result overload remains limited to scalar/reference/void results.
+Both overloads retain scalar/reference explicit arguments. Use typed interpreter
+calls for aggregate explicit arguments or for retrieving struct results.
+
+Game callback registration uses the declared delegate's full signature.
+`Entity::registerEvent` and named user-event registration warn once per
+registration/replacement when a handler returns a non-void value. Dispatch still
+executes the handler, discards the result through its type, and does not repeat
+the warning or aggregate values. Handler exceptions propagate. Dispatch retains
+the executing closure so the handler can unregister or replace itself.
 
 `VirtualMachine::run(closure, rawArgumentSpan)` provides the raw closure-call
 contract on a caller-owned VM. It borrows the explicit arguments and the closure's
@@ -3504,6 +5266,15 @@ no slots, and insufficient argument stack capacity is reported before copying.
 The raw VM overload accepts only scalar/reference explicit arguments and
 scalar/reference/void results. Its completed result is owned by the VM result
 register; hosts copy or release it through the declared result type.
+
+`InterpreterCallFrame(machine, closure)` copies explicit arguments from the
+active native call and supplies the closure's captures. The overload taking a
+raw argument span uses those scalar/reference arguments instead. These closure
+frames own their argument copies and struct-result buffer, but borrow the scalar result register until
+the caller transfers a completed result with `releaseResult()`. An interrupted
+bytecode register is not treated as a typed return value during cleanup.
+This low-level frame does not validate host arguments or provide general VM
+fault unwinding.
 
 For already prepared calls, `VirtualMachine::executeFunction(function)` and
 `executeClosure(closure)` require
@@ -3583,13 +5354,16 @@ a registered manager-owned family into hub indexes. Missing families, mismatched
 arity, duplicate publication, and namespace collisions throw `NomadException`.
 Public families declared before their hub are included when that hub is created;
 catalog-only families are not adopted.
-`Runtime::canRegisterMemberSignature` checks a proposed member against the
-shared parser signature without registering it; an incompatible proposal
-returns false and an error description. Ordinary hosts should use Runtime's
-public family registration APIs.
+Include `<nomad/compiler/CallableValidation.hpp>` and use
+`nomad::canRegisterMemberSignature(runtime, name, type, parameters, error)` to
+check a proposed member against the shared parser signature without registering
+it. The function borrows a const Runtime; an incompatible proposal returns false
+and an error description without logging or creating a specialization. It
+replaces the former Runtime method. Ordinary hosts should use Runtime's public
+family registration APIs.
 
 Requesting a specialization creates a descriptor, not an object. The compiler resolves parameterized
-annotations in script parameters, function parameters, and event declarations
+annotations in script parameters, function parameters, and delegate declarations
 through the same registration API.
 
 The script compiler rejects struct type arguments, including structs nested in
@@ -3797,6 +5571,11 @@ Constructors of one type may differ in parameter count or types. Duplicate param
 signatures are rejected, even if their parameter names differ. Use an empty parameter
 list for a parameterless constructor.
 
+Callback parameters must be last, and every constructor overload of the same
+owner must have the same callback tail. Do not mix parameterless or value-only
+constructors with callback-taking constructors under that owner. Use named
+factories when different callback tails are needed.
+
 When a class creates a different kind of object, use
 `runtime.registerNativeClassConstructor(typeId, createdTypeId, definition)`.
 Different overloads of one class may then create different types. The created type must be a public
@@ -3808,7 +5587,7 @@ published. Definitions are owned inputs; modifying one after registration does n
 change the registered constructor. Registration returns its `CallableId`.
 
 Constructor parameters follow the same conventions as native function
-parameters, including `$file`, `$function`, and `$line`.
+parameters, including `filename`, `$function`, and `linenumber`.
 
 The compiler checks argument types and count and uses the selected constructor's
 created type. The callback uses the same `VirtualMachine*` calling convention as
@@ -3845,8 +5624,8 @@ using Settings = nomad::generated::log::log_SinkConfiguration;
 const auto* settingsType = compiler.deferType(Settings::typeReference());
 const auto id = runtime.registerNativeFunction(
     "isActive",
-    [&bindings](nomad::VirtualMachine* machine) {
-        const auto settings = Settings(bindings, machine->getParameter(0).getObjectValue());
+    [](nomad::VirtualMachine* machine) {
+        const auto settings = Settings(*machine, machine->getParameter(0).getObjectValue());
         machine->setBooleanResult(settings.getActive());
     },
     {nomad::defParameter("configuration", settingsType, "")},
@@ -3865,9 +5644,8 @@ Calling an unresolved native function or obtaining its callback throws.
 
 Compilation resolves native signatures after script pre-parsing and the `parse`
 callbacks, before parsing function bodies. This also happens in analysis mode,
-without running callbacks or script initializers. Missing types, invalid types,
-duplicate overload signatures, and incompatible overload sets produce compilation
-diagnostics. Script-dependent signatures are not usable in earlier compiler
+without running callbacks or script initializers. Missing types, invalid types, nontrailing callback parameters, duplicate overload
+signatures, and incompatible overload sets produce compilation diagnostics. Script-dependent signatures are not usable in earlier compiler
 callbacks or compile-time expressions evaluated before this boundary.
 
 Resolution preserves callable IDs and does not republish declarations on later
@@ -3898,11 +5676,19 @@ descriptor as `const NativeFunction*`. Both return null for a non-native/invalid
 `resolveParameterType(index, type)` and `resolveReturnType(type)` assign only
 matching canonical types belonging to that function's runtime. They reject
 invalid indices, non-deferred slots, and completed signatures, and leave the
-function uncallable. Use `Runtime::validateNativeFunctionSignatures()` after
-applying targets to validate all pending signatures and overload sets before
-marking them complete. `NativeFunction::completeSignatureResolution()` validates
-the individual signature; it is the final
-step used by runtime validation, not a substitute for overload-set validation.
+function uncallable. Include `<nomad/compiler/CallableValidation.hpp>` and call
+`nomad::completeNativeFunctionSignatures(runtime)` after applying targets.
+It checks all pending types, callback ordering, and overload sets before marking
+any pending function complete. Failures throw without logging or making pending
+callbacks usable; successful completion does not execute callbacks. This free
+function replaces `Runtime::validateNativeFunctionSignatures()` and does not
+require an active Compiler.
+`NativeFunction::completeSignatureResolution()` validates
+the individual signature, including callback order, before making it callable.
+It is the final step used by batch completion, not a substitute for overload-set
+validation. A callback-order failure leaves all pending signatures incomplete
+during batch validation; direct completion also leaves the rejected function
+uncallable.
 
 `Compiler::deferType` reuses one placeholder per name in that compiler and rejects
 empty names. Resolution replaces signature pointers with canonical runtime types;
@@ -4040,9 +5826,16 @@ ID categories. `getNativeIndexerInfo(id)` returns a borrowed
 `const NativeIndexerInfo*`, or `nullptr` for invalid or unregistered IDs.
 
 Invalid or non-class owner IDs, invalid value/index IDs, and definitions with
-neither callback are rejected without publishing an indexer. Definitions are
+no getter or setter are rejected without publishing an indexer. Definitions are
 owned inputs; modifying one after registration does not change the registered
 indexer.
+
+Instead of supplying `getter`, set `getterMethodId` to a declared native method
+on the same class. Its parameters must match `indexTypes` exactly and its return
+type must match `valueTypeId`; supplying both forms of getter is rejected.
+The method may be bound after declaration, before script initialization.
+The borrowed `NativeIndexerInfo` exposes the same getter ID, and execution uses
+the method's current implementation.
 
 ```cpp
 const auto* info = runtime.getNativeIndexerInfo(id);
@@ -4291,6 +6084,45 @@ Members require a registered class type. Property setters mutate that instance,
 not the variable holding its reference.
 
 ## Object reference helpers
+
+Include `<nomad/script/Reference.hpp>` to use `Reference<T>` for strong references
+to `NomadObject`-derived C++ objects. Each nonempty handle keeps one reference
+alive; it does not provide exclusive ownership of the object.
+
+Object headers expose a `<CppTypeName>Ref` alias for their strong-reference
+handle, such as `NomadObjectRef`, `NomadStringObjectRef`, `ScriptObjectRef`,
+`ClosureRef`, and `EntityObjectRef`. Prefer these aliases over spelling
+`Reference<T>` at call sites. Include `Reference.hpp` when using the base
+`NomadObjectRef` alias.
+
+- `Reference<T>(pointer)` retains a borrowed pointer.
+- `Reference<T>::adopt(pointer)` takes over one existing reference without
+  retaining it. Use this for a new object or a factory result that already
+  transfers a reference to the caller.
+- Copies retain the same object. Moves transfer the reference and empty the
+  source. Derived-to-base conversions follow ordinary pointer convertibility;
+  downcasts are not provided.
+- `reset(pointer)` retains a borrowed replacement before releasing the previous
+  reference. `reset()` and destruction release the handle's reference.
+- `get()`, `operator->`, and `operator*` provide borrowed access. Dereferencing
+  requires a nonempty handle.
+- `detach()` empties the handle and transfers its reference to the caller
+  without releasing it. The caller must release or adopt that reference.
+- Default construction, `nullptr`, and adopting a null pointer create empty
+  handles. Boolean conversion is true for nonempty handles; comparisons with
+  `nullptr` test for emptiness.
+
+Object types may be forward-declared in member declarations; their
+`NomadObject` inheritance must be visible where reference operations are used.
+Reference management does not throw. It does not collect reference cycles or
+extend the lifetime of runtime metadata borrowed by the object.
+
+`ArrayObject::createCopy` returns `ArrayObjectRef`; `MapObject::createCopy`
+returns `MapObjectRef`, and its array snapshot methods return `Array1dObjectRef`.
+Their container values remain independent snapshots;
+nested object values retain their shared-reference semantics. Use `detach()`
+when transferring a returned handle's reference into a raw `RuntimeValue` slot.
+Value slots remain raw typed storage, and raw-pointer getters remain borrowed.
 
 `nomad::addRef(object)` and `nomad::releaseRef(object)` accept null pointers.
 Use `current = nomad::replace(current, next)` to retain a replacement before

@@ -20,7 +20,8 @@ using namespace nomad;
 
 BOOST_AUTO_TEST_CASE(tokenizer_tokenizes_indented_lines_and_comments)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -38,9 +39,41 @@ BOOST_AUTO_TEST_CASE(tokenizer_requires_compiler_context)
     BOOST_CHECK_THROW(Tokenizer(nullptr, "test.nomad", "score = 1"), NomadBug);
 }
 
+BOOST_AUTO_TEST_CASE(tokenizer_cursors_retain_physical_source_ranges_across_navigation)
+{
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    Tokenizer tokens(&context, "cursor.nomad", "\n  -1 # comment\n\n  final", 1000000000);
+    BOOST_REQUIRE(tokens.nextLine());
+    const auto begin = tokens.getCursor();
+    tokens.next();
+    const auto end = tokens.getCursor();
+    BOOST_REQUIRE(tokens.nextLine());
+    const auto position = tokens.getPosition(begin);
+    const auto endPosition = tokens.getEndPosition(end);
+    BOOST_TEST(position.line == 1000000001u);
+    BOOST_TEST(position.column == 3u);
+    BOOST_TEST(endPosition.line == position.line);
+    BOOST_TEST(endPosition.column == 5u);
+    BOOST_TEST(tokens.getPosition(tokens.getCursor()).line == tokens.getLineIndex());
+    BOOST_TEST(tokens.getPosition(tokens.getCursor()).column == tokens.getColumnIndex());
+    tokens.next();
+    BOOST_TEST(!tokens.nextLine());
+    const auto fileEnd = tokens.getEndPosition(tokens.getCursor());
+    BOOST_TEST(fileEnd.line == 1000000003u);
+    BOOST_TEST(fileEnd.column == 8u);
+    tokens.reset();
+    BOOST_REQUIRE(tokens.nextLine());
+    BOOST_TEST((tokens.getCursor() == begin));
+    BOOST_TEST(tokens.getEndPosition(end).column == endPosition.column);
+}
+
 BOOST_AUTO_TEST_CASE(tokenizer_source_origins_preserve_physical_text_navigation_and_reset)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const NomadString source{"\n# comment\n  first = 1\n\nsecond = 2"};
     for (const auto firstLine : {NomadIndex{1}, NomadIndex{1000000000}}) {
@@ -87,7 +120,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_source_origins_preserve_physical_text_navigation_
 
 BOOST_AUTO_TEST_CASE(tokenizer_source_origins_apply_to_lexical_parser_and_expression_locations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto firstLine = NomadIndex{1000000000};
     CompilerContext lexical(compiler.get());
@@ -127,7 +161,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_source_origins_apply_to_lexical_parser_and_expres
 
 BOOST_AUTO_TEST_CASE(tokenizer_rejects_invalid_source_origins_and_overflowing_line_ranges)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     for (const auto firstLine : {NomadIndex{0}, NOMAD_INVALID_INDEX}) {
@@ -148,7 +183,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_rejects_invalid_source_origins_and_overflowing_li
 
 BOOST_AUTO_TEST_CASE(tokenizer_accepts_letters_and_underscores_after_identifier_dots)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     for (const auto* name : {"player.score1", "player._score", "player1.child2._value3"}) {
         CompilerContext context(compiler.get());
@@ -163,7 +199,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_accepts_letters_and_underscores_after_identifier_
 
 BOOST_AUTO_TEST_CASE(tokenizer_rejects_digits_after_identifier_dots_and_recovers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     for (const auto* name : {"player.1", "player.1score", "player.child.2value"}) {
         CompilerContext context(compiler.get());
@@ -185,7 +222,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_rejects_digits_after_identifier_dots_and_recovers
 
 BOOST_AUTO_TEST_CASE(tokenizer_preserves_decimal_literals)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "decimal.nomad", "1.25 .5 -2.75");
@@ -199,7 +237,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_preserves_decimal_literals)
 
 BOOST_AUTO_TEST_CASE(tokenizer_does_not_consume_special_float_prefixes_in_identifiers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     for (const auto* name : {"Info", "Information", "infiniteCount", "InfinityValue", "NaNValue", "nanoseconds"}) {
         CompilerContext context(compiler.get());
@@ -214,7 +253,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_does_not_consume_special_float_prefixes_in_identi
 
 BOOST_AUTO_TEST_CASE(tokenizer_preserves_special_float_literals)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "float.nomad", "inf -inf infinity nan");
@@ -233,7 +273,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_preserves_special_float_literals)
 
 BOOST_AUTO_TEST_CASE(enum_members_can_use_names_with_special_float_prefixes)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(SourceBatch{{
         {"configuration", {"configuration.nomad",
@@ -250,7 +291,8 @@ BOOST_AUTO_TEST_CASE(enum_members_can_use_names_with_special_float_prefixes)
 
 BOOST_AUTO_TEST_CASE(tokenizer_preserves_expression_strings_inside_format_tokens)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(
@@ -270,7 +312,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_preserves_expression_strings_inside_format_tokens
 
 BOOST_AUTO_TEST_CASE(tokenizer_preserves_format_token_column_after_decoding)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     const NomadString source = R"(    $"a\n{x}")";
@@ -285,7 +328,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_preserves_format_token_column_after_decoding)
 
 BOOST_AUTO_TEST_CASE(tokenizer_preserves_legacy_literal_escape_decoding)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "escape.nomad", R"($"a\n\r\t\"\\\q")");
@@ -297,7 +341,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_preserves_legacy_literal_escape_decoding)
 
 BOOST_AUTO_TEST_CASE(tokenizer_retains_malformed_placeholder_for_compiler_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "broken.nomad", R"(return $"Score: {score")");
@@ -309,7 +354,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_retains_malformed_placeholder_for_compiler_diagno
 
 BOOST_AUTO_TEST_CASE(tokenizer_captures_token_columns)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -331,7 +377,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_captures_token_columns)
 
 BOOST_AUTO_TEST_CASE(tokenizer_updates_column_when_loading_a_new_line)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -346,7 +393,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_updates_column_when_loading_a_new_line)
 
 BOOST_AUTO_TEST_CASE(tokenizer_reports_invalid_line_and_continues_with_following_lines)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -371,7 +419,8 @@ BOOST_AUTO_TEST_CASE(tokenizer_reports_invalid_line_and_continues_with_following
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_tokenizer_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"broken", {"broken.nomad", "total = 1\ntotal = \"unterminated"}}}, {}});
@@ -387,7 +436,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_reports_tokenizer_errors)
 
 BOOST_AUTO_TEST_CASE(interpreter_context_reports_tokenizer_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);

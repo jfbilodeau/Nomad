@@ -7,6 +7,7 @@
 #include <nomad/game/resource/Animation.hpp>
 #include <nomad/game/resource/Audio.hpp>
 #include <nomad/game/resource/Font.hpp>
+#include <nomad/game/resource/PreparedSpriteBatch.hpp>
 #include <nomad/game/resource/Sprite.hpp>
 #include <nomad/game/resource/SpritePacker.hpp>
 #include <nomad/game/resource/Text.hpp>
@@ -41,14 +42,17 @@ public:
     TextManager* getText();
     TextureManager* getTextures();
 
-    [[nodiscard]] NomadIndex loadSpriteRoots(
+    [[nodiscard]] PreparedSpriteBatch prepareSpriteRoots(
         const std::vector<NomadPath>& directories,
         bool directoriesExplicitlyConfigured,
         NomadInteger maxTextureSize,
         NomadInteger padding,
         bool missingDirectoriesAllowed = false
     );
+    [[nodiscard]] PreparedSpriteBatch preparePackedSprites(const std::vector<PackedSpriteGroup>& groups);
+    void publishPreparedSprites(PreparedSpriteBatch batch);
     void registerPackedSprites(const std::vector<PackedSpriteGroup>& groups);
+    void releaseScriptState() noexcept;
 
 private:
     NomadString makeResourceName(const NomadString& basePath, const NomadString& fileName);

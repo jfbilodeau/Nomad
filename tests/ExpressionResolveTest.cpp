@@ -20,7 +20,8 @@ using namespace nomad;
 
 BOOST_AUTO_TEST_CASE(function_call_nodes_retain_the_resolved_target_across_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     auto selectedCalls = 0;
@@ -61,7 +62,8 @@ BOOST_AUTO_TEST_CASE(function_call_nodes_retain_the_resolved_target_across_catal
 
 BOOST_AUTO_TEST_CASE(expression_resolve_reports_unknown_identifier_without_throwing)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     ScriptFunction function(CallableId::INVALID, "test", "", "");
     CompilerContext context(compiler.get());
@@ -82,7 +84,8 @@ BOOST_AUTO_TEST_CASE(expression_resolve_reports_unknown_identifier_without_throw
 
 BOOST_AUTO_TEST_CASE(statement_resolve_reports_errors_in_call_arguments)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     ScriptFunction function(CallableId::INVALID, "test", "", "");
     CompilerContext context(compiler.get());
@@ -93,7 +96,7 @@ BOOST_AUTO_TEST_CASE(statement_resolve_reports_errors_in_call_arguments)
     const auto* nativeFunction = runtime.getNativeFunction(nativeId);
     BOOST_REQUIRE(nativeFunction != nullptr);
 
-    FunctionCallStatementNode statement(1, 0, nativeFunction->getName());
+    FunctionCallStatementNode statement(1, 0, nativeFunction->getQualifiedName());
     statement.addArgument(createExpressionArgument(
         1,
         4,
@@ -115,7 +118,8 @@ BOOST_AUTO_TEST_CASE(statement_resolve_reports_errors_in_call_arguments)
 
 BOOST_AUTO_TEST_CASE(statement_list_resolve_reports_every_failing_statement)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     ScriptFunction function(CallableId::INVALID, "test", "", "");
     CompilerContext context(compiler.get());
@@ -136,7 +140,8 @@ BOOST_AUTO_TEST_CASE(statement_list_resolve_reports_every_failing_statement)
 
 BOOST_AUTO_TEST_CASE(assignment_resolve_reports_function_variable_type_mismatch)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     ScriptFunction function(CallableId::INVALID, "test", "", "");
     function.registerVariable("score", runtime.getIntegerType());
@@ -158,7 +163,8 @@ BOOST_AUTO_TEST_CASE(assignment_resolve_reports_function_variable_type_mismatch)
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_resolve_errors_from_every_function)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{
@@ -187,7 +193,8 @@ namespace {
 
 BOOST_AUTO_TEST_CASE(compile_functions_infers_return_type_of_function_resolved_later)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{
@@ -202,7 +209,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_infers_return_type_of_function_resolved_l
 
 BOOST_AUTO_TEST_CASE(compile_functions_infers_recursive_return_type_from_later_return)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"countdown", {"countdown.nomad", "value = countdown\nreturn 1"}}}, {}});
@@ -222,7 +230,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_infers_return_chain_declared_in_reverse_o
         sources.push_back({name, {name + ".nomad", body}});
     }
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {sources, {}});
@@ -234,7 +243,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_infers_return_chain_declared_in_reverse_o
 
 BOOST_AUTO_TEST_CASE(verifier_rejects_control_flow_that_joins_with_different_stack_depths)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto functionId = runtime.registerScriptFunction("unbalanced", "unbalanced.nomad", "");
     auto* function = runtime.getScriptFunction(functionId);
     function->setReturnType(runtime.getVoidType());
@@ -255,7 +265,8 @@ BOOST_AUTO_TEST_CASE(verifier_rejects_control_flow_that_joins_with_different_sta
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_recursive_function_without_typed_return)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"loop", {"loop.nomad", "return loop"}}}, {}});
@@ -268,7 +279,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_reports_recursive_function_without_typed_
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_return_type_mismatch_while_resolving)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"mixed", {"mixed.nomad", "if true\n    return 1\nend\nreturn true"}}}, {}});
@@ -281,7 +293,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_reports_return_type_mismatch_while_resolv
 
 BOOST_AUTO_TEST_CASE(compile_functions_treats_function_without_return_as_void)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{
@@ -297,7 +310,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_treats_function_without_return_as_void)
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_non_boolean_if_condition_while_resolving)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"condition", {"condition.nomad", "x = 1\nif x\nend"}}}, {}});
@@ -310,7 +324,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_reports_non_boolean_if_condition_while_re
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_format_string_errors_with_location)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"format", {"format.nomad", "x = 1\ntext = $\"value {missing}\""}}}, {}});
@@ -324,7 +339,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_reports_format_string_errors_with_locatio
 
 BOOST_AUTO_TEST_CASE(expression_resolve_reports_unknown_function_without_implementation_distinction)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -337,7 +353,8 @@ BOOST_AUTO_TEST_CASE(expression_resolve_reports_unknown_function_without_impleme
 
 BOOST_AUTO_TEST_CASE(format_expression_parse_diagnostic_uses_host_source_column)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"formatSyntax", {"formatSyntax.nomad",
@@ -352,7 +369,8 @@ BOOST_AUTO_TEST_CASE(format_expression_parse_diagnostic_uses_host_source_column)
 
 BOOST_AUTO_TEST_CASE(format_expression_empty_placeholder_uses_raw_source_offset)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"formatEmpty", {"formatEmpty.nomad",
@@ -368,7 +386,8 @@ BOOST_AUTO_TEST_CASE(format_expression_empty_placeholder_uses_raw_source_offset)
 
 BOOST_AUTO_TEST_CASE(format_expression_infers_return_type_and_captures_before_compilation)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"formatCapture", {"formatCapture.nomad",
@@ -395,7 +414,8 @@ BOOST_AUTO_TEST_CASE(format_expression_infers_return_type_and_captures_before_co
 
 BOOST_AUTO_TEST_CASE(expression_resolve_reports_unknown_function)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -408,7 +428,8 @@ BOOST_AUTO_TEST_CASE(expression_resolve_reports_unknown_function)
 
 BOOST_AUTO_TEST_CASE(expression_resolve_reports_invalid_binary_fold)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -435,7 +456,8 @@ BOOST_AUTO_TEST_CASE(expression_resolve_reports_invalid_binary_fold)
 
 BOOST_AUTO_TEST_CASE(expression_resolve_folds_constant_expressions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 

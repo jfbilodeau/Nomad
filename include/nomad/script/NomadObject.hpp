@@ -10,6 +10,9 @@
 
 namespace nomad {
 
+template<typename Object>
+class Reference;
+
 class ScriptObject;
 
 class NomadObject {
@@ -26,15 +29,14 @@ public:
     [[nodiscard]] virtual ScriptObject* asScriptObject() noexcept;
     [[nodiscard]] virtual const ScriptObject* asScriptObject() const noexcept;
 
-    // Number of objects currently alive (all types).
-    [[nodiscard]] static NomadIndex getLiveObjectCount() noexcept;
-
 protected:
     virtual ~NomadObject();
 
 private:
     std::atomic<NomadIndex> m_referenceCount{1};
 };
+
+using NomadObjectRef = Reference<NomadObject>;
 
 inline void addRef(NomadObject* object) noexcept {
     if (object != nullptr) {

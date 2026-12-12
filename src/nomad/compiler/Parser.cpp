@@ -3,10 +3,15 @@
 #include <nomad/compiler/Parser.hpp>
 
 #include <nomad/compiler/Argument.hpp>
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Expression.hpp>
 #include <nomad/compiler/FormatStringCompiler.hpp>
+#include <nomad/compiler/HubPropertyAssignmentStatement.hpp>
+#include <nomad/compiler/InlineCallbackArgument.hpp>
+#include <nomad/compiler/NamedCallableArgument.hpp>
+#include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/StatementParsers.hpp>
 #include <nomad/compiler/SyntaxTree.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
@@ -15,10 +20,12 @@
 
 #include <nomad/script/FunctionResolution.hpp>
 
+#include <nomad/system/Path.hpp>
 #include <nomad/system/String.hpp>
 
 #include <algorithm>
 #include <optional>
+#include <ranges>
 
 namespace nomad {
 
@@ -26,69 +33,223 @@ namespace parser {
 
 namespace {
 
-const Type* parseTypeName(
+bool parseTypePatternName(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    NomadIndex depth,
+    TypePattern& pattern,
+    std::vector<NomadString>* typeParameters,
+    bool introduceParameters,
+    NomadString name = {}
+);
+
+bool resolveTypePatternFamily(CompilerContext* context, Tokenizer* tokens, TypePattern& pattern) {
+    const auto& name = std::get<NomadString>(pattern.type);
+    std::vector<const Type*> arguments;
+    auto concrete = true;
+    for (const auto& argumentPattern : pattern.arguments) {
+        const auto* argument = argumentPattern.getConcreteType();
+        if (argument != nullptr && (argument->isVoid() || argument->isInternal() || argument->isStruct())) {
+            context->addError("Invalid type argument '" + argument->getTypeName() + "' for '" + name + "'", tokens);
+
+            return false;
+        }
+
+        concrete = concrete && argument != nullptr;
+        arguments.push_back(argument);
+    }
+
+    if (!concrete) {
+        return true;
+    }
+
+    const auto* type = context->getRuntime()->getTypeManager().getParameterizedType(name, arguments);
+    if (type == nullptr) {
+        context->addError("Cannot resolve parameterized type '" + name + "'", tokens);
+
+        return false;
+    }
+
+    pattern.type = type;
+    pattern.arguments.clear();
+
+    return true;
+}
+
+bool parseTypePatternBase(
     CompilerContext* context,
     Tokenizer* tokens,
     const NomadIndex depth,
+    TypePattern& pattern,
+    std::vector<NomadString>* typeParameters,
+    const bool introduceParameters,
     NomadString name = {}
 ) {
     if (depth >= 64) {
         context->addError("Type nesting exceeds the maximum depth of 64", tokens);
-        return nullptr;
+
+        return false;
     }
+
     if (name.empty() && !tokens->nextIdentifier(name)) {
-        return nullptr;
+        return false;
     }
+
     auto* runtime = context->getRuntime();
     const auto argumentCount = runtime->getTypeManager().getParameterizedTypeArgumentCount(name);
     if (tokens->is("<")) {
         tokens->next();
         if (!argumentCount) {
             context->addError("Unknown parameterized type '" + name + "'", tokens);
-            return nullptr;
+
+            return false;
         }
-        std::vector<const Type*> arguments;
+
+        pattern.type = name;
         while (!tokens->is(">")) {
             if (tokens->endOfLine()) {
                 context->addError("Expected '>' to close type arguments for '" + name + "'", tokens);
-                return nullptr;
+
+                return false;
             }
-            const auto* argument = parseTypeName(context, tokens, depth + 1);
-            if (argument == nullptr) {
-                return nullptr;
+
+            TypePattern argumentPattern;
+            if (!parseTypePatternName(
+                context, tokens, depth + 1, argumentPattern, typeParameters, introduceParameters
+            )) {
+                return false;
             }
-            if (argument->isVoid() || argument->isInternal() || argument->isStruct()) {
-                context->addError("Invalid type argument '" + argument->getTypeName() + "' for '" + name + "'", tokens);
-                return nullptr;
-            }
-            arguments.push_back(argument);
+
+            pattern.arguments.push_back(std::move(argumentPattern));
         }
+
         tokens->next();
-        if (arguments.size() != *argumentCount) {
+        if (pattern.arguments.size() != *argumentCount) {
             context->addError(
                 "Parameterized type '" + name + "' expects " + std::to_string(*argumentCount) +
-                " type arguments, got " + std::to_string(arguments.size()), tokens
+                " type arguments, got " + std::to_string(pattern.arguments.size()), tokens
             );
-            return nullptr;
+
+            return false;
         }
-        const auto* type = runtime->getTypeManager().getParameterizedType(name, arguments);
-        if (type == nullptr) {
-            context->addError("Cannot resolve parameterized type '" + name + "'", tokens);
-        }
-        return type;
+
+        return resolveTypePatternFamily(context, tokens, pattern);
     }
-    if (argumentCount) {
+
+    if (argumentCount && runtime->getTypeByName(name) == nullptr) {
         context->addError("Type arguments required for parameterized type '" + name + "'", tokens);
-        return nullptr;
+
+        return false;
     }
-    const auto* type = runtime->getTypeByName(name);
+
+    const auto sourceName = context->getSourceName().empty() ? tokens->getSourceName() : context->getSourceName();
+    const auto registeredName = runtime->resolveDeclarationName(name, sourceName);
+    const auto* type = runtime->getTypeByName(registeredName);
     if (type == nullptr) {
+        if (
+            typeParameters != nullptr &&
+            name.find('.') == NomadString::npos &&
+            runtime->getKeywordId(name).isInvalid()
+        ) {
+            const auto parameter = std::ranges::find(*typeParameters, name);
+            if (parameter != typeParameters->end()) {
+                pattern.type = TypeParameterIndex{static_cast<NomadIndex>(parameter - typeParameters->begin())};
+
+                return true;
+            }
+
+            if (introduceParameters) {
+                pattern.type = TypeParameterIndex{typeParameters->size()};
+                typeParameters->push_back(std::move(name));
+
+                return true;
+            }
+        }
+
         context->addError("Unknown type '" + name + "' for parameter", tokens);
+
+        return false;
     } else if (type->isInternal()) {
         context->addError("Internal type '" + name + "' cannot be used for parameter", tokens);
+
+        return false;
+    } else if (const auto* inaccessible = runtime->getInaccessibleType(type, sourceName)) {
+        context->addError("Cannot access private type '" + runtime->getDeclarationName(inaccessible->getTypeName()) + "'", tokens);
+
+        return false;
+    }
+
+    pattern.type = type;
+
+    return true;
+}
+
+bool parseTypePatternName(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    const NomadIndex depth,
+    TypePattern& pattern,
+    std::vector<NomadString>* typeParameters,
+    const bool introduceParameters,
+    NomadString name
+) {
+    if (!parseTypePatternBase(
+        context,
+        tokens,
+        depth,
+        pattern,
+        typeParameters,
+        introduceParameters,
+        std::move(name)
+    )) {
+        return false;
+    }
+
+    auto suffixDepth = depth;
+    while (tokens->is("[")) {
+        if (++suffixDepth >= 64) {
+            context->addError("Type nesting exceeds the maximum depth of 64", tokens);
+
+            return false;
+        }
+
+        tokens->next();
+        auto rank = NomadIndex{0};
+        while (tokens->is("*")) {
+            ++rank;
+            tokens->next();
+        }
+
+        if (!tokens->is("]") || rank > 3) {
+            context->addError("Array annotations require '[]' or one to three '*' dimension markers", tokens);
+
+            return false;
+        }
+
+        tokens->next();
+        TypePattern array{NomadString{"Array"} + std::to_string(rank == 0 ? 1 : rank), {}};
+        array.arguments.push_back(std::move(pattern));
+        pattern = std::move(array);
+        if (!resolveTypePatternFamily(context, tokens, pattern)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+const Type* parseTypeName(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    const NomadIndex depth,
+    NomadString name = {}
+) {
+    TypePattern pattern;
+    if (!parseTypePatternName(context, tokens, depth, pattern, nullptr, false, std::move(name))) {
         return nullptr;
     }
-    return type;
+
+    return pattern.getConcreteType();
 }
 
 } // namespace
@@ -97,12 +258,40 @@ const Type* parseType(CompilerContext* context, Tokenizer* tokens) {
     return parseTypeName(context, tokens, 0);
 }
 
+const Type* parseTypeBase(CompilerContext* context, Tokenizer* tokens, NomadString name) {
+    TypePattern pattern;
+    if (!parseTypePatternBase(
+        context,
+        tokens,
+        0,
+        pattern,
+        nullptr,
+        false,
+        std::move(name)
+    )) {
+        return nullptr;
+    }
+
+    return pattern.getConcreteType();
+}
+
+bool parseTypePattern(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    TypePattern& pattern,
+    std::vector<NomadString>& typeParameters,
+    const bool introduceParameters
+) {
+    return parseTypePatternName(context, tokens, 0, pattern, &typeParameters, introduceParameters);
+}
+
 bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,
-    std::vector<Parameter>& parameters
+    std::vector<Parameter>& parameters,
+    const NomadString& endToken
 ) {
-    while (!tokens->endOfLine()) {
+    while (!tokens->endOfLine() && (endToken.empty() || !tokens->is(endToken))) {
         NomadString name;
         if (!tokens->nextIdentifier(name) || !tokens->expect(":")) {
             return false;
@@ -115,16 +304,21 @@ bool parseParameters(
             context->addError("Parameter '" + name + "' is already defined", tokens);
             return false;
         }
-        if (context->getRuntime()->isHub(name)) {
-            context->addError("Parameter name '" + name + "' is reserved by a hub", tokens);
-            return false;
-        }
         const auto* type = parseType(context, tokens);
         if (type == nullptr) {
             return false;
         }
+
         parameters.push_back(defParameter(name, type, ""));
     }
+
+    NomadString error;
+    if (!validateCallbackParameterOrder(parameters, error)) {
+        context->addError(error, tokens);
+
+        return false;
+    }
+
     return true;
 }
 
@@ -153,6 +347,116 @@ struct MemberNameParts {
     NomadString member;
 };
 
+struct ParameterSyntax {
+    Parameter parameter;
+    bool contextualCallback = false;
+    bool valueAlternative = false;
+    bool callbackMayEndCall = false;
+    bool genericValue = false;
+};
+
+bool isArgumentStart(const Tokenizer* tokens);
+
+bool parseArgumentSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<ParameterSyntax>& syntax,
+    ArgumentList* arguments,
+    bool allowOmittedArguments
+);
+
+std::unique_ptr<Expression> parseLogicalAndExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseLogicalOrExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseRelationalExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseBitwiseAndExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseBitwiseXorExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseBitwiseOrExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseTermExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseProductExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseUnaryOperatorExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parsePostfixExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseConstructorExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parsePrimaryExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*
+);
+std::unique_ptr<Expression> parseFunctionCallExpression(
+    CompilerContext*,
+    ScriptCallableBase*,
+    Tokenizer*,
+    const Expression*,
+    const NomadString&
+);
+
+std::unique_ptr<Expression> finishExpression(
+    std::unique_ptr<Expression> expression,
+    const Tokenizer& tokens,
+    const TokenCursor end
+) {
+    const auto position = tokens.getEndPosition(end);
+    expression->setEndSpan(position.line, position.column);
+
+    return expression;
+}
+
 std::optional<MemberNameParts> splitMemberName(const NomadString& name) {
     const auto separator = name.rfind('.');
     if (separator == NomadString::npos || separator == 0 || separator + 1 >= name.size()) {
@@ -163,9 +467,16 @@ std::optional<MemberNameParts> splitMemberName(const NomadString& name) {
     return MemberNameParts{name.substr(0, separator), std::move(member)};
 }
 
-std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* context, ScriptCallableBase* function,
-                                                              const Expression* parent, const NomadString& name,
-                                                              NomadIndex line, NomadIndex column);
+std::unique_ptr<Expression> createQualifiedReceiverExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent,
+    const NomadString& name,
+    NomadIndex line,
+    NomadIndex column,
+    TokenCursor end
+);
 
 bool parseNativeMemberArguments(
     CompilerContext* context,
@@ -176,17 +487,16 @@ bool parseNativeMemberArguments(
     ArgumentList& arguments
 ) {
     auto* runtime = context->getRuntime();
-    const Method* shape = nullptr;
+    std::vector<const Callable*> candidates;
     for (auto index = NomadIndex{0}; index < runtime->getCallableCount(); ++index) {
         const auto* method = runtime->getMethod(CallableId{toNomadId(index)});
-        if (method != nullptr && method->getName() == memberName &&
-            (receiverType == nullptr || method->getClassType() == receiverType) &&
-            (shape == nullptr || method->getParameterCount() > shape->getParameterCount())) {
-            shape = method;
+        if (method != nullptr && method->getShortName() == memberName &&
+            (receiverType == nullptr || method->getClassType() == receiverType)) {
+            candidates.push_back(method);
         }
     }
-    if (shape != nullptr) {
-        return parseCallableArguments(context, function, tokens, *shape, &arguments, true);
+    if (!candidates.empty()) {
+        return parseCallableArguments(context, function, tokens, candidates, &arguments, true);
     }
     const auto signature = context->getRuntime()->getMemberSignature(memberName);
     if (!signature) {
@@ -207,9 +517,18 @@ bool parseNativeMemberArguments(
 }
 
 std::unique_ptr<Expression> createNativeMemberExpression(
-    CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent,
-    NomadString qualifiedName, NomadString memberName, std::unique_ptr<Expression> receiver,
-    const bool parseArguments, const NomadIndex line, const NomadIndex column) {
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent,
+    NomadString qualifiedName,
+    NomadString memberName,
+    std::unique_ptr<Expression> receiver,
+    const bool parseArguments,
+    const NomadIndex line,
+    const NomadIndex column,
+    TokenCursor end
+) {
     ArgumentList arguments;
 
     auto storedField = false;
@@ -231,68 +550,170 @@ std::unique_ptr<Expression> createNativeMemberExpression(
             return nullptr;
         }
         hasExplicitArguments = tokens->getLineIndex() != argumentLine || tokens->getColumnIndex() != argumentColumn;
+        end = tokens->getCursor();
     }
 
-    return std::make_unique<NativeMemberExpression>(parent, line, column, std::move(qualifiedName),
-        std::move(memberName), std::move(receiver), std::move(arguments), hasExplicitArguments);
+    return finishExpression(
+        std::make_unique<NativeMemberExpression>(
+            parent,
+            line,
+            column,
+            std::move(qualifiedName),
+            std::move(memberName),
+            std::move(receiver),
+            std::move(arguments),
+            hasExplicitArguments
+        ),
+        *tokens,
+        end
+    );
 }
 
-std::unique_ptr<Expression> createQualifiedReceiverExpression(CompilerContext* context, ScriptCallableBase* function,
-                                                              const Expression* parent, const NomadString& name,
-                                                              const NomadIndex line, const NomadIndex column) {
-    if (context->getCompiler()->getReceiverType(function) != nullptr && name == "this") {
-        return std::make_unique<IdentifierExpression>(parent, line, column, name);
-    }
-    const auto functionId = context->getRuntime()->getFunctionId(name);
-    if (functionId.isValid()) {
-        const auto* targetFunction = context->getRuntime()->getFunction(functionId);
-        if (targetFunction->getParameterCount() != 0) {
-            context->addError("Function receiver '" + name + "' requires arguments");
-            return nullptr;
-        }
+std::unique_ptr<Expression> createQualifiedReceiverExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent,
+    const NomadString& name,
+    const NomadIndex line,
+    const NomadIndex column,
+    const TokenCursor end
+) {
+    const auto* declaringType = context->getCompiler()->getDeclaringType(function);
+    if (declaringType != nullptr && name == "this") {
 
-        return std::make_unique<FunctionCallExpression>(parent, line, column, name);
-    }
-
-    if (context->getRuntime()->getConstantId(name).isValid()) {
-        return std::make_unique<ConstantValueExpression>(parent, line, column, name);
-    }
-
-    for (auto* scope = function; scope != nullptr;
-        scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
-        if (context->getCompiler()->getIdentifierType(name, scope) != IdentifierType::Unknown) {
-            return std::make_unique<IdentifierExpression>(parent, line, column, name);
-        }
-    }
-    if (context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown) {
-        return std::make_unique<IdentifierExpression>(parent, line, column, name);
-    }
-    const auto parts = splitMemberName(name);
-    if (!parts) {
-        return std::make_unique<IdentifierExpression>(
-            parent, line, column, name
+        return finishExpression(
+            std::make_unique<IdentifierExpression>(parent, line, column, name),
+            *tokens,
+            end
         );
     }
 
-    auto receiver = createQualifiedReceiverExpression(context, function, parent, parts->receiver, line, column);
-    if (!receiver) {
+    if (context->getCompiler()->getIdentifierType(name, function) == IdentifierType::Parameter) {
+        return finishExpression(
+            std::make_unique<IdentifierExpression>(parent, line, column, name),
+            *tokens,
+            end
+        );
+    }
+
+    if (declaringType == nullptr || !name.starts_with("this.")) {
+        const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+        const auto functionId = context->getRuntime()->getFunctionId(registeredName);
+        if (functionId.isValid()) {
+            if (!context->getRuntime()->resolveFunction(registeredName, {}).isResolved()) {
+                context->addError("Function receiver '" + name + "' requires arguments");
+
+                return nullptr;
+            }
+
+            return finishExpression(
+                std::make_unique<FunctionCallExpression>(parent, line, column, name),
+                *tokens,
+                end
+            );
+        }
+
+        if (context->getRuntime()->getConstantId(registeredName).isValid()) {
+
+            return finishExpression(
+                std::make_unique<ConstantValueExpression>(parent, line, column, name),
+                *tokens,
+                end
+            );
+        }
+
+        for (auto* scope = function; scope != nullptr;
+            scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
+            if (context->getCompiler()->getIdentifierType(name, scope) != IdentifierType::Unknown) {
+
+                return finishExpression(
+                    std::make_unique<IdentifierExpression>(parent, line, column, name),
+                    *tokens,
+                    end
+                );
+            }
+        }
+
+        if (context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown) {
+
+            return finishExpression(
+                std::make_unique<IdentifierExpression>(parent, line, column, name),
+                *tokens,
+                end
+            );
+        }
+    }
+
+    const auto parts = splitMemberName(name);
+    if (!parts) {
+        return finishExpression(
+            std::make_unique<IdentifierExpression>(parent, line, column, name),
+            *tokens,
+            end
+        );
+    }
+
+    if (const auto* type = context->getCompiler()->getTypeQualifier(parts->receiver, function)) {
+        return finishExpression(
+            std::make_unique<NativeMemberExpression>(
+                parent,
+                line,
+                column,
+                name,
+                parts->member,
+                type,
+                ArgumentList{},
+                false
+            ),
+            *tokens,
+            end
+        );
+    }
+
+    auto receiver = createQualifiedReceiverExpression(
+        context,
+        function,
+        tokens,
+        parent,
+        parts->receiver,
+        line,
+        column,
+        end
+    );
+    if (receiver == nullptr) {
         return nullptr;
     }
 
-    return createNativeMemberExpression(context, function, nullptr, parent, name, parts->member, std::move(receiver),
-                                           false, line, column);
+    return createNativeMemberExpression(
+        context,
+        function,
+        tokens,
+        parent,
+        name,
+        parts->member,
+        std::move(receiver),
+        false,
+        line,
+        column,
+        end
+    );
 }
 
 bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* function, const Tokenizer* tokens) {
-    if (tokens->getTokenCount() == 0) {
+    if (tokens->endOfLine()) {
         return false;
     }
 
-    if (context->getCompiler()->isStatement(tokens->getTokenAt(0))) {
+    const auto& first = tokens->currentToken();
+    if (
+        context->getCompiler()->isStatement(first.textValue) &&
+        (first.textValue != "foreign" || isNativeDeclaration(tokens))
+    ) {
         return false;
     }
-    if (tokens->getTokenTypeAt(0) == TokenType::Identifier) {
-        const auto kind = context->getCompiler()->getIdentifierType(tokens->getTokenAt(0), function);
+    if (first.type == TokenType::Identifier) {
+        const auto kind = context->getCompiler()->getIdentifierType(first.textValue, function);
         if (kind == IdentifierType::NativeFunction || kind == IdentifierType::ScriptFunction) {
             return false;
         }
@@ -304,8 +725,8 @@ bool isPotentialMemberExpression(CompilerContext* context, ScriptCallableBase* f
         }
     }
 
-    if (tokens->getTokenTypeAt(0) == TokenType::Identifier) {
-        const auto name = tokens->getTokenAt(0);
+    if (first.type == TokenType::Identifier) {
+        const auto name = first.textValue;
         if (context->getCompiler()->getIdentifierType(name, function) != IdentifierType::Unknown) {
             return false;
         }
@@ -342,6 +763,8 @@ std::unique_ptr<Expression> parseStatementExpression(
 
     if (auto* member = expression->asNativeExpression()) {
         member->setAllowVoid(true);
+    } else if (auto* call = dynamic_cast<FunctionCallExpression*>(expression.get())) {
+        call->setAllowVoid(true);
     }
 
     return expression;
@@ -356,13 +779,21 @@ bool hasAssignmentOperator(const Tokenizer* tokens) {
     return false;
 }
 
+bool isPropertySetterHeader(const Tokenizer* tokens) {
+    return (tokens->is("set") && (tokens->getTokenCount() == 1 || tokens->getTokenAt(1) != "=")) || (
+        tokens->is("private") &&
+        tokens->getTokenCount() > 1 &&
+        tokens->getTokenAt(1) == "set"
+    );
+}
+
 bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase* function, const NomadString& name) {
     if (!splitMemberName(name)) {
         return false;
     }
 
     // A lexical receiver shadows runtime "this." contexts, including in closures.
-    if (compiler->getReceiverType(function) != nullptr && name.starts_with("this.")) {
+    if (compiler->getDeclaringType(function) != nullptr && name.starts_with("this.")) {
         return true;
     }
 
@@ -376,11 +807,17 @@ bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase*
     return compiler->getIdentifierType(name, nullptr) == IdentifierType::Unknown;
 }
 
-std::unique_ptr<Expression> parseBinaryOperatorExpression(CompilerContext* context, ScriptCallableBase* function,
-                                                          Tokenizer* tokens, const Expression* parent,
-                                                          std::vector<BinaryOperator> operators,
-                                                          const ParseExpressionFunction nextParseFn) {
-    auto expression = nextParseFn(context, function, tokens, parent);
+namespace {
+
+std::unique_ptr<Expression> parseBinaryOperatorExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent,
+    const std::vector<BinaryOperator>& operators,
+    const ParseExpressionFunction nextParse
+) {
+    auto expression = nextParse(context, function, tokens, parent);
 
     if (expression == nullptr) {
         return nullptr;
@@ -400,25 +837,31 @@ std::unique_ptr<Expression> parseBinaryOperatorExpression(CompilerContext* conte
         if (opIterator != operators.end()) {
             tokens->next();
 
-            auto right = nextParseFn(context, function, tokens, parent);
+            auto right = nextParse(context, function, tokens, parent);
 
             if (right == nullptr) {
                 return nullptr;
             }
 
-            expression = std::make_unique<BinaryExpression>(
-                parent,
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                op,
-                std::move(expression),
-                std::move(right)
+            expression = finishExpression(
+                std::make_unique<BinaryExpression>(
+                    parent,
+                    tokens->getLineIndex(),
+                    tokens->getColumnIndex(),
+                    op,
+                    std::move(expression),
+                    std::move(right)
+                ),
+                *tokens,
+                tokens->getCursor()
             );
         } else {
             return expression;
         }
     }
 }
+
+} // namespace
 
 std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokenizer) {
     if (!tokenizer->isReportingTo(context)) {
@@ -430,11 +873,18 @@ std::unique_ptr<Statement> parseLine(CompilerContext* context, ScriptCallableBas
         return nullptr;
     }
 
-    if (hasAssignmentOperator(tokenizer) && !context->getCompiler()->isStatement(tokenizer->getTokenAt(0))) {
+    if (
+        hasAssignmentOperator(tokenizer) &&
+        (
+            !context->getCompiler()->isStatement(tokenizer->currentToken().textValue) ||
+            (tokenizer->is("foreign") && !isNativeDeclaration(tokenizer))
+        )
+    ) {
         return parseAssignmentStatement(context, function, tokenizer);
     }
 
-    if (isPotentialMemberExpression(context, function, tokenizer)) {
+    if (isPotentialMemberExpression(context, function, tokenizer) ||
+        context->getCompiler()->getIdentifierType(tokenizer->currentToken().textValue, function) == IdentifierType::HubProperty) {
         const auto statementLine = tokenizer->getLineIndex();
         auto expression = parseStatementExpression(context, function, tokenizer, statementLine);
         if (expression == nullptr) {
@@ -457,6 +907,14 @@ bool parseBlock(
     StatementList* statements
 ) {
     const auto errorCount = context->getErrorCount();
+    const auto isBlockEnd = [&] {
+        auto endReached = std::ranges::find(endTokens, tokens->currentToken().textValue) != endTokens.end();
+        return endReached ||
+            (
+                std::ranges::find(endTokens, "set") != endTokens.end() &&
+                isPropertySetterHeader(tokens)
+            );
+    };
 
     while (true) {
         if (tokens->isEndOfFile()) {
@@ -465,9 +923,7 @@ bool parseBlock(
             return false;
         }
 
-        const auto& token = tokens->currentToken();
-
-        if (std::ranges::find(endTokens, token.textValue) != endTokens.end()) {
+        if (isBlockEnd()) {
             return context->getErrorCount() == errorCount;
         }
 
@@ -478,8 +934,7 @@ bool parseBlock(
             statements->addStatement(std::move(statement));
         }
 
-        if (!tokens->endOfLine() && tokens->getLineIndex() != statementLine &&
-            std::ranges::find(endTokens, tokens->currentToken().textValue) != endTokens.end()) {
+        if (!tokens->endOfLine() && tokens->getLineIndex() != statementLine && isBlockEnd()) {
             return context->getErrorCount() == errorCount;
         }
         tokens->nextLine();
@@ -495,7 +950,10 @@ std::unique_ptr<Statement> parseStatement(
     ParseStatementFn statementFn;
     StatementAvailability availability;
 
-    if (context->getCompiler()->getParseStatementFn(statementName, statementFn, availability)) {
+    if (
+        (statementName != "foreign" || isNativeDeclaration(tokens)) &&
+        context->getCompiler()->getParseStatementFn(statementName, statementFn, availability)
+    ) {
         const auto interpreter = context->getMode() == CompilerMode::Interpreter;
         if ((interpreter && availability == StatementAvailability::Compiler) ||
             (!interpreter && availability == StatementAvailability::Interpreter)) {
@@ -523,9 +981,14 @@ std::unique_ptr<Statement> parseStatement(
     }
 
     const auto qualifiedName = statementName;
-    const auto functionId = context->getRuntime()->getFunctionId(qualifiedName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(qualifiedName, function)
+    );
 
-    if (functionId.isValid()) {
+    if (
+        functionId.isValid() &&
+        context->getCompiler()->getIdentifierType(qualifiedName, function) != IdentifierType::Parameter
+    ) {
         const auto callLine = tokens->getLineIndex();
         auto statement = parseFunctionCall(context, function, tokens, qualifiedName);
 
@@ -576,8 +1039,15 @@ CallableId parseCallbackParameter(
 
         const auto callbackFunction = context->getRuntime()->getScriptCallable(functionId);
 
-        // Wire the nested function's parent reference.
-        callbackFunction->setParentId(function->getId());
+        // Hub initialization has no active entry-script frame.
+        const auto parentId = context->isHubInitializer() && function->getParentId().isInvalid()
+            ? compiler->ensureScriptInitializer(context, compiler->getScriptId(function->getId()))
+            : function->getId();
+        if (parentId.isInvalid()) {
+            return CallableId::INVALID;
+        }
+
+        callbackFunction->setParentId(parentId);
 
         const auto declarationLine = tokens->getLineIndex();
         auto parametersParsed = parseCallbackFunParameters(context, callbackFunction, tokens, callbackType);
@@ -602,39 +1072,132 @@ CallableId parseCallbackParameter(
         return functionId;
     }
 
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
     NomadString funName;
 
     if (!tokens->nextIdentifier(funName)) {
         return CallableId::INVALID;
     }
 
-    const auto funId = context->getRuntime()->getScriptFunctionId(funName);
+    return resolveCallbackFunction(context, function, funName, callbackType, line, column);
+}
 
-    if (funId.isInvalid()) {
-        context->addError("Unknown callback function name '" + funName + "'", tokens);
+namespace {
 
-        return CallableId::INVALID;
-    }
-
-    if (context->getRuntime()->getScriptCallable(funId)->getParameterCount() != callbackType->getParameterCount()) {
-        context->addError("Callback function '" + funName + "' has incorrect number of parameters", tokens);
-
-        return CallableId::INVALID;
-    }
-
-    for (auto i = NomadIndex{0}; i < callbackType->getParameterCount(); ++i) {
-        const auto parameterId = toNomadId(i);
-        const auto expectedType = callbackType->getParameterType(parameterId);
-        const auto actualType = context->getRuntime()->getScriptCallable(funId)->getParameterType(parameterId);
-        if (expectedType != actualType) {
-            context->addError("Callback function '" + funName + "' parameter type mismatch at index " + toString(i), tokens);
-
-            return CallableId::INVALID;
+bool isCallbackValue(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens
+) {
+    auto isValue = !tokens->is(TokenType::Identifier);
+    if (!tokens->is("fun") && !tokens->is("then")) {
+        const auto& name = tokens->currentToken().textValue;
+        const auto namedFunction = context->getRuntime()->functionExists(
+            context->getCompiler()->resolveDeclarationName(name, function)
+        );
+        isValue = isValue || (name.find('.') != NomadString::npos && !namedFunction) ||
+            isNativeMemberCandidate(context->getCompiler(), function, name);
+        for (auto* scope = function; scope != nullptr;
+            scope = context->getRuntime()->getScriptCallable(scope->getParentId())) {
+            IdentifierDefinition definition;
+            context->getCompiler()->getIdentifierDefinition(name, scope, definition);
+            if (
+                definition.identifierType == IdentifierType::FunctionVariable ||
+                definition.identifierType == IdentifierType::Parameter ||
+                definition.identifierType == IdentifierType::HubProperty ||
+                definition.identifierType == IdentifierType::Constant ||
+                definition.identifierType == IdentifierType::DynamicVariable ||
+                definition.identifierType == IdentifierType::ContextVariable
+            ) {
+                isValue = true;
+                break;
+            }
         }
     }
 
-    return funId;
+    return isValue;
 }
+
+} // namespace
+
+namespace {
+
+std::unique_ptr<Argument> parseCallbackArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const FunctionType* callbackType
+) {
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
+    if (!tokens->is("fun") && !tokens->is("then") && isCallbackValue(context, function, tokens)) {
+        auto expression = parsePostfixExpression(context, function, tokens, nullptr);
+        if (expression == nullptr) {
+            return nullptr;
+        }
+
+        return createExpressionArgument(line, column, callbackType, std::move(expression));
+    }
+
+    if (!tokens->is("fun") && !tokens->is("then")) {
+        NomadString name;
+        if (!tokens->nextIdentifier(name)) {
+            return nullptr;
+        }
+
+        auto argument = std::make_unique<NamedCallableArgument>(line, column, std::move(name));
+        argument->setType(callbackType);
+
+        return argument;
+    }
+
+    const auto functionId = parseCallbackParameter(context, function, tokens, callbackType);
+    if (functionId.isInvalid()) {
+        return nullptr;
+    }
+
+    if (callbackType == nullptr) {
+        return std::make_unique<InlineCallbackArgument>(line, column, functionId);
+    }
+
+    return createCallbackArgument(line, column, callbackType, functionId);
+}
+
+bool parseAdditionalArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    ArgumentList& arguments
+) {
+    const auto* runtime = context->getRuntime();
+    if (std::ranges::any_of(arguments.getArguments(), [runtime](const auto& argument) {
+        const auto shape = runtime->getParameterShape(argument->getType());
+
+        return shape == ParameterShape::EventDispatch || shape == ParameterShape::EventCallback;
+    })) {
+        return true;
+    }
+
+    while (
+        isArgumentStart(tokens) &&
+        !(context->currentBodyEndsAtEnd() && tokens->is("end")) &&
+        !(context->currentBodyEndsAtSet() && isPropertySetterHeader(tokens))
+    ) {
+        auto argument = tokens->is("fun") || tokens->is("then") || !isCallbackValue(context, function, tokens)
+            ? parseCallbackArgument(context, function, tokens, nullptr)
+            : parseExpressionArgument(context, nullptr, function, tokens);
+        if (argument == nullptr) {
+            return false;
+        }
+
+        arguments.add(std::move(argument));
+    }
+
+    return true;
+}
+
+} // namespace
 
 std::unique_ptr<Statement> parseFunctionCall(
     CompilerContext* context,
@@ -648,7 +1211,9 @@ std::unique_ptr<Statement> parseFunctionCall(
         functionName
     );
 
-    const auto functionId = context->getRuntime()->getFunctionId(functionName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(functionName, function)
+    );
 
     if (functionId.isInvalid()) {
         context->addError("Unknown function name: '" + functionName + "'", tokens);
@@ -659,6 +1224,10 @@ std::unique_ptr<Statement> parseFunctionCall(
     const auto* targetFunction = context->getRuntime()->getFunction(functionId);
 
     if (!parseCallableArguments(context, function, tokens, *targetFunction, functionCallStatement->getArguments())) {
+        return nullptr;
+    }
+
+    if (!parseAdditionalArguments(context, function, tokens, *functionCallStatement->getArguments())) {
         return nullptr;
     }
 
@@ -676,10 +1245,30 @@ std::unique_ptr<Statement> parseReturnStatement(CompilerContext* context, Script
 }
 
 std::unique_ptr<Expression> parseExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
-    return parseLogicalAndExpression(context, function, tokens, nullptr);
+    auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
+    if (expression == nullptr) {
+        return nullptr;
+    }
+
+    if (auto* arguments = expression->getArguments()) {
+        if (!parseAdditionalArguments(context, function, tokens, *arguments)) {
+            return nullptr;
+        }
+
+        return finishExpression(std::move(expression), *tokens, tokens->getCursor());
+    }
+
+    return expression;
 }
 
-std::unique_ptr<Expression> parseLogicalAndExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+namespace {
+
+std::unique_ptr<Expression> parseLogicalAndExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     return parseBinaryOperatorExpression(
         context,
         function,
@@ -691,7 +1280,12 @@ std::unique_ptr<Expression> parseLogicalAndExpression(CompilerContext* context, 
 }
 
 
-std::unique_ptr<Expression> parseLogicalOrExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+std::unique_ptr<Expression> parseLogicalOrExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     return parseBinaryOperatorExpression(
         context,
         function,
@@ -702,7 +1296,12 @@ std::unique_ptr<Expression> parseLogicalOrExpression(CompilerContext* context, S
     );
 }
 
-std::unique_ptr<Expression> parseRelationalExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+std::unique_ptr<Expression> parseRelationalExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     return parseBinaryOperatorExpression(
         context,
         function,
@@ -720,7 +1319,12 @@ std::unique_ptr<Expression> parseRelationalExpression(CompilerContext* context, 
     );
 }
 
-std::unique_ptr<Expression> parseBitwiseAndExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+std::unique_ptr<Expression> parseBitwiseAndExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     return parseBinaryOperatorExpression(
         context,
         function,
@@ -733,7 +1337,12 @@ std::unique_ptr<Expression> parseBitwiseAndExpression(CompilerContext* context, 
     );
 }
 
-std::unique_ptr<Expression> parseBitwiseXorExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+std::unique_ptr<Expression> parseBitwiseXorExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     return parseBinaryOperatorExpression(
         context,
         function,
@@ -746,7 +1355,12 @@ std::unique_ptr<Expression> parseBitwiseXorExpression(CompilerContext* context, 
     );
 }
 
-std::unique_ptr<Expression> parseBitwiseOrExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+std::unique_ptr<Expression> parseBitwiseOrExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     return parseBinaryOperatorExpression(
         context,
         function,
@@ -759,7 +1373,12 @@ std::unique_ptr<Expression> parseBitwiseOrExpression(CompilerContext* context, S
     );
 }
 
-std::unique_ptr<Expression> parseTermExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+std::unique_ptr<Expression> parseTermExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     return parseBinaryOperatorExpression(
         context,
         function,
@@ -773,23 +1392,28 @@ std::unique_ptr<Expression> parseTermExpression(CompilerContext* context, Script
     );
 }
 
-std::unique_ptr<Expression> parseProductExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens,
-                                                   const Expression* parent) {
-    return parseBinaryOperatorExpression(context, function, tokens, parent,
-                                         {
-                                             BinaryOperator::Star,
-                                             BinaryOperator::Slash,
-                                             BinaryOperator::Percent,
-                                         },
-                                         &parseUnaryOperatorExpression);
+std::unique_ptr<Expression> parseProductExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
+    return parseBinaryOperatorExpression(
+        context,
+        function,
+        tokens,
+        parent,
+        {BinaryOperator::Star, BinaryOperator::Slash, BinaryOperator::Percent},
+        &parseUnaryOperatorExpression
+    );
 }
 
-std::unique_ptr<Expression> parseParenthesesExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens,
-                                                       const Expression* parent) {
-    return parsePostfixExpression(context, function, tokens, parent);
-}
-
-std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+std::unique_ptr<Expression> parseUnaryOperatorExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     if (tokens->endOfLine()) {
         context->addError("Unexpected end of line", tokens);
 
@@ -805,7 +1429,12 @@ std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* contex
         if (expression == nullptr) {
             return nullptr;
         }
-        return std::make_unique<DynamicFormatExpression>(parent, line, token.column, std::move(expression));
+
+        return finishExpression(
+            std::make_unique<DynamicFormatExpression>(parent, line, token.column, std::move(expression)),
+            *tokens,
+            tokens->getCursor()
+        );
     }
 
     auto op = getUnaryOperator(token.textValue);
@@ -821,11 +1450,18 @@ std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* contex
         return nullptr;
     }
 
-    return std::make_unique<UnaryExpression>(parent, tokens->getLineIndex(), tokens->getColumnIndex(), op,
-                                             std::move(expression));
+    return finishExpression(
+        std::make_unique<UnaryExpression>(
+            parent,
+            tokens->getLineIndex(),
+            tokens->getColumnIndex(),
+            op,
+            std::move(expression)
+        ),
+        *tokens,
+        tokens->getCursor()
+    );
 }
-
-namespace {
 
 // True when the current token can begin an argument; false at the end of the line or at a closing/binary operator.
 bool isArgumentStart(const Tokenizer* tokens) {
@@ -842,9 +1478,41 @@ bool isArgumentStart(const Tokenizer* tokens) {
            getUnaryOperator(tokens->currentToken().textValue) != UnaryOperator::Unknown;
 }
 
-} // namespace
+bool parseBracketExpressions(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    std::vector<std::unique_ptr<Expression>>& expressions,
+    const NomadStringView description
+) {
+    if (!tokens->expect("[")) {
+        return false;
+    }
 
-std::unique_ptr<Expression> parseNewExpression(
+    while (
+        !tokens->endOfLine() &&
+        !(tokens->is(TokenType::Operator) && tokens->is("]"))
+    ) {
+        auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
+        if (expression == nullptr) {
+            return false;
+        }
+
+        expressions.push_back(std::move(expression));
+    }
+
+    if (!tokens->is(TokenType::Operator) || !tokens->is("]")) {
+        context->addError("Expected ']' after " + NomadString{description}, tokens);
+
+        return false;
+    }
+
+    tokens->next();
+
+    return true;
+}
+
+std::unique_ptr<Expression> parseConstructorExpression(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
@@ -912,47 +1580,112 @@ std::unique_ptr<Expression> parseNewExpression(
             if (!parseCallableArguments(context, function, tokens, parameters, &arguments)) {
                 return nullptr;
             }
-            return std::make_unique<ConstructorExpression>(
-                parent, line, column, constructorName, nullptr, std::move(arguments)
+
+            return finishExpression(
+                std::make_unique<ConstructorExpression>(
+                    parent,
+                    line,
+                    column,
+                    constructorName,
+                    nullptr,
+                    std::move(arguments)
+                ),
+                *tokens,
+                tokens->getCursor()
             );
         }
-        const auto* type = parseTypeName(context, tokens, 0, constructorName);
+        const auto* type = parseTypeBase(context, tokens, constructorName);
         if (type == nullptr) {
             return nullptr;
         }
+
         constructorName = type->getTypeName();
     } else {
         NomadString sourceName;
         if (!tokens->nextIdentifier(sourceName)) {
             return nullptr;
         }
+
+        constructorName = context->getCompiler()->resolveDeclarationName(constructorName, function);
     }
-    const Constructor* shape = nullptr;
     const auto* classType = runtime->getTypeByName(constructorName);
-    if (const auto* composite = classType != nullptr ? classType->asCompositeType() : nullptr) {
-        for (const auto* constructor : composite->getConstructors()) {
-            if (shape == nullptr || constructor->getParameterCount() > shape->getParameterCount()) {
-                shape = constructor;
-            }
+    ArgumentList arguments;
+    const auto arrayConstruction = tokens->is(TokenType::Operator) && tokens->is("[");
+    if (arrayConstruction) {
+        if (classType == nullptr) {
+            context->addError("Unknown array element type '" + constructorName + "'", tokens);
+
+            return nullptr;
+        }
+
+        std::vector<std::unique_ptr<Expression>> dimensions;
+        if (!parseBracketExpressions(context, function, tokens, dimensions, "array dimensions")) {
+            return nullptr;
+        }
+
+        if (dimensions.empty() || dimensions.size() > 3) {
+            context->addError("Array construction requires one to three dimension expressions", tokens);
+
+            return nullptr;
+        }
+
+        TypePattern pattern{
+            NomadString{"Array"} + std::to_string(dimensions.size()),
+            {{classType}}
+        };
+        if (!resolveTypePatternFamily(context, tokens, pattern)) {
+            return nullptr;
+        }
+
+        classType = pattern.getConcreteType();
+        constructorName = classType->getTypeName();
+        for (auto& dimension : dimensions) {
+            const auto dimensionLine = dimension->getLine();
+            const auto dimensionColumn = dimension->getColumn();
+            arguments.addExpressionArgument(
+                dimensionLine,
+                dimensionColumn,
+                runtime->getIntegerType(),
+                std::move(dimension)
+            );
         }
     }
-    if (shape == nullptr) {
+
+    std::vector<const Callable*> candidates;
+    if (const auto* composite = classType != nullptr ? classType->asCompositeType() : nullptr) {
+        for (const auto* constructor : composite->getConstructors()) {
+            candidates.push_back(constructor);
+        }
+    }
+    if (candidates.empty()) {
         context->addError("No registered constructor named '" + constructorName + "'", tokens);
         return nullptr;
     }
 
-    // The overload with the most parameters shapes the argument list; shorter overloads omit trailing arguments.
-    ArgumentList arguments;
-    if (!parseCallableArguments(context, function, tokens, *shape, &arguments, true)) {
+    if (!arrayConstruction && !parseCallableArguments(context, function, tokens, candidates, &arguments, true)) {
         return nullptr;
     }
-    return std::make_unique<ConstructorExpression>(
-        parent, line, column, constructorName, classType, std::move(arguments)
+
+    return finishExpression(
+        std::make_unique<ConstructorExpression>(
+            parent,
+            line,
+            column,
+            constructorName,
+            classType,
+            std::move(arguments)
+        ),
+        *tokens,
+        tokens->getCursor()
     );
 }
 
-std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens,
-                                                   const Expression* parent) {
+std::unique_ptr<Expression> parsePostfixExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     std::unique_ptr<Expression> expression;
 
     if (tokens->is(TokenType::Operator) && tokens->is("(")) {
@@ -962,8 +1695,10 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
         if (expression == nullptr || !tokens->expect(")")) {
             return nullptr;
         }
+
+        expression = finishExpression(std::move(expression), *tokens, tokens->getCursor());
     } else if ((tokens->is(TokenType::Identifier) || tokens->is(TokenType::Keyword)) && tokens->is("new")) {
-        expression = parseNewExpression(context, function, tokens, parent);
+        expression = parseConstructorExpression(context, function, tokens, parent);
         if (expression == nullptr) {
             return nullptr;
         }
@@ -978,26 +1713,27 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
         if (tokens->is("[")) {
             const auto line = tokens->getLineIndex();
             const auto column = tokens->getColumnIndex();
-            tokens->next();
-            if (tokens->is(TokenType::Operator) && tokens->is("]")) {
-                context->addError("Indexer requires at least one index", tokens);
-                return nullptr;
-            }
             std::vector<std::unique_ptr<Expression>> indexes;
-            while (!tokens->endOfLine() && (!tokens->is(TokenType::Operator) || !tokens->is("]"))) {
-                auto index = parseExpression(context, function, tokens);
-                if (index == nullptr) {
-                    return nullptr;
-                }
-                indexes.push_back(std::move(index));
-            }
-            if (!tokens->is(TokenType::Operator) || !tokens->is("]")) {
-                context->addError("Expected ']' after index expressions", tokens);
+            if (!parseBracketExpressions(context, function, tokens, indexes, "index expressions")) {
                 return nullptr;
             }
-            tokens->next();
-            expression = std::make_unique<IndexerExpression>(
-                parent, line, column, std::move(expression), std::move(indexes)
+
+            if (indexes.empty()) {
+                context->addError("Indexer requires at least one index", tokens);
+
+                return nullptr;
+            }
+
+            expression = finishExpression(
+                std::make_unique<IndexerExpression>(
+                    parent,
+                    line,
+                    column,
+                    std::move(expression),
+                    std::move(indexes)
+                ),
+                *tokens,
+                tokens->getCursor()
             );
             continue;
         }
@@ -1014,9 +1750,19 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
             const auto isLast = separator == NomadString::npos;
             auto memberName = memberPath.substr(start, isLast ? NomadString::npos : separator - start);
 
-            expression = createNativeMemberExpression(context, function, tokens, parent, memberName, memberName,
-                                                         std::move(expression), isLast,
-                                                         tokens->getLineIndex(), tokens->getColumnIndex());
+            expression = createNativeMemberExpression(
+                context,
+                function,
+                tokens,
+                parent,
+                memberName,
+                memberName,
+                std::move(expression),
+                isLast,
+                tokens->getLineIndex(),
+                tokens->getColumnIndex(),
+                tokens->getCursor()
+            );
             if (expression == nullptr) {
                 return nullptr;
             }
@@ -1032,15 +1778,36 @@ std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, Scr
     return expression;
 }
 
+} // namespace
+
+std::unique_ptr<Expression> parseNewExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
+    return parseConstructorExpression(context, function, tokens, parent);
+}
+
 bool expectEndOfLine(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     NomadIndex statementLine
 ) {
-    if (statementLine != NOMAD_INVALID_INDEX && tokens->getLineIndex() != statementLine &&
-        tokens->is("end") && tokens->getTokenCount() == 1 &&
-        context->isFunctionRoot(function) && context->currentBodyEndsAtEnd()) {
+    if (
+        statementLine != NOMAD_INVALID_INDEX &&
+        tokens->getLineIndex() != statementLine &&
+        context->isFunctionRoot(function) &&
+        (
+            (
+                tokens->getTokenCount() == 1 && tokens->is("end") && 
+                context->currentBodyEndsAtEnd()
+            ) || (
+                isPropertySetterHeader(tokens) && 
+                context->currentBodyEndsAtSet()
+            )
+        )) {
         return true;
     }
     if (!tokens->endOfLine()) {
@@ -1053,57 +1820,45 @@ bool expectEndOfLine(
 }
 
 IdentifierType getIdentifierType(const Compiler* compiler, const NomadString& name, const ScriptCallableBase* function) {
-    if (compiler->getReceiverType(function) != nullptr && (name == "this" || name.starts_with("this."))) {
-        return compiler->getIdentifierType(name, function);
-    }
-    if (compiler->getRuntime()->getKeywordId(name).isValid()) {
-        return IdentifierType::Keyword;
-    }
-
-    if (compiler->isStatement(name)) {
-        return IdentifierType::Statement;
-    }
-
-    if (compiler->getRuntime()->getNativeFunction(name) != nullptr) {
-        return IdentifierType::NativeFunction;
-    }
-
-    if (compiler->getRuntime()->getConstantId(name).isValid()) {
-        return IdentifierType::Constant;
-    }
-
-    if (compiler->getRuntime()->getScriptFunctionId(name).isValid()) {
-        return IdentifierType::ScriptFunction;
-    }
-
-    if (compiler->getRuntime()->getDynamicVariableId(name).isValid()) {
-        return IdentifierType::DynamicVariable;
-    }
-
-    if (compiler->getRuntime()->getVariableContextIdByPrefix(name).isValid()) {
-        return IdentifierType::ContextVariable;
-    }
-
-    if (function && function->getVariableId(name).isValid()) {
-        return IdentifierType::FunctionVariable;
-    }
-
-    return IdentifierType::Unknown;
+    return compiler->getIdentifierType(name, function);
 }
 
 std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens) {
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
+    const auto tokenIndex = tokens->getTokenIndex();
+    const auto begin = tokens->getCursor();
+    if (context->getCompiler()->getDeclaringType(function) != nullptr &&
+        context->getCompiler()->getReceiverType(function) == nullptr &&
+        tokens->is(TokenType::Identifier) &&
+        (tokens->is("this") || tokens->currentToken().textValue.starts_with("this."))) {
+        context->addError("Auto-static methods have no 'this' receiver", tokens);
+
+        return nullptr;
+    }
+
     if (context->getCompiler()->getReceiverType(function) != nullptr && tokens->is(TokenType::Identifier)) {
         const auto& target = tokens->currentToken().textValue;
+        const auto* receiverType = context->getCompiler()->getReceiverType(function);
+        const auto* property = target.starts_with("this.") ?
+            receiverType->asCompositeType()->getProperty(target.substr(5)) : nullptr;
         if (target == "this") {
             context->addError("Cannot reassign the class receiver 'this'", tokens);
             return nullptr;
         }
-        if (context->getMode() != CompilerMode::Interpreter &&
+        if (
+            context->getMode() != CompilerMode::Interpreter &&
             context->getCompiler()->getReceiverType(function)->isClass() &&
-            target.starts_with("this.") && target.find('.', 5) == NomadString::npos &&
-            tokens->getTokenCount() >= 3 && tokens->getTokenAt(1) == "=") {
+            target.starts_with("this.") &&
+            target.find('.', 5) == NomadString::npos &&
+            property == nullptr &&
+            !context->getRuntime()->getNativeMemberId(
+                context->getCompiler()->getReceiverType(function),
+                target.substr(5)
+            ).has_value() &&
+            tokens->getTokenCount() >= tokenIndex + 3 &&
+            tokens->getTokenAt(tokenIndex + 1) == "="
+        ) {
             auto name = tokens->next().textValue;
             tokens->next();
             auto expression = parseExpression(context, function, tokens);
@@ -1114,8 +1869,8 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
         }
     }
 
-    const auto isDirectIdentifier = tokens->getTokenCount() >= 3 &&
-                                    tokens->getTokenTypeAt(0) == TokenType::Identifier && tokens->getTokenAt(1) == "=";
+    const auto isDirectIdentifier = tokens->getTokenCount() >= tokenIndex + 3 &&
+        tokens->currentToken().type == TokenType::Identifier && tokens->getTokenAt(tokenIndex + 1) == "=";
 
     if (!isDirectIdentifier) {
         auto target = parseExpression(context, function, tokens);
@@ -1161,12 +1916,55 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
             receiver.resize(separator);
         }
     }
-    if (!runtime->getContainingHub(variableName).empty() &&
-        !runtime->isHubVariable(variableName) &&
-        runtime->getConstantId(variableName).isInvalid() &&
-        !runtime->functionExists(variableName) &&
-        runtime->getDynamicVariableId(variableName).isInvalid() &&
-        runtime->getTypeByName(variableName) == nullptr &&
+    const auto registeredName = context->getCompiler()->resolveDeclarationName(variableName, function);
+    if (const auto* property = runtime->getHubProperty(registeredName)) {
+        if (!property->hasSetterCallable()) {
+            context->addError("Hub property '" + variableName + "' is read-only", tokens);
+
+            return nullptr;
+        }
+
+        tokens->next();
+        if (!tokens->expect("=")) {
+            return nullptr;
+        }
+
+        auto value = parseExpression(context, function, tokens);
+        if (value == nullptr || !expectEndOfLine(context, function, tokens, line)) {
+            return nullptr;
+        }
+
+        return std::make_unique<HubPropertyAssignmentStatement>(
+            line, column, *property, *runtime, std::move(value)
+        );
+    }
+
+    const auto memberParts = splitMemberName(variableName);
+    if (memberParts) {
+        if (const auto* type = context->getCompiler()->getTypeQualifier(memberParts->receiver, function)) {
+            tokens->next();
+            if (!tokens->expect("=")) {
+                return nullptr;
+            }
+
+            auto target = std::make_unique<NativeMemberExpression>(
+                nullptr, line, column, variableName, memberParts->member, type, ArgumentList{}
+            );
+            auto expression = parseExpression(context, function, tokens);
+            if (expression == nullptr || !expectEndOfLine(context, function, tokens, line)) {
+                return nullptr;
+            }
+
+            return std::make_unique<MemberAssignmentStatement>(line, column, std::move(target), std::move(expression));
+        }
+    }
+
+    if (!runtime->getContainingHub(registeredName).empty() &&
+        !runtime->isHubVariable(registeredName) &&
+        runtime->getConstantId(registeredName).isInvalid() &&
+        !runtime->functionExists(registeredName) &&
+        runtime->getDynamicVariableId(registeredName).isInvalid() &&
+        runtime->getTypeByName(registeredName) == nullptr &&
         !hasValueReceiver) {
         context->addError("Hub members must be declared inside a hub block: '" + variableName + "'", tokens);
         return nullptr;
@@ -1175,7 +1973,6 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     IdentifierDefinition identifierDefinition;
     context->getCompiler()->getIdentifierDefinition(variableName, function, identifierDefinition);
 
-    const auto memberParts = splitMemberName(variableName);
     if (memberParts && isNativeMemberCandidate(context->getCompiler(), function, variableName) && hasValueReceiver) {
         tokens->next();
         if (!tokens->expect("=")) {
@@ -1183,7 +1980,16 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
         }
 
         auto receiver =
-            createQualifiedReceiverExpression(context, function, nullptr, memberParts->receiver, line, column);
+            createQualifiedReceiverExpression(
+                context,
+                function,
+                tokens,
+                nullptr,
+                memberParts->receiver,
+                line,
+                column,
+                {begin.lineIndex, begin.tokenIndex + 1}
+            );
         if (!receiver) {
             return nullptr;
         }
@@ -1234,7 +2040,14 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     return std::make_unique<AssignmentStatement>(line, column, variableName, std::move(expression));
 }
 
-std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent) {
+namespace {
+
+std::unique_ptr<Expression> parsePrimaryExpression(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const Expression* parent
+) {
     if (tokens->endOfLine()) {
         context->addError("Unexpected end of line", tokens);
 
@@ -1254,77 +2067,156 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
         const auto& sourceLine = tokens->getLine();
         const auto end = findFormatStringLiteralEnd(sourceLine, offset);
         if (!end) {
-            return expression;
+            return finishExpression(std::move(expression), *tokens, tokens->getCursor());
         }
         if (context->getMode() == CompilerMode::Script && function != nullptr) {
             context->getCompiler()->deferFormatString(expression.get(), function->getId(),
                 sourceLine.substr(offset + 2, *end - offset - 2), context->getHub(), context->isHubInitializer());
         }
-        return expression;
+        return finishExpression(std::move(expression), *tokens, tokens->getCursor());
     }
 
     if (token.type == TokenType::String) {
-        return std::make_unique<StringLiteral>(
-            parent,
-            tokens->getLineIndex(),
-            tokens->getColumnIndex(),
-            token.textValue
+        return finishExpression(
+            std::make_unique<StringLiteral>(
+                parent,
+                tokens->getLineIndex(),
+                tokens->getColumnIndex(),
+                token.textValue
+            ),
+            *tokens,
+            tokens->getCursor()
         );
     }
 
     if (token.type == TokenType::Integer) {
-        return std::make_unique<IntegerLiteral>(
-            parent,
-            tokens->getLineIndex(),
-            tokens->getColumnIndex(),
-            token.integerValue
+        return finishExpression(
+            std::make_unique<IntegerLiteral>(
+                parent,
+                tokens->getLineIndex(),
+                tokens->getColumnIndex(),
+                token.integerValue
+            ),
+            *tokens,
+            tokens->getCursor()
         );
     }
 
     if (token.type == TokenType::Float) {
-        return std::make_unique<FloatLiteral>(
-            parent,
-            tokens->getLineIndex(),
-            tokens->getColumnIndex(),
-            token.floatValue
+        return finishExpression(
+            std::make_unique<FloatLiteral>(
+                parent,
+                tokens->getLineIndex(),
+                tokens->getColumnIndex(),
+                token.floatValue
+            ),
+            *tokens,
+            tokens->getCursor()
         );
     }
 
     // auto& identifier = token.textValue;
 
     if (token.type == TokenType::Identifier) {
-        if (context->getCompiler()->getReceiverType(function) != nullptr && token.textValue == "this") {
-            return std::make_unique<IdentifierExpression>(
-                parent, tokens->getLineIndex(), token.column, token.textValue
+        if (
+            (context->getCompiler()->getDeclaringType(function) != nullptr && token.textValue == "this") ||
+            context->getCompiler()->getIdentifierType(token.textValue, function) == IdentifierType::Parameter
+        ) {
+            return finishExpression(
+                std::make_unique<IdentifierExpression>(
+                    parent,
+                    tokens->getLineIndex(),
+                    token.column,
+                    token.textValue
+                ),
+                *tokens,
+                tokens->getCursor()
             );
         }
-        const auto functionId = context->getRuntime()->getFunctionId(token.textValue);
+        const auto memberCandidate = isNativeMemberCandidate(context->getCompiler(), function, token.textValue);
+        const auto registeredName = context->getCompiler()->resolveDeclarationName(token.textValue, function);
+        const auto functionId = context->getRuntime()->getFunctionId(registeredName);
 
-        if (functionId.isValid()) {
+        if (functionId.isValid() && !memberCandidate) {
             return parseFunctionCallExpression(context, function, tokens, parent, token.textValue);
         }
 
         // Constant?
-        const auto constantId = context->getRuntime()->getConstantId(token.textValue);
+        const auto constantId = context->getRuntime()->getConstantId(registeredName);
 
-        if (constantId.isValid()) {
-            return std::make_unique<ConstantValueExpression>(parent, tokens->getLineIndex(), tokens->getColumnIndex(),
-                                                             token.textValue);
+        if (constantId.isValid() && !memberCandidate) {
+            return finishExpression(
+                std::make_unique<ConstantValueExpression>(
+                    parent,
+                    tokens->getLineIndex(),
+                    tokens->getColumnIndex(),
+                    token.textValue
+                ),
+                *tokens,
+                tokens->getCursor()
+            );
         }
 
-        if (isNativeMemberCandidate(context->getCompiler(), function, token.textValue)) {
+        if (memberCandidate) {
             const auto memberParts = splitMemberName(token.textValue);
 
             if (memberParts) {
-                auto receiver = createQualifiedReceiverExpression(context, function, parent, memberParts->receiver,
-                                                                  tokens->getLineIndex(), tokens->getColumnIndex());
-                if (!receiver) {
+                if (const auto* type = context->getCompiler()->getTypeQualifier(memberParts->receiver, function)) {
+                    ArgumentList arguments;
+
+                    if (!parseNativeMemberArguments(
+                        context,
+                        function,
+                        tokens,
+                        memberParts->member,
+                        type,
+                        arguments
+                    )) {
+                        return nullptr;
+                    }
+
+                    return finishExpression(
+                        std::make_unique<NativeMemberExpression>(
+                            parent,
+                            tokens->getLineIndex(),
+                            token.column,
+                            token.textValue,
+                            memberParts->member,
+                            type,
+                            std::move(arguments)
+                        ),
+                        *tokens,
+                        tokens->getCursor()
+                    );
+                }
+
+                auto receiver = createQualifiedReceiverExpression(
+                    context,
+                    function,
+                    tokens,
+                    parent,
+                    memberParts->receiver,
+                    tokens->getLineIndex(),
+                    tokens->getColumnIndex(),
+                    tokens->getCursor()
+                );
+                if (receiver == nullptr) {
                     return nullptr;
                 }
 
                 return createNativeMemberExpression(
-                    context, function, tokens, parent, token.textValue, memberParts->member, std::move(receiver),
-                    true, tokens->getLineIndex(), tokens->getColumnIndex());
+                    context,
+                    function,
+                    tokens,
+                    parent,
+                    token.textValue,
+                    memberParts->member,
+                    std::move(receiver),
+                    true,
+                    tokens->getLineIndex(),
+                    tokens->getColumnIndex(),
+                    tokens->getCursor()
+                );
             }
         }
 
@@ -1345,11 +2237,15 @@ std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, Scr
         }
 
         // Identifier
-        return std::make_unique<IdentifierExpression>(
-            parent,
-            tokens->getLineIndex(),
-            tokens->getColumnIndex(),
-            token.textValue
+        return finishExpression(
+            std::make_unique<IdentifierExpression>(
+                parent,
+                tokens->getLineIndex(),
+                tokens->getColumnIndex(),
+                token.textValue
+            ),
+            *tokens,
+            tokens->getCursor()
         );
     }
 
@@ -1365,14 +2261,12 @@ std::unique_ptr<Expression> parseFunctionCallExpression(
     const Expression* parent,
     const NomadString& functionName
 ) {
-    auto functionCallExpression = std::make_unique<FunctionCallExpression>(
-        parent,
-        tokens->getLineIndex(),
-        tokens->getColumnIndex(),
-        functionName
-    );
+    const auto line = tokens->getLineIndex();
+    const auto column = tokens->getColumnIndex();
 
-    const auto functionId = context->getRuntime()->getFunctionId(functionName);
+    const auto functionId = context->getRuntime()->getFunctionId(
+        context->getCompiler()->resolveDeclarationName(functionName, function)
+    );
     const auto* targetFunction = context->getRuntime()->getFunction(functionId);
 
     if (targetFunction == nullptr) {
@@ -1380,22 +2274,34 @@ std::unique_ptr<Expression> parseFunctionCallExpression(
         return nullptr;
     }
 
-    if (!parseCallableArguments(context, function, tokens, *targetFunction, functionCallExpression->getArguments())) {
+    auto expression = std::make_unique<FunctionCallExpression>(parent, line, column, functionName);
+    if (!parseCallableArguments(
+        context,
+        function,
+        tokens,
+        *targetFunction,
+        expression->getArguments()
+    )) {
         return nullptr;
     }
 
-    return functionCallExpression;
+    return finishExpression(std::move(expression), *tokens, tokens->getCursor());
 }
 
 // Returns false on error.
-bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, std::vector<std::unique_ptr<Argument>>& arguments) {
+bool parseEventDispatch(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    std::vector<std::unique_ptr<Argument>>& arguments
+) {
     NomadString eventName;
 
     if (!tokens->nextIdentifier(eventName)) {
         return false;
     }
 
-    const auto eventId = context->getRuntime()->getEventId(eventName);
+    const auto eventId = context->getRuntime()->getDelegateId(eventName);
 
     if (eventId.isInvalid()) {
         context->addError("Unknown event name '" + eventName + "'", tokens);
@@ -1403,16 +2309,16 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
         return false;
     }
 
-    const auto* event = context->getRuntime()->getEventDefinition(eventId);
+    const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
 
     if (!event) {
         context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
     }
 
-    auto eventArgument = createEventDispatchArgument(
+    auto eventArgument = createDelegateDispatchArgument(
         tokens->getLineIndex(),
         tokens->getColumnIndex(),
-        context->getRuntime()->getEventDispatchType(),
+        context->getRuntime()->getDelegateDispatchType(),
         *event
     );
 
@@ -1425,24 +2331,24 @@ bool parseEventDispatch(CompilerContext* context, ScriptCallableBase* function, 
             context->getCompiler()->reportInternalError("Invalid type id in event: " + toString(eventParameter.typeId.id) + " (" + eventParameter.typeName + ")");
         }
 
-        auto expression = parseExpression(context, function, tokens);
+        auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
 
         if (expression == nullptr) {
             return false;
         }
 
-        auto argument = createExpressionArgument(
+        arguments.push_back(createExpressionArgument(
             tokens->getLineIndex(),
             tokens->getColumnIndex(),
             *eventParameterType,
             std::move(expression)
-        );
-
-        arguments.push_back(std::move(argument));
+        ));
     }
 
     return true;
 }
+
+} // namespace
 
 bool parseCallableArguments(
     CompilerContext* context,
@@ -1452,24 +2358,26 @@ bool parseCallableArguments(
     ArgumentList* arguments,
     const bool allowOmittedArguments
 ) {
-    const Callable* shape = &callable;
-    auto allowOmitted = allowOmittedArguments;
+    std::vector<const Callable*> candidates;
     auto* runtime = context->getRuntime();
     if (runtime->getFunction(callable.getId()) == &callable) {
         std::vector<CallableId> overloads;
-        runtime->getFunctionIds(callable.getName(), overloads);
+        runtime->getFunctionIds(runtime->getFunctionLookupKey(callable.getId()), overloads);
         for (const auto id : overloads) {
             const auto* candidate = runtime->getFunction(id);
-            if (candidate->getParameterCount() != callable.getParameterCount()) {
-                allowOmitted = true;
-            }
-            if (candidate->getParameterCount() > shape->getParameterCount()) {
-                shape = candidate;
-            }
+            candidates.push_back(candidate);
         }
+    } else {
+        candidates.push_back(&callable);
     }
+
     return parseCallableArguments(
-        context, function, tokens, shape->getParameters(), arguments, allowOmitted
+        context,
+        function,
+        tokens,
+        candidates,
+        arguments,
+        allowOmittedArguments
     );
 }
 
@@ -1481,27 +2389,132 @@ bool parseCallableArguments(
     ArgumentList* arguments,
     const bool allowOmittedArguments
 ) {
+    std::vector<ParameterSyntax> syntax;
+    for (auto index = NomadIndex{0}; index < parameters.size(); ++index) {
+        const auto& parameter = parameters[index];
+        const auto callback = parameter.type != nullptr && parameter.type->asCallback() != nullptr;
+        syntax.push_back({parameter, callback, false, callback && index + 1 == parameters.size()});
+    }
+
+    return parseArgumentSyntax(
+        context, function, tokens, syntax, arguments, allowOmittedArguments
+    );
+}
+
+bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<const Callable*>& candidates,
+    ArgumentList* arguments,
+    const bool allowOmittedArguments
+) {
+    if (
+        candidates.size() == 1 &&
+        context->getRuntime()->getNativeFunctionTemplate(candidates.front()->getId()) == nullptr
+    ) {
+        return parseCallableArguments(
+            context,
+            function,
+            tokens,
+            candidates.front()->getParameters(),
+            arguments,
+            allowOmittedArguments
+        );
+    }
+
+    auto parameterCount = NomadIndex{0};
+    auto allowOmitted = allowOmittedArguments;
+    auto* runtime = context->getRuntime();
+    std::vector<std::vector<const Parameter*>> sourceParameters;
+    for (const auto* candidate : candidates) {
+        sourceParameters.push_back(getSourceCallParameters(*runtime, candidate->getParameters()));
+        parameterCount = std::max(parameterCount, sourceParameters.back().size());
+        allowOmitted = allowOmitted || sourceParameters.back().size() != sourceParameters.front().size();
+    }
+
+    std::vector<ParameterSyntax> syntax;
+    for (auto index = NomadIndex{0}; index < parameterCount; ++index) {
+        const Parameter* first = nullptr;
+        auto value = false;
+        auto callback = false;
+        auto callbackMayEndCall = false;
+        auto genericValue = false;
+        auto sameType = true;
+        for (auto candidateIndex = NomadIndex{0}; candidateIndex < candidates.size(); ++candidateIndex) {
+            const auto* candidate = candidates[candidateIndex];
+            const auto& parameters = sourceParameters[candidateIndex];
+            if (index >= parameters.size()) {
+                continue;
+            }
+
+            const auto& parameter = *parameters[index];
+            const auto parameterIndex = parameters[index] - candidate->getParameters().data();
+            const auto* declaration = runtime->getNativeFunctionTemplate(candidate->getId());
+            const auto variable = declaration != nullptr &&
+                std::holds_alternative<TypeParameterIndex>(declaration->getSignature().parameters[parameterIndex].type);
+            genericValue = genericValue || variable;
+            if (first == nullptr) {
+                first = &parameter;
+            } else {
+                sameType = sameType && first->type == parameter.type;
+            }
+
+            const auto shape = runtime->getParameterShape(parameter.type);
+            value = value || shape == ParameterShape::Value;
+            callback = callback || (shape == ParameterShape::Callback && parameter.type->asCallback() != nullptr);
+            callbackMayEndCall = callbackMayEndCall ||
+                ((shape == ParameterShape::Callback || variable) && index + 1 == parameters.size());
+            const auto firstShape = runtime->getParameterShape(first->type);
+            if (shape != firstShape &&
+                ((shape != ParameterShape::Value && shape != ParameterShape::Callback) ||
+                    (firstShape != ParameterShape::Value && firstShape != ParameterShape::Callback))) {
+                context->addError("Overloads disagree on compiler-supplied argument syntax", tokens);
+
+                return false;
+            }
+        }
+
+        auto parameter = *first;
+        if (!sameType || (callback && value)) {
+            parameter.type = nullptr;
+        }
+
+        syntax.push_back({std::move(parameter), callback, value, callbackMayEndCall, genericValue});
+    }
+
+    return parseArgumentSyntax(context, function, tokens, syntax, arguments, allowOmitted);
+}
+
+namespace {
+
+bool parseArgumentSyntax(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<ParameterSyntax>& syntax,
+    ArgumentList* arguments,
+    const bool allowOmittedArguments
+) {
     const auto* runtime = context->getRuntime();
     auto omitRemainingArguments = false;
 
-    for (NomadIndex i = 0; i < parameters.size(); ++i) {
-        const auto& parameter = parameters[i];
+    for (NomadIndex i = 0; i < syntax.size(); ++i) {
+        const auto& parsing = syntax[i];
+        const auto& parameter = parsing.parameter;
         const auto parameterShape = runtime->getParameterShape(parameter.type);
 
         // Hidden source parameters are supplied by the compiler and consume no tokens.
-        const auto isSourceParameter =
-            parameterShape == ParameterShape::SourceFile ||
-            parameterShape == ParameterShape::SourceFunction ||
-            parameterShape == ParameterShape::SourceLine;
+        const auto sourceParameter = isSourceParameter(parameterShape);
 
         // Overloads with fewer parameters leave the trailing script-supplied arguments out.
-        if (allowOmittedArguments && !isSourceParameter &&
+        if (allowOmittedArguments && !sourceParameter &&
             (omitRemainingArguments || !isArgumentStart(tokens))) {
             omitRemainingArguments = true;
             continue;
         }
 
-        if (!isSourceParameter && (tokens->endOfLine() || (parameter.type == nullptr && !isArgumentStart(tokens)))) {
+        if (!sourceParameter && (tokens->endOfLine() || (parameter.type == nullptr && !isArgumentStart(tokens)))) {
             const auto typeName = parameter.type != nullptr ? ":" + parameter.type->getTypeName() : "";
             context->addError("Expected arguments for `" + parameter.name + typeName + "`", tokens);
 
@@ -1510,38 +2523,45 @@ bool parseCallableArguments(
 
         const auto argumentType = parameter.type;
 
-        if (parameterShape == ParameterShape::SourceFile) {
-            auto argument = createFileNameArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                parameter.type,
-                function->getPath()
-            );
+        const auto genericCallback = parsing.genericValue &&
+            (tokens->is("fun") || tokens->is("then") || !isCallbackValue(context, function, tokens));
+        if (
+            genericCallback ||
+            (
+                parsing.contextualCallback &&
+                (!parsing.valueAlternative || tokens->is("fun") || tokens->is("then") ||
+                    tokens->is("(") || !isCallbackValue(context, function, tokens) ||
+                    (tokens->is(TokenType::Identifier) && tokens->currentToken().textValue.find('.') != NomadString::npos))
+            )
+        ) {
+            if (tokens->is("then") && !parsing.callbackMayEndCall) {
+                context->addError("`then` callback must be the last argument", tokens);
 
-            arguments->add(std::move(argument));
-        } else if (parameterShape == ParameterShape::SourceFunction) {
-            auto argument = createFunctionNameArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                parameter.type,
-                function->getName()
-            );
-            arguments->add(std::move(argument));
-        } else if (parameterShape == ParameterShape::SourceLine) {
-            auto argument = createLineNumberArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                parameter.type
-            );
-            arguments->add(std::move(argument));
-        } else if (parameterShape == ParameterShape::EventDispatch) {
-            std::vector<std::unique_ptr<Argument>> eventDispatchArguments;
-
-            if (!parseEventDispatch(context, function, tokens, eventDispatchArguments)) {
                 return false;
             }
 
-            arguments->addAll(std::move(eventDispatchArguments));
+            auto argument = parseCallbackArgument(
+                context, function, tokens, argumentType != nullptr ? argumentType->asCallback() : nullptr
+            );
+            if (argument == nullptr) {
+                return false;
+            }
+
+            arguments->add(std::move(argument));
+        } else if (sourceParameter) {
+            arguments->add(createSourceArgument(
+                tokens->getLineIndex(),
+                tokens->getColumnIndex(),
+                parameter.type,
+                *function
+            ));
+        } else if (parameterShape == ParameterShape::EventDispatch) {
+            std::vector<std::unique_ptr<Argument>> eventArguments;
+            if (!parseEventDispatch(context, function, tokens, eventArguments)) {
+                return false;
+            }
+
+            arguments->addAll(std::move(eventArguments));
         } else if (parameterShape == ParameterShape::EventCallback) {
             NomadString eventName;
 
@@ -1549,7 +2569,7 @@ bool parseCallableArguments(
                 return false;
             }
 
-            const auto eventId = context->getRuntime()->getEventId(eventName);
+            const auto eventId = context->getRuntime()->getDelegateId(eventName);
 
             if (eventId.isInvalid()) {
                 context->addError("Unknown event name '" + eventName + "'", tokens);
@@ -1557,73 +2577,26 @@ bool parseCallableArguments(
                 return false;
             }
 
-            const auto* event = context->getRuntime()->getEventDefinition(eventId);
+            const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
 
             if (!event) {
                 context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
             }
 
-            auto& eventParameters = event->parameters;
+            auto callback = parseCallbackArgument(context, function, tokens, event->callbackType);
 
-            std::vector<const Type*> eventParameterTypes(eventParameters.size());
-
-            std::ranges::transform(eventParameters, eventParameterTypes.begin(), [context](const auto& p) {
-                if (auto type = context->getRuntime()->getType(p.typeId)) {
-                    return *type;
-                }
-
-                context->getCompiler()->reportInternalError("Invalid type id in event: " + toString(p.typeId.id) + " (" +
-                                                            p.typeName + ")");
-            });
-
-            const auto callbackType =
-                context->getRuntime()->getTypeManager().getCallbackType(
-                    eventParameterTypes, context->getRuntime()->getVoidType()
-                );
-
-            if (!callbackType) {
-                context->getCompiler()->reportInternalError("Failed to get callback type for event '" + eventName + "'");
-            }
-
-            const auto functionId = parseCallbackParameter(context, function, tokens, callbackType->asCallback());
-
-            if (functionId.isInvalid()) {
+            if (callback == nullptr) {
                 return false;
             }
 
-            auto eventCallbackArgument = createEventCallbackArgument(
+            arguments->add(createDelegateCallbackArgument(
                 tokens->getLineIndex(),
                 tokens->getColumnIndex(),
-                context->getRuntime()->getEventCallbackType(),
+                context->getRuntime()->getDelegateCallbackType(),
                 eventId,
-                functionId
-            );
+                std::move(callback)
+            ));
 
-            arguments->add(std::move(eventCallbackArgument));
-
-        } else if (parameterShape == ParameterShape::Callback) {
-            const auto* callbackType = argumentType->asCallback();
-
-            if (tokens->is("then") && i + 1 < parameters.size()) {
-                context->addError("`then` callback must be the last argument", tokens);
-
-                return false;
-            }
-
-            auto functionId = parseCallbackParameter(context, function, tokens, callbackType);
-
-            if (functionId.isInvalid()) {
-                return false;
-            }
-
-            auto argument = createCallbackArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                argumentType,
-                functionId
-            );
-
-            arguments->add(std::move(argument));
         } else if (argumentType == context->getRuntime()->getTypeManager().getPredicateType()) {
             auto argument = parsePredicateArgument(context, function, tokens);
 
@@ -1633,18 +2606,21 @@ bool parseCallableArguments(
 
             arguments->add(std::move(argument));
         } else {
-            auto argument = parseExpressionArgument(context, argumentType, function, tokens);
-
-            if (argument == nullptr) {
+            auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
+            if (expression == nullptr) {
                 return false;
             }
 
-            arguments->add(std::move(argument));
+            arguments->add(createExpressionArgument(
+                tokens->getLineIndex(), tokens->getColumnIndex(), argumentType, std::move(expression)
+            ));
         }
     }
 
     return true;
 }
+
+} // namespace
 
 std::unique_ptr<Argument> parseExpressionArgument(
     CompilerContext* context,
@@ -1652,7 +2628,7 @@ std::unique_ptr<Argument> parseExpressionArgument(
     ScriptCallableBase* function,
     Tokenizer* tokens
 ) {
-    auto expression = parseExpression(context, function, tokens);
+    auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
 
     if (expression == nullptr) {
         return nullptr;

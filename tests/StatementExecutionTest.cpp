@@ -48,7 +48,7 @@ bool preParseTestStatement(CompilerContext*, ScriptCallableBase*, Tokenizer*, co
 
 template<typename Node>
 void resolveForInterpreter(Compiler* compiler, Node& node) {
-    CompilerContext compilerContext(compiler, CompilerMode::Interpreter);
+    CompilerContext compilerContext(compiler, {}, CompilerMode::Interpreter);
     BOOST_REQUIRE(node.resolve(&compilerContext, nullptr));
 }
 
@@ -56,9 +56,10 @@ void resolveForInterpreter(Compiler* compiler, Node& node) {
 
 BOOST_AUTO_TEST_CASE(statement_execution_assigns_interpreter_local_variables)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
-    CompilerContext compilerContextForStatements(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext compilerContextForStatements(compiler.get(), {}, CompilerMode::Interpreter);
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -94,7 +95,8 @@ BOOST_AUTO_TEST_CASE(statement_execution_assigns_interpreter_local_variables)
 
 BOOST_AUTO_TEST_CASE(statement_execution_allows_assignment_type_changes)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
@@ -120,7 +122,8 @@ BOOST_AUTO_TEST_CASE(statement_execution_allows_assignment_type_changes)
 
 BOOST_AUTO_TEST_CASE(statement_evaluation_defaults_to_unsupported)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     compiler->registerParseStatementFn(
         "supported", 
@@ -131,7 +134,7 @@ BOOST_AUTO_TEST_CASE(statement_evaluation_defaults_to_unsupported)
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
-    CompilerContext supportedTokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext supportedTokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer supportedTokenizer(&supportedTokenizerContext, "test.nomad", "supported");
     auto supported = parser::parseStatement(&supportedTokenizerContext, nullptr, &supportedTokenizer);
     BOOST_REQUIRE(supported != nullptr);
@@ -148,10 +151,11 @@ BOOST_AUTO_TEST_CASE(statement_availability_is_enforced_from_registration)
         StatementAvailability::Compiler, StatementAvailability::Interpreter, StatementAvailability::Both
     }) {
         for (const auto mode : {CompilerMode::Script, CompilerMode::Interpreter}) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             auto compiler = runtime.createCompiler();
             compiler->registerParseStatementFn("custom", availability, parseExecutableTestStatement);
-            CompilerContext context(compiler.get(), mode);
+            CompilerContext context(compiler.get(), {}, mode);
             Tokenizer tokens(&context, "availability.nomad", "custom");
             const auto statement = parser::parseStatement(&context, nullptr, &tokens);
             const auto allowed = availability == StatementAvailability::Both ||
@@ -164,7 +168,8 @@ BOOST_AUTO_TEST_CASE(statement_availability_is_enforced_from_registration)
 }
 
 BOOST_AUTO_TEST_CASE(block_discovery_uses_custom_statement_registrations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     compiler->registerParseStatementFn("ordinary", StatementAvailability::Both, parseExecutableTestStatement);
     compiler->registerParseStatementFn(
@@ -213,7 +218,8 @@ BOOST_AUTO_TEST_CASE(block_discovery_uses_custom_statement_registrations) {
 }
 
 BOOST_AUTO_TEST_CASE(custom_registered_blocks_preserve_function_source_boundaries) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     compiler->registerParseStatementFn(
         "section",
@@ -242,7 +248,8 @@ BOOST_AUTO_TEST_CASE(custom_registered_blocks_preserve_function_source_boundarie
 
 BOOST_AUTO_TEST_CASE(statement_pre_parser_receives_both_phases_without_separate_callbacks)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     preParsePhases.clear();
     compiler->registerParseStatementFn("custom", StatementAvailability::Both, parseExecutableTestStatement,
@@ -258,7 +265,8 @@ BOOST_AUTO_TEST_CASE(statement_pre_parser_receives_both_phases_without_separate_
 
 BOOST_AUTO_TEST_CASE(interpreter_only_statements_do_not_run_compiler_pre_parsers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     preParsePhases.clear();
     compiler->registerParseStatementFn("custom", StatementAvailability::Interpreter, parseExecutableTestStatement,
@@ -272,7 +280,8 @@ BOOST_AUTO_TEST_CASE(interpreter_only_statements_do_not_run_compiler_pre_parsers
 
 BOOST_AUTO_TEST_CASE(statement_execution_calls_compiled_functions_with_interpreter_arguments)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compileContext(compiler.get());
     compiler->registerSources(&compileContext, {{{"incrementScore", {"incrementScore.nomad",
@@ -283,7 +292,7 @@ BOOST_AUTO_TEST_CASE(statement_execution_calls_compiled_functions_with_interpret
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "incrementScore 17");
     auto statement = parser::parseLine(&tokenizerContext, nullptr, &tokenizer);
     BOOST_REQUIRE(statement != nullptr);
@@ -301,7 +310,8 @@ BOOST_AUTO_TEST_CASE(statement_execution_calls_compiled_functions_with_interpret
 
 BOOST_AUTO_TEST_CASE(expression_statement_evaluates_and_compiles)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
@@ -320,7 +330,8 @@ BOOST_AUTO_TEST_CASE(expression_statement_evaluates_and_compiles)
 
 BOOST_AUTO_TEST_CASE(expression_execution_calls_registered_nativeFunctions_without_compiling_input)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     runtime.registerNativeFunction(
         "identity",
@@ -337,7 +348,7 @@ BOOST_AUTO_TEST_CASE(expression_execution_calls_registered_nativeFunctions_witho
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "identity \"console\"");
     auto expression = parser::parseExpression(&tokenizerContext, nullptr, &tokenizer);
     resolveForInterpreter(compiler.get(), *expression);
@@ -350,7 +361,8 @@ BOOST_AUTO_TEST_CASE(expression_execution_calls_registered_nativeFunctions_witho
 
 BOOST_AUTO_TEST_CASE(statement_execution_calls_registered_void_nativeFunctions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     NomadInteger calledValue = 0;
     runtime.registerNativeFunction(
@@ -368,7 +380,7 @@ BOOST_AUTO_TEST_CASE(statement_execution_calls_registered_void_nativeFunctions)
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "remember 42");
     auto statement = parser::parseLine(&tokenizerContext, nullptr, &tokenizer);
     BOOST_REQUIRE(statement != nullptr);
@@ -382,7 +394,8 @@ BOOST_AUTO_TEST_CASE(statement_execution_calls_registered_void_nativeFunctions)
 
 BOOST_AUTO_TEST_CASE(native_function_expression_faults_propagate_but_execute_reports_them_through_context)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     runtime.registerNativeFunction(
         "fail",
@@ -397,7 +410,7 @@ BOOST_AUTO_TEST_CASE(native_function_expression_faults_propagate_but_execute_rep
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
 
-    CompilerContext tokenizerContext(compiler.get(), CompilerMode::Interpreter);
+    CompilerContext tokenizerContext(compiler.get(), {}, CompilerMode::Interpreter);
     Tokenizer tokenizer(&tokenizerContext, "test.nomad", "fail");
     auto expression = parser::parseExpression(&tokenizerContext, nullptr, &tokenizer);
     resolveForInterpreter(compiler.get(), *expression);
@@ -413,7 +426,8 @@ BOOST_AUTO_TEST_CASE(native_function_expression_faults_propagate_but_execute_rep
 
 BOOST_AUTO_TEST_CASE(nativeFunction_execution_accepts_named_compiled_callback_functions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compileContext(compiler.get());
     compiler->registerSources(&compileContext, {{{"callbackFunction", {"callbackFunction.nomad",
@@ -429,7 +443,7 @@ BOOST_AUTO_TEST_CASE(nativeFunction_execution_accepts_named_compiled_callback_fu
     runtime.registerNativeFunction(
         "acceptCallback",
         [&receivedCallbackId](VirtualMachine* interpreter) {
-            receivedCallbackId = CallableId{interpreter->getIdParameter(0)};
+            receivedCallbackId = interpreter->getParameter(0).asObject<Closure>()->getFunction()->getId();
         },
         {
             defParameter("callback", callbackType, NomadParamDoc("Callback to accept"))
@@ -460,7 +474,8 @@ BOOST_AUTO_TEST_CASE(nativeFunction_execution_accepts_named_compiled_callback_fu
 
 BOOST_AUTO_TEST_CASE(callback_argument_rejects_uncompiled_inline_callback_functions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compilation(compiler.get());
     compiler->registerSources(&compilation, {{{"uncompiledCallback", {"uncompiledCallback.nomad",

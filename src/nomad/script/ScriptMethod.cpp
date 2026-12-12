@@ -32,4 +32,12 @@ const ScriptMethod* ScriptMethod::asScriptMethod() const {
     return this;
 }
 
+const Type* ScriptMethod::getReceiverType() const {
+    return m_receiverRequired ? getClassType() : nullptr;
+}
+
+void ScriptMethod::setReceiverRequired(const bool receiverRequired) {
+    m_receiverRequired = receiverRequired;
+}
+
 } // namespace nomad

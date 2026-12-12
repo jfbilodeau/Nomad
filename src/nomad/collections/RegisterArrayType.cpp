@@ -23,6 +23,20 @@ namespace nomad {
 
 namespace {
 
+[[nodiscard]] const Type* resolveArrayType(
+    Runtime* runtime,
+    const NomadString& familyName,
+    const Type* elementType
+) {
+    // Family initializers can refer back to a type before its specialization is cached.
+    const auto* type = runtime->getTypeByName(familyName + "<" + elementType->getTypeName() + ">");
+    if (type != nullptr) {
+        return type;
+    }
+
+    return runtime->getTypeManager().getParameterizedType(familyName, {elementType});
+}
+
 void registerArrayFamily(
     Runtime* runtime,
     const NomadString& name,
@@ -47,14 +61,43 @@ void registerArrayFamily(
                     result.setIntegerValue(static_cast<NomadInteger>(array->getCount()));
                 },
                 .setter = {},
-                .documentation = NomadDoc("The total number of elements in the fixed-size array.")
+                .documentation = NomadDoc("The total number of elements, equal to the product of the dimensions.")
             });
             if (countId.isInvalid()) {
-                throw NomadException("Failed to register Array members");
+                throw NomadException("Failed to register Array.count");
             }
+
+            const auto* shapeType = resolveArrayType(runtime, "Array1", runtime->getIntegerType());
+            if (shapeType == nullptr || runtime->registerNativeClassProperty(id, {
+                .valueType = shapeType,
+                .name = "shape",
+                .getter = [](VirtualMachine* machine, RuntimeValue& result) {
+                    const auto* array = machine->getThisAs<ArrayObject>();
+                    const auto rank = array->getDimensionCount();
+                    auto shape = Array1dObjectRef::adopt(new Array1dObject(
+                        machine->getRuntime()->getIntegerType(),
+                        static_cast<NomadInteger>(rank)
+                    ));
+                    for (auto dimension = NomadIndex{0}; dimension < rank; ++dimension) {
+                        shape->setValue(
+                            static_cast<NomadInteger>(dimension),
+                            RuntimeValue{static_cast<NomadInteger>(array->getDimensionSize(dimension))}
+                        );
+                    }
+
+                    result.setObjectValue(shape.detach());
+                },
+                .setter = {},
+                .documentation = NomadDoc("Returns a new writable array containing one size per dimension. Changing it does not resize this array.")
+            }).isInvalid()) {
+                throw NomadException("Failed to register Array.shape");
+            }
+
             if (writable) {
-                const auto* readOnlyType = runtime->getTypeManager().getParameterizedType(
-                    "ReadOnly" + name, {classType->getElementType()}
+                const auto* readOnlyType = resolveArrayType(
+                    runtime,
+                    "ReadOnly" + name,
+                    classType->getElementType()
                 );
                 if (readOnlyType == nullptr || runtime->registerNativeClassMethod(id, {
                     .name = "toReadOnly",
@@ -62,7 +105,7 @@ void registerArrayFamily(
                     .returnTypeId = readOnlyType->getId(),
                     .function = [](VirtualMachine* machine) {
                         auto snapshot = machine->getThisAs<ArrayObject>()->createCopy();
-                        machine->getResult().setObjectValue(snapshot.release());
+                        machine->getResult().setObjectValue(snapshot.detach());
                     },
                     .documentation = NomadDoc("Creates an independent read-only snapshot with the same dimensions. Object elements share references.")
                 }).isInvalid()) {
@@ -267,41 +310,6 @@ void registerArrayType(Runtime* runtime) {
             }
         }
     );
-    if (!runtime->registerNativeParameterizedConstructor(
-        "Array", 1,
-        [runtime](const NomadString& name, const std::vector<const nomad::Type*>& arguments) {
-            // One class per specialization (e.g. `Array<int>`); each rank constructor builds a different array type.
-            const auto id = runtime->registerClass(name, nomad::ClassMode::Closed);
-            if (id.isInvalid()) {
-                throw nomad::NomadException("Failed to create Array constructor type");
-            }
-            for (const auto* family : {"Array1", "Array2", "Array3"}) {
-                const auto* type = runtime->getTypeManager().getParameterizedType(family, arguments);
-                if (type == nullptr) {
-                    throw nomad::NomadException("Failed to resolve Array constructor return type");
-                }
-                const auto rankConstructors = runtime->getConstructors(type);
-                const auto* constructor = rankConstructors.empty() ? nullptr : rankConstructors.front();
-                if (constructor == nullptr) {
-                    throw nomad::NomadException("Failed to resolve Array rank constructor");
-                }
-                std::vector<ParameterDefinition> parameters;
-                parameters.reserve(constructor->getParameters().size());
-                for (const auto& parameter : constructor->getParameters()) {
-                    parameters.push_back({parameter.type->getId(), parameter.name, parameter.doc});
-                }
-                if (runtime->registerNativeClassConstructor(id, constructor->getReturnType()->getId(), {
-                    .parameters = std::move(parameters),
-                    .function = constructor->getFn(),
-                    .documentation = ""
-                }).isInvalid()) {
-                    throw nomad::NomadException("Failed to register Array constructor");
-                }
-            }
-        }
-    )) {
-        throw nomad::NomadException("Failed to register Array constructors");
-    }
 }
 
 } // namespace nomad

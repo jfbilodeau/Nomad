@@ -10,22 +10,26 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/DynamicVariable.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/FunctionResolution.hpp>
 #include <nomad/script/IteratorObject.hpp>
 #include <nomad/script/Member.hpp>
 #include <nomad/script/NativeCallable.hpp>
+#include <nomad/script/NativeFunctionTemplate.hpp>
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/OpCode.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/TypeManager.hpp>
 #include <nomad/script/TypedNativeFunction.hpp>
 #include <nomad/script/VariableContext.hpp>
 
+#include <atomic>
 #include <concepts>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -43,12 +47,17 @@ class Hub;
 class VirtualMachine;
 class NomadStringObject;
 class Parser;
+class ScriptBindings;
 class FunctionBuilder;
 class Tokenizer;
 class Type;
 class ClassType;
 class EnumType;
 struct EnumValueDefinition;
+struct BindingGenerationOptions;
+struct BindingModel;
+
+using NomadStringObjectRef = Reference<NomadStringObject>;
 
 DeclareId(ConstantId);
 DeclareId(FormatStringId);
@@ -70,7 +79,14 @@ struct HubTypeFamily {
 };
 
 using HubMember = std::variant<
-    VariableId, HubFunctions, ConstantId, const Type*, EventId, DynamicVariableId, HubTypeFamily
+    VariableId, 
+    HubFunctions, 
+    ConstantId, 
+    const Type*, 
+    DelegateId, 
+    DynamicVariableId, 
+    HubTypeFamily, 
+    PropertyId
 >;
 
 struct KeywordDefinition {
@@ -101,14 +117,40 @@ private:
     };
 
 public:
-    Runtime();
+    [[nodiscard]] static std::unique_ptr<Runtime> create();
     Runtime(const Runtime&) = delete;
     ~Runtime();
+
+    // Number of live NomadObject instances across all runtimes.
+    [[nodiscard]] static NomadIndex getObjectCount() noexcept;
+    static void increaseObjectCount() noexcept;
+    static void decreaseObjectCount() noexcept;
+
+    [[nodiscard]] ScriptBindings& getScriptBindings();
 
     // Generate opcodes that are easier to debug
     // ie: replace op_load_constant with op_load_value
     void setDebug(bool debug);
     [[nodiscard]] bool isDebug() const;
+
+    [[nodiscard]] NomadString registerPrivateDeclarationName(
+        const NomadString& name,
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity
+    );
+    [[nodiscard]] NomadString resolveDeclarationName(
+        const NomadString& name,
+        const NomadString& sourceName
+    ) const;
+    [[nodiscard]] NomadString getDeclarationName(const NomadString& registeredName) const;
+    [[nodiscard]] bool canAccessDeclaration(
+        const NomadString& registeredName,
+        const NomadString& sourceName = {}
+    ) const;
+    [[nodiscard]] const Type* getInaccessibleType(
+        const Type* type,
+        const NomadString& sourceName = {}
+    ) const;
 
     // Instructions
     [[nodiscard]] const std::vector<Instruction>& getInstructions() const;
@@ -151,7 +193,8 @@ public:
         NativeFunctionFn function,
         const std::vector<Parameter>& parameters,
         const Type* returnType,
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     );
     template<detail::TypedNativeFunction Function>
     [[nodiscard]] CallableId registerHubNativeFunction(
@@ -159,7 +202,8 @@ public:
         const NomadString& name,
         Function function,
         const std::vector<TypedParameterDefinition>& parameters,
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     ) {
         const auto qualifiedName = qualifyHubMemberName(hubId, name);
         if (!qualifiedName) {
@@ -195,7 +239,8 @@ public:
             Binding::bind(std::move(function), typename Binding::Indices{}),
             Binding::makeParameters(*this, parameters, typename Binding::Indices{}),
             detail::getTypedNativeType<typename Binding::ReturnType>(*this),
-            doc
+            doc,
+            location
         );
     }
     [[nodiscard]] CallableId registerHubScriptFunction(
@@ -207,6 +252,7 @@ public:
     [[nodiscard]] bool isHub(const NomadString& name) const;
     [[nodiscard]] HubId getHubId(const NomadString& name) const;
     [[nodiscard]] const Hub* getHub(HubId id) const;
+    void getHubs(std::vector<const Hub*>& hubs) const;
     [[nodiscard]] NomadString getContainingHub(const NomadString& name) const;
     [[nodiscard]] ContextVariableId registerHubVariable(const NomadString& name);
     [[nodiscard]] ContextVariableId registerHubVariable(HubId hubId, const NomadString& name);
@@ -243,6 +289,9 @@ public:
         return publishClass(id, name, mode, std::move(type));
     }
     [[nodiscard]] TypeId registerStruct(NomadString name, NomadString documentation = {});
+    using NativeClassFactory = TypeManager::NativeClassFactory;
+    bool registerNativeClassFactory(const NomadString& name, NativeClassFactory factory);
+    [[nodiscard]] TypeId createNativeClass(const NomadString& name, bool allowAnalysis = false);
     [[nodiscard]] TypeId registerType(std::unique_ptr<Type> type);
     [[nodiscard]] const OpaqueIdType* registerOpaqueIdType(const NomadString& name, NomadDocArg);
     [[nodiscard]] TypeId createEnum(
@@ -271,12 +320,6 @@ public:
     [[nodiscard]] bool canRegisterTypeName(const NomadString& name) const;
     void publishTypeHub(const Type& type);
     void publishTypeFamilyHub(const NomadString& name, NomadIndex argumentCount);
-    [[nodiscard]] bool canRegisterMemberSignature(
-        const NomadString& name,
-        MemberType type,
-        const std::vector<Parameter>& parameters,
-        NomadString& error
-    ) const;
     [[nodiscard]] std::optional<const Type*> getType(TypeId id) const;
     [[nodiscard]] const Type* getTypeByName(const NomadString& name) const;
     void getTypes(std::vector<const Type*>& types) const;
@@ -302,28 +345,49 @@ public:
     [[nodiscard]] std::optional<MemberSignature> getMemberSignature(const NomadString& name) const;
 
     // Member registration
-    void registerNativeClassIterable(TypeId ownerId, NativeInterableDefinition definition);
+    void registerNativeClassIterable(
+        TypeId ownerId,
+        NativeInterableDefinition definition,
+        const Location& location = Location()
+    );
     [[nodiscard]] IndexerId registerNativeClassIndexer(TypeId ownerId, NativeIndexerDefinition definition);
     [[nodiscard]] CallableId registerNativeClassMethod(
         TypeId ownerId,
-        NativeMethodDefinition definition
+        NativeMethodDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerNativeStructMethod(
         TypeId ownerId,
-        NativeMethodDefinition definition
+        NativeMethodDefinition definition,
+        const Location& location = Location()
     );
+    [[nodiscard]] CallableId declareNativeMethod(
+        TypeId ownerId,
+        NativeMethodDefinition definition,
+        const Location& location = Location()
+    );
+    void bindNativeMethod(CallableId id, NativeFunctionFn function);
+    [[nodiscard]] CallableId declareNativeConstructor(
+        TypeId ownerId,
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
+    );
+    void bindNativeConstructor(CallableId id, NativeFunctionFn function);
     [[nodiscard]] CallableId registerNativeClassConstructor(
         TypeId ownerId,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerNativeClassConstructor(
         TypeId ownerId,
         TypeId createdTypeId,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerNativeStructConstructor(
         TypeId ownerId,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location = Location()
     );
     [[nodiscard]] CallableId registerScriptClassMethod(
         TypeId ownerId,
@@ -355,6 +419,31 @@ public:
         TypeId ownerId,
         NativePropertyDefinition definition
     );
+    [[nodiscard]] PropertyId registerAccessorProperty(
+        TypeId ownerId,
+        NomadString name,
+        CallableId getterId,
+        CallableId setterId = CallableId::INVALID
+    );
+    [[nodiscard]] PropertyId registerScriptHubProperty(
+        const NomadString& name,
+        const NomadString& path,
+        const NomadString& source,
+        bool hasSetter
+    );
+    [[nodiscard]] PropertyId registerHubAccessorProperty(
+        const NomadString& name,
+        CallableId getterId,
+        CallableId setterId,
+        NomadString sourceName
+    );
+    [[nodiscard]] const Property* getHubProperty(const NomadString& name) const;
+    [[nodiscard]] bool canAccessHubProperty(
+        PropertyId id,
+        const NomadString& sourceName,
+        bool assignment = false
+    ) const;
+    [[nodiscard]] bool isPropertyAccessor(CallableId id) const;
 
     // Native members
     [[nodiscard]] IndexerId getNativeIndexerId(const Type* classType, NomadIndex indexCount) const;
@@ -363,12 +452,15 @@ public:
     [[nodiscard]] const NativeIndexerInfo* getNativeIndexerInfo(IndexerId indexerId) const;
     [[nodiscard]] const std::vector<const NativeIndexerInfo*>& getNativeIndexers() const;
 
-    void setPropertyHasExplicitInitializer(PropertyId id, bool hasExplicitInitializer);
+    void setVariableHasExplicitInitializer(MemberVariableId id, bool hasExplicitInitializer);
+    [[nodiscard]] const Variable* getVariable(MemberVariableId id) const;
     [[nodiscard]] const Property* getProperty(PropertyId id) const;
     [[nodiscard]] const NativeProperty* getNativeProperty(PropertyId id) const;
     [[nodiscard]] NativeProperty* getMutableNativeProperty(PropertyId id);
     // Indexes an already registered native property for native-member lookup.
     void catalogNativeProperty(PropertyId id);
+    [[nodiscard]] std::optional<MemberReference> getMemberId(const Type* owner, NomadStringView name) const;
+    [[nodiscard]] const Type* getMemberValueType(const MemberReference& member) const;
     void catalogNativeMethod(CallableId id);
     [[nodiscard]] bool canRegisterNativeMember(
         const Type* classType,
@@ -398,8 +490,8 @@ public:
     [[nodiscard]] const Type* getFloatType() const;
     [[nodiscard]] const Type* getStringType() const;
     [[nodiscard]] const Type* getFunctionType() const;
-    [[nodiscard]] const Type* getEventCallbackType() const;
-    [[nodiscard]] const Type* getEventDispatchType() const;
+    [[nodiscard]] const Type* getDelegateCallbackType() const;
+    [[nodiscard]] const Type* getDelegateDispatchType() const;
     [[nodiscard]] const Type* getFileNameType() const;
     [[nodiscard]] const Type* getFunctionNameType() const;
     [[nodiscard]] const Type* getLineNumberType() const;
@@ -429,14 +521,41 @@ public:
         NativeFunctionFn nativeFunction_fn, 
         const std::vector<Parameter>& parameters, 
         const Type* returnType, 
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     );
+    [[nodiscard]] CallableId declareNativeFunction(
+        const NomadString& name,
+        const std::vector<Parameter>& parameters,
+        const Type* returnType,
+        const NomadString& documentation = {},
+        const Location& location = Location()
+    );
+    void bindNativeFunction(CallableId id, NativeFunctionFn function);
+    [[nodiscard]] CallableId declareNativeFunctionTemplate(
+        const NomadString& name,
+        const std::vector<Parameter>& parameters,
+        NativeFunctionTemplateSignature signature,
+        const NomadString& documentation = {},
+        const Location& location = Location()
+    );
+    [[nodiscard]] const NativeFunctionTemplate* getNativeFunctionTemplate(CallableId id) const;
+    [[nodiscard]] std::vector<const NativeFunctionTemplate*> getNativeFunctionTemplates() const;
+    void bindNativeFunctionTemplate(CallableId id, NativeFunctionTemplateFactory factory);
+    [[nodiscard]] CallableId specializeNativeFunctionTemplate(
+        CallableId id,
+        const std::vector<const Type*>& typeArguments,
+        const std::vector<Parameter>& parameters,
+        const Type* returnType
+    );
+    void validateNativeBindings() const;
     template<detail::TypedNativeFunction Function>
     [[nodiscard]] CallableId registerNativeFunction(
         const NomadString& name,
         Function function,
         const std::vector<TypedParameterDefinition>& parameters,
-        NomadDocArg
+        NomadDocArg,
+        const Location& location = Location()
     ) {
         using Binding = detail::TypedNativeFunctionTraits<Function>;
         if (parameters.size() != Binding::parameterCount) {
@@ -460,7 +579,8 @@ public:
             Binding::bind(std::move(function), typename Binding::Indices{}),
             Binding::makeParameters(*this, parameters, typename Binding::Indices{}),
             detail::getTypedNativeType<typename Binding::ReturnType>(*this),
-            doc
+            doc,
+            location
         );
     }
     [[nodiscard]] CallableId getNativeFunctionId(const NomadString& name) const;
@@ -474,7 +594,6 @@ public:
     [[nodiscard]] NativeFunction* getNativeFunction(CallableId functionId);
     [[nodiscard]] const NativeFunction* getNativeFunction(const NomadString& name) const;
     [[nodiscard]] std::vector<const NativeFunction*> getNativeFunctions() const;
-    void validateNativeFunctionSignatures();
 
     [[nodiscard]] CallableId getFirstNativeFunctionId() const;
     [[nodiscard]] CallableId getNextNativeFunctionId(CallableId currentId) const;
@@ -490,6 +609,8 @@ public:
     [[nodiscard]] CallableId getFunctionId(const NomadString& name) const;
     // Every free function registered under `name`. Holds more than one entry when the name is overloaded.
     void getFunctionIds(const NomadString& name, std::vector<CallableId>& ids) const;
+    // Registration/inspection index key, including file-private and generated declaration scopes.
+    [[nodiscard]] const NomadString& getFunctionLookupKey(CallableId id) const;
     [[nodiscard]] NomadIndex getFunctionOverloadCount(const NomadString& name) const;
     [[nodiscard]] ParameterShape getParameterShape(const Type* type) const;
     // The ID the next published callable receives; invalid when the callable table is full.
@@ -502,10 +623,16 @@ public:
         CompositeType* owner,
         std::unique_ptr<Constructor> constructor
     );
-
     // Callable table
     // Every function, method and constructor shares this ID space. Native member IDs are separate.
     [[nodiscard]] const Callable* getCallable(CallableId functionId) const;
+    void setCallableVisibility(CallableId id, MemberVisibility visibility);
+    void setCallableDeclarationSource(
+        CallableId id,
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    );
     // Null unless `functionId` identifies a free function, native or script.
     [[nodiscard]] const Function* getFunction(CallableId functionId) const;
     // All category getters take callable-table IDs, not native member IDs.
@@ -520,6 +647,10 @@ public:
     [[nodiscard]] NomadIndex getCallableCount() const;
     // `argumentTypes` is indexed by parameter and holds `nullptr` for parameters the compiler supplies. An overload
     // matching every argument exactly wins over one that merely accepts them.
+    [[nodiscard]] ResolveResult resolveCallables(
+        std::vector<CallableId> candidates,
+        const std::vector<OverloadArgument>& arguments
+    ) const;
     [[nodiscard]] ResolveResult resolveFunction(
         const NomadString& name,
         const std::vector<const Type*>& argumentTypes
@@ -534,9 +665,6 @@ public:
         const Type* classType,
         const std::vector<const Type*>& argumentTypes
     ) const;
-    // Describes why `result` is not resolved, e.g. "No overload of 'add' accepts arguments (string)".
-    [[nodiscard]] NomadString describeResolveFailure(const NomadString& name, const ResolveResult& result) const;
-
     // Keywords
     KeywordId registerKeyword(const NomadString& keyword, NomadDocArg);
     [[nodiscard]] KeywordId getKeywordId(const NomadString& keyword) const;
@@ -564,17 +692,35 @@ public:
     [[nodiscard]] ConstantId getFirstConstantId() const;
     [[nodiscard]] ConstantId getNextConstantId(ConstantId currentId) const;
 
-    // Events
-    EventId registerEvent(const NomadString& name, const std::vector<EventParameter>& parameterTypes);
-    [[nodiscard]] EventId getEventId(const NomadString& name) const;
-    // Borrows read-only metadata until Runtime destruction, including across event registration.
+    // Delegates
+    [[nodiscard]] const Type* getCallbackType(
+        const std::vector<const Type*>& parameterTypes,
+        const Type* returnType
+    );
+    [[nodiscard]] const Constructor* getCallbackConstructor(const FunctionType* type);
+    DelegateId registerDelegate(
+        const NomadString& name,
+        const std::vector<DelegateParameter>& parameterTypes,
+        const Type* returnType = nullptr
+    );
+    [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
+    bool resolveDelegateSignature(
+        DelegateId id,
+        const std::vector<DelegateParameter>& parameters,
+        const Type* returnType
+    );
+    [[nodiscard]] DelegateId getDelegateId(const NomadString& name) const;
+    // Borrows read-only metadata until Runtime destruction, including across delegate registration.
     // Invalid or unregistered IDs return nullptr without logging.
-    [[nodiscard]] const EventDefinition* getEventDefinition(EventId id) const;
-    [[nodiscard]] EventId getFirstEventId() const;
-    [[nodiscard]] EventId getNextEventId(EventId currentId) const;
+    [[nodiscard]] const DelegateDefinition* getDelegateDefinition(DelegateId id) const;
+    [[nodiscard]] const DelegateType* getGenericDelegateType() const;
+    [[nodiscard]] const DelegateType* getDelegateSignatureType(DelegateId id) const;
+    [[nodiscard]] DelegateSignatureObjectRef getDelegateSignature(DelegateId id) const;
+    [[nodiscard]] DelegateId getFirstDelegateId() const;
+    [[nodiscard]] DelegateId getNextDelegateId(DelegateId currentId) const;
 
     // Static strings
-    // String literals and hidden `$file`/`$function` arguments are registered during compilation only. `$stringref`
+    // String literals and automatic filename/$function arguments are registered during compilation only. `$stringref`
     // values point directly into this table, so it must not grow or change once functions start executing.
     StringId registerString(const NomadString& string);
     [[nodiscard]] StringId getStringId(const NomadString& string) const;
@@ -662,6 +808,12 @@ public:
 
     // Script functions. Enumeration and source/bytecode lookups exclude native callables.
     CallableId registerScriptFunction(const NomadString& name, const NomadString& path, const NomadString& source);
+    [[nodiscard]] CallableId registerScriptFunction(
+        const NomadString& name,
+        const NomadString& path,
+        const NomadString& source,
+        std::vector<Parameter> parameters
+    );
     [[nodiscard]] CallableId getScriptFunctionId(const NomadString& name) const;
     // Null unless `functionId` identifies a script function.
     [[nodiscard]] ScriptFunction* getScriptFunction(CallableId functionId);
@@ -686,6 +838,21 @@ public:
     std::unique_ptr<VirtualMachine> createVirtualMachine();
 
 private:
+    Runtime();
+    void initializeStringMembers();
+    friend void registerCoreModule(Runtime& runtime);
+    friend BindingModel analyzeModuleBindings(const BindingGenerationOptions& options);
+    bool m_coreModuleRegistered = false;
+
+    static std::atomic<NomadIndex> s_objectCount;
+
+    struct PrivateDeclarationName {
+        NomadString name;
+        NomadString sourceName;
+        NomadString registeredName;
+    };
+    std::vector<PrivateDeclarationName> m_privateDeclarationNames;
+
     // Nested types
     struct UnaryOperatorRegistration {
         UnaryOperator op;
@@ -737,11 +904,15 @@ private:
     [[nodiscard]] CallableId registerNativeConstructor(
         CompositeType* owner,
         const Type* createdType,
-        NativeConstructorDefinition definition
+        NativeConstructorDefinition definition,
+        const Location& location,
+        bool declarationOnly = false
     );
     [[nodiscard]] CallableId registerNativeMethod(
         CompositeType* owner,
-        NativeMethodDefinition definition
+        NativeMethodDefinition definition,
+        const Location& location,
+        bool declarationOnly = false
     );
     [[nodiscard]] CallableId registerScriptConstructor(
         CompositeType* owner,
@@ -761,17 +932,12 @@ private:
         NativeFunctionFn function,
         const std::vector<Parameter>& parameters,
         const Type* returnType,
-        const NomadString& doc
+        const NomadString& doc,
+        bool declarationOnly = false,
+        const Location& location = Location()
     );
-    CallableId addCallableToTable(std::unique_ptr<Function> function);
+    CallableId addCallableToTable(const NomadString& lookupKey, std::unique_ptr<Function> function);
     void appendNativeMember(const NomadString& name, MemberReference member);
-    [[nodiscard]] bool canOverloadCallable(
-        const NomadString& name,
-        const std::vector<Parameter>& parameters,
-        const Type* returnType,
-        NomadString& error,
-        CallableId excludedId = {}
-    ) const;
     [[nodiscard]] ResolveResult resolveAmong(
         std::vector<CallableId> candidates,
         const std::vector<const Type*>& argumentTypes
@@ -797,6 +963,14 @@ private:
     [[nodiscard]] bool canRegisterHubMember(const NomadString& name, bool function = false) const;
     [[nodiscard]] const Hub* getHubVariableOwner(const NomadString& name) const;
     void rebuildHubMembers();
+    [[nodiscard]] CallableId registerScriptFunctionEntry(
+        const NomadString& name,
+        const NomadString& path,
+        const NomadString& source,
+        const Hub* declaringHub,
+        bool publish,
+        std::vector<Parameter> parameters = {}
+    );
 
     // Context variables
     ContextVariableId internContextVariable(VariableContextId contextId, VariableId localVariableId);
@@ -809,20 +983,22 @@ private:
     std::vector<Instruction> m_instructions;
     std::vector<OpCodeDefinition> m_opCodes;
     TypeManager m_typeManager;
+    std::unique_ptr<ScriptBindings> m_scriptBindings;
     // These views borrow their descriptors from m_typeManager.
     const Type* m_voidType = nullptr;
     const Type* m_booleanType = nullptr;
     const Type* m_integerType = nullptr;
     const Type* m_floatType = nullptr;
     const Type* m_stringType = nullptr;
-    const Type* m_eventCallbackType = nullptr;
-    const Type* m_eventDispatchType = nullptr;
+    const Type* m_delegateCallbackType = nullptr;
+    const Type* m_delegateDispatchType = nullptr;
     const Type* m_fileNameType = nullptr;
     const Type* m_functionNameType = nullptr;
     const Type* m_lineNumberType = nullptr;
+    const DelegateType* m_genericDelegateType = nullptr;
     std::vector<const Type*> m_hubTypes;
     std::vector<TypeFamilyNamespace> m_hubTypeFamilies;
-    std::vector<EventId> m_hubEvents;
+    std::vector<DelegateId> m_hubDelegates;
     std::vector<UnaryOperatorRegistration> m_unaryOperators;
     std::vector<BinaryOperatorRegistration> m_binaryOperators;
     std::vector<std::unique_ptr<Function>> m_functions;
@@ -832,7 +1008,7 @@ private:
     VariableMap m_constantsMap;
     std::vector<RuntimeValue> m_constants;
     // Compile-time only; see `registerString`.
-    std::vector<NomadStringObject*> m_strings;
+    std::vector<NomadStringObjectRef> m_strings;
     std::vector<DynamicVariableRegistration> m_dynamicVariables;
     std::vector<VariableContextRegistration> m_variables;
     std::vector<ContextVariable> m_contextVariables;

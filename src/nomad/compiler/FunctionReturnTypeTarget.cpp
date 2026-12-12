@@ -20,7 +20,7 @@ const TypeReference& FunctionReturnTypeTarget::getDeferredType() const {
 }
 
 NomadString FunctionReturnTypeTarget::getDescription() const {
-    return "native function '" + m_runtime->getNativeFunction(m_id)->getName() + "' return type";
+    return "native function '" + m_runtime->getNativeFunction(m_id)->getQualifiedName() + "' return type";
 }
 
 void FunctionReturnTypeTarget::resolve(const Type* type) {

@@ -15,7 +15,18 @@ template<class Base>
 class ScriptCallable : public Base, public ScriptCallableBase {
 public:
     [[nodiscard]] CallableId getId() const override { return Base::getId(); }
-    [[nodiscard]] const NomadString& getName() const override { return Base::getName(); }
+    [[nodiscard]] const NomadString& getShortName() const override { return Base::getShortName(); }
+    [[nodiscard]] const NomadString& getQualifiedName() const override { return Base::getQualifiedName(); }
+    [[nodiscard]] const NomadString& getFullName() const override { return Base::getFullName(); }
+    [[nodiscard]] const NomadString& getSourceIdentity() const override { return Base::getSourceIdentity(); }
+    void setDeclarationSource(
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    ) override {
+        Base::setDeclarationSource(sourceName, sourceIdentity, qualifiedName);
+    }
+
     [[nodiscard]] const std::vector<Parameter>& getParameters() const override { return Base::getParameters(); }
     [[nodiscard]] NomadIndex getParameterCount() const override { return Base::getParameterCount(); }
     [[nodiscard]] NomadIndex getParameterOffset(const NomadId parameterId) const override {
@@ -28,6 +39,9 @@ public:
     }
     [[nodiscard]] const Type* getReturnType() const override { return Base::getReturnType(); }
     [[nodiscard]] const Type* getClassType() const override { return Base::getClassType(); }
+    [[nodiscard]] const Type* getReceiverType() const override { return Base::getReceiverType(); }
+    [[nodiscard]] MemberVisibility getVisibility() const override { return Base::getVisibility(); }
+    void setVisibility(const MemberVisibility visibility) override { Base::setVisibility(visibility); }
     void setReturnType(const Type* returnType) override { Base::setReturnType(returnType); }
     [[nodiscard]] ScriptCallableBase* asScriptCallable() override { return this; }
     [[nodiscard]] const ScriptCallableBase* asScriptCallable() const override { return this; }
@@ -43,6 +57,7 @@ protected:
         Base(id, CallableSource::Script, std::forward<Arguments>(arguments)...),
         ScriptCallableBase(std::move(path), std::move(source))
     {
+        Base::setDeclarationSource(ScriptCallableBase::getPath(), ScriptCallableBase::getPath());
     }
 
     [[nodiscard]] std::vector<Parameter>& getEditableParameters() override {
@@ -87,6 +102,12 @@ public:
     );
 
     [[nodiscard]] const ScriptMethod* asScriptMethod() const override;
+    [[nodiscard]] const Type* getReceiverType() const override;
+    // Set during compilation; receiver requirements must match the emitted body.
+    void setReceiverRequired(bool receiverRequired);
+
+private:
+    bool m_receiverRequired = true;
 };
 
 class ScriptConstructor final : public ScriptCallable<Constructor> {

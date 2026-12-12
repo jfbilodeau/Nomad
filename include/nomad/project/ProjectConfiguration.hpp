@@ -5,6 +5,8 @@
 #include <nomad/Nomad.hpp>
 #include <nomad/NomadVersion.hpp>
 
+#include <nomad/compiler/CompilerOptions.hpp>
+
 #include <nomad/project/ProjectMetadata.hpp>
 
 #include <nomad/system/NomadConfiguration.hpp>
@@ -64,7 +66,8 @@ std::optional<NomadPath> findProjectRoot(
 );
 
 [[nodiscard]] NomadString serializeReleaseProject(
-    const NomadProject& project
+    const NomadProject& project,
+    std::optional<CompilerOptions> compilerOptions = std::nullopt
 );
 
 void validateNomadVersionCompatibility(

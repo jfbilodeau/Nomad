@@ -9,6 +9,7 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -19,7 +20,8 @@ using namespace nomad;
 
 BOOST_AUTO_TEST_CASE(expression_values_do_not_use_the_published_context_result)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
@@ -49,7 +51,7 @@ BOOST_AUTO_TEST_CASE(expression_values_do_not_use_the_published_context_result)
         order.push_back(4);
         throw NomadException("Expected AST failure");
     }, {}, runtime.getIntegerType(), "").isValid());
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
     FunctionCallExpression call(nullptr, 1, 1, "ast.sum");
     call.addArgument(createExpressionArgument(1, 1, runtime.getIntegerType(),
         std::make_unique<FunctionCallExpression>(nullptr, 1, 1, "ast.left")));
@@ -88,18 +90,21 @@ BOOST_AUTO_TEST_CASE(expression_values_do_not_use_the_published_context_result)
 
 BOOST_AUTO_TEST_CASE(expression_struct_results_own_their_values_after_ast_and_vm_destruction)
 {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerStruct("AstOwnedValue");
     const auto* type = runtime.getTypeByName("AstOwnedValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(typeId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(typeId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(typeId);
     BOOST_REQUIRE(runtime.registerNativeFunction("ast.makeValue", [](VirtualMachine* active) {
         auto* destination = &active->getStorageParameter(0, 0);
         destination[0].setIntegerValue(17);
         destination[1].setStringValue("owned AST result");
     }, {}, type, "").isValid());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         std::optional<InterpreterValue> retained;
         {
@@ -108,7 +113,7 @@ BOOST_AUTO_TEST_CASE(expression_struct_results_own_their_values_after_ast_and_vm
             const Interpreter interpreter(*machine);
             InterpreterContext context(interpreter);
             context.setResult(runtime.getIntegerType(), RuntimeValue{NomadInteger{99}});
-            CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+            CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
             FunctionCallExpression expression(nullptr, 1, 1, "ast.makeValue");
             BOOST_REQUIRE(expression.resolve(&resolution, nullptr));
             retained = expression.evaluate(context);
@@ -122,12 +127,13 @@ BOOST_AUTO_TEST_CASE(expression_struct_results_own_their_values_after_ast_and_vm
         BOOST_TEST(snapshot.getStorage().data() != retained->getStorage().data());
         BOOST_TEST(snapshot.getStorage()[1].getStringValue() == "owned AST result");
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(expression_evaluation_reads_persistent_interpreter_variables)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -141,7 +147,8 @@ BOOST_AUTO_TEST_CASE(expression_evaluation_reads_persistent_interpreter_variable
 
 BOOST_AUTO_TEST_CASE(expression_evaluation_reuses_compile_time_folded_values)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compilerContext(compiler.get());
     auto machine = runtime.createVirtualMachine();
@@ -167,7 +174,8 @@ BOOST_AUTO_TEST_CASE(expression_evaluation_reuses_compile_time_folded_values)
 
 BOOST_AUTO_TEST_CASE(expression_evaluation_short_circuits_boolean_operators)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -187,7 +195,8 @@ BOOST_AUTO_TEST_CASE(expression_evaluation_short_circuits_boolean_operators)
 
 BOOST_AUTO_TEST_CASE(expression_resolution_rejects_invalid_operator_types)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compilerContext(compiler.get());
     auto machine = runtime.createVirtualMachine();
@@ -213,7 +222,8 @@ BOOST_AUTO_TEST_CASE(expression_resolution_rejects_invalid_operator_types)
 
 BOOST_AUTO_TEST_CASE(expression_evaluation_requires_resolution)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -226,7 +236,8 @@ BOOST_AUTO_TEST_CASE(expression_evaluation_requires_resolution)
 
 BOOST_AUTO_TEST_CASE(expression_evaluation_copies_string_values_safely)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compilerContext(compiler.get());
     auto machine = runtime.createVirtualMachine();
@@ -246,7 +257,8 @@ BOOST_AUTO_TEST_CASE(expression_evaluation_copies_string_values_safely)
 
 BOOST_AUTO_TEST_CASE(expression_evaluation_reads_runtime_constants)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compilerContext(compiler.get());
     auto machine = runtime.createVirtualMachine();
@@ -263,7 +275,8 @@ BOOST_AUTO_TEST_CASE(expression_evaluation_reads_runtime_constants)
 }
 BOOST_AUTO_TEST_CASE(expression_constant_folding_handles_boolean_equality)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compilerContext(compiler.get());
     auto machine = runtime.createVirtualMachine();
@@ -317,7 +330,8 @@ BOOST_AUTO_TEST_CASE(expression_constant_folding_handles_boolean_equality)
 
 BOOST_AUTO_TEST_CASE(expression_constant_folding_handles_float_comparisons)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext compilerContext(compiler.get());
     auto machine = runtime.createVirtualMachine();

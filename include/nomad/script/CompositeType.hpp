@@ -5,6 +5,7 @@
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Type.hpp>
+#include <nomad/script/Variable.hpp>
 
 #include <memory>
 #include <span>
@@ -47,23 +48,31 @@ public:
     // Borrowed first declaration with this name, or nullptr; does not select an overload.
     [[nodiscard]] const Method* getMethod(NomadStringView name) const;
     [[nodiscard]] std::vector<const Method*> getMethods() const;
+    [[nodiscard]] MemberVariableId registerVariable(
+        const TypeManager& manager,
+        std::unique_ptr<Variable> variable
+    );
     [[nodiscard]] PropertyId registerProperty(
         const TypeManager& manager,
         std::unique_ptr<Property> property
     );
+    [[nodiscard]] const Variable* getVariable(NomadStringView name) const;
+    [[nodiscard]] const Variable* getVariable(MemberVariableId id) const;
+    [[nodiscard]] const Variable* getVariableAt(NomadIndex index) const;
+    [[nodiscard]] std::vector<const Variable*> getVariables() const;
     [[nodiscard]] const Property* getProperty(NomadStringView name) const;
     [[nodiscard]] const Property* getProperty(PropertyId id) const;
-    [[nodiscard]] const Property* getPropertyAt(NomadIndex index) const;
     [[nodiscard]] std::vector<const Property*> getProperties() const;
-    [[nodiscard]] NomadIndex getFieldIndex(PropertyId id) const;
-    [[nodiscard]] NomadIndex getFieldOffset(PropertyId id) const;
+    [[nodiscard]] NomadIndex getFieldIndex(MemberVariableId id) const;
+    [[nodiscard]] NomadIndex getFieldOffset(MemberVariableId id) const;
     [[nodiscard]] NomadIndex getFieldStorageSize() const;
     // Runtime views require a finalized layout; violations terminate.
     [[nodiscard]] NomadIndex getLayoutSize() const noexcept;
     [[nodiscard]] std::span<const StoredFieldLayout> getFieldLayouts() const noexcept;
     [[nodiscard]] bool isFieldLayoutFinalized() const noexcept;
     void finalizeFieldLayout();
-    [[nodiscard]] virtual NomadIndex getPropertyCount() const;
+    [[nodiscard]] NomadIndex getVariableCount() const;
+    [[nodiscard]] NomadIndex getPropertyCount() const;
 
 protected:
     CompositeType(
@@ -84,6 +93,7 @@ private:
     NomadString m_name;
     NomadString m_initializerName;
     ClassMode m_mode;
+    std::vector<std::unique_ptr<Variable>> m_variables;
     std::vector<std::unique_ptr<Property>> m_properties;
     std::vector<std::unique_ptr<Constructor>> m_constructors;
     std::vector<std::unique_ptr<Method>> m_methods;

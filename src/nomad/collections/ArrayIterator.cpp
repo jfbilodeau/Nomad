@@ -9,12 +9,9 @@ namespace nomad {
 ArrayIterator::ArrayIterator(Array1dObject* array):
     IteratorObject(array->getElementType()), m_array(array)
 {
-    m_array->addRef();
 }
 
-ArrayIterator::~ArrayIterator() {
-    m_array->releaseRef();
-}
+ArrayIterator::~ArrayIterator() = default;
 
 bool ArrayIterator::onMoveNext(RuntimeValue& value) {
     if (m_next == m_array->getCount()) {

@@ -32,6 +32,10 @@ namespace nomad {
         value.set(defaultValue); \
     }
 
+void Game::initOtherFontDynamicVariables() {
+#include <nomad/game/variables/_EntityFontDynamicVariables.inl>
+}
+
 void Game::initOtherDynamicVariables() {
     log::debug("Initializing this dynamic variables");
 

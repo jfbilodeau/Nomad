@@ -16,11 +16,15 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 
+#include <nomad/system/ProjectSession.hpp>
+
 #include <TestDirectory.hpp>
 
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <filesystem>
+#include <memory>
 #include <sstream>
 #include <utility>
 
@@ -29,13 +33,106 @@ using namespace nomad::test;
 
 BOOST_AUTO_TEST_SUITE(compilation)
 
+BOOST_AUTO_TEST_CASE(analysis_resolves_foreign_classes_without_native_factories_or_instances) {
+    auto runtime = Runtime::create();
+    const auto objectsBefore = Runtime::getObjectCount();
+    const SourceBatch batch{{{"foreignAnalysis", {"editor:foreign",
+        "foreign class NativeCounter\n"
+        "foreign init initial:int\n"
+        "foreign prop value:int\n"
+        "foreign prop peer:NativePeer\n"
+        "foreign prop [index:int]:string\n"
+        "foreign fun read other:NativePeer return int\nend\n"
+        "foreign class NativePeer\nend\n"
+        "counter = new NativeCounter 1\nreturn counter.value\n"
+    }}}, {}};
+    auto compiler = runtime->createCompiler();
+    const auto result = compileSources(batch, *compiler, CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(
+        result.succeeded(),
+        (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front()))
+    );
+    const auto* counter = runtime->getTypeByName("NativeCounter")->asClassType();
+    const auto* peer = runtime->getTypeByName("NativePeer");
+    BOOST_REQUIRE(counter != nullptr);
+    BOOST_REQUIRE(peer != nullptr);
+    BOOST_TEST(!runtime->getTypeManager().hasNativeClassFactory("NativeCounter"));
+    BOOST_TEST(counter->getProperty("peer")->getValueType() == peer);
+    BOOST_TEST(counter->getMethod("read")->getReturnType() == runtime->getIntegerType());
+    BOOST_REQUIRE(counter->getConstructors().size() == 1U);
+    BOOST_TEST(counter->getNativeIndexer(1)->valueType == runtime->getStringType());
+    const auto* function = runtime->getScriptFunction(runtime->getScriptFunctionId("foreignAnalysis"));
+    BOOST_TEST(function->getReturnType() == runtime->getIntegerType());
+    BOOST_TEST(!function->isCompiled());
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    BOOST_CHECK_EXCEPTION(runtime->initializeScripts(), NomadException, [](const auto& error) {
+        return NomadString(error.what()).find("native factory") != NomadString::npos;
+    });
+
+    auto executableCompiler = runtime->createCompiler();
+    const auto executable = compileSources(
+        {{{"executable", {"exec.nomad", "return 1"}}}, {}},
+        *executableCompiler
+    );
+    BOOST_TEST(!executable.succeeded());
+    BOOST_TEST(std::ranges::any_of(executable.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("native factory") != NomadString::npos;
+    }));
+}
+
+BOOST_AUTO_TEST_CASE(analysis_uses_registered_native_descriptors_instead_of_source_only_metadata) {
+    auto runtime = Runtime::create();
+    const ClassType* descriptor = nullptr;
+    BOOST_REQUIRE(runtime->registerNativeClassFactory("NativeCounter", [&](Runtime* owner, const TypeId id) {
+        auto type = std::make_unique<ClassType>(owner, id, "NativeCounter", ClassMode::Closed);
+        descriptor = type.get();
+
+        return type;
+    }));
+    auto compiler = runtime->createCompiler();
+    const auto result = compileSources(
+        {{{"interface", {"native.nomad", "foreign class NativeCounter\nend\n"}}}, {}},
+        *compiler,
+        CompilationTarget::Analysis
+    );
+    BOOST_REQUIRE(result.succeeded());
+    BOOST_REQUIRE(descriptor != nullptr);
+    BOOST_TEST(runtime->getTypeByName("NativeCounter") == descriptor);
+    BOOST_CHECK_NO_THROW(runtime->validateNativeBindings());
+    auto executableCompiler = runtime->createCompiler();
+    BOOST_TEST(compileSources(
+        {{{"executable", {"exec.nomad", "return 1"}}}, {}},
+        *executableCompiler
+    ).succeeded());
+}
+
+BOOST_AUTO_TEST_CASE(analysis_does_not_replace_a_failing_registered_native_factory) {
+    auto runtime = Runtime::create();
+    auto calls = 0;
+    BOOST_REQUIRE(runtime->registerNativeClassFactory("NativeCounter", [&](Runtime*, TypeId) {
+        ++calls;
+
+        return std::unique_ptr<ClassType>{};
+    }));
+    auto compiler = runtime->createCompiler();
+    const auto result = compileSources(
+        {{{"interface", {"native.nomad", "foreign class NativeCounter\nend\n"}}}, {}},
+        *compiler,
+        CompilationTarget::Analysis
+    );
+    BOOST_TEST(!result.succeeded());
+    BOOST_TEST(calls == 1);
+    BOOST_TEST(runtime->getTypeByName("NativeCounter") == nullptr);
+}
+
 BOOST_AUTO_TEST_CASE(checks_named_in_memory_sources_without_reading_files)
 {
     const SourceBatch batch{{
         {"init", {"untitled:init", "return helpers.answer"}},
         {"helpers.answer", {"untitled:answer", "return 42"}}
     }, {}};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -56,17 +153,20 @@ BOOST_AUTO_TEST_CASE(checks_editor_text_instead_of_disk_contents)
     BOOST_TEST(*batch.sources.front().source.filePath == file);
     batch.sources.front().source.text = "return 42";
 
-    Runtime editorRuntime;
+    const auto editorRuntimeOwner = Runtime::create();
+    auto& editorRuntime = *editorRuntimeOwner;
     auto editorCompiler = editorRuntime.createCompiler();
     BOOST_TEST(compileSources(batch, *editorCompiler).succeeded());
-    Runtime diskRuntime;
+    const auto diskRuntimeOwner = Runtime::create();
+    auto& diskRuntime = *diskRuntimeOwner;
     auto diskCompiler = diskRuntime.createCompiler();
     BOOST_TEST(!compileSources(loadSourcePaths(std::vector{file}), *diskCompiler).succeeded());
 }
 
 BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_compilation)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     runtime.registerNativeFunction(
         "test.accept",
         [](VirtualMachine*) {},
@@ -111,7 +211,9 @@ BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_compilation)
 
 BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_source_and_bytecode)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto sourceIdentity = NomadString{"editor:members"};
     runtime.registerNativeFunction("accept", [](VirtualMachine*) {},
         {defParameter("callback", runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getIntegerType()), "")},
         runtime.getVoidType(), "");
@@ -165,6 +267,9 @@ BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_sou
     BOOST_TEST(runtime.getFunction(methodStart->getId()) == nullptr);
     std::vector<const ScriptCallableBase*> callables{nullptr};
     runtime.getScriptCallables(callables);
+    std::erase_if(callables, [&sourceIdentity](const auto* callable) {
+        return callable->getSourceIdentity() != sourceIdentity;
+    });
     BOOST_TEST(callables.size() == 6U);
     for (const auto* callable : callables) {
         BOOST_REQUIRE(callable != nullptr);
@@ -181,12 +286,16 @@ BOOST_AUTO_TEST_CASE(runtime_looks_up_script_members_and_nested_callbacks_by_sou
     BOOST_TEST(runtime.getScriptCallableAtInstructionIndex(NOMAD_INVALID_INDEX) == nullptr);
     BOOST_TEST(runtime.getScriptCallableByStartAddress(NOMAD_INVALID_INDEX) == nullptr);
     runtime.getScriptCallables(callables);
+    std::erase_if(callables, [&sourceIdentity](const auto* callable) {
+        return callable->getSourceIdentity() != sourceIdentity;
+    });
     BOOST_TEST(callables.size() == 6U);
 }
 
 BOOST_AUTO_TEST_CASE(runtime_retains_member_source_ranges_without_compiled_bytecode)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const SourceBatch batch{{{"main", {"editor:members",
         "class Counter\nfun broken amount:int\nreturn missing\nend\nend"}}}, {}};
     auto compiler = runtime.createCompiler();
@@ -203,7 +312,8 @@ BOOST_AUTO_TEST_CASE(runtime_retains_member_source_ranges_without_compiled_bytec
 
 BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_type_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const SourceBatch batch{{{"main", {"editor:main",
         "fun broken\nreturn missing\nend"}}}, {}};
 
@@ -211,7 +321,7 @@ BOOST_AUTO_TEST_CASE(runtime_retains_function_source_ranges_after_type_errors)
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
     const auto* function = runtime.getScriptCallableAtLine("editor:main", 2);
     BOOST_REQUIRE(function != nullptr);
-    BOOST_TEST(function->getName() == "broken");
+    BOOST_TEST(function->getQualifiedName() == "broken");
     BOOST_TEST(function->getSourceStartLine() == 1U);
     BOOST_TEST(function->getSourceEndLine() == 3U);
 }
@@ -222,7 +332,8 @@ BOOST_AUTO_TEST_CASE(backing_path_is_metadata_not_a_compilation_input)
     const auto missing = directory.getPath() / "not-created.nomad";
     const SourceBatch batch{{{"answer", {"editor:answer", "return 42", missing}}}, {}};
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
     BOOST_TEST(!std::filesystem::exists(missing));
@@ -231,7 +342,8 @@ BOOST_AUTO_TEST_CASE(backing_path_is_metadata_not_a_compilation_input)
 BOOST_AUTO_TEST_CASE(in_memory_diagnostics_keep_source_names_and_locations)
 {
     const SourceBatch batch{{{"broken", {"untitled:broken", "value = 1\nreturn missing"}}}, {}};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -248,7 +360,8 @@ BOOST_AUTO_TEST_CASE(batch_loading_errors_prevent_compilation)
         {{"broken", {"untitled:broken", "return missing"}}},
         {{CompilerDiagnosticSeverity::Error, "Could not load dependency", "untitled:dependency", 3, 4}}
     };
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -267,7 +380,8 @@ BOOST_AUTO_TEST_CASE(batch_loading_warnings_allow_compilation)
         {{"answer", {"untitled:answer", "return 42"}}},
         {{CompilerDiagnosticSeverity::Warning, "Source warning", "untitled:answer", 1, 1}}
     };
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -283,7 +397,8 @@ BOOST_AUTO_TEST_CASE(in_memory_function_name_collisions_are_rejected)
         {"answer", {"untitled:first", "return 1"}},
         {"answer", {"untitled:second", "return 2"}}
     }, {}};
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
 
@@ -307,7 +422,8 @@ BOOST_AUTO_TEST_CASE(filesystem_adapter_retains_loading_errors_and_valid_sources
     BOOST_REQUIRE(batch.diagnostics.size() == 2U);
     BOOST_TEST(batch.diagnostics[0].sourceName == missing.generic_string());
     BOOST_TEST(batch.diagnostics[1].sourceName == invalid.generic_string());
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
 }
@@ -332,7 +448,8 @@ BOOST_AUTO_TEST_CASE(checks_a_single_source_file)
     TestDirectory directory("nomad_compilation_test_single");
     const auto source = directory.write("answer.nomad", "return 42");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
 
@@ -347,7 +464,8 @@ BOOST_AUTO_TEST_CASE(checks_source_files_recursively)
     directory.write("init.nomad", "return functions.answer");
     directory.write("functions/answer.nomad", "return 42");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{directory.getPath()}), *compiler);
 
@@ -361,7 +479,8 @@ BOOST_AUTO_TEST_CASE(checks_multiple_script_roots_in_one_compilation)
     const auto scripts = directory.write("scripts/init.nomad", "return helpers.answer").parent_path();
     const auto mods = directory.write("mods/helpers/answer.nomad", "return 42").parent_path().parent_path();
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{scripts, mods}), *compiler);
 
@@ -374,7 +493,8 @@ BOOST_AUTO_TEST_CASE(reports_compiler_diagnostics_without_executing_source)
     TestDirectory directory("nomad_compilation_test_diagnostic");
     const auto source = directory.write("broken.nomad", "return missing");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
 
@@ -390,7 +510,8 @@ BOOST_AUTO_TEST_CASE(reports_missing_paths)
     TestDirectory directory("nomad_compilation_test_missing");
     const auto missing = directory.getPath() / "missing.nomad";
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{missing}), *compiler);
 
@@ -405,7 +526,8 @@ BOOST_AUTO_TEST_CASE(dumps_generated_instructions_without_executing_source)
     TestDirectory directory("nomad_compilation_test_dump");
     const auto source = directory.write("answer.nomad", "return 42");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
     std::ostringstream instructions;
@@ -423,14 +545,15 @@ BOOST_AUTO_TEST_CASE(dumps_script_constructors_methods_and_their_call_targets)
         "fun read\nreturn this.value\nend\nend\n"
         "counter = new Counter 4\nreturn counter.read"
     );
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
     std::ostringstream instructions;
     dumpInstructions(runtime, instructions);
     BOOST_TEST(instructions.str().find("constructor Counter amount:int") != NomadString::npos);
     BOOST_TEST(instructions.str().find("method Counter.read") != NomadString::npos);
-    BOOST_TEST(instructions.str().find("method Counter$init") != NomadString::npos);
+    BOOST_TEST(instructions.str().find("method Counter.$init") != NomadString::npos);
     BOOST_TEST(instructions.str().find("create_script_object") != NomadString::npos);
     BOOST_TEST(instructions.str().find("Counter (" + std::to_string(
         runtime.getTypeByName("Counter")->asClassType()->getConstructors()[0]->getId().id) + ")") != NomadString::npos);
@@ -445,7 +568,8 @@ BOOST_AUTO_TEST_CASE(dumps_only_the_selected_function)
     directory.write("first.nomad", "return 1");
     directory.write("second.nomad", "return 2");
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{directory.getPath()}), *compiler).succeeded());
     const auto* function = runtime.getScriptFunction(runtime.getScriptFunctionId("second"));
@@ -469,7 +593,8 @@ BOOST_AUTO_TEST_CASE(generates_documentation_without_executing_source)
         "return ANSWER"
     );
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
     std::ostringstream documentation;
@@ -497,7 +622,8 @@ BOOST_AUTO_TEST_CASE(documentation_uses_the_configured_compiler_roots_hooks_and_
     TestDirectory directory("nomad_compilation_test_configured_documentation");
     const auto declarations = directory.write("module/types.nomad", "class Settings\nend\n");
     const auto source = directory.write("application.nomad", "return 42");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     compiler->registerSourceRoots(std::vector<SourceRoot>{{declarations.parent_path(), "sample", true}});
     const auto id = runtime.registerNativeFunction("configure", [](VirtualMachine*) {},
@@ -536,7 +662,8 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
         "hub model\ncounter = new Counter 3\nclass Point\nx = 0\nend\nend\n"
         "probe\nreturn 0"
     );
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto callbackCalls = 0;
     runtime.registerNativeFunction("probe", [&](VirtualMachine*) { ++callbackCalls; },
         {}, runtime.getVoidType(), "");
@@ -568,8 +695,8 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     const auto counterEnd = members.find("\n### `", counterStart + 1);
     BOOST_REQUIRE(counterEnd != NomadString::npos);
     const auto counter = members.substr(counterStart, counterEnd - counterStart);
-    BOOST_TEST(counter.find("#### `label` (*read/write field*)\n\n`label:string`") != NomadString::npos);
-    BOOST_TEST(counter.find("#### `value` (*read/write field*)\n\n`value:int`") != NomadString::npos);
+    BOOST_TEST(counter.find("#### `label` (*read/write variable*)\n\n`label:string`") != NomadString::npos);
+    BOOST_TEST(counter.find("#### `value` (*read/write variable*)\n\n`value:int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read -> int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read delta:int -> int`") != NomadString::npos);
     BOOST_TEST(counter.find("`read delta:float -> float`") != NomadString::npos);
@@ -585,7 +712,7 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     for (const auto* function : functions) {
         if (!function->isNested()) continue;
         ++nestedFunctions;
-        BOOST_TEST(documentation.str().find("### `" + function->getName() + "`") == NomadString::npos);
+        BOOST_TEST(documentation.str().find("### `" + function->getQualifiedName() + "`") == NomadString::npos);
     }
     BOOST_TEST(nestedFunctions > 0);
     BOOST_TEST(members.find("#### `length` (*read-only property*)") != NomadString::npos);
@@ -599,6 +726,27 @@ BOOST_AUTO_TEST_CASE(generates_script_class_fields_constructors_and_method_overl
     BOOST_TEST(nativeMembers.str().find("### `model.Point`") == NomadString::npos);
     BOOST_TEST(nativeMembers.str().find("#### `length` (*read-only property*)") != NomadString::npos);
     BOOST_TEST(callbackCalls == 0);
+}
+
+BOOST_AUTO_TEST_CASE(generated_documentation_omits_private_class_and_struct_constructors) {
+    TestDirectory directory("nomad_compilation_private_constructors");
+    const auto source = directory.write("constructors.nomad",
+        "class Reference\nprivate init secret:int\nend\nend\n"
+        "struct Value\nprivate init secret:int\nend\ninit label:string\nend\nend\n"
+    );
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    const auto result = compileSources(loadSourcePaths(std::vector{source}), *compiler);
+    BOOST_REQUIRE_MESSAGE(result.succeeded(),
+        (result.diagnostics.empty() ? "" : result.diagnostics.front().message));
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    const auto text = documentation.str();
+    BOOST_TEST(text.find("### `Reference`") != NomadString::npos);
+    BOOST_TEST(text.find("Constructor: `new Reference") == NomadString::npos);
+    BOOST_TEST(text.find("Constructor: `new Value label:string`") != NomadString::npos);
+    BOOST_TEST(text.find("secret:int") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_execution)
@@ -617,9 +765,10 @@ BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_exec
         "struct Container\nempty = new model.Empty\nleaf = new model.Leaf 3\nend\nend\n"
         "fun consume value:model.Container empty:model.Empty\nreturn value\nend\n"
         "probe\nreturn 0");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hostType = runtime.registerStruct("HostDocumented", "A host-registered struct.");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(hostType, "hostNumber", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(hostType, "hostNumber", runtime.getIntegerType()).isValid());
     auto callbackCalls = 0;
     runtime.registerNativeFunction("probe", [&](VirtualMachine*) { ++callbackCalls; },
         {}, runtime.getVoidType(), "");
@@ -636,11 +785,11 @@ BOOST_AUTO_TEST_CASE(generates_struct_fields_and_logical_signatures_without_exec
         "Constructor: `new model.Leaf number:int` -> `model.Leaf`",
         "Constructor: `new model.Leaf text:string` -> `model.Leaf`",
         "Constructor: `new model.Container` -> `model.Container`",
-        "#### `hostNumber` (*read/write field*)\n\n`hostNumber:int`",
-        "#### `empty` (*read/write field*)\n\n`empty:model.Empty`",
-        "#### `leaf` (*read/write field*)\n\n`leaf:model.Leaf`",
-        "#### `number` (*read/write field*)\n\n`number:int`",
-        "#### `text` (*read/write field*)\n\n`text:string`",
+        "#### `hostNumber` (*read/write variable*)\n\n`hostNumber:int`",
+        "#### `empty` (*read/write variable*)\n\n`empty:model.Empty`",
+        "#### `leaf` (*read/write variable*)\n\n`leaf:model.Leaf`",
+        "#### `number` (*read/write variable*)\n\n`number:int`",
+        "#### `text` (*read/write variable*)\n\n`text:string`",
         "`read delta:int -> int`", "`read suffix:string -> string`",
         "`copy value:model.Leaf empty:model.Empty -> model.Leaf`", "`clear -> void`",
         "- `value:model.Container`", "- `empty:model.Empty`", "`returns model.Container`"
@@ -673,7 +822,8 @@ BOOST_AUTO_TEST_CASE(class_reference_overloads_have_deterministic_order)
     for (const auto reversed : {false, true}) {
         const auto source = directory.write("classes.nomad",
             "class Counter\nvalue = 1\n" + (reversed ? other + integer : integer + other) + "end");
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         BOOST_REQUIRE(compileSources(loadSourcePaths(std::vector{source}), *compiler).succeeded());
         std::ostringstream documentation;
@@ -691,7 +841,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     TestDirectory directory("nomad_compilation_test_headless");
     directory.write(
         "start.nomad",
-        "window.setTitle \"Nomad\"\n"
+        "game.window.setTitle \"Nomad\"\n"
         "font = game.loadFont \"font.ttf\" 16\n"
         "this.text.font = font\n"
         "this.setText font \"Nomad\"\n"
@@ -701,7 +851,8 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     );
 
     // A bare runtime knows only the language built-ins, so the engine symbols are unresolved.
-    Runtime bareRuntime;
+    const auto bareRuntimeOwner = Runtime::create();
+    auto& bareRuntime = *bareRuntimeOwner;
     auto bareCompiler = bareRuntime.createCompiler();
     const auto withoutEngine = compileSources(loadSourcePaths(std::vector{directory.getPath()}), *bareCompiler);
     BOOST_TEST(!withoutEngine.succeeded());
@@ -709,8 +860,26 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     GameOptions options;
     options.resourcePath = directory.getPath().generic_string();
 
-    auto game = Game::createHeadless(std::move(options));
+    const auto gameRuntimeOwner = Runtime::create();
+    auto& gameRuntime = *gameRuntimeOwner;
+    auto game = Game::createHeadless(&gameRuntime, std::move(options));
     auto* runtime = game->getRuntime();
+    BOOST_TEST(runtime->getTypeByName("body") == nullptr);
+    BOOST_TEST(runtime->getNativeFunction("this.body.circle") == nullptr);
+    auto bodySources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    std::erase_if(bodySources.sources, [](const ScriptSource& source) {
+        return source.scriptName != "$game.body" && source.scriptName != "$game.font";
+    });
+    auto declarationCompiler = runtime->createCompiler();
+    const auto declarations = compileSources(bodySources, *declarationCompiler);
+    BOOST_REQUIRE_MESSAGE(
+        declarations.succeeded(),
+        (declarations.diagnostics.empty() ? "" : formatDiagnostic(declarations.diagnostics.front()))
+    );
+    game->registerBodyFunctions();
+    game->registerFontFunctions();
 
     // The dummy drivers still produce a real renderer, so the engine is fully constructed.
     BOOST_TEST(game->getCanvas() != nullptr);

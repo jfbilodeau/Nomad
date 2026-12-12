@@ -4,11 +4,78 @@
 
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Member.hpp>
+
 #include <nomad/system/String.hpp>
 
 #include <limits>
+#include <utility>
 
 namespace nomad {
+
+Variable::Variable(
+    const MemberVariableId id,
+    const CompositeType* ownerType,
+    NomadString name,
+    const Type* valueType,
+    NomadString doc
+):
+    m_id(id),
+    m_ownerType(ownerType),
+    m_name(std::move(name)),
+    m_valueType(valueType),
+    m_doc(std::move(doc)),
+    m_visibility(MemberVisibility::Public)
+{
+}
+
+MemberVariableId Variable::getId() const {
+
+    return m_id;
+}
+
+const ClassType* Variable::getClassType() const {
+
+    return m_ownerType != nullptr ? m_ownerType->asClassType() : nullptr;
+}
+
+const CompositeType* Variable::getOwnerType() const {
+
+    return m_ownerType;
+}
+
+const NomadString& Variable::getName() const {
+
+    return m_name;
+}
+
+const Type* Variable::getValueType() const {
+
+    return m_valueType;
+}
+
+const NomadString& Variable::getDoc() const {
+
+    return m_doc;
+}
+
+bool Variable::hasExplicitInitializer() const {
+
+    return m_hasExplicitInitializer;
+}
+
+MemberVisibility Variable::getVisibility() const {
+    return m_visibility;
+}
+
+void Variable::setVisibility(const MemberVisibility visibility) {
+    m_visibility = visibility;
+}
+
+void Variable::setHasExplicitInitializer(const bool hasExplicitInitializer) {
+    m_hasExplicitInitializer = hasExplicitInitializer;
+}
 
 VariableDefinition::VariableDefinition(const NomadString& name, const Type* type):
     m_name(name),

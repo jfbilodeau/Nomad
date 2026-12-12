@@ -11,10 +11,8 @@ namespace {
 
 template<typename EmitProperty>
 void emitStoredProperties(const StructType& type, const EmitProperty& emitProperty) {
-    for (const auto* property : type.getProperties()) {
-        if (property->asNativeProperty() == nullptr) {
-            emitProperty(*property->getValueType(), type.getFieldOffset(property->getId()));
-        }
+    for (const auto* property : type.getVariables()) {
+        emitProperty(*property->getValueType(), type.getFieldOffset(property->getId()));
     }
 }
 
@@ -52,9 +50,9 @@ bool StructType::needsFree() const {
     if (getSize() == 0) {
         return false;
     }
-    for (auto index = NomadIndex{0}; index < getPropertyCount(); ++index) {
-        const auto* property = getPropertyAt(index);
-        if (property->asNativeProperty() == nullptr && property->getValueType()->needsFree()) {
+    for (auto index = NomadIndex{0}; index < getVariableCount(); ++index) {
+        const auto* property = getVariableAt(index);
+        if (property->getValueType()->needsFree()) {
             return true;
         }
     }
@@ -68,11 +66,8 @@ void StructType::initValue(RuntimeValue* value) const {
     }
     try {
         auto offset = NomadIndex{0};
-        for (auto index = NomadIndex{0}; index < getPropertyCount(); ++index) {
-            const auto* property = getPropertyAt(index);
-            if (property->asNativeProperty() != nullptr) {
-                continue;
-            }
+        for (auto index = NomadIndex{0}; index < getVariableCount(); ++index) {
+            const auto* property = getVariableAt(index);
 
             const auto* type = property->getValueType();
             const auto fieldSize = type->getSize();
@@ -96,11 +91,8 @@ void StructType::copyValue(const RuntimeValue* source, RuntimeValue* destination
     }
     try {
         auto offset = NomadIndex{0};
-        for (auto index = NomadIndex{0}; index < getPropertyCount(); ++index) {
-            const auto* property = getPropertyAt(index);
-            if (property->asNativeProperty() != nullptr) {
-                continue;
-            }
+        for (auto index = NomadIndex{0}; index < getVariableCount(); ++index) {
+            const auto* property = getVariableAt(index);
 
             const auto* type = property->getValueType();
             const auto fieldSize = type->getSize();
@@ -144,10 +136,7 @@ void StructType::emitInitFunctionVariable(
     if (getSize() == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         property->getValueType()->emitInitFunctionVariable(
             emitter, offset + getFieldOffset(property->getId()));
     }
@@ -165,10 +154,7 @@ void StructType::emitCopyFunctionVariable(
     if (getSize() == 0 || sourceOffset == destinationOffset) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto fieldOffset = getFieldOffset(property->getId());
         property->getValueType()->emitCopyFunctionVariable(
             emitter, sourceOffset + fieldOffset, destinationOffset + fieldOffset);
@@ -184,10 +170,7 @@ void StructType::emitFreeStackValue(OpCodeEmitter& emitter, const NomadIndex off
     if (size == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         if (type->needsFree()) {
             type->emitFreeStackValue(
@@ -200,10 +183,7 @@ void StructType::emitPushFunctionVariable(OpCodeEmitter& emitter, const NomadInd
     if (getSize() == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         property->getValueType()->emitPushFunctionVariable(emitter, offset + getFieldOffset(property->getId()));
     }
 }
@@ -215,10 +195,7 @@ void StructType::emitFreeFunctionVariable(
     if (getSize() == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         if (type->needsFree()) {
             type->emitFreeFunctionVariable(emitter, offset + getFieldOffset(property->getId()));
@@ -234,10 +211,7 @@ void StructType::emitFreeParameter(
     if (size == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         if (type->needsFree()) {
             const auto fieldOffset = getFieldOffset(property->getId());
@@ -271,10 +245,7 @@ void StructType::emitCopyParameterToStorageParameter(
     if (size == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         const auto offset = getFieldOffset(property->getId());
         type->emitCopyParameterToStorageParameter(
@@ -370,10 +341,7 @@ void StructType::emitFreeStorageParameter(
     if (getSize() == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         if (type->needsFree()) {
             type->emitFreeStorageParameter(emitter, pointerOffset, fieldOffset + getFieldOffset(property->getId()));
@@ -394,8 +362,8 @@ NomadIndex StructType::emitLoadStorageParameter(
         return NOMAD_INVALID_INDEX;
     }
     auto firstOperand = NOMAD_INVALID_INDEX;
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr || property->getValueType()->getSize() == 0) {
+    for (const auto* property : getVariables()) {
+        if (property->getValueType()->getSize() == 0) {
             continue;
         }
         const auto operand = property->getValueType()->emitLoadStorageParameter(
@@ -416,10 +384,7 @@ void StructType::emitCopyParameterToFunctionVariable(
     if (size == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         const auto fieldOffset = getFieldOffset(property->getId());
         type->emitCopyParameterToFunctionVariable(
@@ -442,8 +407,8 @@ NomadIndex StructType::emitLoadFunctionVariable(
         return NOMAD_INVALID_INDEX;
     }
     auto firstOperand = NOMAD_INVALID_INDEX;
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr || property->getValueType()->getSize() == 0) {
+    for (const auto* property : getVariables()) {
+        if (property->getValueType()->getSize() == 0) {
             continue;
         }
         const auto operand = property->getValueType()->emitLoadFunctionVariable(
@@ -464,10 +429,7 @@ void StructType::emitCopyFunctionVariableToParameter(
     if (size == 0) {
         return;
     }
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         const auto fieldOffset = getFieldOffset(property->getId());
         type->emitCopyFunctionVariableToParameter(
@@ -488,10 +450,7 @@ NomadIndex StructType::emitLoadParameter(
     }
     const auto size = getSize();
     auto firstOperand = NOMAD_INVALID_INDEX;
-    for (const auto* property : getProperties()) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto* property : getVariables()) {
         const auto* type = property->getValueType();
         if (type->getSize() == 0) {
             continue;

@@ -274,6 +274,30 @@ IndexerId ClassType::registerNativeIndexer(
         log::error("Cannot register native indexer: index types must be registered, public, and non-void");
         return IndexerId::INVALID;
     }
+    if (info.getterMethodId.isValid()) {
+        const auto* getter = runtime.getNativeMethod(info.getterMethodId);
+        if (
+            info.getFn ||
+            getter == nullptr ||
+            getter->getClassType() != this ||
+            getter->getReturnType() != info.valueType ||
+            !std::ranges::equal(
+                getter->getParameters(),
+                info.indexTypes,
+                [](const auto& parameter, const auto* type) { return parameter.type == type; }
+            )
+        ) {
+            log::error("Cannot register native indexer: invalid getter method");
+
+            return IndexerId::INVALID;
+        }
+
+        // The indexer establishes the receiver and parameter frame before invoking this callback.
+        info.getFn = [getter](VirtualMachine* machine) {
+            getter->getFn()(machine);
+        };
+    }
+
     if (!info.getFn && !info.setFn) {
         log::error("Cannot register native indexer: indexer has no accessor or mutator");
         return IndexerId::INVALID;

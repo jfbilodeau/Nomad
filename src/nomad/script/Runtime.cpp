@@ -2,7 +2,17 @@
 
 #include <nomad/script/Runtime.hpp>
 
+#include <nomad/collections/RegisterArrayType.hpp>
+
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
+#include <nomad/compiler/FunctionTemplate.hpp>
+
+#include <nomad/core/CoreModule.hpp>
+
+#include <nomad/interpreter/InterpreterCallFrame.hpp>
+
+#include <nomad/modules/ScriptBindings.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ClassType.hpp>
@@ -11,12 +21,13 @@
 #include <nomad/script/FormatString.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NativeFunctions.hpp>
-#include <nomad/script/NativeMembers.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/RegisterRangeType.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/ScriptHubProperty.hpp>
+#include <nomad/script/ScriptProperty.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -27,9 +38,48 @@
 
 namespace nomad {
 
+std::atomic<NomadIndex> Runtime::s_objectCount{0};
+
+NomadIndex Runtime::getObjectCount() noexcept {
+    return s_objectCount.load(std::memory_order_relaxed);
+}
+
+void Runtime::increaseObjectCount() noexcept {
+    s_objectCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+void Runtime::decreaseObjectCount() noexcept {
+    s_objectCount.fetch_sub(1, std::memory_order_relaxed);
+}
+
+std::unique_ptr<Runtime> Runtime::create() {
+    auto runtime = std::unique_ptr<Runtime>(new Runtime);
+    registerCoreModule(*runtime);
+
+    return runtime;
+}
+
 Runtime::Runtime():
-    m_typeManager(*this)
+    m_typeManager(*this),
+    m_scriptBindings(std::make_unique<ScriptBindings>(*this))
 {
+    if (!m_typeManager.registerParameterizedType(
+        "delegate",
+        1,
+        [](Runtime* runtime, const TypeId id, const std::vector<const Type*>& arguments) {
+            const auto* callback = arguments[0]->asCallback();
+            const auto* declaration = callback != nullptr ?
+                runtime->getDelegateDefinition(runtime->getDelegateId(callback->getTypeName())) : nullptr;
+            if (declaration == nullptr || declaration->callbackType != callback) {
+                throw NomadException("delegate<T> requires a declared delegate signature");
+            }
+
+            return std::make_unique<DelegateType>(runtime, id, declaration);
+        }
+    )) {
+        throw NomadException("Failed to register delegate signature selectors");
+    }
+
     // Types
     if (
         registerType(std::make_unique<VoidType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
@@ -37,12 +87,12 @@ Runtime::Runtime():
         registerType(std::make_unique<FloatType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<IntegerType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<BooleanType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<StringType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FileNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionLineNumberType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<EventCallbackType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<EventDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid()
+        registerType(std::make_unique<DelegateCallbackType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
+        registerType(std::make_unique<DelegateDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
+        registerType(std::make_unique<DelegateType>(this, m_typeManager.reserveTypeId())).isInvalid()
     ) {
         throw NomadException("Failed to register built-in types");
     }
@@ -52,23 +102,24 @@ Runtime::Runtime():
     m_integerType = getTypeByName(INTEGER_TYPE_NAME);
     m_floatType = getTypeByName(FLOAT_TYPE_NAME);
     m_stringType = getTypeByName(STRING_TYPE_NAME);
-    m_eventCallbackType = getTypeByName(EVENT_CALLBACK_TYPE_NAME);
-    m_eventDispatchType = getTypeByName(EVENT_DISPATCH_TYPE_NAME);
+    m_delegateCallbackType = getTypeByName(DELEGATE_CALLBACK_TYPE_NAME);
+    m_delegateDispatchType = getTypeByName(DELEGATE_DISPATCH_TYPE_NAME);
     m_fileNameType = getTypeByName(FILE_NAME_TYPE_NAME);
     m_functionNameType = getTypeByName(FUNCTION_NAME_TYPE_NAME);
     m_lineNumberType = getTypeByName(FUNCTION_LINE_NUMBER_TYPE_NAME);
+    m_genericDelegateType = getTypeByName(GENERIC_DELEGATE_TYPE_NAME)->asDelegate();
     
     if (
         m_voidType == nullptr ||
         m_booleanType == nullptr ||
         m_integerType == nullptr ||
         m_floatType == nullptr ||
-        m_stringType == nullptr ||
-        m_eventCallbackType == nullptr ||
-        m_eventDispatchType == nullptr ||
+        m_delegateCallbackType == nullptr ||
+        m_delegateDispatchType == nullptr ||
         m_fileNameType == nullptr ||
         m_functionNameType == nullptr ||
-        m_lineNumberType == nullptr
+        m_lineNumberType == nullptr ||
+        m_genericDelegateType == nullptr
     ) {
         throw NomadException("Failed to resolve built-in type views");
     }
@@ -125,6 +176,7 @@ Runtime::Runtime():
         throw NomadException("Failed to register iterator type");
     }
 
+    registerArrayType(this);
     registerRangeType(this);
 
     // Register instructions
@@ -133,7 +185,6 @@ Runtime::Runtime():
     const auto* typeBoolean = getBooleanType();
     const auto* typeInteger = getIntegerType();
     const auto* typeFloat = getFloatType();
-    const auto* typeString = getStringType();
 
     registerUnaryOperator(UnaryOperator::Bang, typeBoolean, typeBoolean, OpCodes::op_boolean_not, foldBooleanUnaryBang);
     registerUnaryOperator(UnaryOperator::Plus, typeInteger, typeInteger, OpCodes::op_integer_absolute, foldIntegerUnaryPlus);
@@ -175,17 +226,11 @@ Runtime::Runtime():
     registerBinaryOperator(BinaryOperator::GreaterThan, typeFloat, typeFloat, typeBoolean, OpCodes::op_float_greater_than, foldFloatBinaryGreaterThan);
     registerBinaryOperator(BinaryOperator::GreaterThanEqual, typeFloat, typeFloat, typeBoolean, OpCodes::op_float_greater_than_or_equal, foldFloatBinaryGreaterThanEqual);
 
-    registerBinaryOperator(BinaryOperator::EqualEqual, typeString, typeString, typeBoolean, OpCodes::op_string_equal, foldStringBinaryEqualEqual);
-    registerBinaryOperator(BinaryOperator::BangEqual, typeString, typeString, typeBoolean, OpCodes::op_string_not_equal, foldStringBinaryBangEqual);
-
-    // Register build-in nativeFunctions
-    registerBuiltInNativeMembers(this);
-
-    registerCoreNativeFunctions(this);
-
     registerKeyword("fun", NomadDoc("Function declaration"));
     registerKeyword("class", NomadDoc("Declares a closed class type"));
     registerKeyword("struct", NomadDoc("Declares a closed struct"));
+    registerKeyword("prop", NomadDoc("Declares a computed instance property"));
+    registerKeyword("private", NomadDoc("Restricts a declaration to its source file or an instance member to its declaring type"));
     registerKeyword("hub", NomadDoc("Declare a hub"));
     registerKeyword("open", NomadDoc("Declares an extensible class, struct or hub"));
     registerKeyword("new", NomadDoc("Constructs a new object"));
@@ -202,6 +247,7 @@ Runtime::Runtime():
     registerKeyword("then", NomadDoc("Uses the remainder of a script or function root as a callback body"));
     registerKeyword("const", NomadDoc("Declares a constant"));
     registerKeyword("enum", NomadDoc("Declares an enum"));
+    registerKeyword("delegate", NomadDoc("Declares a named delegate signature"));
 
     registerConstant("false", RuntimeValue(NOMAD_FALSE), getBooleanType());
     registerConstant("true", RuntimeValue(NOMAD_TRUE), getBooleanType());
@@ -210,16 +256,29 @@ Runtime::Runtime():
     registerVariableContext("global", "global.", std::make_unique<SimpleVariableContext>());
 }
 
+void Runtime::initializeStringMembers() {
+    m_stringType = getTypeByName(STRING_TYPE_NAME);
+    if (m_stringType == nullptr || !m_stringType->isString()) {
+        throw NomadException("Core requires a native-backed string declaration");
+    }
+
+    registerBinaryOperator(BinaryOperator::EqualEqual, m_stringType, m_stringType, getBooleanType(),
+        OpCodes::op_string_equal, foldStringBinaryEqualEqual);
+    registerBinaryOperator(BinaryOperator::BangEqual, m_stringType, m_stringType, getBooleanType(),
+        OpCodes::op_string_not_equal, foldStringBinaryBangEqual);
+    registerCoreNativeFunctions(this);
+}
+
 Runtime::~Runtime() {
     for (NomadIndex constantIndex = 0; constantIndex < m_constants.size(); ++constantIndex) {
         if (const auto* type = m_constantsMap.getVariableType(VariableId{toNomadId(constantIndex)})) {
             type->freeValue(&m_constants[constantIndex]);
         }
     }
+}
 
-    for (auto* string : m_strings) {
-        string->releaseRef();
-    }
+ScriptBindings& Runtime::getScriptBindings() {
+    return *m_scriptBindings;
 }
 
 void Runtime::setDebug(const bool debug) {
@@ -232,6 +291,87 @@ bool Runtime::isDebug() const {
 
 const std::vector<Instruction>& Runtime::getInstructions() const {
     return m_instructions;
+}
+
+NomadString Runtime::registerPrivateDeclarationName(
+    const NomadString& name,
+    const NomadString& sourceName,
+    const NomadString& sourceIdentity
+) {
+    if (name.empty() || sourceName.empty() || sourceIdentity.empty()) {
+        log::error("Private declarations require a name and source identity");
+
+        return {};
+    }
+
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.name == name && declaration.sourceName == sourceName) {
+            return declaration.registeredName;
+        }
+    }
+
+    const auto separator = name.rfind('.');
+    const auto prefix = separator == NomadString::npos ? NomadString{} : name.substr(0, separator + 1);
+    const auto localName = separator == NomadString::npos ? name : name.substr(separator + 1);
+    const auto identity = sourceIdentity.starts_with('$') ? "file:" + sourceIdentity : sourceIdentity;
+    auto registeredName = prefix + identity + "$" + localName;
+    m_privateDeclarationNames.push_back({name, sourceName, registeredName});
+
+    return registeredName;
+}
+
+NomadString Runtime::resolveDeclarationName(const NomadString& name, const NomadString& sourceName) const {
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.name == name && declaration.sourceName == sourceName) {
+            return declaration.registeredName;
+        }
+    }
+
+    return name;
+}
+
+NomadString Runtime::getDeclarationName(const NomadString& registeredName) const {
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.registeredName == registeredName) {
+            return declaration.name;
+        }
+    }
+
+    return registeredName;
+}
+
+bool Runtime::canAccessDeclaration(const NomadString& registeredName, const NomadString& sourceName) const {
+    for (const auto& declaration : m_privateDeclarationNames) {
+        if (declaration.registeredName == registeredName) {
+            return declaration.sourceName == sourceName;
+        }
+    }
+
+    return true;
+}
+
+const Type* Runtime::getInaccessibleType(const Type* type, const NomadString& sourceName) const {
+    std::vector<const Type*> visited;
+    const auto findInaccessible = [&](auto&& findInaccessible, const Type* candidate) -> const Type* {
+        if (candidate == nullptr || std::ranges::find(visited, candidate) != visited.end()) {
+            return nullptr;
+        }
+
+        visited.push_back(candidate);
+        if (!canAccessDeclaration(candidate->getTypeName(), sourceName)) {
+            return candidate;
+        }
+
+        for (const auto* argument : m_typeManager.getTypeArguments(candidate)) {
+            if (const auto* inaccessible = findInaccessible(findInaccessible, argument)) {
+                return inaccessible;
+            }
+        }
+
+        return nullptr;
+    };
+
+    return findInaccessible(findInaccessible, type);
 }
 
 std::optional<NomadString> Runtime::qualifyHubMemberName(const HubId hubId, const NomadString& name) const {
@@ -290,7 +430,8 @@ CallableId Runtime::registerHubNativeFunction(
     NativeFunctionFn function,
     const std::vector<Parameter>& parameters,
     const Type* returnType,
-    NomadDocArg
+    NomadDocArg,
+    const Location& location
 ) {
     const auto qualifiedName = qualifyHubMemberName(hubId, name);
     if (!qualifiedName) {
@@ -309,7 +450,9 @@ CallableId Runtime::registerHubNativeFunction(
         std::move(function),
         parameters,
         returnType,
-        doc
+        doc,
+        false,
+        location
     );
     if (id.isValid()) {
         addHubMember(m_hubs[toNomadIndex(hubId.id)]->m_members, name, HubFunctions{{id}});
@@ -346,6 +489,12 @@ HubId Runtime::getHubId(const NomadString& name) const {
 
 const Hub* Runtime::getHub(const HubId id) const {
     return isIdOutOfRange(id.id, m_hubs.size()) ? nullptr : m_hubs[toNomadIndex(id.id)].get();
+}
+
+void Runtime::getHubs(std::vector<const Hub*>& hubs) const {
+    for (const auto& hub : m_hubs) {
+        hubs.push_back(hub.get());
+    }
 }
 
 NomadString Runtime::getContainingHub(const NomadString& name) const {
@@ -395,7 +544,7 @@ ContextVariableId Runtime::registerHubVariable(const NomadString& name) {
         functionExists(name) ||
         getConstantId(name).isValid() ||
         getTypeByName(name) != nullptr ||
-        getEventId(name).isValid() ||
+        getDelegateId(name).isValid() ||
         getDynamicVariableId(name).isValid() ||
         getVariableContextIdByPrefix(name).isValid()
     ) {
@@ -453,6 +602,8 @@ void Runtime::initializeScripts() {
     if (initialization.state == ScriptInitializationState::Running) {
         throw VirtualMachineException("Script initialization cannot be re-entered");
     }
+
+    validateNativeBindings();
 
     if (initialization.functionId == CallableId::INVALID) {
         for (const auto& hub : m_hubs) {
@@ -574,25 +725,30 @@ void Runtime::rebuildHubMembers() {
         }
     }
     
-    for (const auto* callable : m_callables) {
-        if (
-            callable->getType() == CallableType::Function &&
-            callable->getSource() == CallableSource::Script
-        ) {
-            add(callable->getName(), HubFunctions{{callable->getId()}});
+    for (const auto& [name, ids] : m_functionIdsByName) {
+        for (const auto id : ids) {
+            if (getScriptFunction(id) != nullptr && !isPropertyAccessor(id)) {
+                add(name, HubFunctions{{id}});
+            }
         }
     }
     for (auto id = getFirstConstantId(); id.isValid(); id = getNextConstantId(id)) {
         add(getConstantName(id), id);
     }
     for (const auto* type : m_hubTypes) {
-        if (getEventId(type->getTypeName()).isInvalid()) {
+        if (getDelegateId(type->getTypeName()).isInvalid()) {
             add(type->getTypeName(), type);
         }
     }
-    for (const auto id : m_hubEvents) {
-        const auto* event = m_typeManager.getEventDefinition(id);
-        add(event->name, event->id);
+
+    for (const auto* property : m_typeManager.getProperties()) {
+        if (property->getDeclaringHub() != nullptr) {
+            add(property->getName(), property->getId());
+        }
+    }
+    for (const auto id : m_hubDelegates) {
+        const auto* delegate = m_typeManager.getDelegateDefinition(id);
+        add(delegate->name, delegate->id);
     }
     for (auto index = NomadIndex{0}; index < m_dynamicVariables.size(); ++index) {
         add(m_dynamicVariables[index].name, DynamicVariableId{toNomadId(index)});
@@ -653,7 +809,7 @@ HubId Runtime::registerHub(const NomadString& name, const HubMode mode) {
         functionExists(name) ||
         getConstantId(name).isValid() ||
         getTypeByName(name) != nullptr ||
-        getEventId(name).isValid() ||
+        getDelegateId(name).isValid() ||
         getDynamicVariableId(name).isValid() ||
         isHubVariable(name) ||
         getVariableContextIdByPrefix(name + ".").isValid() ||
@@ -688,7 +844,8 @@ CallableId Runtime::registerNativeFunction(
     NativeFunctionFn fn,
     const std::vector<Parameter>& parameters,
     const Type* returnType,
-    const NomadString& doc
+    const NomadString& doc,
+    const Location& location
 ) {
 
     return registerNativeFunctionEntry(
@@ -696,7 +853,9 @@ CallableId Runtime::registerNativeFunction(
         std::move(fn),
         parameters,
         returnType,
-        doc
+        doc,
+        false,
+        location
     );
 }
 
@@ -705,7 +864,9 @@ CallableId Runtime::registerNativeFunctionEntry(
     NativeFunctionFn fn,
     const std::vector<Parameter>& parameters,
     const Type* returnType,
-    const NomadString& doc
+    const NomadString& doc,
+    const bool declarationOnly,
+    const Location& location
 ) {
     if (!canRegisterHubMember(name, true)) {
         log::error("Cannot register function '" + name + "': name is reserved by a hub");
@@ -730,7 +891,7 @@ CallableId Runtime::registerNativeFunctionEntry(
         );
 
     if (
-        !fn ||
+        (!fn && !declarationOnly) ||
         (
             !isDeferred(returnType) &&
             (
@@ -764,19 +925,20 @@ CallableId Runtime::registerNativeFunctionEntry(
         }
     }
 
+    NomadString callbackError;
+    if (!deferred && !validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register native function '" + name + "': " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
     auto pending = deferred;
     const auto overloads = m_functionIdsByName.find(name);
     if (overloads != m_functionIdsByName.end()) {
         for (const auto id : overloads->second) {
             const auto* native = getNativeFunction(id);
 
-            if (native == nullptr) {
-                log::error("Cannot register native function '" + name + "': a callable of a different kind exists");
-
-                return CallableId::INVALID;
-            }
-
-            pending = pending || !native->isSignatureResolved();
+            pending = pending || (native != nullptr && !native->isSignatureResolved());
         }
     }
 
@@ -784,9 +946,9 @@ CallableId Runtime::registerNativeFunctionEntry(
         if (
             NomadString error;
             !canOverloadCallable(
+                *this,
                 name,
                 parameters,
-                returnType,
                 error
             )
         ) {
@@ -796,6 +958,17 @@ CallableId Runtime::registerNativeFunctionEntry(
         }
     }
 
+    for (const auto& parameter : parameters) {
+        const auto* callback = parameter.type != nullptr ? parameter.type->asCallback() : nullptr;
+        if (callback != nullptr && callback->isSignatureResolved()) {
+            static_cast<void>(getCallbackConstructor(callback));
+        }
+    }
+
+    if (const auto* callback = returnType->asCallback(); callback != nullptr && callback->isSignatureResolved()) {
+        static_cast<void>(getCallbackConstructor(callback));
+    }
+
     auto function = std::make_unique<NativeFunction>(
         getNextCallableId(),
         name,
@@ -803,10 +976,250 @@ CallableId Runtime::registerNativeFunctionEntry(
         parameters,
         returnType,
         doc,
-        pending
+        pending,
+        location
     );
+    function->setDeclaringHub(getHub(getHubId(getContainingHub(name))));
 
-    return addCallableToTable(std::move(function));
+    return addCallableToTable(name, std::move(function));
+}
+
+CallableId Runtime::declareNativeFunction(
+    const NomadString& name,
+    const std::vector<Parameter>& parameters,
+    const Type* returnType,
+    const NomadString& documentation,
+    const Location& location
+) {
+    const auto id = registerNativeFunctionEntry(
+        name, {}, parameters, returnType, documentation, true, location
+    );
+    if (id.isValid() && name.find('$') == NomadString::npos) {
+        registerHubMember(name, HubFunctions{{id}});
+    }
+
+    return id;
+}
+
+void Runtime::bindNativeFunction(const CallableId id, NativeFunctionFn function) {
+    auto* native = getNativeFunction(id);
+    if (native == nullptr) {
+        throw NomadException("Cannot bind native function: invalid callable ID");
+    }
+
+    native->setFn(std::move(function));
+}
+
+CallableId Runtime::declareNativeFunctionTemplate(
+    const NomadString& name,
+    const std::vector<Parameter>& parameters,
+    NativeFunctionTemplateSignature signature,
+    const NomadString& documentation,
+    const Location& location
+) {
+    NomadString error;
+    if (
+        name.empty() ||
+        !canRegisterHubMember(name, true) ||
+        !validateNativeFunctionTemplate(*this, parameters, signature, error) ||
+        (
+            functionExists(name) &&
+            !canOverloadCallable(*this, name, parameters, error, CallableId::INVALID, &signature)
+        )
+    ) {
+        log::error("Cannot declare foreign function template '" + name + "': " +
+            (error.empty() ? "invalid or conflicting name" : error));
+
+        return CallableId::INVALID;
+    }
+
+    auto function = std::make_unique<NativeFunctionTemplate>(
+        getNextCallableId(), name, parameters, std::move(signature), documentation, location
+    );
+    function->setDeclaringHub(getHub(getHubId(getContainingHub(name))));
+    const auto id = addCallableToTable(name, std::move(function));
+    if (id.isValid() && name.find('$') == NomadString::npos) {
+        registerHubMember(name, HubFunctions{{id}});
+    }
+
+    return id;
+}
+
+const NativeFunctionTemplate* Runtime::getNativeFunctionTemplate(const CallableId id) const {
+    const auto* function = getFunction(id);
+
+    return function != nullptr ? function->asNativeFunctionTemplate() : nullptr;
+}
+
+std::vector<const NativeFunctionTemplate*> Runtime::getNativeFunctionTemplates() const {
+    std::vector<const NativeFunctionTemplate*> templates;
+    for (const auto& function : m_functions) {
+        if (const auto* declaration = function->asNativeFunctionTemplate()) {
+            templates.push_back(declaration);
+        }
+    }
+
+    return templates;
+}
+
+void Runtime::bindNativeFunctionTemplate(const CallableId id, NativeFunctionTemplateFactory factory) {
+    const auto* declaration = getNativeFunctionTemplate(id);
+    if (declaration == nullptr || !factory) {
+        throw NomadException("Cannot bind foreign function template: invalid ID or empty factory");
+    }
+
+    std::vector<std::pair<CallableId, NativeFunctionFn>> implementations;
+    const auto specializations = declaration->getSpecializations();
+    for (const auto& specialization : specializations) {
+        const auto* function = getNativeFunction(specialization.id);
+        auto implementation = factory(specialization.typeArguments, function->getParameters(), function->getReturnType());
+        if (!implementation) {
+            throw NomadException("Foreign function template '" + declaration->getQualifiedName() +
+                "' produced an empty implementation");
+        }
+
+        implementations.emplace_back(specialization.id, std::move(implementation));
+    }
+
+    auto* functionTemplate = static_cast<NativeFunctionTemplate*>(m_callables[toNomadIndex(id.id)]);
+    functionTemplate->setFactory(std::move(factory));
+    for (auto& [specialization, implementation] : implementations) {
+        bindNativeFunction(specialization, std::move(implementation));
+    }
+}
+
+CallableId Runtime::specializeNativeFunctionTemplate(
+    const CallableId id,
+    const std::vector<const Type*>& typeArguments,
+    const std::vector<Parameter>& parameters,
+    const Type* returnType
+) {
+    const auto* declaration = getNativeFunctionTemplate(id);
+    if (declaration == nullptr) {
+        throw NomadException("Cannot specialize foreign function template: invalid callable ID");
+    }
+
+    std::vector<OverloadArgument> arguments;
+    for (const auto& parameter : parameters) {
+        OverloadArgument argument;
+        argument.type = parameter.type;
+        arguments.push_back(std::move(argument));
+    }
+
+    const auto inference = inferNativeFunctionTemplate(*this, *declaration, arguments);
+    if (
+        !inference.isResolved() ||
+        inference.typeArguments != typeArguments ||
+        inference.returnType != returnType ||
+        !haveSameParameterTypes(inference.parameters, parameters)
+    ) {
+        throw NomadException("Cannot specialize foreign function '" + declaration->getQualifiedName() +
+            "': invalid resolved signature" + (inference.error.empty() ? "" : ": " + inference.error));
+    }
+
+    const auto cached = declaration->getSpecialization(typeArguments);
+    if (cached.isValid()) {
+        return cached;
+    }
+
+    NativeFunctionFn implementation;
+    const auto factory = declaration->getFactory();
+    if (factory) {
+        implementation = factory(typeArguments, parameters, returnType);
+        if (!implementation) {
+            throw NomadException("Foreign function template '" + declaration->getQualifiedName() +
+                "' produced an empty implementation");
+        }
+    }
+
+    auto* functionTemplate = static_cast<NativeFunctionTemplate*>(m_callables[toNomadIndex(id.id)]);
+    NativeFunctionSpecialization specialization{typeArguments, CallableId::INVALID};
+    functionTemplate->prepareSpecializationStorage();
+    const auto name = "$foreignTemplate" + std::to_string(id.id) + "$" +
+        std::to_string(functionTemplate->getSpecializations().size());
+    specialization.id = declareNativeFunction(name, parameters, returnType, declaration->getDoc());
+    if (specialization.id.isInvalid()) {
+        throw NomadException("Cannot register specialization of foreign function '" + declaration->getQualifiedName() + "'");
+    }
+
+    setCallableDeclarationSource(
+        specialization.id, declaration->getFullName(), declaration->getSourceIdentity(), declaration->getQualifiedName()
+    );
+    setCallableVisibility(specialization.id, declaration->getVisibility());
+    getNativeFunction(specialization.id)->setDeclaringHub(declaration->getDeclaringHub());
+    if (implementation) {
+        bindNativeFunction(specialization.id, std::move(implementation));
+    }
+
+    const auto specializationId = specialization.id;
+    functionTemplate->addSpecialization(std::move(specialization));
+
+    return specializationId;
+}
+
+void Runtime::setCallableVisibility(const CallableId id, const MemberVisibility visibility) {
+    if (getCallable(id) == nullptr) {
+        throw NomadException("Cannot set callable visibility: invalid callable ID");
+    }
+
+    m_callables[toNomadIndex(id.id)]->setVisibility(visibility);
+}
+
+void Runtime::setCallableDeclarationSource(
+    const CallableId id,
+    const NomadString& sourceName,
+    const NomadString& sourceIdentity,
+    const NomadString& qualifiedName
+) {
+    if (getCallable(id) == nullptr) {
+        throw NomadException("Cannot set callable declaration source: invalid callable ID");
+    }
+
+    m_callables[toNomadIndex(id.id)]->setDeclarationSource(sourceName, sourceIdentity, qualifiedName);
+}
+
+void Runtime::bindNativeMethod(const CallableId id, NativeFunctionFn function) {
+    if (getNativeMethod(id) == nullptr) {
+        throw NomadException("Cannot bind native method: invalid callable ID");
+    }
+
+    static_cast<NativeMethod*>(m_callables[toNomadIndex(id.id)])->setFn(std::move(function));
+}
+
+void Runtime::bindNativeConstructor(const CallableId id, NativeFunctionFn function) {
+    const auto* constructor = getConstructor(id);
+    if (constructor == nullptr || constructor->asNativeConstructor() == nullptr) {
+        throw NomadException("Cannot bind native constructor: invalid callable ID");
+    }
+
+    static_cast<NativeConstructor*>(m_callables[toNomadIndex(id.id)])->setFn(std::move(function));
+}
+
+void Runtime::validateNativeBindings() const {
+    m_typeManager.validateNativeClassFactories();
+
+    for (const auto* callable : m_callables) {
+        if (const auto* declaration = getNativeFunctionTemplate(callable->getId())) {
+            if (!declaration->hasFactory()) {
+                throw NomadException("Foreign function template '" + declaration->getQualifiedName() +
+                    "' has no bound specialization factory");
+            }
+        } else if (const auto* function = getNativeFunction(callable->getId())) {
+            if (!function->hasImplementation()) {
+                throw NomadException("Native function '" + function->getQualifiedName() + "' has no bound implementation");
+            }
+        } else if (const auto* method = getNativeMethod(callable->getId())) {
+            if (!method->hasImplementation()) {
+                throw NomadException("Native method '" + method->getClassType()->getTypeName() + "." +
+                    method->getShortName() + "' has no bound implementation");
+            }
+        } else if (const auto* constructor = getConstructor(callable->getId())) {
+            const auto* native = constructor->asNativeConstructor();
+            if (native != nullptr && !native->hasImplementation()) {
+                throw NomadException("Native constructor '" + constructor->getClassType()->getTypeName() + "' has no bound implementation");
+            }
+        }
+    }
 }
 
 NativeFunction* Runtime::getNativeFunction(const CallableId id) {
@@ -818,51 +1231,7 @@ NativeFunction* Runtime::getNativeFunction(const CallableId id) {
     return static_cast<NativeFunction*>(m_callables[toNomadIndex(id.id)]);
 }
 
-void Runtime::validateNativeFunctionSignatures() {
-    std::vector<NativeFunction*> pending;
-    for (const auto& function : m_functions) {
-        auto* native = getNativeFunction(function->getId());
-        if (native != nullptr && !native->isSignatureResolved()) {
-            if (
-                !ownsType(native->getReturnType()) ||
-                std::ranges::any_of(
-                    native->getParameters(),
-                    [this](const auto& parameter) {
-
-                        return !ownsType(parameter.type);
-                    }
-                )
-            ) {
-                throw NomadException("Native function '" + native->getName() + "' has an unresolved signature");
-            }
-
-            pending.push_back(native);
-        }
-    }
-
-    for (const auto* function : pending) {
-        if (getFunctionOverloadCount(function->getName()) > 1) {
-            NomadString error;
-            if (
-                !canOverloadCallable(
-                    function->getName(),
-                    function->getParameters(),
-                    function->getReturnType(),
-                    error,
-                    function->getId()
-                )
-            ) {
-                throw NomadException("Cannot resolve native function '" + function->getName() + "': " + error);
-            }
-        }
-    }
-
-    for (auto* function : pending) {
-        function->completeSignatureResolution();
-    }
-}
-
-CallableId Runtime::addCallableToTable(std::unique_ptr<Function> function) {
+CallableId Runtime::addCallableToTable(const NomadString& lookupKey, std::unique_ptr<Function> function) {
     const auto id = getNextCallableId();
     if (function == nullptr || id.isInvalid() || function->getId() != id) {
 
@@ -878,9 +1247,9 @@ CallableId Runtime::addCallableToTable(std::unique_ptr<Function> function) {
     }
 
     // Keep the candidate locally owned until index allocation succeeds; the final pushes cannot allocate.
-    const auto overloads = m_functionIdsByName.find(function->getName());
+    const auto overloads = m_functionIdsByName.find(lookupKey);
     if (overloads == m_functionIdsByName.end()) {
-        m_functionIdsByName.emplace(function->getName(), std::vector<CallableId>{id});
+        m_functionIdsByName.emplace(lookupKey, std::vector<CallableId>{id});
     } else {
         overloads->second.push_back(id);
     }
@@ -890,6 +1259,29 @@ CallableId Runtime::addCallableToTable(std::unique_ptr<Function> function) {
     m_callables.push_back(registered);
 
     return id;
+}
+
+const NomadString& Runtime::getFunctionLookupKey(const CallableId id) const {
+    const auto* function = getFunction(id);
+    if (function == nullptr) {
+        throw NomadException("Cannot get function lookup key: invalid function ID");
+    }
+
+    const auto overloads = m_functionIdsByName.find(function->getQualifiedName());
+    if (
+        overloads != m_functionIdsByName.end() &&
+        std::ranges::find(overloads->second, id) != overloads->second.end()
+    ) {
+        return overloads->first;
+    }
+
+    for (const auto& [name, ids] : m_functionIdsByName) {
+        if (std::ranges::find(ids, id) != ids.end()) {
+            return name;
+        }
+    }
+
+    throw NomadBug("Registered function has no lookup index entry");
 }
 
 CallableId Runtime::getNextCallableId() const {
@@ -1011,6 +1403,207 @@ PropertyId Runtime::registerNativeClassProperty(
     return propertyId;
 }
 
+PropertyId Runtime::registerScriptHubProperty(
+    const NomadString& name,
+    const NomadString& path,
+    const NomadString& source,
+    const bool hasSetter
+) {
+    const auto* hub = getHub(getHubId(getContainingHub(name)));
+    if (
+        hub == nullptr || 
+        !canRegisterHubMember(name) || 
+        m_typeManager.getNextPropertyId().isInvalid()
+    ) {
+        log::error("Cannot register hub property '" + name + "': missing hub or conflicting declaration");
+
+        return PropertyId::INVALID;
+    }
+
+    const auto prefix = hub->getName() + "$" + name.substr(hub->getName().size() + 1);
+    const auto getterId = registerScriptFunctionEntry(prefix + "$get", path, source, hub, false);
+    const auto setterId = hasSetter ?
+        registerScriptFunctionEntry(prefix + "$set", path, source, hub, false) : CallableId::INVALID;
+    if (getterId.isInvalid() || (hasSetter && setterId.isInvalid())) {
+        log::error("Cannot register accessors for hub property '" + name + "'");
+
+        return PropertyId::INVALID;
+    }
+
+    if (hasSetter) {
+        getScriptCallable(setterId)->addParameter("value", nullptr, "");
+    }
+
+    return registerHubAccessorProperty(name, getterId, setterId, path);
+}
+
+PropertyId Runtime::registerHubAccessorProperty(
+    const NomadString& name,
+    const CallableId getterId,
+    const CallableId setterId,
+    NomadString sourceName
+) {
+    const auto* hub = getHub(getHubId(getContainingHub(name)));
+    const auto* getter = getFunction(getterId);
+    const auto* setter = getFunction(setterId);
+    const auto* getterType = getter != nullptr ? getter->getReturnType() : nullptr;
+    if (
+        hub == nullptr ||
+        !canRegisterHubMember(name) ||
+        getter == nullptr ||
+        getter->getDeclaringHub() != hub ||
+        getter->getParameterCount() != 0 ||
+        (getterType != nullptr && getterType->isVoid()) ||
+        (
+            setterId.isValid() &&
+            (
+                setter == nullptr ||
+                setter->getDeclaringHub() != hub ||
+                setter->getParameterCount() != 1 ||
+                (setter->getReturnType() != nullptr && !setter->getReturnType()->isVoid()) ||
+                (
+                    getterType != nullptr &&
+                    setter->getParameters()[0].type != nullptr &&
+                    setter->getParameters()[0].type != getterType
+                )
+            )
+        )
+    ) {
+        log::error("Cannot register hub property '" + name + "': invalid declaration or accessor");
+
+        return PropertyId::INVALID;
+    }
+
+    const auto id = m_typeManager.registerHubProperty(
+        std::make_unique<ScriptHubProperty>(
+            m_typeManager.getNextPropertyId(), 
+            hub, 
+            name, 
+            getter,
+            setter,
+            std::move(sourceName)
+        )
+    );
+
+    if (id.isValid()) {
+        registerHubMember(name, id);
+    }
+
+    return id;
+}
+
+const Property* Runtime::getHubProperty(const NomadString& name) const {
+    const auto* hub = getHub(getHubId(getContainingHub(name)));
+    const auto* member = hub != nullptr ? hub->getMember(name.substr(hub->getName().size() + 1)) : nullptr;
+    const auto* id = member != nullptr ? std::get_if<PropertyId>(member) : nullptr;
+
+    return id != nullptr ? getProperty(*id) : nullptr;
+}
+
+bool Runtime::canAccessHubProperty(
+    const PropertyId id,
+    const NomadString& sourceName,
+    const bool assignment
+) const {
+    const auto* property = getProperty(id);
+
+    if (property == nullptr || property->getDeclaringHub() == nullptr ||
+        !canAccessDeclaration(property->getName(), sourceName)) {
+        return false;
+    }
+
+    const auto visibility = assignment ? property->getSetterVisibility() : property->getVisibility();
+
+    if (visibility == MemberVisibility::Public) {
+        return true;
+    }
+
+    if (const auto* declaration = dynamic_cast<const ScriptHubProperty*>(property)) {
+        return declaration->getSourceName() == sourceName;
+    }
+
+    const auto* accessor = getScriptCallable(property->getGetterCallableId());
+
+    return accessor != nullptr && accessor->getPath() == sourceName;
+}
+
+bool Runtime::isPropertyAccessor(const CallableId id) const {
+    if (id.isInvalid()) {
+        return false;
+    }
+
+    for (const auto* property : m_typeManager.getProperties()) {
+        if (
+            property->getGetterCallableId() == id || 
+            property->getSetterCallableId() == id
+        ) {
+            return true;
+        }
+    }
+
+    for (const auto* indexer : m_nativeIndexers) {
+        if (indexer->getterMethodId == id) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+PropertyId Runtime::registerAccessorProperty(
+    const TypeId ownerId,
+    NomadString name,
+    const CallableId getterId,
+    const CallableId setterId
+) {
+    auto* owner = m_typeManager.getMutableCompositeType(ownerId);
+    const auto* getter = getMethod(getterId);
+    const auto* setter = getMethod(setterId);
+    const auto* getterType = getter != nullptr ? getter->getReturnType() : nullptr;
+    
+    if (
+        owner == nullptr ||
+        name.empty() ||
+        getter == nullptr ||
+        getter->getClassType() != owner ||
+        getter->getParameterCount() != 0 ||
+        (getterType != nullptr && getterType->isVoid()) ||
+        (
+            setterId.isValid() &&
+            (
+                setter == nullptr ||
+                setter->getClassType() != owner ||
+                setter->getParameterCount() != 1 ||
+                (setter->getReturnType() != nullptr && !setter->getReturnType()->isVoid()) ||
+                (
+                    getterType != nullptr && setter->getParameters()[0].type != nullptr &&
+                    setter->getParameters()[0].type != getterType
+                )
+            )
+        )
+    ) {
+        log::error("Cannot register script property '" + name + "': invalid owner or accessor");
+
+        return PropertyId::INVALID;
+    }
+
+    const auto id = m_typeManager.registerProperty(
+        owner,
+        std::make_unique<ScriptProperty>(
+            m_typeManager.getNextPropertyId(), owner, std::move(name), getter, setter
+        )
+    );
+    if (
+        id.isValid() &&
+        owner->asClassType() != nullptr &&
+        (getter->asNativeMethod() != nullptr || (setter != nullptr && setter->asNativeMethod() != nullptr))
+    ) {
+        catalogNativeProperty(id);
+    }
+
+    return id;
+}
+
 CallableId Runtime::registerScriptClassMethod(
     const TypeId ownerId,
     NomadString name,
@@ -1078,12 +1671,23 @@ CallableId Runtime::registerScriptMethod(
         return CallableId::INVALID;
     }
 
+    NomadString callbackError;
+    if (!validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register script method '" + name + "': " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
     for (const auto* method : owner->getMethods()) {
-        const auto hasSameName = method->getName() == name;
-        const auto hasSameSignature = hasSameName && std::ranges::equal(
-            method->getParameters(), parameters,
-            [](const auto& first, const auto& second) { return first.type == second.type; }
-        );
+        const auto hasSameName = method->getShortName() == name;
+        if (hasSameName && !validateCallbackOverload(method->getParameters(), parameters, callbackError)) {
+            log::error("Cannot register script method '" + name + "': " + callbackError);
+
+            return CallableId::INVALID;
+        }
+
+        const auto hasSameSignature = hasSameName &&
+            haveSameSourceParameterTypes(*this, method->getParameters(), parameters);
 
         if (hasSameSignature) {
             log::error("Cannot register script method: duplicate signature");
@@ -1163,11 +1767,21 @@ CallableId Runtime::registerScriptConstructor(
         return CallableId::INVALID;
     }
 
+    NomadString callbackError;
+    if (!validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register script constructor: " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
     for (const auto* constructor : owner->getConstructors()) {
-        const auto hasSameSignature = std::ranges::equal(
-            constructor->getParameters(), parameters,
-            [](const auto& first, const auto& second) { return first.type == second.type; }
-        );
+        if (!validateCallbackOverload(constructor->getParameters(), parameters, callbackError)) {
+            log::error("Cannot register script constructor: " + callbackError);
+
+            return CallableId::INVALID;
+        }
+
+        const auto hasSameSignature = haveSameSourceParameterTypes(*this, constructor->getParameters(), parameters);
         if (hasSameSignature) {
             log::error("Cannot register script constructor: duplicate signature");
             return CallableId::INVALID;
@@ -1187,27 +1801,38 @@ CallableId Runtime::registerScriptConstructor(
 
 CallableId Runtime::registerNativeClassMethod(
     const TypeId ownerId,
-    NativeMethodDefinition definition
+    NativeMethodDefinition definition,
+    const Location& location
 ) {
     const auto type = getType(ownerId);
     const auto* classType = type.has_value() ? (*type)->asClassType() : nullptr;
 
-    return registerNativeMethod(m_typeManager.getMutableClassType(classType), std::move(definition));
+    return registerNativeMethod(
+        m_typeManager.getMutableClassType(classType),
+        std::move(definition),
+        location
+    );
 }
 
 CallableId Runtime::registerNativeStructMethod(
     const TypeId ownerId,
-    NativeMethodDefinition definition
+    NativeMethodDefinition definition,
+    const Location& location
 ) {
     auto* owner = m_typeManager.getMutableCompositeType(ownerId);
 
-    return registerNativeMethod(owner != nullptr && owner->isStruct() ? owner : nullptr,
-        std::move(definition));
+    return registerNativeMethod(
+        owner != nullptr && owner->isStruct() ? owner : nullptr,
+        std::move(definition),
+        location
+    );
 }
 
 CallableId Runtime::registerNativeMethod(
     CompositeType* owner,
-    NativeMethodDefinition definition
+    NativeMethodDefinition definition,
+    const Location& location,
+    const bool declarationOnly
 ) {
     if (owner == nullptr) {
         log::error("Cannot register native method '" + definition.name + "': invalid owner type");
@@ -1233,18 +1858,15 @@ CallableId Runtime::registerNativeMethod(
         }
 
         parameters.push_back(defParameter(
-            parameterDefinition.name, *parameterType, parameterDefinition.documentation
+            parameterDefinition.name,
+            *parameterType,
+            parameterDefinition.documentation
         ));
     }
 
-    const auto hasValidReturnType =
-        definition.function &&
-        (
-            !(*returnType)->isInternal() ||
-            (*returnType)->isVoid()
-        );
+    const auto hasValidReturnType = !(*returnType)->isInternal() || (*returnType)->isVoid();
 
-    if (!definition.function || !hasValidReturnType) {
+    if ((!definition.function && !declarationOnly) || !hasValidReturnType) {
         log::error("Cannot register native callable '" + definition.name + "': invalid callback or return type");
 
         return CallableId::INVALID;
@@ -1260,10 +1882,27 @@ CallableId Runtime::registerNativeMethod(
 
     NomadString error;
 
+    if (!validateCallbackParameterOrder(parameters, error)) {
+        log::error("Cannot register native method '" + definition.name + "': " + error);
+
+        return CallableId::INVALID;
+    }
+
     if (!canRegisterNativeMember(owner, definition.name, MemberType::Method, parameters, error)) {
         log::error("Cannot register native method '" + definition.name + "': " + error);
 
         return CallableId::INVALID;
+    }
+
+    for (const auto& parameter : parameters) {
+        const auto* callback = parameter.type->asCallback();
+        if (callback != nullptr && callback->isSignatureResolved()) {
+            static_cast<void>(getCallbackConstructor(callback));
+        }
+    }
+
+    if (const auto* callback = (*returnType)->asCallback(); callback != nullptr && callback->isSignatureResolved()) {
+        static_cast<void>(getCallbackConstructor(callback));
     }
 
     const auto id = registerMethod(owner, std::make_unique<NativeMethod>(
@@ -1273,29 +1912,62 @@ CallableId Runtime::registerNativeMethod(
         std::move(definition.function),
         std::move(parameters),
         *returnType,
-        std::move(definition.documentation)
+        std::move(definition.documentation),
+        location
     ));
 
     if (id.isInvalid()) {
         return CallableId::INVALID;
     }
 
-    catalogNativeMethod(id);
+    if (!declarationOnly || definition.name.find('$') == NomadString::npos) {
+        catalogNativeMethod(id);
+    }
 
     return id;
 }
 
+CallableId Runtime::declareNativeMethod(
+    const TypeId ownerId,
+    NativeMethodDefinition definition,
+    const Location& location
+) {
+    return registerNativeMethod(
+        m_typeManager.getMutableCompositeType(ownerId),
+        std::move(definition),
+        location,
+        true
+    );
+}
+
+CallableId Runtime::declareNativeConstructor(
+    const TypeId ownerId,
+    NativeConstructorDefinition definition,
+    const Location& location
+) {
+    auto* owner = m_typeManager.getMutableCompositeType(ownerId);
+    if (owner == nullptr) {
+        log::error("Cannot declare native constructor: owner must identify a class or struct");
+
+        return CallableId::INVALID;
+    }
+
+    return registerNativeConstructor(owner, owner, std::move(definition), location, true);
+}
+
 CallableId Runtime::registerNativeClassConstructor(
     const TypeId ownerId,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const Location& location
 ) {
-    return registerNativeClassConstructor(ownerId, ownerId, std::move(definition));
+    return registerNativeClassConstructor(ownerId, ownerId, std::move(definition), location);
 }
 
 CallableId Runtime::registerNativeClassConstructor(
     const TypeId ownerId,
     const TypeId createdTypeId,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const Location& location
 ) {
     const auto type = getType(ownerId);
     const auto* classType = type.has_value() ? (*type)->asClassType() : nullptr;
@@ -1313,12 +1985,18 @@ CallableId Runtime::registerNativeClassConstructor(
         return CallableId::INVALID;
     }
 
-    return registerNativeConstructor(m_typeManager.getMutableClassType(classType), createdType, std::move(definition));
+    return registerNativeConstructor(
+        m_typeManager.getMutableClassType(classType),
+        createdType,
+        std::move(definition),
+        location
+    );
 }
 
 CallableId Runtime::registerNativeStructConstructor(
     const TypeId ownerId,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const Location& location
 ) {
     const auto type = getType(ownerId);
     auto* owner = type.has_value() && (*type)->isStruct() ? m_typeManager.getMutableCompositeType(ownerId) : nullptr;
@@ -1328,13 +2006,15 @@ CallableId Runtime::registerNativeStructConstructor(
         return CallableId::INVALID;
     }
 
-    return registerNativeConstructor(owner, owner, std::move(definition));
+    return registerNativeConstructor(owner, owner, std::move(definition), location);
 }
 
 CallableId Runtime::registerNativeConstructor(
     CompositeType* owner,
     const Type* createdType,
-    NativeConstructorDefinition definition
+    NativeConstructorDefinition definition,
+    const Location& location,
+    const bool declarationOnly
 ) {
     std::vector<Parameter> parameters;
     parameters.reserve(definition.parameters.size());
@@ -1348,11 +2028,13 @@ CallableId Runtime::registerNativeConstructor(
         }
 
         parameters.push_back(defParameter(
-            parameterDefinition.name, *parameterType, parameterDefinition.documentation
+            parameterDefinition.name,
+            *parameterType,
+            parameterDefinition.documentation
         ));
     }
 
-    if (createdType->isInternal() || !definition.function) {
+    if (createdType->isInternal() || (!definition.function && !declarationOnly)) {
         log::error("Cannot register constructor: a registered public constructed type and callback are required");
         return CallableId::INVALID;
     }
@@ -1388,15 +2070,27 @@ CallableId Runtime::registerNativeConstructor(
         }
     }
 
+    NomadString error;
+    if (!validateCallbackParameterOrder(parameters, error)) {
+        log::error("Cannot register constructor '" + name + "': " + error);
+
+        return CallableId::INVALID;
+    }
+
     for (const auto* existing : owner->getConstructors()) {
-        if (existing->getParameterCount() != parameters.size()) {
-            continue;
+        if (!validateCallbackOverload(existing->getParameters(), parameters, error)) {
+            log::error("Cannot register constructor '" + name + "': " + error);
+
+            return CallableId::INVALID;
         }
 
+        const auto existingParameters = getSourceCallParameters(*this, existing->getParameters());
+        const auto sourceParameters = getSourceCallParameters(*this, parameters);
         const auto hasSameSignature = std::ranges::equal(
-            existing->getParameters(), parameters,
-            [](const auto& left, const auto& right) {
-                 return left.type->sameType(right.type);
+            existingParameters,
+            sourceParameters,
+            [](const auto* left, const auto* right) {
+                return left->type->sameType(right->type);
             }
         );
 
@@ -1413,11 +2107,16 @@ CallableId Runtime::registerNativeConstructor(
         createdType,
         std::move(definition.function),
         std::move(parameters),
-        std::move(definition.documentation)
+        std::move(definition.documentation),
+        location
     ));
 }
 
-void Runtime::registerNativeClassIterable(const TypeId ownerId, NativeInterableDefinition definition) {
+void Runtime::registerNativeClassIterable(
+    const TypeId ownerId,
+    NativeInterableDefinition definition,
+    const Location& location
+) {
     const auto type = getType(ownerId);
     auto* owner = type.has_value() ? m_typeManager.getMutableClassType((*type)->asClassType()) : nullptr;
 
@@ -1454,7 +2153,7 @@ void Runtime::registerNativeClassIterable(const TypeId ownerId, NativeInterableD
         throw NomadException("Cannot register iterable: factory must return the matching iterator type");
     }
 
-    const auto factoryId = registerNativeClassMethod(ownerId, std::move(definition.factory));
+    const auto factoryId = registerNativeClassMethod(ownerId, std::move(definition.factory), location);
 
     if (factoryId.isInvalid()) {
         throw NomadException("Cannot register iterable: failed to register factory method");
@@ -1502,7 +2201,8 @@ IndexerId Runtime::registerNativeClassIndexer(const TypeId ownerId, NativeIndexe
         *this,
 {
             IndexerId::INVALID, classType, std::move(indexTypes), *valueType,
-            std::move(definition.getter), std::move(definition.setter), definition.documentation
+            std::move(definition.getter), std::move(definition.setter), definition.documentation,
+            definition.getterMethodId
         }
     );
 }
@@ -1629,85 +2329,35 @@ ResolveResult Runtime::resolveAmong(
     std::vector<CallableId> candidates,
     const std::vector<const Type*>& argumentTypes
 ) const {
-    ResolveResult result;
-    result.argumentTypes = argumentTypes;
-
-    if (candidates.empty()) {
-        result.status = ResolveStatus::UnknownName;
-
-        return result;
+    std::vector<OverloadArgument> arguments;
+    arguments.reserve(argumentTypes.size());
+    for (const auto* type : argumentTypes) {
+        OverloadArgument argument;
+        argument.type = type;
+        arguments.push_back(std::move(argument));
     }
 
-    result.candidates = candidates;
+    return resolveCallables(std::move(candidates), arguments);
+}
 
-    for (const auto candidateId : candidates) {
-        const auto* native = getNativeFunction(candidateId);
-        if (native != nullptr && !native->isSignatureResolved()) {
-            result.status = ResolveStatus::UnresolvedSignature;
-            return result;
-        }
-    }
-
-    std::vector<CallableId> exactMatches;
-    std::vector<CallableId> compatibleMatches;
-    auto hasArity = false;
-
-    for (const auto candidateId : candidates) {
-        const auto* callable = getCallable(candidateId);
-        if (callable == nullptr) {
-            continue;
-        }
-        const auto& parameters = callable->getParameters();
-
-        if (parameters.size() != argumentTypes.size()) {
-            continue;
-        }
-
-        hasArity = true;
-
-        auto isExact = true;
-        auto isCompatible = true;
-
-        for (NomadIndex index = 0; index < argumentTypes.size(); ++index) {
-            const auto* argumentType = argumentTypes[index];
-
-            // The compiler supplies this argument, so it cannot tell the overloads apart.
-            if (argumentType == nullptr) {
-                continue;
-            }
-
-            const auto* parameterType = parameters[index].type;
-
-            if (parameterType == argumentType) {
-                continue;
-            }
-
-            isExact = false;
-
-            if (parameterType == nullptr || !parameterType->acceptsArgument(argumentType)) {
-                isCompatible = false;
-
-                break;
-            }
-        }
-
-        if (isExact) {
-            exactMatches.push_back(candidateId);
-        } else if (isCompatible) {
-            compatibleMatches.push_back(candidateId);
+ResolveResult Runtime::resolveCallables(
+    std::vector<CallableId> candidates,
+    const std::vector<OverloadArgument>& arguments
+) const {
+    std::vector<const Callable*> callables;
+    for (const auto id : candidates) {
+        if (const auto* callable = getCallable(id)) {
+            callables.push_back(callable);
         }
     }
 
-    const auto& matches = exactMatches.empty() ? compatibleMatches : exactMatches;
+    auto result = resolveCallableCandidates(*this, callables, arguments);
+    if (result.status == ResolveStatus::UnknownName && !candidates.empty()) {
+        result.status = ResolveStatus::NoMatchingArity;
+    }
 
-    if (matches.size() == 1) {
-        result.status = ResolveStatus::Resolved;
-        result.id = matches.front();
-    } else if (matches.size() > 1) {
-        result.status = ResolveStatus::Ambiguous;
-        result.candidates = matches;
-    } else {
-        result.status = hasArity ? ResolveStatus::NoMatchingTypes : ResolveStatus::NoMatchingArity;
+    if (result.status != ResolveStatus::Ambiguous) {
+        result.candidates = std::move(candidates);
     }
 
     return result;
@@ -1734,8 +2384,8 @@ ResolveResult Runtime::resolveMethod(
         for (const auto* method : owner->getMethods()) {
             // Owner-local declarations need not be published in this runtime's callable table.
             if (
-                method->getName() == name &&
-                method->getClassType() == classType &&
+                method->getShortName() == name &&
+                method->getClassType() == owner &&
                 getMethod(method->getId()) == method
             ) {
                 candidates.push_back(method->getId());
@@ -1764,39 +2414,6 @@ ResolveResult Runtime::resolveConstructor(
     }
 
     return resolveAmong(std::move(candidates), argumentTypes);
-}
-
-NomadString Runtime::describeResolveFailure(const NomadString& name, const ResolveResult& result) const {
-    NomadString argumentList;
-
-    for (const auto* argumentType : result.argumentTypes) {
-        if (argumentType == nullptr) {
-            continue;
-        }
-
-        if (!argumentList.empty()) {
-            argumentList += ", ";
-        }
-
-        argumentList += getTypeDisplayName(argumentType);
-    }
-
-    switch (result.status) {
-    case ResolveStatus::Resolved:
-        return {};
-    case ResolveStatus::UnknownName:
-        return "Unknown function '" + name + "'";
-    case ResolveStatus::NoMatchingArity:
-        return "No overload of '" + name + "' accepts " + std::to_string(result.argumentTypes.size()) + " argument(s)";
-    case ResolveStatus::NoMatchingTypes:
-        return "No overload of '" + name + "' accepts arguments (" + argumentList + ")";
-    case ResolveStatus::Ambiguous:
-        return "Ambiguous call to '" + name + "' with arguments (" + argumentList + ")";
-    case ResolveStatus::UnresolvedSignature:
-        return "Native function '" + name + "' has an unresolved signature";
-    }
-
-    return {};
 }
 
 bool Runtime::functionExists(const NomadString& name) const {
@@ -1830,97 +2447,6 @@ ParameterShape Runtime::getParameterShape(const Type* type) const {
     return m_typeManager.getParameterShape(type);
 }
 
-bool Runtime::canOverloadCallable(
-    const NomadString& name,
-    const std::vector<Parameter>& parameters,
-    const Type* returnType,
-    NomadString& error,
-    const CallableId excludedId
-) const {
-    const auto parameterCount = parameters.size();
-
-    for (NomadIndex index = 0; index < parameterCount; ++index) {
-        if (!isOverloadableShape(getParameterShape(parameters[index].type))) {
-            error = "parameter '" + parameters[index].name + "' cannot take part in overloading";
-
-            return false;
-        }
-    }
-
-    const auto returnsValue = returnType != nullptr && !returnType->isVoid();
-    const auto overloads = m_functionIdsByName.find(name);
-    if (overloads == m_functionIdsByName.end()) {
-
-        return true;
-    }
-
-    for (const auto id : overloads->second) {
-        if (id == excludedId) {
-            continue;
-        }
-
-        const auto* existingFunction = getFunction(id);
-        if (existingFunction == nullptr || existingFunction->asNativeFunction() == nullptr) {
-            error = "a callable of a different kind is already registered under that name";
-
-            return false;
-        }
-
-        if (existingFunction->getParameterCount() != parameterCount) {
-            const auto ordinaryValues = [this](const auto& parameter) {
-                return getParameterShape(parameter.type) == ParameterShape::Value;
-            };
-            if (!std::ranges::all_of(parameters, ordinaryValues) ||
-                !std::ranges::all_of(existingFunction->getParameters(), ordinaryValues)) {
-                error = "overloads with different parameter counts require ordinary value parameters";
-                return false;
-            }
-        }
-
-        const auto* existingReturnType = existingFunction->getReturnType();
-
-        // The parser decides whether a call is a statement or an expression from the name alone, so the whole set
-        // has to agree on whether it yields a value.
-        if ((existingReturnType != nullptr && !existingReturnType->isVoid()) != returnsValue) {
-            error = "overloads must all return a value or all return nothing";
-
-            return false;
-        }
-
-        auto hasSameSignature = existingFunction->getParameterCount() == parameterCount;
-
-        for (NomadIndex index = 0; index < std::min(parameterCount, existingFunction->getParameterCount()); ++index) {
-            const auto* candidateType = parameters[index].type;
-            const auto* existingType = existingFunction->getParameters()[index].type;
-            const auto candidateShape = getParameterShape(candidateType);
-
-            if (candidateShape != getParameterShape(existingType)) {
-                error = "overloads must agree on the kind of every parameter";
-
-                return false;
-            }
-
-            if (candidateShape != ParameterShape::Value && candidateType != existingType) {
-                error = "overloads must agree on the type of compiler-supplied parameters";
-
-                return false;
-            }
-
-            if (candidateType != existingType) {
-                hasSameSignature = false;
-            }
-        }
-
-        if (hasSameSignature) {
-            error = "an overload with the same parameter types is already registered";
-
-            return false;
-        }
-    }
-
-    return true;
-}
-
 TypeId Runtime::registerClass(
     NomadString name,
     const ClassMode mode,
@@ -1938,6 +2464,27 @@ bool Runtime::canRegisterClass(const NomadString& name, const ClassMode mode) co
         (mode == ClassMode::Opened || mode == ClassMode::Closed) &&
         getTypeId(name).isInvalid() &&
         canRegisterTypeName(name);
+}
+
+bool Runtime::registerNativeClassFactory(const NomadString& name, NativeClassFactory factory) {
+    if (name.empty() || !canRegisterTypeName(name)) {
+        return false;
+    }
+
+    return m_typeManager.registerNativeClassFactory(name, std::move(factory));
+}
+
+TypeId Runtime::createNativeClass(const NomadString& name, const bool allowAnalysis) {
+    if (!canRegisterClass(name, ClassMode::Closed)) {
+        return TypeId::INVALID;
+    }
+
+    const auto id = m_typeManager.createNativeClass(name, allowAnalysis);
+    if (id.isValid()) {
+        publishTypeHub(*m_typeManager.getType(id).value());
+    }
+
+    return id;
 }
 
 TypeId Runtime::publishClass(
@@ -1971,7 +2518,7 @@ TypeId Runtime::registerStruct(NomadString name, NomadString documentation) {
 }
 
 bool Runtime::canPublishTypeNamespace(const Type& type) const {
-    if (type.asCallback() != nullptr || type.asEvent() != nullptr) {
+    if (type.asCallback() != nullptr || type.asDelegate() != nullptr) {
         return true;
     }
 
@@ -1980,7 +2527,7 @@ bool Runtime::canPublishTypeNamespace(const Type& type) const {
         return false;
     }
 
-    return getEventId(name).isValid() || canRegisterHubMember(name);
+    return getDelegateId(name).isValid() || canRegisterHubMember(name);
 }
 
 TypeId Runtime::registerType(std::unique_ptr<Type> type) {
@@ -2128,7 +2675,7 @@ void Runtime::publishTypeHub(const Type& type) {
     if (!m_typeManager.ownsType(&type)) {
         throw NomadException("Cannot publish a type without matching registered catalog identity");
     }
-    if (type.asCallback() == nullptr && type.asEvent() == nullptr) {
+    if (type.asCallback() == nullptr && type.asDelegate() == nullptr) {
         if (std::ranges::find(m_hubTypes, &type) != m_hubTypes.end()) {
             throw NomadException("Type namespace '" + type.getTypeName() + "' is already published");
         }
@@ -2136,7 +2683,7 @@ void Runtime::publishTypeHub(const Type& type) {
         if (isHub(type.getTypeName()) || isHubVariable(type.getTypeName())) {
             throw NomadException("Type name '" + type.getTypeName() + "' is reserved by a hub");
         }
-        if (getEventId(type.getTypeName()).isInvalid()) {
+        if (getDelegateId(type.getTypeName()).isInvalid()) {
             if (!canRegisterHubMember(type.getTypeName())) {
                 throw NomadException("Type name '" + type.getTypeName() + "' is already a hub member");
             }
@@ -2231,14 +2778,15 @@ bool Runtime::canRegisterNativeMember(const Type* classType, const NomadString& 
     }
 
     if (
-        owner->getProperty(name) != nullptr || 
+        owner->getVariable(name) != nullptr ||
+        owner->getProperty(name) != nullptr ||
         getNativeMemberId(classType, name).has_value()
     ) {
         error = "the type already has a member with that name";
         return false;
     }
 
-    return canRegisterMemberSignature(name, type, parameters, error);
+    return canRegisterMemberSignature(*this, name, type, parameters, error);
 }
 
 bool Runtime::registerMemberTemplate(
@@ -2288,7 +2836,7 @@ bool Runtime::registerMemberTemplate(
     }
 
     NomadString error;
-    if (!canRegisterMemberSignature(name, type, parserParameters, error)) {
+    if (!canRegisterMemberSignature(*this, name, type, parserParameters, error)) {
         log::error("Cannot register member template '" + name + "': " + error);
 
         return false;
@@ -2306,46 +2854,6 @@ bool Runtime::registerMemberTemplate(
     );
     if (!inserted && familyIndex < entry->second.familyIndex) {
         entry->second = {familyIndex, family};
-    }
-
-    return true;
-}
-
-bool Runtime::canRegisterMemberSignature(
-    const NomadString& name,
-    const MemberType type,
-    const std::vector<Parameter>& parameters,
-    NomadString& error
-) const {
-    if (type != MemberType::Property && type != MemberType::Method) {
-        error = "member must be a property or method";
-        return false;
-    }
-    if (type == MemberType::Property && !parameters.empty()) {
-        error = "properties cannot take parameters";
-        return false;
-    }
-    if (const auto existing = getMemberSignature(name)) {
-        const auto& existingParameters = existing->parameters;
-        if (existingParameters.size() != parameters.size()) {
-            error = "members sharing a name must take the same number of parameters";
-            return false;
-        }
-
-        for (NomadIndex index = 0; index < parameters.size(); ++index) {
-            const auto candidateShape = getParameterShape(parameters[index].type);
-            const auto existingShape = getParameterShape(existingParameters[index].type);
-
-            if (candidateShape != existingShape) {
-                error = "members sharing a name must agree on the kind of every parameter";
-                return false;
-            }
-
-            if (candidateShape != ParameterShape::Value && parameters[index].type != existingParameters[index].type) {
-                error = "members sharing a name must agree on parser-dependent parameter types";
-                return false;
-            }
-        }
     }
 
     return true;
@@ -2379,7 +2887,11 @@ std::optional<MemberSignature> Runtime::getMemberSignature(const NomadString& na
 
 std::vector<const NativeConstructor*> Runtime::getConstructors() const {
     std::vector<const NativeConstructor*> constructors;
-    for (const auto* callable : m_callables) {
+    for (auto* callable : m_callables) {
+        if (callable->getType() == CallableType::Function && !isPropertyAccessor(callable->getId())) {
+            callable->setDeclaringHub(getHub(getHubId(getContainingHub(callable->getQualifiedName()))));
+        }
+
         if (callable->getType() == CallableType::Constructor) {
             if (const auto* native = static_cast<const Constructor*>(callable)->asNativeConstructor()) {
                 constructors.push_back(native);
@@ -2429,18 +2941,24 @@ const std::vector<const NativeIndexerInfo*>& Runtime::getNativeIndexers() const 
     return m_nativeIndexers;
 }
 
-void Runtime::setPropertyHasExplicitInitializer(
-    const PropertyId id,
+void Runtime::setVariableHasExplicitInitializer(
+    const MemberVariableId id,
     const bool hasExplicitInitializer
 ) {
-    const auto* property = getProperty(id);
-    if (property == nullptr || property->asNativeProperty() != nullptr) {
-        throw NomadBug("Explicit initializer metadata requires a stored property");
+    auto* variable = m_typeManager.getMutableVariable(id);
+    if (variable == nullptr) {
+        throw NomadBug("Explicit initializer metadata requires a stored variable");
     }
-    m_typeManager.getMutableProperty(id)->setHasExplicitInitializer(hasExplicitInitializer);
+    variable->setHasExplicitInitializer(hasExplicitInitializer);
+}
+
+const Variable* Runtime::getVariable(const MemberVariableId id) const {
+
+    return m_typeManager.getVariable(id);
 }
 
 const Property* Runtime::getProperty(const PropertyId id) const {
+
     return m_typeManager.getProperty(id);
 }
 
@@ -2469,9 +2987,14 @@ void Runtime::validateNativePropertyTypes() {
 }
 
 void Runtime::catalogNativeProperty(const PropertyId id) {
-    const auto* property = getNativeProperty(id);
+    const auto* property = getProperty(id);
     if (
         property == nullptr ||
+        (
+            property->asNativeProperty() == nullptr &&
+            getNativeMethod(property->getGetterCallableId()) == nullptr &&
+            getNativeMethod(property->getSetterCallableId()) == nullptr
+        ) ||
         !ownsType(property->getClassType()) ||
         property->getClassType()->getProperty(property->getName()) != property
     ) {
@@ -2487,7 +3010,7 @@ void Runtime::catalogNativeProperty(const PropertyId id) {
     }
 
     NomadString error;
-    if (!canRegisterMemberSignature(property->getName(), MemberType::Property, {}, error)) {
+    if (!canRegisterMemberSignature(*this, property->getName(), MemberType::Property, {}, error)) {
         throw NomadException("Cannot catalog native property '" + property->getName() + "': " + error);
     }
 
@@ -2505,7 +3028,7 @@ void Runtime::catalogNativeMethod(const CallableId id) {
         throw NomadException("Cannot catalog native method: invalid registration");
     }
 
-    const auto members = m_nativeMembersByName.find(method->getName());
+    const auto members = m_nativeMembersByName.find(method->getShortName());
     if (
         members != m_nativeMembersByName.end() &&
         std::ranges::find(members->second, MemberReference{id}) != members->second.end()
@@ -2514,11 +3037,19 @@ void Runtime::catalogNativeMethod(const CallableId id) {
     }
 
     NomadString error;
-    if (!canRegisterMemberSignature(method->getName(), MemberType::Method, method->getParameters(), error)) {
-        throw NomadException("Cannot catalog native method '" + method->getName() + "': " + error);
+    if (
+        !canRegisterMemberSignature(
+            *this,
+            method->getShortName(),
+            MemberType::Method,
+            method->getParameters(),
+            error
+        )
+    ) {
+        throw NomadException("Cannot catalog native method '" + method->getShortName() + "': " + error);
     }
 
-    appendNativeMember(method->getName(), id);
+    appendNativeMember(method->getShortName(), id);
 }
 
 void Runtime::appendNativeMember(const NomadString& name, const MemberReference member) {
@@ -2545,7 +3076,7 @@ std::optional<MemberReference> Runtime::getNativeMemberId(
     for (const auto memberId : overloads->second) {
         switch (getMemberType(memberId)) {
         case MemberType::Property: {
-            const auto* property = getNativeProperty(std::get<PropertyId>(memberId));
+            const auto* property = getProperty(std::get<PropertyId>(memberId));
             if (property != nullptr && property->getClassType() == classType) {
                 return memberId;
             }
@@ -2561,6 +3092,7 @@ std::optional<MemberReference> Runtime::getNativeMemberId(
         }
 
         case MemberType::Unknown:
+        case MemberType::Variable:
             break;
         }
     }
@@ -2568,8 +3100,55 @@ std::optional<MemberReference> Runtime::getNativeMemberId(
     return std::nullopt;
 }
 
-MemberType Runtime::getMemberType(const MemberReference& member) const {
+std::optional<MemberReference> Runtime::getMemberId(const Type* owner, const NomadStringView name) const {
+    const auto* composite = owner != nullptr ? owner->asCompositeType() : nullptr;
+    if (composite == nullptr) {
+
+        return std::nullopt;
+    }
+
+    if (const auto* variable = composite->getVariable(name)) {
+
+        return variable->getId();
+    }
+
+    if (const auto* property = composite->getProperty(name)) {
+
+        return property->getId();
+    }
+
+    if (const auto* method = composite->getMethod(name)) {
+
+        return method->getId();
+    }
+
+    return std::nullopt;
+}
+
+const Type* Runtime::getMemberValueType(const MemberReference& member) const {
+    if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
+        const auto* variable = getVariable(*variableId);
+
+        return variable != nullptr ? variable->getValueType() : nullptr;
+    }
+
     if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
+        const auto* property = getProperty(*propertyId);
+
+        return property != nullptr ? property->getValueType() : nullptr;
+    }
+
+    return nullptr;
+}
+
+MemberType Runtime::getMemberType(const MemberReference& member) const {
+    if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
+
+        return getVariable(*variableId) == nullptr ? MemberType::Unknown : MemberType::Variable;
+    }
+
+    if (const auto* propertyId = std::get_if<PropertyId>(&member)) {
+
         return getProperty(*propertyId) == nullptr ? MemberType::Unknown : MemberType::Property;
     }
     return getMethod(std::get<CallableId>(member)) == nullptr ? MemberType::Unknown : MemberType::Method;
@@ -2599,7 +3178,7 @@ void Runtime::getNativeMembers(const Type* classType, std::vector<MemberReferenc
         const auto type = getMemberType(memberId);
 
         if (type == MemberType::Property) {
-            const auto* property = getNativeProperty(std::get<PropertyId>(memberId));
+            const auto* property = getProperty(std::get<PropertyId>(memberId));
             if (property != nullptr && property->getClassType() == classType) {
                 members.push_back(memberId);
             }
@@ -2685,12 +3264,12 @@ const Type* Runtime::getFunctionType() const {
     return getTypeByName(FUNCTION_TYPE_NAME);
 }
 
-const Type* Runtime::getEventCallbackType() const {
-    return m_eventCallbackType;
+const Type* Runtime::getDelegateCallbackType() const {
+    return m_delegateCallbackType;
 }
 
-const Type* Runtime::getEventDispatchType() const {
-    return m_eventDispatchType;
+const Type* Runtime::getDelegateDispatchType() const {
+    return m_delegateDispatchType;
 }
 
 const Type* Runtime::getFileNameType() const {
@@ -2890,8 +3469,16 @@ const StackEffect& Runtime::getInstructionStackEffect(const OpCodeId id) const {
 }
 
 CallableId Runtime::getNativeFunctionId(const NomadString& name) const {
-    const auto* function = getNativeFunction(getFunctionId(name));
-    return function == nullptr ? CallableId::INVALID : function->getId();
+    const auto functions = m_functionIdsByName.find(name);
+    if (functions != m_functionIdsByName.end()) {
+        for (const auto id : functions->second) {
+            if (getNativeFunction(id) != nullptr) {
+                return id;
+            }
+        }
+    }
+
+    return CallableId::INVALID;
 }
 
 const NativeFunction* Runtime::getNativeFunction(const NomadString& name) const {
@@ -2912,20 +3499,21 @@ std::vector<const NativeFunction*> Runtime::getNativeFunctions() const {
 
 CallableId Runtime::getFirstNativeFunctionId() const {
     for (const auto* callable : m_callables) {
-        if (callable->getSource() == CallableSource::Native && callable->getType() == CallableType::Function) {
+        if (getNativeFunction(callable->getId()) != nullptr) {
             return callable->getId();
         }
     }
+
     return CallableId::INVALID;
 }
 
 CallableId Runtime::getNextNativeFunctionId(const CallableId currentId) const {
     for (auto index = toNomadIndex(currentId.id) + 1; index < m_callables.size(); ++index) {
-        if (m_callables[index]->getSource() == CallableSource::Native &&
-            m_callables[index]->getType() == CallableType::Function) {
+        if (getNativeFunction(m_callables[index]->getId()) != nullptr) {
             return CallableId{toNomadId(index)};
         }
     }
+
     return CallableId::INVALID;
 }
 
@@ -3033,55 +3621,238 @@ ConstantId Runtime::getNextConstantId(const ConstantId currentId) const {
     return ConstantId{currentId.id + 1};
 }
 
-EventId Runtime::registerEvent(
-    const NomadString& name,
-    const std::vector<EventParameter>& parameterTypes
+const Type* Runtime::getCallbackType(
+    const std::vector<const Type*>& parameterTypes,
+    const Type* returnType
 ) {
-    if (!canRegisterHubMember(name)) {
-        log::error("Cannot register event '" + name + "': name is reserved by a hub");
-
-        return EventId::INVALID;
+    const auto* type = m_typeManager.getCallbackType(parameterTypes, returnType);
+    if (type != nullptr) {
+        static_cast<void>(getCallbackConstructor(type->asCallback()));
     }
 
-    if (getEventId(name).isValid()) {
-        log::error("Event with name '" + name + "' already registered.");
+    return type;
+}
 
-        return EventId::INVALID;
+const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
+    if (!ownsType(type) || !type->isSignatureResolved()) {
+        throw NomadException("Callback bindings require a resolved callback type in this runtime");
+    }
+
+    auto constructors = type->getConstructors();
+    if (constructors.empty()) {
+        const auto id = registerNativeConstructor(
+            m_typeManager.getMutableClassType(type),
+            type,
+            {
+                .parameters = {{getTypeByName(ID_TYPE_NAME)->getId(), "$function", ""}},
+                .function = [](VirtualMachine* machine) {
+                    auto closure = machine->createClosure(machine->getRuntime(), machine->getCallableIdParameter(0));
+                    machine->getResult().setObjectValue(closure.detach());
+                },
+                .documentation = ""
+            },
+            Location{}
+        );
+        if (id.isInvalid()) {
+            throw NomadException("Failed to register callback construction");
+        }
+
+        setCallableVisibility(id, MemberVisibility::Private);
+        constructors = type->getConstructors();
+        const auto& name = type->getTypeName();
+        if (getDelegateId(name).isInvalid()) {
+            return constructors.front();
+        }
+
+        const auto hubId = HubId{toNomadId(m_hubs.size())};
+        m_hubs.push_back(std::make_unique<Hub>(name, HubMode::Closed));
+        rebuildHubMembers();
+
+        const auto empty = ClosureRef::adopt(new Closure(*type));
+        RuntimeValue emptyValue;
+        emptyValue.setObjectValue(empty.get());
+        if (registerHubConstant(hubId, "empty", emptyValue, type).isInvalid()) {
+            throw NomadException("Failed to register empty delegate");
+        }
+
+        if (registerHubNativeFunction(
+            hubId,
+            "isEmpty",
+            [](VirtualMachine* machine) {
+                const auto* closure = machine->getParameter(0).asObject<Closure>();
+                machine->setBooleanResult(closure == nullptr || closure->isEmpty());
+            },
+            {defParameter("callback", type, "")},
+            getBooleanType(),
+            "Tests whether a delegate is empty without invoking it."
+        ).isInvalid()) {
+            throw NomadException("Failed to register delegate emptiness test");
+        }
+
+        std::vector<Parameter> parameters;
+        for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
+            const auto* parameterType = type->getParameterType(index);
+            parameters.push_back(defParameter("argument" + toString(index + 1), parameterType, ""));
+        }
+
+        parameters.push_back(defParameter("callback", type, ""));
+
+        const auto* returnType = type->getReturnType();
+        auto invocation = [type, returnType](VirtualMachine* machine) {
+            auto argumentSlots = NomadIndex{0};
+            for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
+                argumentSlots += type->getParameterType(index)->getParameterStackValueCount();
+            }
+
+            const auto* closure = machine->getParameter(argumentSlots).asObject<Closure>();
+            if (closure == nullptr || closure->isEmpty()) {
+                machine->fault("Cannot invoke an empty delegate");
+            }
+
+            auto* destination = returnType->isStruct() && returnType->getSize() != 0
+                ? machine->getParameter(argumentSlots + 1).getStorageAddress() : nullptr;
+            RuntimeValue result;
+            {
+                InterpreterCallFrame frame(*machine, *closure, 0);
+                machine->executeClosure(*closure);
+                if (returnType->isStruct()) {
+                    returnType->copyValue(frame.getResult(), destination);
+                } else {
+                    result = frame.releaseResult();
+                }
+            }
+
+            if (!returnType->isStruct()) {
+                machine->setResult(result);
+            }
+        };
+        const auto invokeId = registerHubNativeFunction(
+            hubId,
+            "invoke",
+            std::move(invocation),
+            parameters,
+            returnType,
+            "Invokes a delegate with its captured values. Empty delegates raise an error."
+        );
+        if (invokeId.isInvalid()) {
+            throw NomadException("Failed to register callback invocation");
+        }
+    }
+
+    return constructors.front();
+}
+
+DelegateId Runtime::registerDelegate(
+    const NomadString& name,
+    const std::vector<DelegateParameter>& parameterTypes,
+    const Type* returnType
+) {
+    if (!canRegisterHubMember(name)) {
+        log::error("Cannot register delegate '" + name + "': name is reserved by a hub");
+
+        return DelegateId::INVALID;
+    }
+
+    if (getDelegateId(name).isValid()) {
+        log::error("Delegate with name '" + name + "' already registered.");
+
+        return DelegateId::INVALID;
     }
 
     // Reserve publication bookkeeping before mutating the declaration catalog.
-    m_hubEvents.reserve(m_hubEvents.size() + 1);
-    const auto id = m_typeManager.createEvent(name, parameterTypes);
+    m_hubDelegates.reserve(m_hubDelegates.size() + 1);
+    const auto id = m_typeManager.createDelegate(name, parameterTypes, returnType);
     if (id.isInvalid()) {
-        log::error("Cannot register event '" + name + "': event type registration failed");
+        log::error("Cannot register delegate '" + name + "': delegate type registration failed");
 
-        return EventId::INVALID;
+        return DelegateId::INVALID;
     }
 
-    m_hubEvents.push_back(id);
+    m_hubDelegates.push_back(id);
+    registerHubMember(name, id);
+    static_cast<void>(getCallbackConstructor(getDelegateDefinition(id)->callbackType));
+
+    return id;
+}
+
+DelegateId Runtime::declareDelegate(const NomadString& name) {
+    if (!canRegisterHubMember(name)) {
+        log::error("Cannot declare delegate '" + name + "': name is reserved by a hub");
+
+        return DelegateId::INVALID;
+    }
+
+    m_hubDelegates.reserve(m_hubDelegates.size() + 1);
+    const auto id = m_typeManager.declareDelegate(name);
+    
+    if (id.isInvalid()) {
+        log::error("Cannot declare delegate '" + name + "': name is already declared or invalid");
+
+        return DelegateId::INVALID;
+    }
+
+    m_hubDelegates.push_back(id);
     registerHubMember(name, id);
 
     return id;
 }
 
-EventId Runtime::getEventId(const NomadString& name) const {
-
-    return m_typeManager.getEventId(name);
+const DelegateType* Runtime::getGenericDelegateType() const {
+    return m_genericDelegateType;
 }
 
-const EventDefinition* Runtime::getEventDefinition(const EventId id) const {
+const DelegateType* Runtime::getDelegateSignatureType(const DelegateId id) const {
+    const auto* declaration = getDelegateDefinition(id);
+    if (declaration == nullptr || declaration->signatureType == nullptr) {
+        throw NomadException("Cannot get delegate signature type: invalid delegate ID");
+    }
 
-    return m_typeManager.getEventDefinition(id);
+    return declaration->signatureType;
 }
 
-EventId Runtime::getFirstEventId() const {
+DelegateSignatureObjectRef Runtime::getDelegateSignature(const DelegateId id) const {
+    const auto* declaration = getDelegateDefinition(id);
+    if (declaration == nullptr || declaration->signatureType == nullptr) {
+        throw NomadException("Cannot get delegate signature value: invalid delegate ID");
+    }
 
-    return m_typeManager.getFirstEventId();
+    return declaration->signature;
 }
 
-EventId Runtime::getNextEventId(const EventId currentId) const {
+bool Runtime::resolveDelegateSignature(
+    const DelegateId id,
+    const std::vector<DelegateParameter>& parameters,
+    const Type* returnType
+) {
+    if (!m_typeManager.resolveDelegateSignature(id, parameters, returnType)) {
+        log::error("Cannot resolve delegate signature: invalid declaration, signature, or state");
 
-    return m_typeManager.getNextEventId(currentId);
+        return false;
+    }
+
+    static_cast<void>(getCallbackConstructor(getDelegateDefinition(id)->callbackType));
+
+    return true;
+}
+
+DelegateId Runtime::getDelegateId(const NomadString& name) const {
+
+    return m_typeManager.getDelegateId(name);
+}
+
+const DelegateDefinition* Runtime::getDelegateDefinition(const DelegateId id) const {
+
+    return m_typeManager.getDelegateDefinition(id);
+}
+
+DelegateId Runtime::getFirstDelegateId() const {
+
+    return m_typeManager.getFirstDelegateId();
+}
+
+DelegateId Runtime::getNextDelegateId(const DelegateId currentId) const {
+
+    return m_typeManager.getNextDelegateId(currentId);
 }
 
 StringId Runtime::registerString(const NomadString& string) {
@@ -3093,7 +3864,7 @@ StringId Runtime::registerString(const NomadString& string) {
 
     id = StringId{toNomadId(m_strings.size())};
 
-    m_strings.push_back(NomadStringObject::create(string));
+    m_strings.push_back(NomadStringObjectRef::adopt(NomadStringObject::create(string)));
 
     return id;
 }
@@ -3115,7 +3886,7 @@ NomadStringObject* Runtime::getString(const StringId stringId) const {
 
     const auto stringIndex = toNomadIndex(stringId.id);
 
-    return m_strings[stringIndex];
+    return m_strings[stringIndex].get();
 }
 
 NomadStringObject* Runtime::getStringByName(const NomadString& name) const {
@@ -3546,22 +4317,79 @@ CallableId Runtime::registerScriptFunction(
     const NomadString& path,
     const NomadString& source
     ) {
-    if (!canRegisterHubMember(name, true)) {
-        log::error("Function registration failed for '" + name + "' due to hub name conflict.");
-        return CallableId::INVALID;
-    }
-
     if (functionExists(name)) {
         log::error("Function with name '" + name + "' conflicts with an already registered callable.");
 
         return CallableId::INVALID;
     }
 
-    const auto id = addCallableToTable(
-        std::make_unique<ScriptFunction>(getNextCallableId(), name, path, source)
-    );
+    return registerScriptFunction(name, path, source, {});
+}
 
-    if (id.isValid()) {
+CallableId Runtime::registerScriptFunction(
+    const NomadString& name,
+    const NomadString& path,
+    const NomadString& source,
+    std::vector<Parameter> parameters
+) {
+    return registerScriptFunctionEntry(
+        name,
+        path,
+        source,
+        getHub(getHubId(getContainingHub(name))),
+        true,
+        std::move(parameters)
+    );
+}
+
+CallableId Runtime::registerScriptFunctionEntry(
+    const NomadString& name,
+    const NomadString& path,
+    const NomadString& source,
+    const Hub* declaringHub,
+    const bool publish,
+    std::vector<Parameter> parameters
+) {
+    NomadString callbackError;
+    if (!validateCallbackParameterOrder(parameters, callbackError)) {
+        log::error("Cannot register script function '" + name + "': " + callbackError);
+
+        return CallableId::INVALID;
+    }
+
+    if (!canRegisterHubMember(name, true)) {
+        log::error("Function registration failed for '" + name + "' due to hub name conflict.");
+        return CallableId::INVALID;
+    }
+
+    if (!publish && functionExists(name)) {
+        log::error("Function with name '" + name + "' conflicts with an already registered callable.");
+
+        return CallableId::INVALID;
+    }
+
+    auto function = std::make_unique<ScriptFunction>(getNextCallableId(), name, path, source);
+    for (const auto& parameter : parameters) {
+        if (!ownsType(parameter.type) || parameter.type->isVoid() || parameter.name.empty()) {
+            log::error("Cannot register script function '" + name + "': invalid parameter definition");
+
+            return CallableId::INVALID;
+        }
+
+        if (function->getParameterId(parameter.name) != NOMAD_INVALID_ID) {
+            log::error("Cannot register script function '" + name + "': duplicate parameter name");
+
+            return CallableId::INVALID;
+        }
+
+        function->addParameter(parameter.name, parameter.type, parameter.doc);
+    }
+
+    function->setDeclaringHub(declaringHub);
+    function->setDeclarationSource(path, path, getDeclarationName(name));
+    const auto id = addCallableToTable(name, std::move(function));
+
+    if (id.isValid() && publish) {
         registerHubMember(name, HubFunctions{{id}});
     }
 
@@ -3597,8 +4425,16 @@ const ScriptFunction* Runtime::getScriptFunction(const CallableId functionId) co
 }
 
 CallableId Runtime::getScriptFunctionId(const NomadString& name) const {
-    const auto* function = getScriptFunction(getFunctionId(name));
-    return function == nullptr ? CallableId::INVALID : function->getId();
+    const auto functions = m_functionIdsByName.find(name);
+    if (functions != m_functionIdsByName.end()) {
+        for (const auto id : functions->second) {
+            if (getScriptFunction(id) != nullptr) {
+                return id;
+            }
+        }
+    }
+
+    return CallableId::INVALID;
 }
 
 std::optional<NomadString> Runtime::getScriptFunctionName(CallableId functionId) const {
@@ -3608,7 +4444,7 @@ std::optional<NomadString> Runtime::getScriptFunctionName(CallableId functionId)
         return std::nullopt;
     }
 
-    return function->getName();
+    return function->getQualifiedName();
 }
 
 NomadIndex Runtime::getScriptFunctionCount() const {

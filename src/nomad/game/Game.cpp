@@ -7,19 +7,30 @@
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Canvas.hpp>
 #include <nomad/game/EntityVariableContext.hpp>
+#include <nomad/game/PhysicsBody.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/VariablePersistence.hpp>
+#include <nomad/game/WindowObject.hpp>
 
+#include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
+#include <nomad/game/resource/Texture.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
+
+#include <nomad/interpreter/Interpreter.hpp>
+
+#include <nomad/modules/ScriptBindings.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/EnumType.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
-#include <nomad/system/SystemFunctions.hpp>
 
 #include <nomad/system/TempHeap.hpp>
 
@@ -58,10 +69,8 @@ Game::Game(GameOptions options) :
     m_options(std::move(options))
 {}
 
-std::unique_ptr<Game> Game::createHeadless(GameOptions options) {
-    auto game = std::unique_ptr<Game>(new Game(std::move(options)));
-    game->initializeHeadless();
-    return game;
+std::unique_ptr<Game> Game::createHeadless(Runtime* runtime, GameOptions options) {
+    return createForRuntime(runtime, std::move(options), true);
 }
 
 std::unique_ptr<Game> Game::createForRuntime(
@@ -95,6 +104,7 @@ void Game::initEngine()
     initDynamicVariables();
     initVariableContext();
     initFunctions();
+    initWindowProperties();
     initResourceManager();
 }
 
@@ -124,17 +134,18 @@ void Game::initialize()
     log::flush();
 }
 
-void Game::prepareScripts(std::function<void()> compile) {
-    loadSpritesAndCompileScripts(std::move(compile));
+CompilationResult Game::prepareScripts(std::function<CompilationResult()> compile) {
+    return loadSpritesAndCompileScripts(std::move(compile));
 }
 
-void Game::loadSpritesAndCompileScripts(std::function<void()> compile) {
+CompilationResult Game::loadSpritesAndCompileScripts(std::function<CompilationResult()> compile) {
     log::info("Loading sprites...");
 
     std::exception_ptr compilationFailure;
-    std::jthread compilationThread([&compile, &compilationFailure] {
+    CompilationResult compilation;
+    std::jthread compilationThread([&compile, &compilationFailure, &compilation] {
         try {
-            compile();
+            compilation = compile();
         } catch (...) {
             compilationFailure = std::current_exception();
         }
@@ -142,22 +153,15 @@ void Game::loadSpritesAndCompileScripts(std::function<void()> compile) {
 
     std::exception_ptr spriteFailure;
     const auto spriteStartTicks = SDL_GetTicks();
-    NomadIndex spriteCount = 0;
+    PreparedSpriteBatch sprites;
 
     try {
-        spriteCount = loadSprites();
+        sprites = prepareSprites();
     } catch (...) {
         spriteFailure = std::current_exception();
     }
 
     compilationThread.join();
-
-    if (!spriteFailure) {
-        log::info(
-            "Loaded " + toString(spriteCount) + " sprites in " +
-            toString(static_cast<NomadInteger>(SDL_GetTicks() - spriteStartTicks)) + "ms"
-        );
-    }
 
     if (spriteFailure && compilationFailure) {
         raiseError(
@@ -172,6 +176,19 @@ void Game::loadSpritesAndCompileScripts(std::function<void()> compile) {
     if (compilationFailure) {
         std::rethrow_exception(compilationFailure);
     }
+
+    if (!compilation.succeeded()) {
+        return compilation;
+    }
+
+    const auto spriteCount = sprites.sprites.size();
+    m_resourceManager->publishPreparedSprites(std::move(sprites));
+    log::info(
+        "Loaded " + toString(spriteCount) + " sprites in " +
+        toString(static_cast<NomadInteger>(SDL_GetTicks() - spriteStartTicks)) + "ms"
+    );
+
+    return compilation;
 }
 
 void Game::initializeHeadless()
@@ -193,6 +210,10 @@ void Game::initializeHeadless()
 
 Game::~Game() {
     releaseScriptState();
+    if (m_windowObject != nullptr) {
+        m_windowObject->detachGame();
+    }
+
     m_resourceManager.reset();
     m_canvas.reset();
 
@@ -216,8 +237,7 @@ Game::~Game() {
     // (including the error message buffer), which is allocated even when no subsystem was initialized.
     SDL_Quit();
 
-    m_virtualMachine.reset();
-    m_ownedRuntime.reset();
+    m_windowObject.reset();
     m_runtime = nullptr;
 }
 
@@ -234,6 +254,10 @@ void Game::releaseScriptState() {
         return true;
     });
     m_scenes.clear();
+    if (m_resourceManager != nullptr) {
+        m_resourceManager->releaseScriptState();
+    }
+
     m_currentContext.reset(nullptr, nullptr);
     m_onWindowClose.reset();
     m_onWindowGainFocus.reset();
@@ -243,10 +267,43 @@ void Game::releaseScriptState() {
     m_onWindowMove.reset();
     m_onWindowResize.reset();
     m_onWindowRestore.reset();
+    m_interpreter.reset();
+    m_virtualMachine = nullptr;
 }
 
 Runtime* Game::getRuntime() const {
     return m_runtime;
+}
+
+const Interpreter& Game::getInterpreter() const {
+    (void)getVirtualMachine();
+
+    return *m_interpreter;
+}
+
+VirtualMachine& Game::getVirtualMachine() const {
+    if (m_virtualMachine == nullptr) {
+        throw GameException("Game requires a host-provided virtual machine before script execution");
+    }
+
+    return *m_virtualMachine;
+}
+
+void Game::setVirtualMachine(VirtualMachine& machine) {
+    if (machine.getRuntime() != m_runtime) {
+        throw GameException("Game virtual machine must use the game's runtime");
+    }
+
+    if (m_virtualMachine != nullptr) {
+        if (m_virtualMachine != &machine) {
+            throw GameException("Game is already bound to another virtual machine");
+        }
+
+        return;
+    }
+
+    m_interpreter = std::make_unique<Interpreter>(machine);
+    m_virtualMachine = &machine;
 }
 
 ResourceManager* Game::getResources() const {
@@ -281,6 +338,12 @@ void Game::setWindowSize(const NomadInteger width, const NomadInteger height) {
 
 const Point& Game::getWindowSize() const {
     return m_windowSize;
+}
+
+void Game::setWindowTitle(const NomadString& title) {
+    if (!SDL_SetWindowTitle(m_window, title.c_str())) {
+        log::error("Unable to set window title: " + NomadString(SDL_GetError()));
+    }
 }
 
 void Game::centerWindow() const {
@@ -711,7 +774,7 @@ void Game::run() {
     }
 }
 
-void Game::executeWindowCallback(const std::shared_ptr<Closure>& callback, const std::vector<RuntimeValue>& args) {
+void Game::executeWindowCallback(const ClosureRef& callback, const std::vector<RuntimeValue>& args) {
     if (callback == nullptr) {
         return;
     }
@@ -758,7 +821,7 @@ void Game::executeFunction(const CallableId functionId, Scene *scene, Entity *th
         m_currentContext.addOtherEntity(otherEntity);
     }
 
-    m_virtualMachine->executeFunction(functionId);
+    getVirtualMachine().executeFunction(functionId);
 }
 
 void Game::executeFunction(
@@ -770,7 +833,7 @@ void Game::executeFunction(
 ) {
     m_currentContext.reset(scene, entity);
 
-    m_virtualMachine->executeFunction(functionId, args, returnValue);
+    getVirtualMachine().executeFunction(functionId, args, returnValue);
 }
 
 void Game::executeFunction(
@@ -783,7 +846,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(functionId, args);
+    getVirtualMachine().executeFunction(functionId, args);
 }
 
 void Game::executeFunction(
@@ -797,7 +860,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(functionId, args, returnValue);
+    getVirtualMachine().executeFunction(functionId, args, returnValue);
 }
 
 void Game::executeFunction(
@@ -815,7 +878,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(closure, args);
+    getVirtualMachine().executeFunction(closure, args);
 }
 
 void Game::executeFunction(
@@ -834,7 +897,7 @@ void Game::executeFunction(
     m_currentContext.reset(scene, entity);
     m_currentContext.setOtherEntities(others);
 
-    m_virtualMachine->executeFunction(closure, args, returnValue);
+    getVirtualMachine().executeFunction(closure, args, returnValue);
 }
 
 //
@@ -908,18 +971,18 @@ void Game::executeFunction(
 //     executeFunctionInNewContext(function_id, scene, entity, returnValue);
 // }
 
-bool Game::executePredicate(const CallableId functionId) const {
+bool Game::executePredicate(const Closure* closure) const {
     RuntimeValue return_value;
 
-    m_virtualMachine->executeFunction(functionId, {}, return_value);
+    getVirtualMachine().executeFunction(closure, {}, return_value);
 
     return return_value.getBooleanValue();
 }
 
 NomadId Game::createScene(
     const NomadString& sceneName,
-    const CallableId functionId,
-    std::unique_ptr<Closure> postCreateClosure
+    ClosureRef initClosure,
+    ClosureRef postCreateClosure
 ) {
     // Generate scene ID
     const auto sceneId = getNextSceneId();
@@ -927,7 +990,7 @@ NomadId Game::createScene(
     m_eventQueue.push(GameEventCreateScene {
         sceneId,
         sceneName,
-        functionId,
+        std::move(initClosure),
         std::move(postCreateClosure)
    });
 
@@ -974,14 +1037,14 @@ void Game::forEachScene(const std::function<void(Scene*)>& callback) const {
 
 NomadId Game::addEntityToScene(
     const NomadId sceneId,
-    const CallableId initFunctionId,
+    ClosureRef initClosure,
     const NomadFloat x,
     const NomadFloat y,
     const NomadFloat width,
     const NomadFloat height,
     const NomadInteger layer,
     const NomadString& text,
-    std::unique_ptr<Closure> postCreateClosure
+    ClosureRef postCreateClosure
 ) {
     const auto scene = getSceneById(sceneId);
 
@@ -994,7 +1057,7 @@ NomadId Game::addEntityToScene(
     m_eventQueue.push(GameEventCreateEntity{
         entityId,
         sceneId,
-        initFunctionId,
+        std::move(initClosure),
         x,
         y,
         width,
@@ -1014,14 +1077,14 @@ void Game::removeEntityFromScene(const NomadId sceneId, const NomadId entityId) 
     });
 }
 
-void Game::dispatchEvent(const EventDispatch& dispatch) {
-    if (dispatch.eventId == EventId::INVALID) {
+void Game::dispatchEvent(const DelegateDispatch& dispatch) {
+    if (dispatch.delegateId == DelegateId::INVALID) {
         log::error("Cannot dispatch event: invalid event id");
         return;
     }
 
-    if (!m_runtime->getEventDefinition(dispatch.eventId)) {
-        log::error("Cannot dispatch event: event id " + toString(dispatch.eventId.id) + " not found");
+    if (!m_runtime->getDelegateDefinition(dispatch.delegateId)) {
+        log::error("Cannot dispatch event: event id " + toString(dispatch.delegateId.id) + " not found");
         return;
     }
 
@@ -1061,12 +1124,12 @@ void Game::triggerEntityEvent(const NomadId sceneId, const NomadId entityId, con
 }
 
 void Game::triggerEntityEvent(
-    const EventId eventId,
+    const DelegateId eventId,
     const NomadId sceneId,
     const NomadId entityId,
     std::vector<RuntimeValue> args
 ) {
-    if (const auto* event = m_runtime->getEventDefinition(eventId)) {
+    if (const auto* event = m_runtime->getDelegateDefinition(eventId)) {
        triggerEntityEvent(sceneId, entityId, event->name, std::move(args));
     } else {
         log::warning("Event ID " + toString(eventId.id) + " not found");
@@ -1098,7 +1161,7 @@ void Game::scheduleEntityCallback(
     const NomadId entityId,
     const NomadInteger frameCount,
     const NomadBoolean repeat,
-    const CallableId callback)
+    ClosureRef callback)
 {
     m_eventQueue.push(GameEventTriggerEntityCallback {
         sceneId,
@@ -1106,7 +1169,7 @@ void Game::scheduleEntityCallback(
         frameCount,
         m_currentFrame + frameCount,
         repeat,
-        callback
+        std::move(callback)
     });
 }
 
@@ -1236,12 +1299,10 @@ void Game::initResourcePath() {
 void Game::initRuntime() {
     log::info("Initializing function runtime");
 
-    if (m_runtime == nullptr) {
-        m_ownedRuntime = std::make_unique<Runtime>();
-        m_runtime = m_ownedRuntime.get();
-        registerSystemFunctions(m_runtime);
-    }
-    m_virtualMachine = m_runtime->createVirtualMachine();
+    generated::game::registerTextureType<Texture>(*m_runtime);
+    generated::game::registerPhysicsWorldType<PhysicsWorld>(*m_runtime);
+    generated::game::registerPhysicsBodyType<PhysicsBody>(*m_runtime);
+    generated::game::registerFontType<FontObject>(*m_runtime);
 
     for (const auto* hubName : {
         "game",
@@ -1269,20 +1330,84 @@ void Game::initObjects() {
         raiseError("Failed to create Audio type");
     }
 
-    if (m_runtime->registerClass(
-        "Font", ClassMode::Closed,
-        NomadDoc("A font at a specific point size for displaying text.")
+    const auto hubId = m_runtime->getHubId("game");
+    if (m_runtime->registerHubClass(
+        hubId,
+        "Scene",
+        ClassMode::Closed,
+        NomadDoc("A reference to an existing scene. References become unavailable when the scene is removed.")
     ).isInvalid()) {
-        raiseError("Failed to create Font type");
+        raiseError("Failed to create Scene type");
+    }
+
+    const auto windowTypeId = m_runtime->registerHubClass(
+        hubId, "Window", 
+        ClassMode::Closed,
+        NomadDoc("The game window. References share live state; new windows cannot be constructed.")
+    );
+    const auto mouseTypeId = m_runtime->registerHubClass(
+        hubId, "WindowMouse", 
+        ClassMode::Closed,
+        NomadDoc("The live mouse position and movement for the game window.")
+    );
+    const auto resolutionTypeId = m_runtime->registerHubClass(
+        hubId, "WindowResolution", 
+        ClassMode::Closed,
+        NomadDoc("The live logical resolution of the game window.")
+    );
+
+    if (windowTypeId.isInvalid() || mouseTypeId.isInvalid() || resolutionTypeId.isInvalid()) {
+        raiseError("Failed to create window types");
+    }
+
+    const auto* windowType = m_runtime->getTypeByName("game.Window");
+    m_windowObject = WindowObjectRef::adopt(new WindowObject(*this));
+    RuntimeValue windowValue;
+    windowValue.setObjectValue(m_windowObject.get());
+    m_windowObject->addRef();
+    const RuntimeValueGuard windowValueOwner(*windowType, &windowValue);
+    
+    if (m_runtime->registerHubConstant(hubId, "window", windowValue, windowType).isInvalid()) {
+        raiseError("Failed to register game.window");
     }
 }
 
 void Game::initEvents() const {
     log::info("Initializing events");
 
-    m_runtime->registerEvent("update", {});
-    m_runtime->registerEvent("beforeUpdate", {});
-    m_runtime->registerEvent("afterUpdate", {});
+    m_runtime->registerDelegate("update", {});
+    m_runtime->registerDelegate("beforeUpdate", {});
+    m_runtime->registerDelegate("afterUpdate", {});
+}
+
+void Game::registerBodyFunctions() {
+    const auto* type = m_runtime->getTypeByName("body");
+    const auto* bodyType = type != nullptr ? type->asEnum() : nullptr;
+    if (bodyType == nullptr) {
+        throw GameException("Game body functions require the script-declared body enum");
+    }
+
+    for (const auto& [name, expected] : {
+        std::pair{"static", BodyType::Static},
+        std::pair{"dynamic", BodyType::Dynamic},
+        std::pair{"kinematic", BodyType::Kinematic}
+    }) {
+        auto value = NomadInteger{0};
+        if (!bodyType->getValueByName(name, value) || value != static_cast<NomadInteger>(expected)) {
+            throw GameException("Game body enum has incompatible value '" + NomadString(name) + "'");
+        }
+    }
+
+    initThisEntityBodyFunctions();
+    initOtherEntityBodyFunctions();
+}
+
+void Game::registerFontFunctions() {
+    initGameFontFunctions();
+    initThisEntityFontFunctions();
+    initOtherEntityFontFunctions();
+    initThisFontDynamicVariables();
+    initOtherFontDynamicVariables();
 }
 
 void Game::initFunctions() {
@@ -1293,6 +1418,7 @@ void Game::initFunctions() {
     initInputFunctions();
     initOtherEntityFunctions();
     initSceneFunctions();
+    initSceneMethods();
     initSystemFunctions();
     initThisEntityFunctions();
     initWindowFunctions();
@@ -1306,7 +1432,6 @@ void Game::initDynamicVariables() {
     initOtherDynamicVariables();
     initSceneDynamicVariables();
     initThisDynamicVariables();
-    initWindowDynamicVariables();
 }
 
 void Game::initVariableContext() {
@@ -1371,11 +1496,6 @@ void Game::initEnums() {
         {"top", static_cast<NomadInteger>(VerticalAlignment::Top)},
         {"center", static_cast<NomadInteger>(VerticalAlignment::Center)},
         {"bottom", static_cast<NomadInteger>(VerticalAlignment::Bottom)},
-    });
-    createEnum("body", {
-        {"static", static_cast<NomadInteger>(BodyType::Static)},
-        {"dynamic", static_cast<NomadInteger>(BodyType::Dynamic)},
-        {"kinematic", static_cast<NomadInteger>(BodyType::Kinematic)},
     });
     createEnum("cardinal", {
         {"north", static_cast<NomadInteger>(Cardinal::North)},
@@ -1480,12 +1600,12 @@ void Game::loadTextIntoConst(const NomadString& languageCode) const {
     }
 }
 
-NomadIndex Game::loadSprites() {
+PreparedSpriteBatch Game::prepareSprites() {
     const auto directories = m_options.sprites.directories.value_or(
         std::vector<NomadPath>{"sprites"}
     );
 
-    return m_resourceManager->loadSpriteRoots(
+    return m_resourceManager->prepareSpriteRoots(
         directories,
         m_options.sprites.directories.has_value(),
         m_options.sprites.maxTextureSize.value_or(2048),
@@ -1584,7 +1704,7 @@ void Game::executeEntry() {
 
     try {
         m_currentContext.reset(nullptr, nullptr);
-        m_virtualMachine->executeFunction(initFunctionId);
+        getVirtualMachine().executeFunction(initFunctionId);
     } catch (std::exception& e) {
         raiseError(
             "Failed to execute entry function '" + m_options.entryFunction + "': " + e.what()
@@ -1651,8 +1771,8 @@ bool Game::processGameEventCreateScene(const GameEventCreateScene &event) {
 
     m_scenes.push_back(std::move(scene));
 
-    if (!event.initFunctionId.isInvalid()) {
-        executeFunction(event.initFunctionId, scenePtr, nullptr);
+    if (event.initClosure != nullptr) {
+        executeFunction(event.initClosure.get(), scenePtr, nullptr);
     } else {
         log::error("No init function for scene " + toString(event.sceneId));
     }
@@ -1689,7 +1809,7 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
     } else {
 
         auto entity = std::make_unique<Entity>(
-            scene,
+            *scene,
             m_thisEntityVariableMap,
             event.entityId,
             event.x,
@@ -1714,15 +1834,11 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
             return true;
         }
 
-        if (!event.initFunctionId.isInvalid()) {
+        if (event.initClosure != nullptr) {
             // Set entity name to be the name of its init function.
-            auto function = m_runtime->getScriptFunction(event.initFunctionId);
-            
-            if (function) {
-                entityPtr->setName(function->getName());
-            }
-            
-            executeFunction(event.initFunctionId, scene, entityPtr);
+            entityPtr->setName(event.initClosure->getFunction()->getQualifiedName());
+
+            executeFunction(event.initClosure.get(), scene, entityPtr);
         } else {
             log::error("No init function for entity " + toString(event.entityId) + " in scene " + toString(event.sceneId));
         }
@@ -1845,7 +1961,7 @@ bool Game::processGameEventTriggerEntityCallback(const GameEventTriggerEntityCal
         return true;
     }
 
-    executeFunction(event.functionId, scene, entity);
+    executeFunction(event.closure.get(), scene, entity);
 
     if (event.repeat) {
         scheduleEntityCallback(
@@ -1853,7 +1969,7 @@ bool Game::processGameEventTriggerEntityCallback(const GameEventTriggerEntityCal
             event.entityId,
             event.frameCount,
             event.repeat,
-            event.functionId
+            event.closure
         );
     }
 

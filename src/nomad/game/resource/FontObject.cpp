@@ -61,7 +61,7 @@ TTF_Font* FontObject::getTtfFont() const {
     return m_font;
 }
 
-Texture* FontObject::generateTexture(
+TextureRef FontObject::generateTexture(
     const Canvas* canvas,
     const NomadString& text,
     const Color& color,
@@ -77,7 +77,7 @@ Texture* FontObject::generateTexture(
 
     if (text.empty()) {
         // Create a 1x1 texture
-        return new Texture("", canvas->getGame(), 1, 1);
+        return TextureRef::adopt(new Texture("", *canvas->getGame(), 1, 1));
     }
 
     const auto fontHeight = getFontHeight();
@@ -215,17 +215,11 @@ Texture* FontObject::generateTexture(
         }
     }
 
-    auto texture = SDL_CreateTextureFromSurface(canvas->getSdlRenderer(), surface);
-
-    if (texture == nullptr) {
-        const NomadString error_message = SDL_GetError();
-
-        log::error("Failed to create texture from surface. Reason: " + error_message);
-    }
+    auto texture = SdlTexturePtr(SDL_CreateTextureFromSurface(canvas->getSdlRenderer(), surface));
 
     SDL_DestroySurface(surface);
 
-    return new Texture(text, texture);
+    return TextureRef::adopt(new Texture(text, *canvas->getGame(), std::move(texture)));
 }
 
 NomadInteger FontObject::getTextWidth(const NomadChar* text) const {

@@ -2,10 +2,19 @@
 
 #include <nomad/system/Module.hpp>
 
+#include <nomad/compiler/CompilerContext.hpp>
+
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameConfiguration.hpp>
 #include <nomad/game/GamePackaging.hpp>
 #include <nomad/game/GameResourceCheck.hpp>
+#include <nomad/game/PhysicsBody.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
+
+#include <nomad/game/resource/FontObject.hpp>
+#include <nomad/game/resource/Texture.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
@@ -87,8 +96,33 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     const auto game = createGame(*context);
     callbacks->shutdown = [game] { game->releaseScriptState(); };
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
+    callbacks->parse = [game, registered = false](nomad::CompilerContext* compilerContext) mutable {
+        if (!registered && !compilerContext->hasError()) {
+            nomad::generated::game::bindTextureMembers<nomad::Texture>(*compilerContext->getRuntime());
+            nomad::generated::game::bindPhysicsWorldMembers<nomad::PhysicsWorld>(*compilerContext->getRuntime());
+            nomad::generated::game::bindPhysicsBodyMembers<nomad::PhysicsBody>(*compilerContext->getRuntime());
+            nomad::generated::game::bindFontMembers<nomad::FontObject>(*compilerContext->getRuntime());
+            game->registerBodyFunctions();
+            game->registerFontFunctions();
+            registered = true;
+        }
+    };
+    callbacks->compilationCompleted = [game, context](nomad::CompilerContext* compilerContext) {
+        if (compilerContext->hasError()) {
+            return;
+        }
+
+        if (nomad::isExecutionMode(context->mode)) {
+            if (context->virtualMachine == nullptr) {
+                throw nomad::GameException("Game module requires the host's application virtual machine");
+            }
+
+            game->setVirtualMachine(*context->virtualMachine);
+        }
+    };
+
     if (context->mode == nomad::ModuleMode::Application) {
-        callbacks->prepareCompilation = [game, context] { game->prepareScripts(context->compileScripts); };
+        callbacks->prepareCompilation = [game, context] { (void)game->prepareScripts(context->compileScripts); };
         callbacks->run = [game] { return runModule(*game); };
         callbacks->exit = [game] { game->quit(); };
     }

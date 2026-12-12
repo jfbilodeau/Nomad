@@ -22,13 +22,19 @@ class CompilerContext;
 class Logger;
 class NomadConfiguration;
 class Runtime;
+class VirtualMachine;
 struct ProjectMetadata;
 
 enum class ModuleMode {
     Application = 1,
     Analysis,
-    Packaging
+    Packaging,
+    Test
 };
+
+[[nodiscard]] constexpr bool isExecutionMode(const ModuleMode mode) {
+    return mode == ModuleMode::Application || mode == ModuleMode::Test;
+}
 
 struct ModuleContext {
     Runtime* runtime;
@@ -42,8 +48,9 @@ struct ModuleContext {
     std::span<const NomadString> arguments;
     std::function<void(int)> requestExit;
     std::function<bool()> pollExit;
-    std::function<void()> compileScripts;
+    std::function<CompilationResult()> compileScripts;
     const ProjectMetadata* projectMetadata;
+    VirtualMachine* virtualMachine = nullptr;
 };
 
 struct ModulePackageContext {
@@ -81,5 +88,13 @@ struct ModuleCallbacks {
 };
 
 using RegisterModuleFn = void(ModuleContext*, ModuleCallbacks*);
+
+struct ModuleBindingCallbacks {
+    void (*registerBindings)(Runtime&);
+    void (*releaseBindings)() noexcept;
+    void (*bindImplementations)(Runtime&) = nullptr;
+};
+
+using GetModuleBindingsFn = const ModuleBindingCallbacks&();
 
 } // namespace nomad

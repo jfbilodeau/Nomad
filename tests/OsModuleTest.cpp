@@ -18,6 +18,7 @@
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
+#include <ModuleTestFixture.hpp>
 #include <TestDirectory.hpp>
 
 #include <boost/dll/runtime_symbol_info.hpp>
@@ -186,7 +187,7 @@ BOOST_AUTO_TEST_CASE(bindings_and_collection_contents_are_read_only_in_both_exec
     TestDirectory directory("nomad_os_read_only");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"os"});
     const std::vector<NomadString> assignments{
-        "os.argv = new Array<string> 1",
+        "os.argv = new string[1]",
         "os.env = new Map<string string>",
         "os.platform = os.Platform.Windows",
         "os.architecture = os.Architecture.X64",
@@ -235,10 +236,10 @@ BOOST_AUTO_TEST_CASE(no_separator_means_no_application_arguments_and_packaging_h
 BOOST_AUTO_TEST_CASE(empty_environment_values_are_preserved_and_snapshots_are_independent) {
     EnvironmentRestore restore;
     BOOST_REQUIRE(boost::nowide::setenv(ENVIRONMENT_NAME, "", 1) == 0);
-    TestDirectory directory("nomad_os_empty_environment");
+    ModuleTestFixture fixture;
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"os"});
-    auto first = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Application);
-    auto* firstEnvironment = constant(*first->getRuntime(), "os.env").asObject<MapObject>();
+    auto& first = fixture.start(modules, ModuleMode::Application);
+    auto* firstEnvironment = constant(*first.getRuntime(), "os.env").asObject<MapObject>();
 #if !defined(_WIN32)
     // The Windows C runtime may remove variables assigned an empty value.
     BOOST_TEST(firstEnvironment->contains(ENVIRONMENT_NAME));
@@ -248,12 +249,15 @@ BOOST_AUTO_TEST_CASE(empty_environment_values_are_preserved_and_snapshots_are_in
     value.freeObjectValue();
 #endif
     BOOST_REQUIRE(boost::nowide::setenv(ENVIRONMENT_NAME, "second snapshot", 1) == 0);
-    auto second = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Application);
-    auto* secondEnvironment = constant(*second->getRuntime(), "os.env").asObject<MapObject>();
-    BOOST_TEST(firstEnvironment != secondEnvironment);
     (void)firstEnvironment->remove(ENVIRONMENT_NAME);
     BOOST_TEST(!firstEnvironment->contains(ENVIRONMENT_NAME));
+    auto& second = fixture.start(modules, ModuleMode::Application);
+    auto* secondEnvironment = constant(*second.getRuntime(), "os.env").asObject<MapObject>();
     BOOST_TEST(secondEnvironment->contains(ENVIRONMENT_NAME));
+    RuntimeValue secondValue;
+    secondEnvironment->getValue(ENVIRONMENT_NAME, secondValue);
+    BOOST_TEST(NomadString(secondValue.getStringValue()) == "second snapshot");
+    secondValue.freeObjectValue();
 }
 
 BOOST_AUTO_TEST_CASE(snapshot_objects_are_released_with_the_runtime) {
@@ -262,7 +266,7 @@ BOOST_AUTO_TEST_CASE(snapshot_objects_are_released_with_the_runtime) {
     {
         auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
     }
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         auto host = ModuleHost::create({}, directory.getPath(), modules,
             {"--", "owned 日本語"}, ModuleMode::Application);
@@ -271,7 +275,7 @@ BOOST_AUTO_TEST_CASE(snapshot_objects_are_released_with_the_runtime) {
         RuntimeValue result;
         virtualMachine->executeFunction(host->getRuntime()->getScriptFunctionId("main"), {}, result);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(collection_constants_survive_compiler_destruction_and_interpreter_reads) {

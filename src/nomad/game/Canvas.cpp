@@ -77,8 +77,9 @@ void Canvas::renderSprite(const Sprite* sprite, const Coord x, const Coord y, co
 
     const auto& source = frame;
 
-    const auto left = x + static_cast<Coord>(sprite->getSource().getLeft());
-    const auto top = y + static_cast<Coord>(sprite->getSource().getTop());
+    const auto spriteSource = sprite->getSource();
+    const auto left = x + static_cast<Coord>(spriteSource.getLeft());
+    const auto top = y + static_cast<Coord>(spriteSource.getTop());
     const auto destination = RectangleF(
         left,
         top,

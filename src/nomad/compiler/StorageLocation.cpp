@@ -10,10 +10,10 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/CompositeType.hpp>
-#include <nomad/script/Property.hpp>
 #include <nomad/script/ScriptCallableBase.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
+#include <nomad/script/Variable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 namespace nomad {
@@ -47,17 +47,17 @@ StorageLocation::StorageLocation(Expression* value, const VariableId variable):
     m_root.valueType = m_type;
 }
 
-StorageLocation::StorageLocation(const Property* property):
+StorageLocation::StorageLocation(const Variable* property):
     m_type(property != nullptr ? property->getValueType() : nullptr),
     m_objectProperty(property) {
     if (property == nullptr || !property->getOwnerType()->isClass() ||
-        property->asNativeProperty() != nullptr || m_type == nullptr || !m_type->isStruct()) {
+        m_type == nullptr || !m_type->isStruct()) {
         throw NomadBug("Object storage location requires a stored class-owned struct property");
     }
     m_root.valueType = m_type;
 }
 
-StorageLocation::StorageLocation(Expression* owner, const Property* property):
+StorageLocation::StorageLocation(Expression* owner, const Variable* property):
     StorageLocation(property) {
     if (owner == nullptr || owner->getType() != property->getOwnerType()) {
         throw NomadBug("Object storage location requires a resolved matching class owner");
@@ -69,13 +69,12 @@ const Type* StorageLocation::getType() const {
     return m_type;
 }
 
-StorageLocation StorageLocation::getProperty(const Property& property) const {
-    if (!m_type->isStruct() || property.getOwnerType() != m_type ||
-        property.asNativeProperty() != nullptr) {
+StorageLocation StorageLocation::getVariable(const Variable& property) const {
+    if (!m_type->isStruct() || property.getOwnerType() != m_type) {
         throw NomadBug("Storage property requires matching stored struct metadata");
     }
     auto storage = *this;
-    storage.m_properties.push_back(&property);
+    storage.m_variables.push_back(&property);
     storage.m_type = property.getValueType();
     return storage;
 }
@@ -127,7 +126,8 @@ InterpreterValue StorageLocation::withReceiver(
             throw NomadBug("Stored receiver location requires an enclosing object");
         }
         const auto owner = m_owner != nullptr ? m_owner->evaluate(context) : enclosing->getValue();
-        auto* object = dynamic_cast<ScriptObject*>(owner.getValue().getObjectValue());
+        auto* instance = owner.getValue().getObjectValue();
+        auto* object = instance != nullptr ? instance->asScriptObject() : nullptr;
         if (object == nullptr || object->getClassType() != m_objectProperty->getOwnerType()) {
             context.getVirtualMachine()->fault("Stored property receiver has no matching field storage");
         }
@@ -189,7 +189,7 @@ InterpreterValue StorageLocation::withReceiver(
 
 NomadIndex StorageLocation::getPropertyOffset() const {
     auto offset = NomadIndex{0};
-    for (const auto* property : m_properties) {
+    for (const auto* property : m_variables) {
         offset += property->getOwnerType()->getFieldOffset(property->getId());
     }
     return offset;

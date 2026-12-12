@@ -110,7 +110,7 @@ BOOST_AUTO_TEST_CASE(all_logging_functions_are_registered_as_local_hub_members) 
                 for (const auto id : functions->ids) {
                     const auto* function = runtime.getNativeFunction(id);
                     BOOST_REQUIRE(function != nullptr);
-                    BOOST_TEST(function->getName() == "log." + NomadString(name));
+                    BOOST_TEST(function->getQualifiedName() == "log." + NomadString(name));
                 }
                 BOOST_TEST(runtime.getNativeFunctionId(name).isInvalid());
             }
@@ -263,12 +263,18 @@ BOOST_AUTO_TEST_CASE(missing_script_definitions_and_stale_bindings_fail_compilat
             const auto compilation = host->compileSources(sources, mode == ModuleMode::Analysis ?
                 CompilationTarget::Analysis : CompilationTarget::Executable);
             BOOST_TEST(!compilation.succeeded());
+            auto diagnostics = NomadString{};
+            for (const auto& diagnostic : compilation.diagnostics) {
+                diagnostics += formatDiagnostic(diagnostic) + "\n";
+            }
+
             BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [&](const auto& diagnostic) {
                 return missingDefinitions ?
                     diagnostic.message.find("Cannot resolve") != NomadString::npos :
-                    diagnostic.message.find("Script binding contract") != NomadString::npos &&
-                        diagnostic.message.find("maxFiles") != NomadString::npos;
-            }));
+                    diagnostic.message.find(
+                        "Type adapter: stored field mismatch for 'log.FileSinkConfiguration.maxFiles'"
+                    ) != NomadString::npos;
+            }), diagnostics);
         }
     }
 }

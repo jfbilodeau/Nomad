@@ -32,13 +32,15 @@ BOOST_AUTO_TEST_SUITE(language_constants)
 
 BOOST_AUTO_TEST_CASE(unsupported_constant_types_do_not_publish_or_retain_values)
 {
-    Runtime runtime;
-    Runtime otherRuntime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     auto& manager = runtime.getTypeManager();
     std::vector<const Type*> invalidTypes{
-        nullptr, runtime.getVoidType(), runtime.getFileNameType(), otherRuntime.getIntegerType()
+        nullptr, runtime.getVoidType(), runtime.getFunctionNameType(), otherRuntime.getIntegerType()
     };
     for (auto fieldCount = 0; fieldCount < 4; ++fieldCount) {
         const auto id = manager.registerStruct("Rejected" + std::to_string(fieldCount));
@@ -46,7 +48,7 @@ BOOST_AUTO_TEST_CASE(unsupported_constant_types_do_not_publish_or_retain_values)
         const auto* type = manager.getType(id).value();
         if (fieldCount < 3) {
             for (auto index = 0; index < fieldCount; ++index) {
-                BOOST_REQUIRE(manager.registerScriptStructProperty(
+                BOOST_REQUIRE(manager.registerScriptStructVariable(
                     id, "field" + std::to_string(index), runtime.getIntegerType()
                 ).isValid());
             }
@@ -77,7 +79,8 @@ BOOST_AUTO_TEST_CASE(unsupported_constant_types_do_not_publish_or_retain_values)
 
 BOOST_AUTO_TEST_CASE(constant_ids_support_registration_lookup_iteration_and_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getConstantId("missing") == ConstantId::INVALID);
     auto originalCount = NomadIndex{0};
     for (auto id = runtime.getFirstConstantId(); id.isValid(); id = runtime.getNextConstantId(id)) {
@@ -129,7 +132,8 @@ BOOST_AUTO_TEST_CASE(constant_ids_support_registration_lookup_iteration_and_cata
 
 BOOST_AUTO_TEST_CASE(constant_loads_encode_typed_ids_for_all_expression_targets)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerConstant("answer", RuntimeValue{NomadInteger{42}}, runtime.getIntegerType());
     BOOST_REQUIRE(id.isValid());
     auto compiler = runtime.createCompiler();

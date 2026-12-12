@@ -5,11 +5,12 @@
 #include <nomad/log/Logger.hpp>
 #include <nomad/log/MemorySink.hpp>
 
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/EnumType.hpp>
-#include <nomad/script/Event.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/TypeManager.hpp>
@@ -68,7 +69,8 @@ private:
 BOOST_AUTO_TEST_SUITE(type_manager)
 
 BOOST_AUTO_TEST_CASE(catalog_only_class_names_are_opaque_and_never_join_hubs) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("opaque", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
@@ -94,7 +96,8 @@ BOOST_AUTO_TEST_CASE(catalog_only_class_names_are_opaque_and_never_join_hubs) {
 }
 
 BOOST_AUTO_TEST_CASE(catalog_only_declarations_do_not_publish_enum_values_or_type_families) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("catalogOnly", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
@@ -126,7 +129,8 @@ BOOST_AUTO_TEST_CASE(catalog_only_declarations_do_not_publish_enum_values_or_typ
 }
 
 BOOST_AUTO_TEST_CASE(catalog_only_events_keep_opaque_names_without_hub_publication) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("eventCatalog", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
@@ -137,41 +141,42 @@ BOOST_AUTO_TEST_CASE(catalog_only_events_keep_opaque_names_without_hub_publicati
         runtime.getIntegerType()
     );
     BOOST_REQUIRE(constantId.isValid());
-    BOOST_TEST(manager.getFirstEventId() == EventId::INVALID);
-    BOOST_TEST(manager.getEventId("missing") == EventId::INVALID);
-    for (const auto id : {EventId::INVALID, EventId{-2}, EventId{0}, EventId{NOMAD_ID_MAX}}) {
-        BOOST_TEST(manager.getEventDefinition(id) == nullptr);
+    BOOST_TEST(manager.getFirstDelegateId() == DelegateId::INVALID);
+    BOOST_TEST(manager.getDelegateId("missing") == DelegateId::INVALID);
+    for (const auto id : {DelegateId::INVALID, DelegateId{-2}, DelegateId{0}, DelegateId{NOMAD_ID_MAX}}) {
+        BOOST_TEST(manager.getDelegateDefinition(id) == nullptr);
     }
 
     auto expectedId = NomadId{0};
     for (const auto* name : {"", "$opaque", "eventCatalog", "eventCatalog.taken", "eventCatalog.private", "with spaces"}) {
         const auto typeId = TypeId{toNomadId(manager.getTypeCount())};
-        std::vector<EventParameter> parameters{{"value", runtime.getIntegerType()->getId(), "int"}};
-        const auto id = manager.createEvent(name, parameters);
-        BOOST_REQUIRE(id == EventId{expectedId});
-        const auto* declaration = manager.getEventDefinition(id);
+        std::vector<DelegateParameter> parameters{{"value", runtime.getIntegerType()->getId(), "int"}};
+        const auto id = manager.createDelegate(name, parameters);
+        BOOST_REQUIRE(id == DelegateId{expectedId});
+        const auto* declaration = manager.getDelegateDefinition(id);
         BOOST_REQUIRE(declaration != nullptr);
-        BOOST_TEST(runtime.getEventDefinition(id) == declaration);
-        BOOST_TEST(runtime.getEventId(name) == id);
+        BOOST_TEST(runtime.getDelegateDefinition(id) == declaration);
+        BOOST_TEST(runtime.getDelegateId(name) == id);
         BOOST_TEST(declaration->name == name);
         BOOST_TEST(declaration->doc.empty());
         BOOST_REQUIRE(declaration->parameters.size() == 1U);
-        const auto* type = manager.getType(typeId).value()->asEvent();
+        const auto* type = manager.getType(typeId).value()->asDelegate();
         BOOST_REQUIRE(type != nullptr);
-        BOOST_TEST(type->getEventName() == name);
+        BOOST_TEST(type->getDelegateName() == name);
         parameters.front() = {"changed", TypeId::INVALID, "changed"};
         BOOST_TEST(declaration->parameters.front().name == "value");
         BOOST_TEST(declaration->parameters.front().typeId == runtime.getIntegerType()->getId());
         BOOST_TEST(declaration->parameters.front().typeName == "int");
         RuntimeValue value;
+        const RuntimeValueGuard valueOwner(*type, &value);
         type->initValue(&value);
         NomadString text;
         type->toString(&value, text);
         BOOST_TEST(text == NomadString{name} + " value:int");
         const auto typeCount = manager.getTypeCount();
-        BOOST_TEST(manager.createEvent(name, {}).isInvalid());
+        BOOST_TEST(manager.createDelegate(name, {}).isInvalid());
         BOOST_TEST(manager.getTypeCount() == typeCount);
-        BOOST_TEST(manager.getEventDefinition(id) == declaration);
+        BOOST_TEST(manager.getDelegateDefinition(id) == declaration);
         ++expectedId;
     }
 
@@ -185,23 +190,24 @@ BOOST_AUTO_TEST_CASE(catalog_only_events_keep_opaque_names_without_hub_publicati
 }
 
 BOOST_AUTO_TEST_CASE(public_events_share_catalog_ids_without_adopting_private_declarations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
-    const auto first = runtime.registerEvent(
+    const auto first = runtime.registerDelegate(
         "eventOwnership.first",
         {{"value", runtime.getIntegerType()->getId(), "int"}}
     );
-    const auto privateId = manager.createEvent("eventOwnership.private", {});
-    const auto child = runtime.registerEvent("eventOwnership.child.changed", {});
-    BOOST_REQUIRE(first == EventId{0});
-    BOOST_REQUIRE(privateId == EventId{1});
-    BOOST_REQUIRE(child == EventId{2});
-    const auto* declaration = manager.getEventDefinition(first);
+    const auto privateId = manager.createDelegate("eventOwnership.private", {});
+    const auto child = runtime.registerDelegate("eventOwnership.child.changed", {});
+    BOOST_REQUIRE(first == DelegateId{0});
+    BOOST_REQUIRE(privateId == DelegateId{1});
+    BOOST_REQUIRE(child == DelegateId{2});
+    const auto* declaration = manager.getDelegateDefinition(first);
     BOOST_REQUIRE(declaration != nullptr);
     const auto* parameterAddress = &declaration->parameters.front();
-    BOOST_TEST(runtime.getFirstEventId() == manager.getFirstEventId());
-    BOOST_TEST(runtime.getNextEventId(first) == privateId);
-    BOOST_TEST(runtime.registerEvent("eventOwnership.private", {}).isInvalid());
+    BOOST_TEST(runtime.getFirstDelegateId() == manager.getFirstDelegateId());
+    BOOST_TEST(runtime.getNextDelegateId(first) == privateId);
+    BOOST_TEST(runtime.registerDelegate("eventOwnership.private", {}).isInvalid());
     const auto ownerId = runtime.registerHub("eventOwnership", HubMode::Opened);
     BOOST_REQUIRE(ownerId.isValid());
     const auto childId = runtime.registerHub("eventOwnership.child", HubMode::Opened);
@@ -212,19 +218,19 @@ BOOST_AUTO_TEST_CASE(public_events_share_catalog_ids_without_adopting_private_de
     BOOST_TEST(owner->getMember("child.changed") == nullptr);
     BOOST_REQUIRE(owner->getMember("first") != nullptr);
     BOOST_REQUIRE(childHub->getMember("changed") != nullptr);
-    BOOST_TEST(std::get<EventId>(*owner->getMember("first")) == first);
-    BOOST_TEST(std::get<EventId>(*childHub->getMember("changed")) == child);
+    BOOST_TEST(std::get<DelegateId>(*owner->getMember("first")) == first);
+    BOOST_TEST(std::get<DelegateId>(*childHub->getMember("changed")) == child);
 
     auto last = child;
     for (auto index = 0; index < 64; ++index) {
         const auto name = "eventOwnership.extra" + std::to_string(index);
-        last = index % 2 == 0 ? manager.createEvent(name, {}) : runtime.registerEvent(name, {});
-        BOOST_REQUIRE(last == EventId{toNomadId(index + 3)});
+        last = index % 2 == 0 ? manager.createDelegate(name, {}) : runtime.registerDelegate(name, {});
+        BOOST_REQUIRE(last == DelegateId{toNomadId(index + 3)});
     }
 
     BOOST_REQUIRE(runtime.registerHub("eventOwnershipGrowth", HubMode::Opened).isValid());
-    BOOST_TEST(manager.getEventDefinition(first) == declaration);
-    BOOST_TEST(runtime.getEventDefinition(first) == declaration);
+    BOOST_TEST(manager.getDelegateDefinition(first) == declaration);
+    BOOST_TEST(runtime.getDelegateDefinition(first) == declaration);
     BOOST_TEST(&declaration->parameters.front() == parameterAddress);
     BOOST_TEST(declaration->parameters.front().name == "value");
     for (auto index = 0; index < 64; ++index) {
@@ -233,44 +239,48 @@ BOOST_AUTO_TEST_CASE(public_events_share_catalog_ids_without_adopting_private_de
             BOOST_TEST(member == nullptr);
         } else {
             BOOST_REQUIRE(member != nullptr);
-            BOOST_TEST(std::get<EventId>(*member) == EventId{toNomadId(index + 3)});
+            BOOST_TEST(std::get<DelegateId>(*member) == DelegateId{toNomadId(index + 3)});
         }
     }
 
     auto count = NomadIndex{0};
-    for (auto id = manager.getFirstEventId(); id.isValid(); id = manager.getNextEventId(id)) {
+    for (auto id = manager.getFirstDelegateId(); id.isValid(); id = manager.getNextDelegateId(id)) {
         BOOST_REQUIRE(count < 67U);
-        BOOST_TEST(id == EventId{toNomadId(count)});
-        BOOST_TEST(runtime.getEventDefinition(id) == manager.getEventDefinition(id));
-        BOOST_TEST(runtime.getNextEventId(id) == manager.getNextEventId(id));
+        BOOST_TEST(id == DelegateId{toNomadId(count)});
+        BOOST_TEST(runtime.getDelegateDefinition(id) == manager.getDelegateDefinition(id));
+        BOOST_TEST(runtime.getNextDelegateId(id) == manager.getNextDelegateId(id));
         ++count;
     }
 
     BOOST_TEST(count == 67U);
-    BOOST_TEST(runtime.getNextEventId(last) == EventId::INVALID);
+    BOOST_TEST(runtime.getNextDelegateId(last) == DelegateId::INVALID);
 }
 
 BOOST_AUTO_TEST_CASE(catalog_only_creation_paths_accept_empty_type_and_family_names) {
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         BOOST_REQUIRE(runtime.getTypeManager().registerStruct("").isValid());
         BOOST_TEST(runtime.getTypeManager().getTypeByName("")->isStruct());
     }
 
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         BOOST_REQUIRE(runtime.getTypeManager().createEnum("", {{"Ready", 1}}).isValid());
         BOOST_TEST(runtime.getTypeManager().getTypeByName("")->asEnum() != nullptr);
         BOOST_TEST(runtime.getConstantId(".Ready").isInvalid());
     }
 
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         BOOST_REQUIRE(runtime.getTypeManager().registerOpaqueIdType("", "") != nullptr);
     }
 
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto& manager = runtime.getTypeManager();
         BOOST_REQUIRE(manager.registerParameterizedType(
             "",
@@ -287,7 +297,8 @@ BOOST_AUTO_TEST_CASE(catalog_only_creation_paths_accept_empty_type_and_family_na
     }
 
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto& manager = runtime.getTypeManager();
         BOOST_REQUIRE(manager.registerNativeParameterizedConstructor(
             "",
@@ -307,7 +318,8 @@ BOOST_AUTO_TEST_CASE(catalog_only_creation_paths_accept_empty_type_and_family_na
 }
 
 BOOST_AUTO_TEST_CASE(catalog_only_member_templates_do_not_change_runtime_signatures) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto factory = [](Runtime* owner, const TypeId id, const std::vector<const Type*>& arguments) {
 
@@ -340,7 +352,8 @@ BOOST_AUTO_TEST_CASE(catalog_only_member_templates_do_not_change_runtime_signatu
 }
 
 BOOST_AUTO_TEST_CASE(public_template_signature_precedence_survives_family_catalog_growth) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto factory = [](Runtime* owner, const TypeId id, const std::vector<const Type*>& arguments) {
 
         return std::make_unique<ClassType>(owner, id, "SignatureOrder<int>", ClassMode::Closed, arguments);
@@ -367,8 +380,10 @@ BOOST_AUTO_TEST_CASE(public_template_signature_precedence_survives_family_catalo
 }
 
 BOOST_AUTO_TEST_CASE(catalog_member_templates_reject_invalid_local_metadata_without_publication) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto& manager = runtime.getTypeManager();
     BOOST_REQUIRE(manager.registerParameterizedType(
         "Catalog",
@@ -399,44 +414,46 @@ BOOST_AUTO_TEST_CASE(catalog_member_templates_reject_invalid_local_metadata_with
 }
 
 BOOST_AUTO_TEST_CASE(property_catalog_publishes_only_accepted_declarations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto ownerId = runtime.registerClass("PropertyOwner", ClassMode::Closed);
     const auto otherId = runtime.registerClass("OtherPropertyOwner", ClassMode::Closed);
     auto* owner = manager.getMutableCompositeType(ownerId);
     auto* other = manager.getMutableCompositeType(otherId);
     BOOST_REQUIRE(owner != nullptr && other != nullptr);
-    const auto initialCount = manager.getProperties().size();
+    const auto initialCount = manager.getVariables().size();
     const auto callableCount = runtime.getCallableCount();
-    BOOST_TEST(manager.registerProperty(other, std::make_unique<Property>(
-        manager.getNextPropertyId(), owner, "wrongOwner", runtime.getIntegerType()
+    BOOST_TEST(manager.registerVariable(other, std::make_unique<Variable>(
+        manager.getNextMemberVariableId(), owner, "wrongOwner", runtime.getIntegerType()
     )).isInvalid());
-    BOOST_TEST(manager.registerProperty(owner, std::make_unique<Property>(
-        manager.getNextPropertyId(), owner, "invalidType", runtime.getVoidType()
+    BOOST_TEST(manager.registerVariable(owner, std::make_unique<Variable>(
+        manager.getNextMemberVariableId(), owner, "invalidType", runtime.getVoidType()
     )).isInvalid());
-    BOOST_TEST(manager.getProperties().size() == initialCount);
-    const auto firstId = manager.registerProperty(owner, std::make_unique<Property>(
-            manager.getNextPropertyId(), owner, "first", runtime.getIntegerType()
+    BOOST_TEST(manager.getVariables().size() == initialCount);
+    const auto firstId = manager.registerVariable(owner, std::make_unique<Variable>(
+            manager.getNextMemberVariableId(), owner, "first", runtime.getIntegerType()
     ));
     BOOST_REQUIRE(firstId.isValid());
     BOOST_TEST(toNomadIndex(firstId.id) == initialCount);
-    BOOST_TEST(manager.getProperty(firstId) == owner->getProperty("first"));
-    BOOST_TEST(manager.getProperty(firstId) == runtime.getProperty(firstId));
-    BOOST_TEST(manager.registerProperty(owner, std::make_unique<Property>(
-            manager.getNextPropertyId(), owner, "first", runtime.getIntegerType()
+    BOOST_TEST(manager.getVariable(firstId) == owner->getVariable("first"));
+    BOOST_TEST(manager.getVariable(firstId) == runtime.getVariable(firstId));
+    BOOST_TEST(manager.registerVariable(owner, std::make_unique<Variable>(
+            manager.getNextMemberVariableId(), owner, "first", runtime.getIntegerType()
     )).isInvalid());
-    const auto secondId = manager.registerProperty(other, std::make_unique<Property>(
-        manager.getNextPropertyId(), other, "second", runtime.getIntegerType()
+    const auto secondId = manager.registerVariable(other, std::make_unique<Variable>(
+        manager.getNextMemberVariableId(), other, "second", runtime.getIntegerType()
     ));
     BOOST_REQUIRE(secondId.isValid());
     BOOST_TEST(toNomadIndex(secondId.id) == initialCount + 1);
     BOOST_TEST(runtime.getCallableCount() == callableCount);
-    BOOST_TEST(manager.getProperties().size() == initialCount + 2);
-    BOOST_TEST(manager.getProperty(PropertyId{toNomadId(initialCount + 2)}) == nullptr);
+    BOOST_TEST(manager.getVariables().size() == initialCount + 2);
+    BOOST_TEST(manager.getVariable(MemberVariableId{toNomadId(initialCount + 2)}) == nullptr);
 }
 
 BOOST_AUTO_TEST_CASE(runtime_composes_the_catalog_and_preserves_lookup_identity) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const Runtime& constRuntime = runtime;
     BOOST_TEST(&manager == &constRuntime.getTypeManager());
@@ -448,7 +465,8 @@ BOOST_AUTO_TEST_CASE(runtime_composes_the_catalog_and_preserves_lookup_identity)
     BOOST_TEST(*manager.getType(integer->getId()) == *runtime.getType(integer->getId()));
     BOOST_TEST(manager.ownsType(integer));
     BOOST_TEST(!manager.ownsType(nullptr));
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     BOOST_TEST(!manager.ownsType(other.getIntegerType()));
     BOOST_TEST(!manager.getType(TypeId::INVALID).has_value());
     BOOST_TEST(manager.getTypeByName("Missing") == nullptr);
@@ -475,7 +493,8 @@ BOOST_AUTO_TEST_CASE(runtime_composes_the_catalog_and_preserves_lookup_identity)
 }
 
 BOOST_AUTO_TEST_CASE(reserved_ids_are_absent_until_registered_and_invalid_descriptors_are_rejected) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto previousCount = manager.getTypeCount();
     const auto id = manager.reserveTypeId();
@@ -488,7 +507,8 @@ BOOST_AUTO_TEST_CASE(reserved_ids_are_absent_until_registered_and_invalid_descri
     BOOST_TEST(manager.registerType(std::make_unique<ClassType>(
         &runtime, TypeId::INVALID, "Invalid", ClassMode::Closed
     )).isInvalid());
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     BOOST_TEST(manager.registerType(std::make_unique<ClassType>(
         &other, id, "Foreign", ClassMode::Closed
     )).isInvalid());
@@ -510,14 +530,15 @@ BOOST_AUTO_TEST_CASE(reserved_ids_are_absent_until_registered_and_invalid_descri
 }
 
 BOOST_AUTO_TEST_CASE(manager_finalizes_nested_composites_and_validates_mutable_owner_access) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto innerId = runtime.registerStruct("Inner");
     const auto outerId = runtime.registerStruct("Outer");
     const auto* inner = manager.getTypeByName("Inner")->asStructType();
     const auto* outer = manager.getTypeByName("Outer")->asStructType();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(innerId, "value", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(outerId, "inner", inner).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(innerId, "value", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(outerId, "inner", inner).isValid());
     manager.finalizeCompositeFieldLayout(outerId);
     BOOST_TEST(inner->isFieldLayoutFinalized());
     BOOST_TEST(outer->isFieldLayoutFinalized());
@@ -530,7 +551,8 @@ BOOST_AUTO_TEST_CASE(manager_finalizes_nested_composites_and_validates_mutable_o
     const auto classId = runtime.registerClass("Class", ClassMode::Closed);
     const auto* classType = manager.getTypeByName("Class")->asClassType();
     BOOST_TEST(manager.getMutableClassType(classType) == classType);
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto* foreignClassType = other.getStringType()->asClassType();
     BOOST_REQUIRE(foreignClassType != nullptr);
     BOOST_TEST(manager.getMutableClassType(foreignClassType) == nullptr);
@@ -543,7 +565,8 @@ BOOST_AUTO_TEST_CASE(type_descriptors_outlive_runtime_owned_value_cleanup) {
     bool destroyed = false;
     NomadIndex released = 0;
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto id = runtime.registerClass<LifetimeType>(
             "Lifetime", ClassMode::Closed, destroyed, released
         );
@@ -563,19 +586,21 @@ BOOST_AUTO_TEST_CASE(type_descriptors_outlive_runtime_owned_value_cleanup) {
 }
 
 BOOST_AUTO_TEST_CASE(script_property_apis_enforce_owner_categories_and_value_contracts) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto& manager = runtime.getTypeManager();
     const auto classId = runtime.registerClass("Fields", ClassMode::Closed);
     const auto structId = runtime.registerStruct("Record");
     BOOST_REQUIRE(classId.isValid() && structId.isValid());
-    BOOST_TEST(manager.registerScriptClassProperty(structId, "wrong", runtime.getIntegerType()).isInvalid());
-    BOOST_TEST(manager.registerScriptStructProperty(classId, "wrong", runtime.getIntegerType()).isInvalid());
+    BOOST_TEST(manager.registerScriptClassVariable(structId, "wrong", runtime.getIntegerType()).isInvalid());
+    BOOST_TEST(manager.registerScriptStructVariable(classId, "wrong", runtime.getIntegerType()).isInvalid());
     for (const auto ownerId : {classId, structId}) {
         const auto registerField = [&](const TypeId id, const NomadString& name, const Type* valueType) {
             return ownerId == classId ?
-                manager.registerScriptClassProperty(id, name, valueType) :
-                manager.registerScriptStructProperty(id, name, valueType);
+                manager.registerScriptClassVariable(id, name, valueType) :
+                manager.registerScriptStructVariable(id, name, valueType);
         };
         BOOST_TEST(registerField(TypeId::INVALID, "value", runtime.getIntegerType()).isInvalid());
         BOOST_TEST(registerField(runtime.getIntegerType()->getId(), "value", runtime.getIntegerType()).isInvalid());
@@ -584,51 +609,52 @@ BOOST_AUTO_TEST_CASE(script_property_apis_enforce_owner_categories_and_value_con
         BOOST_TEST(registerField(ownerId, "value", nullptr).isInvalid());
         BOOST_TEST(registerField(ownerId, "value", other.getIntegerType()).isInvalid());
         BOOST_TEST(registerField(ownerId, "value", runtime.getVoidType()).isInvalid());
-        BOOST_REQUIRE(runtime.getFileNameType()->isInternal());
-        BOOST_TEST(registerField(ownerId, "value", runtime.getFileNameType()).isInvalid());
+        BOOST_REQUIRE(runtime.getFunctionNameType()->isInternal());
+        BOOST_TEST(registerField(ownerId, "value", runtime.getFunctionNameType()).isInvalid());
         const auto* owner = manager.getType(ownerId).value()->asCompositeType();
-        BOOST_TEST(owner->getPropertyCount() == 0U);
+        BOOST_TEST(owner->getVariableCount() == 0U);
         const auto fieldId = registerField(ownerId, "value", runtime.getIntegerType());
         BOOST_REQUIRE(fieldId.isValid());
-        const auto* property = runtime.getProperty(fieldId);
+        const auto* property = runtime.getVariable(fieldId);
         BOOST_REQUIRE(property != nullptr);
         BOOST_TEST(property->getOwnerType() == owner);
         BOOST_TEST(property->getValueType() == runtime.getIntegerType());
-        BOOST_TEST(property->asNativeProperty() == nullptr);
         BOOST_TEST(!property->hasExplicitInitializer());
         BOOST_TEST(registerField(ownerId, "value", runtime.getIntegerType()) == fieldId);
         BOOST_TEST(registerField(ownerId, "value", runtime.getFloatType()).isInvalid());
-        BOOST_TEST(owner->getPropertyCount() == 1U);
+        BOOST_TEST(owner->getVariableCount() == 1U);
         BOOST_TEST(owner->getFieldIndex(fieldId) == 0U);
         manager.finalizeCompositeFieldLayout(ownerId);
         BOOST_TEST(registerField(ownerId, "later", runtime.getIntegerType()).isInvalid());
         BOOST_TEST(registerField(ownerId, "value", runtime.getIntegerType()) == fieldId);
-        BOOST_TEST(owner->getPropertyCount() == 1U);
+        BOOST_TEST(owner->getVariableCount() == 1U);
         BOOST_TEST(owner->getFieldOffset(fieldId) == 0U);
         BOOST_TEST(owner->getFieldStorageSize() == 1U);
-        runtime.setPropertyHasExplicitInitializer(fieldId, true);
+        runtime.setVariableHasExplicitInitializer(fieldId, true);
         BOOST_TEST(property->hasExplicitInitializer());
     }
 }
 
 BOOST_AUTO_TEST_CASE(script_field_registration_does_not_validate_identifier_syntax) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto classId = runtime.registerClass("Fields", ClassMode::Closed);
     const auto structId = runtime.registerStruct("Record");
     for (const auto* name : {"", "invalid.name", "1field", "bad name", "field@hidden", "not-a-field"}) {
-        const auto classField = manager.registerScriptClassProperty(classId, name, runtime.getIntegerType());
-        const auto structField = manager.registerScriptStructProperty(structId, name, runtime.getIntegerType());
+        const auto classField = manager.registerScriptClassVariable(classId, name, runtime.getIntegerType());
+        const auto structField = manager.registerScriptStructVariable(structId, name, runtime.getIntegerType());
         BOOST_REQUIRE(classField.isValid() && structField.isValid());
-        BOOST_TEST(runtime.getProperty(classField)->getName() == name);
-        BOOST_TEST(runtime.getProperty(structField)->getName() == name);
-        BOOST_TEST(runtime.getTypeManager().registerScriptClassProperty(classId, name, runtime.getIntegerType()) == classField);
-        BOOST_TEST(runtime.getTypeManager().registerScriptStructProperty(structId, name, runtime.getIntegerType()) == structField);
+        BOOST_TEST(runtime.getVariable(classField)->getName() == name);
+        BOOST_TEST(runtime.getVariable(structField)->getName() == name);
+        BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(classId, name, runtime.getIntegerType()) == classField);
+        BOOST_TEST(runtime.getTypeManager().registerScriptStructVariable(structId, name, runtime.getIntegerType()) == structField);
     }
 }
 
 BOOST_AUTO_TEST_CASE(script_fields_reject_native_and_script_member_collisions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto classId = runtime.registerClass("Members", ClassMode::Opened);
     BOOST_REQUIRE(classId.isValid());
@@ -674,38 +700,40 @@ BOOST_AUTO_TEST_CASE(script_fields_reject_native_and_script_member_collisions) {
     logger.setLogLevel(LogLevel::Debug);
     auto* sink = static_cast<MemorySink*>(logger.getSink(sinkId));
     BOOST_REQUIRE(sink != nullptr);
-    const auto nextPropertyId = manager.getNextPropertyId();
+    const auto nextVariableId = manager.getNextMemberVariableId();
     for (const auto* name : {"nativeProperty", "nativeMethod", "scriptMethod", "unindexedMethod"}) {
         sink->clear();
-        BOOST_TEST(manager.registerScriptClassProperty(classId, name, runtime.getIntegerType()).isInvalid());
-        BOOST_TEST(manager.getNextPropertyId() == nextPropertyId);
+        BOOST_TEST(manager.registerScriptClassVariable(classId, name, runtime.getIntegerType()).isInvalid());
+        BOOST_TEST(manager.getNextMemberVariableId() == nextVariableId);
         logger.flush();
         BOOST_REQUIRE(sink->getEntries().size() == 1U);
         BOOST_TEST((sink->getEntries().front().level == LogLevel::Error));
         if (NomadStringView{name} != "nativeProperty") {
             BOOST_TEST(sink->getEntries().front().message.find(
-                "Cannot register property: invalid owner, value type, or duplicate definition"
+                "Cannot register variable: invalid owner, value type, duplicate definition, or finalized layout"
             ) != NomadString::npos);
         }
     }
 
+    BOOST_TEST(owner->getVariableCount() == 0U);
     BOOST_TEST(owner->getPropertyCount() == 1U);
     BOOST_TEST(owner->getFieldStorageSize() == 0U);
     BOOST_TEST(runtime.getNativeProperty(nativeProperty) != nullptr);
-    const auto fieldId = manager.registerScriptClassProperty(classId, "stored", runtime.getIntegerType());
+    const auto fieldId = manager.registerScriptClassVariable(classId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(fieldId.isValid());
     BOOST_TEST(runtime.registerNativeClassProperty(classId, {
         .valueType = runtime.getIntegerType(),
         .name = "stored",
         .getter = [](VirtualMachine*, RuntimeValue&) {}
     }).isInvalid());
-    BOOST_TEST(owner->getPropertyCount() == 2U);
+    BOOST_TEST(owner->getVariableCount() == 1U);
     BOOST_TEST(owner->getFieldIndex(fieldId) == 0U);
 }
 
 BOOST_AUTO_TEST_CASE(native_member_registration_does_not_validate_identifier_syntax) {
     for (const auto* name : {"", "invalid.name", "1member", "bad name", "member@hidden"}) {
-        Runtime methodRuntime;
+        const auto methodRuntimeOwner = Runtime::create();
+        auto& methodRuntime = *methodRuntimeOwner;
         const auto methodOwner = methodRuntime.registerClass("Methods", ClassMode::Closed);
         const auto methodId = methodRuntime.registerNativeClassMethod(methodOwner, {
             .name = name,
@@ -715,8 +743,9 @@ BOOST_AUTO_TEST_CASE(native_member_registration_does_not_validate_identifier_syn
             .documentation = ""
         });
         BOOST_REQUIRE(methodId.isValid());
-        BOOST_TEST(methodRuntime.getNativeMethod(methodId)->getName() == name);
-        Runtime propertyRuntime;
+        BOOST_TEST(methodRuntime.getNativeMethod(methodId)->getShortName() == name);
+        const auto propertyRuntimeOwner = Runtime::create();
+        auto& propertyRuntime = *propertyRuntimeOwner;
         const auto propertyOwner = propertyRuntime.registerClass("Properties", ClassMode::Closed);
         const auto propertyId = propertyRuntime.registerNativeClassProperty(propertyOwner, {
             .valueType = propertyRuntime.getIntegerType(),
@@ -729,18 +758,19 @@ BOOST_AUTO_TEST_CASE(native_member_registration_does_not_validate_identifier_syn
 }
 
 BOOST_AUTO_TEST_CASE(explicit_script_fields_support_nested_and_empty_struct_storage) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto emptyId = runtime.registerStruct("Empty");
     const auto pointId = runtime.registerStruct("Point");
     const auto classId = runtime.registerClass("Player", ClassMode::Closed);
     const auto* empty = manager.getTypeByName("Empty");
     const auto* point = manager.getTypeByName("Point");
-    const auto x = manager.registerScriptStructProperty(pointId, "x", runtime.getFloatType());
-    const auto y = manager.registerScriptStructProperty(pointId, "y", runtime.getFloatType());
-    const auto emptyField = manager.registerScriptStructProperty(pointId, "empty", empty);
-    const auto name = manager.registerScriptClassProperty(classId, "name", runtime.getStringType());
-    const auto location = manager.registerScriptClassProperty(classId, "location", point);
+    const auto x = manager.registerScriptStructVariable(pointId, "x", runtime.getFloatType());
+    const auto y = manager.registerScriptStructVariable(pointId, "y", runtime.getFloatType());
+    const auto emptyField = manager.registerScriptStructVariable(pointId, "empty", empty);
+    const auto name = manager.registerScriptClassVariable(classId, "name", runtime.getStringType());
+    const auto location = manager.registerScriptClassVariable(classId, "location", point);
     BOOST_REQUIRE(x.isValid() && y.isValid() && emptyField.isValid() && name.isValid() && location.isValid());
     const auto* owner = manager.getTypeByName("Player")->asClassType();
     manager.finalizeCompositeFieldLayout(classId);
@@ -751,16 +781,17 @@ BOOST_AUTO_TEST_CASE(explicit_script_fields_support_nested_and_empty_struct_stor
     BOOST_TEST(owner->getFieldOffset(location) == 1U);
     BOOST_TEST(owner->getFieldStorageSize() == 3U);
     BOOST_TEST(owner->getSize() == 1U);
-    BOOST_TEST(owner->getPropertyCount() == 2U);
+    BOOST_TEST(owner->getVariableCount() == 2U);
 }
 
 BOOST_AUTO_TEST_CASE(class_callables_share_runtime_ids_without_changing_layout_or_running_callbacks) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto ownerId = runtime.registerClass("CallableOwner", ClassMode::Closed);
     const auto createdId = runtime.registerClass("Created", ClassMode::Closed);
     const auto* owner = manager.getTypeByName("CallableOwner")->asClassType();
-    BOOST_REQUIRE(manager.registerScriptClassProperty(ownerId, "value", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "value", runtime.getIntegerType()).isValid());
     manager.finalizeCompositeFieldLayout(ownerId);
     const auto before = runtime.getCallableCount();
     auto callbacks = 0;
@@ -816,7 +847,8 @@ BOOST_AUTO_TEST_CASE(class_callables_share_runtime_ids_without_changing_layout_o
 }
 
 BOOST_AUTO_TEST_CASE(class_callable_registration_rejects_invalid_owners_and_constructor_definitions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto ownerId = runtime.registerClass("ConstructorOwner", ClassMode::Closed);
     const auto structId = runtime.registerStruct("NotAClass");
@@ -856,7 +888,8 @@ BOOST_AUTO_TEST_CASE(class_callable_registration_rejects_invalid_owners_and_cons
 }
 
 BOOST_AUTO_TEST_CASE(class_registration_preflight_returns_invalid_ids_without_logging) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     BOOST_REQUIRE(runtime.registerClass("Existing", ClassMode::Closed).isValid());
     BOOST_REQUIRE(runtime.registerHub("Reserved", HubMode::Opened).isValid());
@@ -887,7 +920,8 @@ BOOST_AUTO_TEST_CASE(class_registration_preflight_returns_invalid_ids_without_lo
 BOOST_AUTO_TEST_CASE(class_publication_conflicts_return_invalid_ids_without_logging) {
     for (const auto createHubConflict : {false, true}) {
         auto destroyed = false;
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto& manager = runtime.getTypeManager();
         const NomadString name = createHubConflict ? "HubConflict" : "TypeConflict";
         TypeId reservedId;
@@ -941,7 +975,8 @@ BOOST_AUTO_TEST_CASE(class_publication_conflicts_return_invalid_ids_without_logg
 }
 
 BOOST_AUTO_TEST_CASE(runtime_type_registration_publishes_hub_members_and_rejects_conflicts) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("types", HubMode::Closed);
     BOOST_REQUIRE(hubId.isValid());
@@ -981,8 +1016,10 @@ BOOST_AUTO_TEST_CASE(runtime_type_registration_publishes_hub_members_and_rejects
 }
 
 BOOST_AUTO_TEST_CASE(full_type_registration_validates_reservations_and_namespace_before_publication) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("catalog", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
@@ -1016,7 +1053,8 @@ BOOST_AUTO_TEST_CASE(full_type_registration_validates_reservations_and_namespace
 }
 
 BOOST_AUTO_TEST_CASE(parameterized_families_keep_templates_namespace_and_specialization_identity) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("families", HubMode::Closed);
     BOOST_REQUIRE(hubId.isValid());
@@ -1087,7 +1125,8 @@ BOOST_AUTO_TEST_CASE(parameterized_families_keep_templates_namespace_and_special
 
 BOOST_AUTO_TEST_CASE(public_family_namespace_conflicts_reject_the_descriptor_before_initialization) {
     auto destroyed = false;
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("families", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     TypeId reservedId;
@@ -1126,7 +1165,8 @@ BOOST_AUTO_TEST_CASE(public_family_namespace_conflicts_reject_the_descriptor_bef
 }
 
 BOOST_AUTO_TEST_CASE(struct_method_registration_shares_catalogs_and_preserves_owner_category_checks) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto structId = runtime.registerStruct("MethodStruct");
     const auto classId = runtime.registerClass("MethodClass", ClassMode::Closed);
     const auto* type = runtime.getTypeByName("MethodStruct");
@@ -1171,13 +1211,14 @@ BOOST_AUTO_TEST_CASE(struct_method_registration_shares_catalogs_and_preserves_ow
 }
 
 BOOST_AUTO_TEST_CASE(struct_constructor_registration_uses_void_borrowed_destination_metadata) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto structId = runtime.registerStruct("ConstructedStruct");
     const auto emptyId = runtime.registerStruct("ConstructedEmpty");
     const auto classId = runtime.registerClass("ConstructorClass", ClassMode::Closed);
     const auto* type = runtime.getTypeByName("ConstructedStruct");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(structId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(structId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(structId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(structId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(structId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     auto calls = 0;
@@ -1261,7 +1302,8 @@ BOOST_AUTO_TEST_CASE(struct_constructor_registration_uses_void_borrowed_destinat
 }
 
 BOOST_AUTO_TEST_CASE(parameterized_callbacks_can_grow_family_catalog_and_initializer_registers_callables) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto additionalFactory = [](Runtime* owner, TypeId id, const std::vector<const Type*>& arguments) {
         return std::make_unique<ClassType>(owner, id, "Additional<int>", ClassMode::Closed, arguments);
@@ -1302,7 +1344,8 @@ BOOST_AUTO_TEST_CASE(parameterized_callbacks_can_grow_family_catalog_and_initial
 }
 
 BOOST_AUTO_TEST_CASE(runtime_enum_creation_preserves_constants_and_equality_operations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("values", HubMode::Closed);
     BOOST_REQUIRE(hubId.isValid());
@@ -1341,14 +1384,16 @@ BOOST_AUTO_TEST_CASE(runtime_enum_creation_preserves_constants_and_equality_oper
     BOOST_TEST(manager.getTypeByName("values.Blocked") == nullptr);
     BOOST_TEST(runtime.getConstantId("values.Blocked.First").isInvalid());
     BOOST_CHECK_THROW(runtime.registerEnumOperators(nullptr), NomadException);
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto otherId = other.createEnum("Foreign", {{"One", 1}});
     BOOST_REQUIRE(otherId.isValid());
     BOOST_CHECK_THROW(runtime.registerEnumOperators(other.getTypeByName("Foreign")->asEnum()), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(predicate_type_requires_its_own_boolean_catalog_entry_without_logging) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     TypeManager manager(runtime);
     auto& logger = log::getLogger();
     logger.flush();
@@ -1387,7 +1432,8 @@ BOOST_AUTO_TEST_CASE(predicate_type_requires_its_own_boolean_catalog_entry_witho
 }
 
 BOOST_AUTO_TEST_CASE(runtime_opaque_ids_and_callback_signatures_preserve_identity) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("handles", HubMode::Closed);
     BOOST_REQUIRE(hubId.isValid());
@@ -1420,7 +1466,8 @@ BOOST_AUTO_TEST_CASE(runtime_opaque_ids_and_callback_signatures_preserve_identit
 }
 
 BOOST_AUTO_TEST_CASE(constructor_families_publish_names_and_cache_across_catalog_growth) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto hubId = runtime.registerHub("constructors", HubMode::Closed);
     BOOST_REQUIRE(hubId.isValid());
@@ -1480,7 +1527,8 @@ BOOST_AUTO_TEST_CASE(constructor_families_publish_names_and_cache_across_catalog
 }
 
 BOOST_AUTO_TEST_CASE(constructor_family_initialization_retries_failures_and_accepts_script_constructors) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     auto attempts = 0;
     BOOST_REQUIRE(runtime.registerNativeParameterizedConstructor("Retry", 1,
@@ -1503,7 +1551,8 @@ BOOST_AUTO_TEST_CASE(constructor_family_initialization_retries_failures_and_acce
     BOOST_TEST(manager.getParameterizedConstructorName("Retry", {runtime.getIntegerType()}) == "Retry<int>");
     BOOST_TEST(runtime.getTypeManager().getParameterizedConstructorName("Retry", {runtime.getIntegerType()}) == "Retry<int>");
     BOOST_TEST(attempts == 3);
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     BOOST_TEST(manager.getParameterizedConstructorName("Retry", {other.getIntegerType()}).empty());
     BOOST_TEST(manager.getParameterizedConstructorName("Retry", {runtime.getVoidType()}).empty());
     BOOST_TEST(manager.getParameterizedConstructorName("Retry", {nullptr}).empty());
@@ -1513,8 +1562,10 @@ BOOST_AUTO_TEST_CASE(constructor_family_initialization_retries_failures_and_acce
 }
 
 BOOST_AUTO_TEST_CASE(runtime_indexers_and_iterables_preserve_catalogs_and_registration_boundaries) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto& manager = runtime.getTypeManager();
     const auto ownerId = runtime.registerClass("ManagedSequence", ClassMode::Closed);
     const auto structId = runtime.registerStruct("NotASequence");
@@ -1557,7 +1608,7 @@ BOOST_AUTO_TEST_CASE(runtime_indexers_and_iterables_preserve_catalogs_and_regist
     BOOST_TEST(association->valueType == integer);
     BOOST_TEST(association->iteratorType == iterator);
     BOOST_TEST(runtime.getTypeManager().getIterableInfo(owner)->factoryId == association->factoryId);
-    BOOST_TEST(runtime.getNativeMethod(association->factoryId)->getName() == "managedIterator");
+    BOOST_TEST(runtime.getNativeMethod(association->factoryId)->getShortName() == "managedIterator");
     BOOST_TEST(!manager.getIterableInfo(nullptr).has_value());
     BOOST_TEST(!manager.getIterableInfo(other.getIntegerType()).has_value());
     BOOST_TEST(!manager.getIterableInfo(manager.getTypeByName("NotASequence")).has_value());

@@ -224,6 +224,7 @@ std::optional<NomadString> compileFormatString(
                     break;
 
                 case IdentifierType::Constant:
+                case IdentifierType::Delegate:
                 case IdentifierType::ContextVariable:
                 case IdentifierType::FunctionVariable:
                 case IdentifierType::Parameter:
@@ -240,9 +241,6 @@ std::optional<NomadString> compileFormatString(
                 case IdentifierType::Statement:
                     return "Cannot use statement in format string: " + variableName;
 
-                case IdentifierType::Event:
-                    return "Cannot use event type in format string: " + variableName;
-
                 default:
                     return "Unknown identifier in format string: " + variableName;
             }
@@ -251,7 +249,9 @@ std::optional<NomadString> compileFormatString(
                 if (identifier.identifierType == IdentifierType::ScriptFunction) {
                     formatString->addFunction(identifier.valueType, identifier.functionId);
                 } else if (identifier.identifierType == IdentifierType::Constant) {
-                    formatString->addVariable(identifier.identifierType, identifier.valueType, identifier.constantId.id);
+                    formatString->addVariable(IdentifierType::Constant, identifier.valueType, identifier.constantId.id);
+                } else if (identifier.identifierType == IdentifierType::Delegate) {
+                    formatString->addDelegateSignature(identifier.valueType, identifier.delegateId);
                 } else if (identifier.identifierType == IdentifierType::DynamicVariable) {
                     formatString->addVariable(identifier.identifierType, identifier.valueType, identifier.dynamicVariableId.id);
                 } else if (identifier.identifierType == IdentifierType::ContextVariable) {

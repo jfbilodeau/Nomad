@@ -4,6 +4,7 @@
 
 #include <nomad/compiler/Identifier.hpp>
 
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/Variable.hpp>
 
 #include <nomad/Nomad.hpp>
@@ -34,6 +35,7 @@ class FormatString {
         Literal = 1,
         Variable,
         Expression,
+        DelegateSignature,
     };
 
     struct Segment {
@@ -43,6 +45,7 @@ class FormatString {
         NomadId variableId;
         CallableId functionId;
         NomadString value;
+        DelegateId delegateId = DelegateId::INVALID;
     };
 
 public:
@@ -61,6 +64,7 @@ public:
     void addVariable(IdentifierType identifierType, const Type* valueType, NomadId variableId);
     void addFunction(const Type* valueType, CallableId functionId);
     void addExpression(const Type* valueType, CallableId functionId);
+    void addDelegateSignature(const Type* valueType, DelegateId delegateId);
 
     NomadString format(VirtualMachine* interpreter) const;
 

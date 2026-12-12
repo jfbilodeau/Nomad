@@ -16,6 +16,7 @@ public:
     void setUntil(bool until);
     void compileControl(Compiler* compiler, bool isBreak);
     void checkReachability(CompilerContext* context, const ScriptCallableBase* function) const override;
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void patchControls(Compiler* compiler, NomadIndex continuation, NomadIndex end);

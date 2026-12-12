@@ -4,11 +4,13 @@
 
 #include <nomad/compiler/SyntaxTree.hpp>
 
-#include <nomad/script/Event.hpp>
+#include <nomad/script/Delegate.hpp>
+#include <nomad/script/FunctionResolution.hpp>
 
 namespace nomad {
 
-struct EventDefinition;
+struct DelegateDefinition;
+class FunctionType;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// Argument
@@ -23,6 +25,15 @@ public:
 
     // Overload resolution assigns the parameter type only once the overload has been selected.
     void setType(const Type* type);
+    [[nodiscard]] virtual bool bindParameter(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        const Type* type
+    );
+    [[nodiscard]] virtual OverloadArgument getOverloadArgument(
+        CompilerContext* context,
+        ScriptCallableBase* function
+    );
 
     // Resolves the argument's own expression without checking it against the parameter type, and returns the type
     // that expression yields. Returns `nullptr` for arguments whose value does not depend on the parameter type, and
@@ -56,10 +67,30 @@ std::unique_ptr<Argument> createExpressionArgument(
 );
 std::unique_ptr<Argument> createPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
 std::unique_ptr<Argument> createCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-std::unique_ptr<Argument> createEventCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, EventId eventId, CallableId functionId);
-std::unique_ptr<Argument> createEventDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const EventDefinition& eventDefinition);
+std::unique_ptr<Argument> createDelegateCallbackArgument(
+    NomadIndex line,
+    NomadIndex column,
+    const Type* type,
+    DelegateId delegateId,
+    std::unique_ptr<Argument> callback
+);
+std::unique_ptr<Argument> createDelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
 std::unique_ptr<Argument> createFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
 std::unique_ptr<Argument> createFunctionNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString functionName);
 std::unique_ptr<Argument> createLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);
+[[nodiscard]] std::unique_ptr<Argument> createSourceArgument(
+    NomadIndex line,
+    NomadIndex column,
+    const Type* type,
+    const ScriptCallableBase& function
+);
+[[nodiscard]] CallableId resolveCallbackFunction(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const NomadString& name,
+    const FunctionType* callbackType,
+    NomadIndex line,
+    NomadIndex column
+);
 
 } // namespace nomad

@@ -6,6 +6,7 @@
 #include <nomad/project/ProjectInitializer.hpp>
 #include <nomad/project/ProjectPackager.hpp>
 
+#include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProgramOptions.hpp>
 
@@ -30,6 +31,7 @@ namespace bp = boost::process::v2;
 
 struct ProjectParameters {
     std::optional<NomadString> directory;
+    std::optional<bool> assertions;
 };
 
 struct InitializeParameters {
@@ -46,11 +48,19 @@ enum class DebugOption {
 struct RunParameters {
     std::optional<NomadString> directory;
     DebugOption debug = DebugOption::Unspecified;
+    std::optional<bool> assertions;
+    std::vector<NomadString> applicationArguments;
+};
+
+struct TestParameters {
+    std::optional<NomadString> directory;
+    std::optional<bool> assertions;
     std::vector<NomadString> applicationArguments;
 };
 
 struct PackageParameters {
     std::optional<NomadString> directory;
+    std::optional<bool> assertions;
     bool force = false;
     bool dryRun = false;
 };
@@ -165,7 +175,12 @@ int initializeCommand(InitializeParameters& parameters) {
 
 int checkCommand(ProjectParameters& parameters) {
     const auto project = loadCompatibleProject(parameters.directory);
-    return runSiblingExecutable("nomadc", project.root, {"check"});
+    std::vector<NomadString> arguments{"check"};
+    if (parameters.assertions) {
+        arguments.emplace_back(*parameters.assertions ? "--assertions" : "--no-assertions");
+    }
+
+    return runSiblingExecutable("nomadc", project.root, arguments);
 }
 
 int runCommand(RunParameters& parameters) {
@@ -183,6 +198,10 @@ int runCommand(RunParameters& parameters) {
             break;
     }
 
+    if (parameters.assertions) {
+        runtimeArguments.emplace_back(*parameters.assertions ? "--assertions" : "--no-assertions");
+    }
+
     if (!parameters.applicationArguments.empty()) {
         runtimeArguments.emplace_back("--");
         runtimeArguments.insert(runtimeArguments.end(),
@@ -191,9 +210,38 @@ int runCommand(RunParameters& parameters) {
     return runSiblingExecutable("nomad-runtime", project.root, runtimeArguments);
 }
 
+int testCommand(TestParameters& parameters) {
+    const auto target = std::filesystem::absolute(getRequestedDirectory(parameters.directory)).lexically_normal();
+    const auto directory = std::filesystem::is_regular_file(target) ? target.parent_path() : target;
+    std::vector<NomadString> arguments{"--test", "--project-path", pathToUtf8(target)};
+    if (parameters.assertions) {
+        arguments.emplace_back(*parameters.assertions ? "--assertions" : "--no-assertions");
+    }
+
+    if (!parameters.applicationArguments.empty()) {
+        arguments.emplace_back("--");
+        arguments.insert(arguments.end(),
+            parameters.applicationArguments.begin(), parameters.applicationArguments.end());
+    }
+
+    return runSiblingExecutable("nomad-runtime", directory, arguments);
+}
+
 int packageCommand(PackageParameters& parameters) {
     const auto project = loadCompatibleProject(parameters.directory);
-    const auto checkResult = runSiblingExecutable("nomadc", project.root, {"check"});
+    std::vector<NomadString> arguments;
+    if (parameters.assertions) {
+        arguments.emplace_back(*parameters.assertions ? "--assertions" : "--no-assertions");
+    }
+
+    CompilerOptions defaults;
+    defaults.setAssertionsEnabled(false);
+    const auto options = readCompilerOptions(project.document, arguments, defaults);
+    const auto checkResult = runSiblingExecutable(
+        "nomadc",
+        project.root,
+        {"check", options.getAssertionsEnabled() ? "--assertions" : "--no-assertions"}
+    );
 
     if (checkResult != EXIT_SUCCESS) {
         return checkResult;
@@ -203,7 +251,8 @@ int packageCommand(PackageParameters& parameters) {
         project,
         resolveRuntimeBundle(),
         parameters.force,
-        parameters.dryRun
+        parameters.dryRun,
+        options
     );
 
     if (parameters.dryRun) {
@@ -246,7 +295,17 @@ int main(int argc, char** argv) {
             .addOptionalPositional("directory", &InitializeParameters::directory, "Project directory (default: current directory)")
             .addFlag("no-wrapper", "", &InitializeParameters::noWrapper, "Do not install project-local SDK wrappers");
         program.addVerb<ProjectParameters>("check", &checkCommand, "Check project scripts without running them")
-            .addOptionalPositional("directory", &ProjectParameters::directory, "Project directory (default: current directory)");
+            .addOptionalPositional("directory", &ProjectParameters::directory, "Project directory (default: current directory)")
+            .addFlag(
+                "assertions", "", &ProjectParameters::assertions,
+                std::optional<bool>{true}, std::optional<bool>{},
+                "Include script assertions"
+            )
+            .addFlag(
+                "no-assertions", "", &ProjectParameters::assertions,
+                std::optional<bool>{false}, std::optional<bool>{},
+                "Omit script assertions"
+            );
         program.addVerb<RunParameters>("run", &runCommand, "Launch a project using the installed runtime")
             .addApplicationArguments(&RunParameters::applicationArguments)
             .addOptionalPositional("directory", &RunParameters::directory, "Project directory (default: current directory)")
@@ -259,11 +318,45 @@ int main(int argc, char** argv) {
                 "no-debug", "", &RunParameters::debug,
                 DebugOption::NoDebug, DebugOption::Unspecified,
                 "Disable runtime debug mode"
+            )
+            .addFlag(
+                "assertions", "", &RunParameters::assertions,
+                std::optional<bool>{true}, std::optional<bool>{},
+                "Include script assertions"
+            )
+            .addFlag(
+                "no-assertions", "", &RunParameters::assertions,
+                std::optional<bool>{false}, std::optional<bool>{},
+                "Omit script assertions"
             );
         program.addVerb<PackageParameters>("package", &packageCommand, "Create a standalone game package")
             .addOptionalPositional("directory", &PackageParameters::directory, "Project directory (default: current directory)")
             .addFlag("force", "f", &PackageParameters::force, "Replace a nonempty package output directory")
-            .addFlag("dry-run", "", &PackageParameters::dryRun, "List package files without writing them");
+            .addFlag("dry-run", "", &PackageParameters::dryRun, "List package files without writing them")
+            .addFlag(
+                "assertions", "", &PackageParameters::assertions,
+                std::optional<bool>{true}, std::optional<bool>{},
+                "Include assertions when the packaged application compiles"
+            )
+            .addFlag(
+                "no-assertions", "", &PackageParameters::assertions,
+                std::optional<bool>{false}, std::optional<bool>{},
+                "Omit assertions when the packaged application compiles"
+            );
+        program.addVerb<TestParameters>("test", &testCommand, "Run an application's or built module's Nomad tests")
+            .addApplicationArguments(&TestParameters::applicationArguments)
+            .addOptionalPositional("directory", &TestParameters::directory,
+                "Application or built module directory (default: current directory)")
+            .addFlag(
+                "assertions", "", &TestParameters::assertions,
+                std::optional<bool>{true}, std::optional<bool>{},
+                "Include script assertions"
+            )
+            .addFlag(
+                "no-assertions", "", &TestParameters::assertions,
+                std::optional<bool>{false}, std::optional<bool>{},
+                "Omit script assertions"
+            );
             
         return program.run(argc, argv, std::cout);
     } catch (const std::exception& error) {

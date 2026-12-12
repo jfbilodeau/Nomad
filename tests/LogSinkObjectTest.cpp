@@ -8,6 +8,7 @@
 #include <nomad/log/LogSinkObject.hpp>
 
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -52,15 +53,7 @@ void loadLogModule(
     };
     ModuleCallbacks callbacks;
     library.get<RegisterModuleFn>("registerModule")(&context, &callbacks);
-    BOOST_REQUIRE(static_cast<bool>(callbacks.compilationCompleted));
     compiler->registerSourceRoots(getModuleScriptRoots(modules));
-    compiler->registerPhaseHook([completed = callbacks.compilationCompleted](
-        CompilerContext* compilerContext, const CompilationPhase phase
-    ) {
-        if (phase == CompilationPhase::Completed) {
-            completed(compilerContext);
-        }
-    });
     const auto compilation = compileSources({}, *compiler);
     BOOST_REQUIRE_MESSAGE(compilation.succeeded(), (compilation.diagnostics.empty() ?
         "Log module compilation failed" : compilation.diagnostics.front().message));
@@ -140,17 +133,17 @@ BOOST_AUTO_TEST_CASE(wrapper_destruction_does_not_remove_or_deactivate_sink) {
 }
 
 BOOST_AUTO_TEST_CASE(runtime_value_owns_the_wrapper_not_the_sink) {
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     RuntimeValue value;
     value.setObjectValue(new LogSinkObject(logger, sinkId));
     BOOST_TEST(value.asObject<LogSinkObject>()->getSinkId() == sinkId);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before + 1);
+    BOOST_TEST(Runtime::getObjectCount() == before + 1);
     RuntimeValue alias;
     alias.copyObjectValue(value);
     value.freeObjectValue();
     BOOST_TEST(&alias.asObject<LogSinkObject>()->getSink() == logger.getSink(sinkId));
     alias.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     BOOST_TEST(logger.getSink(sinkId) != nullptr);
 }
 
@@ -168,7 +161,8 @@ BOOST_AUTO_TEST_CASE(logger_local_ids_resolve_against_the_stored_owner) {
 
 BOOST_AUTO_TEST_CASE(registers_closed_sink_type_with_native_live_properties) {
     boost::dll::shared_library library;
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     loadLogModule(library, runtime, logger, sinkId);
     const auto hubId = runtime.getHubId("log");
     BOOST_REQUIRE(hubId.isValid());
@@ -214,28 +208,29 @@ BOOST_AUTO_TEST_CASE(registers_closed_sink_type_with_native_live_properties) {
 
 BOOST_AUTO_TEST_CASE(native_active_property_reads_current_state_and_controls_delivery) {
     boost::dll::shared_library library;
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     loadLogModule(library, runtime, logger, sinkId);
     const auto* type = runtime.getTypeByName("log.ConsoleSink")->asClassType();
     const auto activeId = type->getProperty("active")->getId();
     auto machine = runtime.createVirtualMachine();
-    auto object = std::make_unique<LogSinkObject>(logger, sinkId);
+    auto object = LogSinkObjectRef::adopt(new LogSinkObject(logger, sinkId));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     RuntimeValue result;
-    machine->getProperty(activeId, receiver, result);
+    machine->getNativeProperty(activeId, receiver, result);
     BOOST_TEST(result.getBooleanValue());
-    machine->setProperty(activeId, receiver, RuntimeValue(false));
+    machine->setNativeProperty(activeId, receiver, RuntimeValue(false));
     BOOST_TEST(!logger.getSink(sinkId)->getActive());
     logger.info("disabled record");
     logger.flush();
     BOOST_TEST(static_cast<MemorySink*>(logger.getSink(sinkId))->getEntries().empty());
-    machine->getProperty(activeId, receiver, result);
+    machine->getNativeProperty(activeId, receiver, result);
     BOOST_TEST(!result.getBooleanValue());
     logger.getSink(sinkId)->setActive(true);
-    machine->getProperty(activeId, receiver, result);
+    machine->getNativeProperty(activeId, receiver, result);
     BOOST_TEST(result.getBooleanValue());
-    machine->setProperty(activeId, receiver, RuntimeValue(true));
+    machine->setNativeProperty(activeId, receiver, RuntimeValue(true));
     logger.info("enabled record");
     logger.flush();
     const auto& entries = static_cast<MemorySink*>(logger.getSink(sinkId))->getEntries();
@@ -245,39 +240,41 @@ BOOST_AUTO_TEST_CASE(native_active_property_reads_current_state_and_controls_del
 
 BOOST_AUTO_TEST_CASE(native_active_property_rejects_removed_sink_without_touching_replacement) {
     boost::dll::shared_library library;
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     loadLogModule(library, runtime, logger, sinkId);
     const auto* type = runtime.getTypeByName("log.ConsoleSink")->asClassType();
     const auto activeId = type->getProperty("active")->getId();
     auto machine = runtime.createVirtualMachine();
-    auto object = std::make_unique<LogSinkObject>(logger, sinkId);
+    auto object = LogSinkObjectRef::adopt(new LogSinkObject(logger, sinkId));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     logger.removeSink(sinkId);
     const auto replacementId = logger.createMemorySink();
     RuntimeValue result;
-    BOOST_CHECK_EXCEPTION(machine->getProperty(activeId, receiver, result), NomadException,
+    BOOST_CHECK_EXCEPTION(machine->getNativeProperty(activeId, receiver, result), NomadException,
         [](const NomadException& error) {
             return NomadString(error.what()).find("Unknown or removed log sink ID:") != NomadString::npos;
         });
-    BOOST_CHECK_THROW(machine->setProperty(activeId, receiver, RuntimeValue(false)), NomadException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(activeId, receiver, RuntimeValue(false)), NomadException);
     BOOST_TEST(logger.getSink(replacementId)->getActive());
 }
 
 BOOST_AUTO_TEST_CASE(native_active_property_rejects_cleared_sink) {
     boost::dll::shared_library library;
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     loadLogModule(library, runtime, logger, sinkId);
     const auto* type = runtime.getTypeByName("log.ConsoleSink")->asClassType();
     const auto activeId = type->getProperty("active")->getId();
     auto machine = runtime.createVirtualMachine();
-    auto object = std::make_unique<LogSinkObject>(logger, sinkId);
+    auto object = LogSinkObjectRef::adopt(new LogSinkObject(logger, sinkId));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     logger.clearAllSinks();
     RuntimeValue result;
-    BOOST_CHECK_THROW(machine->getProperty(activeId, receiver, result), NomadException);
-    BOOST_CHECK_THROW(machine->setProperty(activeId, receiver, RuntimeValue(true)), NomadException);
+    BOOST_CHECK_THROW(machine->getNativeProperty(activeId, receiver, result), NomadException);
+    BOOST_CHECK_THROW(machine->setNativeProperty(activeId, receiver, RuntimeValue(true)), NomadException);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

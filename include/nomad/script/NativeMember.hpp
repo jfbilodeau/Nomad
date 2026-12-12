@@ -59,6 +59,7 @@ struct NativeIndexerDefinition {
     NativeFunctionFn getter;
     NativeFunctionFn setter;
     NomadString documentation;
+    CallableId getterMethodId = CallableId::INVALID;
 };
 
 struct NativeInterableDefinition {
@@ -88,6 +89,7 @@ struct NativeIndexerInfo {
     NativeFunctionFn getFn;
     NativeFunctionFn setFn;
     NomadDocField;
+    CallableId getterMethodId = CallableId::INVALID;
 };
 
 } // namespace nomad

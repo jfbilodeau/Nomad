@@ -2,23 +2,146 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <LanguageTestFixture.hpp>
+
+#include <nomad/compiler/Compilation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Parser.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
+#include <nomad/interpreter/InterpreterContext.hpp>
 
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <algorithm>
 #include <utility>
+#include <vector>
 
 using namespace nomad;
 
+BOOST_AUTO_TEST_CASE(expression_parser_preserves_grouping_signed_tokens_and_source_boundaries)
+{
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    Tokenizer tokens(&context, "syntax.nomad", "\n  (1 + 2) * -3 ]", 1000000000);
+    BOOST_REQUIRE(tokens.nextLine());
+    const auto expression = parser::parseExpression(&context, nullptr, &tokens);
+    BOOST_REQUIRE(expression != nullptr);
+    BOOST_TEST(!context.hasError());
+    BOOST_TEST(tokens.is("]"));
+    BOOST_TEST(expression->getType() == nullptr);
+    BOOST_TEST(expression->getEndLine() == 1000000001u);
+    BOOST_TEST(expression->getEndColumn() == 15u);
+    BOOST_REQUIRE(expression->resolve(&context, nullptr));
+    BOOST_TEST(expression->getValue().getIntegerValue() == -9);
+}
+
+BOOST_AUTO_TEST_CASE(expression_parser_does_not_execute_nested_call_arguments)
+{
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    std::vector<NomadInteger> calls;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "syntax.record",
+        [&](const NomadInteger value) {
+            calls.push_back(value);
+
+            return value;
+        },
+        {{"value", ""}},
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "syntax.combine",
+        [](const NomadInteger first, const NomadInteger second) { return first * 10 + second; },
+        {{"first", ""}, {"second", ""}},
+        ""
+    ).isValid());
+    auto compiler = runtime.createCompiler();
+    auto machine = runtime.createVirtualMachine();
+    const Interpreter interpreter(*machine);
+    InterpreterContext evaluation(interpreter);
+    CompilerContext context(compiler.get(), {}, CompilerMode::Interpreter, &evaluation);
+    Tokenizer tokens(&context, "syntax.nomad", "syntax.combine (syntax.record 1) (syntax.record 2)");
+    BOOST_REQUIRE(tokens.nextLine());
+    const auto expression = parser::parseExpression(&context, nullptr, &tokens);
+    BOOST_REQUIRE(expression != nullptr);
+    BOOST_TEST(calls.empty());
+    const auto* call = dynamic_cast<const FunctionCallExpression*>(expression.get());
+    BOOST_REQUIRE(call != nullptr);
+    BOOST_TEST(call->getArgumentCount() == 2u);
+    BOOST_REQUIRE(expression->resolve(&context, nullptr));
+    BOOST_TEST(calls.empty());
+    BOOST_TEST(expression->evaluate(evaluation).getValue().getIntegerValue() == 12);
+    BOOST_TEST(calls == std::vector<NomadInteger>({2, 1}), boost::test_tools::per_element());
+}
+
+BOOST_AUTO_TEST_CASE(expression_parser_preserves_callback_and_format_preparation_identity)
+{
+    CompilerOptions options;
+    options.setAssertionsEnabled(false);
+    nomad::test::LanguageTestFixture fixture(options);
+    auto& runtime = fixture.getRuntime();
+    std::vector<CallableId> callbacks;
+    auto preparedFormats = NomadIndex{0};
+    fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::PrepareFormatStrings && phase != CompilationPhase::Resolve) {
+            return;
+        }
+
+        std::vector<ScriptFunction*> functions;
+        runtime.getScriptFunctions(functions);
+        if (phase == CompilationPhase::PrepareFormatStrings) {
+            for (const auto* function : functions) {
+                if (
+                    function->getParameterCount() == 1 &&
+                    (function->getParameterName(0) == "syntaxHubValue" ||
+                        function->getParameterName(0) == "syntaxAmount")
+                ) {
+                    callbacks.push_back(function->getId());
+                }
+            }
+        } else {
+            for (const auto* function : functions) {
+                if (std::ranges::find(callbacks, function->getParentId()) != callbacks.end()) {
+                    ++preparedFormats;
+                }
+            }
+        }
+    });
+    fixture.addFunction("main",
+        "delegate Describe value:int return string\n"
+        "fun retain operation:Describe\nreturn operation\nend\n"
+        "hub syntax\n"
+        "description = retain fun syntaxHubValue\n"
+        "assert false\nreturn $\"value={syntaxHubValue + 0}\"\nend\nend\n"
+        "class Counter\nvalue = 40\n"
+        "fun describe\nreturn retain fun syntaxAmount\n"
+        "assert false\nreturn $\"sum={this.value + syntaxAmount}\"\nend\nend\nend\n"
+        "fun hubText\nreturn Describe.invoke 7 syntax.description\nend\n"
+        "operation = (new Counter).describe\nreturn Describe.invoke 2 operation"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    BOOST_TEST(callbacks.size() == 2u);
+    BOOST_TEST(preparedFormats == 2u);
+    const auto main = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!main.fault.has_value(), main.fault.value_or(""));
+    BOOST_TEST(main.text == "sum=42");
+    const auto hub = fixture.execute("hubText");
+    BOOST_REQUIRE_MESSAGE(!hub.fault.has_value(), hub.fault.value_or(""));
+    BOOST_TEST(hub.text == "value=7");
+}
+
 BOOST_AUTO_TEST_CASE(block_discovery_preserves_builtin_statement_forms) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto checkBlockCount = [&](const NomadString& source, const NomadIndex expected) {
         BOOST_TEST_CONTEXT(source) {
@@ -67,7 +190,8 @@ BOOST_AUTO_TEST_CASE(block_discovery_preserves_builtin_statement_forms) {
 
 BOOST_AUTO_TEST_CASE(parser_reports_expression_errors_without_throwing)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "1 + (2 * 3");
@@ -82,7 +206,8 @@ BOOST_AUTO_TEST_CASE(parser_reports_expression_errors_without_throwing)
 
 BOOST_AUTO_TEST_CASE(parser_reports_unknown_statement)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "missing 1");
@@ -96,7 +221,8 @@ BOOST_AUTO_TEST_CASE(parser_reports_unknown_statement)
 
 BOOST_AUTO_TEST_CASE(statement_expression_parser_checks_syntax_without_resolving_or_evaluating_it)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto calls = 0;
     const auto valueId = runtime.registerNativeFunction("input.value", [&](VirtualMachine* machine) {
         ++calls;
@@ -144,7 +270,8 @@ BOOST_AUTO_TEST_CASE(statement_expression_parser_checks_syntax_without_resolving
 
 BOOST_AUTO_TEST_CASE(parser_recovers_after_errors_inside_blocks)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(
@@ -178,7 +305,8 @@ BOOST_AUTO_TEST_CASE(parser_recovers_after_errors_inside_blocks)
 
 BOOST_AUTO_TEST_CASE(parser_reports_unclosed_blocks)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "if 1 == 1\n    first = 1");
@@ -193,7 +321,8 @@ BOOST_AUTO_TEST_CASE(parser_reports_unclosed_blocks)
 
 BOOST_AUTO_TEST_CASE(compile_functions_reports_parse_errors_with_location)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"broken", {"broken.nomad", "total = 1\ntotal = (2"}}}, {}});
@@ -211,7 +340,8 @@ BOOST_AUTO_TEST_CASE(compile_functions_reports_parse_errors_with_location)
 
 BOOST_AUTO_TEST_CASE(interpreter_context_reports_parse_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -231,7 +361,8 @@ BOOST_AUTO_TEST_CASE(interpreter_context_reports_parse_errors)
 
 BOOST_AUTO_TEST_CASE(parser_rejects_tokenizer_from_another_context)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext tokenizerContext(compiler.get());
     CompilerContext parserContext(compiler.get());
@@ -242,7 +373,8 @@ BOOST_AUTO_TEST_CASE(parser_rejects_tokenizer_from_another_context)
 
 BOOST_AUTO_TEST_CASE(compiler_context_reports_at_tokenizer_position)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "test.nomad", "first = 1\nsecond = 2");
@@ -263,7 +395,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_reports_at_tokenizer_position)
 
 BOOST_AUTO_TEST_CASE(compile_functions_stops_after_pass_with_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     // The `fun` header is invalid, so its body must not be parsed as top-level code.

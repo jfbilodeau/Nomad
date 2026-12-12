@@ -18,6 +18,7 @@ set(
     spirit
     test
     tokenizer
+    uuid
 )
 
 set(BOX2D_COMPILE_WARNING_AS_ERROR OFF CACHE BOOL "" FORCE)

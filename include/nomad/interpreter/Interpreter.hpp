@@ -83,22 +83,22 @@ public:
         std::span<const InterpreterValue> arguments
     ) const;
 
-    [[nodiscard]] InterpreterValue getProperty(
+    [[nodiscard]] InterpreterValue getVariable(
         const InterpreterValue& receiver,
-        PropertyId propertyId
+        MemberVariableId propertyId
     ) const;
-    [[nodiscard]] InterpreterValue getProperty(
+    [[nodiscard]] InterpreterValue getVariable(
         const InterpreterValue& receiver,
         NomadStringView propertyPath
     ) const;
     // Assigns only the selected field; the caller keeps borrowed storage alive.
-    void setProperty(
+    void setVariable(
         const StructType& type,
         std::span<RuntimeValue> receiverStorage,
-        PropertyId propertyId,
+        MemberVariableId propertyId,
         const InterpreterValue& value
     ) const;
-    void setProperty(
+    void setVariable(
         const StructType& type,
         std::span<RuntimeValue> receiverStorage,
         NomadStringView propertyPath,

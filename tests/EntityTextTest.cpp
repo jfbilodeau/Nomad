@@ -1,11 +1,18 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <TestDirectory.hpp>
+#include <TestGameEntity.hpp>
+#include <TestSystemFunctions.hpp>
+#include <TestGameGeometry.hpp>
+
+#include <nomad/compiler/Compilation.hpp>
+#include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Canvas.hpp>
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
+#include <nomad/game/Scene.hpp>
 
 #include <nomad/geometry/RectangleF.hpp>
 
@@ -13,6 +20,17 @@
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Texture.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
+
+#include <nomad/interpreter/Interpreter.hpp>
+
+#include <nomad/script/Reference.hpp>
+#include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
+
+#include <nomad/system/ProjectSession.hpp>
+#include <nomad/system/SystemFunctions.hpp>
 
 #include <SDL3/SDL.h>
 
@@ -68,12 +86,21 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    compileSystemFunctions(runtime);
+    VirtualMachine machine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(machine);
     auto* fonts = game->getResources()->getFonts();
-    const auto liveObjects = NomadObject::getLiveObjectCount();
+    compileGameGeometry(*game->getRuntime());
+    compileGameEntity(runtime);
+    game->getRuntime()->initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0, 0, 1);
+    const auto liveObjects = Runtime::getObjectCount();
     auto* font = fonts->registerFont("font.ttf", 13.0f);
     BOOST_REQUIRE(font != nullptr);
-    Entity entity(nullptr, game->getEntityVariables(), 1, 0, 0, 1);
     entity.setFont(font);
     BOOST_TEST(font->getReferenceCount() == 2U);
     releaseRef(font);
@@ -82,7 +109,7 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     entity.setFont(font);
     BOOST_TEST(font->getReferenceCount() == 1U);
     entity.setFont(nullptr);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == liveObjects);
+    BOOST_TEST(Runtime::getObjectCount() == liveObjects);
 }
 
 BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
@@ -91,13 +118,45 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
-    auto* fonts = game->getResources()->getFonts();
-    auto* font = fonts->registerFont("font.ttf", 13.0f);
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto game = Game::createHeadless(&runtime, options);
+    BOOST_TEST(runtime.getTypeByName("Font") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.loadFont") == nullptr);
+    auto compiler = runtime.createCompiler();
+    compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
+        if (phase == CompilationPhase::Parse && !context->hasError()) {
+            game->registerFontFunctions();
+        }
+    });
+    auto sources = loadSourcePaths(std::vector<NomadPath>{
+        getSdkDirectory() / "modules" / "game" / "scripts" / "font.nomad"
+    });
+    sources.sources.push_back({"fontReference", {"font-reference.nomad",
+        "fun loadFontReference\nreturn game.loadFont \"font.ttf\" 13\nend\n"
+    }});
+    const auto compilation = compileSources(sources, *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* type = runtime.getTypeByName("Font")->asClassType();
+    BOOST_REQUIRE(dynamic_cast<const FontType*>(type) != nullptr);
+    BOOST_TEST(type->getConstructors().empty());
+    BOOST_TEST(type->getMethods().empty());
+    BOOST_TEST(type->getProperties().empty());
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    const auto value = interpreter.runFunction(runtime.getScriptFunctionId("loadFontReference"), {});
+    auto* font = dynamic_cast<FontObject*>(value.getValue().getObjectValue());
     BOOST_REQUIRE(font != nullptr);
+    const generated::game::Font retained(machine, font);
+    BOOST_TEST(retained.toValue(machine).getValue().getObjectValue() == font);
     game.reset();
     BOOST_TEST(font->getTtfFont() == nullptr);
-    releaseRef(font);
+    BOOST_TEST(font->getName() == "font.ttf");
+    BOOST_TEST(font->getPointSize() == 13.0f);
 }
 
 BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_offsets)
@@ -106,22 +165,36 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    compileSystemFunctions(runtime);
+    VirtualMachine machine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(machine);
     auto* canvas = game->getCanvas();
     auto* font = game->getResources()->getFonts()->registerFont("font.ttf", 13.0f);
-    const auto releaseFont = [](FontObject* value) { value->releaseRef(); };
-    const std::unique_ptr<FontObject, decltype(releaseFont)> ownedFont(font, releaseFont);
+    const auto fontReference = FontObjectRef::adopt(font);
     const auto white = Color{255, 255, 255, 255};
     const auto black = Color{0, 0, 0, 255};
-    const auto texture = std::unique_ptr<Texture>(
-        font->generateTexture(canvas, "Anchor", white, HorizontalAlignment::Left, 0, 0, 1.0f));
+    const auto texture = font->generateTexture(canvas, "Anchor", white, HorizontalAlignment::Left, 0, 0, 1.0f);
     const auto width = static_cast<Coord>(texture->getWidth());
     const auto height = static_cast<Coord>(texture->getHeight());
     canvas->clear(black);
     canvas->renderTexture(texture.get(), {0, 0, width, height}, {0, 0, width, height});
     const auto reference = readTextBounds(canvas);
 
-    Entity entity(nullptr, game->getEntityVariables(), 1, 200.0f, 150.0f, 1);
+    compileGameGeometry(*game->getRuntime());
+    compileGameEntity(runtime);
+    game->getRuntime()->initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(
+        scene,
+        game->getEntityVariables(),
+        1,
+        200.0f,
+        150.0f,
+        1
+    );
     entity.setFont(font);
     entity.setTextColor(white);
     entity.setText("Anchor");
@@ -162,23 +235,79 @@ BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_off
     }
 }
 
+BOOST_AUTO_TEST_CASE(text_texture_references_keep_metadata_but_not_game_resources_alive)
+{
+    TestDirectory directory("nomad_text_texture_manager_shutdown");
+    std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto releases = 0;
+    auto game = Game::createHeadless(&runtime, options);
+    const auto font = FontObjectRef::adopt(
+        game->getResources()->getFonts()->registerFont("font.ttf", 13.0f)
+    );
+    const auto color = Color{255, 255, 255, 255};
+    auto text = font->generateTexture(
+        game->getCanvas(), "Retained text", color, HorizontalAlignment::Left, 0, 0, 1.0f
+    );
+    auto empty = font->generateTexture(
+        game->getCanvas(), "", color, HorizontalAlignment::Left, 0, 0, 1.0f
+    );
+    const auto width = text->getWidth();
+    const auto height = text->getHeight();
+    BOOST_TEST(width > 0);
+    BOOST_TEST(height > 0);
+    BOOST_TEST(text->getValid());
+    BOOST_TEST(empty->getValid());
+    for (const auto* texture : {text.get(), empty.get()}) {
+        BOOST_REQUIRE(SDL_SetPointerPropertyWithCleanup(
+            SDL_GetTextureProperties(texture->getSdlTexture()),
+            "nomad.test.texture.release",
+            &releases,
+            [](void*, void* value) { ++*static_cast<int*>(value); },
+            nullptr
+        ));
+    }
+
+    game.reset();
+    BOOST_TEST(releases == 2);
+    BOOST_TEST(!text->getValid());
+    BOOST_TEST(!empty->getValid());
+    BOOST_TEST(text->getName() == "Retained text");
+    BOOST_TEST(text->getWidth() == width);
+    BOOST_TEST(text->getHeight() == height);
+    BOOST_TEST(empty->getWidth() == 1);
+    BOOST_TEST(empty->getHeight() == 1);
+    BOOST_CHECK_THROW((void)text->getSdlTexture(), ResourceException);
+    BOOST_CHECK_THROW((void)text->lock(), ResourceException);
+    BOOST_CHECK_THROW(text->unlock(), ResourceException);
+    BOOST_CHECK_THROW(text->setPixel(0, 0, color), ResourceException);
+    text.reset();
+    empty.reset();
+    BOOST_TEST(releases == 2);
+}
+
 BOOST_AUTO_TEST_CASE(fixed_width_text_applies_horizontal_alignment)
 {
     TestDirectory directory("nomad_entity_text_horizontal_alignment");
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto game = Game::createHeadless(&runtime, options);
     auto* canvas = game->getCanvas();
     auto* font = game->getResources()->getFonts()->registerFont("font.ttf", 13.0f);
-    const auto releaseFont = [](FontObject* value) { value->releaseRef(); };
-    const std::unique_ptr<FontObject, decltype(releaseFont)> ownedFont(font, releaseFont);
+    const auto fontReference = FontObjectRef::adopt(font);
     const auto white = Color{255, 255, 255, 255};
     const auto black = Color{0, 0, 0, 255};
     constexpr NomadInteger textureWidth = 100;
 
-    const auto referenceTexture = std::unique_ptr<Texture>(
-        font->generateTexture(canvas, "Aligned", white, HorizontalAlignment::Left, 0, 0, 1.0f));
+    const auto referenceTexture = font->generateTexture(
+        canvas, "Aligned", white, HorizontalAlignment::Left, 0, 0, 1.0f
+    );
     const auto referenceWidth = static_cast<Coord>(referenceTexture->getWidth());
     const auto referenceHeight = static_cast<Coord>(referenceTexture->getHeight());
     canvas->clear(black);
@@ -196,8 +325,9 @@ BOOST_AUTO_TEST_CASE(fixed_width_text_applies_horizontal_alignment)
     };
 
     for (auto index = 0U; index < alignments.size(); ++index) {
-        const auto texture = std::unique_ptr<Texture>(
-            font->generateTexture(canvas, "Aligned", white, alignments[index], textureWidth, 0, 1.0f));
+        const auto texture = font->generateTexture(
+            canvas, "Aligned", white, alignments[index], textureWidth, 0, 1.0f
+        );
         const auto textureHeight = static_cast<Coord>(texture->getHeight());
         canvas->clear(black);
         canvas->renderTexture(
@@ -220,16 +350,31 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
     std::filesystem::copy_file(NOMAD_TEST_FONT_FILE, directory.getPath() / "font.ttf");
     GameOptions options;
     options.resourcePath = directory.getPath().string();
-    auto game = Game::createHeadless(options);
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    compileSystemFunctions(runtime);
+    VirtualMachine machine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(machine);
     auto* canvas = game->getCanvas();
     auto* font = game->getResources()->getFonts()->registerFont("font.ttf", 13.0f);
-    const auto releaseFont = [](FontObject* value) { value->releaseRef(); };
-    const std::unique_ptr<FontObject, decltype(releaseFont)> ownedFont(font, releaseFont);
+    const auto fontReference = FontObjectRef::adopt(font);
     const auto white = Color{255, 255, 255, 255};
     const auto black = Color{0, 0, 0, 255};
     constexpr NomadInteger textureWidth = 100;
 
-    Entity entity(nullptr, game->getEntityVariables(), 1, 200.0f, 150.0f, 1);
+    compileGameGeometry(*game->getRuntime());
+    compileGameEntity(runtime);
+    game->getRuntime()->initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(
+        scene,
+        game->getEntityVariables(),
+        1,
+        200.0f,
+        150.0f,
+        1
+    );
     entity.setFont(font);
     entity.setTextColor(white);
     entity.setText("Aligned");
@@ -245,9 +390,9 @@ BOOST_AUTO_TEST_CASE(changing_alignment_refreshes_fixed_width_text_layout)
 
     for (auto index = 0U; index < alignments.size(); ++index) {
         const auto alignment = alignments[index];
-        const auto texture = std::unique_ptr<Texture>(
-            font->generateTexture(
-                canvas, "Aligned", white, getHorizontalAlignment(alignment), textureWidth, 0, 1.0f));
+        const auto texture = font->generateTexture(
+            canvas, "Aligned", white, getHorizontalAlignment(alignment), textureWidth, 0, 1.0f
+        );
         const auto height = static_cast<Coord>(texture->getHeight());
         canvas->clear(black);
         canvas->renderTexture(texture.get(), {0, 0, textureWidth, height}, {0, 0, textureWidth, height});

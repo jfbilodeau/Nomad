@@ -2,62 +2,112 @@
 
 #include <nomad/game/resource/Animation.hpp>
 
+#include <nomad/collections/Array1dObject.hpp>
+
+#include <nomad/game/Game.hpp>
+
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Sprite.hpp>
 
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/script/CompositeType.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
+
 #include <algorithm>
 
 namespace nomad {
 
+namespace {
+
+generated::game::Animation createAnimationDescriptor(
+    Game& game,
+    const NomadString& name,
+    const NomadString& variant,
+    const NomadString& direction,
+    const std::vector<Sprite*>& frames
+) {
+    auto& machine = game.getVirtualMachine();
+    const auto& elementType = generated::game::Sprite::bind(*game.getRuntime()).getType();
+    const auto values = Array1dObjectRef::adopt(
+        new Array1dObject(&elementType, static_cast<NomadInteger>(frames.size()))
+    );
+    for (auto index = NomadIndex{0}; index < frames.size(); ++index) {
+        RuntimeValue value;
+        if (frames[index] != nullptr) {
+            const auto& descriptor = frames[index]->getDescriptor();
+            const auto local = descriptor.toValue(machine);
+            value.setObjectValue(local.getValue().getObjectValue());
+        }
+
+        values->setValue(static_cast<NomadInteger>(index), value);
+    }
+
+    return generated::game::Animation::create(machine, name, variant, direction, values);
+}
+
+} // namespace
+
 ///////////////////////////////////////////////////////////////////////////////
 // Animation
 Animation::Animation(
+    Game& game,
     const NomadString& name,
     const NomadString& variant,
     const NomadString& direction,
     const std::vector<Sprite*>& frames
 ):
-    m_name(name),
-    m_variant(variant),
-    m_direction(direction),
-    m_frames(frames)
+    m_game(game),
+    m_descriptor(createAnimationDescriptor(game, name, variant, direction, frames))
 {}
 
 bool Animation::nameIs(const NomadString& name, const NomadString& variant, const NomadString& direction) const {
-    return
-        m_name == name &&
-        m_variant == variant &&
-        m_direction == direction;
+    auto descriptor = m_descriptor;
+
+    return descriptor.invokeNameIs(m_game.getVirtualMachine(), name, variant, direction);
 }
 
-const NomadString& Animation::getName() const {
-    return m_name;
+NomadString Animation::getName() const {
+    return m_descriptor.getName(m_game.getVirtualMachine());
 }
 
-const NomadString& Animation::getVariant() const {
-    return m_variant;
+NomadString Animation::getVariant() const {
+    return m_descriptor.getVariant(m_game.getVirtualMachine());
 }
 
-const NomadString& Animation::getDirection() const {
-    return m_direction;
+NomadString Animation::getDirection() const {
+    return m_descriptor.getDirection(m_game.getVirtualMachine());
 }
 
 NomadIndex Animation::getFrameCount() const {
-    return m_frames.size();
+    return static_cast<NomadIndex>(m_descriptor.getFrameCount(m_game.getVirtualMachine()));
 }
 
-const Sprite* Animation::getFrame(NomadIndex index) const {
-    if (index >= m_frames.size()) {
-        return nullptr;
+std::optional<Sprite> Animation::getFrame(const NomadIndex index) const {
+    auto& machine = m_game.getVirtualMachine();
+    const auto frames = m_descriptor.getFrames(machine);
+    if (index >= frames->getCount()) {
+        return std::nullopt;
     }
 
-    return m_frames[index];
+    RuntimeValue value;
+    const RuntimeValueGuard guard(*frames->getElementType(), &value);
+    frames->getValue(static_cast<NomadInteger>(index), value);
+    if (value.getObjectValue() == nullptr) {
+        return std::nullopt;
+    }
+
+    return Sprite(m_game, generated::game::Sprite(machine, value.getObjectValue()));
 }
 
-const Sprite* Animation::getLastFrame() const {
-    return m_frames.back();
+std::optional<Sprite> Animation::getLastFrame() const {
+    const auto count = getFrameCount();
+
+    return count == 0 ? std::nullopt : getFrame(count - 1);
+}
+
+const generated::game::Animation& Animation::getDescriptor() const {
+    return m_descriptor;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -78,6 +128,7 @@ NomadId AnimationManager::registerAnimation(
 
     m_animations.emplace_back(
         std::make_unique<Animation>(
+            *m_resources->getGame(),
             name,
             variant,
             direction,
@@ -93,11 +144,6 @@ const Animation* AnimationManager::getAnimation(
     const NomadString& variant,
     const NomadString& direction
 ) {
-    // for (auto& animation : m_animations) {
-    //     if (animation->nameIs(name, variant, direction)) {
-    //         return animation.get();
-    //     }
-    // }
     auto it = std::ranges::find_if(
         m_animations,
         [&](const auto& animation) {
@@ -135,6 +181,10 @@ const Animation* AnimationManager::getAnimation(
     );
 
     return m_animations[animation_id].get();
+}
+
+void AnimationManager::clearAnimations() noexcept {
+    m_animations.clear();
 }
 
 } // nomad

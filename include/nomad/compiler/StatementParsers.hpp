@@ -35,6 +35,7 @@ public:
     [[nodiscard]] ScriptCallableBase* getFunction() const;
     [[nodiscard]] const NomadString& getFunctionName() const;
     StatementList& getBody();
+    [[nodiscard]] bool usesReceiver() const override;
 
 protected:
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
@@ -56,7 +57,8 @@ std::unique_ptr<FunctionNode> parseFunBody(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    NomadIndex startLine
+    NomadIndex startLine,
+    bool endsAtSet = false
 );
 
 // Helper to compile the body of a `then` callback (consumes remaining function body). Returns nullptr on error.
@@ -69,9 +71,24 @@ std::unique_ptr<FunctionNode> parseThenBody(
 
 // Statement parsers. Errors are reported to the tokenizer's context; pre-parse functions return false and parse
 // functions return nullptr on error.
+std::unique_ptr<Statement> parsePropertyStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
+bool preParsePropertyStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    PreParsePhase phase
+);
+std::unique_ptr<Statement> parsePrivateStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
+bool preParsePrivateStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    PreParsePhase phase
+);
 [[nodiscard]] bool isFunStatementBlock(const Tokenizer* tokens);
 [[nodiscard]] bool isIfStatementBlock(const Tokenizer* tokens);
 [[nodiscard]] bool isOpenStatementBlock(const Tokenizer* tokens);
+[[nodiscard]] bool isPropertyStatementBlock(const Tokenizer* tokens);
 std::unique_ptr<Statement> parseHubStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 bool preParseHubStatement(
     CompilerContext* context,
@@ -115,7 +132,7 @@ bool preParseParamsStatement(
     Tokenizer* tokens,
     PreParsePhase phase
 );
-std::unique_ptr<Statement> parseEventStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
+std::unique_ptr<Statement> parseDelegateStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 std::unique_ptr<Statement> parseOnStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens);
 
 } // nomad

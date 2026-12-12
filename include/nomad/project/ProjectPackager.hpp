@@ -4,6 +4,7 @@
 
 #include <nomad/project/ProjectConfiguration.hpp>
 
+#include <optional>
 #include <vector>
 
 namespace nomad {
@@ -30,7 +31,8 @@ void writeDeterministicZipArchive(
     const NomadProject& project,
     const NomadPath& runtimeDirectory,
     bool force,
-    bool dryRun = false
+    bool dryRun = false,
+    std::optional<CompilerOptions> compilerOptions = std::nullopt
 );
 
 } // namespace nomad

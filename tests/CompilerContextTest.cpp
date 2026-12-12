@@ -5,15 +5,120 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Parser.hpp>
+#include <nomad/compiler/SyntaxTree.hpp>
 #include <nomad/compiler/Tokenizer.hpp>
 
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
+
+#include <stdexcept>
 
 using namespace nomad;
 
+namespace {
+
+enum class InitializerFailure {
+    None = 1,
+    AstError,
+    UnexpectedException
+};
+
+class InitializerContextExpression final : public Expression {
+public:
+    InitializerContextExpression(CompilerContext& expectedContext, const InitializerFailure failure):
+        Expression(nullptr, 4, 7),
+        m_expectedContext(expectedContext),
+        m_failure(failure)
+    {}
+
+protected:
+    void onResolve(CompilerContext* context, ScriptCallableBase*) override {
+        BOOST_TEST(context == &m_expectedContext);
+        BOOST_TEST(context->isHubInitializer());
+        BOOST_TEST(context->getHub() == "owner");
+        context->addWarning("Initializer warning");
+        if (m_failure == InitializerFailure::AstError) {
+            throw AstException("Initializer error", 4, 7);
+        }
+
+        if (m_failure == InitializerFailure::UnexpectedException) {
+            throw std::runtime_error("Initializer exception");
+        }
+
+        setType(context->getRuntime()->getIntegerType());
+    }
+
+    void onCompile(Compiler*, ScriptCallableBase*, ExpressionTarget) override {
+        throw NomadBug("Initializer resolution test expression must not be compiled");
+    }
+
+private:
+    CompilerContext& m_expectedContext;
+    InitializerFailure m_failure;
+};
+
+} // namespace
+
+BOOST_AUTO_TEST_CASE(hub_initializer_resolution_reuses_context_and_restores_scope_after_errors)
+{
+    for (const auto previousInitializer : {false, true}) {
+        for (const auto failure : {
+            InitializerFailure::None, InitializerFailure::AstError, InitializerFailure::UnexpectedException
+        }) {
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
+            const auto compiler = runtime.createCompiler();
+            CompilerOptions options;
+            options.setAssertionsEnabled(false);
+            CompilerContext context(compiler.get(), options, CompilerMode::Script, nullptr, previousInitializer);
+            context.setHub("outer");
+            context.setSource("caller.nomad", "caller-identity");
+            context.addWarning("Existing warning");
+            const auto hubId = runtime.registerHub("owner", HubMode::Opened);
+            BOOST_REQUIRE(hubId.isValid());
+            BOOST_REQUIRE(runtime.registerHubVariable(hubId, "value").isValid());
+            const auto functionId = runtime.registerScriptFunction("source", "owner.nomad", "");
+            auto* function = runtime.getScriptFunction(functionId);
+            BOOST_REQUIRE(function != nullptr);
+            HubInitializerStatement statement(
+                4,
+                7,
+                "owner.value",
+                std::make_unique<InitializerContextExpression>(context, failure),
+                function,
+                "owner"
+            );
+
+            if (failure == InitializerFailure::UnexpectedException) {
+                BOOST_CHECK_THROW((void)statement.resolve(&context, function), std::runtime_error);
+            } else {
+                BOOST_TEST(statement.resolve(&context, function) == (failure == InitializerFailure::None));
+            }
+
+            BOOST_TEST(context.getHub() == "outer");
+            BOOST_TEST(context.isHubInitializer() == previousInitializer);
+            BOOST_TEST(context.getSourceName() == "caller.nomad");
+            BOOST_TEST(context.getSourceIdentity() == "caller-identity");
+            BOOST_TEST(!context.getOptions().getAssertionsEnabled());
+            BOOST_REQUIRE(context.getWarningCount() == 2U);
+            BOOST_TEST(context.getDiagnostics()[0].message == "Existing warning");
+            BOOST_TEST(context.getDiagnostics()[1].message == "Initializer warning");
+            BOOST_TEST(context.getErrorCount() == (failure == InitializerFailure::AstError ? 1U : 0U));
+            if (failure == InitializerFailure::AstError) {
+                BOOST_REQUIRE(context.getFirstError().has_value());
+                BOOST_TEST(context.getFirstError()->message == "Initializer error");
+                BOOST_TEST(context.getFirstError()->sourceName == "owner.nomad");
+                BOOST_TEST(context.getFirstError()->line == 4U);
+                BOOST_TEST(context.getFirstError()->column == 7U);
+            }
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(compiler_context_imports_owned_diagnostics_with_counts_and_locations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     std::vector<CompilerDiagnostic> diagnostics{
@@ -44,7 +149,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_imports_owned_diagnostics_with_counts_and_
 
 BOOST_AUTO_TEST_CASE(compiler_context_starts_without_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     const CompilerContext context(compiler.get());
 
@@ -57,7 +163,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_starts_without_diagnostics)
 
 BOOST_AUTO_TEST_CASE(compiler_context_records_errors_and_warnings_in_order)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -94,7 +201,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_records_errors_and_warnings_in_order)
 
 BOOST_AUTO_TEST_CASE(unknown_identifier_resolution_reports_structured_metadata_without_changing_text)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     Tokenizer tokens(&context, "unknown.nomad", "missing", 7);
@@ -126,7 +234,8 @@ BOOST_AUTO_TEST_CASE(unknown_identifier_resolution_reports_structured_metadata_w
 
 BOOST_AUTO_TEST_CASE(compiler_context_warnings_do_not_count_as_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 
@@ -139,7 +248,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_warnings_do_not_count_as_errors)
 
 BOOST_AUTO_TEST_CASE(compiler_context_copies_string_view_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     NomadString messageBacking = "xxview messageyy";
@@ -162,7 +272,8 @@ BOOST_AUTO_TEST_CASE(compiler_context_copies_string_view_diagnostics)
 
 BOOST_AUTO_TEST_CASE(compiler_context_clears_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
 

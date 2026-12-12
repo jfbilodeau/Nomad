@@ -2,6 +2,8 @@
 
 #include <nomad/system/ModuleManifest.hpp>
 
+#include <nomad/compiler/SourceLoader.hpp>
+
 #include <nomad/system/NomadConfiguration.hpp>
 #include <nomad/system/Path.hpp>
 
@@ -60,6 +62,13 @@ ModuleManifest loadModuleManifest(const NomadPath& directory) {
             throw ModuleException("Module manifest '" + pathToUtf8(path) +
                 "' scripts directory must stay below the module directory");
         }
+        const auto tests = getTestPaths(document);
+        if (document.contains("tests.directories")) {
+            result.testDirectories = tests;
+        }
+
+        (void)getTestSourceRoots(result);
+
         const auto dependencies = document.getStringArray("nomad.modules");
         if (dependencies) {
             for (const auto& dependency : *dependencies) {
@@ -84,7 +93,8 @@ ModuleManifest loadModuleManifest(const NomadPath& directory) {
 
 std::vector<ModuleManifest> resolveModules(
     const NomadPath& modulesDirectory,
-    const std::vector<NomadString>& requestedModules
+    const std::vector<NomadString>& requestedModules,
+    const std::span<const ModuleManifest> overrides
 ) {
     enum class VisitState {
         Visiting = 1,
@@ -93,6 +103,16 @@ std::vector<ModuleManifest> resolveModules(
     std::unordered_map<NomadString, VisitState> visited;
     std::vector<NomadString> chain;
     std::vector<ModuleManifest> result;
+    for (auto index = NomadIndex{0}; index < overrides.size(); ++index) {
+        if (
+            !isValidModuleName(overrides[index].name) ||
+            std::ranges::find(overrides.first(index), overrides[index].name, &ModuleManifest::name) !=
+                overrides.first(index).end()
+        ) {
+            throw ModuleException("Module overrides must have distinct valid names");
+        }
+    }
+
     const std::function<void(const NomadString&)> visit = [&](const auto& name) {
         if (!isValidModuleName(name)) {
             throw ModuleException("Invalid module name: '" + name + "'");
@@ -109,7 +129,9 @@ std::vector<ModuleManifest> resolveModules(
         }
         visited.emplace(name, VisitState::Visiting);
         chain.push_back(name);
-        auto manifest = loadModuleManifest(modulesDirectory / pathFromUtf8(name));
+        const auto supplied = std::ranges::find(overrides, name, &ModuleManifest::name);
+        auto manifest = supplied != overrides.end() ?
+            *supplied : loadModuleManifest(modulesDirectory / pathFromUtf8(name));
         if (manifest.name != name) {
             throw ModuleException("Module '" + name + "' has mismatched manifest name '" + manifest.name + "'");
         }

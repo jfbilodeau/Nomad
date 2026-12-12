@@ -60,7 +60,7 @@ void registerLoggerClass(
             result.setIntegerValue(logLevel);
         },
         .setter = [mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto& logger = machine->getThisAs<LoggerObject>()->getLogger();
@@ -86,7 +86,7 @@ void registerLoggerClass(
             result.setIntegerValue(deliveryMode);
         },
         .setter = [mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto& logger = machine->getThisAs<LoggerObject>()->getLogger();
@@ -128,7 +128,7 @@ void registerSinkClass(
                 result.setIntegerValue(logLevel);
             },
             .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-                if (mode != ModuleMode::Application) {
+                if (!isExecutionMode(mode)) {
                     machine->fault("Logging configuration requires application mode");
                 }
                 auto* object = machine->getThisAs<LogSinkObject>();
@@ -156,7 +156,7 @@ void registerSinkClass(
                 result.setBooleanValue(active);
             },
             .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-                if (mode != ModuleMode::Application) {
+                if (!isExecutionMode(mode)) {
                     machine->fault("Logging configuration requires application mode");
                 }
                 auto* object = machine->getThisAs<LogSinkObject>();
@@ -186,7 +186,7 @@ void registerSinkClass(
             result.setIntegerValue(rotationMode);
         },
         .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getThisAs<LogSinkObject>();
@@ -214,7 +214,7 @@ void registerSinkClass(
             result.setBooleanValue(rotateAtStartup);
         },
         .setter = [logger, mode = context->mode](VirtualMachine* machine, const RuntimeValue& value) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getThisAs<LogSinkObject>();
@@ -282,8 +282,7 @@ void registerLogConstants(ModuleContext* context, const HubId hubId) {
 void registerLogFunctions(
     ModuleContext* context,
     const HubId hubId,
-    const generated::log::DeferredTypes& types,
-    const std::shared_ptr<ScriptBindings>& bindings
+    const generated::log::DeferredTypes& types
 ) {
     auto* runtime = context->runtime;
     auto* logger = context->logger;
@@ -303,9 +302,9 @@ void registerLogFunctions(
             logger->debug(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the debug level."));
@@ -326,9 +325,9 @@ void registerLogFunctions(
             logger->info(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the info level."));
@@ -349,9 +348,9 @@ void registerLogFunctions(
             logger->warning(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the warning level."));
@@ -372,9 +371,9 @@ void registerLogFunctions(
             logger->error(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the error level."));
@@ -395,9 +394,9 @@ void registerLogFunctions(
             logger->critical(message, location);
         },
         {
-            defParameter("$file", runtime->getFileNameType(), NomadParamDoc("(hidden) The script file name")),
+            defParameter("file", runtime->getFileNameType(), NomadParamDoc("(automatic) The script file basename")),
             defParameter("$function", runtime->getFunctionNameType(), NomadParamDoc("(hidden) The script function name")),
-            defParameter("$line", runtime->getLineNumberType(), NomadParamDoc("(hidden) The script line number")),
+            defParameter("line", runtime->getLineNumberType(), NomadParamDoc("(automatic) The script line number")),
             defParameter("message", runtime->getStringType(), NomadParamDoc("The text to log"))
         },
         runtime->getVoidType(), NomadDoc("Writes a message to the log at the critical level."));
@@ -406,12 +405,12 @@ void registerLogFunctions(
     }
 
     const auto consoleId = runtime->registerHubNativeFunction(hubId, "createConsoleSink",
-        [logger, mode = context->mode, bindings](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+        [logger, mode = context->mode](VirtualMachine* machine) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).getObjectValue();
-            const generated::log::log_SinkConfiguration settings(*bindings, object);
+            const generated::log::log_SinkConfiguration settings(*machine, object);
 
             ConsoleSinkConfiguration configuration;
             configuration.active = settings.getActive();
@@ -430,12 +429,12 @@ void registerLogFunctions(
     }
 
     const auto fileId = runtime->registerHubNativeFunction(hubId, "createFileSink",
-        [logger, mode = context->mode, projectDirectory = context->projectDirectory, bindings](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+        [logger, mode = context->mode, projectDirectory = context->projectDirectory](VirtualMachine* machine) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).getObjectValue();
-            const generated::log::log_FileSinkConfiguration settings(*bindings, object);
+            const generated::log::log_FileSinkConfiguration settings(*machine, object);
 
             FileSinkConfiguration configuration;
             configuration.active = settings.getActive();
@@ -465,7 +464,7 @@ void registerLogFunctions(
     for (const auto* sinkType : {consoleSinkType, fileSinkType}) {
         const auto removeId = runtime->registerHubNativeFunction(hubId, "removeSink",
             [logger, mode = context->mode](VirtualMachine* machine) {
-                if (mode != ModuleMode::Application) {
+                if (!isExecutionMode(mode)) {
                     machine->fault("Logging configuration requires application mode");
                 }
                 auto* object = machine->getParameter(0).asObject<LogSinkObject>();
@@ -483,7 +482,7 @@ void registerLogFunctions(
 
     const auto clearId = runtime->registerHubNativeFunction(hubId, "clearAllSinks",
         [logger, mode = context->mode](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             logger->clearAllSinks();
@@ -495,7 +494,7 @@ void registerLogFunctions(
 
     const auto flushId = runtime->registerHubNativeFunction(hubId, "flush",
         [logger, mode = context->mode](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             logger->flush();
@@ -523,7 +522,7 @@ void registerLogFunctions(
 
     const auto limitsId = runtime->registerHubNativeFunction(hubId, "setFileRotationLimits",
         [logger, mode = context->mode](VirtualMachine* machine) {
-            if (mode != ModuleMode::Application) {
+            if (!isExecutionMode(mode)) {
                 machine->fault("Logging configuration requires application mode");
             }
             auto* object = machine->getParameter(0).asObject<LogSinkObject>();
@@ -557,7 +556,6 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
         throw NomadException("Log module requires a compiler, runtime, and logger");
     }
     const auto types = generated::log::deferTypes(*context->compiler);
-    const auto bindings = std::make_shared<ScriptBindings>(*context->runtime);
     const auto hubId = context->runtime->registerHub("log", HubMode::Opened);
     if (hubId.isInvalid()) {
         throw NomadException("Failed to register log hub");
@@ -565,15 +563,8 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
     registerLoggerClass(context, hubId, types);
     registerSinkClass(context, hubId, types);
     registerLogConstants(context, hubId);
-    registerLogFunctions(context, hubId, types, bindings);
-    // Native factory callbacks own the cache; compiler hooks run while the runtime is alive.
-    callbacks->compilationCompleted = [bindings = bindings.get()](CompilerContext* compilerContext) {
-        if (!compilerContext->hasError()) {
-            (void)generated::log::log_SinkConfiguration::bind(*bindings);
-            (void)generated::log::log_FileSinkConfiguration::bind(*bindings);
-        }
-    };
-    if (context->mode == ModuleMode::Application) {
+    registerLogFunctions(context, hubId, types);
+    if (isExecutionMode(context->mode)) {
         std::vector<std::unique_ptr<LogSink>> sinks;
         sinks.reserve(settings.sinks.size());
         for (const auto& configuration : settings.sinks) {

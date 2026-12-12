@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <ostream>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -42,6 +43,7 @@ struct Token {
     TokenType type = TokenType::Unknown;
     NomadString textValue;
     NomadIndex column = 0;
+    NomadIndex endColumn = 0;
     union {
         NomadBoolean booleanValue = NOMAD_FALSE;
         NomadInteger integerValue;
@@ -72,6 +74,18 @@ struct Token {
     {}
 
     Token() = default;
+};
+
+struct TokenCursor {
+    NomadIndex lineIndex = 0;
+    NomadIndex tokenIndex = 0;
+
+    bool operator==(const TokenCursor&) const = default;
+};
+
+struct TokenPosition {
+    NomadIndex line = 0;
+    NomadIndex column = 0;
 };
 
 inline NomadString toString(TokenType type) {
@@ -143,10 +157,14 @@ public:
     [[nodiscard]] bool isEndOfFile() const;
 
     bool nextLine();
+    [[nodiscard]] std::span<const Token> peekNextLine() const;
 
     [[nodiscard]] NomadIndex getLineIndex() const;
 
     [[nodiscard]] NomadIndex getColumnIndex() const;
+    [[nodiscard]] TokenCursor getCursor() const;
+    [[nodiscard]] TokenPosition getPosition(TokenCursor cursor) const;
+    [[nodiscard]] TokenPosition getEndPosition(TokenCursor cursor) const;
 
     [[nodiscard]] const NomadString& getLine() const;
 
@@ -170,6 +188,7 @@ public:
     [[nodiscard]] bool nextFloat(NomadFloat& value);
 
     [[nodiscard]] NomadIndex getTokenCount() const;
+    [[nodiscard]] NomadIndex getTokenIndex() const;
 
     [[nodiscard]] bool endOfLine() const;
 

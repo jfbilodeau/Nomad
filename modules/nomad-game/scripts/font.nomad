@@ -1,0 +1,2 @@
+foreign class Font
+end

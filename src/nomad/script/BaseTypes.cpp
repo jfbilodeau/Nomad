@@ -4,10 +4,12 @@
 
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/String.hpp>
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
@@ -199,6 +201,10 @@ NomadString FileNameType::getTypeName() const {
     return FILE_NAME_TYPE_NAME;
 }
 
+const Type* FileNameType::getActualType() const {
+    return getRuntime()->getStringType();
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // FunctionNameType
 NomadString FunctionNameType::getTypeName() const {
@@ -215,6 +221,10 @@ NomadString FunctionLineNumberType::getTypeName() const {
     return FUNCTION_LINE_NUMBER_TYPE_NAME;
 }
 
+const Type* FunctionLineNumberType::getActualType() const {
+    return getRuntime()->getIntegerType();
+}
+
 void FunctionLineNumberType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIntegerValue(sourceValue->getIntegerValue());
 }
@@ -229,39 +239,30 @@ FunctionType::FunctionType(
     Runtime* runtime,
     TypeId id,
     const std::vector<const Type*>& parameterTypes,
-    const Type* returnType
+    const Type* returnType,
+    NomadString name
 ):
-    ValueType(runtime, id),
+    ClassType(runtime, id, name, ClassMode::Closed),
+    m_name(std::move(name)),
     m_parameterTypes(parameterTypes),
     m_returnType(returnType)
-{
-    m_name = FUNCTION_TYPE_NAME + "(";
-
-    for (const auto* parameterType : parameterTypes) {
-        m_name += parameterType->getTypeName();
-
-        if (parameterType != parameterTypes.back()) {
-            m_name += ", ";
-        }
-    }
-
-    m_name += "):" + returnType->getTypeName();
-}
-
-void FunctionType::initValue(RuntimeValue* value) const {
-    value->setIdValue(0);
-}
+{}
 
 NomadString FunctionType::getTypeName() const {
-    return FUNCTION_TYPE_NAME;
-}
-
-void FunctionType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
-    destinationValue->setIdValue(sourceValue->getIdValue());
+    return m_name;
 }
 
 void FunctionType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = nomad::toString(value->getIdValue());
+    const auto* closure = value->asObject<Closure>();
+    string =
+        m_name +
+        "(" +
+        (
+            closure != nullptr && !closure->isEmpty() ?
+                closure->getFunction()->getQualifiedName() :
+                "unbound"
+        ) +
+        ")";
 }
 
 NomadIndex FunctionType::getParameterCount() const {
@@ -276,24 +277,25 @@ const Type* FunctionType::getReturnType() const {
     return m_returnType;
 }
 
-bool FunctionType::sameType(const Type* other) const {
-    auto other_callback = other->asCallback();
+bool FunctionType::isSignatureResolved() const {
+    return m_returnType != nullptr;
+}
 
-    // Probably not necessary
-    if (other_callback == nullptr) {
+bool FunctionType::matchesSignature(
+    const std::span<const Type* const> parameterTypes,
+    const Type* returnType
+) const {
+    if (
+        !isSignatureResolved() ||
+        returnType == nullptr ||
+        parameterTypes.size() != m_parameterTypes.size() ||
+        !m_returnType->sameType(returnType)
+    ) {
         return false;
     }
 
-    if (other_callback->getReturnType() != getReturnType()) {
-        return false;
-    }
-
-    if (other_callback->getParameterCount() != getParameterCount()) {
-        return false;
-    }
-
-    for (NomadIndex i = 0; i < getParameterCount(); ++i) {
-        if (other_callback->getParameterType(i) != getParameterType(i)) {
+    for (auto index = NomadIndex{0}; index < parameterTypes.size(); ++index) {
+        if (parameterTypes[index] == nullptr || !m_parameterTypes[index]->sameType(parameterTypes[index])) {
             return false;
         }
     }
@@ -301,21 +303,90 @@ bool FunctionType::sameType(const Type* other) const {
     return true;
 }
 
+void FunctionType::resolveSignature(
+    std::vector<const Type*> parameterTypes,
+    const Type* returnType
+) {
+    if (isSignatureResolved() || returnType == nullptr) {
+        throw NomadException("Cannot resolve callback signature '" + m_name + "': invalid type or state");
+    }
+
+    m_parameterTypes = std::move(parameterTypes);
+    m_returnType = returnType;
+}
+
+bool FunctionType::sameType(const Type* other) const {
+    std::vector<std::pair<const Type*, const Type*>> visited;
+    const auto matches = [&](auto&& matches, const Type* first, const Type* second) -> bool {
+        if (first == second) {
+            return true;
+        }
+
+        if (first == nullptr || second == nullptr) {
+            return false;
+        }
+
+        const auto* firstCallback = first->asCallback();
+        const auto* secondCallback = second->asCallback();
+        if (firstCallback == nullptr || secondCallback == nullptr) {
+            return firstCallback == nullptr && secondCallback == nullptr && first->sameType(second);
+        }
+
+        if (
+            !firstCallback->isSignatureResolved() ||
+            !secondCallback->isSignatureResolved() ||
+            firstCallback->getParameterCount() != secondCallback->getParameterCount()
+        ) {
+            return false;
+        }
+
+        const auto pair = std::pair{first, second};
+        if (std::ranges::find(visited, pair) != visited.end()) {
+            return true;
+        }
+
+        visited.push_back(pair);
+        if (!matches(matches, firstCallback->getReturnType(), secondCallback->getReturnType())) {
+            return false;
+        }
+
+        for (auto index = NomadIndex{0}; index < firstCallback->getParameterCount(); ++index) {
+            if (!matches(matches, firstCallback->getParameterType(index), secondCallback->getParameterType(index))) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    return matches(matches, this, other);
+}
+
+const ClassType* FunctionType::asClassType() const {
+    const auto* declaration = getRuntime()->getTypeByName(NomadString{CLOSURE_METADATA_TYPE_NAME});
+
+    return declaration != nullptr ? declaration->asClassType() : ClassType::asClassType();
+}
+
+const CompositeType* FunctionType::asCompositeType() const {
+    return asClassType();
+}
+
 const FunctionType* FunctionType::asCallback() const {
     return this;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventCallbackType
-void EventCallbackType::initValue(RuntimeValue* value) const {
+// DelegateCallbackType
+void DelegateCallbackType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }
 
-NomadString EventCallbackType::getTypeName() const {
-    return EVENT_CALLBACK_TYPE_NAME;
+NomadString DelegateCallbackType::getTypeName() const {
+    return DELEGATE_CALLBACK_TYPE_NAME;
 }
 
-NomadIndex EventCallbackType::getParameterStackValueCount() const {
+NomadIndex DelegateCallbackType::getParameterStackValueCount() const {
     if (getRuntime()->getType(getId()) != this) {
 
         return getSize();
@@ -324,30 +395,37 @@ NomadIndex EventCallbackType::getParameterStackValueCount() const {
     return 2;
 }
 
-void EventCallbackType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
+void DelegateCallbackType::emitFreeStackValue(OpCodeEmitter& emitter, const NomadIndex offset) const {
+    if (getRuntime()->getType(getId()) == this) {
+        emitter.addOpCode(op_object_free_stack);
+        emitter.addIndex(offset + 1);
+    }
+}
+
+void DelegateCallbackType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIdValue(sourceValue->getIdValue());
 }
 
-void EventCallbackType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = std::format("{}({})", EVENT_CALLBACK_TYPE_NAME, value->getIdValue());
+void DelegateCallbackType::toString(const RuntimeValue* value, NomadString& string) const {
+    string = std::format("{}({})", DELEGATE_CALLBACK_TYPE_NAME, value->getIdValue());
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// EventDispatchType
-void EventDispatchType::initValue(RuntimeValue* value) const {
+// DelegateDispatchType
+void DelegateDispatchType::initValue(RuntimeValue* value) const {
     value->setIdValue(0);
 }
 
-NomadString EventDispatchType::getTypeName() const {
-    return EVENT_DISPATCH_TYPE_NAME;
+NomadString DelegateDispatchType::getTypeName() const {
+    return DELEGATE_DISPATCH_TYPE_NAME;
 }
 
-void EventDispatchType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
+void DelegateDispatchType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIdValue(sourceValue->getIdValue());
 }
 
-void EventDispatchType::toString(const RuntimeValue* value, NomadString& string) const {
-    string = std::format("{}({})", EVENT_DISPATCH_TYPE_NAME, value->getIdValue());
+void DelegateDispatchType::toString(const RuntimeValue* value, NomadString& string) const {
+    string = std::format("{}({})", DELEGATE_DISPATCH_TYPE_NAME, value->getIdValue());
 }
 
 } // namespace nomad

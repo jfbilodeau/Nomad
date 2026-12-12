@@ -74,6 +74,7 @@ exclude = [
 | `game.entry` | Game script entry function taking no arguments and returning `void`. | Optional; `"main"` |
 | `nomad.version` | Required SDK version in canonical `major.minor.patch` form; packaging requires this exact runtime version. | Required |
 | `nomad.modules` | Requested native modules; dependencies are included automatically. Use `[]` for the bare runtime. | Required |
+| `compiler.assertions` | Include Nomad assertion checks in application and module code. Independent of `game.debug`. | Optional; `true` in development, `false` when packaging |
 | `game.debug` | Whether the in-game debug console and physics debug drawing are enabled. Does not change logging settings. | Optional; `false` |
 | `resources.directory` | Game-module asset directory relative to the project root. Does not affect script discovery. | Optional; `"res"` |
 | `window.title` | Initial game window title. Scripts may change it after startup. | Optional; `project.name` |
@@ -84,13 +85,14 @@ exclude = [
 | `audio.directories` | Resource-relative directories recursively scanned for sound effects. | Optional; `["audio"]` |
 | `text.directories` | Resource-relative CSV localization files loaded in order. | Optional; `["text/text.csv"]` |
 | `scripts.directories` | Project-relative directories recursively scanned for Nomad scripts. | Optional; `["scripts"]`; game templates use `["res/scripts"]` |
+| `tests.directories` | Project-relative test-source directories, separate from ordinary source loading and packaging. | Optional; `["tests"]`; `[]` disables test discovery |
 | `sprites.directories` | Resource-relative directories recursively scanned for sprite PNG files. | Optional; `["sprites"]` |
 | `sprites.max-texture-size` | Maximum width and height of each packed texture page. | Optional; `2048` |
 | `sprites.padding` | Transparent pixels reserved between adjacent packed sprites. | Optional; `1` |
 | `package.output` | Package output directory relative to the project root. | Optional; `"dist"` |
 | `package.exclude` | Resource-relative exclusion patterns; omitted or `[]` includes all resources. | Optional; `[]` |
 
-The `[game]`, `[resources]`, `[window]`, `[audio]`, `[text]`, `[scripts]`, `[sprites]`, and `[package]` tables may be omitted. Defaults apply
+The `[compiler]`, `[game]`, `[resources]`, `[window]`, `[audio]`, `[text]`, `[scripts]`, `[tests]`, `[sprites]`, and `[package]` tables may be omitted. Defaults apply
 only to missing fields; invalid types and empty strings are rejected.
 Development projects are identified by `project.executable`. A configuration
 without it is a packaged configuration and must omit `[package]`.
@@ -130,6 +132,30 @@ For audio and sprites, a missing implicit default directory is allowed. Explicit
 directories must exist in development projects; packaged games allow them to
 remain absent until a mod supplies them.
 
+## Assertions
+
+Omit `compiler.assertions` to include assertions during development and omit them
+from packaged games. Set an explicit boolean to use the same setting for both:
+
+```toml
+[compiler]
+assertions = true
+```
+
+`--assertions` and `--no-assertions` override TOML for `nomad run`, `nomad test`, `nomad check`,
+`nomad package`, `nomadc check`, and `nomadc dump`. Runtime and packaged executables
+accept them too. The two flags cannot be combined. Arguments after `--` are
+application data, not assertion overrides.
+
+Precedence is command line, then TOML, then the development/package default.
+Packaging records the effective setting in the packaged configuration without
+changing application or module source text. A runtime override affects only
+that launch.
+
+Disabled assertion conditions are still parsed and type-checked, but are not
+evaluated and produce no assertion checks or failure messages. This also applies
+to standard-library assertions such as math precondition checks.
+
 ## Audio directories
 
 `audio.directories` contains directories relative to `resources.directory`.
@@ -162,6 +188,32 @@ script loading.
 
 When `[scripts]` is omitted, Nomad uses `["scripts"]`.
 Generated game projects explicitly use `["res/scripts"]`.
+
+## Test directories
+
+Applications and modules may select test roots in their respective `nomad.toml`
+or `module.toml`:
+
+```toml
+[tests]
+directories = ["tests", "integration"]
+```
+
+Paths are relative to that application or module, must stay below it, and must
+not repeat or overlap each other. Omission selects `["tests"]`; `[]` disables
+test discovery. A missing implicit default is allowed. Opt-in test loading
+reports missing explicitly configured directories and paths that are not
+directories.
+
+Ordinary project checks, runs, and packages omit the configured test paths,
+even when they are nested in a script or resource directory. Release project
+configurations disable test discovery. Module test roots retain their actual
+module ownership and do not select tests from dependencies.
+
+`nomad test [directory]` selects these roots for the requested application or
+built/staged module. Ordinary declarations are compiled but their file-entry
+bodies are not executed. See the [test-module guide](nomad-test.md) for
+launching cases and module-owned initialization.
 
 ## Sprite directories
 

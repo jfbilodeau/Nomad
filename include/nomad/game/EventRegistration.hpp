@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "nomad/script/Callable.hpp"
+#include <nomad/script/Closure.hpp>
 
 #include <functional>
 #include <nomad/Nomad.hpp>
@@ -27,7 +27,7 @@ enum class SystemEvent
 
 struct EventRegistration {
     SystemEvent eventId;
-    CallableId functionId;
+    ClosureRef closure;
     NomadString name;
     NomadInteger mask;
 };
@@ -38,19 +38,19 @@ public:
     EventRegistrationManager(const EventRegistrationManager&) = delete;
     ~EventRegistrationManager() = default;
 
-    void registerSystemEvent(SystemEvent event, CallableId callableId);
+    void registerSystemEvent(SystemEvent event, ClosureRef closure);
     void unregisterSystemEvent(SystemEvent event);
-    void registerUserEvent(const NomadString& name, CallableId callableId);
+    void registerUserEvent(const NomadString& name, ClosureRef closure);
     void unregisterMaskEvent(SystemEvent event, NomadInteger mask);
-    void registerMaskEvent(SystemEvent event, CallableId callableId, NomadInteger mask);
+    void registerMaskEvent(SystemEvent event, ClosureRef closure, NomadInteger mask);
     void unregisterUserEvent(const NomadString& name);
 
     [[nodiscard]]
-    CallableId getFunctionIdForSystemEvent(SystemEvent event) const;
+    ClosureRef getClosureForSystemEvent(SystemEvent event) const;
     [[nodiscard]]
-    CallableId getFunctionIdForUserEvent(const NomadString& name) const;
+    ClosureRef getClosureForUserEvent(const NomadString& name) const;
     [[nodiscard]]
-    CallableId getFunctionIdForMaskEvent(SystemEvent event, NomadInteger mask) const;
+    ClosureRef getClosureForMaskEvent(SystemEvent event, NomadInteger mask) const;
 
     void enumerateRegistrations(const std::function<void(const EventRegistration&)>& callback) const;
 

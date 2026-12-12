@@ -20,7 +20,8 @@ static_assert(std::is_nothrow_destructible_v<ExecutionStateGuard>);
 BOOST_AUTO_TEST_SUITE(execution_state_guard)
 
 BOOST_AUTO_TEST_CASE(restores_complete_state_on_normal_exit_and_exception_without_owning_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     RuntimeValue receiver{NomadString{"borrowed receiver"}};
     const RuntimeValueGuard receiverOwner(*runtime.getStringType(), &receiver);
     for (const auto running : {false, true}) {
@@ -71,7 +72,8 @@ BOOST_AUTO_TEST_CASE(restores_complete_state_on_normal_exit_and_exception_withou
 }
 
 BOOST_AUTO_TEST_CASE(nested_guards_restore_in_reverse_order) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     VirtualMachine machine(&runtime, 64);
     machine.pushInteger(11);
     machine.jump(7);
@@ -96,7 +98,8 @@ BOOST_AUTO_TEST_CASE(nested_guards_restore_in_reverse_order) {
 }
 
 BOOST_AUTO_TEST_CASE(release_leaves_current_state_active) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     RuntimeValue receiver{NomadString{"retained receiver"}};
     const RuntimeValueGuard receiverOwner(*runtime.getStringType(), &receiver);
     VirtualMachine machine(&runtime, 64);

@@ -4,10 +4,14 @@
 
 #include <nomad/modules/ScriptBindings.hpp>
 
+#include <nomad/script/Reference.hpp>
+
 namespace nomad {
 
 class ScriptObject;
 class VirtualMachine;
+
+using ScriptObjectRef = Reference<ScriptObject>;
 
 // Retains the receiver, not its Runtime or ScriptBindings. Both owners must
 // outlive this handle and all generated wrappers derived from it.
@@ -45,7 +49,7 @@ public:
 private:
     [[nodiscard]] NomadIndex getFieldIndex(NomadIndex slot, BindingValueKind kind) const;
 
-    ScriptObject* m_object;
+    ScriptObjectRef m_object;
     const ScriptClassBinding* m_binding;
 };
 

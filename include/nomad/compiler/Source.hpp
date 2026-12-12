@@ -16,6 +16,8 @@ struct SourceText {
     NomadString text;
     // Identifies the backing file, if any. The supplied text remains authoritative.
     std::optional<std::filesystem::path> filePath = std::nullopt;
+
+    [[nodiscard]] NomadString getIdentity() const;
 };
 
 struct ScriptSource {
@@ -23,12 +25,22 @@ struct ScriptSource {
     SourceText source;
     NomadString owner = {};
     NomadPath relativePath = {};
+    NomadString receiverTypeName = {};
+};
+
+struct ObjectScriptRoot {
+    NomadPath path;
+    NomadString receiverTypeName;
 };
 
 struct SourceRoot {
     NomadPath path;
     NomadString owner = {};
     bool required = true;
+    // Filesystem paths resolved independently of this root, using normal path semantics.
+    std::vector<NomadPath> excludedPaths = {};
+    // Prefix for file-entry identities; diagnostic paths and ownership are unchanged.
+    NomadString namePrefix = {};
 };
 
 struct SourceBatch {

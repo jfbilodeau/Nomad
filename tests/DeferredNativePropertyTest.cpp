@@ -39,7 +39,8 @@ BOOST_AUTO_TEST_SUITE(native_deferred_properties)
 
 BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_callbacks_and_keep_stable_ids) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         auto compiler = runtime.createCompiler();
         const auto ownerId = registerPropertyOwner(runtime);
@@ -73,8 +74,7 @@ BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_cal
         runtime.getTypeManager().finalizeCompositeFieldLayout(owner->getId());
         BOOST_TEST(owner->isFieldLayoutFinalized());
         BOOST_TEST(owner->getFieldStorageSize() == 0U);
-        BOOST_TEST(owner->getFieldIndex(id) == NOMAD_INVALID_INDEX);
-        BOOST_CHECK_THROW((void)owner->getFieldOffset(id), NomadException);
+        BOOST_TEST(owner->getVariables().empty());
         RuntimeValue value;
         BOOST_CHECK_THROW(info.getFn(nullptr, value), NomadException);
         BOOST_CHECK_THROW(info.setFn(nullptr, RuntimeValue(NomadInteger{2})), NomadException);
@@ -130,7 +130,7 @@ BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_cal
         BOOST_TEST(owner->isFieldLayoutFinalized());
         BOOST_TEST(runtime.getType(ownerId).value()->asClassType()->getProperty("level") == property);
         BOOST_TEST(owner->getFieldStorageSize() == 0U);
-        BOOST_CHECK_THROW((void)owner->getFieldOffset(id), NomadException);
+        BOOST_TEST(owner->getVariables().empty());
         BOOST_TEST(getterCalls == 0);
         BOOST_TEST(setterCalls == 0);
         if (target == CompilationTarget::Analysis) {
@@ -151,7 +151,8 @@ BOOST_AUTO_TEST_CASE(enum_properties_resolve_in_both_targets_without_running_cal
 }
 
 BOOST_AUTO_TEST_CASE(script_class_properties_preserve_object_reference_ownership) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     const auto ownerId = registerPropertyOwner(runtime);
@@ -175,19 +176,20 @@ BOOST_AUTO_TEST_CASE(script_class_properties_preserve_object_reference_ownership
         "assert original.count == 42\nreturn owner.settings.count"}}}, {}}, *compiler);
     BOOST_REQUIRE_MESSAGE(result.succeeded(),
         (result.diagnostics.empty() ? "" : result.diagnostics.front().message));
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     RuntimeValue answer;
     virtualMachine->executeFunction(runtime.getScriptFunctionId("main"), {}, answer);
     BOOST_TEST(answer.getIntegerValue() == 3);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore + 1U);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1U);
     stored.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     BOOST_TEST(runtime.getNativeProperty(id)->getValueType() == runtime.getTypeByName("Settings"));
 }
 
 BOOST_AUTO_TEST_CASE(missing_types_fail_with_property_context_before_applying_any_targets) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         const auto ownerId = registerPropertyOwner(runtime);
         const auto* known = compiler->deferType({"Known"});
@@ -221,10 +223,11 @@ BOOST_AUTO_TEST_CASE(missing_types_fail_with_property_context_before_applying_an
 BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejected) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
         for (const auto internal : {false, true}) {
-            Runtime runtime;
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
             auto compiler = runtime.createCompiler();
             const auto ownerId = registerPropertyOwner(runtime);
-            const auto* invalid = internal ? runtime.getFileNameType() : runtime.getVoidType();
+            const auto* invalid = internal ? runtime.getFunctionNameType() : runtime.getVoidType();
             const auto id = runtime.registerNativeClassProperty(ownerId, {
                 .valueType = compiler->deferType({invalid->getTypeName()}),
                 .name = "invalid",
@@ -239,12 +242,14 @@ BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejecte
             }));
         }
     }
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto compiler = runtime.createCompiler();
     auto otherCompiler = other.createCompiler();
     const auto ownerId = registerPropertyOwner(runtime);
-    BOOST_TEST(runtime.getTypeManager().registerScriptClassProperty(ownerId, "storedDeferred", compiler->deferType({"Settings"})).isInvalid());
+    BOOST_TEST(runtime.getTypeManager().registerScriptClassVariable(ownerId, "storedDeferred", compiler->deferType({"Settings"})).isInvalid());
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, {
         .valueType = otherCompiler->deferType({"Settings"}),
         .name = "foreign",
@@ -254,8 +259,10 @@ BOOST_AUTO_TEST_CASE(invalid_resolved_types_and_foreign_placeholders_are_rejecte
 }
 
 BOOST_AUTO_TEST_CASE(checked_resolution_preserves_readiness_until_central_completion) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto compiler = runtime.createCompiler();
     const auto ownerId = registerPropertyOwner(runtime);
     const auto stateId = runtime.createEnum("State", {{"Ready", 1}});
@@ -269,11 +276,11 @@ BOOST_AUTO_TEST_CASE(checked_resolution_preserves_readiness_until_central_comple
         .getter = [&](VirtualMachine*, RuntimeValue& result) { ++calls; result.setIntegerValue(1); }
     });
     BOOST_REQUIRE(id.isValid());
-    const auto storedId = runtime.getTypeManager().registerScriptClassProperty(ownerId, "stored", runtime.getIntegerType());
+    const auto storedId = runtime.getTypeManager().registerScriptClassVariable(ownerId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(storedId.isValid());
-    BOOST_TEST(runtime.getMutableNativeProperty(storedId) == nullptr);
+    BOOST_TEST(runtime.getTypeManager().getType(ownerId).value()->asClassType()->getProperty("stored") == nullptr);
     BOOST_TEST(runtime.getMutableNativeProperty(PropertyId{NOMAD_ID_MAX}) == nullptr);
-    BOOST_CHECK_THROW((void)NativePropertyTypeTarget(runtime, storedId, {"State"}), NomadException);
+    BOOST_CHECK_THROW((void)NativePropertyTypeTarget(runtime, PropertyId::INVALID, {"State"}), NomadException);
     auto* property = runtime.getMutableNativeProperty(id);
     BOOST_REQUIRE(property != nullptr);
     RuntimeValue value;

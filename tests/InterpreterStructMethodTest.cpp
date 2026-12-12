@@ -4,6 +4,7 @@
 
 #include <nomad/interpreter/Interpreter.hpp>
 
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
@@ -61,14 +62,15 @@ void addCounterMethodSources(LanguageTestFixture& fixture) {
 BOOST_AUTO_TEST_SUITE(interpreter_struct_methods)
 
 BOOST_AUTO_TEST_CASE(source_counter_calls_mutate_the_original_before_the_next_operand_and_preserve_value_copies) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     addCounterMethodSources(fixture);
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     auto& runtime = fixture.getRuntime();
     const auto* counter = runtime.getTypeByName("Counter");
     const auto instructionsBefore = runtime.getInstructions().size();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     machine->pushInteger(1234);
@@ -97,17 +99,17 @@ BOOST_AUTO_TEST_CASE(source_counter_calls_mutate_the_original_before_the_next_op
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
     }
     machine->pop1();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(source_methods_borrow_nested_and_object_owned_fields_and_discard_temporary_storage) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     addCounterMethodSources(fixture);
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     auto& runtime = fixture.getRuntime();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     {
@@ -128,17 +130,17 @@ BOOST_AUTO_TEST_CASE(source_methods_borrow_nested_and_object_owned_fields_and_di
         BOOST_REQUIRE(interpreter.execute("holder.counter.counter.value", context));
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 1);
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(source_method_parameters_and_returned_structs_are_independent_and_empty_methods_remain_callable) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     addStructMethodSources(fixture);
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     auto& runtime = fixture.getRuntime();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     {
@@ -160,8 +162,7 @@ BOOST_AUTO_TEST_CASE(source_method_parameters_and_returned_structs_are_independe
         BOOST_TEST(context.getVariableStorage("made")[0].getIntegerValue() == 9);
         BOOST_TEST(context.getResult()->getType()->isVoid());
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(source_receiver_evaluation_precedes_right_to_left_arguments_and_rebinds_context_storage) {
@@ -306,6 +307,8 @@ BOOST_AUTO_TEST_CASE(source_methods_expose_live_mutations_during_native_reentry_
 }
 
 BOOST_AUTO_TEST_CASE(script_methods_return_independent_receiver_and_result_values_without_implicit_writeback) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     addStructMethodSources(fixture);
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
@@ -319,8 +322,7 @@ BOOST_AUTO_TEST_CASE(script_methods_return_independent_receiver_and_result_value
     const auto emptyReturn = runtime.resolveMethod(type, "empty", {});
     BOOST_REQUIRE(mutate.isResolved() && set.isResolved() && readText.isResolved() &&
         readOwner.isResolved() && emptyReturn.isResolved());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto instructionsBefore = runtime.getInstructions().size();
     {
         std::optional<StructMethodResult> retained;
@@ -395,11 +397,12 @@ BOOST_AUTO_TEST_CASE(script_methods_return_independent_receiver_and_result_value
         BOOST_TEST(retainedOwner->result.getValue().asObject<ScriptObject>()->getField(0).getIntegerValue() == 28);
     }
     BOOST_TEST(runtime.getInstructions().size() == instructionsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(nested_script_receivers_and_empty_receiver_result_combinations_keep_complete_types) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     addStructMethodSources(fixture);
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
@@ -414,8 +417,7 @@ BOOST_AUTO_TEST_CASE(nested_script_receivers_and_empty_receiver_result_combinati
     const auto clear = runtime.resolveMethod(emptyType, "clear", {});
     BOOST_REQUIRE(update.isResolved() && emptyReturn.isResolved() && make.isResolved() &&
         scalar.isResolved() && clear.isResolved());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
@@ -454,18 +456,20 @@ BOOST_AUTO_TEST_CASE(nested_script_receivers_and_empty_receiver_result_combinati
         BOOST_TEST(cleared.receiver.getStorage().data() == nullptr);
         BOOST_TEST(cleared.result.getStorage().data() == nullptr);
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_methods_use_distinct_receiver_argument_and_result_storage_and_allow_reentry) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("NativeHostMethodValue");
     const auto emptyId = runtime.registerStruct("NativeHostMethodEmpty");
     const auto* type = runtime.getTypeByName("NativeHostMethodValue");
     const auto* emptyType = runtime.getTypeByName("NativeHostMethodEmpty");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     const auto readId = runtime.registerNativeStructMethod(valueId, {
@@ -502,8 +506,7 @@ BOOST_AUTO_TEST_CASE(native_methods_use_distinct_receiver_argument_and_result_st
         }
     });
     BOOST_REQUIRE(readId.isValid() && mutateId.isValid());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         std::optional<StructMethodResult> retained;
         {
@@ -535,17 +538,17 @@ BOOST_AUTO_TEST_CASE(native_methods_use_distinct_receiver_argument_and_result_st
         BOOST_TEST(retained->receiver.getStorage()[1].getStringValue() == "native update");
         BOOST_TEST(retained->result.getStorage()[1].getStringValue() == "native update");
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_empty_and_one_slot_receivers_keep_hidden_pointer_layouts_distinct) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("NativeMethodEmpty");
     const auto oneId = runtime.registerStruct("NativeMethodOne");
     const auto* emptyType = runtime.getTypeByName("NativeMethodEmpty");
     const auto* oneType = runtime.getTypeByName("NativeMethodOne");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(oneId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(oneId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(oneId);
     auto emptyCalls = 0;
@@ -585,11 +588,12 @@ BOOST_AUTO_TEST_CASE(native_empty_and_one_slot_receivers_keep_hidden_pointer_lay
 }
 
 BOOST_AUTO_TEST_CASE(validation_rejects_bad_calls_before_execution_and_source_struct_calls_are_enabled) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("CheckedStructReceiver");
     const auto otherId = runtime.registerStruct("OtherStructReceiver");
     const auto* type = runtime.getTypeByName("CheckedStructReceiver");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(otherId);
     auto calls = 0;
@@ -627,9 +631,10 @@ BOOST_AUTO_TEST_CASE(validation_rejects_bad_calls_before_execution_and_source_st
     const InterpreterValue boolean(runtime.getBooleanType(), RuntimeValue{true});
     const InterpreterValue other(runtime.getTypeByName("OtherStructReceiver"), std::span<const RuntimeValue>{});
     const InterpreterValue classReceiver(classType, RuntimeValue{});
-    Runtime foreignRuntime;
+    const auto foreignRuntimeOwner = Runtime::create();
+    auto& foreignRuntime = *foreignRuntimeOwner;
     const auto foreignId = foreignRuntime.registerStruct("CheckedStructReceiver");
-    BOOST_REQUIRE(foreignRuntime.getTypeManager().registerScriptStructProperty(
+    BOOST_REQUIRE(foreignRuntime.getTypeManager().registerScriptStructVariable(
         foreignId, "number", foreignRuntime.getIntegerType()
     ).isValid());
     foreignRuntime.getTypeManager().finalizeCompositeFieldLayout(foreignId);
@@ -725,16 +730,19 @@ BOOST_AUTO_TEST_CASE(validation_rejects_bad_calls_before_execution_and_source_st
 }
 
 BOOST_AUTO_TEST_CASE(native_failures_discard_struct_replacements_but_keep_shared_object_side_effects) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass<ClassType>("FailedMethodOwner", ClassMode::Closed);
     const auto* ownerType = runtime.getType(ownerId).value()->asClassType();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(ownerId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(ownerId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     const auto valueId = runtime.registerStruct("FailedMethodValue");
     const auto* type = runtime.getTypeByName("FailedMethodValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "text", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "owner", ownerType).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "owner", ownerType).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
     const auto methodId = runtime.registerNativeStructMethod(valueId, {
         .name = "fail", .parameters = {}, .returnTypeId = valueId,
@@ -751,8 +759,7 @@ BOOST_AUTO_TEST_CASE(native_failures_discard_struct_replacements_but_keep_shared
         }
     });
     BOOST_REQUIRE(methodId.isValid());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
@@ -768,16 +775,14 @@ BOOST_AUTO_TEST_CASE(native_failures_discard_struct_replacements_but_keep_shared
         machine->pushInteger(1234);
         machine->setIntegerResult(41);
         machine->setIntegerIntermediate(43);
-        const auto live = RuntimeValue::getLiveStringCount();
-        const auto objects = NomadObject::getLiveObjectCount();
+        const auto objects = Runtime::getObjectCount();
         BOOST_CHECK_THROW(static_cast<void>(interpreter.runStructMethod(receiver, methodId, {})), NomadException);
         BOOST_TEST(receiver.getStorage()[0].getIntegerValue() == 17);
         BOOST_TEST(receiver.getStorage()[1].getStringValue() == "source");
         BOOST_TEST(receiver.getStorage()[2].asObject<ScriptObject>()->getField(0).getIntegerValue() == 99);
         BOOST_TEST(receiver.getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
         BOOST_TEST(receiver.getStorage()[2].getObjectValue()->getReferenceCount() == 1U);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objects);
+        BOOST_TEST(Runtime::getObjectCount() == objects);
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 99);
         BOOST_TEST(machine->getIntegerResult() == 41);
         BOOST_TEST(machine->getIntegerIntermediate() == 43);
@@ -785,15 +790,15 @@ BOOST_AUTO_TEST_CASE(native_failures_discard_struct_replacements_but_keep_shared
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
         machine->pop1();
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_struct_completion_stop_and_exceptions_restore_caller_state) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerStruct("NativeCompletionStruct");
     const auto* type = runtime.getTypeByName("NativeCompletionStruct");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(typeId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(typeId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(typeId);
     auto stop = false;
     auto fail = false;
@@ -861,7 +866,7 @@ BOOST_AUTO_TEST_CASE(native_struct_reentry_preserves_enclosing_class_receiver_an
     auto& runtime = fixture.getRuntime();
     const auto probeId = runtime.registerStruct("HostFrameProbe");
     const auto* probeType = runtime.getTypeByName("HostFrameProbe");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(probeId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(probeId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(probeId);
     auto probes = 0;
     const auto methodId = runtime.registerNativeStructMethod(probeId, {
@@ -910,7 +915,7 @@ BOOST_AUTO_TEST_CASE(native_struct_reentry_preserves_enclosing_class_receiver_an
     const auto* owner = runtime.getTypeByName("EnclosingStructHost")->asClassType();
     const auto inspect = runtime.resolveMethod(owner, "inspect", {runtime.getIntegerType()});
     BOOST_REQUIRE(inspect.isResolved());
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
@@ -929,7 +934,7 @@ BOOST_AUTO_TEST_CASE(native_struct_reentry_preserves_enclosing_class_receiver_an
         BOOST_CHECK_THROW(static_cast<void>(machine->getThis()), VirtualMachineException);
         machine->pop1();
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

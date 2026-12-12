@@ -4,6 +4,7 @@
 
 #include "nomad/game/Entity.hpp"
 #include "nomad/game/EntityVariableContext.hpp"
+#include <nomad/game/Game.hpp>
 #include "nomad/game/Scene.hpp"
 #include "nomad/script/Documentation.hpp"
 #include <nomad/script/EnumType.hpp>
@@ -13,16 +14,24 @@
 #include "nomad/script/Type.hpp"
 #include "nomad/script/Variable.hpp"
 
+#include <nomad/system/SystemFunctions.hpp>
+
+#include <TestDirectory.hpp>
+#include <TestGameEntity.hpp>
+#include <TestGameGeometry.hpp>
+#include <TestSystemFunctions.hpp>
+
 #include <sstream>
 
 using namespace nomad;
 
 BOOST_AUTO_TEST_CASE(runtime_type_descriptors_report_their_owning_runtime) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerClass("AssociatedObject", ClassMode::Closed).isValid());
     BOOST_REQUIRE(runtime.createEnum("AssociatedEnum", {{"Ready", 1}}).isValid());
     BOOST_REQUIRE(runtime.registerOpaqueIdType("AssociatedHandle", "") != nullptr);
-    BOOST_REQUIRE(runtime.registerEvent("AssociatedEvent", {}).isValid());
+    BOOST_REQUIRE(runtime.registerDelegate("AssociatedEvent", {}).isValid());
     BOOST_REQUIRE(runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getBooleanType()) != nullptr);
     BOOST_REQUIRE(runtime.getTypeManager().getIteratorType(runtime.getIntegerType()) != nullptr);
 
@@ -38,7 +47,8 @@ BOOST_AUTO_TEST_CASE(runtime_type_descriptors_report_their_owning_runtime) {
     BOOST_CHECK_THROW(static_cast<void>(IntegerType(nullptr, TypeId::INVALID)), NomadException);
     BOOST_CHECK_THROW(static_cast<void>(ClassType(nullptr, TypeId::INVALID, "Invalid", ClassMode::Closed)), NomadException);
 
-    Runtime other;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     auto descriptor = std::make_unique<ClassType>(&runtime, TypeId::INVALID, "Unregistered", ClassMode::Closed);
     BOOST_TEST(descriptor->getRuntime() == &runtime);
     BOOST_TEST(runtime.getTypeId("Unregistered").isInvalid());
@@ -73,7 +83,8 @@ BOOST_AUTO_TEST_CASE(runtime_specialized_creation_forwards_arguments_and_publish
         std::unique_ptr<int> m_value;
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     int constructions = 0;
     bool unpublished = false;
     const auto id = runtime.registerClass<CreationProbe>(
@@ -133,7 +144,8 @@ BOOST_AUTO_TEST_CASE(runtime_type_ids_survive_nested_creation_and_failed_constru
         }
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     TypeId observedId;
     TypeId nestedId;
     const auto id = runtime.registerClass<NestedCreation>(
@@ -170,24 +182,27 @@ BOOST_AUTO_TEST_CASE(runtime_type_ids_survive_nested_creation_and_failed_constru
 }
 
 BOOST_AUTO_TEST_CASE(runtime_rejects_descriptors_with_forged_registered_ids) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto id = runtime.registerClass("ActualOwner", ClassMode::Closed);
     BOOST_REQUIRE(id.isValid());
     const auto* actual = runtime.getType(id).value()->asClassType();
     ClassType impostor(&runtime, id, "ActualOwner", ClassMode::Closed);
     ClassType foreign(&other, id, "ActualOwner", ClassMode::Closed);
     for (auto* candidate : {&impostor, &foreign}) {
-        BOOST_TEST(runtime.getTypeManager().registerProperty(candidate,
-            std::make_unique<Property>(runtime.getTypeManager().getNextPropertyId(), candidate, "value", runtime.getIntegerType())).isInvalid());
-        BOOST_TEST(candidate->getProperties().empty());
+        BOOST_TEST(runtime.getTypeManager().registerVariable(candidate,
+            std::make_unique<Variable>(runtime.getTypeManager().getNextMemberVariableId(), candidate, "value", runtime.getIntegerType())).isInvalid());
+        BOOST_TEST(candidate->getVariables().empty());
     }
     BOOST_TEST(runtime.getType(id).value() == actual);
-    BOOST_TEST(actual->getProperties().empty());
+    BOOST_TEST(actual->getVariables().empty());
 }
 
 BOOST_AUTO_TEST_CASE(runtime_parameterized_factories_preserve_reservations_and_reject_wrong_ids) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     TypeId reservedId;
     TypeId nestedId;
     auto validId = false;
@@ -226,7 +241,8 @@ BOOST_AUTO_TEST_CASE(runtime_parameterized_factories_preserve_reservations_and_r
 }
 
 BOOST_AUTO_TEST_CASE(runtime_callback_signatures_have_distinct_stable_type_ids) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* voidCallback = runtime.getTypeManager().getCallbackType({}, runtime.getVoidType());
     const auto* booleanCallback = runtime.getTypeManager().getCallbackType({}, runtime.getBooleanType());
     const auto* parameterCallback = runtime.getTypeManager().getCallbackType(
@@ -245,7 +261,8 @@ BOOST_AUTO_TEST_CASE(runtime_callback_signatures_have_distinct_stable_type_ids) 
 }
 
 BOOST_AUTO_TEST_CASE(runtime_parameterized_callbacks_receive_the_owner_and_registered_specialization_id) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     int factoryCalls = 0;
     int initializerCalls = 0;
     TypeId initializedId = TypeId::INVALID;
@@ -270,7 +287,7 @@ BOOST_AUTO_TEST_CASE(runtime_parameterized_callbacks_receive_the_owner_and_regis
             BOOST_REQUIRE(type.has_value());
             BOOST_TEST((*type)->getRuntime() == owningRuntime);
             BOOST_TEST(owningRuntime->getTypeByName("AssociatedBox<int>") == *type);
-            BOOST_REQUIRE(owningRuntime->getTypeManager().registerScriptClassProperty(id, "value", runtime.getIntegerType()).isValid());
+            BOOST_REQUIRE(owningRuntime->getTypeManager().registerScriptClassVariable(id, "value", runtime.getIntegerType()).isValid());
         }
     ));
 
@@ -278,15 +295,17 @@ BOOST_AUTO_TEST_CASE(runtime_parameterized_callbacks_receive_the_owner_and_regis
     BOOST_REQUIRE(type != nullptr);
     BOOST_TEST(type->getRuntime() == &runtime);
     BOOST_TEST(initializedId == runtime.getTypeId("AssociatedBox<int>"));
-    BOOST_TEST(static_cast<const ClassType*>(type)->getProperty("value") != nullptr);
+    BOOST_TEST(static_cast<const ClassType*>(type)->getVariable("value") != nullptr);
     BOOST_TEST(runtime.getTypeManager().getParameterizedType("AssociatedBox", {runtime.getIntegerType()}) == type);
     BOOST_TEST(factoryCalls == 1);
     BOOST_TEST(initializerCalls == 1);
 }
 
 BOOST_AUTO_TEST_CASE(runtime_rejects_foreign_parameterized_descriptors_without_initializing_or_caching_them) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     int factoryCalls = 0;
     int initializerCalls = 0;
     BOOST_REQUIRE(runtime.registerParameterizedType(
@@ -314,7 +333,8 @@ BOOST_AUTO_TEST_CASE(runtime_rejects_foreign_parameterized_descriptors_without_i
 
 BOOST_AUTO_TEST_CASE(bare_runtime_has_core_string_natives_without_standard_native_functions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     BOOST_TEST(runtime.getNativeFunctionId("print").isValid());
     for (const auto* name : {"toFloat", "toInt", "log.info", "math.floor"}) {
@@ -331,14 +351,18 @@ BOOST_AUTO_TEST_CASE(bare_runtime_has_core_string_natives_without_standard_nativ
 BOOST_AUTO_TEST_CASE(runtime_owns_registered_functions_and_exposes_observer_views)
 {
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
+        std::vector<ScriptFunction*> expected;
+        runtime.getScriptFunctions(expected);
+        const auto initialCount = expected.size();
 
         const auto firstFunctionId = runtime.registerScriptFunction("first", "first.nomad", "");
         const auto secondFunctionId = runtime.registerScriptFunction("second", "second.nomad", "");
 
         BOOST_TEST(firstFunctionId.isValid());
         BOOST_TEST(secondFunctionId.id == firstFunctionId.id + 1);
-        BOOST_TEST(runtime.getScriptFunctionCount() == 2U);
+        BOOST_TEST(runtime.getScriptFunctionCount() == initialCount + 2);
         BOOST_TEST(runtime.getScriptFunction(firstFunctionId) != nullptr);
         BOOST_TEST(runtime.getScriptFunction(secondFunctionId) != nullptr);
         BOOST_TEST((runtime.getScriptFunctionId("first") == firstFunctionId));
@@ -347,32 +371,35 @@ BOOST_AUTO_TEST_CASE(runtime_owns_registered_functions_and_exposes_observer_view
         std::vector<ScriptFunction*> functions;
         runtime.getScriptFunctions(functions);
 
-        BOOST_TEST(functions.size() == 2U);
-        BOOST_TEST(functions[0] == runtime.getScriptFunction(firstFunctionId));
-        BOOST_TEST(functions[1] == runtime.getScriptFunction(secondFunctionId));
+        expected.push_back(runtime.getScriptFunction(firstFunctionId));
+        expected.push_back(runtime.getScriptFunction(secondFunctionId));
+        BOOST_TEST(functions == expected, boost::test_tools::per_element());
     }
 }
 
 BOOST_AUTO_TEST_CASE(runtime_rejects_invalid_and_duplicate_function_ids)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto initialCount = runtime.getScriptFunctionCount();
 
     const auto functionId = runtime.registerScriptFunction("function", "function.nomad", "");
 
     BOOST_TEST(functionId.isValid());
     BOOST_TEST(runtime.registerScriptFunction("function", "duplicate.nomad", "").isInvalid());
-    BOOST_TEST(runtime.getScriptFunctionCount() == 1U);
+    BOOST_TEST(runtime.getScriptFunctionCount() == initialCount + 1);
     BOOST_TEST(runtime.getScriptFunction(CallableId::INVALID) == nullptr);
     BOOST_TEST(runtime.getScriptFunction(CallableId{-2}) == nullptr);
-    BOOST_TEST(runtime.getScriptFunction(CallableId{1}) == nullptr);
+    BOOST_TEST(runtime.getScriptFunction(runtime.getNextCallableId()) == nullptr);
     BOOST_TEST(!runtime.getScriptFunctionName(CallableId::INVALID).has_value());
     BOOST_TEST(!runtime.getScriptFunctionName(CallableId{-2}).has_value());
-    BOOST_TEST(!runtime.getScriptFunctionName(CallableId{1}).has_value());
+    BOOST_TEST(!runtime.getScriptFunctionName(runtime.getNextCallableId()).has_value());
 }
 
 BOOST_AUTO_TEST_CASE(runtime_source_lookup_ignores_unknown_ranges_and_prefers_inner_functions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto outerId = runtime.registerScriptFunction("outer", "source.nomad", "");
     const auto innerId = runtime.registerScriptFunction("inner", "source.nomad", "");
     const auto unparsedId = runtime.registerScriptFunction("unparsed", "source.nomad", "");
@@ -400,7 +427,8 @@ BOOST_AUTO_TEST_CASE(runtime_source_lookup_ignores_unknown_ranges_and_prefers_in
 }
 
 BOOST_AUTO_TEST_CASE(runtime_creates_class_types_with_explicit_modes_and_owned_documentation) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     NomadString name = "OpenedObject";
     NomadString documentation = "An opened object.";
     const auto openedId = runtime.registerClass(name, ClassMode::Opened, documentation);
@@ -438,7 +466,8 @@ BOOST_AUTO_TEST_CASE(runtime_creates_class_types_with_explicit_modes_and_owned_d
 }
 
 BOOST_AUTO_TEST_CASE(runtime_rejects_invalid_and_duplicate_object_creation_without_replacing_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerClass("Object", ClassMode::Opened, "Original documentation.");
     const auto enumId = runtime.createEnum("State", {{"Ready", 1}});
     BOOST_REQUIRE(id.isValid());
@@ -469,7 +498,8 @@ BOOST_AUTO_TEST_CASE(runtime_rejects_invalid_and_duplicate_object_creation_witho
 }
 
 BOOST_AUTO_TEST_CASE(runtime_creates_object_hub_members_and_rejects_conflicting_names) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     const auto variableId = runtime.registerHubVariable("example.current");
@@ -511,7 +541,8 @@ BOOST_AUTO_TEST_CASE(runtime_creates_object_hub_members_and_rejects_conflicting_
 
 BOOST_AUTO_TEST_CASE(runtime_creates_strongly_typed_enums_with_explicit_values)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     NomadString enumName = "body";
     std::vector<EnumValueDefinition> values{
@@ -563,7 +594,8 @@ BOOST_AUTO_TEST_CASE(runtime_creates_strongly_typed_enums_with_explicit_values)
 
 BOOST_AUTO_TEST_CASE(runtime_enum_types_only_support_same_type_equality)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto bodyId = runtime.createEnum("body", {{"static", 1}, {"dynamic", 2}});
     const auto cardinalId = runtime.createEnum("cardinal", {{"north", 1}, {"south", 2}});
     BOOST_REQUIRE(bodyId.isValid());
@@ -606,7 +638,8 @@ BOOST_AUTO_TEST_CASE(runtime_enum_types_only_support_same_type_equality)
 
 BOOST_AUTO_TEST_CASE(runtime_rejects_invalid_enum_definitions_without_partial_registration)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     std::vector<const Type*> originalTypes;
     runtime.getTypes(originalTypes);
@@ -645,7 +678,8 @@ BOOST_AUTO_TEST_CASE(runtime_rejects_invalid_enum_definitions_without_partial_re
 }
 
 BOOST_AUTO_TEST_CASE(runtime_enum_creation_rejects_hub_conflicts_before_publishing_values) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto hubId = runtime.registerHub("example", HubMode::Opened);
     BOOST_REQUIRE(hubId.isValid());
     const auto constantId = runtime.registerConstant(
@@ -686,7 +720,8 @@ BOOST_AUTO_TEST_CASE(runtime_enum_creation_rejects_hub_conflicts_before_publishi
 
 BOOST_AUTO_TEST_CASE(runtime_registers_nominal_opaque_id_types)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     const auto* soundType = runtime.registerOpaqueIdType("sound", NomadDoc("A loaded sound effect."));
     const auto* musicType = runtime.registerOpaqueIdType("music", NomadDoc("A music stream."));
@@ -710,7 +745,8 @@ BOOST_AUTO_TEST_CASE(runtime_registers_nominal_opaque_id_types)
 
 BOOST_AUTO_TEST_CASE(runtime_rejects_invalid_opaque_id_types)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     BOOST_TEST(runtime.registerOpaqueIdType("", NomadDoc("Invalid.")) == nullptr);
     BOOST_TEST(runtime.registerOpaqueIdType("int", NomadDoc("Duplicate.")) == nullptr);
@@ -720,7 +756,8 @@ BOOST_AUTO_TEST_CASE(runtime_rejects_invalid_opaque_id_types)
 
 BOOST_AUTO_TEST_CASE(documentation_includes_registered_type_descriptions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(
         runtime.registerOpaqueIdType("resource", NomadDoc("An opaque resource handle.")) != nullptr
     );
@@ -738,7 +775,8 @@ BOOST_AUTO_TEST_CASE(documentation_includes_registered_type_descriptions)
 
 BOOST_AUTO_TEST_CASE(documentation_lists_native_factories_under_the_constructed_type)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("Factory", ClassMode::Closed, "A factory.");
     const auto resultId = runtime.registerClass("Result", ClassMode::Closed, "A factory result.");
     BOOST_REQUIRE(ownerId.isValid());
@@ -763,7 +801,8 @@ BOOST_AUTO_TEST_CASE(documentation_lists_native_factories_under_the_constructed_
 
 BOOST_AUTO_TEST_CASE(documentation_renders_function_parameters_as_a_markdown_list)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* fontType = runtime.registerOpaqueIdType(
         "font",
         NomadDoc("A loaded font at a specific point size.")
@@ -824,7 +863,8 @@ BOOST_AUTO_TEST_CASE(id_validation_helpers_distinguish_values_from_ranges)
 
 BOOST_AUTO_TEST_CASE(runtime_context_variable_ids_are_global_and_stable)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     auto firstContext = std::make_unique<SimpleVariableContext>();
     firstContext->registerVariable("first.value", runtime.getIntegerType());
@@ -871,7 +911,8 @@ BOOST_AUTO_TEST_CASE(runtime_context_variable_ids_are_global_and_stable)
 
 BOOST_AUTO_TEST_CASE(runtime_stores_character_pointer_as_string_context_variable)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     const auto contextId = runtime.registerVariableContext("inventory", "inventory.", std::make_unique<SimpleVariableContext>());
     const auto variableId = runtime.registerContextVariable(contextId, "inventory.name", runtime.getStringType());
@@ -887,7 +928,8 @@ BOOST_AUTO_TEST_CASE(runtime_stores_character_pointer_as_string_context_variable
 
 BOOST_AUTO_TEST_CASE(runtime_assigns_distinct_global_ids_to_mirrored_entity_variables)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     auto thisContext = std::make_unique<ThisEntityVariableContext>(nullptr);
     auto* thisContextPointer = thisContext.get();
@@ -924,12 +966,23 @@ BOOST_AUTO_TEST_CASE(runtime_assigns_distinct_global_ids_to_mirrored_entity_vari
     BOOST_TEST(runtime.getContextVariableName(otherVariableId) == "other.health");
 }
 
-BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_without_game_initialization)
+BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)
 {
-    VariableMap variableMap;
-    Scene scene(1, &variableMap);
+    nomad::test::TestDirectory directory("nomad_scene_entity_ownership");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    nomad::test::compileSystemFunctions(runtime);
+    VirtualMachine machine(&runtime);
+    auto game = Game::createHeadless(&runtime, options);
+    game->setVirtualMachine(machine);
+    nomad::test::compileGameGeometry(runtime);
+    nomad::test::compileGameEntity(runtime);
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
 
-    auto entity = std::make_unique<Entity>(&scene, &variableMap, 2, 0.0f, 0.0f, 0);
+    auto entity = std::make_unique<Entity>(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
     const auto entityPtr = entity.get();
 
     scene.addEntity(std::move(entity));

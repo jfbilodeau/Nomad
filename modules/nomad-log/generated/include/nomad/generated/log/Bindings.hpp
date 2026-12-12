@@ -7,7 +7,9 @@
 
 namespace nomad {
 class Compiler;
+class Runtime;
 class Type;
+class VirtualMachine;
 }
 
 namespace nomad::generated::log {
@@ -71,10 +73,10 @@ public:
 
 class log_FileSinkConfiguration final : public nomad::ScriptBindingObject {
 public:
-    log_FileSinkConfiguration(nomad::ScriptBindings& bindings, nomad::NomadObject* object);
+    log_FileSinkConfiguration(nomad::VirtualMachine& machine, nomad::NomadObject* object);
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::ScriptClassBinding& bind(nomad::ScriptBindings& bindings);
-    [[nodiscard]] static log_FileSinkConfiguration create(nomad::ScriptBindings& bindings, nomad::VirtualMachine& machine);
+    [[nodiscard]] static const nomad::ScriptClassBinding& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static log_FileSinkConfiguration create(nomad::VirtualMachine& machine);
     [[nodiscard]] nomad::NomadBoolean getActive() const;
     void setActive(nomad::NomadBoolean value);
     [[nodiscard]] nomad::NomadString getDirectory() const;
@@ -102,10 +104,10 @@ private:
 
 class log_SinkConfiguration final : public nomad::ScriptBindingObject {
 public:
-    log_SinkConfiguration(nomad::ScriptBindings& bindings, nomad::NomadObject* object);
+    log_SinkConfiguration(nomad::VirtualMachine& machine, nomad::NomadObject* object);
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::ScriptClassBinding& bind(nomad::ScriptBindings& bindings);
-    [[nodiscard]] static log_SinkConfiguration create(nomad::ScriptBindings& bindings, nomad::VirtualMachine& machine);
+    [[nodiscard]] static const nomad::ScriptClassBinding& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static log_SinkConfiguration create(nomad::VirtualMachine& machine);
     [[nodiscard]] nomad::NomadBoolean getActive() const;
     void setActive(nomad::NomadBoolean value);
     [[nodiscard]] log_Level getLevel() const;
@@ -126,5 +128,7 @@ struct DeferredTypes {
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);
+void registerBindings(nomad::Runtime& runtime);
+void releaseBindings() noexcept;
 
 } // namespace nomad::generated::log

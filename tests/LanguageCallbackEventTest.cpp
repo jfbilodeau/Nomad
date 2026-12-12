@@ -3,22 +3,27 @@
 #include <EventRegistrationCopyType.hpp>
 #include <LanguageTestFixture.hpp>
 
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/compiler/Compiler.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 #include <nomad/interpreter/InterpreterCallFrame.hpp>
 
 #include <nomad/script/Closure.hpp>
-#include <nomad/script/Event.hpp>
+#include <nomad/script/Delegate.hpp>
 #include <nomad/script/ExecutionStateGuard.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NativeFunction.hpp>
+#include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <array>
@@ -33,26 +38,26 @@
 using namespace nomad;
 using namespace nomad::test;
 
-static_assert(std::is_same_v<decltype(EventDefinition{}.id), EventId>);
-static_assert(std::is_same_v<decltype(EventDispatch{}.eventId), EventId>);
-static_assert(std::is_same_v<decltype(IdentifierDefinition{}.eventId), EventId>);
-static_assert(!std::is_convertible_v<NomadId, EventId>);
-static_assert(!std::is_convertible_v<EventId, NomadId>);
-static_assert(!std::is_convertible_v<CallableId, EventId>);
-static_assert(!std::is_convertible_v<EventId, CallableId>);
-static_assert(!std::is_convertible_v<ConstantId, EventId>);
-static_assert(!std::is_convertible_v<EventId, ConstantId>);
+static_assert(std::is_same_v<decltype(DelegateDefinition{}.id), DelegateId>);
+static_assert(std::is_same_v<decltype(DelegateDispatch{}.delegateId), DelegateId>);
+static_assert(std::is_same_v<decltype(IdentifierDefinition{}.delegateId), DelegateId>);
+static_assert(!std::is_convertible_v<NomadId, DelegateId>);
+static_assert(!std::is_convertible_v<DelegateId, NomadId>);
+static_assert(!std::is_convertible_v<CallableId, DelegateId>);
+static_assert(!std::is_convertible_v<DelegateId, CallableId>);
+static_assert(!std::is_convertible_v<ConstantId, DelegateId>);
+static_assert(!std::is_convertible_v<DelegateId, ConstantId>);
 static_assert(!std::is_copy_constructible_v<Closure>);
 static_assert(!std::is_copy_assignable_v<Closure>);
-static_assert(!std::is_convertible_v<TypeId, EventId>);
-static_assert(!std::is_invocable_v<decltype(&Runtime::getEventDefinition), Runtime&, NomadId>);
+static_assert(!std::is_convertible_v<TypeId, DelegateId>);
+static_assert(!std::is_invocable_v<decltype(&Runtime::getDelegateDefinition), Runtime&, NomadId>);
 
 namespace {
 
 struct CallbackStore {
-    std::unique_ptr<Closure> closure;
-    EventId eventId = EventId::INVALID;
-    std::vector<EventId> dispatchedEvents;
+    ClosureRef closure;
+    DelegateId eventId = DelegateId::INVALID;
+    std::vector<DelegateId> dispatchedEvents;
     std::vector<NomadInteger> dispatchedIntegers;
 };
 
@@ -61,7 +66,7 @@ void registerCallbackNativeFunctions(Runtime& runtime, CallbackStore& store) {
     runtime.registerNativeFunction(
         "test.store",
         [&runtime, &store](VirtualMachine* virtualMachine) {
-            store.closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            store.closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter(
@@ -77,7 +82,7 @@ void registerCallbackNativeFunctions(Runtime& runtime, CallbackStore& store) {
     runtime.registerNativeFunction(
         "test.storeVoid",
         [&runtime, &store](VirtualMachine* virtualMachine) {
-            store.closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            store.closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getVoidType()), NomadParamDoc("Callback to store")),
@@ -89,11 +94,11 @@ void registerCallbackNativeFunctions(Runtime& runtime, CallbackStore& store) {
     runtime.registerNativeFunction(
         "test.on",
         [&runtime, &store](VirtualMachine* virtualMachine) {
-            store.eventId = EventId{virtualMachine->getParameter(0).getIdValue()};
-            store.closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getParameter(1).getIdValue()});
+            store.eventId = DelegateId{virtualMachine->getParameter(0).getIdValue()};
+            store.closure = ClosureRef(virtualMachine->getParameter(1).asObject<Closure>());
         },
         {
-            defParameter("event", runtime.getEventCallbackType(), NomadParamDoc("Event to handle")),
+            defParameter("event", runtime.getDelegateCallbackType(), NomadParamDoc("Event to handle")),
         },
         runtime.getVoidType(),
         NomadDoc("Register an event handler")
@@ -102,8 +107,8 @@ void registerCallbackNativeFunctions(Runtime& runtime, CallbackStore& store) {
     runtime.registerNativeFunction(
         "test.trigger",
         [&runtime, &store](VirtualMachine* virtualMachine) {
-            const auto eventId = EventId{virtualMachine->getIdParameter(0)};
-            const auto* event = runtime.getEventDefinition(eventId);
+            const auto eventId = DelegateId{virtualMachine->getIdParameter(0)};
+            const auto* event = runtime.getDelegateDefinition(eventId);
 
             store.dispatchedEvents.push_back(eventId);
 
@@ -117,7 +122,7 @@ void registerCallbackNativeFunctions(Runtime& runtime, CallbackStore& store) {
             }
         },
         {
-            defParameter("event", runtime.getEventDispatchType(), NomadParamDoc("Event to dispatch")),
+            defParameter("event", runtime.getDelegateDispatchType(), NomadParamDoc("Event to dispatch")),
         },
         runtime.getVoidType(),
         NomadDoc("Dispatch an event")
@@ -169,15 +174,572 @@ FunctionOutcome invokeStoredClosure(
 
 BOOST_AUTO_TEST_SUITE(language_callbacks)
 
+BOOST_AUTO_TEST_CASE(delegate_values_forward_return_and_remain_callable_after_the_creator_returns) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    };
+
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    CallbackStore store;
+    registerCallbackNativeFunctions(runtime, store);
+    fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
+        if (phase == CompilationPhase::Completed) {
+            runtime.bindNativeFunction(runtime.getFunctionId("sameDelegate"), [](VirtualMachine* machine) {
+                machine->setBooleanResult(
+                    machine->getParameter(0).getObjectValue() == machine->getParameter(1).getObjectValue()
+                );
+            });
+        }
+    });
+    fixture.addFunction(
+        "main",
+        "delegate Measure amount:int return int\n"
+        "delegate Equivalent renamed:int return int\n"
+        "foreign fun sameDelegate first:Measure second:Equivalent return bool\n"
+        "fun forward operation:Equivalent\nreturn operation\nend\n"
+        "fun make offset:int\n"
+        "return forward fun value\nreturn offset + value\nend\nend\n"
+        "class Holder\ninit operation:Measure\nthis.operation = operation\nend\nend\n"
+        "operation = make 17\ncopy = forward operation\nassert sameDelegate operation copy\n"
+        "holder = new Holder copy\n"
+        "assert (Measure.invoke 25 holder.operation) == 42\n"
+        "test.store holder.operation\nreturn 0"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    const auto result = invokeStoredClosure(
+        fixture.getRuntime(), fixture.getVirtualMachine(), store, {RuntimeValue{NomadInteger{25}}}
+    );
+    BOOST_REQUIRE_MESSAGE(!result.fault.has_value(), result.fault.value_or(""));
+    BOOST_TEST(result.integerValue == 42);
+    const auto* type = fixture.getRuntime().getTypeByName("Measure");
+    BOOST_REQUIRE(type != nullptr);
+    BOOST_TEST(type->asClassType()->getMethods().empty());
+    RuntimeValue receiver;
+    receiver.setObjectValue(store.closure.get());
+    const InterpreterValue value(type, receiver);
+    const InterpreterValue argument(fixture.getRuntime().getIntegerType(), RuntimeValue{NomadInteger{26}});
+    const std::array arguments{argument, value};
+    const auto invoked = Interpreter(fixture.getVirtualMachine()).runFunction(
+        runtime.getFunctionId("Measure.invoke"), arguments
+    );
+    BOOST_TEST(invoked.getValue().getIntegerValue() == 43);
+}
+
+BOOST_AUTO_TEST_CASE(delegate_invoke_supports_struct_empty_owned_results_and_nested_calls) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    };
+
+    const auto outcome = runSource(
+        "struct Payload\nnumber = 7\ntext = \"value\"\nend\n"
+        "struct Empty\nend\n"
+        "delegate Transform value:Payload return Payload\n"
+        "delegate PassEmpty value:Empty return Empty\n"
+        "delegate Decorate value:string return string\n"
+        "fun keepTransform operation:Transform\nreturn operation\nend\n"
+        "fun keepEmpty operation:PassEmpty\nreturn operation\nend\n"
+        "fun keepText operation:Decorate\nreturn operation\nend\n"
+        "suffix = \"saved\"\n"
+        "transform = keepTransform fun value\n"
+        "value.number = value.number + 1\nvalue.text = $\"{value.text}:{suffix}\"\nreturn value\nend\n"
+        "empty = keepEmpty fun value\nreturn value\nend\n"
+        "text = keepText fun value\nreturn $\"[{value}]\"\nend\n"
+        "original = new Payload\nfirst = Transform.invoke original transform\nsecond = Transform.invoke first transform\n"
+        "copy = PassEmpty.invoke (new Empty) empty\n"
+        "assert original.number == 7\nassert second.number == 9\n"
+        "return Decorate.invoke (Decorate.invoke second.text text) text"
+    );
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.text == "[[value:saved:saved]]");
+}
+
+BOOST_AUTO_TEST_CASE(delegate_invocation_accepts_named_fun_and_then_targets_after_values) {
+    for (const auto* callback : {
+        "increment",
+        "fun value\nreturn value + 1\nend",
+        "then value\nreturn value + 1"
+    }) {
+        const auto outcome = runSource(
+            "delegate Measure value:int return int\n"
+            "fun increment value:int\nreturn value + 1\nend\n"
+            "return Measure.invoke 41 " + NomadString{callback}
+        );
+        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.integerValue == 42);
+    }
+
+    BOOST_TEST(!compileErrors(
+        "delegate Measure value:int return int\nreturn Measure.invoke Measure.empty 41"
+    ).empty());
+}
+
+BOOST_AUTO_TEST_CASE(delegate_invocation_evaluates_the_target_before_value_arguments_and_invokes_it_once) {
+    LanguageTestFixture fixture;
+    std::vector<NomadInteger> evaluations;
+    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+        "record", [&](const NomadInteger marker) { evaluations.push_back(marker); }, {{"marker", ""}}, ""
+    ).isValid());
+    BOOST_REQUIRE(fixture.getRuntime().registerNativeFunction(
+        "readValue",
+        [&] {
+            evaluations.push_back(2);
+
+            return NomadInteger{41};
+        },
+        {},
+        ""
+    ).isValid());
+    fixture.addFunction("main",
+        "delegate Measure value:int return int\n"
+        "fun keep operation:Measure\nreturn operation\nend\n"
+        "fun make offset:int\nrecord 1\n"
+        "return keep fun value\nrecord 3\nreturn value + offset\nend\nend\n"
+        "return Measure.invoke readValue (make 1)"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    BOOST_TEST(evaluations.empty());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_TEST(evaluations == std::vector<NomadInteger>({1, 2, 3}), boost::test_tools::per_element());
+}
+
+BOOST_AUTO_TEST_CASE(recursive_delegate_invocation_distinguishes_the_target_from_same_typed_arguments) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    std::vector<NomadInteger> invocations;
+    std::vector<ClosureRef> delegates;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "record", [&](const NomadInteger marker) { invocations.push_back(marker); }, {{"marker", ""}}, ""
+    ).isValid());
+    fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Completed) {
+            return;
+        }
+
+        runtime.bindNativeFunction(runtime.getFunctionId("saveRecursive"), [&](VirtualMachine* machine) {
+            delegates.emplace_back(machine->getParameter(0).asObject<Closure>());
+        });
+        runtime.bindNativeFunction(runtime.getFunctionId("sameDelegate"), [](VirtualMachine* machine) {
+            machine->setBooleanResult(
+                machine->getParameter(0).getObjectValue() == machine->getParameter(1).getObjectValue()
+            );
+        });
+    });
+    fixture.addFunction("main",
+        "delegate Recursive next:Recursive return Recursive\n"
+        "foreign fun saveRecursive operation:Recursive\n"
+        "foreign fun sameDelegate first:Recursive second:Recursive return bool\n"
+        "fun keep operation:Recursive\nreturn operation\nend\n"
+        "fun make marker:int\n"
+        "return keep fun next\nrecord marker\nreturn next\nend\nend\n"
+        "first = make 1\nsecond = make 2\nsaveRecursive first\nsaveRecursive second\n"
+        "returned = Recursive.invoke second first\nassert sameDelegate returned second\nreturn 42"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+    BOOST_REQUIRE(delegates.size() == 2u);
+    BOOST_TEST(invocations == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
+    const auto* type = runtime.getTypeByName("Recursive");
+    RuntimeValue argument;
+    argument.setObjectValue(delegates[1].get());
+    RuntimeValue target;
+    target.setObjectValue(delegates[0].get());
+    const std::array arguments{InterpreterValue(type, argument), InterpreterValue(type, target)};
+    const auto result = Interpreter(fixture.getVirtualMachine()).runFunction(
+        runtime.getFunctionId("Recursive.invoke"), arguments
+    );
+    BOOST_TEST(result.getValue().getObjectValue() == delegates[1].get());
+    BOOST_TEST(invocations == std::vector<NomadInteger>({1, 1}), boost::test_tools::per_element());
+}
+
+BOOST_AUTO_TEST_CASE(native_returned_delegate_values_use_a_compatible_delegate_namespace) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    };
+
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    const auto* type = runtime.getTypeManager().getCallbackType(
+        {runtime.getIntegerType()}, runtime.getIntegerType()
+    );
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "provideDelegate",
+        [&runtime](VirtualMachine* machine) {
+            auto closure = machine->createClosure(&runtime, runtime.getScriptFunctionId("increment"));
+            machine->getResult().setObjectValue(closure.detach());
+        },
+        {},
+        type,
+        ""
+    ).isValid());
+    fixture.addFunction(
+        "main",
+        "delegate Measure value:int return int\n"
+        "fun increment value:int\nreturn value + 1\nend\nreturn Measure.invoke 41 (provideDelegate)"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 42);
+}
+
+BOOST_AUTO_TEST_CASE(void_delegate_invoke_and_forwarded_notification_handlers_keep_captures) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    };
+
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    CallbackStore store;
+    std::vector<NomadInteger> observed;
+    registerCallbackNativeFunctions(runtime, store);
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordDelegate",
+        [&observed](VirtualMachine* machine) {
+            observed.push_back(machine->getIntegerParameter(0));
+        },
+        {defParameter("value", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    fixture.addFunction(
+        "main",
+        "delegate Action\ndelegate Signal value:int\n"
+        "fun keep operation:Action\nreturn operation\nend\n"
+        "fun install operation:Signal\ntest.on Signal operation\nend\n"
+        "class Counter\nvalue = 0\nend\ncounter = new Counter\n"
+        "operation = keep fun\ncounter.value = counter.value + 1\nend\n"
+        "Action.invoke operation\nAction.invoke operation\nassert counter.value == 2\n"
+        "offset = 10\ninstall fun value\nrecordDelegate (value + offset)\nend"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_REQUIRE(store.closure.get() != nullptr);
+    fixture.getVirtualMachine().executeFunction(store.closure.get(), {RuntimeValue{NomadInteger{7}}});
+    BOOST_TEST(observed == std::vector<NomadInteger>{17});
+}
+
+BOOST_AUTO_TEST_CASE(delegate_invoke_propagates_errors_and_releases_owned_call_storage) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto initialObjects = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == initialObjects);
+    };
+
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    ClosureRef closure;
+    const auto* type = runtime.getCallbackType({runtime.getStringType()}, runtime.getStringType());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "retainTextDelegate",
+        [&closure](VirtualMachine* machine) {
+            closure = ClosureRef(machine->getParameter(0).asObject<Closure>());
+        },
+        {defParameter("callback", type, "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "failTextDelegate",
+        [](VirtualMachine*) {
+            throw NomadException("Expected delegate failure");
+        },
+        {},
+        runtime.getStringType(),
+        ""
+    ).isValid());
+    fixture.addFunction(
+        "main",
+        "delegate TextOperation value:string return string\n"
+        "prefix = \"captured\"\nretainTextDelegate fun value\n"
+        "assert prefix.length == 8\nreturn failTextDelegate\nend"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_REQUIRE(closure.get() != nullptr);
+    RuntimeValue receiver;
+    receiver.setObjectValue(closure.get());
+    const InterpreterValue callback(type, receiver);
+    RuntimeValue argumentValue{NomadString{"input"}};
+    const RuntimeValueGuard argumentGuard(*runtime.getStringType(), &argumentValue);
+    const InterpreterValue argument(runtime.getStringType(), argumentValue);
+    const auto invocation = runtime.getFunctionId("TextOperation.invoke");
+    BOOST_REQUIRE(invocation.isValid());
+    const std::array arguments{argument, callback};
+    const auto objectsBefore = Runtime::getObjectCount();
+    const auto argumentReferences = argumentValue.getObjectValue()->getReferenceCount();
+    const auto captureReferences = closure->getCaptureValue(0).getObjectValue()->getReferenceCount();
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    for (auto attempt = 0; attempt < 3; ++attempt) {
+        BOOST_CHECK_EXCEPTION(
+            static_cast<void>(interpreter.runFunction(invocation, arguments)),
+            NomadException,
+            [](const NomadException& exception) {
+                return NomadString{exception.what()} == "Expected delegate failure";
+            }
+        );
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+        BOOST_TEST(argumentValue.getObjectValue()->getReferenceCount() == argumentReferences);
+        BOOST_TEST(closure->getCaptureValue(0).getObjectValue()->getReferenceCount() == captureReferences);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(delegate_defaults_are_unbound_and_ordinary_invoke_methods_are_unaffected) {
+    LanguageTestFixture fixture;
+    fixture.addFunction(
+        "main",
+        "delegate Action\n"
+        "class Holder\ninit value:int\nthis.operation = Action.empty\nend\ninit\nend\nend\n"
+        "fun invokeUnbound operation:Action\nAction.invoke operation\nend\n"
+        "holder = new Holder\nassert Action.isEmpty holder.operation\nreturn holder.operation"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto defaultValue = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!defaultValue.fault.has_value(), defaultValue.fault.value_or(""));
+    BOOST_TEST(defaultValue.returnTypeName == "Action");
+    const auto outcome = fixture.execute("invokeUnbound", {RuntimeValue{}});
+    BOOST_REQUIRE(outcome.fault.has_value());
+    BOOST_TEST(*outcome.fault == "Cannot invoke an empty delegate");
+
+    const auto ordinary = runSource(
+        "class Ordinary\nfun invoke value:int\nreturn value + 1\nend\nend\n"
+        "fun invoke value:int\nreturn value + 2\nend\n"
+        "return (new Ordinary).invoke (invoke 39)"
+    );
+    BOOST_REQUIRE_MESSAGE(ordinary.compiled, ordinary.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!ordinary.fault.has_value(), ordinary.fault.value_or(""));
+    BOOST_TEST(ordinary.integerValue == 42);
+}
+
+BOOST_AUTO_TEST_CASE(delegate_forwarding_and_invoke_reject_incompatible_signatures) {
+    for (const auto* source : {
+        "delegate Operation value:int return int\n"
+        "fun apply operation:Operation\nreturn Operation.invoke \"wrong\" operation\nend",
+        "delegate First value:int return int\ndelegate Second value:float return int\n"
+        "fun apply operation:Second\nreturn First.invoke 1 operation\nend",
+        "delegate First value:int return int\ndelegate Second value:float return int\n"
+        "return First.isEmpty Second.empty",
+        "delegate Action\nfun apply operation:Action\noperation.invoke\nend",
+        "delegate Action\nfun apply operation:Action\nreturn operation.isEmpty\nend",
+        "delegate Action\nreturn new Action",
+        "delegate First value:int return int\ndelegate Second value:float return int\n"
+        "fun apply operation:First\nreturn operation\nend\n"
+        "fun forward operation:Second\nreturn apply operation\nend"
+    }) {
+        BOOST_TEST(!compileErrors(source).empty());
+    }
+}
+
+BOOST_AUTO_TEST_CASE(delegate_namespaces_share_empty_values_without_retaining_cleared_captures) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    };
+
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "liveObjects",
+        [](VirtualMachine* machine) {
+            machine->setIntegerResult(static_cast<NomadInteger>(Runtime::getObjectCount()));
+        },
+        {},
+        runtime.getIntegerType(),
+        ""
+    ).isValid());
+    fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Completed) {
+            return;
+        }
+
+        runtime.bindNativeFunction(runtime.getFunctionId("references"), [](VirtualMachine* machine) {
+            machine->setIntegerResult(machine->getParameter(0).getObjectValue()->getReferenceCount());
+        });
+    });
+    fixture.addFunction(
+        "main",
+        "hub api\ndelegate Measure value:int return int\ndelegate Equivalent value:int return int\nend\n"
+        "class Captured\nnumber = 17\nend\n"
+        "foreign fun references value:Captured return int\n"
+        "fun keep operation:api.Measure\nreturn operation\nend\n"
+        "fun make value:Captured\n"
+        "return keep fun amount\nreturn value.number + amount\nend\nend\n"
+        "assert api.Measure.isEmpty api.Measure.empty\n"
+        "assert api.Equivalent.isEmpty api.Measure.empty\n"
+        "assert api.Measure.isEmpty api.Equivalent.empty\n"
+        "baseline = liveObjects\n"
+        "operation = api.Measure.empty\ncopy = api.Measure.empty\n"
+        "assert liveObjects == baseline\n"
+        "captured = new Captured\nbefore = references captured\n"
+        "operation = make captured\ncopy = operation\n"
+        "assert !(api.Measure.isEmpty operation)\n"
+        "assert (references captured) == before + 1\n"
+        "operation = api.Measure.empty\n"
+        "assert api.Measure.isEmpty operation\n"
+        "assert (references captured) == before + 1\n"
+        "assert (api.Equivalent.invoke 25 copy) == 42\n"
+        "copy = api.Measure.empty\n"
+        "assert api.Measure.isEmpty copy\n"
+        "assert (references captured) == before\nreturn 0"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto* hub = runtime.getHub(runtime.getHubId("api.Measure"));
+    BOOST_REQUIRE(hub != nullptr);
+    BOOST_REQUIRE(hub->getMember("empty") != nullptr);
+    BOOST_REQUIRE(hub->getMember("isEmpty") != nullptr);
+    BOOST_REQUIRE(hub->getMember("invoke") != nullptr);
+    RuntimeValue empty;
+    RuntimeValue repeated;
+    RuntimeValue equivalent;
+    runtime.getConstantValue(runtime.getConstantId("api.Measure.empty"), empty);
+    runtime.getConstantValue(runtime.getConstantId("api.Measure.empty"), repeated);
+    runtime.getConstantValue(runtime.getConstantId("api.Equivalent.empty"), equivalent);
+    BOOST_REQUIRE(empty.getObjectValue() != nullptr);
+    BOOST_TEST(empty.getObjectValue() == repeated.getObjectValue());
+    BOOST_TEST(empty.getObjectValue() != equivalent.getObjectValue());
+    BOOST_TEST(empty.asObject<Closure>()->isEmpty());
+    BOOST_TEST(empty.asObject<Closure>()->getCaptureCount() == 0U);
+    const auto beforeExecution = Runtime::getObjectCount();
+    for (auto attempt = 0; attempt < 2; ++attempt) {
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(Runtime::getObjectCount() == beforeExecution);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(empty_delegate_invocation_rejects_all_return_shapes_without_leaks) {
+    NomadStringObject::createEmpty()->releaseRef();
+
+    LanguageTestFixture fixture;
+    fixture.addFunction(
+        "main",
+        "struct Payload\ntext = \"value\"\nend\n"
+        "struct Empty\nend\n"
+        "delegate Action\n"
+        "delegate Number return int\n"
+        "delegate Text return string\n"
+        "delegate Data return Payload\n"
+        "delegate Zero return Empty\nreturn 0"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    const auto objectsBefore = Runtime::getObjectCount();
+    for (const auto* name : {"Action", "Number", "Text", "Data", "Zero"}) {
+        RuntimeValue empty;
+        runtime.getConstantValue(runtime.getConstantId(NomadString{name} + ".empty"), empty);
+        const InterpreterValue argument(runtime.getTypeByName(name), empty);
+        BOOST_CHECK_EXCEPTION(
+            static_cast<void>(interpreter.runFunction(
+                runtime.getFunctionId(NomadString{name} + ".invoke"), {&argument, 1}
+            )),
+            VirtualMachineException,
+            [](const VirtualMachineException& exception) {
+                return NomadString{exception.what()} == "Cannot invoke an empty delegate";
+            }
+        );
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(retained_closure_values_survive_copied_host_references) {
+    NomadStringObject::createEmpty()->releaseRef();
+
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    CallbackStore store;
+    registerCallbackNativeFunctions(runtime, store);
+    fixture.addFunction(
+        "main",
+        "class RetainedCapture\nvalue = 7\nend\n"
+        "captured = new RetainedCapture\n"
+        "text = $\"captured {captured.value}\"\n"
+        "test.store fun amount\n"
+        "assert text == \"captured 7\"\n"
+        "captured.value = captured.value + amount\n"
+        "return captured.value\nend"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    runtime.initializeScripts();
+    const auto objectsBefore = Runtime::getObjectCount();
+    for (const auto copyReference : {false, true}) {
+        RuntimeValue original;
+        RuntimeValue retained;
+        BOOST_SCOPE_EXIT_ALL(&) {
+            original.freeObjectValue();
+            retained.freeObjectValue();
+        };
+
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_REQUIRE(store.closure.get() != nullptr);
+        store.closure->addRef();
+        original.setObjectValue(store.closure.get());
+        retained.copyObjectValue(original);
+        original.freeObjectValue();
+        if (copyReference) {
+            auto copied = store.closure;
+            store.closure.reset();
+            BOOST_TEST(copied->getReferenceCount() == 2U);
+            copied.reset();
+        } else {
+            store.closure.reset();
+        }
+
+        const auto* closure = retained.asObject<Closure>();
+        BOOST_TEST(closure->getReferenceCount() == 1U);
+        for (const auto expected : {9, 11}) {
+            RuntimeValue result;
+            fixture.getVirtualMachine().executeFunction(closure, {RuntimeValue{NomadInteger{2}}}, result);
+            BOOST_TEST(result.getIntegerValue() == expected);
+        }
+
+        retained.freeObjectValue();
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(source_struct_captures_are_snapshots_across_nested_and_repeated_callback_invocation) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<std::unique_ptr<Closure>> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepStructCapture",
         [&](VirtualMachine* active) {
-            callbacks.push_back(active->createClosure(&runtime, active->getCallableIdParameter(0)));
+            callbacks.emplace_back(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getIntegerType()), "")},
         runtime.getVoidType(),
@@ -224,8 +786,7 @@ BOOST_AUTO_TEST_CASE(source_struct_captures_are_snapshots_across_nested_and_repe
         "root = new CapturedRoot\ncreateStructCallback root 3\nroot.leaf.number = 201\nreturn 0"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             const auto outcome = fixture.execute("main");
@@ -281,21 +842,22 @@ BOOST_AUTO_TEST_CASE(source_struct_captures_are_snapshots_across_nested_and_repe
         }
 
         callbacks.clear();
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
 
 BOOST_AUTO_TEST_CASE(source_struct_and_empty_receiver_captures_copy_this_without_writeback) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<std::unique_ptr<Closure>> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepReceiverCapture",
         [&](VirtualMachine* active) {
-            callbacks.push_back(active->createClosure(&runtime, active->getCallableIdParameter(0)));
+            callbacks.emplace_back(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
         runtime.getVoidType(),
@@ -314,8 +876,7 @@ BOOST_AUTO_TEST_CASE(source_struct_and_empty_receiver_captures_copy_this_without
         "(new SourceEmptyReceiver).keep\nreturn 0"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             const auto outcome = fixture.execute("main");
@@ -338,20 +899,21 @@ BOOST_AUTO_TEST_CASE(source_struct_and_empty_receiver_captures_copy_this_without
         }
 
         callbacks.clear();
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
 
 BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_structs_after_the_vm_is_destroyed) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
     const auto valueId = runtime.registerStruct("TypedCallbackValue");
     const auto* type = runtime.getTypeByName("TypedCallbackValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "text", runtime.getStringType()).isValid());
     const auto emptyId = runtime.registerStruct("TypedCallbackEmpty");
     const auto* emptyType = runtime.getTypeByName("TypedCallbackEmpty");
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
@@ -366,11 +928,11 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
     BOOST_REQUIRE(runtime.registerNativeStructConstructor(emptyId, {
         .parameters = {}, .function = [](VirtualMachine*) {}
     }).isValid());
-    std::vector<std::unique_ptr<Closure>> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepTypedCallback",
         [&](VirtualMachine* active) {
-            callbacks.push_back(active->createClosure(&runtime, active->getCallableIdParameter(0)));
+            callbacks.emplace_back(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({type, emptyType, runtime.getIntegerType()}, type), "")},
         runtime.getVoidType(),
@@ -379,7 +941,7 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepEmptyCallback",
         [&](VirtualMachine* active) {
-            callbacks.push_back(active->createClosure(&runtime, active->getCallableIdParameter(0)));
+            callbacks.emplace_back(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({emptyType}, emptyType), "")},
         runtime.getVoidType(),
@@ -388,7 +950,7 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepVoidCallback",
         [&](VirtualMachine* active) {
-            callbacks.push_back(active->createClosure(&runtime, active->getCallableIdParameter(0)));
+            callbacks.emplace_back(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({type}, runtime.getVoidType()), "")},
         runtime.getVoidType(),
@@ -405,8 +967,7 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
         "captured.number = 123\nreturn 0"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             std::optional<InterpreterValue> retained;
@@ -443,7 +1004,8 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
                     static_cast<void>(interpreter.runFunction(*callbacks[0], wrongArguments)),
                     std::invalid_argument
                 );
-                Runtime foreignRuntime;
+                const auto foreignRuntimeOwner = Runtime::create();
+                auto& foreignRuntime = *foreignRuntimeOwner;
                 auto foreignMachine = foreignRuntime.createVirtualMachine();
                 BOOST_CHECK_THROW(
                     static_cast<void>(Interpreter{*foreignMachine}.runFunction(*callbacks[0], arguments)),
@@ -468,8 +1030,7 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
             BOOST_TEST(retained->getStorage()[1].getObjectValue()->getReferenceCount() == 2U);
         }
 
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
@@ -477,11 +1038,11 @@ BOOST_AUTO_TEST_CASE(typed_closures_accept_complete_arguments_and_return_owned_s
 BOOST_AUTO_TEST_CASE(aggregate_and_scalar_callbacks_complete_after_stop_and_restore_frames) {
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
-    std::vector<std::unique_ptr<Closure>> callbacks;
+    std::vector<ClosureRef> callbacks;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepCompletedCallback",
         [&](VirtualMachine* active) {
-            callbacks.push_back(active->createClosure(&runtime, active->getCallableIdParameter(0)));
+            callbacks.emplace_back(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
         runtime.getVoidType(),
@@ -535,6 +1096,8 @@ BOOST_AUTO_TEST_CASE(aggregate_and_scalar_callbacks_complete_after_stop_and_rest
 }
 
 BOOST_AUTO_TEST_CASE(event_callback_adapters_copy_struct_captures_and_release_them_after_failures) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
@@ -557,7 +1120,7 @@ BOOST_AUTO_TEST_CASE(event_callback_adapters_copy_struct_captures_and_release_th
     ).isValid());
     fixture.addFunction(
         "main",
-        "event StructSnapshotEvent value:int\n"
+        "delegate StructSnapshotEvent value:int\n"
         "struct EventCaptureValue\nnumber = 7\ntext = \"event\"\nend\n"
         "captured = new EventCaptureValue\n"
         "test.on StructSnapshotEvent fun value\n"
@@ -565,15 +1128,14 @@ BOOST_AUTO_TEST_CASE(event_callback_adapters_copy_struct_captures_and_release_th
         "captured.number = 99\nreturn 0"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_REQUIRE(store.closure != nullptr);
+        BOOST_REQUIRE(store.closure.get() != nullptr);
         BOOST_TEST(store.eventId.isValid());
         observed.clear();
-        const auto live = RuntimeValue::getLiveStringCount();
+        const auto live = Runtime::getObjectCount();
         virtualMachine->executeFunction(store.closure.get(), {RuntimeValue{NomadInteger{2}}});
         virtualMachine->executeFunction(store.closure.get(), {RuntimeValue{NomadInteger{2}}});
         failCallback = true;
@@ -588,25 +1150,27 @@ BOOST_AUTO_TEST_CASE(event_callback_adapters_copy_struct_captures_and_release_th
         }
 
         BOOST_TEST(store.closure->getCaptureStorage(0)[0].getIntegerValue() == 7);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+        BOOST_TEST(Runtime::getObjectCount() == live);
         store.closure.reset();
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
 
 BOOST_AUTO_TEST_CASE(closure_storage_adopts_complete_slots_and_preserves_logical_empty_and_struct_captures) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("ClosureStorageEmpty");
     const auto* empty = runtime.getTypeByName("ClosureStorageEmpty");
     const auto singleId = runtime.registerStruct("ClosureStorageSingle");
     const auto* single = runtime.getTypeByName("ClosureStorageSingle");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(singleId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(singleId, "number", runtime.getIntegerType()).isValid());
     const auto valueId = runtime.registerStruct("ClosureStorageValue");
     const auto* type = runtime.getTypeByName("ClosureStorageValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(singleId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
@@ -616,8 +1180,7 @@ BOOST_AUTO_TEST_CASE(closure_storage_adopts_complete_slots_and_preserves_logical
     function.createCapture(VariableId{1}, "value", type);
     function.createCapture(VariableId{2}, "single", single);
     function.createCapture(VariableId{3}, "scalar", runtime.getIntegerType());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto index = 0; index < 3; ++index) {
         {
             std::vector<RuntimeValue> storage{
@@ -649,16 +1212,16 @@ BOOST_AUTO_TEST_CASE(closure_storage_adopts_complete_slots_and_preserves_logical
             BOOST_CHECK_THROW(static_cast<void>(closure.getCaptureType(4)), std::out_of_range);
         }
 
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
     ScriptFunction emptyFunction(CallableId{}, "emptyCaptureStorage", "", "");
     emptyFunction.createCapture(VariableId{0}, "empty", empty);
-    const Closure emptyClosure(&emptyFunction);
-    BOOST_TEST(emptyClosure.getCaptureCount() == 1U);
-    BOOST_TEST(emptyClosure.getCaptureType(0) == empty);
-    BOOST_TEST(emptyClosure.getCaptureStorage(0).data() == nullptr);
+    auto emptyClosure = ClosureRef::adopt(new Closure(&emptyFunction));
+    BOOST_TEST(emptyClosure->getCaptureCount() == 1U);
+    BOOST_TEST(emptyClosure->getCaptureType(0) == empty);
+    BOOST_TEST(emptyClosure->getCaptureStorage(0).data() == nullptr);
+    emptyClosure.reset();
     std::vector<RuntimeValue> rejected{RuntimeValue{NomadString{"still caller owned"}}};
     BOOST_CHECK_THROW((Closure{nullptr, std::move(rejected)}), std::invalid_argument);
     BOOST_TEST(rejected.size() == 1U);
@@ -674,24 +1237,26 @@ BOOST_AUTO_TEST_CASE(closure_storage_adopts_complete_slots_and_preserves_logical
     BOOST_TEST(rejected.size() == 1U);
     BOOST_TEST(rejected[0].getObjectValue()->getReferenceCount() == 1U);
     rejected[0].freeObjectValue();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_empty_positions) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto sharedId = runtime.registerClass("FrameCaptureShared", ClassMode::Closed);
     const auto* shared = runtime.getTypeByName("FrameCaptureShared")->asClassType();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(sharedId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(sharedId, "number", runtime.getIntegerType()).isValid());
     const auto leafId = runtime.registerStruct("FrameCaptureLeaf");
     const auto* leaf = runtime.getTypeByName("FrameCaptureLeaf");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "text", runtime.getStringType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "shared", shared).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "shared", shared).isValid());
     const auto valueId = runtime.registerStruct("FrameCaptureValue");
     const auto* type = runtime.getTypeByName("FrameCaptureValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "leaf", leaf).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "suffix", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "leaf", leaf).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "suffix", runtime.getIntegerType()).isValid());
     const auto emptyId = runtime.registerStruct("FrameCaptureEmpty");
     const auto* empty = runtime.getTypeByName("FrameCaptureEmpty");
     runtime.getTypeManager().finalizeCompositeFieldLayout(sharedId);
@@ -727,7 +1292,7 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_em
     descriptor->createCapture(tailVariable, "localTail", runtime.getIntegerType());
     auto currentFrame = true;
     std::span<const RuntimeValue> localSource;
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
     const auto probeId = runtime.registerNativeFunction(
         "test.captureStorageProbe",
         [&](VirtualMachine* active) {
@@ -812,8 +1377,7 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_em
     compiler->addId(probeId.id);
     compiler->addFunctionReturn(parent);
     parent->setFunctionEnd(runtime.getInstructions().size());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             RuntimeValue object;
@@ -852,7 +1416,7 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_em
             BOOST_TEST(interpreter.runFunction(parentId, arguments).getType()->isVoid());
             BOOST_TEST(machine->getIntegerResult() == 41);
             BOOST_TEST(machine->getIntegerIntermediate() == 43);
-            BOOST_REQUIRE(closure != nullptr);
+            BOOST_REQUIRE(closure.get() != nullptr);
             BOOST_TEST(closure->getCaptureCount() == 6U);
             BOOST_TEST(closure->getCaptureValue(0).getIntegerValue() == 23);
             BOOST_TEST(closure->getCaptureType(1) == empty);
@@ -876,27 +1440,29 @@ BOOST_AUTO_TEST_CASE(frame_and_closure_captures_copy_complete_ranges_and_keep_em
         BOOST_TEST(closure->getCaptureStorage(2)[1].getStringValue() == "local owned");
         BOOST_TEST(closure->getCaptureStorage(2)[1].getObjectValue()->getReferenceCount() == 1U);
         closure.reset();
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
 
 BOOST_AUTO_TEST_CASE(receiver_captures_copy_borrowed_struct_storage_and_preserve_class_reference_identity) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto valueId = runtime.registerStruct("ReceiverCaptureValue");
     const auto* type = runtime.getTypeByName("ReceiverCaptureValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "text", runtime.getStringType()).isValid());
     const auto emptyId = runtime.registerStruct("ReceiverCaptureEmpty");
     const auto* empty = runtime.getTypeByName("ReceiverCaptureEmpty");
     const auto ownerId = runtime.registerClass("ReceiverCaptureOwner", ClassMode::Closed);
     const auto* owner = runtime.getTypeByName("ReceiverCaptureOwner")->asClassType();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(ownerId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(ownerId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
     CallableId descriptorId;
     auto currentFrame = true;
     const auto probeId = runtime.registerNativeFunction(
@@ -995,8 +1561,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_copy_borrowed_struct_storage_and_preserve
         descriptors.push_back(id);
     }
 
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         auto machine = runtime.createVirtualMachine();
         const Interpreter interpreter(*machine);
@@ -1011,7 +1576,7 @@ BOOST_AUTO_TEST_CASE(receiver_captures_copy_borrowed_struct_storage_and_preserve
             const auto result = interpreter.runStructMethod(receiver, methods[0], {});
             BOOST_TEST(result.receiver.getStorage()[0].getIntegerValue() == 99);
             BOOST_TEST(receiver.getStorage()[0].getIntegerValue() == 43);
-            BOOST_REQUIRE(closure != nullptr);
+            BOOST_REQUIRE(closure.get() != nullptr);
             BOOST_TEST(closure->getCaptureCount() == 1U);
             BOOST_TEST(closure->getCaptureType(0) == type);
             BOOST_TEST(closure->getCaptureStorage(0)[0].getIntegerValue() == 43);
@@ -1041,82 +1606,9 @@ BOOST_AUTO_TEST_CASE(receiver_captures_copy_borrowed_struct_storage_and_preserve
 
         BOOST_TEST(closure->getCaptureValue(0).getObjectValue()->getReferenceCount() == 1U);
         closure.reset();
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
-}
-
-BOOST_AUTO_TEST_CASE(loop_callbacks_capture_each_iteration_value)
-{
-    LanguageTestFixture fixture;
-    auto& runtime = fixture.getRuntime();
-    auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<std::unique_ptr<Closure>> callbacks;
-    runtime.registerNativeFunction(
-        "test.keep",
-        [&runtime, &callbacks](VirtualMachine* machine) {
-            callbacks.push_back(machine->createClosure(&runtime, CallableId{machine->getIdParameter(0)}));
-        },
-        {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getIntegerType()), "")},
-        runtime.getVoidType(), ""
-    );
-    fixture.addFunction("main",
-        "for value in range 1 4\n"
-        "    test.keep fun\n"
-        "        return value\n"
-        "    end\n"
-        "end"
-    );
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_REQUIRE(!fixture.execute("main").fault.has_value());
-    BOOST_REQUIRE(callbacks.size() == 3);
-    for (auto index = size_t{0}; index < callbacks.size(); ++index) {
-        RuntimeValue result;
-        virtualMachine->executeFunction(callbacks[index].get(), {}, result);
-        BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(index + 1));
-    }
-}
-
-BOOST_AUTO_TEST_CASE(callbacks_capture_mutated_parameters_and_allow_parameter_reassignment)
-{
-    LanguageTestFixture fixture;
-    auto& runtime = fixture.getRuntime();
-    auto* virtualMachine = &fixture.getVirtualMachine();
-    std::vector<std::unique_ptr<Closure>> callbacks;
-    runtime.registerNativeFunction(
-        "test.keep",
-        [&runtime, &callbacks](VirtualMachine* machine) {
-            callbacks.push_back(machine->createClosure(&runtime, CallableId{machine->getIdParameter(0)}));
-        },
-        {defParameter("callback", runtime.getTypeManager().getCallbackType({runtime.getIntegerType()}, runtime.getIntegerType()), "")},
-        runtime.getVoidType(), ""
-    );
-    fixture.addFunction("main",
-        "params value:int\n"
-        "for value in range 1 4\n"
-        "    value = value + 10\n"
-        "    test.keep fun offset\n"
-        "        offset = offset + 100\n"
-        "        return value + offset\n"
-        "    end\n"
-        "    value = 99\n"
-        "end\n"
-        "return value"
-    );
-    const auto compiled = fixture.compile();
-    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main", {RuntimeValue{NomadInteger{0}}});
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 99);
-    BOOST_REQUIRE(callbacks.size() == 3);
-    for (auto index = size_t{0}; index < callbacks.size(); ++index) {
-        for (auto invocation = 0; invocation < 2; ++invocation) {
-            RuntimeValue result;
-            virtualMachine->executeFunction(callbacks[index].get(), {RuntimeValue{NomadInteger{0}}}, result);
-            BOOST_TEST(result.getIntegerValue() == static_cast<NomadInteger>(index + 111));
-        }
-    }
 }
 
 BOOST_AUTO_TEST_CASE(then_is_restricted_to_the_current_function_root)
@@ -1156,7 +1648,7 @@ BOOST_AUTO_TEST_CASE(then_in_a_named_function_stops_at_its_end)
     const auto outcome = fixture.execute("main");
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 42);
-    BOOST_REQUIRE(store.closure != nullptr);
+    BOOST_REQUIRE(store.closure.get() != nullptr);
     BOOST_TEST(!invokeStoredClosure(fixture.getRuntime(), fixture.getVirtualMachine(), store, {}).fault.has_value());
 }
 
@@ -1355,20 +1847,21 @@ BOOST_AUTO_TEST_SUITE(language_events)
 
 BOOST_AUTO_TEST_CASE(event_ids_support_registration_lookup_iteration_and_catalog_growth)
 {
-    Runtime runtime;
-    BOOST_TEST(runtime.getEventId("missing") == EventId::INVALID);
-    BOOST_TEST(runtime.getFirstEventId() == EventId::INVALID);
-    for (const auto id : {EventId::INVALID, EventId{-2}, EventId{0}, EventId{NOMAD_ID_MAX}}) {
-        BOOST_TEST(runtime.getEventDefinition(id) == nullptr);
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    BOOST_TEST(runtime.getDelegateId("missing") == DelegateId::INVALID);
+    BOOST_TEST(runtime.getFirstDelegateId() == DelegateId::INVALID);
+    for (const auto id : {DelegateId::INVALID, DelegateId{-2}, DelegateId{0}, DelegateId{NOMAD_ID_MAX}}) {
+        BOOST_TEST(runtime.getDelegateDefinition(id) == nullptr);
     }
 
     BOOST_REQUIRE(runtime.registerHub("example", HubMode::Opened).isValid());
     const auto integerId = runtime.getTypeId("int");
-    const auto id = runtime.registerEvent("example.changed", {{"value", integerId, "int"}});
+    const auto id = runtime.registerDelegate("example.changed", {{"value", integerId, "int"}});
     BOOST_REQUIRE(id.isValid());
-    BOOST_TEST(runtime.getFirstEventId() == id);
-    BOOST_TEST(runtime.getEventId("example.changed") == id);
-    const auto* definition = runtime.getEventDefinition(id);
+    BOOST_TEST(runtime.getFirstDelegateId() == id);
+    BOOST_TEST(runtime.getDelegateId("example.changed") == id);
+    const auto* definition = runtime.getDelegateDefinition(id);
     BOOST_REQUIRE(definition != nullptr);
     BOOST_TEST(definition->id == id);
     BOOST_TEST(definition->name == "example.changed");
@@ -1376,18 +1869,18 @@ BOOST_AUTO_TEST_CASE(event_ids_support_registration_lookup_iteration_and_catalog
     BOOST_TEST(definition->parameters.front().typeId == integerId);
     const auto* nameAddress = &definition->name;
     const auto* parameterAddress = &definition->parameters.front();
-    BOOST_TEST(runtime.registerEvent("example.changed", {}) == EventId::INVALID);
-    BOOST_TEST(runtime.registerEvent("example", {}) == EventId::INVALID);
-    BOOST_TEST(runtime.getEventDefinition(EventId{id.id + 1}) == nullptr);
+    BOOST_TEST(runtime.registerDelegate("example.changed", {}) == DelegateId::INVALID);
+    BOOST_TEST(runtime.registerDelegate("example", {}) == DelegateId::INVALID);
+    BOOST_TEST(runtime.getDelegateDefinition(DelegateId{id.id + 1}) == nullptr);
 
     auto lastId = id;
     for (auto index = 0; index < 64; ++index) {
-        lastId = runtime.registerEvent("additional" + std::to_string(index), {});
+        lastId = runtime.registerDelegate("additional" + std::to_string(index), {});
         BOOST_REQUIRE(lastId.isValid());
     }
     BOOST_REQUIRE(runtime.registerHub("example.child", HubMode::Opened).isValid());
-    BOOST_TEST(runtime.getEventId("example.changed") == id);
-    const auto* afterGrowth = runtime.getEventDefinition(id);
+    BOOST_TEST(runtime.getDelegateId("example.changed") == id);
+    const auto* afterGrowth = runtime.getDelegateDefinition(id);
     BOOST_REQUIRE(afterGrowth != nullptr);
     BOOST_TEST(afterGrowth == definition);
     BOOST_TEST(&afterGrowth->name == nameAddress);
@@ -1399,49 +1892,50 @@ BOOST_AUTO_TEST_CASE(event_ids_support_registration_lookup_iteration_and_catalog
     BOOST_TEST(afterGrowth->parameters.front().typeId == integerId);
     const auto* member = runtime.getHub(runtime.getHubId("example"))->getMember("changed");
     BOOST_REQUIRE(member != nullptr);
-    const auto* event = std::get_if<EventId>(member);
+    const auto* event = std::get_if<DelegateId>(member);
     BOOST_REQUIRE(event != nullptr);
     BOOST_TEST(*event == id);
 
     auto count = NomadIndex{0};
-    auto visitedId = EventId::INVALID;
-    for (auto currentId = runtime.getFirstEventId(); currentId.isValid();
-         currentId = runtime.getNextEventId(currentId)) {
+    auto visitedId = DelegateId::INVALID;
+    for (auto currentId = runtime.getFirstDelegateId(); currentId.isValid();
+         currentId = runtime.getNextDelegateId(currentId)) {
         BOOST_REQUIRE(count < 65U);
         visitedId = currentId;
         ++count;
     }
     BOOST_TEST(count == 65U);
     BOOST_TEST(visitedId == lastId);
-    BOOST_TEST(runtime.getNextEventId(lastId) == EventId::INVALID);
-    BOOST_TEST(runtime.getEventDefinition(EventId{NOMAD_ID_MAX - 1}) == nullptr);
+    BOOST_TEST(runtime.getNextDelegateId(lastId) == DelegateId::INVALID);
+    BOOST_TEST(runtime.getDelegateDefinition(DelegateId{NOMAD_ID_MAX - 1}) == nullptr);
 
     const auto compiler = runtime.createCompiler();
     IdentifierDefinition identifier{};
-    BOOST_TEST((compiler->getIdentifierType("example.changed", nullptr) == IdentifierType::Event));
+    BOOST_TEST((compiler->getIdentifierType("example.changed", nullptr) == IdentifierType::Delegate));
     compiler->getIdentifierDefinition("example.changed", nullptr, identifier);
-    BOOST_TEST((identifier.identifierType == IdentifierType::Event));
-    BOOST_TEST(identifier.eventId == id);
+    BOOST_TEST((identifier.identifierType == IdentifierType::Delegate));
+    BOOST_TEST(identifier.delegateId == id);
 }
 
 BOOST_AUTO_TEST_CASE(event_definition_snapshots_are_explicit_detached_copies)
 {
-    EventDefinition detached;
+    DelegateDefinition detached;
     const auto name = NomadString(128, 'e');
     const auto parameterName = NomadString(64, 'p');
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto integerId = runtime.getIntegerType()->getId();
-        const auto id = runtime.registerEvent(name, {{parameterName, integerId, "int"}});
+        const auto id = runtime.registerDelegate(name, {{parameterName, integerId, "int"}});
         BOOST_REQUIRE(id.isValid());
-        const auto* definition = runtime.getEventDefinition(id);
+        const auto* definition = runtime.getDelegateDefinition(id);
         BOOST_REQUIRE(definition != nullptr);
         detached = *definition;
         BOOST_TEST(detached.id == id);
         BOOST_TEST(detached.name == name);
         BOOST_REQUIRE(detached.parameters.size() == 1U);
         BOOST_TEST(detached.parameters.front().name == parameterName);
-        detached.id = EventId::INVALID;
+        detached.id = DelegateId::INVALID;
         detached.name = "detached";
         detached.parameters.front() = {"changed", TypeId::INVALID, "changedType"};
         detached.doc = "detached documentation";
@@ -1453,7 +1947,7 @@ BOOST_AUTO_TEST_CASE(event_definition_snapshots_are_explicit_detached_copies)
         BOOST_TEST(definition->doc.empty());
     }
 
-    BOOST_TEST(detached.id == EventId::INVALID);
+    BOOST_TEST(detached.id == DelegateId::INVALID);
     BOOST_TEST(detached.name == "detached");
     BOOST_TEST(detached.parameters.front().name == "changed");
     BOOST_TEST(detached.parameters.front().typeId == TypeId::INVALID);
@@ -1463,9 +1957,10 @@ BOOST_AUTO_TEST_CASE(event_definition_snapshots_are_explicit_detached_copies)
 
 BOOST_AUTO_TEST_CASE(borrowed_event_parameters_survive_reentrant_type_copy)
 {
-    Runtime runtime;
-    auto eventId = EventId::INVALID;
-    const EventDefinition* borrowed = nullptr;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto eventId = DelegateId::INVALID;
+    const DelegateDefinition* borrowed = nullptr;
     auto copyCount = NomadIndex{0};
     const auto payloadId = runtime.registerClass<EventRegistrationCopyType>(
         "ReentrantEventPayload",
@@ -1473,21 +1968,21 @@ BOOST_AUTO_TEST_CASE(borrowed_event_parameters_survive_reentrant_type_copy)
         [&] {
             ++copyCount;
             for (auto index = NomadIndex{0}; index < 128; ++index) {
-                BOOST_REQUIRE(runtime.registerEvent("duringCopy" + std::to_string(index), {}).isValid());
+                BOOST_REQUIRE(runtime.registerDelegate("duringCopy" + std::to_string(index), {}).isValid());
             }
 
-            const auto* afterRegistration = runtime.getEventDefinition(eventId);
+            const auto* afterRegistration = runtime.getDelegateDefinition(eventId);
             BOOST_REQUIRE(afterRegistration != nullptr);
             BOOST_REQUIRE(afterRegistration == borrowed);
         }
     );
     BOOST_REQUIRE(payloadId.isValid());
-    eventId = runtime.registerEvent("reentrantPayload", {
+    eventId = runtime.registerDelegate("reentrantPayload", {
         {"reference", payloadId, "ReentrantEventPayload"},
         {"number", runtime.getIntegerType()->getId(), "int"}
     });
     BOOST_REQUIRE(eventId.isValid());
-    const auto* definition = runtime.getEventDefinition(eventId);
+    const auto* definition = runtime.getDelegateDefinition(eventId);
     BOOST_REQUIRE(definition != nullptr);
     borrowed = definition;
     const auto* parameterAddress = &definition->parameters.front();
@@ -1510,15 +2005,15 @@ BOOST_AUTO_TEST_CASE(borrowed_event_parameters_survive_reentrant_type_copy)
 BOOST_AUTO_TEST_CASE(event_declaration_registers_event)
 {
     LanguageTestFixture fixture;
-    fixture.addFunction("main", "event bespokeEvent x:int y:float z:string");
+    fixture.addFunction("main", "delegate bespokeEvent x:int y:float z:string");
 
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
 
     auto& runtime = fixture.getRuntime();
-    const auto eventId = runtime.getEventId("bespokeEvent");
+    const auto eventId = runtime.getDelegateId("bespokeEvent");
     BOOST_REQUIRE(eventId.isValid());
 
-    const auto* event = runtime.getEventDefinition(eventId);
+    const auto* event = runtime.getDelegateDefinition(eventId);
     BOOST_REQUIRE(event != nullptr);
     BOOST_REQUIRE(event->parameters.size() == 3u);
     BOOST_TEST(event->parameters[0].name == "x");
@@ -1529,26 +2024,241 @@ BOOST_AUTO_TEST_CASE(event_declaration_registers_event)
     BOOST_TEST(event->parameters[2].typeName == "string");
 }
 
-BOOST_AUTO_TEST_CASE(event_without_parameters)
-{
+BOOST_AUTO_TEST_CASE(delegate_signatures_are_named_types_with_independent_notification_identities) {
     LanguageTestFixture fixture;
-    fixture.addFunction("main", "event simpleEvent");
+    fixture.addFunction("aConsumer",
+        "foreign fun evaluate operation:Measure return float\n"
+        "class Consumer\nfun accept init:EntityInit\nend\nend\n"
+    );
+    fixture.addFunction("zDelegates",
+        "delegate EntityInit\n"
+        "delegate ExplicitVoid return void\n"
+        "delegate Measure x:float y:float return float\n"
+        "delegate Equivalent left:float right:float return float\n"
+        "delegate Different x:float y:float return int\n"
+        "hub signals\ndelegate Changed value:int\nend\n"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto* measure = runtime.getTypeByName("Measure");
+    const auto* equivalent = runtime.getTypeByName("Equivalent");
+    BOOST_REQUIRE(measure != nullptr);
+    BOOST_REQUIRE(measure->asCallback() != nullptr);
+    BOOST_TEST(measure->getTypeName() == "Measure");
+    BOOST_TEST(measure->sameType(equivalent));
+    BOOST_TEST(!measure->sameType(runtime.getTypeByName("Different")));
+    BOOST_TEST(runtime.getDelegateId("Measure") != runtime.getDelegateId("Equivalent"));
+    BOOST_TEST(runtime.getDelegateDefinition(runtime.getDelegateId("Measure"))->callbackType == measure);
+    BOOST_TEST(runtime.getNativeFunction("evaluate")->getParameters()[0].type == measure);
+    BOOST_TEST(runtime.getTypeByName("EntityInit")->asCallback()->getReturnType() == runtime.getVoidType());
+    BOOST_TEST(runtime.getTypeByName("ExplicitVoid")->asCallback()->getReturnType() == runtime.getVoidType());
+    const auto* hub = runtime.getHub(runtime.getHubId("signals"));
+    BOOST_REQUIRE(hub != nullptr);
+    const auto* member = hub->getMember("Changed");
+    BOOST_REQUIRE(member != nullptr);
+    BOOST_TEST(std::get<DelegateId>(*member) == runtime.getDelegateId("signals.Changed"));
+}
 
+BOOST_AUTO_TEST_CASE(signature_metadata_is_read_only_and_does_not_invoke_callbacks) {
+    for (const auto* source : {
+        "delegate Measure value:int return float\n"
+        "fun take signature:delegate<Measure>\nend\n"
+        "delegate Other value:string return float\ntake Other",
+        "delegate Measure\nsignature = Measure\nsignature.name = \"changed\"",
+        "delegate Measure\nsignature = Measure\nreturn signature.empty",
+        "delegate Measure\nsignature = Measure\nsignature.invoke",
+        "delegate Measure\nfun take signature:delegate\nend\ntake Measure.empty",
+        "fun take signature:delegate<int>\nend"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            SystemLanguageTestFixture fixture;
+            fixture.addFunction("main", source);
+            BOOST_TEST(!fixture.compile());
+        }
+    }
+
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", "params signature:delegate\nreturn signature.name");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto unbound = fixture.execute("main", {RuntimeValue{}});
+    BOOST_REQUIRE_MESSAGE(unbound.compiled, unbound.diagnostics);
+    BOOST_REQUIRE(unbound.fault.has_value());
+    BOOST_TEST(unbound.fault->find("no instance") != NomadString::npos, *unbound.fault);
+}
 
-    const auto* event = fixture.getRuntime().getEventDefinition(fixture.getRuntime().getEventId("simpleEvent"));
-    BOOST_REQUIRE(event != nullptr);
-    BOOST_TEST(event->parameters.empty());
+BOOST_AUTO_TEST_CASE(signature_descriptor_defaults_and_host_values_share_canonical_metadata) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", "return 0");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto id = runtime.registerDelegate(
+        "inspect.Measure",
+        {{"value", runtime.getIntegerType()->getId(), "int"}},
+        runtime.getFloatType()
+    );
+    BOOST_REQUIRE(id.isValid());
+    const auto* selector = runtime.getDelegateSignatureType(id);
+    const auto* generic = runtime.getGenericDelegateType();
+    BOOST_TEST(runtime.getTypeByName("$GenericDelegate") == generic);
+    BOOST_TEST(runtime.getTypeByName("delegate") == generic);
+    BOOST_TEST(selector != generic);
+    BOOST_TEST(selector->asCallback() == nullptr);
+    BOOST_TEST(generic->asCallback() == nullptr);
+    BOOST_TEST(generic->acceptsArgument(selector));
+    BOOST_TEST(!generic->acceptsArgument(runtime.getTypeByName("inspect.Measure")));
+    BOOST_TEST(selector->getConstructors().empty());
+    BOOST_TEST(generic->getMethod("invoke") == nullptr);
+    BOOST_TEST(generic->getProperty("empty") == nullptr);
+    const auto canonical = runtime.getDelegateSignature(id);
+    BOOST_TEST(runtime.getDelegateSignature(id).get() == canonical.get());
+    RuntimeValue signature;
+    const RuntimeValueGuard signatureOwner(*selector, &signature);
+    selector->initValue(&signature);
+    BOOST_TEST(signature.getObjectValue() == canonical.get());
+    BOOST_TEST(runtime.getConstantId("$delegateSignature" + std::to_string(id.id)).isInvalid());
+    const auto* object = signature.asObject<DelegateSignatureObject>();
+    BOOST_TEST(object->getName() == "inspect.Measure");
+    BOOST_TEST(object->getParameterCount() == 1U);
+    BOOST_TEST(object->getReturnTypeName() == "float");
+    const auto callback = ClosureRef::adopt(new Closure(*runtime.getTypeByName("inspect.Measure")->asCallback()));
+    RuntimeValue callbackValue;
+    callbackValue.setObjectValue(callback.get());
+    NomadString text;
+    BOOST_CHECK_THROW(generic->toString(&callbackValue, text), NomadException);
+    for (auto index = 0; index < 32; ++index) {
+        BOOST_REQUIRE(runtime.registerDelegate("extra" + std::to_string(index), {}).isValid());
+    }
+
+    BOOST_TEST(object->getDeclaration().id == id);
+    BOOST_TEST(signature.getObjectValue() == runtime.getDelegateDefinition(id)->signature.get());
+    BOOST_CHECK_THROW((void)runtime.getDelegateSignature(DelegateId::INVALID), NomadException);
+    VirtualMachine machine(&runtime);
+    const Interpreter interpreter(machine);
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("inspect.Measure", context));
+    BOOST_TEST(context.getResult()->getValue().getObjectValue() == signature.getObjectValue());
+    BOOST_REQUIRE(interpreter.execute("selected = inspect.Measure", context));
+    BOOST_REQUIRE(interpreter.execute("selected.name", context));
+    BOOST_TEST(context.getResult()->getValue().getStringValue() == "inspect.Measure");
+}
+
+BOOST_AUTO_TEST_CASE(named_delegates_reuse_callback_arguments_return_checks_and_captures) {
+    for (const auto* callback : {"add", "fun first second\nreturn first + second + offset\nend"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        fixture.getCompiler().registerPhaseHook([&runtime](CompilerContext*, const CompilationPhase phase) {
+            if (phase != CompilationPhase::Completed) {
+                return;
+            }
+
+            runtime.bindNativeFunction(runtime.getFunctionId("evaluate"), [&runtime](VirtualMachine* machine) {
+                const auto closure = ClosureRef(machine->getParameter(0).asObject<Closure>());
+                const std::array arguments{
+                    InterpreterValue(runtime.getFloatType(), RuntimeValue{NomadFloat{1.5}}),
+                    InterpreterValue(runtime.getFloatType(), RuntimeValue{NomadFloat{2.0}})
+                };
+                const auto result = Interpreter(*machine).runFunction(*closure, arguments);
+                machine->setFloatResult(result.getValue().getFloatValue());
+            });
+        });
+        fixture.addFunction("main",
+            "delegate Measure x:float y:float return float\n"
+            "foreign fun evaluate operation:Measure return float\n"
+            "fun add first:float second:float\nreturn first + second + 4.0\nend\n"
+            "offset = 4.0\nreturn evaluate " + NomadString{callback} + "\n"
+        );
+        const auto compiled = fixture.compile();
+        BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+        const auto outcome = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+        BOOST_TEST(outcome.floatValue == 7.5);
+    }
+
+    for (const auto* source : {
+        "delegate Measure value:int return float\nforeign fun consume callback:Measure\n"
+            "fun incorrect value:float\nreturn value\nend\nconsume incorrect\n",
+        "delegate Measure value:int return float\nforeign fun consume callback:Measure\n"
+            "fun incorrect value:int\nreturn value\nend\nconsume incorrect\n",
+        "private class Secret\nend\ndelegate Expose return Secret\n",
+        "class Measure\nend\ndelegate Measure\n"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            BOOST_TEST(!compileErrors(source).empty());
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(recursive_delegate_signatures_do_not_loop_during_visibility_or_compatibility_checks) {
+    LanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate First action:Second return int\n"
+        "delegate Second action:First return int\n"
+        "delegate Different action:Different return float\n"
+        "event = 3\nreturn event\n"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    const auto* first = runtime.getTypeByName("First");
+    const auto* second = runtime.getTypeByName("Second");
+    BOOST_TEST(runtime.getInaccessibleType(first) == nullptr);
+    BOOST_TEST(first->sameType(second));
+    BOOST_TEST(!first->sameType(runtime.getTypeByName("Different")));
+    const auto outcome = fixture.execute("main");
+    BOOST_TEST(outcome.integerValue == 3);
+}
+
+BOOST_AUTO_TEST_CASE(non_void_notification_registration_and_dispatch_use_the_declared_signature) {
+    LanguageTestFixture fixture;
+    CallbackStore store;
+    registerCallbackNativeFunctions(fixture.getRuntime(), store);
+    fixture.addFunction(
+        "main",
+        "delegate Query value:int return int\n"
+        "fun forward operation:Query\ntest.on Query operation\nend\n"
+        "offset = 7\nforward fun value\nreturn value + offset\nend\n"
+        "test.trigger Query 5"
+    );
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(store.dispatchedIntegers == std::vector<NomadInteger>{5});
+    BOOST_REQUIRE(store.closure.get() != nullptr);
+    const auto invoked = invokeStoredClosure(
+        fixture.getRuntime(), fixture.getVirtualMachine(), store, {RuntimeValue{NomadInteger{5}}}
+    );
+    BOOST_REQUIRE_MESSAGE(!invoked.fault.has_value(), invoked.fault.value_or(""));
+    BOOST_TEST(invoked.integerValue == 12);
+
+    for (const auto* callback : {"fun value\nreturn\nend", "fun value\nreturn \"wrong\"\nend"}) {
+        LanguageTestFixture mismatch;
+        CallbackStore mismatchedStore;
+        registerCallbackNativeFunctions(mismatch.getRuntime(), mismatchedStore);
+        mismatch.addFunction(
+            "main",
+            "delegate Query value:int return int\ntest.on Query " + NomadString{callback}
+        );
+        BOOST_TEST(!mismatch.compile());
+        BOOST_TEST(mismatch.hasError("Callback return type mismatch"), mismatch.getDiagnostics());
+    }
 }
 
 BOOST_AUTO_TEST_CASE(invalid_event_declarations_are_rejected)
 {
     const std::vector<std::pair<std::string, std::string>> cases = {
-        {"event", ""},
-        {"event dup\nevent dup", "already declared"},
-        {"event bad x:unknownType", "Unknown type"},
-        {"event bad x", ""},
-        {"event bad x:", ""},
+        {"delegate", ""},
+        {"delegate dup\ndelegate dup", "already declared"},
+        {"delegate bad x:unknownType", "Unknown type"},
+        {"delegate bad x", ""},
+        {"delegate bad x:", ""},
+        {"delegate bad return", ""},
+        {"delegate bad return unknownType", "Unknown type"},
+        {"delegate bad value:int value:int", "already defined"},
+        {"delegate bad value:void", "non-void"},
+        {"delegate bad return int extra", "Expected end of line"},
+        {"event former", "Unknown statement"},
     };
 
     for (const auto& [source, fragment]: cases) {
@@ -1564,8 +2274,8 @@ BOOST_AUTO_TEST_CASE(invalid_event_declarations_are_rejected)
 BOOST_AUTO_TEST_CASE(events_are_shared_across_functions)
 {
     LanguageTestFixture fixture;
-    fixture.addFunction("a", "event shared value:int");
-    fixture.addFunction("b", "event shared value:int");
+    fixture.addFunction("a", "delegate shared value:int");
+    fixture.addFunction("b", "delegate shared value:int");
 
     BOOST_TEST(!fixture.compile());
     BOOST_TEST(fixture.hasError("already declared"), fixture.getDiagnostics());
@@ -1578,7 +2288,7 @@ BOOST_AUTO_TEST_CASE(event_handler_inline_fun)
     registerCallbackNativeFunctions(fixture.getRuntime(), store);
     fixture.addFunction(
         "main",
-        "event scored points:int\n"
+        "delegate scored points:int\n"
         "test.on scored fun points\n"
         "    global.total = points\n"
         "end"
@@ -1587,7 +2297,7 @@ BOOST_AUTO_TEST_CASE(event_handler_inline_fun)
 
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     BOOST_REQUIRE(!fixture.execute("main").fault.has_value());
-    BOOST_TEST(store.eventId == fixture.getRuntime().getEventId("scored"));
+    BOOST_TEST(store.eventId == fixture.getRuntime().getDelegateId("scored"));
 
     BOOST_TEST(!invokeStoredClosure(fixture.getRuntime(), fixture.getVirtualMachine(), store, {RuntimeValue(NomadInteger{12})}).fault.has_value());
     BOOST_TEST(fixture.execute("total").integerValue == 12);
@@ -1600,7 +2310,7 @@ BOOST_AUTO_TEST_CASE(event_handler_named_function)
     registerCallbackNativeFunctions(fixture.getRuntime(), store);
     fixture.addFunction(
         "main",
-        "event scored points:int\n"
+        "delegate scored points:int\n"
         "fun handleScored points:int\n"
         "    global.total = points * 2\n"
         "end\n"
@@ -1621,7 +2331,7 @@ BOOST_AUTO_TEST_CASE(event_dispatch_passes_typed_arguments)
     registerCallbackNativeFunctions(fixture.getRuntime(), store);
     fixture.addFunction(
         "main",
-        "event moved x:int y:int\n"
+        "delegate moved x:int y:int\n"
         "a = 3\n"
         "test.trigger moved (a + 1) 20"
     );
@@ -1630,10 +2340,244 @@ BOOST_AUTO_TEST_CASE(event_dispatch_passes_typed_arguments)
     BOOST_REQUIRE(!fixture.execute("main").fault.has_value());
 
     BOOST_REQUIRE(store.dispatchedEvents.size() == 1u);
-    BOOST_TEST(store.dispatchedEvents[0] == fixture.getRuntime().getEventId("moved"));
+    BOOST_TEST(store.dispatchedEvents[0] == fixture.getRuntime().getDelegateId("moved"));
     BOOST_REQUIRE(store.dispatchedIntegers.size() == 2u);
     BOOST_TEST(store.dispatchedIntegers[0] == 4);
     BOOST_TEST(store.dispatchedIntegers[1] == 20);
+}
+
+BOOST_AUTO_TEST_CASE(function_discovery_matches_complete_signatures_without_executing_or_reconstructing_captures) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
+    SystemLanguageTestFixture fixture;
+    ClosureRef captured;
+    auto nativeCalls = 0;
+    fixture.addFunction("main",
+        "class Payload\nvalue = 0\ninit value:int\nthis.value = value\nend\nend\n"
+        "delegate Query value:Payload return int\n"
+        "delegate Equivalent renamed:Payload return int\n"
+        "hub probe\ncalls = 0\nend\n"
+        "foreign fun keep callback:Query\n"
+        "foreign fun nativeMatch value:Payload return int\n"
+        "fun double value:Payload\nprobe.calls = probe.calls + 1\nreturn value.value * 2\nend\n"
+        "hub matching\n"
+        "fun triple argument:Payload\nprobe.calls = probe.calls + 1\nreturn argument.value * 3\nend\n"
+        "end\n"
+        "fun wrongArgument value:int\nreturn value\nend\n"
+        "fun wrongReturn value:Payload\nreturn \"wrong\"\nend\n"
+        "class Methods\n"
+        "offset = 1\n"
+        "fun bound value:Payload\nreturn this.offset + value.value\nend\n"
+        "fun receiverless value:Payload\nreturn value.value + 100\nend\n"
+        "end\n"
+        "fun capture offset:int\n"
+        "keep fun value\nreturn value.value + offset\nend\n"
+        "end\n"
+        "fun select signature:delegate<Query>\nreturn signature\nend\n"
+        "capture 5\n"
+        "first = system.getFunctions Query\n"
+        "second = system.getFunctions (select Equivalent)\n"
+        "assert first.count == 3\nassert second.count == 3\n"
+        "assert probe.calls == 0\n"
+        "total = 0\n"
+        "for callback in first\ntotal = total + (Query.invoke (new Payload 10) callback)\nend\n"
+        "assert probe.calls == 3\n"
+        "return total\n"
+    );
+    fixture.addFunction("fileEntry",
+        "params argument:Payload\nprobe.calls = probe.calls + 1\nreturn argument.value * 4\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    runtime.bindNativeFunction(runtime.getFunctionId("keep"), [&captured](VirtualMachine* machine) {
+        captured = ClosureRef(machine->getParameter(0).asObject<Closure>());
+    });
+    runtime.bindNativeFunction(runtime.getFunctionId("nativeMatch"), [&nativeCalls](VirtualMachine* machine) {
+        ++nativeCalls;
+        machine->setIntegerResult(1000);
+    });
+    const auto typesBefore = runtime.getTypeManager().getTypeCount();
+    const auto callablesBefore = runtime.getCallableCount();
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 90);
+    BOOST_TEST(nativeCalls == 0);
+    BOOST_REQUIRE(captured != nullptr);
+    BOOST_TEST(captured->getCaptureCount() == 1U);
+    BOOST_TEST(runtime.getTypeManager().getTypeCount() == typesBefore);
+    BOOST_TEST(runtime.getCallableCount() == callablesBefore);
+}
+
+BOOST_AUTO_TEST_CASE(closure_target_metadata_filters_file_entries_without_confusing_hubs_and_modules) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Payload\nvalue = 0\ninit value:int\nthis.value = value\nend\nend\n"
+        "delegate Query value:Payload return int\n"
+        "hub probe\ncalls = 0\nend\n"
+        "hub fixtureModule\nfun read value:Payload\nreturn value.value + 100\nend\nend\n"
+        "entries = 0\nhelpers = 0\napplicationHelpers = 0\ntotal = 0\n"
+        "for callback in system.getFunctions Query\n"
+        "if callback.module == \"fixtureModule\"\n"
+        "assert callback.fileName == \"registration.nomad\"\n"
+        "if callback.isScriptEntry\n"
+        "assert callback.name == \"registration\"\n"
+        "assert callback.sourcePath == \"first/registration.nomad\" || callback.sourcePath == \"second/registration.nomad\"\n"
+        "entries = entries + 1\ntotal = total + (Query.invoke (new Payload 10) callback)\n"
+        "else\nhelpers = helpers + 1\nend\n"
+        "else\n"
+        "assert callback.module == \"\"\nassert callback.name == \"read\"\n"
+        "assert callback.qualifiedName == \"fixtureModule.read\"\nassert callback.isScriptEntry == false\n"
+        "assert callback.fileName == \"main.nomad\"\nassert callback.sourcePath == \"main.nomad\"\n"
+        "applicationHelpers = applicationHelpers + 1\n"
+        "end\nend\n"
+        "assert entries == 2\nassert helpers == 2\nassert applicationHelpers == 1\n"
+        "assert probe.calls == 2\nreturn total\n"
+    );
+    fixture.addSources({{
+        {"$fixtureModule.first.registration", {"first-source",
+            "params value:Payload\nfun firstHelper value:Payload\nreturn value.value + 1000\nend\n"
+            "probe.calls = probe.calls + 1\nreturn value.value + 1\n"},
+            "fixtureModule", NomadPath{"first"} / "registration.nomad"},
+        {"$fixtureModule.second.registration", {"second-source",
+            "params value:Payload\nfun secondHelper value:Payload\nreturn value.value + 2000\nend\n"
+            "probe.calls = probe.calls + 1\nreturn value.value + 2\n"},
+            "fixtureModule", NomadPath{"second"} / "registration.nomad"}
+    }, {}});
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 23);
+}
+
+BOOST_AUTO_TEST_CASE(closure_metadata_is_read_only_distinct_from_signatures_and_rejects_empty_targets) {
+    for (const auto* source : {
+        "delegate Query\nfun inspect callback:Query\ncallback.name = \"changed\"\nend",
+        "delegate Query\nsignature = Query\nreturn signature.isScriptEntry",
+        "delegate Query\nfun inspect callback:Query\nreturn callback.parameterCount\nend",
+        "delegate Query\nfun inspect callback:system.Closure\nend\ninspect Query.empty",
+        "return new system.Closure"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            SystemLanguageTestFixture fixture;
+            fixture.addFunction("main", source);
+            BOOST_TEST(!fixture.compile());
+            BOOST_TEST(!fixture.getDiagnostics().empty());
+        }
+    }
+
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "delegate Query\nfun inspect callback:Query\nreturn callback.name\nend\nreturn inspect Query.empty\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE(outcome.fault);
+    BOOST_TEST(outcome.fault->find("unbound or invalid closure") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(function_discovery_snapshots_survive_the_producing_vm_and_reflect_later_compilation) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Payload\nvalue = 0\ninit value:int\nthis.value = value\nend\nend\n"
+        "delegate Query value:Payload return int\n"
+        "fun initial argument:Payload\nreturn argument.value * 2\nend\n"
+        "fun snapshot\nreturn system.getFunctions Query\nend\n"
+        "fun makePayload\nreturn new Payload 7\nend\n"
+        "return 0\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    runtime.initializeScripts();
+    const auto snapshotId = runtime.getScriptFunctionId("snapshot");
+    auto first = [&]() {
+        auto machine = runtime.createVirtualMachine();
+
+        return Interpreter(*machine).runFunction(snapshotId, {});
+    }();
+    const auto* firstArray = first.getValue().asObject<Array1dObject>();
+    BOOST_TEST(firstArray->getCount() == 1U);
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    compiler->registerSources(&context, {{{"later", {"later.nomad",
+        "params value:Payload\nreturn value.value * 3\n"
+    }}}, {}});
+    BOOST_REQUIRE_MESSAGE(
+        compiler->compileFunctions(&context),
+        (context.getFirstError() ? formatDiagnostic(*context.getFirstError()) : "")
+    );
+    const auto pendingId = runtime.registerScriptFunction("pending", "pending.nomad", "");
+    auto* pending = runtime.getScriptFunction(pendingId);
+    BOOST_REQUIRE(pending != nullptr);
+    pending->addParameter("value", runtime.getTypeByName("Payload"), "");
+    pending->setReturnType(runtime.getIntegerType());
+    auto machine = runtime.createVirtualMachine();
+    const Interpreter interpreter(*machine);
+    const auto second = interpreter.runFunction(snapshotId, {});
+    const auto* secondArray = second.getValue().asObject<Array1dObject>();
+    BOOST_TEST(firstArray->getCount() == 1U);
+    BOOST_TEST(secondArray->getCount() == 2U);
+    BOOST_TEST(firstArray != secondArray);
+    const auto argument = interpreter.runFunction(runtime.getScriptFunctionId("makePayload"), {});
+    const std::array arguments{argument};
+    RuntimeValue value;
+    const auto* callbackType = runtime.getTypeByName("Query");
+    const RuntimeValueGuard guard(*callbackType, &value);
+    firstArray->getValue(0, value);
+    const auto result = interpreter.runFunction(*value.asObject<Closure>(), arguments);
+    BOOST_TEST(result.getValue().getIntegerValue() == 14);
+}
+
+BOOST_AUTO_TEST_CASE(function_discovery_returns_typed_empty_results_and_rejects_invalid_signature_values) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main",
+        "class Payload\nend\n"
+        "delegate Missing value:Payload return bool\n"
+        "delegate Other value:int return int\n"
+        "fun discover signature:delegate<Missing>\nreturn system.getFunctions signature\nend\n"
+        "callbacks = system.getFunctions Missing\n"
+        "assert callbacks.count == 0\n"
+        "for callback in callbacks\nassert false\nend\n"
+        "return callbacks\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.returnTypeName == "Array1<Missing>");
+    auto& runtime = fixture.getRuntime();
+    const auto expectFault = [&runtime](const RuntimeValue& signature, const NomadString& expected) {
+        auto machine = runtime.createVirtualMachine();
+        BOOST_CHECK_EXCEPTION(
+            machine->executeFunction(runtime.getScriptFunctionId("discover"), {signature}),
+            NomadException,
+            [&expected](const NomadException& error) {
+                return NomadString{error.what()}.find(expected) != NomadString::npos;
+            }
+        );
+    };
+    expectFault(RuntimeValue{}, "bound delegate signature");
+    const auto incompatible = runtime.getDelegateSignature(runtime.getDelegateId("Other"));
+    RuntimeValue incompatibleValue;
+    incompatibleValue.setObjectValue(incompatible.get());
+    expectFault(incompatibleValue, "incompatible");
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
+    const auto otherId = other.registerDelegate("Foreign", {
+        {"value", other.getIntegerType()->getId(), "int"}
+    }, other.getIntegerType());
+    const auto foreign = other.getDelegateSignature(otherId);
+    RuntimeValue foreignValue;
+    foreignValue.setObjectValue(foreign.get());
+    expectFault(foreignValue, "another runtime");
 }
 
 BOOST_AUTO_TEST_CASE(invalid_event_usage_is_rejected)
@@ -1641,11 +2585,11 @@ BOOST_AUTO_TEST_CASE(invalid_event_usage_is_rejected)
     const std::vector<std::string> sources = {
         "test.on unknownEvent fun\nend",
         "test.trigger unknownEvent",
-        "event moved x:int\ntest.trigger moved",
-        "event moved x:int\ntest.trigger moved 1.0",
-        "event moved x:int\ntest.trigger moved 1 2",
-        "event moved x:int\ntest.on moved fun\nend",
-        "event moved x:int\nfun handler x:float\nend\ntest.on moved handler",
+        "delegate moved x:int\ntest.trigger moved",
+        "delegate moved x:int\ntest.trigger moved 1.0",
+        "delegate moved x:int\ntest.trigger moved 1 2",
+        "delegate moved x:int\ntest.on moved fun\nend",
+        "delegate moved x:int\nfun handler x:float\nend\ntest.on moved handler",
     };
 
     for (const auto& source: sources) {

@@ -39,6 +39,40 @@ Assign a registered sprite directly to an entity:
 this.sprite.name = "sprites.ui.heart"
 ```
 
+## Sprite descriptors
+
+The root `Sprite` class holds the same metadata used by native sprite lookup,
+rendering, and legacy entity APIs. Construction is private; the embedding host
+supplies registered descriptors rather than a new source-level loader.
+
+| Member | Type | Access |
+| --- | --- | --- |
+| `name` | `string` | Read/write resource name |
+| `texture` | `Texture` | Read/write texture reference |
+| `source` | `Rectangle` | Read/write logical size and trimming offsets |
+| `frame` | `Rectangle` | Read/write region in the texture page |
+| `width` | `int` | Read-only `source.width` |
+| `height` | `int` | Read-only `source.height` |
+
+Both rectangles use integer pixels. Rendering selects the texture region from
+`frame` and adds the `source.x`/`source.y` trimming offsets to the sprite position.
+The logical width and height are not the trimmed texture-region dimensions.
+
+Sprite references share edits. Reading a rectangle into another variable makes
+an independent value; assign it back to replace the stored rectangle. Direct
+paths such as `sprite.frame.x = 2` edit the stored value. Edits do not repack
+texture pages or rebuild cached animation frame lists.
+
+Descriptors and texture metadata may be retained after Game shutdown while
+their Runtime lives. `sprite.texture.valid` then reports false; the descriptor's
+name and rectangles remain readable. A reference does not keep the Game or its
+renderer alive.
+
+Asset loading and texture upload finish alongside compilation. Descriptors are
+published as a complete batch only after successful compilation and before
+application initializers execute. Failed loading, compilation, or descriptor
+construction does not publish the staged entries.
+
 ## Animations
 
 Animation frames use the naming convention:
@@ -68,6 +102,39 @@ this.playAnimation "idle" 8 true false
 Frame names are sorted alphabetically. Use consistently padded frame numbers
 such as `00`, `01`, and `02` so their alphabetical order is also their playback
 order.
+
+### Animation descriptors
+
+The root `Animation` class holds shared animation metadata. Construction is
+private; the embedding host supplies descriptors. This interface does not add
+a source-level loader or catalog lookup.
+
+| Member | Type | Access |
+| --- | --- | --- |
+| `name` | `string` | Read/write animation name |
+| `variant` | `string` | Read/write variant |
+| `direction` | `string` | Read/write direction |
+| `frames` | `Sprite[]` | Read/write ordered frame references |
+| `frameCount` | `int` | Read-only `frames.count` |
+
+`nameIs name variant direction` compares all three current keys. The frame list
+is an ordinary `Array1<Sprite>`: aliases share element edits, and assigning
+another array replaces the list without copying its sprites.
+
+Lookup remains lazy. A successful lookup is cached; later sprite registration
+or renaming does not rebuild or reorder that cached list. Editing descriptor
+keys changes which later key requests match it. Editing or replacing its frames
+does not restart playback or reset an entity's frame/countdown state.
+
+At the next active entity update, an empty frame list hides the sprite and
+suspends frame advancement, countdown changes, and completion notifications.
+The animation stays selected. Supplying frames again resumes from the retained
+state. An unfilled slot in a nonempty array selects no sprite, but still counts
+as a frame.
+
+Retained descriptors keep Sprite and Texture metadata readable after Game
+shutdown while their Runtime lives. They do not keep the Game, renderer, or GPU
+textures alive.
 
 ## Sprite groups and texture pages
 

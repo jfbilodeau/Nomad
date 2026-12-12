@@ -6,7 +6,7 @@
 
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/Closure.hpp>
-#include <nomad/script/Event.hpp>
+#include <nomad/script/Delegate.hpp>
 
 #include <memory>
 #include <variant>
@@ -21,8 +21,8 @@ class RuntimeValue;
 struct GameEventCreateScene {
     NomadId sceneId;
     NomadString sceneName;
-    CallableId initFunctionId;
-    std::unique_ptr<Closure> postCreateClosure;
+    ClosureRef initClosure;
+    ClosureRef postCreateClosure;
 };
 
 struct GameEventRemoveScene {
@@ -32,12 +32,12 @@ struct GameEventRemoveScene {
 struct GameEventCreateEntity {
     NomadId entityId;
     NomadId sceneId;
-    CallableId initFunctionId;
+    ClosureRef initClosure;
     NomadFloat x, y;
     NomadFloat width, height;
     NomadInteger layer;
     NomadString text;
-    std::unique_ptr<Closure> postCreateClosure;
+    ClosureRef postCreateClosure;
 };
 
 struct GameEventRemoveEntity {
@@ -46,7 +46,7 @@ struct GameEventRemoveEntity {
 };
 
 struct GameEventDispatch {
-    EventDispatch dispatch;
+    DelegateDispatch dispatch;
 };
 
 struct GameEventTriggerEvent {
@@ -79,7 +79,7 @@ struct GameEventTriggerEntityCallback {
     NomadInteger frameCount;
     NomadInteger triggerAtFrame;
     NomadBoolean repeat;
-    CallableId functionId;
+    ClosureRef closure;
 };
 
 using GameEvent = std::variant<

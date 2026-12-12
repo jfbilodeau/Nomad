@@ -8,6 +8,7 @@
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptObject.hpp>
@@ -58,20 +59,23 @@ public:
 BOOST_AUTO_TEST_SUITE(storage_location_receivers)
 
 BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_copying_unread_fields) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     EvaluationCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<EvaluationCopyType>(
         "EvaluationCopy", ClassMode::Closed, field);
     BOOST_REQUIRE(fieldId.isValid());
     const auto leafId = runtime.registerStruct("EvaluationLeaf");
     const auto* leaf = runtime.getType(leafId).value();
-    const auto numberId = runtime.getTypeManager().registerScriptStructProperty(leafId, "number", runtime.getIntegerType());
+    const auto numberId = runtime.getTypeManager().registerScriptStructVariable(leafId, "number", runtime.getIntegerType());
     BOOST_REQUIRE(numberId.isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "reference", field).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "reference", field).isValid());
     const auto rootId = runtime.registerStruct("EvaluationRoot");
     const auto* root = runtime.getType(rootId).value();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(rootId, "prefix", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(rootId, "leaf", leaf).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "prefix", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "leaf", leaf).isValid());
     InterpreterContext* evaluation = nullptr;
     const auto incrementId = runtime.registerNativeStructMethod(leafId, {
         .name = "increment", .parameters = {}, .returnTypeId = runtime.getIntegerType()->getId(),
@@ -87,7 +91,7 @@ BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_co
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         InterpreterContext context(interpreter);
         evaluation = &context;
@@ -99,7 +103,7 @@ BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_co
         context.setResult(runtime.getIntegerType(), RuntimeValue{NomadInteger{99}});
         ScriptFunction function(CallableId{}, "evaluation", "", "");
         BOOST_REQUIRE(function.registerVariable("root", root).isValid());
-        CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+        CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
         NativeMemberExpression expression(nullptr, 1, 1, "root.leaf", "leaf",
             std::make_unique<IdentifierExpression>(nullptr, 1, 1, "root"), ArgumentList{}, false);
         BOOST_REQUIRE(expression.resolve(&resolution, &function));
@@ -110,7 +114,7 @@ BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_co
         BOOST_REQUIRE(location.has_value());
         const auto result = location->withReceiver(context, [&](InterpreterReceiver& receiver) {
             BOOST_TEST(receiver.callMethod(incrementId, {}).getValue().getIntegerValue() == 29);
-            return receiver.getProperty(numberId);
+            return receiver.getMemberValue(numberId);
         });
         BOOST_TEST(context.getVariableStorage("root")[1].getIntegerValue() == 29);
         BOOST_TEST(result.getValue().getIntegerValue() == 29);
@@ -125,19 +129,22 @@ BOOST_AUTO_TEST_CASE(named_and_nested_struct_receivers_borrow_storage_without_co
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 99);
         field->failCopies = false;
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_and_return_independent_snapshots) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("EvaluationTemporaryLeaf");
     const auto* leaf = runtime.getType(leafId).value();
-    const auto numberId = runtime.getTypeManager().registerScriptStructProperty(leafId, "number", runtime.getIntegerType());
+    const auto numberId = runtime.getTypeManager().registerScriptStructVariable(leafId, "number", runtime.getIntegerType());
     BOOST_REQUIRE(numberId.isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "text", runtime.getStringType()).isValid());
     const auto rootId = runtime.registerStruct("EvaluationTemporaryRoot");
     const auto* root = runtime.getType(rootId).value();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(rootId, "leaf", leaf).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "leaf", leaf).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
     auto calls = 0;
     const auto makeId = runtime.registerNativeFunction("makeEvaluationTemporary", [&](VirtualMachine* active) {
@@ -151,8 +158,8 @@ BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_a
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
+    const auto objectsBefore = Runtime::getObjectCount();
     std::optional<InterpreterValue> snapshot;
     {
         {
@@ -165,43 +172,45 @@ BOOST_AUTO_TEST_CASE(temporary_struct_field_operations_release_backing_storage_a
             const auto result = location->withReceiver(context, [&](InterpreterReceiver& receiver) {
                 BOOST_TEST(calls == 1);
 #ifdef NOMAD_DEBUG
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+                BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
                 snapshot = receiver.getValue();
-                receiver.setProperty(numberId, InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}}));
-                return receiver.getProperty(numberId);
+                receiver.setMemberValue(numberId, InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}}));
+                return receiver.getMemberValue(numberId);
             });
             BOOST_TEST(result.getValue().getIntegerValue() == 29);
         }
         BOOST_TEST(calls == 1);
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
         BOOST_TEST(snapshot->getStorage()[0].getIntegerValue() == 17);
         BOOST_TEST(snapshot->getStorage()[1].getStringValue() == "temporary receiver");
         BOOST_TEST(snapshot->getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
     }
     snapshot.reset();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_cleared) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto leafId = runtime.registerStruct("EvaluationObjectLeaf");
     const auto* leaf = runtime.getType(leafId).value();
-    const auto numberId = runtime.getTypeManager().registerScriptStructProperty(leafId, "number", runtime.getIntegerType());
+    const auto numberId = runtime.getTypeManager().registerScriptStructVariable(leafId, "number", runtime.getIntegerType());
     BOOST_REQUIRE(numberId.isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(leafId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(leafId, "text", runtime.getStringType()).isValid());
     const auto ownerId = runtime.registerClass("EvaluationObjectOwner", ClassMode::Closed);
     const auto* owner = runtime.getType(ownerId).value()->asClassType();
-    const auto leafProperty = runtime.getTypeManager().registerScriptClassProperty(ownerId, "leaf", leaf);
+    const auto leafProperty = runtime.getTypeManager().registerScriptClassVariable(ownerId, "leaf", leaf);
     BOOST_REQUIRE(leafProperty.isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         InterpreterContext context(interpreter);
         RuntimeValue object;
@@ -213,14 +222,14 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
             const InterpreterValue value(leaf, source);
             leaf->freeValue(source.data());
             const auto receiver = interpreter.createObjectReceiver(*owner, object.getObjectValue());
-            receiver->setProperty(leafProperty, value);
+            receiver->setMemberValue(leafProperty, value);
         }
         context.setVariable("holder", owner, object);
         object.freeObjectValue();
-        const auto objectsWithOwner = NomadObject::getLiveObjectCount();
+        const auto objectsWithOwner = Runtime::getObjectCount();
         ScriptFunction function(CallableId{}, "evaluation", "", "");
         BOOST_REQUIRE(function.registerVariable("holder", owner).isValid());
-        CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+        CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
         NativeMemberExpression expression(nullptr, 1, 1, "holder.leaf", "leaf",
             std::make_unique<IdentifierExpression>(nullptr, 1, 1, "holder"), ArgumentList{}, false);
         BOOST_REQUIRE(expression.resolve(&resolution, &function));
@@ -230,27 +239,27 @@ BOOST_AUTO_TEST_CASE(object_field_scopes_retain_the_owner_after_its_variable_is_
         const auto result = location->withReceiver(context, [&](InterpreterReceiver& receiver) {
             context.clearVariableValue("holder");
             BOOST_TEST(context.getVariableType("holder") == nullptr);
-            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsWithOwner);
+            BOOST_TEST(Runtime::getObjectCount() == objectsWithOwner);
             snapshot = receiver.getValue();
-            receiver.setProperty(numberId, InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}}));
-            return receiver.getProperty(numberId);
+            receiver.setMemberValue(numberId, InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}}));
+            return receiver.getMemberValue(numberId);
         });
         BOOST_TEST(result.getValue().getIntegerValue() == 29);
         BOOST_TEST(snapshot->getStorage()[0].getIntegerValue() == 17);
         BOOST_TEST(snapshot->getStorage()[1].getStringValue() == "object field");
         BOOST_TEST(snapshot->getStorage()[1].getObjectValue()->getReferenceCount() == 1U);
     }
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(zero_sized_nested_receivers_borrow_no_slots_and_keep_their_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("EvaluationEmpty");
     const auto* empty = runtime.getType(emptyId).value();
     const auto rootId = runtime.registerStruct("EvaluationEmptyRoot");
     const auto* root = runtime.getType(rootId).value();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(rootId, "empty", empty).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(rootId, "empty", empty).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(rootId);
     auto compiler = runtime.createCompiler();
     auto machine = runtime.createVirtualMachine();
@@ -261,7 +270,7 @@ BOOST_AUTO_TEST_CASE(zero_sized_nested_receivers_borrow_no_slots_and_keep_their_
     const auto variableId = function.registerVariable("root", root);
     BOOST_REQUIRE(variableId.isValid());
     BOOST_TEST(context.getMutableVariableStorageById(variableId).data() == nullptr);
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
     NativeMemberExpression expression(nullptr, 1, 1, "root.empty", "empty",
         std::make_unique<IdentifierExpression>(nullptr, 1, 1, "root"), ArgumentList{}, false);
     BOOST_REQUIRE(expression.resolve(&resolution, &function));
@@ -277,7 +286,10 @@ BOOST_AUTO_TEST_CASE(zero_sized_nested_receivers_borrow_no_slots_and_keep_their_
 }
 
 BOOST_AUTO_TEST_CASE(native_property_failures_release_temporary_object_receivers_and_partial_results) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("EvaluationFailureOwner", ClassMode::Closed);
     const auto* owner = runtime.getType(ownerId).value()->asClassType();
     const auto propertyId = runtime.registerNativeClassProperty(ownerId, {
@@ -297,17 +309,15 @@ BOOST_AUTO_TEST_CASE(native_property_failures_release_temporary_object_receivers
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
-    CompilerContext resolution(compiler.get(), CompilerMode::Interpreter, &context);
+    CompilerContext resolution(compiler.get(), {}, CompilerMode::Interpreter, &context);
     NativeMemberExpression expression(nullptr, 1, 1, "temporary.fail", "fail",
         std::make_unique<FunctionCallExpression>(nullptr, 1, 1, "makeEvaluationFailure"),
         ArgumentList{}, false);
     BOOST_REQUIRE(expression.resolve(&resolution, nullptr));
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     BOOST_CHECK_THROW(static_cast<void>(expression.evaluate(context)), NomadException);
     BOOST_TEST(!context.hasError());
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
