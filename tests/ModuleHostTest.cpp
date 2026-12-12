@@ -481,11 +481,14 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
     auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
     auto& runtime = *host->getRuntime();
     auto failures = 0;
+    VirtualMachine* failedCaller = nullptr;
     std::vector<NomadInteger> observed;
+    std::vector<VirtualMachine*> observedCallers;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "failCollisionHandler",
-        [&](VirtualMachine*) {
+        [&](VirtualMachine* active) {
             ++failures;
+            failedCaller = active;
             throw NomadException("Expected collision handler failure");
         },
         {},
@@ -496,6 +499,7 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
         "observeCollisionShape",
         [&](VirtualMachine* active) {
             observed.push_back(active->getIntegerParameter(0));
+            observedCallers.push_back(active);
         },
         {defParameter("shape", runtime.getIntegerType(), "")},
         runtime.getVoidType(),
@@ -534,6 +538,7 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
         }
     );
     BOOST_TEST(failures == 1);
+    BOOST_TEST(failedCaller == firstMachine.get());
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     auto secondMachine = runtime.createVirtualMachine();
     generated::game::PhysicsWorld secondWrapper(*secondMachine, world.get());
@@ -542,6 +547,7 @@ BOOST_AUTO_TEST_CASE(game_collision_handler_errors_stop_enumeration_without_reta
     );
     secondWrapper.invokeForEachCollision(*secondMachine, recording);
     BOOST_TEST(observed == std::vector<NomadInteger>(2, getPhysicsShapeToken(visitorShape)));
+    BOOST_TEST(observedCallers == std::vector<VirtualMachine*>(2, secondMachine.get()));
     world->destroy();
     BOOST_CHECK_THROW(secondWrapper.invokeForEachCollision(*secondMachine, recording), NomadException);
 }

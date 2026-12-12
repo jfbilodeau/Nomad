@@ -17,59 +17,13 @@ namespace nomad {
 void bindGameTypes(Runtime& runtime) {
     generated::game::bindForeignImplementations(runtime);
     generated::game::bindTextureMembers<Texture>(runtime);
+    generated::game::bindPhysicsWorldMembers<PhysicsWorld>(runtime);
 }
 
 namespace generated::game {
 
 using NativeBody = ::nomad::PhysicsBody;
 using NativeWorld = ::nomad::PhysicsWorld;
-
-NomadObject* PhysicsWorldForeignImplementation::construct(
-    VirtualMachine&,
-    const NomadFloat gravityX,
-    const NomadFloat gravityY
-) {
-    return new NativeWorld(gravityX, gravityY);
-}
-
-NomadBoolean PhysicsWorldForeignImplementation::getValid(
-    VirtualMachine&,
-    const PhysicsWorld& receiver
-) {
-    return static_cast<NativeWorld*>(receiver.getObject())->getValid();
-}
-
-void PhysicsWorldForeignImplementation::invokeStep(
-    VirtualMachine&,
-    const PhysicsWorld& receiver,
-    const NomadFloat timeStep
-) {
-    static_cast<NativeWorld*>(receiver.getObject())->step(timeStep);
-}
-
-void PhysicsWorldForeignImplementation::invokeForEachCollision(
-    VirtualMachine& machine,
-    const PhysicsWorld& receiver,
-    const PhysicsCollisionHandler& handler
-) {
-    const auto collisions = static_cast<NativeWorld*>(receiver.getObject())->getCollisions();
-    for (const auto& collision : collisions) {
-        const auto value = PhysicsCollision::create(
-            machine,
-            static_cast<PhysicsCollisionKind>(collision.kind),
-            getPhysicsShapeToken(collision.firstShape),
-            getPhysicsShapeToken(collision.secondShape)
-        );
-        handler.invoke(machine, value);
-    }
-}
-
-void PhysicsWorldForeignImplementation::invokeDestroy(
-    VirtualMachine&,
-    const PhysicsWorld& receiver
-) {
-    static_cast<NativeWorld*>(receiver.getObject())->destroy();
-}
 
 NomadObject* PhysicsBodyForeignImplementation::construct(
     VirtualMachine&,

@@ -4027,11 +4027,23 @@ The former `registerSystemFunctions` convenience API is removed.
 without loading sources. ModuleHost performs these steps through the system
 module's hooks, including its application-shutdown callback.
 
-For the complete source game-type API, call `bindGameTypes(runtime)` after
-compiling the game module declarations. It binds PhysicsWorld/PhysicsBody
-resources without requiring a Game or execution VM. The module bootstrap calls
-this same entry point after compilation. This function does not create types,
-initialize scripts, or own application services.
+Game initialization registers the native Texture and PhysicsWorld type factories
+before source compilation. Standalone hosts without a Game register
+`generated::game::registerTextureType<nomad::Texture>(runtime)` and
+`generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)` first,
+then call `bindGameTypes(runtime)` after compiling the game declarations.
+This binds the resource implementations without initializing scripts, creating
+resource instances, or owning an execution VM. ModuleHost performs the
+registration and binding through the game module's existing compilation hooks.
+
+`nomad::PhysicsWorld::create(machine, gravityX, gravityY)` transfers one owned
+native reference to its caller. The generated
+`generated::game::PhysicsWorld::create(machine, gravityX, gravityY)` returns an
+owning handle to that same kind of native resource. Both preserve gravity
+validation. Collision enumeration uses the caller's VM without retaining it;
+the native `forEachCollision(machine, handler)` and generated
+`invokeForEachCollision(machine, handler)` preserve snapshot ordering and
+propagate handler errors.
 
 The private Entity constructor takes `id:int x:float y:float` and initializes
 ordinary field storage, including its name, RectangleF, and three PointF values.

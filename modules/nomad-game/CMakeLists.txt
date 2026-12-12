@@ -36,6 +36,7 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/PhysicsBody.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/PhysicsCollision.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/PhysicsWorld.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/game/PhysicsWorldType.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.loadTileMap.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/Scene.render.cpp

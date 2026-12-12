@@ -5355,6 +5355,42 @@ Stop for review. Next discuss migrating PhysicsWorld to the production
 direct-native constructor path, keeping collision callbacks and ownership
 contracts intact.
 
+##### Production PhysicsWorld direct-native bindings
+
+The user approved the next production increment after Texture. PhysicsWorld is
+now a foreign class with the same two-float constructor, read-only valid
+property, step, forEachCollision, and destroy methods.
+
+The native type supplies its descriptor and exact caller-VM factory/member
+signatures. Game initialization registers its real metadata factory alongside
+Texture, and existing module/standalone binding paths bind the generated entries.
+Handwritten PhysicsWorld forwarding implementations are removed.
+
+Collision enumeration retains the existing complete snapshot before dispatch,
+group ordering, typed collision values, and error propagation. It uses the
+caller VM without retaining it. Box2D ownership, body retention, finite
+gravity/timestep validation, four substeps, and repeated destruction are
+unchanged. No VM instruction, language rule, or additional state was introduced.
+
+Game bindings and directly affected standalone-host documentation are updated.
+
+Validation completed with GCC only:
+
+- The nomad_test target built the native descriptor, direct constructor/member
+  bindings, and affected consumers successfully.
+- All 14 focused cases and 172 assertions passed, including native constructor
+  ownership, invalid-gravity cleanup, collision snapshots across callback
+  mutation, callback error recovery on different VMs, body/world lifetime,
+  Box2D substeps, and scene physics.
+- The complete binding, tooling, game callback, and game startup/resource CTest
+  shards passed. The package-smoke project passed normal module loading.
+- Game binding freshness and refreshed strict MkDocs passed. Regenerated
+  TextMate output is unchanged. Whitespace checks passed.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop for review. Next discuss migrating PhysicsBody, including typed geometry
+arguments and shape-token methods, through the same production direct-native path.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

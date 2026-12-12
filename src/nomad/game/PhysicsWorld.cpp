@@ -2,9 +2,19 @@
 
 #include <nomad/game/PhysicsWorld.hpp>
 
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <cmath>
 
 namespace nomad {
+
+PhysicsWorld* PhysicsWorld::create(
+    VirtualMachine&,
+    const NomadFloat gravityX,
+    const NomadFloat gravityY
+) {
+    return new PhysicsWorld(gravityX, gravityY);
+}
 
 PhysicsWorld::PhysicsWorld(const NomadFloat gravityX, const NomadFloat gravityY) {
     if (!std::isfinite(gravityX) || !std::isfinite(gravityY)) {
@@ -25,6 +35,10 @@ PhysicsWorld::~PhysicsWorld() {
 
 bool PhysicsWorld::getValid() const noexcept {
     return b2World_IsValid(m_worldId);
+}
+
+NomadBoolean PhysicsWorld::getValid(VirtualMachine&) const {
+    return getValid();
 }
 
 b2WorldId PhysicsWorld::getWorldId() const {
@@ -86,12 +100,36 @@ void PhysicsWorld::step(const NomadFloat timeStep) {
     b2World_Step(worldId, timeStep, 4);
 }
 
+void PhysicsWorld::step(VirtualMachine&, const NomadFloat timeStep) {
+    step(timeStep);
+}
+
+void PhysicsWorld::forEachCollision(
+    VirtualMachine& machine,
+    const generated::game::PhysicsCollisionHandler& handler
+) const {
+    const auto collisions = getCollisions();
+    for (const auto& collision : collisions) {
+        const auto value = generated::game::PhysicsCollision::create(
+            machine,
+            static_cast<generated::game::PhysicsCollisionKind>(collision.kind),
+            getPhysicsShapeToken(collision.firstShape),
+            getPhysicsShapeToken(collision.secondShape)
+        );
+        handler.invoke(machine, value);
+    }
+}
+
 void PhysicsWorld::destroy() noexcept {
     if (getValid()) {
         b2DestroyWorld(m_worldId);
     }
 
     m_worldId = {};
+}
+
+void PhysicsWorld::destroy(VirtualMachine&) {
+    destroy();
 }
 
 } // namespace nomad

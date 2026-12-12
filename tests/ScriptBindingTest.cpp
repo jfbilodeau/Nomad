@@ -9,6 +9,7 @@
 
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
 
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Texture.hpp>
@@ -76,6 +77,7 @@ static_assert(std::is_trivially_copyable_v<generated::game::PointF>);
 static_assert(std::is_trivially_copyable_v<generated::game::RectangleF>);
 static_assert(sizeof(ObjectTypeWrapper) == sizeof(NomadObjectRef));
 static_assert(generated::game::TextureImplementation<::nomad::Texture>);
+static_assert(generated::game::PhysicsWorldImplementation<::nomad::PhysicsWorld>);
 
 BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_their_names) {
     const auto sinkReference = log_SinkConfiguration::typeReference();
@@ -501,6 +503,7 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
     auto& runtime = *runtimeOwner;
     compileSystemFunctions(runtime);
     generated::game::registerTextureType<::nomad::Texture>(runtime);
+    generated::game::registerPhysicsWorldType<::nomad::PhysicsWorld>(runtime);
     auto compiler = runtime.createCompiler();
     const auto sources = loadSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
@@ -513,7 +516,19 @@ BOOST_AUTO_TEST_CASE(game_type_bindings_construct_resources_without_a_game_or_bi
     bindGameTypes(runtime);
     BOOST_CHECK_NO_THROW(runtime.initializeScripts());
     VirtualMachine machine(&runtime);
+    const auto* type = runtime.getTypeByName("PhysicsWorld")->asClassType();
+    BOOST_REQUIRE(dynamic_cast<const PhysicsWorldType*>(type) != nullptr);
+    const auto objectsBefore = Runtime::getObjectCount();
+    for (const auto invalid : {
+        std::numeric_limits<NomadFloat>::quiet_NaN(),
+        std::numeric_limits<NomadFloat>::infinity()
+    }) {
+        BOOST_CHECK_THROW((void)generated::game::PhysicsWorld::create(machine, invalid, 0.0f), NomadException);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    }
+
     auto world = generated::game::PhysicsWorld::create(machine, 0.0f, 0.0f);
+    BOOST_TEST(world.getObject()->getReferenceCount() == 1U);
     auto body = generated::game::PhysicsBody::create(machine, world, generated::game::body::dynamic);
     body.invokeSetVelocity(machine, 2.0f, 0.0f);
     world.invokeStep(machine, 0.5f);

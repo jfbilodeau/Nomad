@@ -8,6 +8,7 @@
 #include <nomad/game/GameConfiguration.hpp>
 #include <nomad/game/GamePackaging.hpp>
 #include <nomad/game/GameResourceCheck.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
 
 #include <nomad/game/resource/Texture.hpp>
 
@@ -96,6 +97,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     callbacks->parse = [game, registered = false](nomad::CompilerContext* compilerContext) mutable {
         if (!registered && !compilerContext->hasError()) {
             nomad::generated::game::bindTextureMembers<nomad::Texture>(*compilerContext->getRuntime());
+            nomad::generated::game::bindPhysicsWorldMembers<nomad::PhysicsWorld>(*compilerContext->getRuntime());
             game->registerBodyFunctions();
             registered = true;
         }
