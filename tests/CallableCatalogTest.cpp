@@ -293,7 +293,7 @@ BOOST_AUTO_TEST_CASE(source_callable_names_include_foreign_members_and_generated
         "hub math\n"
         "foreign fun clamp value:float minimum:float maximum:float return float\n"
         "foreign fun clamp value:int minimum:int maximum:int return int\n"
-        "foreign prop current:int\nset\n"
+        "foreign prop current:int set\n"
         "fun twice value:int\nreturn value * 2\nend\n"
         "class Counter\nvalue = 0\ninit value:int\nthis.value = value\nend\n"
         "fun advance amount:int\nthis.value = this.value + amount\nreturn this.value\nend\n"

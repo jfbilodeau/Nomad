@@ -2,11 +2,14 @@
 
 #include <nomad/game/resource/AudioObject.hpp>
 
+#include <nomad/game/Game.hpp>
+
 #include <nomad/game/resource/Audio.hpp>
+#include <nomad/game/resource/AudioPlayback.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/log/Logger.hpp>
-
-#include <nomad/game/resource/AudioPlayback.hpp>
 
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -82,6 +85,19 @@ void AudioObject::play(VirtualMachine& machine) {
 void AudioObject::playLoop(VirtualMachine& machine) {
     requireResource(machine);
     playLoop();
+}
+
+void AudioObject::playOnceThen(
+    VirtualMachine& machine,
+    const generated::game::AudioCompletion& callback
+) {
+    requireResource(machine);
+    auto& game = generated::game::GameHubInstance<Game>::getInstance(*machine.getRuntime()).getNative();
+    try {
+        playOnceThen(game.createAudioCompletionCallback(callback.getClosure()));
+    } catch (const AudioException& error) {
+        machine.fault(error.what());
+    }
 }
 
 void AudioObject::pause(VirtualMachine& machine) {

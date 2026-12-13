@@ -81,7 +81,6 @@ struct ModuleGameFixture {
         game->setVirtualMachine(*virtualMachine);
         compileGameEntity(runtime);
         game->registerFontFunctions();
-        game->registerAudioFunctions();
 
         return game;
     }
@@ -802,9 +801,10 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 
     const auto* audioHub = runtime.getHub(runtime.getHubId("game.audio"));
     BOOST_REQUIRE(audioHub != nullptr);
-    const auto* loadAudioMember = audioHub->getMember("load");
+    const auto* loadAudioMember = gameHub->getMember("loadAudio");
     BOOST_REQUIRE(loadAudioMember != nullptr);
     BOOST_TEST(std::holds_alternative<HubFunctions>(*loadAudioMember));
+    BOOST_TEST(audioHub->getMember("load") == nullptr);
 
     BOOST_TEST(runtime.getContextId("inventory").isInvalid());
     BOOST_TEST(runtime.getContextId("settings").isInvalid());

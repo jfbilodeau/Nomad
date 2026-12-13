@@ -104,7 +104,7 @@ BOOST_AUTO_TEST_CASE(hub_singletons_own_native_implementations_and_generate_dire
     const BindingTestFixture fixture;
     fixture.setScript(
         "open hub sample\n"
-        "foreign prop value:int\nset\n"
+        "foreign prop value:int set\n"
         "foreign fun increment amount:int return int\nend\n"
     );
     const auto outputs = renderModuleBindings(analyzeModuleBindings(fixture.getOptions()));
@@ -706,7 +706,7 @@ BOOST_AUTO_TEST_CASE(intrinsic_array_dependencies_include_only_the_referenced_el
 BOOST_AUTO_TEST_CASE(foreign_hub_only_members_are_discoverable_without_declaring_a_type) {
     const BindingTestFixture fixture;
     fixture.setScript(
-        "hub api\nforeign fun read return int\nforeign prop current:int\nprivate set\nend\n"
+        "hub api\nforeign fun read return int\nforeign prop current:int private set\nend\n"
     );
     const auto model = analyzeModuleBindings(fixture.getOptions());
     BOOST_REQUIRE(model.hubs.size() == 1U);

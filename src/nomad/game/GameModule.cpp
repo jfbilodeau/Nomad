@@ -118,7 +118,6 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
             nomad::generated::game::bindAudioMembers<nomad::AudioObject>(*compilerContext->getRuntime());
             game->registerBodyFunctions();
             game->registerFontFunctions();
-            game->registerAudioFunctions();
             registered = true;
         }
 

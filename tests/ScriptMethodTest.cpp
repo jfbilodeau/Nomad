@@ -88,7 +88,7 @@ BOOST_AUTO_TEST_CASE(foreign_struct_declarations_reuse_typed_constructor_and_acc
     });
     fixture.addFunction("main",
         "struct NativeValue\nstored = 0\nprivate foreign init number:int\n"
-        "foreign prop value:int\nset\nforeign fun advance amount:int return int\n"
+        "foreign prop value:int set\nforeign fun advance amount:int return int\n"
         "fun make number:int\nreturn new NativeValue number\nend\nend\n"
         "value = NativeValue.make 3\nassert (value.advance 2) == 5\n"
         "value.value = 7\nreturn value.value\n"
@@ -99,6 +99,44 @@ BOOST_AUTO_TEST_CASE(foreign_struct_declarations_reuse_typed_constructor_and_acc
     BOOST_TEST(outcome.integerValue == 7);
 }
 
+BOOST_AUTO_TEST_CASE(foreign_class_inline_setters_preserve_native_calls_and_visibility) {
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    auto values = std::array<NomadInteger, 2>{};
+    fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+        if (phase != CompilationPhase::Completed) {
+            return;
+        }
+
+        const auto* type = runtime.getTypeByName("InlineCounter")->asClassType();
+        const auto names = std::array{"value", "hidden"};
+        for (auto index = NomadIndex{0}; index < names.size(); ++index) {
+            const auto* property = type->getProperty(names[index]);
+            BOOST_REQUIRE(property != nullptr);
+            runtime.bindNativeMethod(property->getGetterCallableId(), [&, index](VirtualMachine* machine) {
+                machine->setIntegerResult(values[index]);
+            });
+            runtime.bindNativeMethod(property->getSetterCallableId(), [&, index](VirtualMachine* machine) {
+                values[index] = machine->getIntegerParameter(0);
+            });
+        }
+    });
+    fixture.addFunction("main",
+        "class InlineCounter\n"
+        "foreign prop value:int set\n"
+        "foreign prop hidden:int private set\n"
+        "fun replace amount:int\nthis.hidden = amount\nend\nend\n"
+        "counter = new InlineCounter\ncounter.value = 7\ncounter.replace 9\n"
+        "assert counter.hidden == 9\nreturn counter.value + counter.hidden\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 16);
+    BOOST_TEST(values[0] == 7);
+    BOOST_TEST(values[1] == 9);
+}
+
 BOOST_AUTO_TEST_CASE(foreign_declarations_report_invalid_syntax_and_public_type_exposure) {
     for (const auto* source : {
         "foreign class Wrong\nend\n",
@@ -106,6 +144,15 @@ BOOST_AUTO_TEST_CASE(foreign_declarations_report_invalid_syntax_and_public_type_
         "foreign fun duplicate value:int value:int\n",
         "foreign prop outside:int\n",
         "class Owner\nforeign prop value:void\nend\n",
+        "class Owner\nforeign prop value:int set extra\nend\n",
+        "class Owner\nforeign prop value:int set set\nend\n",
+        "class Owner\nforeign prop value:int private\nend\n",
+        "class Owner\nforeign prop value:int private set\nend\nowner = new Owner\nowner.value = 1\n",
+        "class Owner\nforeign prop value:int\nset\nend\n",
+        "class Owner\nforeign prop value:int\nprivate set\nend\n",
+        "struct Owner\nforeign prop value:int\nset\nend\n",
+        "hub owner\nforeign prop value:int\nset\nend\n",
+        "hub owner\nforeign prop value:int\nprivate set\nend\n",
         "class Owner\nforeign prop value:int\nset extra\nend\n",
         "class Owner\nforeign init return int\nend\n",
         "class Owner\nforeign fun method this:int\nend\n",
@@ -113,7 +160,8 @@ BOOST_AUTO_TEST_CASE(foreign_declarations_report_invalid_syntax_and_public_type_
         "class Owner\nforeign prop value:int\nend\nowner = new Owner\nowner.value = 1\n",
         "class Owner\nforeign prop []:int\nend\n",
         "class Owner\nforeign prop [index:int]:void\nend\n",
-        "class Owner\nforeign prop [index:int]:int\nset\nend\n",
+        "class Owner\nforeign prop [index:int]:int set\nend\n",
+        "class Owner\nforeign prop [index:int]:int private set\nend\n",
         "class Owner\nforeign prop [index:int]:int\nforeign prop [other:string]:int\nend\n",
         "class Owner\nforeign prop [index:int]:int\nend\nowner = new Owner\nreturn owner[\"wrong\"]\n",
         "class Owner\nforeign prop [index:int]:int\nend\nowner = new Owner\nowner[0] = 1\n",

@@ -51,6 +51,18 @@ sound effects only. They do not affect music.
 Starting an instance again or stopping it cancels its pending completion
 callback.
 
+`playOnceThen` accepts an `AudioCompletion` callback: no parameters and a void
+result. Named functions and inline callbacks are supported:
+
+```nomad
+hit.playOnceThen fun
+    print "Playback finished"
+end
+```
+
+Completion uses the scene and entity context in which playback was started.
+If that scene or entity has been removed, the callback is skipped with a warning.
+
 ## Music
 
 Music files live under the fixed `music` directory and are opened on demand.

@@ -5777,6 +5777,93 @@ Stop after this refinement for review. Next resume the AudioCompletion and
 Audio.playOnceThen source migration without changing Game-context capture or
 cancellation.
 
+##### Source Audio completion
+
+The approved AudioCompletion signature is now declared in the Audio module
+source: no parameters and a void result. Audio.playOnceThen is an ordinary
+foreign method with source-owned description and parameter help. Generated
+native bindings delegate to AudioObject's caller-VM method, without new compiler
+rules or instructions.
+
+The native method resolves the existing hub-owned Game from the caller Runtime.
+Game's previous completion factory is shared by Audio and music and retains
+only the closure and scene/entity IDs, not a VM. Dispatch still uses Game's
+host VM, and missing scenes/entities still skip callbacks with warnings.
+Playback, cancellation, and track shutdown are unchanged.
+
+The obsolete Game::registerAudioFunctions API and its handwritten method
+registration are removed, along with all direct callers. Existing generated
+Audio binding handles registration during the normal Parse phase or standalone
+binding setup. No second Game owner or lifetime record is introduced.
+
+Focused coverage invokes the generated handle from a short-lived caller VM,
+checks closure release after stop/restart/shutdown and detached-resource faults,
+and runs ordinary Nomad callbacks with live and removed scene/entity contexts.
+Existing native completion and music tests remain in place.
+
+Validation completed with GCC only:
+
+- The nomad_test, CLI, and runtime targets built successfully.
+- Six focused cases and 79 assertions passed, including the generated handle
+  after caller-VM destruction, natural completion, live/removed scene and entity
+  contexts, closure release, cancellation, shutdown, and existing music behavior.
+  Two fixture assertions were corrected to use an explicit host-call argument
+  vector and the existing formatted LogEntry contract.
+- All eight selected Audio, binding, tooling, remaining-runtime, game state,
+  storage, callback, and startup/text CTest shards passed. The callback shard
+  was rerun after replacing its stale game.audio.load assertion with the
+  approved game.loadAudio API and absence of the old alias.
+- The ordinary Nomad suite passed 136 cases and 619 expectations. The
+  package-smoke project passed normal module loading.
+- Refreshed generated API documentation contains the source method description
+  and AudioCompletion parameter help; strict MkDocs passed. Game bindings are
+  current, regenerated grammar exports AudioCompletion, and whitespace passed.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after this increment for review. Next review the Image object and
+Texture/resource boundary before changing game.loadImage's return type;
+module-startup simplification remains a separate reviewed change.
+
+##### Inline foreign property setters
+
+The user approved replacing the multiline foreign setter spelling with
+foreign prop name:Type set and foreign prop name:Type private set.
+A declaration without a suffix remains read-only. The parser uses the existing
+getter/setter metadata, visibility rules, native registration, and execution
+paths; no new instructions or setter behavior are introduced.
+
+Ordinary property setter bodies are unchanged, and foreign indexers remain
+read-only. Obsolete next-line setters are rejected rather than retained as
+another spelling. The Game Audio interface, retained foreign fixture, native
+build-contract source, language/editor examples, and affected tests are migrated.
+The generated grammar ends foreign properties at their header and highlights
+inline setter suffixes.
+
+The parser is built before changing retained module sources; their binding
+inventories are regenerated before building consumers. Focused tests exercise
+public assignment, private setter access through class methods, struct access,
+hub setter privacy, malformed suffixes, obsolete syntax, and read-only indexers.
+
+Validation completed with GCC only:
+
+- The language/parser, nomad_test, CLI, and runtime targets built successfully.
+- Eight focused cases and 120 assertions passed, covering public/private native
+  setters, struct execution, hub privacy, invalid and obsolete syntax,
+  read-only indexers, generated bindings, highlighting, and Audio controls.
+- The native build-contract integration passed its runtime delegation and
+  negative compilation/linking cases and cleaned its scratch workspace.
+- The language, binding, tooling, remaining-runtime, and Audio CTest shards
+  passed together. The ordinary Nomad suite passed 136 cases and 619 expectations.
+- The package-smoke project passed normal module loading. Both migrated binding
+  inventories are current; regenerated grammar uses single-line foreign
+  properties and inline setter highlighting. Refreshed strict MkDocs and
+  whitespace checks passed.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after this syntax increment for review. Next finish class/property
+documentation collection and transfer remaining descriptions for
+source-declared APIs from C++, preserving generated API output and editor hover.
+
 ##### Pending migration follow-ups
 
 - Change game.loadImage to return an Image object instead of an int. This

@@ -100,11 +100,11 @@ NomadPath writeForeignFixtureDeclarations(
     return directory.write(relativePath,
         "open hub fixture\n"
         "class NativeCounter\nprivate foreign init start:int\n"
-        "foreign prop value:int\nset\nforeign fun advance amount:int return int\n"
+        "foreign prop value:int set\nforeign fun advance amount:int return int\n"
         "fun make start:int\nreturn new fixture.NativeCounter start\nend\n"
         "fun double\nthis.value = this.value * 2\nreturn this.value\nend\nend\n"
         "foreign fun echoDeclared value:int return int\nforeign fun notify\n"
-        "foreign prop current:int\nprivate set\n"
+        "foreign prop current:int private set\n"
         "fun resetCurrent value:int\nfixture.current = value\nend\nend\n"
     );
 }

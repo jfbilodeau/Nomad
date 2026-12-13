@@ -4,8 +4,10 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
+#include <nomad/game/Scene.hpp>
 
 #include <nomad/game/resource/Audio.hpp>
 #include <nomad/game/resource/AudioObject.hpp>
@@ -89,9 +91,9 @@ Game* createAudioGame(VirtualMachine& machine, GameOptions options) {
     compiler->registerSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
-    compiler->registerPhaseHook([game](CompilerContext* context, const CompilationPhase phase) {
+    compiler->registerPhaseHook([](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
-            game->registerAudioFunctions();
+            generated::game::bindAudioMembers<AudioObject>(*context->getRuntime());
         }
     });
     (void)game->prepareScripts([&] {
@@ -247,6 +249,200 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_preloaded_audio_instances)
     BOOST_TEST(audio->getMasterVolume() == 0.8, boost::test_tools::tolerance(0.001));
     BOOST_TEST(audio->getVolume() == 0.5, boost::test_tools::tolerance(0.001));
     BOOST_TEST(audio->getAudioObjectCount() == 0U);
+}
+
+BOOST_AUTO_TEST_CASE(generated_audio_completion_retains_closures_without_the_caller_machine) {
+    const TestDirectory directory("nomad_audio_generated_completion");
+    directory.write("audio/hit.wav", makeWaveFile());
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    directory.write("scripts/main.nomad",
+        "fun audioCompleted\nobserveAudioCompletion\nend\n"
+        "fun loadAudioReference\nreturn game.loadAudio \"audio.hit\"\nend\n"
+    );
+    std::filesystem::create_directories(directory.getPath() / "mods");
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    VirtualMachine machine(&runtime);
+    auto completed = 0;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeAudioCompletion",
+        [&machine, &completed](VirtualMachine* active) {
+            BOOST_TEST(active == &machine);
+            ++completed;
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    auto* game = createAudioGame(machine, std::move(options));
+    auto* audio = game->getResources()->getAudio();
+    const Interpreter interpreter(machine);
+    const auto value = interpreter.runFunction(runtime.getScriptFunctionId("loadAudioReference"), {});
+    auto* object = dynamic_cast<AudioObject*>(value.getValue().getObjectValue());
+    BOOST_REQUIRE(object != nullptr);
+    generated::game::Audio sound(machine, object);
+    const auto* method = runtime.getTypeByName("Audio")->asClassType()->getMethod("playOnceThen");
+    BOOST_REQUIRE(method != nullptr);
+    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("AudioCompletion"));
+    BOOST_TEST(method->getDoc() ==
+        "Plays the sound effect once and invokes the callback when it finishes naturally.");
+    const auto callbackId = runtime.getScriptFunctionId("audioCompleted");
+    {
+        VirtualMachine caller(&runtime);
+        const generated::game::AudioCompletion callback(caller, caller.createClosure(&runtime, callbackId));
+        sound.invokePlayOnceThen(caller, callback);
+    }
+
+    BOOST_REQUIRE(waitForAudioCallback(audio, [&completed] { return completed == 1; }));
+    audio->processCallbacks();
+    BOOST_TEST(completed == 1);
+    const generated::game::AudioCompletion callback(machine, machine.createClosure(&runtime, callbackId));
+    const auto referencesBefore = callback.getClosure()->getReferenceCount();
+    sound.invokePlayOnceThen(machine, callback);
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore + 1);
+    sound.invokeStop(machine);
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore);
+    SDL_Delay(150);
+    audio->processCallbacks();
+    BOOST_TEST(completed == 1);
+    sound.invokePlayOnceThen(machine, callback);
+    sound.invokePlay(machine);
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore);
+    SDL_Delay(150);
+    audio->processCallbacks();
+    BOOST_TEST(completed == 1);
+    sound.invokePlayOnceThen(machine, callback);
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore);
+    BOOST_TEST(object->getResource() == nullptr);
+    BOOST_CHECK_EXCEPTION(
+        sound.invokePlayOnceThen(machine, callback),
+        NomadException,
+        [](const auto& error) {
+            return NomadString(error.what()).find("Audio resource is no longer available") != NomadString::npos;
+        }
+    );
+    BOOST_TEST(completed == 1);
+}
+
+BOOST_AUTO_TEST_CASE(source_audio_completion_restores_context_and_skips_removed_targets) {
+    for (const auto* mode : {"alive", "entity-removed", "scene-removed"}) {
+        BOOST_TEST_CONTEXT(mode) {
+            const TestDirectory directory("nomad_audio_completion_context");
+            directory.write("audio/hit.wav", makeWaveFile());
+            directory.write("text/text.csv", "key,en\ntitle,Test\n");
+            directory.write("scripts/main.nomad",
+                "fun emptyScene\nend\n"
+                "fun loadAudioReference\nreturn game.loadAudio \"audio.hit\"\nend\n"
+                "fun beginAudioCompletion sound:Audio\n"
+                "label = $\"{this.name}\"\n"
+                "sound.playOnceThen fun\n"
+                "assert label == \"listener\"\n"
+                "assert game.isInScene\n"
+                "assert this.name == \"listener\"\n"
+                "observeCompletionContext\n"
+                "end\nend\n"
+            );
+            std::filesystem::create_directories(directory.getPath() / "mods");
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+            SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+            GameOptions options;
+            options.resourcePath = directory.getPath().string();
+            const auto runtimeOwner = Runtime::create();
+            auto& runtime = *runtimeOwner;
+            VirtualMachine machine(&runtime);
+            Game* game = nullptr;
+            Scene* expectedScene = nullptr;
+            Entity* expectedEntity = nullptr;
+            auto completed = 0;
+            BOOST_REQUIRE(runtime.registerNativeFunction(
+                "observeCompletionContext",
+                [&](VirtualMachine* active) {
+                    BOOST_TEST(active == &machine);
+                    BOOST_TEST(game->getCurrentContext()->getScene() == expectedScene);
+                    BOOST_TEST(game->getCurrentContext()->getThisEntity() == expectedEntity);
+                    ++completed;
+                },
+                {},
+                runtime.getVoidType(),
+                ""
+            ).isValid());
+            game = createAudioGame(machine, std::move(options));
+            const auto sceneId = game->createScene(
+                "completion",
+                machine.createClosure(&runtime, runtime.getScriptFunctionId("emptyScene"))
+            );
+            auto polls = 0;
+            game->setExitHandler({}, [&] {
+                return ++polls > 16 || game->getSceneById(sceneId) != nullptr;
+            });
+            game->run();
+            auto* scene = game->getSceneById(sceneId);
+            BOOST_REQUIRE(scene != nullptr);
+            auto entity = std::make_unique<Entity>(
+                *scene, game->getEntityVariables(), scene->generateEntityId(), 37.0f, 42.0f, 0
+            );
+            entity->setName("listener");
+            expectedScene = scene;
+            expectedEntity = entity.get();
+            scene->addEntity(std::move(entity));
+            auto* audio = game->getResources()->getAudio();
+            const Interpreter interpreter(machine);
+            const auto value = interpreter.runFunction(runtime.getScriptFunctionId("loadAudioReference"), {});
+            auto* object = dynamic_cast<AudioObject*>(value.getValue().getObjectValue());
+            BOOST_REQUIRE(object != nullptr);
+            generated::game::Audio sound(machine, object);
+            ScopedLogCapture logCapture;
+            RuntimeValue argument;
+            argument.setObjectValue(object);
+            game->executeFunction(
+                runtime.getScriptFunctionId("beginAudioCompletion"),
+                scene,
+                expectedEntity,
+                std::vector<Entity*>{},
+                std::vector<RuntimeValue>{argument}
+            );
+            game->getCurrentContext()->reset(nullptr, nullptr);
+            if (NomadStringView(mode) == "alive") {
+                BOOST_REQUIRE(waitForAudioCallback(audio, [&completed] { return completed == 1; }));
+                BOOST_TEST(completed == 1);
+            } else {
+                sound.invokePause(machine);
+                const auto removeScene = NomadStringView(mode) == "scene-removed";
+                if (removeScene) {
+                    game->removeScene(scene);
+                    polls = 0;
+                    game->setExitHandler({}, [&] {
+                        return ++polls > 16 || game->getSceneById(sceneId) == nullptr;
+                    });
+                    game->run();
+                    BOOST_REQUIRE(game->getSceneById(sceneId) == nullptr);
+                    expectedScene = nullptr;
+                } else {
+                    scene->removeEntity(expectedEntity);
+                }
+
+                expectedEntity = nullptr;
+                sound.invokeResume(machine);
+                const auto warning = removeScene ?
+                    "Audio completion callback scene no longer exists" :
+                    "Audio completion callback entity no longer exists";
+                BOOST_REQUIRE(waitForAudioCallback(audio, [&] {
+                    log::flush();
+
+                    return std::ranges::any_of(logCapture.getEntries(), [&](const auto& entry) {
+                        return entry.level == LogLevel::Warning &&
+                            entry.message.find(warning) != NomadString::npos;
+                    });
+                }));
+                BOOST_TEST(completed == 0);
+            }
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(game_scripts_control_streamed_music)

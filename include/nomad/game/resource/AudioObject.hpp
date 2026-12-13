@@ -18,6 +18,10 @@ class AudioManager;
 class AudioResource;
 class VirtualMachine;
 
+namespace generated::game {
+class AudioCompletion;
+}
+
 class AudioObject final : public NomadObject {
 public:
     using TypeDescriptor = AudioType;
@@ -38,6 +42,10 @@ public:
     void stop();
     void play(VirtualMachine& machine);
     void playLoop(VirtualMachine& machine);
+    void playOnceThen(
+        VirtualMachine& machine,
+        const generated::game::AudioCompletion& callback
+    );
     void pause(VirtualMachine& machine);
     void resume(VirtualMachine& machine);
     void stop(VirtualMachine& machine);

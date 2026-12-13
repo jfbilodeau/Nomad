@@ -570,8 +570,7 @@ An embedding host can provide a native class factory for a source declaration:
 
 ```nomad
 foreign class NativeCounter
-    foreign prop value:int
-    set
+    foreign prop value:int set
     foreign fun increment amount:int return int
 end
 ```
@@ -1709,8 +1708,7 @@ open hub sample
     class Counter
         private foreign init initial:int
 
-        foreign prop value:int
-        set
+        foreign prop value:int set
 
         foreign fun advance amount:int return int
 
@@ -1721,10 +1719,20 @@ open hub sample
 end
 ```
 
-`foreign prop name:Type` declares a getter. A following `set` declares a setter;
-`private set` restricts it using the existing property visibility rules.
-Neither accessor has a body or an `end`. Foreign instance methods retain a
-receiver; they are not classified as auto-static.
+`foreign prop name:Type` declares a getter. Append `set` on the same line for
+read/write access, or `private set` to restrict assignments using the existing
+property visibility rules. For example:
+
+```nomad
+foreign prop playing:bool
+foreign prop volume:float set
+foreign prop value:int private set
+```
+
+Neither accessor has a body or an `end`. The former next-line `set` spelling is
+not supported. Ordinary properties retain their existing setter bodies, and
+foreign indexers remain read-only. Foreign instance methods retain a receiver;
+they are not classified as auto-static.
 
 `foreign` is a contextual modifier before `fun`, `prop`, or `init`, not a globally
 reserved keyword. It remains an ordinary identifier elsewhere. This replaces the

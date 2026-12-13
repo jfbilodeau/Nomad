@@ -67,8 +67,7 @@ file(WRITE "${workspace}/module/module.toml" "schema = 1\n[module]\nname = 'cont
 set(source [=[open hub api
     class Counter
         foreign init value:int
-        foreign prop value:int
-        set
+        foreign prop value:int set
         foreign prop [index:int]:string
         foreign fun increment amount:int return int
     end
@@ -102,8 +101,7 @@ open hub ownedCounter
         ownedCounter.initializations = ownedCounter.initializations + 1
         return 1
     end
-    foreign prop value:int
-    set
+    foreign prop value:int set
     foreign fun advance amount:int return int
 end
 ]=])

@@ -89,7 +89,7 @@ public:
     void setVirtualMachine(VirtualMachine& machine);
     void registerBodyFunctions();
     void registerFontFunctions();
-    void registerAudioFunctions();
+    [[nodiscard]] std::function<void()> createAudioCompletionCallback(ClosureRef closure);
     [[nodiscard]] generated::game::Audio loadAudio(
         VirtualMachine& machine,
         const NomadString& audioName

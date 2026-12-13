@@ -224,6 +224,7 @@ const nomad::BindingType& typeContract1() {
             {"pause", {}, "void"},
             {"play", {}, "void"},
             {"playLoop", {}, "void"},
+            {"playOnceThen", {"AudioCompletion"}, "void"},
             {"resume", {}, "void"},
             {"stop", {}, "void"},
         },
@@ -362,6 +363,23 @@ void Audio::invokePlayLoop(
     );
 }
 
+void Audio::invokePlayOnceThen(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::AudioCompletion& callbackArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        callbackArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        3,
+        arguments
+    );
+}
+
 void Audio::invokeResume(
     nomad::VirtualMachine& machine
 ) {
@@ -370,7 +388,7 @@ void Audio::invokeResume(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        3,
+        4,
         {}
     );
 }
@@ -383,7 +401,7 @@ void Audio::invokeStop(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        4,
+        5,
         {}
     );
 }
@@ -3662,6 +3680,65 @@ namespace {
 
 const nomad::BindingHub& delegateContract0() {
     static const nomad::BindingHub contract{
+        "AudioCompletion",
+        {
+        },
+        {
+            {"empty", "AudioCompletion"},
+        },
+        {
+        },
+        {
+            {"isEmpty", {"AudioCompletion"}, "bool"},
+            {"invoke", {"AudioCompletion"}, "void"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+AudioCompletion::AudioCompletion(
+    nomad::VirtualMachine& machine
+):
+    AudioCompletion(machine, nomad::ClosureRef{})
+{}
+
+AudioCompletion::AudioCompletion(
+    nomad::VirtualMachine& machine,
+    nomad::ClosureRef closure
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
+{}
+
+AudioCompletion::AudioCompletion(
+    nomad::VirtualMachine& machine,
+    const nomad::InterpreterValue& value
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
+{}
+
+nomad::TypeReference AudioCompletion::typeReference() {
+    return {"AudioCompletion"};
+}
+
+const nomad::HubAdapter& AudioCompletion::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(delegateContract0());
+}
+
+void AudioCompletion::invoke(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::CallbackTypeWrapper::invoke(machine, {});
+}
+
+namespace {
+
+const nomad::BindingHub& delegateContract1() {
+    static const nomad::BindingHub contract{
         "PhysicsCollisionHandler",
         {
         },
@@ -3708,7 +3785,7 @@ nomad::TypeReference PhysicsCollisionHandler::typeReference() {
 }
 
 const nomad::HubAdapter& PhysicsCollisionHandler::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract0());
+    return runtime.getScriptBindings().getHubAdapter(delegateContract1());
 }
 
 void PhysicsCollisionHandler::invoke(
@@ -3723,7 +3800,7 @@ void PhysicsCollisionHandler::invoke(
 
 namespace {
 
-const nomad::BindingHub& delegateContract1() {
+const nomad::BindingHub& delegateContract2() {
     static const nomad::BindingHub contract{
         "game.EntityCallback",
         {
@@ -3771,7 +3848,7 @@ nomad::TypeReference game_EntityCallback::typeReference() {
 }
 
 const nomad::HubAdapter& game_EntityCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract1());
+    return runtime.getScriptBindings().getHubAdapter(delegateContract2());
 }
 
 void game_EntityCallback::invoke(
@@ -3798,6 +3875,7 @@ const nomad::BindingType& foreignTypeContract1() {
             {"pause", {}, "void"},
             {"play", {}, "void"},
             {"playLoop", {}, "void"},
+            {"playOnceThen", {"AudioCompletion"}, "void"},
             {"resume", {}, "void"},
             {"stop", {}, "void"},
         },
@@ -3992,6 +4070,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(Sprite::typeReference()),
         compiler.deferType(Texture::typeReference()),
         compiler.deferType(game_Entity::typeReference()),
+        compiler.deferType(AudioCompletion::typeReference()),
         compiler.deferType(PhysicsCollisionHandler::typeReference()),
         compiler.deferType(game_EntityCallback::typeReference()),
     };
@@ -4026,6 +4105,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)Texture::bind(runtime);
     (void)game_Entity::bind(runtime);
     (void)gameHub::bind(runtime);
+    (void)AudioCompletion::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);
     (void)game_EntityCallback::bind(runtime);
 

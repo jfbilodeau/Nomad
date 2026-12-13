@@ -13,31 +13,39 @@
 
 #include <nomad/generated/game/Bindings.hpp>
 
-#include <nomad/script/ClassType.hpp>
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
 
+#include <utility>
+
 namespace nomad {
 
 namespace {
 
-AudioManager::CompletionCallback createCompletionCallback(
-    Game* game, const VirtualMachine* virtualMachine,
-    const NomadIndex parameterIndex
-) {
-    auto closure = ClosureRef(virtualMachine->getParameter(parameterIndex).asObject<Closure>());
-    const auto* context = game->getCurrentContext();
+template<typename Fn>
+void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
+    try {
+        action();
+    } catch (const AudioException& error) {
+        virtualMachine->fault(error.what());
+    }
+}
+
+} // namespace
+
+std::function<void()> Game::createAudioCompletionCallback(ClosureRef closure) {
+    const auto* context = getCurrentContext();
     const auto* scene = context->getScene();
     const auto* entity = context->getThisEntity();
     const auto sceneId = scene == nullptr ? NOMAD_INVALID_ID : scene->getId();
     const auto entityId = entity == nullptr ? NOMAD_INVALID_ID : entity->getId();
 
-    return [game, closure = std::move(closure), sceneId, entityId] {
+    return [this, closure = std::move(closure), sceneId, entityId] {
         auto* callbackScene =
-            sceneId == NOMAD_INVALID_ID ? nullptr : game->getSceneById(sceneId);
+            sceneId == NOMAD_INVALID_ID ? nullptr : getSceneById(sceneId);
 
         if (sceneId != NOMAD_INVALID_ID && callbackScene == nullptr) {
             log::warning("Audio completion callback scene no longer exists");
@@ -54,30 +62,9 @@ AudioManager::CompletionCallback createCompletionCallback(
             return;
         }
 
-        game->executeFunction(closure.get(), callbackScene, callbackEntity);
+        executeFunction(closure.get(), callbackScene, callbackEntity);
     };
 }
-
-AudioObject* getAudioObject(VirtualMachine* virtualMachine) {
-    auto* audioObject = virtualMachine->getThisAs<AudioObject>();
-
-    if (audioObject->getResource() == nullptr) {
-        virtualMachine->fault("Audio resource is no longer available");
-    }
-
-    return audioObject;
-}
-
-template<typename Fn>
-void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
-    try {
-        action();
-    } catch (const AudioException& error) {
-        virtualMachine->fault(error.what());
-    }
-}
-
-} // namespace
 
 void Game::initAudioFunctions() {
     log::debug("Initializing audio functions");
@@ -176,7 +163,9 @@ void Game::initAudioFunctions() {
                 pathFromUtf8(m_options.resourcePath),
                 resourceName,
                 false,
-                createCompletionCallback(this, virtualMachine, 1)
+                createAudioCompletionCallback(
+                    ClosureRef(virtualMachine->getParameter(1).asObject<Closure>())
+                )
             );
         },
         {
@@ -266,32 +255,6 @@ generated::game::Audio Game::loadAudio(
     });
 
     return generated::game::Audio(machine, object.get());
-}
-
-void Game::registerAudioFunctions() {
-    const auto* audioType = static_cast<const ClassType*>(m_runtime->getTypeByName("Audio"));
-    if (audioType == nullptr) {
-        raiseError("Audio type is not registered");
-    }
-
-    const auto playOnceThenId = m_runtime->registerNativeClassMethod(audioType->getId(), {
-        .name = "playOnceThen",
-        .parameters = {{
-            m_runtime->getCallbackType({}, m_runtime->getVoidType())->getId(),
-            "callback",
-            NomadParamDoc("Function to execute after the sound effect finishes.")
-        }},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->playOnceThen(createCompletionCallback(this, virtualMachine, 0));
-            });
-        },
-        .documentation = NomadDoc("Plays the sound effect once and invokes a callback when it finishes.")
-    });
-    if (playOnceThenId.isInvalid()) {
-        raiseError("Failed to register Audio completion");
-    }
 }
 
 } // namespace nomad

@@ -46,6 +46,7 @@ class RectangleF;
 class Sprite;
 class Texture;
 class game_Entity;
+class AudioCompletion;
 class PhysicsCollisionHandler;
 class game_EntityCallback;
 
@@ -195,6 +196,10 @@ public:
     );
     void invokePlayLoop(
         nomad::VirtualMachine& machine
+    );
+    void invokePlayOnceThen(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::AudioCompletion& callbackArgument
     );
     void invokeResume(
         nomad::VirtualMachine& machine
@@ -1132,6 +1137,26 @@ public:
     ) const;
 };
 
+class AudioCompletion final : public nomad::CallbackTypeWrapper {
+public:
+    explicit AudioCompletion(
+        nomad::VirtualMachine& machine
+    );
+    AudioCompletion(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    AudioCompletion(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine
+    ) const;
+};
+
 class PhysicsCollisionHandler final : public nomad::CallbackTypeWrapper {
 public:
     explicit PhysicsCollisionHandler(
@@ -1201,6 +1226,10 @@ concept AudioImplementation =
         requires (
             requires { static_cast<void (Native::*)(nomad::VirtualMachine&)>(&Native::playLoop); } ||
             requires { static_cast<void (Native::*)(nomad::VirtualMachine&) const>(&Native::playLoop); }
+        );
+        requires (
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::AudioCompletion&)>(&Native::playOnceThen); } ||
+            requires { static_cast<void (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::AudioCompletion&) const>(&Native::playOnceThen); }
         );
         requires (
             requires { static_cast<void (Native::*)(nomad::VirtualMachine&)>(&Native::resume); } ||
@@ -1344,12 +1373,30 @@ void bindAudioMembers(nomad::Runtime& runtime) {
                 throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
             }
 
-            receiver->resume(*machine);
+            const nomad::InterpreterValue callbackArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto callbackArgument = ::nomad::generated::game::AudioCompletion(
+                *machine,
+                callbackArgumentValue
+            );
+            receiver->playOnceThen(*machine, callbackArgument);
         });
     }
 
     {
         const auto id = adapter.getMethodBinding(4).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Audio");
+            }
+
+            receiver->resume(*machine);
+        });
+    }
+
+    {
+        const auto id = adapter.getMethodBinding(5).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             auto* receiver = dynamic_cast<Native*>(machine->getThis());
@@ -2058,6 +2105,7 @@ struct DeferredTypes {
     const nomad::Type* sprite;
     const nomad::Type* texture;
     const nomad::Type* entity;
+    const nomad::Type* audioCompletion;
     const nomad::Type* physicsCollisionHandler;
     const nomad::Type* entityCallback;
 };

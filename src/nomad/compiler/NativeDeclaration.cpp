@@ -305,6 +305,31 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
         }
     }
 
+    auto setterLine = NOMAD_INVALID_INDEX;
+    auto setterVisibility = visibility;
+    if (
+        resolveParameters &&
+        (kind == CompositeMemberKind::Property || kind == CompositeMemberKind::Indexer) &&
+        (tokens->is("set") || tokens->is("private"))
+    ) {
+        if (kind == CompositeMemberKind::Indexer) {
+            context->addError("Foreign indexer declarations are read-only; set is not supported", tokens);
+
+            return nullptr;
+        }
+
+        if (tokens->is("private")) {
+            setterVisibility = MemberVisibility::Private;
+            tokens->next();
+        }
+
+        if (!tokens->expect("set")) {
+            return nullptr;
+        }
+
+        setterLine = line;
+    }
+
     if (!parser::expectEndOfLine(context, function, tokens)) {
         return nullptr;
     }
@@ -318,30 +343,8 @@ std::unique_ptr<CompositeMemberDeclaration> parseNativeMember(
     }
 
     member->setVisibility(visibility);
-    member->setSetterVisibility(visibility);
-    if (kind == CompositeMemberKind::Property || kind == CompositeMemberKind::Indexer) {
-        const auto next = tokens->peekNextLine();
-        const auto setterIndex = !next.empty() && next[0].textValue == "private" ? NomadIndex{1} : NomadIndex{0};
-        if (next.size() > setterIndex && next[setterIndex].textValue == "set") {
-            if (kind == CompositeMemberKind::Indexer) {
-                context->addError("Foreign indexer declarations are read-only; set is not supported", tokens);
-
-                return nullptr;
-            }
-
-            tokens->nextLine();
-            member->setSetterLine(tokens->getLineIndex());
-            if (setterIndex != 0) {
-                member->setSetterVisibility(MemberVisibility::Private);
-                tokens->next();
-            }
-
-            tokens->next();
-            if (!parser::expectEndOfLine(context, function, tokens)) {
-                return nullptr;
-            }
-        }
-    }
+    member->setSetterVisibility(setterVisibility);
+    member->setSetterLine(setterLine);
 
     member->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
 

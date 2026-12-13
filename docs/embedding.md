@@ -4133,20 +4133,31 @@ this automatically. Text measurement/rendering and shutdown invalidation are
 unchanged.
 
 The Audio source interface exposes volume/state properties and
-`play`/`playLoop`/`pause`/`resume`/`stop` through direct native bindings. Generated
-Audio handles wrap existing AudioObject instances and declare no constructor.
+`play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
+bindings. Generated Audio handles wrap existing AudioObject instances and
+declare no constructor.
 Their operations still reject resources detached during shutdown.
 
 `game.loadAudio` replaces `game.audio.load`, which is no longer registered.
 The factory preserves preloaded resource names, independent instance tracks,
 and explicit faults for unavailable playback or missing resources.
 
-`Audio.playOnceThen` remains a Game-managed native API.
-Standalone hosts call `Game::registerAudioFunctions()` from their Parse hook
-after the Audio declaration is available; ModuleHost does this automatically.
-`playOnceThen` is not yet declared in the source interface or exposed by the
-generated C++ Audio handle. Its existing scene/entity capture, cancellation,
-and later Game-context dispatch are unchanged, as are music completions.
+`Audio.playOnceThen` accepts the zero-argument, void `AudioCompletion` callback
+and is available through the generated `Audio::invokePlayOnceThen(machine, callback)`.
+Bind it with `generated::game::bindAudioMembers<AudioObject>(runtime)` after the
+source declarations exist. No separate Game completion registration is needed.
+
+The caller Runtime must have an active `GameHubInstance<Game>`. The method
+captures its Game context and the callback closure without retaining the caller
+VM. Completion runs on Game's host VM after playback finishes naturally; removed
+scenes or entities skip dispatch with a warning. Restart, stop, last-reference
+release, and shutdown retain their existing cancellation behavior.
+
+Native hosts can use `Game::createAudioCompletionCallback(ClosureRef)` to capture
+the current scene/entity context for an AudioManager completion callback. The
+returned callback retains the closure and borrows Game, which must remain alive
+until dispatch or cancellation. Audio and music use the same capture contract;
+music completion APIs are unchanged.
 
 `nomad::PhysicsWorld::create(machine, gravityX, gravityY)` transfers one owned
 native reference to its caller. The generated

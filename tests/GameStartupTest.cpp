@@ -107,7 +107,6 @@ std::unique_ptr<Game> createPreparedGame(
     compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
             game->registerFontFunctions();
-            game->registerAudioFunctions();
         }
     });
     (void)game->prepareScripts([&] {
@@ -509,7 +508,6 @@ BOOST_AUTO_TEST_CASE(publishes_source_sprites_after_compilation_and_before_appli
     compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
             game->registerFontFunctions();
-            game->registerAudioFunctions();
         }
     });
     const auto result = game->prepareScripts([&] {

@@ -77,8 +77,7 @@ hub foreignApi
     class Counter
         private foreign init initial:int
 
-        foreign prop value:int
-        private set
+        foreign prop value:int private set
 
         foreign prop [index:int]:string
 
@@ -131,8 +130,7 @@ hub foreignApi
         end
     end
 
-    foreign prop current:int
-    private set
+    foreign prop current:int private set
 
     foreign prop snapshot:foreignApi.Data
 

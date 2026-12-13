@@ -113,6 +113,8 @@ only a line number and therefore highlight the start of that line.
 
 - Class and struct declaration names, constructor headers, and block folding are
   highlighted. `init` is a constructor keyword only at member-header positions.
+- Foreign property declarations end at the header; inline `set` and `private set`
+  suffixes are highlighted without consuming the following declaration.
 - Array rank annotations highlight `[]`, `[*]`, `[* *]`, and `[* * *]`.
 - Regenerate `syntaxes/nomad.tmLanguage.json` with
   `nomadc textmate tests/projects/package-smoke --output editor/syntaxes/nomad.tmLanguage.json`

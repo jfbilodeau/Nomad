@@ -990,9 +990,9 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
         {"3", object({{"name", "keyword.control.nomad"}})},
         {"4", object({{"name", "variable.other.property.nomad"}})}
     });
-    foreignProperty["end"] = "^(?!\\s*(?:#|$|(?:private\\s+)?set\\s*(?:#|$)))";
+    foreignProperty["end"] = "$";
     object foreignSetter;
-    foreignSetter["match"] = "^\\s*(?:(private)\\s+)?(set)\\b";
+    foreignSetter["match"] = "\\b(?:(private)\\s+)?(set)\\b(?=\\s*(?:#|$))";
     foreignSetter["captures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
         {"2", object({{"name", "keyword.control.nomad"}})}

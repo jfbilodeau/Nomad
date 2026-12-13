@@ -531,6 +531,18 @@ BOOST_AUTO_TEST_CASE(textmate_foreign_declarations_end_at_the_header_instead_of_
     const auto& property = repository.at("foreignProperties").as_object().at("patterns").as_array()[0].as_object();
     BOOST_TEST(std::regex_search(std::string("    foreign prop value:int"),
         std::regex(property.at("begin").as_string().c_str())));
+    BOOST_TEST(property.at("end").as_string() == "$");
+    const auto& setter = property.at("patterns").as_array()[1].as_object();
+    const std::regex setterSuffix{setter.at("match").as_string().c_str()};
+    std::smatch setterMatch;
+    const auto publicSetter = std::string("foreign prop value:int set # Writable");
+    BOOST_REQUIRE(std::regex_search(publicSetter, setterMatch, setterSuffix));
+    BOOST_TEST(setterMatch[1].str().empty());
+    BOOST_TEST(setterMatch[2].str() == "set");
+    const auto privateSetter = std::string("foreign prop value:int private set");
+    BOOST_REQUIRE(std::regex_search(privateSetter, setterMatch, setterSuffix));
+    BOOST_TEST(setterMatch[1].str() == "private");
+    BOOST_TEST(!std::regex_search(std::string("foreign prop value:int"), setterSuffix));
     const auto& keywords = repository.at("keywords").as_object().at("patterns").as_array()[0].as_object();
     const std::regex keyword{keywords.at("match").as_string().c_str()};
     BOOST_TEST(std::regex_search(std::string("foreign"), keyword));

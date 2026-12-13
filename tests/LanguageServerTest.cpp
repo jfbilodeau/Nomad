@@ -386,7 +386,7 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
         "## Measures **amount**.\n## ---\n## - amount :The _input_.\n"
         "##\n## The measured result.\n"
         "foreign fun measure amount:int return float\n"
-        "foreign class Counter\nforeign init number:int\nforeign prop value:int\nset\n"
+        "foreign class Counter\nforeign init number:int\nforeign prop value:int set\n"
         "## Reads a native value.\n## ---\n## - amount: The native input.\n"
         "## The native result.\n"
         "foreign fun read amount:int return int\nend\n"
