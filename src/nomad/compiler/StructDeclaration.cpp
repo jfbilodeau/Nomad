@@ -111,6 +111,7 @@ bool registerStructMemberSignatures(
     ScriptCallableBase* function,
     Tokenizer* tokens
 ) {
+    const auto declarationLine = tokens->getLineIndex();
     NomadString name;
     std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
     if (!parseStructDefinition(context, function, tokens, name, members, true)) {
@@ -125,6 +126,12 @@ bool registerStructMemberSignatures(
         context->addError("Struct '" + name + "' has no registered struct type", tokens);
 
         return false;
+    }
+
+    if (auto documentation = getDeclarationDocumentation(*tokens, declarationLine)) {
+        runtime->getTypeManager().getMutableCompositeType(type->getId())->setDocumentation(
+            std::move(*documentation)
+        );
     }
 
     const auto& initializerName = type->getInitializerName();
@@ -178,6 +185,10 @@ bool registerStructMemberSignatures(
             }
 
             auto* property = runtime->getTypeManager().getMutableProperty(propertyId);
+            if (auto documentation = getDeclarationDocumentation(*tokens, member->getLine())) {
+                property->setDocumentation(std::move(*documentation));
+            }
+
             property->setVisibility(member->getVisibility());
             property->setSetterVisibility(member->getSetterVisibility());
             auto* getter = runtime->getScriptCallable(getterId);

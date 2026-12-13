@@ -52,7 +52,7 @@ function(_nomad_check_binding_file root path expected)
 endfunction()
 
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[module.toml]] "139bc208c3d4dd0cd0ef7122b78428edfcc0e56a")
-_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/string.nomad]] "5ab53c92dcf97c3d49f6d0d73f15a8800c631bd8")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/string.nomad]] "b915db644ead38ff67a069f911043dd2727d1c39")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/core/Bindings.hpp]] "9b04e2f858f62a7a99ebe9bc7999df2b05e0146a")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "b1695b32a81100d994a10fad6a3dfa51c60e78a0")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "6bb28e161264ade930e00c9c37bd31a9e4d1e665")

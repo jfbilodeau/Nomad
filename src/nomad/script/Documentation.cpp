@@ -402,6 +402,9 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
                 << " property*)" << std::endl << std::endl;
             out << "`" << property->getName() << ":" << property->getValueType()->getTypeName() << "`"
                 << std::endl << std::endl;
+            if (!property->getDoc().empty()) {
+                out << property->getDoc() << std::endl << std::endl;
+            }
         }
     }
 

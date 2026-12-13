@@ -49,6 +49,18 @@ NomadString joinDocumentationLines(std::span<const NomadStringView> lines) {
 
 } // namespace
 
+std::optional<NomadString> getDeclarationDocumentation(
+    const Tokenizer& source,
+    const NomadIndex declarationLine
+) {
+    const auto lines = source.getDocumentationLines(declarationLine);
+    if (lines.empty()) {
+        return std::nullopt;
+    }
+
+    return joinDocumentationLines(lines);
+}
+
 bool parseCallableDocumentation(
     CompilerContext& context,
     const Tokenizer& source,

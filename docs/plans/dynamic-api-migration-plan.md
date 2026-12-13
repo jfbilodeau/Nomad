@@ -5864,6 +5864,53 @@ Stop after this syntax increment for review. Next finish class/property
 documentation collection and transfer remaining descriptions for
 source-declared APIs from C++, preserving generated API output and editor hover.
 
+##### Source class and property documentation
+
+The next approved increment collects adjacent ## Markdown on ordinary and
+foreign classes, structs, and properties, including hub properties and foreign
+indexers. It reuses the existing comment extraction and paragraph preservation.
+Types/properties treat the entire block as plain Markdown; callable
+description/parameter/return sections are unchanged.
+
+TypeManager retains descriptor ownership. Source documentation replaces native
+type defaults only when a comment block is present; undocumented declarations
+leave existing metadata intact. The metadata setters do not change descriptor
+identity, storage layout, visibility, or execution.
+
+The remaining Audio and Font native class descriptions move from their C++
+descriptors into Nomad declarations. The core string, Game native resources,
+and system metadata interfaces carry their type/property/method descriptions
+in source. APIs still declared only in C++ retain their existing documentation;
+no new native API migration is hidden in this increment.
+
+Existing API output and editor hover consume the populated metadata. Hub
+property API output now includes its description. Focused coverage checks
+ordinary class/struct/hub documentation with unchanged execution, native
+factory defaults versus source-only analysis, foreign properties/indexers,
+private documentation exclusion, and source/native type/property hover.
+
+Validation completed with GCC only:
+
+- The language/parser, nomad_test, CLI, runtime, and LSP targets built. A missing
+  StructType include in the new test was corrected before the successful build.
+- Seven focused cases and 191 assertions passed, covering Markdown metadata,
+  ordinary class/struct/hub execution, native defaults and source-only analysis,
+  foreign properties/indexers, private documentation exclusion, editor hover,
+  real core string documentation, and preserved Audio/Font descriptions.
+- The language, binding, tooling, remaining-runtime, Audio, and game startup/text
+  CTest shards passed together. The ordinary Nomad suite passed 136 cases and
+  619 expectations.
+- The package-smoke project passed normal module loading. Generated API output
+  contains the source-owned class, property, and method descriptions, including
+  system hub properties. Refreshed strict MkDocs passed.
+- All six retained binding inventories passed freshness checks. Regenerated
+  grammar is unchanged, and whitespace checks passed.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after this increment for review. Next review the Image/Texture contract
+before changing game.loadImage's return type; Game module-startup simplification
+remains a separate reviewed change.
+
 ##### Pending migration follow-ups
 
 - Change game.loadImage to return an Image object instead of an int. This

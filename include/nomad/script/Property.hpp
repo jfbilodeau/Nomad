@@ -37,6 +37,7 @@ public:
     [[nodiscard]] const NomadString& getName() const;
     [[nodiscard]] virtual const Type* getValueType() const;
     [[nodiscard]] const NomadString& getDoc() const;
+    void setDocumentation(NomadString documentation);
     [[nodiscard]] MemberVisibility getVisibility() const;
     void setVisibility(MemberVisibility visibility);
     [[nodiscard]] MemberVisibility getSetterVisibility() const;

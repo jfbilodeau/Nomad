@@ -75,6 +75,10 @@ const NomadString& Property::getDoc() const {
     return m_doc;
 }
 
+void Property::setDocumentation(NomadString documentation) {
+    m_doc = std::move(documentation);
+}
+
 MemberVisibility Property::getVisibility() const {
     return m_visibility;
 }

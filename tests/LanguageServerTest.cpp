@@ -486,6 +486,47 @@ BOOST_AUTO_TEST_CASE(script_callable_documentation_appears_in_hover_and_signatur
         "Reads a script value.\n\n**Returns**\n\nThe script result.");
 }
 
+BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_appears_in_hover) {
+    const TestDirectory directory("nomad_lsp_type_property_documentation");
+    const auto uri = uriFor(directory.getPath() / "documented-types.nomad");
+    const NomadString source =
+        "## A **script** counter.\n##\n## Type paragraph.\n"
+        "class DocumentedCounter\n"
+        "## The current _value_.\nprop value 4\nend\n"
+        "## A native interface.\n"
+        "foreign class DocumentedNative\nforeign init\n"
+        "## The native **value**.\nforeign prop value:int set\nend\n"
+        "hub documentedProperties\n"
+        "## The shared _answer_.\nforeign prop answer:int\nend\n"
+        "counter = new DocumentedCounter\nvalue = counter.value\n"
+        "native = new DocumentedNative\nnativeValue = native.value\n"
+        "answer = documentedProperties.answer\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "new DocumentedCounter", 8) +
+        symbolRequest(11, "textDocument/hover", uri, source, "counter.value", 10) +
+        symbolRequest(12, "textDocument/hover", uri, source, "new DocumentedNative", 8) +
+        symbolRequest(13, "textDocument/hover", uri, source, "native.value", 9) +
+        symbolRequest(14, "textDocument/hover", uri, source, "documentedProperties.answer", 23) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) {
+            replies.emplace(message.at("id").as_int64(), message);
+        }
+    }
+
+    BOOST_TEST(json::serialize(replies.at(10).at("result")).find("A **script** counter.") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(10).at("result")).find("Type paragraph.") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(11).at("result")).find("The current _value_.") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(12).at("result")).find("A native interface.") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(13).at("result")).find("The native **value**.") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(14).at("result")).find("The shared _answer_.") != NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_and_annotations) {
     TestDirectory directory("nomad_lsp_delegate_declarations");
     const auto uri = uriFor(directory.getPath() / "delegates.nomad");

@@ -42,6 +42,10 @@ const NomadString& Type::getDocumentation() const {
     return m_documentation;
 }
 
+void Type::setDocumentation(NomadString documentation) {
+    m_documentation = std::move(documentation);
+}
+
 void Type::freeValue(RuntimeValue* /*value*/) const noexcept {
     // Default implementation does nothing
 }

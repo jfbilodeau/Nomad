@@ -126,6 +126,7 @@ bool registerClassMemberSignatures(
     Tokenizer* tokens,
     const bool foreign = false
 ) {
+    const auto declarationLine = tokens->getLineIndex();
     NomadString name;
     std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
     if (!parseClassDefinition(context, function, tokens, name, members, true, foreign)) {
@@ -140,6 +141,12 @@ bool registerClassMemberSignatures(
         context->addError("Class '" + name + "' has no registered class type", tokens);
 
         return false;
+    }
+
+    if (auto documentation = getDeclarationDocumentation(*tokens, declarationLine)) {
+        runtime->getTypeManager().getMutableCompositeType(type->getId())->setDocumentation(
+            std::move(*documentation)
+        );
     }
 
     const auto& initializerName = type->getInitializerName();
@@ -194,6 +201,10 @@ bool registerClassMemberSignatures(
             }
 
             auto* property = runtime->getTypeManager().getMutableProperty(propertyId);
+            if (auto documentation = getDeclarationDocumentation(*tokens, member->getLine())) {
+                property->setDocumentation(std::move(*documentation));
+            }
+
             property->setVisibility(member->getVisibility());
             property->setSetterVisibility(member->getSetterVisibility());
             auto* getter = runtime->getScriptCallable(getterId);

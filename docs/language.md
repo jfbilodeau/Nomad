@@ -73,12 +73,27 @@ score = 0 # Initialize score.
 
 ### Documentation comments
 
-Place a contiguous block of `##` comments immediately before a function, method,
-or constructor declaration, including `foreign` declarations. Documentation
-supports basic Markdown, including **bold**, _italics_, links, lists, and
-paragraphs.
+Place a contiguous block of `##` comments immediately before a class, struct,
+property, function, method, or constructor declaration, including `foreign`
+declarations. Documentation supports basic Markdown, including **bold**,
+_italics_, links, lists, and paragraphs.
 
-Use at most one `## ---` line to separate the callable description from its
+Class, struct, and property documentation is plain Markdown:
+
+```nomad
+## A controllable sound-effect instance.
+foreign class Audio
+    ## Playback volume, clamped to 0.0 through 1.0.
+    foreign prop volume:float set
+end
+```
+
+The entire block describes the type or property, including foreign indexers.
+Types and accessor visibility still come from the declaration. Explicit source
+documentation replaces a native type description; an undocumented declaration
+does not clear existing metadata.
+
+For callables, use at most one `## ---` line to separate the description from its
 parameter and return documentation. Parameters form a leading dashed list;
 return text follows that list. A bare `##` is a blank Markdown line, not a
 section separator.
@@ -127,9 +142,10 @@ parameter list produce compiler diagnostics.
 Only the adjacent `##` block belongs to the declaration; an ordinary comment or
 blank source line breaks that association.
 
-Documentation appears in the generated API reference and editor hover and
-signature help. Comments do not change execution. Type, property, and variable
-documentation comments are not yet collected.
+Documentation appears in the generated API reference and editor hover; callable
+and parameter documentation also appears in signature help. Comments do not
+change execution. Stored variable and enum documentation comments are not yet
+collected.
 
 ---
 

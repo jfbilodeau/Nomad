@@ -42,6 +42,7 @@ public:
     [[nodiscard]] Runtime* getRuntime() const;
     [[nodiscard]] TypeId getId() const;
     [[nodiscard]] const NomadString& getDocumentation() const;
+    void setDocumentation(NomadString documentation);
     // Storage points to getSize() contiguous RuntimeValue slots. Zero-size types access no slots.
     // Initializes cleared, unowned storage with an owned default value. Does not run script constructors.
     // On failure, releases acquired resources and clears every slot. All overrides must honor this.

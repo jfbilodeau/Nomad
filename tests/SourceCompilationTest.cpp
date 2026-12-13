@@ -15,6 +15,7 @@
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/StructType.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ProjectSession.hpp>
@@ -797,6 +798,121 @@ BOOST_AUTO_TEST_CASE(callable_documentation_reports_invalid_sections) {
         BOOST_REQUIRE(!compilation.diagnostics.empty());
         BOOST_TEST(compilation.diagnostics.front().sourceName == "invalid-documentation.nomad");
         BOOST_TEST(compilation.diagnostics.front().message.find("documentation") != NomadString::npos);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_and_execution) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    const SourceBatch sources{{{"typeDocumentation", {"type-documentation.nomad",
+        "## A **counter**.\n##\n## A second _paragraph_.\n"
+        "class DocumentedCounter\nstored = 0\n"
+        "## The current **amount**.\n##\n## Changes update the counter.\n"
+        "prop amount this.stored\nset this.stored = value\n"
+        "## Internal documentation must stay private.\n"
+        "private prop hidden 0\nend\n"
+        "## A value snapshot.\nstruct DocumentedSnapshot\nstored = 0\n"
+        "## The snapshot _amount_.\nprop amount this.stored\nset this.stored = value\nend\n"
+        "hub documentedProperties\n"
+        "## The shared answer.\n##\n## A hub property paragraph.\n"
+        "prop answer 10\nend\n"
+        "## This type documentation is detached.\n\nclass UndocumentedType\nend\n"
+        "counter = new DocumentedCounter\ncounter.amount = 10\n"
+        "snapshot = new DocumentedSnapshot\nsnapshot.amount = 22\n"
+        "return counter.amount + snapshot.amount + documentedProperties.answer\n"
+    }}}, {}};
+    const auto compilation = compileSources(sources, *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* counter = runtime.getTypeByName("DocumentedCounter")->asClassType();
+    const auto* snapshot = runtime.getTypeByName("DocumentedSnapshot")->asStructType();
+    BOOST_REQUIRE(counter != nullptr);
+    BOOST_REQUIRE(snapshot != nullptr);
+    BOOST_TEST(counter->getDocumentation() == "A **counter**.\n\nA second _paragraph_.");
+    BOOST_TEST(counter->getProperty("amount")->getDoc() ==
+        "The current **amount**.\n\nChanges update the counter.");
+    BOOST_TEST(snapshot->getDocumentation() == "A value snapshot.");
+    BOOST_TEST(snapshot->getProperty("amount")->getDoc() == "The snapshot _amount_.");
+    BOOST_TEST(runtime.getHubProperty("documentedProperties.answer")->getDoc() ==
+        "The shared answer.\n\nA hub property paragraph.");
+    BOOST_TEST(runtime.getTypeByName("UndocumentedType")->getDocumentation().empty());
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    for (const auto* text : {
+        "A **counter**.", "A second _paragraph_.", "The current **amount**.",
+        "The snapshot _amount_.", "The shared answer.", "A hub property paragraph."
+    }) {
+        BOOST_TEST(documentation.str().find(text) != NomadString::npos);
+    }
+
+    BOOST_TEST(documentation.str().find("Internal documentation must stay private.") == NomadString::npos);
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    RuntimeValue result;
+    machine.executeFunction(runtime.getScriptFunctionId("typeDocumentation"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 42);
+}
+
+BOOST_AUTO_TEST_CASE(source_foreign_documentation_replaces_native_defaults_without_replacing_types) {
+    for (const auto withFactory : {false, true}) {
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
+        auto constructed = 0;
+        if (withFactory) {
+            for (const auto* name : {"DocumentedNative", "NativeFallback"}) {
+                BOOST_REQUIRE(runtime.registerNativeClassFactory(name, [name, &constructed](Runtime* owner, TypeId id) {
+                    ++constructed;
+
+                    return std::make_unique<ClassType>(
+                        owner,
+                        id,
+                        name,
+                        ClassMode::Closed,
+                        std::vector<const Type*>{},
+                        "Native default documentation."
+                    );
+                }));
+            }
+        }
+
+        auto compiler = runtime.createCompiler();
+        const SourceBatch sources{{{"foreignDocumentation", {"foreign-documentation.nomad",
+            "## A **native** interface.\n##\n## Source-owned type help.\n"
+            "foreign class DocumentedNative\n"
+            "## The writable _number_.\nforeign prop number:int set\n"
+            "## Reads an indexed integer.\nforeign prop [index:int]:int\nend\n"
+            "foreign class NativeFallback\nend\n"
+            "hub foreignProperties\n"
+            "## The current native value.\nforeign prop current:int set\nend\n"
+        }}}, {}};
+        const auto compilation = compileSources(sources, *compiler, CompilationTarget::Analysis);
+        BOOST_REQUIRE_MESSAGE(
+            compilation.succeeded(),
+            (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+        );
+        const auto* native = runtime.getTypeByName("DocumentedNative")->asClassType();
+        BOOST_REQUIRE(native != nullptr);
+        BOOST_TEST(constructed == (withFactory ? 2 : 0));
+        BOOST_TEST(native->getDocumentation() == "A **native** interface.\n\nSource-owned type help.");
+        BOOST_TEST(native->getProperty("number")->getDoc() == "The writable _number_.");
+        const auto* indexer = native->getNativeIndexer(1);
+        BOOST_REQUIRE(indexer != nullptr);
+        BOOST_TEST(indexer->doc == "Reads an indexed integer.");
+        BOOST_TEST(runtime.getCallable(indexer->getterMethodId)->getDoc() == indexer->doc);
+        BOOST_TEST(runtime.getTypeByName("NativeFallback")->getDocumentation() ==
+            (withFactory ? "Native default documentation." : ""));
+        BOOST_TEST(runtime.getHubProperty("foreignProperties.current")->getDoc() == "The current native value.");
+        std::ostringstream documentation;
+        generateDocumentation(&runtime, documentation);
+        for (const auto* text : {
+            "A **native** interface.", "Source-owned type help.", "The writable _number_.",
+            "Reads an indexed integer.", "The current native value."
+        }) {
+            BOOST_TEST(documentation.str().find(text) != NomadString::npos);
+        }
     }
 }
 

@@ -1192,6 +1192,18 @@ declarations owned by the composite, even when not indexed for native-member
 lookup. It returns the first declaration for an overloaded name without
 selecting an overload. Returned pointers remain stable as members are added.
 
+`Type::getDocumentation()` and `Property::getDoc()` return Markdown descriptions.
+Adjacent source `##` blocks populate these fields for ordinary and foreign
+classes, structs, and properties. They become available when the declarations
+are compiled and appear in API documentation and editor hover.
+An explicit source block replaces native type documentation; absent comments
+leave existing metadata unchanged.
+
+`Type::setDocumentation(text)` and `Property::setDocumentation(text)` replace
+the description on a mutable descriptor without changing its identity, layout,
+accessor visibility, or execution. TypeManager's mutable composite/property
+accessors provide access to registered descriptors.
+
 `Runtime::getTypeManager()` returns the runtime-owned `TypeManager` by reference;
 the const runtime overload returns a const reference. Include
 `<nomad/script/TypeManager.hpp>` to use its APIs. The manager and its descriptors

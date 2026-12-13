@@ -5,14 +5,7 @@
 namespace nomad {
 
 AudioType::AudioType(Runtime* runtime, const TypeId id):
-    ClassType(
-        runtime,
-        id,
-        "Audio",
-        ClassMode::Closed,
-        {},
-        NomadDoc("A sound effect that can be played, paused, resumed, stopped, looped, and adjusted independently.")
-    )
+    ClassType(runtime, id, "Audio", ClassMode::Closed)
 {}
 
 } // namespace nomad

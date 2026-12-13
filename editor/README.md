@@ -53,8 +53,10 @@ context variables are included. Class and struct properties and methods are sugg
 after a receiver dot; inferred local and parameter types, as well as
 registered variable types, filter the candidates. Local variables and parameters
 are scoped to the current function and enclosing callbacks, and hover shows their
-types. Member hover shows the member signature and documentation. Named
-receivers can include chains of class or struct properties, such as `this.name.length`.
+types. Member hover shows the member signature and documentation.
+Source `##` descriptions on classes, structs, and properties are included in
+hover, with Markdown formatting and paragraphs preserved.
+Named receivers can include chains of class or struct properties, such as `this.name.length`.
 For unknown receiver types, candidates list their receiver type in the details.
 Script class and struct fields and ordinary methods are included, including fields inferred
 from constructor assignments. Each method overload has a separate completion

@@ -763,13 +763,16 @@ BOOST_AUTO_TEST_CASE(exports_string_members_to_documentation_and_textmate_gramma
     BOOST_TEST(documentation.str().find("## Object Members") != NomadString::npos);
     BOOST_TEST(documentation.str().find("#### `length` (*read-only property*)") != NomadString::npos);
     BOOST_TEST(documentation.str().find("#### `contains` (*method*)") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("UTF-8 text with Unicode-aware queries and transformations.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("Number of Unicode code points. Invalid UTF-8 raises a runtime error.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("Unicode code point at a zero-based index.") != NomadString::npos);
     BOOST_TEST(documentation.str().find("## Format strings") == NomadString::npos);
     BOOST_TEST(documentation.str().find("$message") == NomadString::npos);
     BOOST_TEST(
         documentation.str().find(
             "#### `contains` (*method*)\n\n"
             "parameters:\n\n"
-            "- `text:string`\n"
+            "- `text:string` - Text to find. Both strings must contain valid UTF-8.\n"
         ) != NomadString::npos
     );
     BOOST_TEST(keywords.str().find("--- NativeMembers ---") != NomadString::npos);

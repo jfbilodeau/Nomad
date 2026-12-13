@@ -5,14 +5,7 @@
 namespace nomad {
 
 FontType::FontType(Runtime* runtime, const TypeId id):
-    ClassType(
-        runtime,
-        id,
-        "Font",
-        ClassMode::Closed,
-        {},
-        NomadDoc("A font at a specific point size for displaying text.")
-    )
+    ClassType(runtime, id, "Font", ClassMode::Closed)
 {}
 
 } // namespace nomad

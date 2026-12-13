@@ -573,6 +573,10 @@ bool preParsePropertyStatement(
     }
 
     auto* property = runtime->getTypeManager().getMutableProperty(id);
+    if (auto documentation = getDeclarationDocumentation(*tokens, member->getLine())) {
+        property->setDocumentation(std::move(*documentation));
+    }
+
     property->setVisibility(visibility);
     property->setSetterVisibility(member->getSetterVisibility());
     auto* getter = runtime->getScriptCallable(property->getGetterCallableId());

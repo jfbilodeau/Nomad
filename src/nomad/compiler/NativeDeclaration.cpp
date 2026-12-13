@@ -373,6 +373,7 @@ bool registerNativeMember(
 
     auto id = CallableId::INVALID;
     if (member.getKind() == CompositeMemberKind::Indexer) {
+        const auto documentation = getDeclarationDocumentation(*source, member.getLine()).value_or(NomadString{});
         const auto* type = owner != nullptr ? owner->asClassType() : nullptr;
         if (type == nullptr) {
             context->addError("Foreign indexers require a class declaration scope", source);
@@ -386,7 +387,7 @@ bool registerNativeMember(
             .parameters = parameterDefinitions(member.getParameters()),
             .returnTypeId = member.getDeclaredType()->getId(),
             .function = nullptr,
-            .documentation = ""
+            .documentation = documentation
         });
         std::vector<TypeId> indexTypes;
         for (const auto& parameter : member.getParameters()) {
@@ -400,7 +401,7 @@ bool registerNativeMember(
                 .indexTypes = std::move(indexTypes),
                 .getter = {},
                 .setter = {},
-                .documentation = "",
+                .documentation = documentation,
                 .getterMethodId = id
             }).isInvalid()
         ) {
@@ -490,6 +491,10 @@ bool registerNativeMember(
         }
 
         auto* property = runtime->getTypeManager().getMutableProperty(propertyId);
+        if (auto documentation = getDeclarationDocumentation(*source, member.getLine())) {
+            property->setDocumentation(std::move(*documentation));
+        }
+
         property->setVisibility(member.getVisibility());
         property->setSetterVisibility(member.getSetterVisibility());
         const auto qualifiedName = owner != nullptr ?
