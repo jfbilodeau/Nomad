@@ -112,14 +112,23 @@ in manifest order, and initializes dependencies before their dependents.
 Shared dependencies are initialized once. Missing modules, invalid manifests,
 and dependency cycles are errors.
 
-Scripts are initialized after compilation and resource preparation, before the
-runnable module starts. Initialization failure or a shutdown request prevents
-application startup.
+Modules configure the host's Runtime and Compiler during registration. The host
+then compiles scripts normally; modules do not invoke or wrap that compilation.
 
-For the game module, sprite loading and GPU upload may overlap compilation.
-Source Sprite descriptors are published only after both succeed, as a complete
-batch before application initializers. A failed compilation result does not
-publish staged resources.
+On the first execution request, the host validates native bindings and calls
+optional module pre-run callbacks in dependency order. It then initializes
+Nomad scripts and invokes the runnable module. Pre-run runs once per host
+session, not after every compilation. Analysis, documentation generation, and
+failed compilation do not invoke it.
+
+Pre-run failure prevents script initialization and execution and cannot be
+retried on that host. A pre-run shutdown request also prevents script
+initialization and execution. Shutdown still runs in reverse module order.
+
+The game module attaches its host VM during pre-run. In application mode it
+then loads sprites and publishes the complete source Sprite descriptor batch,
+before application initializers. Compilation does not load or publish sprites.
+Resource failures are reported during pre-run rather than compilation.
 
 All modules in a running or analyzed application share one Runtime. Embedding
 hosts allow one active application/analysis module session per process; end that

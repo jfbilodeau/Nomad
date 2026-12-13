@@ -51,7 +51,7 @@ private:
         bool bindingsRegistered = false;
     };
 
-    void prepareCompilation(const std::function<CompilationResult()>& compileScripts);
+    void prepareRun();
 
     NomadConfiguration m_configuration;
     ProjectMetadata m_projectMetadata;
@@ -70,6 +70,8 @@ private:
     bool m_exitNotified = false;
     ModuleMode m_mode;
     bool m_compilationFailed = false;
+    bool m_preRunStarted = false;
+    bool m_preRunCompleted = false;
 };
 
 } // namespace nomad

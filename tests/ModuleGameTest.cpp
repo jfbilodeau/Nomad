@@ -52,7 +52,6 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
-#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -4577,57 +4576,28 @@ BOOST_AUTO_TEST_CASE(debug_console_interprets_format_literal_arithmetic)
     }
 }
 
-BOOST_AUTO_TEST_CASE(script_preparation_runs_host_compilation_on_a_worker)
+BOOST_AUTO_TEST_CASE(explicit_sprite_loading_does_not_execute_the_script_entry)
 {
     auto game = createGame(false);
-    const auto mainThread = std::this_thread::get_id();
-    std::thread::id compilationThread;
-    const auto compilation = game->prepareScripts([this, &compilationThread] {
-        compilationThread = std::this_thread::get_id();
-        compile("prepared", "return 17\n");
-
-        return CompilationResult{};
-    });
-
-    BOOST_REQUIRE(compilation.succeeded());
-    BOOST_TEST(compilationThread != mainThread);
+    const auto prepared = compile("prepared", "return 17\n");
+    BOOST_REQUIRE(prepared.isValid());
+    game->loadSprites();
     RuntimeValue result;
     virtualMachine->executeFunction(runtime.getScriptFunctionId("prepared"), {}, result);
     BOOST_TEST(result.getIntegerValue() == 17);
     BOOST_TEST(!entryExecuted);
 }
 
-BOOST_AUTO_TEST_CASE(sprite_loading_is_deferred_until_script_preparation)
+BOOST_AUTO_TEST_CASE(sprite_loading_is_deferred_until_explicit_loading)
 {
     directory.write("sprites/broken.png", "not a PNG");
     options.sprites.directories = std::vector<NomadPath>{"sprites"};
     auto game = createGame(false);
-    auto compiled = false;
-
     BOOST_CHECK_THROW(
-        (void)game->prepareScripts([&compiled] {
-            compiled = true;
-
-            return CompilationResult{};
-        }),
+        game->loadSprites(),
         SpritePackerException
     );
-    BOOST_TEST(compiled);
-}
-
-BOOST_AUTO_TEST_CASE(script_preparation_propagates_host_compilation_failure)
-{
-    auto game = createGame(false);
-
-    BOOST_CHECK_EXCEPTION(
-        (void)game->prepareScripts([]() -> CompilationResult {
-            throw std::runtime_error("Host compilation failed");
-        }),
-        std::runtime_error,
-        [](const std::runtime_error& error) {
-            return NomadString(error.what()) == "Host compilation failed";
-        }
-    );
+    BOOST_TEST(game->getResources()->getSprites()->getSpriteCount() == 0U);
 }
 
 BOOST_AUTO_TEST_CASE(game_executes_its_entry_and_releases_script_state)

@@ -106,25 +106,17 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     }
     auto state = std::make_shared<FixtureState>();
     state->context = context;
-    if (context->configuration->getBoolean("fixture.coordinate-compilation").value_or(false)) {
-        callbacks->prepareCompilation = [state] {
-            record(state->context, "prepare");
-            const auto outcome = state->context->configuration->getString("fixture.prepare-outcome").value_or("success");
-            if (outcome == "before") {
-                throw nomad::NomadException("Requested preparation failure before compilation");
+    if (context->configuration->getBoolean("fixture.pre-run").value_or(false)) {
+        callbacks->preRun = [state] {
+            record(state->context, "preRun");
+            const auto outcome = state->context->configuration->getString("fixture.pre-run-outcome").value_or("success");
+            if (outcome == "failure") {
+                throw nomad::NomadException("Requested pre-run failure");
             }
 
-            if (outcome != "skip") {
-                state->context->compileScripts();
+            if (outcome == "exit") {
+                state->context->requestExit(9);
             }
-
-            if (outcome == "after") {
-                throw nomad::NomadException("Requested preparation failure after compilation");
-            }
-        };
-        callbacks->checkResources = [state] {
-
-            return state->context->compileScripts ? "compilation callback active" : "compilation callback inactive";
         };
     }
 

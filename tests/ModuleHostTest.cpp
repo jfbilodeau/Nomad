@@ -4122,36 +4122,97 @@ BOOST_AUTO_TEST_CASE(loads_registers_compiles_and_shuts_down_in_lifetime_order) 
     BOOST_TEST(events(directory) == "register\npreParse\nemit\ncompleted\nrun\nexit\nshutdown\ndestroy\n");
 }
 
-BOOST_AUTO_TEST_CASE(compilation_coordinator_clears_temporary_callbacks_on_all_exits) {
-    for (const auto* outcome : {"success", "before", "after", "skip"}) {
-        BOOST_TEST_CONTEXT(outcome) {
-            TestDirectory directory("nomad_host_compilation_callback");
-            const auto configuration = NomadConfiguration::parse(
-                "[fixture]\ncoordinate-compilation = true\nprepare-outcome = '" + NomadString(outcome) + "'\n"
-            );
-            auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
-            BOOST_TEST(host->checkResources() == "compilation callback inactive");
-            if (NomadStringView(outcome) == "success") {
-                BOOST_REQUIRE(compileFixture(*host, CompilationTarget::Executable));
-            } else {
-                BOOST_CHECK_THROW(
-                    static_cast<void>(compileFixture(*host, CompilationTarget::Executable)),
-                    NomadException
-                );
-                BOOST_CHECK_EXCEPTION(
-                    (void)host->run(),
-                    ModuleException,
-                    [](const ModuleException& error) {
-                        return NomadStringView(error.what()).find("after script compilation failed") !=
-                            NomadStringView::npos;
-                    }
-                );
-            }
+BOOST_AUTO_TEST_CASE(pre_run_executes_once_after_compilation_before_script_initialization) {
+    const TestDirectory directory("nomad_host_pre_run");
+    const auto configuration = NomadConfiguration::parse("[fixture]\npre-run = true\nentry = ''\n");
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    auto initializations = 0;
+    BOOST_REQUIRE(host->getRuntime()->registerNativeFunction(
+        "observePreRun",
+        [&](VirtualMachine* machine) {
+            BOOST_TEST(events(directory).find("preRun\n") != NomadString::npos);
+            ++initializations;
+            machine->setIntegerResult(42);
+        },
+        {},
+        host->getRuntime()->getIntegerType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(compileFixture(
+        *host, CompilationTarget::Executable, "hub startup\nvalue = observePreRun\nend\n"
+    ));
+    BOOST_TEST(events(directory).find("preRun\n") == NomadString::npos);
+    BOOST_TEST(initializations == 0);
+    BOOST_TEST(host->run() == 0);
+    BOOST_TEST(host->run() == 0);
+    BOOST_TEST(initializations == 1);
+    const auto lifecycle = events(directory);
+    BOOST_TEST(lifecycle.find("completed\n") < lifecycle.find("preRun\n"));
+    BOOST_TEST(lifecycle.find("preRun\n") < lifecycle.find("run\n"));
+    BOOST_TEST(lifecycle.find("preRun\n") == lifecycle.rfind("preRun\n"));
+    host.reset();
+    BOOST_TEST(events(directory).find("shutdown\n") != NomadString::npos);
+}
 
-            BOOST_TEST(events(directory).find("prepare\n") != NomadString::npos);
-            BOOST_TEST(host->checkResources() == "compilation callback inactive");
+BOOST_AUTO_TEST_CASE(pre_run_failure_or_exit_prevents_script_initialization_and_run) {
+    for (const auto* outcome : {"failure", "exit"}) {
+        const TestDirectory directory("nomad_host_pre_run_failure");
+        const auto configuration = NomadConfiguration::parse(
+            "[fixture]\npre-run = true\npre-run-outcome = '" + NomadString(outcome) + "'\n"
+        );
+        auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+        auto initialized = false;
+        BOOST_REQUIRE(host->getRuntime()->registerNativeFunction(
+            "observeInitialization",
+            [&](VirtualMachine* machine) {
+                initialized = true;
+                machine->setIntegerResult(1);
+            },
+            {},
+            host->getRuntime()->getIntegerType(),
+            ""
+        ).isValid());
+        BOOST_REQUIRE(compileFixture(
+            *host, CompilationTarget::Executable, "hub startup\nvalue = observeInitialization\nend\n"
+        ));
+        if (NomadStringView(outcome) == "failure") {
+            BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
+                return NomadStringView(error.what()) == "Requested pre-run failure";
+            });
+            BOOST_CHECK_EXCEPTION((void)host->run(), ModuleException, [](const auto& error) {
+                return NomadStringView(error.what()).find("cannot be restarted") != NomadStringView::npos;
+            });
+        } else {
+            BOOST_TEST(host->run() == 9);
+            BOOST_TEST(host->run() == 9);
         }
+
+        BOOST_TEST(!initialized);
+        const auto lifecycle = events(directory);
+        BOOST_TEST(lifecycle.find("preRun\n") == lifecycle.rfind("preRun\n"));
+        BOOST_TEST(lifecycle.find("\nrun\n") == NomadString::npos);
+        host.reset();
+        BOOST_TEST(events(directory).find("shutdown\n") != NomadString::npos);
     }
+}
+
+BOOST_AUTO_TEST_CASE(analysis_and_failed_compilation_do_not_invoke_pre_run) {
+    const TestDirectory directory("nomad_host_compile_without_pre_run");
+    const auto configuration = NomadConfiguration::parse("[fixture]\npre-run = true\n");
+    {
+        auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis);
+        BOOST_REQUIRE(compileFixture(*host, CompilationTarget::Analysis));
+        BOOST_CHECK_THROW((void)host->run(), ModuleException);
+    }
+
+    BOOST_TEST(events(directory).find("preRun\n") == NomadString::npos);
+    {
+        auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+        BOOST_TEST(!compileFixture(*host, CompilationTarget::Executable, "invalid syntax goes here\n"));
+        BOOST_CHECK_THROW((void)host->run(), ModuleException);
+    }
+
+    BOOST_TEST(events(directory).find("preRun\n") == NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(analysis_skips_emission_and_execution) {

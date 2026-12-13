@@ -43,25 +43,10 @@
 #include <exception>
 #include <filesystem>
 #include <memory>
-#include <thread>
 #include <utility>
 #include <variant>
 
 namespace nomad {
-
-namespace {
-
-NomadString getExceptionMessage(const std::exception_ptr& exception) {
-    try {
-        std::rethrow_exception(exception);
-    } catch (const std::exception& error) {
-        return error.what();
-    } catch (...) {
-        return "Unknown exception";
-    }
-}
-
-} // namespace
 
 Game::Game(GameOptions options) :
     m_title(options.title.value_or("Nomad")),
@@ -135,61 +120,17 @@ void Game::initialize()
     log::flush();
 }
 
-CompilationResult Game::prepareScripts(std::function<CompilationResult()> compile) {
-    return loadSpritesAndCompileScripts(std::move(compile));
-}
-
-CompilationResult Game::loadSpritesAndCompileScripts(std::function<CompilationResult()> compile) {
+void Game::loadSprites() {
     log::info("Loading sprites...");
 
-    std::exception_ptr compilationFailure;
-    CompilationResult compilation;
-    std::jthread compilationThread([&compile, &compilationFailure, &compilation] {
-        try {
-            compilation = compile();
-        } catch (...) {
-            compilationFailure = std::current_exception();
-        }
-    });
-
-    std::exception_ptr spriteFailure;
     const auto spriteStartTicks = SDL_GetTicks();
-    PreparedSpriteBatch sprites;
-
-    try {
-        sprites = prepareSprites();
-    } catch (...) {
-        spriteFailure = std::current_exception();
-    }
-
-    compilationThread.join();
-
-    if (spriteFailure && compilationFailure) {
-        raiseError(
-            "Game initialization failed:"
-            "\nSprite loading: " + getExceptionMessage(spriteFailure) +
-            "\nScript compilation: " + getExceptionMessage(compilationFailure)
-        );
-    }
-    if (spriteFailure) {
-        std::rethrow_exception(spriteFailure);
-    }
-    if (compilationFailure) {
-        std::rethrow_exception(compilationFailure);
-    }
-
-    if (!compilation.succeeded()) {
-        return compilation;
-    }
-
+    auto sprites = prepareSprites();
     const auto spriteCount = sprites.sprites.size();
     m_resourceManager->publishPreparedSprites(std::move(sprites));
     log::info(
         "Loaded " + toString(spriteCount) + " sprites in " +
         toString(static_cast<NomadInteger>(SDL_GetTicks() - spriteStartTicks)) + "ms"
     );
-
-    return compilation;
 }
 
 void Game::initializeHeadless()

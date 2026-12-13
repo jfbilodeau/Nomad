@@ -2,8 +2,6 @@
 
 #include <nomad/system/Module.hpp>
 
-#include <nomad/compiler/CompilerContext.hpp>
-
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameConfiguration.hpp>
 #include <nomad/game/GamePackaging.hpp>
@@ -98,6 +96,17 @@ int runModule(nomad::Game& game) {
     return 0;
 }
 
+void bindGameImplementations(nomad::Runtime& runtime) {
+    auto& game = nomad::generated::game::GameHubInstance<nomad::Game>::getInstance(runtime).getNative();
+    nomad::generated::game::bindImageMembers<nomad::Texture>(runtime);
+    nomad::generated::game::bindPhysicsWorldMembers<nomad::PhysicsWorld>(runtime);
+    nomad::generated::game::bindPhysicsBodyMembers<nomad::PhysicsBody>(runtime);
+    nomad::generated::game::bindFontMembers<nomad::FontObject>(runtime);
+    nomad::generated::game::bindAudioMembers<nomad::AudioObject>(runtime);
+    game.registerBodyFunctions();
+    game.registerFontFunctions();
+}
+
 } // namespace
 
 NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::ModuleCallbacks* callbacks) noexcept(false) {
@@ -109,24 +118,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     auto& hub = nomad::generated::game::GameHubInstance<nomad::Game>::getInstance(*context->runtime);
     callbacks->shutdown = [&hub] { hub.shutdown(); };
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
-    callbacks->parse = [game, registered = false](nomad::CompilerContext* compilerContext) mutable {
-        if (!registered && !compilerContext->hasError()) {
-            nomad::generated::game::bindImageMembers<nomad::Texture>(*compilerContext->getRuntime());
-            nomad::generated::game::bindPhysicsWorldMembers<nomad::PhysicsWorld>(*compilerContext->getRuntime());
-            nomad::generated::game::bindPhysicsBodyMembers<nomad::PhysicsBody>(*compilerContext->getRuntime());
-            nomad::generated::game::bindFontMembers<nomad::FontObject>(*compilerContext->getRuntime());
-            nomad::generated::game::bindAudioMembers<nomad::AudioObject>(*compilerContext->getRuntime());
-            game->registerBodyFunctions();
-            game->registerFontFunctions();
-            registered = true;
-        }
-
-    };
-    callbacks->compilationCompleted = [game, context](nomad::CompilerContext* compilerContext) {
-        if (compilerContext->hasError()) {
-            return;
-        }
-
+    callbacks->preRun = [game, context] {
         if (nomad::isExecutionMode(context->mode)) {
             if (context->virtualMachine == nullptr) {
                 throw nomad::GameException("Game module requires the host's application virtual machine");
@@ -134,10 +126,13 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
 
             game->setVirtualMachine(*context->virtualMachine);
         }
+
+        if (context->mode == nomad::ModuleMode::Application) {
+            game->loadSprites();
+        }
     };
 
     if (context->mode == nomad::ModuleMode::Application) {
-        callbacks->prepareCompilation = [game, context] { (void)game->prepareScripts(context->compileScripts); };
         callbacks->run = [game] { return runModule(*game); };
         callbacks->exit = [game] { game->quit(); };
     }
@@ -147,7 +142,7 @@ NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
     static const nomad::ModuleBindingCallbacks callbacks{
         nomad::generated::game::registerBindings,
         nomad::generated::game::releaseBindings,
-        nomad::generated::game::bindGameHubMembers<nomad::Game>
+        bindGameImplementations
     };
 
     return callbacks;

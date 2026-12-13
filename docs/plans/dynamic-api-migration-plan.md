@@ -5961,23 +5961,72 @@ Stop after this increment for review. Next review Game module loading and
 ordinary host compilation before removing special compilation hooks; do not
 redesign that lifecycle in this Image increment.
 
+##### Host-owned module pre-run POC
+
+The user approved a host-first lifecycle: load/configure modules, compile
+normally, invoke module pre-run, initialize Nomad scripts, run the main module,
+then shut modules down before process exit.
+
+ModuleCallbacks gains one optional preRun callback. The host invokes callbacks
+once in dependency order before script initializers. A failed pre-run cannot
+be restarted on the same host, and failure or a shutdown request prevents script
+initialization and the main run callback. Analysis and documentation compilation
+do not perform execution preparation. Shutdown ordering is preserved.
+
+ModuleContext::compileScripts, ModuleCallbacks::prepareCompilation, the host
+coordinator/trampoline, and Game::prepareScripts are removed. Compilation is
+an ordinary host call; Game no longer runs it on a worker thread.
+Game::loadSprites performs explicit staged resource loading/publication.
+
+The Game module attaches its host VM in pre-run and loads application sprites
+there. The existing shared module binding entry handles its source/native
+binding instead of separate Game Parse/Completed callbacks. Ordinary compiler
+extension hooks and existing exit/package/resource-check services remain
+unchanged in this POC.
+
+Resource publication remains atomic and precedes application initializers.
+Compilation errors now stop before sprite loading, and resource errors occur
+during pre-run rather than being combined with compiler failures. Direct native
+fixtures compile, bind, and load sprites explicitly in that order.
+
+Focused coverage checks ordering, once-only execution, pre-run failure/exit,
+analysis and compiler-failure skipping, main-thread source Sprite construction,
+and resources being available to application initializers.
+
+Validation completed with GCC only:
+
+- The nomad_test, CLI, runtime, and native modules built. The first test build
+  exposed two incorrect native test registrations; their explicit integer
+  return types and the affected ModuleContext aggregates were corrected before
+  the successful build.
+- Eight focused cases and 81 assertions passed, covering pre-run ordering,
+  once-only execution, failure/exit guards, analysis/compiler-failure skipping,
+  VM attachment, atomic Sprite publication, and resources before initializers.
+- All ten selected CTests passed: eight affected unit shards plus the module/
+  runtime integration and packaged graphical smoke tests.
+- The ordinary Nomad suite passed 136 cases and 619 expectations. The
+  package-smoke project also passed normal analysis compilation.
+- Game binding freshness, refreshed strict MkDocs, and whitespace passed.
+  Regenerated grammar is unchanged.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after the POC for review. Next review the remaining compiler-participation
+API separately; do not broaden this increment into removing general compiler
+extensions or splitting module/application compilation.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation
   from C++ registrations into Nomad declarations. Check existing documentation
   metadata and generation first, agree any required source documentation syntax,
   and preserve public API documentation and host contracts during migration.
-- Simplify Game module loading: the module initializes the Runtime and Compiler
-  as necessary, the host performs ordinary script compilation, and the Game
-  module runs afterwards. No Game-specific hook should run or wrap host
-  compilation. Review native binding, VM attachment, analysis mode, and resource
-  preparation/publication ordering before removing the current special
-  compilation hooks; preserve once-only script initialization and shutdown.
+- Review the host-owned pre-run POC and the remaining module compiler-extension
+  surface. Game no longer wraps compilation; broader consolidation of compiler
+  callbacks remains separate from the configure/pre-run/run/shutdown lifecycle.
 
-These are planned changes, not authorization to implement the Image interface,
-new documentation syntax, or module lifecycle redesign without discussion.
-The source documentation convention is agreed; Audio completion implementation
-follows the callable documentation increment.
+The Image, source documentation, Audio completion, and pre-run increments above
+are implemented. Further compiler API changes or splitting module/application
+compilation require a separate discussion.
 
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 

@@ -48,7 +48,6 @@ void loadLogModule(
         {},
         {}, 
         {}, 
-        {}, 
         nullptr
     };
     ModuleCallbacks callbacks;

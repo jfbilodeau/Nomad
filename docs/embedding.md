@@ -3782,6 +3782,24 @@ Generated binding-release callbacks run after host execution state and module
 callback objects are destroyed but before DLL unload. They only clear borrowed
 module state; they must not access the already-destroyed Runtime.
 
+Module registration configures the host and installs lifecycle callbacks.
+`ModuleCallbacks::preRun` is optional and is invoked by `ModuleHost::run()` once
+in dependency order after successful compilation/native-binding validation,
+before script initializers and the main module's run callback. It is not a
+compiler callback, and analysis or documentation compilation does not invoke it.
+Pre-run may construct objects using compiled module declarations.
+
+If pre-run throws, no script initializers or run callback execute, and later
+run attempts report that pre-run cannot be restarted. End that host session
+before trying startup again. A shutdown request during pre-run skips subsequent
+pre-run callbacks and script execution. Existing shutdown callbacks still run
+in reverse module order.
+
+Compilation coordination through `ModuleContext::compileScripts` and
+`ModuleCallbacks::prepareCompilation` has been removed. Hosts compile normally;
+generated/native binding and compiler-extension hooks retain their existing
+compilation roles.
+
 `<nomad/compiler/Compilation.hpp>` provides `CompilationResult` and
 `compileSources(batch, compiler, target)`. Compilation uses the supplied compiler
 and does not create a runtime, replace the compiler, or execute scripts.
@@ -4526,21 +4544,19 @@ native texture pointer. Retained descriptor handles can read metadata after Game
 shutdown using a live VM of their Runtime; their texture reports invalid.
 The Runtime must outlive all such script objects and handles.
 
-`Game::prepareScripts` now takes a callback returning `CompilationResult` and
-returns that result to the host. Check `succeeded()` and surface its diagnostics
-before running. The module compilation coordinator's
-`ModuleContext::compileScripts` returns the same result; it is still invoked
-exactly once. This preserves compiler errors returned without exceptions rather
-than treating them as successful preparation. Exceptions continue to propagate.
-Failed preparation also keeps the module host unrunnable, including failures
-that occur after the compiler has completed successfully.
+Standalone hosts compile executable declarations normally, check the
+`CompilationResult`, bind the Game APIs, and attach their VM with
+`Game::setVirtualMachine(machine)`. They can then call `Game::loadSprites()`
+before initializing application scripts or executing the entry.
+`Game::prepareScripts` and its compilation callback are removed.
 
-Loading and GPU upload run alongside compilation without constructing script
-descriptors. After both succeed, every descriptor is constructed on the calling
-thread before either catalog is committed. Publication happens before normal
-application initialization; it does not initialize application hubs or execute
-the entry script. Standalone hosts attach their VM before preparation and compile
-executable declarations in the callback. ModuleHost supplies this wiring.
+ModuleHost performs VM attachment and application sprite loading in the Game
+module's pre-run callback. Loading and GPU upload are sequential with ordinary
+host compilation. Every descriptor is constructed on the calling thread before
+either catalog is committed. Publication does not initialize application hubs
+or execute the entry script. Failed compilation prevents pre-run; failed sprite
+loading prevents script initialization and execution. Compiler and resource
+failures are no longer combined into one parallel-preparation error.
 
 For manual batches, `ResourceManager::preparePackedSprites` and
 `prepareSpriteRoots` return a `PreparedSpriteBatch` owning staged textures and

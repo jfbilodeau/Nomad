@@ -80,7 +80,7 @@ struct LogActivationFixture {
         auto compiler = runtime.createCompiler();
         ModuleContext context{
             &runtime, compiler.get(), &configuration, &logger, ModuleMode::Application,
-            directory.getPath(), {}, {}, {}, {}, {}, nullptr
+            directory.getPath(), {}, {}, {}, {}, nullptr
         };
         library.get<RegisterModuleFn>("registerModule")(&context, &callbacks);
     }

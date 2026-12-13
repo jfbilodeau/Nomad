@@ -48,7 +48,6 @@ struct ModuleContext {
     std::span<const NomadString> arguments;
     std::function<void(int)> requestExit;
     std::function<bool()> pollExit;
-    std::function<CompilationResult()> compileScripts;
     const ProjectMetadata* projectMetadata;
     VirtualMachine* virtualMachine = nullptr;
 };
@@ -79,7 +78,8 @@ struct ModuleCallbacks {
     std::function<void(CompilerContext*)> link;
     std::function<void(CompilerContext*)> verify;
     std::function<void(CompilerContext*)> compilationCompleted;
-    std::function<void()> prepareCompilation;
+    // Called once before script initializers, in module dependency order.
+    std::function<void()> preRun;
     std::function<int()> run;
     std::function<void()> exit;
     std::function<void()> shutdown;

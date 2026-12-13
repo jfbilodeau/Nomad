@@ -5,8 +5,6 @@
 #include <nomad/Nomad.hpp>
 #include <nomad/log/Logger.hpp>
 
-#include <nomad/compiler/Compilation.hpp>
-
 #include <nomad/geometry/Point.hpp>
 #include <nomad/geometry/PointF.hpp>
 
@@ -154,7 +152,7 @@ public:
 
     void run();
     void quit();
-    [[nodiscard]] CompilationResult prepareScripts(std::function<CompilationResult()> compile);
+    void loadSprites();
     void executeEntry();
     void onEntryExecuted();
     void releaseScriptState();
@@ -301,7 +299,6 @@ private:
     void createPathToFile(const NomadString& fileName) const;
     void loadTextIntoConst(const NomadString& languageCode) const;
 
-    [[nodiscard]] CompilationResult loadSpritesAndCompileScripts(std::function<CompilationResult()> compile);
     [[nodiscard]] NomadIndex loadAudio();
     [[nodiscard]] PreparedSpriteBatch prepareSprites();
 

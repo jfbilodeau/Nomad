@@ -14,8 +14,6 @@
 #include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/Path.hpp>
 
-#include <boost/scope_exit.hpp>
-
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -218,7 +216,7 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
             m_runtime.get(), m_compiler.get(), &m_configuration, &log::getLogger(), m_mode,
             m_projectDirectory, manifest.directory, m_arguments,
             [this](const int status) { requestExit(status); },
-            [this] { return pollExit(); }, {},
+            [this] { return pollExit(); },
             &m_projectMetadata, m_virtualMachine.get()
         };
         m_modules.push_back(std::move(loaded));
@@ -341,7 +339,11 @@ int ModuleHostImpl::run() {
     }
     try {
         m_runtime->validateNativeBindings();
-        m_runtime->initializeScripts();
+        prepareRun();
+        if (!pollExit()) {
+            m_runtime->initializeScripts();
+        }
+
         if (!pollExit()) {
             const auto status = (*runnable)->callbacks.run();
             if (!m_exitRequested.load()) {
@@ -409,11 +411,7 @@ CompilationResult ModuleHostImpl::compileSources(const SourceBatch& sources, con
     m_compilationFailed = true;
     CompilationResult result;
     try {
-        prepareCompilation([&] {
-            result = nomad::compileSources(sources, *m_compiler, target, m_compilerOptions);
-
-            return result;
-        });
+        result = nomad::compileSources(sources, *m_compiler, target, m_compilerOptions);
     } catch (...) {
         m_compilationFailed = true;
 
@@ -425,42 +423,27 @@ CompilationResult ModuleHostImpl::compileSources(const SourceBatch& sources, con
     return result;
 }
 
-void ModuleHostImpl::prepareCompilation(const std::function<CompilationResult()>& compileScripts) {
-    if (m_mode == ModuleMode::Packaging) {
-        throw ModuleException("Packaging sessions cannot compile scripts");
-    }
-    LoadedModule* coordinator = nullptr;
-    for (const auto& module : m_modules) {
-        if (!module->callbacks.prepareCompilation || !isExecutionMode(module->context.mode)) {
-            continue;
-        }
-        if (coordinator != nullptr) {
-            throw ModuleException("Only one module may coordinate compilation");
-        }
-        coordinator = module.get();
-    }
-    if (coordinator == nullptr) {
-        compileScripts();
+void ModuleHostImpl::prepareRun() {
+    if (m_preRunCompleted) {
         return;
     }
-    auto invoked = std::atomic<bool>{false};
-    coordinator->context.compileScripts = [&] {
-        if (invoked.exchange(true)) {
-            throw ModuleException("Compilation coordinator invoked compilation more than once");
+
+    if (m_preRunStarted) {
+        throw ModuleException("Module pre-run initialization is incomplete and cannot be restarted");
+    }
+
+    m_preRunStarted = true;
+    for (const auto& module : m_modules) {
+        if (pollExit()) {
+            break;
         }
-        return compileScripts();
-    };
-    {
-        BOOST_SCOPE_EXIT_ALL(=) {
-            coordinator->context.compileScripts = nullptr;
-        };
 
-        coordinator->callbacks.prepareCompilation();
+        if (module->callbacks.preRun) {
+            module->callbacks.preRun();
+        }
     }
 
-    if (!invoked.load()) {
-        throw ModuleException("Compilation coordinator did not compile scripts");
-    }
+    m_preRunCompleted = true;
 }
 
 NomadString ModuleHostImpl::checkResources() {

@@ -96,21 +96,19 @@ Game* createAudioGame(VirtualMachine& machine, GameOptions options) {
             generated::game::bindAudioMembers<AudioObject>(*context->getRuntime());
         }
     });
-    (void)game->prepareScripts([&] {
-        const auto result = compileSources(loadSourcePaths(paths), *compiler);
-        if (!result.succeeded()) {
-            NomadString message = "Failed to compile audio test scripts";
-            for (const auto& diagnostic : result.diagnostics) {
-                message += "\n" + formatDiagnostic(diagnostic);
-            }
-            throw GameException(message);
+    const auto result = compileSources(loadSourcePaths(paths), *compiler);
+    if (!result.succeeded()) {
+        NomadString message = "Failed to compile audio test scripts";
+        for (const auto& diagnostic : result.diagnostics) {
+            message += "\n" + formatDiagnostic(diagnostic);
         }
 
-        bindGameTypes(runtime);
+        throw GameException(message);
+    }
 
-        return result;
-    });
+    bindGameTypes(runtime);
     game->setVirtualMachine(machine);
+    game->loadSprites();
     runtime.initializeScripts();
     game->executeEntry();
     game->onEntryExecuted();

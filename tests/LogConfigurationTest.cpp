@@ -64,7 +64,6 @@ struct LogConfigurationFixture {
             {}, 
             {}, 
             {}, 
-            {}, 
             nullptr
         };
         ModuleCallbacks callbacks;
