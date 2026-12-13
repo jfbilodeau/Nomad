@@ -48,7 +48,7 @@ supplies registered descriptors rather than a new source-level loader.
 | Member | Type | Access |
 | --- | --- | --- |
 | `name` | `string` | Read/write resource name |
-| `texture` | `Texture` | Read/write texture reference |
+| `texture` | `Image` | Read/write image reference |
 | `source` | `Rectangle` | Read/write logical size and trimming offsets |
 | `frame` | `Rectangle` | Read/write region in the texture page |
 | `width` | `int` | Read-only `source.width` |

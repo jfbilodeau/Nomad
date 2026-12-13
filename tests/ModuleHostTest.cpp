@@ -724,10 +724,10 @@ BOOST_AUTO_TEST_CASE(game_module_texture_interface_rejects_source_construction_a
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
     const std::pair<NomadString, NomadString> attempts[]{
         {"value = new Texture", "constructor"},
-        {"fun write value:Texture\nvalue.name = \"changed\"\nend", "read-only"},
-        {"fun write value:Texture\nvalue.width = 7\nend", "read-only"},
-        {"fun write value:Texture\nvalue.height = 9\nend", "read-only"},
-        {"fun write value:Texture\nvalue.valid = false\nend", "read-only"}
+        {"fun write value:Image\nvalue.name = \"changed\"\nend", "read-only"},
+        {"fun write value:Image\nvalue.width = 7\nend", "read-only"},
+        {"fun write value:Image\nvalue.height = 9\nend", "read-only"},
+        {"fun write value:Image\nvalue.valid = false\nend", "read-only"}
     };
     for (const auto& [source, expected] : attempts) {
         BOOST_TEST_CONTEXT(source) {
@@ -766,7 +766,7 @@ BOOST_AUTO_TEST_CASE(game_module_sprite_descriptor_restricts_construction_but_no
     const TestDirectory directory("host-game-sprite-interface");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
     const std::pair<NomadString, NomadString> attempts[]{
-        {"fun make texture:Texture\nreturn new Sprite \"sprite\" texture (new Rectangle) (new Rectangle)\nend",
+        {"fun make texture:Image\nreturn new Sprite \"sprite\" texture (new Rectangle) (new Rectangle)\nend",
             "private"},
         {"fun write value:Sprite\nvalue.width = 7\nend", "read-only"},
         {"fun write value:Sprite\nvalue.height = 9\nend", "read-only"}
@@ -788,7 +788,7 @@ BOOST_AUTO_TEST_CASE(game_module_sprite_descriptor_restricts_construction_but_no
 
     auto host = ModuleHost::create({}, directory.getPath(), modules, {}, ModuleMode::Analysis);
     const auto compilation = host->compileSources({{{"main", {"sprite-writes.nomad",
-        "fun write value:Sprite texture:Texture\n"
+        "fun write value:Sprite texture:Image\n"
         "value.name = \"changed\"\nvalue.texture = texture\n"
         "value.source = new Rectangle 1 2 3 4\n"
         "value.frame.x = 5\nend"

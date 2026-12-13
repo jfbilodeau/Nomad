@@ -36,6 +36,7 @@ namespace nomad::generated::game {
 class Animation;
 class Audio;
 class Font;
+class Image;
 class PhysicsBody;
 class PhysicsCollision;
 class PhysicsWorld;
@@ -44,7 +45,6 @@ class PointF;
 class Rectangle;
 class RectangleF;
 class Sprite;
-class Texture;
 class game_Entity;
 class AudioCompletion;
 class PhysicsCollisionHandler;
@@ -218,6 +218,29 @@ public:
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+};
+
+class Image final : public nomad::ObjectTypeWrapper {
+public:
+    Image(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] nomad::NomadInteger getHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getValid(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getWidth(
+        nomad::VirtualMachine& machine
+    ) const;
 };
 
 class PhysicsBody final : public nomad::ObjectTypeWrapper {
@@ -596,7 +619,7 @@ public:
     [[nodiscard]] static Sprite create(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& nameArgument,
-        const ::nomad::generated::game::Texture& textureArgument,
+        const ::nomad::generated::game::Image& textureArgument,
         const ::nomad::generated::game::Rectangle& sourceArgument,
         const ::nomad::generated::game::Rectangle& frameArgument
     );
@@ -621,37 +644,14 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Rectangle& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::Texture getTexture(
+    [[nodiscard]] ::nomad::generated::game::Image getTexture(
         nomad::VirtualMachine& machine
     ) const;
     void setTexture(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Texture& valueArgument
+        const ::nomad::generated::game::Image& valueArgument
     );
     [[nodiscard]] nomad::NomadInteger getHeight(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadInteger getWidth(
-        nomad::VirtualMachine& machine
-    ) const;
-};
-
-class Texture final : public nomad::ObjectTypeWrapper {
-public:
-    Texture(
-        nomad::VirtualMachine& machine,
-        nomad::NomadObject* object
-    );
-    [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
-    [[nodiscard]] nomad::NomadInteger getHeight(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadString getName(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadBoolean getValid(
         nomad::VirtualMachine& machine
     ) const;
     [[nodiscard]] nomad::NomadInteger getWidth(
@@ -1131,7 +1131,7 @@ public:
         const nomad::NomadString& fontNameArgument,
         nomad::NomadInteger fontSizeArgument
     ) const;
-    [[nodiscard]] nomad::NomadInteger invokeLoadImage(
+    [[nodiscard]] ::nomad::generated::game::Image invokeLoadImage(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& imageNameArgument
     ) const;
@@ -1436,6 +1436,96 @@ void registerFontType(nomad::Runtime& runtime) {
 template<FontImplementation Native>
 void bindFontMembers(nomad::Runtime& runtime) {
     (void)FontForeignBindings::bind(runtime);
+}
+
+class ImageForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+
+};
+
+template<typename Native>
+concept ImageImplementation =
+    nomad::binding::ForeignReceiver<Native> &&
+    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&
+    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&
+    requires {
+        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getHeight);
+        static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&) const>(&Native::getName);
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getValid);
+        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getWidth);
+    };
+
+template<ImageImplementation Native>
+void registerImageType(nomad::Runtime& runtime) {
+    if (!runtime.registerNativeClassFactory(Image::typeReference().name,
+        [](nomad::Runtime* owner, nomad::TypeId id) {
+            return std::make_unique<typename Native::TypeDescriptor>(owner, id);
+        }
+    )) {
+        throw nomad::NomadException("Foreign binding: cannot register native backing for Image");
+    }
+}
+
+template<ImageImplementation Native>
+void bindImageMembers(nomad::Runtime& runtime) {
+    const auto& adapter = ImageForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Image");
+            }
+
+            auto returnValue = receiver->getHeight(*machine);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Image");
+            }
+
+            auto returnValue = receiver->getName(*machine);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Image");
+            }
+
+            auto returnValue = receiver->getValid(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(3).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
+            if (receiver == nullptr) {
+                throw nomad::NomadException("Foreign binding: incompatible native receiver for Image");
+            }
+
+            auto returnValue = receiver->getWidth(*machine);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
 }
 
 class PhysicsBodyForeignBindings final {
@@ -1796,96 +1886,6 @@ void bindPhysicsWorldMembers(nomad::Runtime& runtime) {
 
 }
 
-class TextureForeignBindings final {
-public:
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-
-};
-
-template<typename Native>
-concept TextureImplementation =
-    nomad::binding::ForeignReceiver<Native> &&
-    std::derived_from<typename Native::TypeDescriptor, nomad::ClassType> &&
-    std::constructible_from<typename Native::TypeDescriptor, nomad::Runtime*, nomad::TypeId> &&
-    requires {
-        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getHeight);
-        static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&) const>(&Native::getName);
-        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getValid);
-        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getWidth);
-    };
-
-template<TextureImplementation Native>
-void registerTextureType(nomad::Runtime& runtime) {
-    if (!runtime.registerNativeClassFactory(Texture::typeReference().name,
-        [](nomad::Runtime* owner, nomad::TypeId id) {
-            return std::make_unique<typename Native::TypeDescriptor>(owner, id);
-        }
-    )) {
-        throw nomad::NomadException("Foreign binding: cannot register native backing for Texture");
-    }
-}
-
-template<TextureImplementation Native>
-void bindTextureMembers(nomad::Runtime& runtime) {
-    const auto& adapter = TextureForeignBindings::bind(runtime);
-    {
-        const auto id = adapter.getPropertyBinding(0).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
-            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
-            if (receiver == nullptr) {
-                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
-            }
-
-            auto returnValue = receiver->getHeight(*machine);
-            machine->setIntegerResult(returnValue);
-        });
-    }
-
-    {
-        const auto id = adapter.getPropertyBinding(1).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
-            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
-            if (receiver == nullptr) {
-                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
-            }
-
-            auto returnValue = receiver->getName(*machine);
-            machine->setStringResult(returnValue);
-        });
-    }
-
-    {
-        const auto id = adapter.getPropertyBinding(2).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
-            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
-            if (receiver == nullptr) {
-                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
-            }
-
-            auto returnValue = receiver->getValid(*machine);
-            machine->setBooleanResult(returnValue);
-        });
-    }
-
-    {
-        const auto id = adapter.getPropertyBinding(3).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
-            const auto* receiver = dynamic_cast<Native*>(machine->getThis());
-            if (receiver == nullptr) {
-                throw nomad::NomadException("Foreign binding: incompatible native receiver for Texture");
-            }
-
-            auto returnValue = receiver->getWidth(*machine);
-            machine->setIntegerResult(returnValue);
-        });
-    }
-
-}
-
 class gameForeignBindings final {
 public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
@@ -1934,7 +1934,7 @@ public:
     }
 
     template<typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, const nomad::NomadString&>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::Image, const nomad::NomadString&>
     static void bindLoadImage(
         nomad::Runtime& runtime,
         Function function
@@ -1946,7 +1946,11 @@ public:
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             auto returnValue = std::invoke(function, imageNameArgument);
-            machine->setIntegerResult(returnValue);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -1964,8 +1968,8 @@ concept GameHubImplementation = std::destructible<Native> &&
             requires { static_cast<::nomad::generated::game::Font (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, nomad::NomadInteger) const>(&Native::loadFont); }
         );
         requires (
-            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::loadImage); } ||
-            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::loadImage); }
+            requires { static_cast<::nomad::generated::game::Image (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::loadImage); } ||
+            requires { static_cast<::nomad::generated::game::Image (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::loadImage); }
         );
     };
 
@@ -2063,7 +2067,11 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             auto returnValue = receiver.loadImage(*machine, imageNameArgument);
-            machine->setIntegerResult(returnValue);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 
@@ -2080,7 +2088,7 @@ public:
         const nomad::NomadString& fontNameArgument,
         nomad::NomadInteger fontSizeArgument
     );
-    static nomad::NomadInteger invokeLoadImage(
+    static ::nomad::generated::game::Image invokeLoadImage(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& imageNameArgument
     );
@@ -2095,6 +2103,7 @@ struct DeferredTypes {
     const nomad::Type* animation;
     const nomad::Type* audio;
     const nomad::Type* font;
+    const nomad::Type* image;
     const nomad::Type* physicsBody;
     const nomad::Type* physicsCollision;
     const nomad::Type* physicsWorld;
@@ -2103,7 +2112,6 @@ struct DeferredTypes {
     const nomad::Type* rectangle;
     const nomad::Type* rectangleF;
     const nomad::Type* sprite;
-    const nomad::Type* texture;
     const nomad::Type* entity;
     const nomad::Type* audioCompletion;
     const nomad::Type* physicsCollisionHandler;

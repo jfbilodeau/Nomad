@@ -1300,7 +1300,7 @@ void Game::initResourcePath() {
 void Game::initRuntime() {
     log::info("Initializing function runtime");
 
-    generated::game::registerTextureType<Texture>(*m_runtime);
+    generated::game::registerImageType<Texture>(*m_runtime);
     generated::game::registerPhysicsWorldType<PhysicsWorld>(*m_runtime);
     generated::game::registerPhysicsBodyType<PhysicsBody>(*m_runtime);
     generated::game::registerFontType<FontObject>(*m_runtime);

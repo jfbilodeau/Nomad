@@ -368,7 +368,7 @@ end
     sourceCopy.setWidth(9);
     BOOST_TEST(sprite->getSource().getWidth() == 5);
     VirtualMachine caller(&runtime);
-    const generated::game::Texture replacementValue(caller, replacement.get());
+    const generated::game::Image replacementValue(caller, replacement.get());
     const std::array arguments{descriptor.toValue(caller), replacementValue.toValue(caller)};
     const Interpreter interpreter(caller);
     BOOST_CHECK_NO_THROW((void)interpreter.runFunction(

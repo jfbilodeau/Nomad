@@ -9,6 +9,7 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/game/resource/AudioObject.hpp>
+#include <nomad/game/resource/Texture.hpp>
 
 #include <nomad/generated/game/Bindings.hpp>
 
@@ -28,7 +29,9 @@ inline SourceBatch loadGameEntitySources(const bool includeFont = false, const b
     });
     std::erase_if(sources.sources, [includeFont, includeAudio](const ScriptSource& source) {
         return source.scriptName != "$game.body" && source.scriptName != "$game.entity" &&
-            (!includeFont || (source.scriptName != "$game.font" && source.scriptName != "$game.game")) &&
+            (!includeFont ||
+                (source.scriptName != "$game.font" && source.scriptName != "$game.game" &&
+                    source.scriptName != "$game.image")) &&
             (!includeAudio || source.scriptName != "$game.audio");
     });
 
@@ -42,14 +45,22 @@ inline void compileGameEntity(Runtime& runtime) {
         runtime.getTypeManager().hasNativeClassFactory("Font");
     const auto includeAudio = runtime.getTypeByName("Audio") == nullptr &&
         runtime.getTypeManager().hasNativeClassFactory("Audio");
-    compiler->registerSources(&context, loadGameEntitySources(
+    auto sources = loadGameEntitySources(
         includeFont,
         includeAudio
-    ));
+    );
+    if (runtime.getTypeByName("Image") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.image";
+        });
+    }
+
+    compiler->registerSources(&context, sources);
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity declaration compilation failed"));
     if (includeFont) {
+        generated::game::bindImageMembers<Texture>(runtime);
         generated::game::bindGameHubMembers<Game>(runtime);
     }
 

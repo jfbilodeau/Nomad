@@ -140,6 +140,7 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     compiler->registerPhaseHook([game](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
             generated::game::bindAudioMembers<AudioObject>(*context->getRuntime());
+            generated::game::bindImageMembers<Texture>(*context->getRuntime());
             game->registerFontFunctions();
         }
     });
@@ -148,7 +149,7 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     });
     std::erase_if(sources.sources, [](const auto& source) {
         return source.scriptName != "$game.audio" && source.scriptName != "$game.font" &&
-            source.scriptName != "$game.game";
+            source.scriptName != "$game.game" && source.scriptName != "$game.image";
     });
     sources.sources.push_back({"fontReference", {"font-reference.nomad",
         "fun loadFontReference\nreturn game.loadFont \"font.ttf\" 13\nend\n"

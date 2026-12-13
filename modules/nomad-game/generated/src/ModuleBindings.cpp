@@ -45,7 +45,11 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             auto returnValue = gameForeignImplementation::invokeLoadImage(*machine, imageNameArgument);
-            machine->setIntegerResult(returnValue);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
         });
     }
 

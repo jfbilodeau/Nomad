@@ -3603,8 +3603,8 @@ auto& game = hub.getNative();
 `game.loadAudio`, `game.loadFont`, and `game.loadImage` delegate to their native
 Game methods with the caller VM. Audio loading returns an owning handle to a
 new instance of the named preloaded sound effect. Image loading appends `.png`
-to the supplied name and returns an integer texture ID; repeated loads create
-separate textures and IDs. Font
+to the supplied name and returns an `Image` handle to the native Texture;
+repeated loads create separate resources. Font
 loading keeps its existing arguments and ownership. A separately C++-owned Game
 remains available through its native creation APIs, but is not automatically
 adopted by the source hub.
@@ -4123,7 +4123,7 @@ module's hooks, including its application-shutdown callback.
 Game initialization registers the native Texture, PhysicsWorld, PhysicsBody,
 Font, and Audio type factories
 before source compilation. Standalone hosts without a Game register
-`generated::game::registerTextureType<nomad::Texture>(runtime)`,
+`generated::game::registerImageType<nomad::Texture>(runtime)`,
 `generated::game::registerPhysicsWorldType<nomad::PhysicsWorld>(runtime)`,
 `generated::game::registerPhysicsBodyType<nomad::PhysicsBody>(runtime)`,
 `generated::game::registerFontType<nomad::FontObject>(runtime)`, and
@@ -4504,7 +4504,7 @@ trusted generated bindings. There is no separate native metadata store.
 
 Native `Sprite` construction takes `Game&`, a name, a real `TextureRef`, and the
 two native integer rectangles. The Game must have an attached execution VM and
-the compiled game module declarations, including `Sprite`, `Texture`, and
+the compiled game module declarations, including `Sprite`, `Image`, and
 integer geometry, matching the generated bindings. Bind native implementations
 before use. Construction executes the actual Nomad Sprite constructor.
 
@@ -4625,22 +4625,22 @@ creation, GPU use, and final release follow SDL's existing rendering-thread
 requirements. Retained invalid texture objects still count in
 `system.objectCount`; that count does not measure GPU allocations.
 
-Compile the game module's `foreign class Texture` declaration and bind its
+Compile the game module's `foreign class Image` declaration and bind its
 generated direct-native members before exposing textures to Nomad. ModuleHost
 does this automatically. `Game::createForRuntime` and `Game::createHeadless`
 register the native type factory before source compilation.
 
 Standalone hosts without a Game register
-`generated::game::registerTextureType<nomad::Texture>(runtime)` before compiling
+`generated::game::registerImageType<nomad::Texture>(runtime)` before compiling
 the game declarations, then call `bindGameTypes(runtime)` afterward.
 The four source properties are read-only: `name:string`, `width:int`,
 `height:int`, and `valid:bool`. The foreign class declares no constructor;
-neither source code nor generated C++ handles can construct a separate Texture.
+neither source code nor generated C++ handles can construct a separate Image.
 
 Wrap the existing native object instead of constructing a separate resource:
 
 ```cpp
-const nomad::generated::game::Texture view(machine, texture.get());
+const nomad::generated::game::Image view(machine, texture.get());
 const auto argument = view.toValue(machine);
 ```
 
@@ -4651,9 +4651,12 @@ with a caller VM after Game shutdown; validity becomes false but metadata is
 preserved. These metadata getters do not create or retain a Game/renderer.
 They reject a fabricated source object that is not backed by a native texture.
 
-Rebuild C++ consumers for these ownership and constructor-signature changes.
-The source interface does not add a loader or change `game.loadImage` and its
-integer IDs.
+`game.loadImage` returns this same kind of Image handle rather than an integer
+ID. `TextureManager::registerTexture(name)` returns a `TextureRef` retained in
+the existing native catalog. C++ Texture remains the resource implementation;
+Nomad `Image` replaces `Texture` as its source-facing type, including Sprite's
+texture parameter. Rebuild C++ consumers for the renamed generated bindings and
+object-returning loader signatures.
 
 ## Persistent interpretation
 

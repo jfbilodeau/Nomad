@@ -5,7 +5,7 @@
 namespace nomad {
 
 TextureType::TextureType(Runtime* runtime, const TypeId id):
-    ClassType(runtime, id, "Texture", ClassMode::Closed)
+    ClassType(runtime, id, "Image", ClassMode::Closed)
 {}
 
 } // namespace nomad

@@ -5911,13 +5911,52 @@ Stop after this increment for review. Next review the Image/Texture contract
 before changing game.loadImage's return type; Game module-startup simplification
 remains a separate reviewed change.
 
+##### Native-backed Image return
+
+The user approved reusing the existing native Texture as Nomad Image rather
+than adding a second wrapper or copying resource state. The source type is
+renamed from Texture to Image, including Sprite's texture parameter; the native
+Texture implementation and Sprite's texture member name are unchanged.
+
+Image keeps the existing read-only name, width, height, and valid properties
+and declares no constructor. game.loadImage now returns an Image. The native
+TextureManager registration returns a strong reference to the resource held in
+its existing catalog instead of exposing an integer ID.
+
+The loader still appends .png, creates a separate resource for every call, and
+reports missing-file errors without partial catalog registration. Script and
+generated host handles reference the same native Texture. Game shutdown
+invalidates GPU access while retained name/dimension metadata remains readable;
+no handle retains Game or its renderer.
+
+Generated registrations and directly dependent native/host consumers use Image.
+Selective source fixtures include the Image declaration needed by the Game hub.
+Source tests cover metadata and alias return, repeated loads, failure recovery,
+and post-shutdown faults; generated host invocation and existing Sprite/resource
+ownership tests verify native identity and compatible bindings.
+
+Validation is blocked:
+
+- The existing game startup/resource and binding CTest baselines passed before
+  implementation. Image source analysis and binding generation succeeded, and
+  whitespace checks passed.
+- The first build stopped during CMake configuration with ExternalProject
+  configure_file failures before compiling the changed C++.
+- A retry with the other installed CMake progressed through dependency
+  population but failed generation because Boost source files were missing,
+  leaving boost_atomic, boost_charconv, boost_chrono, boost_container,
+  boost_context, boost_date_time, and boost_filesystem without sources.
+- Stop after these two failed attempts. The Image code, tests, and generated
+  bindings are persistent, but the new runtime behavior is not yet verified.
+  Do not treat previous binary tests as validation of these edits.
+
+Next restore a working dependency/build configuration and complete Image
+compilation and runtime validation. After that review Game module loading and
+ordinary host compilation before removing special compilation hooks; do not
+redesign that lifecycle in this Image increment.
+
 ##### Pending migration follow-ups
 
-- Change game.loadImage to return an Image object instead of an int. This
-  supersedes the earlier integer-return scope for a future reviewed increment;
-  the current API remains unchanged until that migration. Review the existing
-  Texture/resource interfaces before choosing Image's members and relationship
-  to Texture, so loading, native resources, and ownership are not duplicated.
 - Review moving function, method, property, type, and parameter documentation
   from C++ registrations into Nomad declarations. Check existing documentation
   metadata and generation first, agree any required source documentation syntax,

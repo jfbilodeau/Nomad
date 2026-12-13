@@ -22,7 +22,7 @@ generated::game::Sprite createSpriteDescriptor(
     const Rectangle& frame
 ) {
     auto& machine = game.getVirtualMachine();
-    const generated::game::Texture textureValue(machine, texture.get());
+    const generated::game::Image textureValue(machine, texture.get());
     const auto sourceValue = generated::game::Rectangle::create(
         machine,
         source.getLeft(),

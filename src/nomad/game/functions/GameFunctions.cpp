@@ -259,7 +259,7 @@ generated::game::Font Game::loadFont(
     return generated::game::Font(machine, font.get());
 }
 
-NomadInteger Game::loadImage(
+generated::game::Image Game::loadImage(
     VirtualMachine& machine,
     const NomadString& imageName
 ) {
@@ -267,7 +267,9 @@ NomadInteger Game::loadImage(
         throw GameException("Game hub requires a caller from its Runtime");
     }
 
-    return m_resourceManager->getTextures()->registerTexture(imageName + ".png");
+    const auto texture = m_resourceManager->getTextures()->registerTexture(imageName + ".png");
+
+    return generated::game::Image(machine, texture.get());
 }
 
 } // namespace nomad

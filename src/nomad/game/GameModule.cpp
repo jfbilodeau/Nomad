@@ -111,7 +111,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
     callbacks->parse = [game, registered = false](nomad::CompilerContext* compilerContext) mutable {
         if (!registered && !compilerContext->hasError()) {
-            nomad::generated::game::bindTextureMembers<nomad::Texture>(*compilerContext->getRuntime());
+            nomad::generated::game::bindImageMembers<nomad::Texture>(*compilerContext->getRuntime());
             nomad::generated::game::bindPhysicsWorldMembers<nomad::PhysicsWorld>(*compilerContext->getRuntime());
             nomad::generated::game::bindPhysicsBodyMembers<nomad::PhysicsBody>(*compilerContext->getRuntime());
             nomad::generated::game::bindFontMembers<nomad::FontObject>(*compilerContext->getRuntime());

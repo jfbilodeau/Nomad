@@ -226,22 +226,18 @@ void TextureManager::unregisterLiveTexture(Texture* texture) noexcept {
     std::erase(m_liveTextures, texture);
 }
 
-NomadId TextureManager::registerTexture(const NomadString& textureName) {
+TextureRef TextureManager::registerTexture(const NomadString& textureName) {
     log::debug("Loading texture: " + textureName);
 
-    const NomadString file_name = m_resources->makeResourcePath(textureName);
+    const auto fileName = m_resources->makeResourcePath(textureName);
 
-    auto texture_id = toNomadId(m_textures.size());
-
-    m_textures.emplace_back(
+    return m_textures.emplace_back(
         TextureRef::adopt(new Texture(
             textureName,
-            file_name,
+            fileName,
             *m_resources->getGame()
         ))
     );
-
-    return texture_id;
 }
 
 const Texture* TextureManager::getTexture(NomadId textureId) const {

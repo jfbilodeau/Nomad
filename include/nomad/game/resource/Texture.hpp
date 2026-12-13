@@ -96,7 +96,7 @@ public:
     TextureManager& operator=(TextureManager&&) = delete;
     ~TextureManager();
 
-    [[nodiscard]] NomadId registerTexture(const NomadString& textureName);
+    [[nodiscard]] TextureRef registerTexture(const NomadString& textureName);
     [[nodiscard]] const Texture* getTexture(NomadId textureId) const;
     [[nodiscard]] const Texture* getTextureByName(const NomadString& textureName) const;
     [[nodiscard]] NomadIndex getTextureCount() const;

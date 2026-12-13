@@ -147,17 +147,21 @@ BOOST_AUTO_TEST_CASE(game_hub_owns_native_resources_until_runtime_teardown) {
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
-BOOST_AUTO_TEST_CASE(source_game_image_loader_preserves_ids_and_recovers_after_failure) {
+BOOST_AUTO_TEST_CASE(source_game_image_loader_returns_native_images_and_recovers_after_failure) {
     const TestDirectory directory("nomad_source_game_image_loader");
     writeTextCatalogue(directory);
     writePng(directory, "images/icon.png");
     directory.write("scripts/main.nomad",
         "fun loadImageReference\n"
         "first = game.loadImage \"images/icon\"\n"
+        "alias = first\n"
         "second = game.loadImage \"images/icon\"\n"
-        "assert first >= 0\n"
-        "assert second == first + 1\n"
-        "return first\n"
+        "assert first.name == \"images/icon.png\"\n"
+        "assert alias.width == 2\n"
+        "assert alias.height == 2\n"
+        "assert first.valid\n"
+        "assert second.valid\n"
+        "return alias\n"
         "end\n"
         "fun loadMissingImageReference\n"
         "return game.loadImage \"images/missing\"\n"
@@ -173,16 +177,19 @@ BOOST_AUTO_TEST_CASE(source_game_image_loader_preserves_ids_and_recovers_after_f
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
     runtime->initializeScripts();
-    auto& game = generated::game::GameHubInstance<Game>::getInstance(*runtime).getNative();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(*runtime);
+    auto& game = hub.getNative();
     auto* textures = game.getResources()->getTextures();
     const auto texturesBefore = textures->getTextureCount();
     const Interpreter interpreter(*host->getVirtualMachine());
     const auto loadImage = runtime->getScriptFunctionId("loadImageReference");
-    const auto imageId = interpreter.runFunction(loadImage, {}).getValue().getIntegerValue();
-    BOOST_TEST(imageId == static_cast<NomadInteger>(texturesBefore));
+    const auto image = interpreter.runFunction(loadImage, {});
+    BOOST_TEST(image.getType() == runtime->getTypeByName("Image"));
     BOOST_TEST(textures->getTextureCount() == texturesBefore + 2);
-    const auto* texture = textures->getTexture(toNomadId(imageId));
+    auto* texture = dynamic_cast<Texture*>(image.getValue().getObjectValue());
     BOOST_REQUIRE(texture != nullptr);
+    BOOST_TEST(texture == textures->getTexture(toNomadId(texturesBefore)));
+    BOOST_TEST(texture != textures->getTexture(toNomadId(texturesBefore + 1)));
     BOOST_TEST(texture->getName() == "images/icon.png");
     BOOST_TEST(texture->getWidth() == 2);
     BOOST_TEST(texture->getHeight() == 2);
@@ -196,9 +203,30 @@ BOOST_AUTO_TEST_CASE(source_game_image_loader_preserves_ids_and_recovers_after_f
         }
     );
     BOOST_TEST(textures->getTextureCount() == texturesBefore + 2);
-    const auto recoveredId = interpreter.runFunction(loadImage, {}).getValue().getIntegerValue();
-    BOOST_TEST(recoveredId == imageId + 2);
+    const auto recovered = interpreter.runFunction(loadImage, {});
+    BOOST_TEST(recovered.getType() == runtime->getTypeByName("Image"));
+    BOOST_TEST(recovered.getValue().getObjectValue() != texture);
     BOOST_TEST(textures->getTextureCount() == texturesBefore + 4);
+    const generated::game::gameHub bindings(*host->getVirtualMachine());
+    const auto direct = bindings.invokeLoadImage(*host->getVirtualMachine(), "images/icon");
+    BOOST_TEST(direct.toValue(*host->getVirtualMachine()).getValue().getObjectValue() ==
+        textures->getTexture(toNomadId(texturesBefore + 4)));
+    BOOST_TEST(textures->getTextureCount() == texturesBefore + 5);
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+    BOOST_TEST(!texture->getValid());
+    BOOST_TEST(texture->getName() == "images/icon.png");
+    BOOST_TEST(texture->getWidth() == 2);
+    BOOST_TEST(texture->getHeight() == 2);
+    BOOST_TEST(!direct.getValid(*host->getVirtualMachine()));
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.runFunction(loadImage, {}),
+        NomadException,
+        [](const auto& error) {
+            return NomadString(error.what()).find("has no active native implementation") != NomadString::npos;
+        }
+    );
 }
 
 BOOST_AUTO_TEST_CASE(game_borrows_the_host_machine_without_owning_its_lifetime) {

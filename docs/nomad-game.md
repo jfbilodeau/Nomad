@@ -38,9 +38,9 @@ The API uses the `game`, `game.audio`, `game.music`, `game.debug`,
 `game.debug.console`, and `game.debug.draw` hubs. Scripts can extend these open
 hubs with their own declarations.
 
-## Texture references
+## Image references
 
-The root `Texture` class describes an existing native texture. References share
+The root `Image` class describes an existing native texture. References share
 the same resource rather than copying its pixels. A source
 [Sprite descriptor](sprites.md#sprite-descriptors) exposes its texture through
 the `texture` field.
@@ -53,14 +53,19 @@ the `texture` field.
 | `valid` | `bool` | Whether the GPU texture is still available |
 
 ```nomad
-fun describeTexture texture:Texture
-    return $"{texture.name}: {texture.width}x{texture.height}"
+fun describeImage image:Image
+    return $"{image.name}: {image.width}x{image.height}"
 end
 ```
 
-Texture values are supplied by the embedding host. The foreign class declares no constructor;
-there is no new loader or GPU-operation API in this interface.
-`game.loadImage` continues to return its existing integer IDs.
+`game.loadImage name` loads `name + ".png"` and returns an Image object.
+Each call creates a separate image, including repeated names. Missing files
+raise a runtime error. Images may also be supplied by the embedding host; the
+foreign class declares no constructor or GPU-operation methods.
+
+`Image` replaces the former Nomad `Texture` type, and `game.loadImage` no longer
+returns an integer ID. Sprite's `texture` field now has type Image; its name and
+native resource are unchanged.
 
 Retaining a reference does not keep the Game or renderer alive. After Game
 shutdown, `valid` is false while the name and dimensions remain readable.

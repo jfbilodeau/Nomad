@@ -19,7 +19,7 @@ open hub game
     ## ---
     ## - imageName: Resource name without the .png extension.
     ##
-    ## An integer texture ID. Each call loads a separate texture,
+    ## An Image object. Each call loads a separate image,
     ## including repeated calls with the same name.
-    foreign fun loadImage imageName:string return int
+    foreign fun loadImage imageName:string return Image
 end

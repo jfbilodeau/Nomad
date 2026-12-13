@@ -51,6 +51,7 @@ using WindowObjectRef = Reference<WindowObject>;
 namespace generated::game {
 class Audio;
 class Font;
+class Image;
 }
 
 class GameException final : public NomadException {
@@ -99,7 +100,7 @@ public:
         const NomadString& fontName,
         NomadInteger fontSize
     );
-    [[nodiscard]] NomadInteger loadImage(
+    [[nodiscard]] generated::game::Image loadImage(
         VirtualMachine& machine,
         const NomadString& imageName
     );

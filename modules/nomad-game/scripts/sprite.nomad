@@ -1,5 +1,5 @@
 class Sprite
-    private init name:string texture:Texture source:Rectangle frame:Rectangle
+    private init name:string texture:Image source:Rectangle frame:Rectangle
         this.name = name
         this.texture = texture
         this.source = source
