@@ -383,12 +383,12 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
     TestDirectory directory("nomad_lsp_foreign_declarations");
     const auto uri = uriFor(directory.getPath() / "foreign.nomad");
     const NomadString source =
-        "## Measures **amount**.\n## ---\n## amount :The _input_.\n"
-        "## ---\n## The measured result.\n"
+        "## Measures **amount**.\n## ---\n## - amount :The _input_.\n"
+        "##\n## The measured result.\n"
         "foreign fun measure amount:int return float\n"
         "foreign class Counter\nforeign init number:int\nforeign prop value:int\nset\n"
-        "## Reads a native value.\n## ---\n## amount: The native input.\n"
-        "## ---\n## The native result.\n"
+        "## Reads a native value.\n## ---\n## - amount: The native input.\n"
+        "## The native result.\n"
         "foreign fun read amount:int return int\nend\n"
         "counter = new Counter 1\nmeasured = measure 4\n"
         "result = counter.read 3\nvisible = counter.value\n";
@@ -444,11 +444,11 @@ BOOST_AUTO_TEST_CASE(script_callable_documentation_appears_in_hover_and_signatur
     const auto uri = uriFor(directory.getPath() / "documented.nomad");
     const NomadString source =
         "## Echoes **a value**.\n##\n## Another paragraph.\n"
-        "## ---\n## value: The _input_.\n## ---\n## The echoed result.\n"
+        "## ---\n## - value: The _input_.\n##\n## The echoed result.\n"
         "fun documentedEcho value:int\nreturn value\nend\n"
         "class Reader\n"
-        "## Reads a script value.\n## ---\n## value :The script input.\n"
-        "## ---\n## The script result.\n"
+        "## Reads a script value.\n## ---\n## - value :The script input.\n"
+        "## The script result.\n"
         "fun read value:int\nreturn value\nend\nend\n"
         "result = documentedEcho 4\nreader = new Reader\nvalue = reader.read 5\n";
     std::istringstream input(start() + frame(openDocument(uri, source)) +

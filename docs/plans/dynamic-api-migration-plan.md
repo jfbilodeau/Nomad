@@ -5730,6 +5730,53 @@ Stop after this increment for review. Next source-declare AudioCompletion and
 Audio.playOnceThen while preserving the previously agreed Game-context capture
 and completion/cancellation contract.
 
+##### Documentation list refinement
+
+The user approved replacing the initial two-separator layout with one ---
+separator after the callable description. Parameter documentation is a leading
+dashed list using - name: labels. Indented lines continue the current
+parameter, and blank lines may occur between entries or before return text.
+The first non-blank, unindented non-parameter line starts the return description.
+Once it starts, remaining text is ordinary Markdown, including lists.
+
+Parameterless callables treat everything after the separator as return
+documentation. A callable with parameters may also omit its parameter list.
+Extra separators, duplicate entries, and unknown leading parameter names
+produce explicit diagnostics.
+
+Only source parsing, examples, and tests change. Callable metadata, API
+generation, hover, and signature-help output retain their existing shapes.
+The Game loader documentation uses the refined format.
+
+The parser is built before migrating the Game source, then its retained
+binding fingerprint is regenerated before building consumers. This avoids
+using the old parser for the new format or bypassing CMake freshness checks.
+
+Focused coverage includes immediate and blank-separated return text, blank
+lines within parameter lists, indented nested lists, parameterless and
+return-only documentation, and return lists that must not become parameter
+entries. Existing native/generic and editor tests use the new format.
+
+Validation completed with GCC only:
+
+- The language/parser target built before the source migration. After
+  regenerating the Game inventory, the nomad_test, CLI, and runtime targets built.
+- Five focused cases and 176 assertions passed, including blank lines, immediate
+  return text, nested parameter lists, return-only and parameterless
+  documentation, diagnostics, and unchanged native/generic/editor metadata.
+- The language, binding, tooling, and game startup/text CTest shards passed
+  together. The ordinary Nomad suite passed 136 cases and 619 expectations.
+- The package-smoke project passed normal module loading. Generated Game API
+  documentation preserves separate parameter help and return descriptions;
+  refreshed strict MkDocs passed.
+- Game binding freshness and whitespace passed. Regenerated grammar is
+  unchanged. No signature-help or callable metadata code was modified.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after this refinement for review. Next resume the AudioCompletion and
+Audio.playOnceThen source migration without changing Game-context capture or
+cancellation.
+
 ##### Pending migration follow-ups
 
 - Change game.loadImage to return an Image object instead of an int. This

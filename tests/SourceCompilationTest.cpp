@@ -628,12 +628,15 @@ BOOST_AUTO_TEST_CASE(source_callable_documentation_preserves_markdown_and_named_
         "##\n"
         "## A second _paragraph_.\n"
         "## ---\n"
-        "## first: The first _value_.\n"
+        "## - first: The first _value_.\n"
         "##   It can continue on another line.\n"
+        "##   - second: Nested detail, not another parameter.\n"
         "##\n"
         "##   Or another paragraph.\n"
-        "## second :The second value.\n"
-        "## ---\n"
+        "##\n"
+        "## - second :The second value.\n"
+        "##\n"
+        "##\n"
         "## The **sum**.\n"
         "##\n"
         "## Return text can have paragraphs too.\n"
@@ -641,7 +644,18 @@ BOOST_AUTO_TEST_CASE(source_callable_documentation_preserves_markdown_and_named_
         "## Reads the answer.\n"
         "## ---\n"
         "## The answer is **42**.\n"
+        "##\n"
+        "## - answer: Return Markdown, not a parameter.\n"
         "fun documentedAnswer\nreturn 42\nend\n"
+        "## Returns the supplied value.\n"
+        "## ---\n"
+        "## The unchanged value.\n"
+        "fun returnsOnly value:int\nreturn value\nend\n"
+        "## Describes the result with a list.\n"
+        "## ---\n"
+        "## - The returned value.\n"
+        "## - value: Still return Markdown, not parameter help.\n"
+        "fun returnList value:int\nreturn value\nend\n"
         "## Copies a value.\n"
         "fun describedOnly value:int\nreturn value\nend\n"
         "## This block is detached.\n"
@@ -661,12 +675,21 @@ BOOST_AUTO_TEST_CASE(source_callable_documentation_preserves_markdown_and_named_
     BOOST_REQUIRE(sum != nullptr);
     BOOST_TEST(sum->getDoc() == "Adds **two values**.\nThe description continues.\n\nA second _paragraph_.");
     BOOST_TEST(sum->getParameters()[0].doc ==
-        "The first _value_.\n  It can continue on another line.\n\n  Or another paragraph.");
+        "The first _value_.\n  It can continue on another line.\n"
+        "  - second: Nested detail, not another parameter.\n\n  Or another paragraph.");
     BOOST_TEST(sum->getParameters()[1].doc == "The second value.");
     BOOST_TEST(sum->getReturnDoc() == "The **sum**.\n\nReturn text can have paragraphs too.");
     const auto* answer = runtime.getScriptFunction(runtime.getScriptFunctionId("documentedAnswer"));
     BOOST_TEST(answer->getDoc() == "Reads the answer.");
-    BOOST_TEST(answer->getReturnDoc() == "The answer is **42**.");
+    BOOST_TEST(answer->getReturnDoc() ==
+        "The answer is **42**.\n\n- answer: Return Markdown, not a parameter.");
+    const auto* returnsOnly = runtime.getScriptFunction(runtime.getScriptFunctionId("returnsOnly"));
+    BOOST_TEST(returnsOnly->getParameters()[0].doc.empty());
+    BOOST_TEST(returnsOnly->getReturnDoc() == "The unchanged value.");
+    const auto* returnList = runtime.getScriptFunction(runtime.getScriptFunctionId("returnList"));
+    BOOST_TEST(returnList->getParameters()[0].doc.empty());
+    BOOST_TEST(returnList->getReturnDoc() ==
+        "- The returned value.\n- value: Still return Markdown, not parameter help.");
     const auto* described = runtime.getScriptFunction(runtime.getScriptFunctionId("describedOnly"));
     BOOST_TEST(described->getDoc() == "Copies a value.");
     BOOST_TEST(described->getParameters()[0].doc.empty());
@@ -691,26 +714,26 @@ BOOST_AUTO_TEST_CASE(source_and_foreign_members_share_callable_documentation) {
     auto compiler = runtime.createCompiler();
     const SourceBatch sources{{{"memberDocumentation", {"members.nomad",
         "class Counter\n"
-        "## Creates a counter.\n## ---\n## initial: Initial value.\n"
+        "## Creates a counter.\n## ---\n## - initial: Initial value.\n"
         "init initial:int\nend\n"
-        "## Reads a **class** value.\n## ---\n## amount: Value to read.\n"
-        "## ---\n## The class result.\n"
+        "## Reads a **class** value.\n## ---\n## - amount: Value to read.\n"
+        "## The class result.\n"
         "fun read amount:int\nreturn amount\nend\nend\n"
         "struct Snapshot\n"
-        "## Creates a snapshot.\n## ---\n## initial :Initial value.\n"
+        "## Creates a snapshot.\n## ---\n## - initial :Initial value.\n"
         "init initial:int\nend\n"
-        "## Reads a **struct** value.\n## ---\n## amount: Value to read.\n"
-        "## ---\n## The struct result.\n"
+        "## Reads a **struct** value.\n## ---\n## - amount: Value to read.\n"
+        "##\n## The struct result.\n"
         "fun read amount:int\nreturn amount\nend\nend\n"
         "foreign class NativeCounter\n"
-        "## Creates a native counter.\n## ---\n## initial: Initial native value.\n"
+        "## Creates a native counter.\n## ---\n## - initial: Initial native value.\n"
         "foreign init initial:int\n"
-        "## Reads a **native** value.\n## ---\n## amount: Native value to read.\n"
-        "## ---\n## The native result.\n"
+        "## Reads a **native** value.\n## ---\n## - amount: Native value to read.\n"
+        "## The native result.\n"
         "foreign fun read amount:int return int\nend\n"
         "hub documentedApi\n"
-        "## Keeps a generic value.\n## ---\n## value: The value to keep.\n"
-        "## ---\n## The unchanged value.\n"
+        "## Keeps a generic value.\n## ---\n## - value: The value to keep.\n"
+        "##\n## The unchanged value.\n"
         "foreign fun keep value:T return T\nend\n"
         "value = documentedApi.keep 42\n"
     }}}, {}};
@@ -761,8 +784,8 @@ BOOST_AUTO_TEST_CASE(source_and_foreign_members_share_callable_documentation) {
 BOOST_AUTO_TEST_CASE(callable_documentation_reports_invalid_sections) {
     for (const auto* source : {
         "## Description.\n## ---\n## Result.\n## ---\n## Extra.\nfun answer\nreturn 42\nend\n",
-        "## Description.\n## ---\n## missing: Not a parameter.\nfun read value:int\nreturn value\nend\n",
-        "## Description.\n## ---\n## value: First.\n## value: Duplicate.\nfun read value:int\nreturn value\nend\n"
+        "## Description.\n## ---\n## - missing: Not a parameter.\nfun read value:int\nreturn value\nend\n",
+        "## Description.\n## ---\n## - value: First.\n## - value: Duplicate.\nfun read value:int\nreturn value\nend\n"
     }) {
         const auto runtimeOwner = Runtime::create();
         auto compiler = runtimeOwner->createCompiler();

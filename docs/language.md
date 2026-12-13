@@ -78,33 +78,40 @@ or constructor declaration, including `foreign` declarations. Documentation
 supports basic Markdown, including **bold**, _italics_, links, lists, and
 paragraphs.
 
-Use a line containing `## ---` to separate the description, parameter
-descriptions, and return description. A bare `##` is a blank Markdown line,
-not a section separator.
+Use at most one `## ---` line to separate the callable description from its
+parameter and return documentation. Parameters form a leading dashed list;
+return text follows that list. A bare `##` is a blank Markdown line, not a
+section separator.
 
 ```nomad
 ## Adds **two values**.
 ##
 ## The arguments are ordinary integers.
 ## ---
-## first: The first value.
-## second :The second value.
-## ---
+## - first: The first value.
+## - second :The second value.
+##
 ## The sum of the arguments.
 fun add first:int second:int
     return first + second
 end
 ```
 
-Parameter descriptions use the names from the declaration; whitespace around
-the colon is ignored. Text continues until the next declared parameter label
-or section separator. Types come from the declaration and need not be repeated.
-Descriptions can span lines and paragraphs.
+Parameter entries start with `- name:` at the beginning of the documentation
+line, after the `##` prefix and its optional space. Names come from the
+declaration; whitespace around the colon is ignored. Indent continuation lines,
+including nested Markdown lists, to keep them with that parameter. Blank lines
+may appear between parameter entries and before the return description.
+Types come from the declaration and need not be repeated.
 
-Sections after the description are optional. For a callable with parameters,
-leave an empty parameter section when documenting only its return value.
-For a parameterless callable, omit the parameter section and use one separator
-between the description and return text:
+The first non-blank, unindented line that is not a parameter entry begins the
+return description. After that, all remaining text is Markdown, including
+paragraphs and lists. Return text can immediately follow the parameter list
+or be separated by any number of blank documentation lines.
+
+Documentation after the separator is optional. If no parameter list is supplied,
+the text describes the return value. For a parameterless callable, everything
+after the separator is return documentation:
 
 ```nomad
 ## Reads the answer.
@@ -115,8 +122,8 @@ fun answer
 end
 ```
 
-Extra sections, duplicate parameter labels, or a parameter section that does
-not start with a declared parameter label produce compiler diagnostics.
+A second separator, duplicate parameter entries, or unknown names in the leading
+parameter list produce compiler diagnostics.
 Only the adjacent `##` block belongs to the declaration; an ordinary comment or
 blank source line breaks that association.
 
