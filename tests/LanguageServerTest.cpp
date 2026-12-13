@@ -383,8 +383,12 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
     TestDirectory directory("nomad_lsp_foreign_declarations");
     const auto uri = uriFor(directory.getPath() / "foreign.nomad");
     const NomadString source =
+        "## Measures **amount**.\n## ---\n## amount :The _input_.\n"
+        "## ---\n## The measured result.\n"
         "foreign fun measure amount:int return float\n"
         "foreign class Counter\nforeign init number:int\nforeign prop value:int\nset\n"
+        "## Reads a native value.\n## ---\n## amount: The native input.\n"
+        "## ---\n## The native result.\n"
         "foreign fun read amount:int return int\nend\n"
         "counter = new Counter 1\nmeasured = measure 4\n"
         "result = counter.read 3\nvisible = counter.value\n";
@@ -394,6 +398,8 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
         symbolRequest(12, "textDocument/hover", uri, source, "counter.value", 10) +
         symbolRequest(13, "textDocument/signatureHelp", uri, source, "foreign fun measure", 19) +
         symbolRequest(14, "textDocument/completion", uri, source, "counter.value", 9) +
+        symbolRequest(15, "textDocument/hover", uri, source, "measure 4", 3) +
+        symbolRequest(16, "textDocument/hover", uri, source, "counter.read 3", 10) +
         finish());
     std::ostringstream output;
     std::ostringstream errors;
@@ -409,14 +415,75 @@ BOOST_AUTO_TEST_CASE(source_foreign_signatures_and_properties_are_available_with
     const auto& function = replies.at(10).at("result").as_object().at("signatures").as_array();
     BOOST_REQUIRE(function.size() == 1U);
     BOOST_TEST(function[0].as_object().at("label").as_string() == "measure amount:int -> float");
+    BOOST_TEST(function[0].as_object().at("documentation").as_object().at("value").as_string() ==
+        "Measures **amount**.\n\n**Returns**\n\nThe measured result.");
+    BOOST_TEST(function[0].as_object().at("parameters").as_array()[0].as_object()
+        .at("documentation").as_object().at("value").as_string() == "The _input_.");
     const auto& method = replies.at(11).at("result").as_object().at("signatures").as_array();
     BOOST_REQUIRE(method.size() == 1U);
     BOOST_TEST(method[0].as_object().at("label").as_string() == "Counter.read amount:int -> int");
+    BOOST_TEST(method[0].as_object().at("documentation").as_object().at("value").as_string() ==
+        "Reads a native value.\n\n**Returns**\n\nThe native result.");
     BOOST_TEST(json::serialize(replies.at(12).at("result")).find("Counter.value:int") != NomadString::npos);
     BOOST_TEST(replies.at(13).at("result").is_null());
     const auto& completions = replies.at(14).at("result").as_object().at("items").as_array();
     BOOST_REQUIRE(completions.size() == 1U);
     BOOST_TEST(completions[0].as_object().at("label").as_string() == "value");
+    const auto functionHover = json::serialize(replies.at(15).at("result"));
+    BOOST_TEST(functionHover.find("Measures **amount**.") != NomadString::npos);
+    BOOST_TEST(functionHover.find("The _input_.") != NomadString::npos);
+    BOOST_TEST(functionHover.find("The measured result.") != NomadString::npos);
+    const auto methodHover = json::serialize(replies.at(16).at("result"));
+    BOOST_TEST(methodHover.find("Reads a native value.") != NomadString::npos);
+    BOOST_TEST(methodHover.find("The native input.") != NomadString::npos);
+    BOOST_TEST(methodHover.find("The native result.") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(script_callable_documentation_appears_in_hover_and_signature_help) {
+    const TestDirectory directory("nomad_lsp_source_documentation");
+    const auto uri = uriFor(directory.getPath() / "documented.nomad");
+    const NomadString source =
+        "## Echoes **a value**.\n##\n## Another paragraph.\n"
+        "## ---\n## value: The _input_.\n## ---\n## The echoed result.\n"
+        "fun documentedEcho value:int\nreturn value\nend\n"
+        "class Reader\n"
+        "## Reads a script value.\n## ---\n## value :The script input.\n"
+        "## ---\n## The script result.\n"
+        "fun read value:int\nreturn value\nend\nend\n"
+        "result = documentedEcho 4\nreader = new Reader\nvalue = reader.read 5\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "result = documentedEcho 4", 12) +
+        symbolRequest(11, "textDocument/signatureHelp", uri, source, "result = documentedEcho 4", 24) +
+        symbolRequest(12, "textDocument/hover", uri, source, "reader.read 5", 10) +
+        symbolRequest(13, "textDocument/signatureHelp", uri, source, "reader.read 5", 13) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) {
+            replies.emplace(message.at("id").as_int64(), message);
+        }
+    }
+
+    const auto functionHover = json::serialize(replies.at(10).at("result"));
+    BOOST_TEST(functionHover.find("Echoes **a value**.") != NomadString::npos);
+    BOOST_TEST(functionHover.find("The _input_.") != NomadString::npos);
+    BOOST_TEST(functionHover.find("The echoed result.") != NomadString::npos);
+    const auto& function = replies.at(11).at("result").as_object().at("signatures").as_array()[0].as_object();
+    BOOST_TEST(function.at("documentation").as_object().at("value").as_string() ==
+        "Echoes **a value**.\n\nAnother paragraph.\n\n**Returns**\n\nThe echoed result.");
+    BOOST_TEST(function.at("parameters").as_array()[0].as_object()
+        .at("documentation").as_object().at("value").as_string() == "The _input_.");
+    const auto methodHover = json::serialize(replies.at(12).at("result"));
+    BOOST_TEST(methodHover.find("Reads a script value.") != NomadString::npos);
+    BOOST_TEST(methodHover.find("The script input.") != NomadString::npos);
+    BOOST_TEST(methodHover.find("The script result.") != NomadString::npos);
+    const auto& method = replies.at(13).at("result").as_object().at("signatures").as_array()[0].as_object();
+    BOOST_TEST(method.at("documentation").as_object().at("value").as_string() ==
+        "Reads a script value.\n\n**Returns**\n\nThe script result.");
 }
 
 BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_and_annotations) {

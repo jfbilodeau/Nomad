@@ -12,6 +12,7 @@
 #include "boost/spirit/include/qi.hpp"
 #include "boost/phoenix.hpp"
 
+#include <algorithm>
 #include <sstream>
 #include <stdexcept>
 
@@ -206,6 +207,37 @@ NomadIndex Tokenizer::getTokenIndex() const {
 
 const NomadString& Tokenizer::getSource() const {
     return m_source;
+}
+
+std::vector<NomadStringView> Tokenizer::getDocumentationLines(const NomadIndex declarationLine) const {
+    if (declarationLine < m_firstLine || declarationLine - m_firstLine >= m_lines.size()) {
+        throw NomadBug("Documentation declaration line is outside its source");
+    }
+
+    auto lines = std::vector<NomadStringView>{};
+    auto lineIndex = declarationLine - m_firstLine;
+    while (lineIndex > 0) {
+        auto line = NomadStringView(m_lines[--lineIndex]);
+        const auto first = line.find_first_not_of(" \t");
+        if (first == NomadStringView::npos || !line.substr(first).starts_with("##")) {
+            break;
+        }
+
+        line.remove_prefix(first + 2);
+        if (line.starts_with(' ')) {
+            line.remove_prefix(1);
+        }
+
+        if (line.ends_with('\r')) {
+            line.remove_suffix(1);
+        }
+
+        lines.push_back(line);
+    }
+
+    std::ranges::reverse(lines);
+
+    return lines;
 }
 
 bool Tokenizer::isEndOfFile() const {

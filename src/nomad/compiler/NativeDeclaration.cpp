@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/NativeDeclaration.hpp>
 
+#include <nomad/compiler/CallableDocumentation.hpp>
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/Compiler.hpp>
@@ -520,6 +521,13 @@ bool registerNativeMember(
 
     runtime->setCallableVisibility(id, member.getVisibility());
     member.setCallableId(id);
+
+    if (
+        member.getKind() == CompositeMemberKind::Method ||
+        member.getKind() == CompositeMemberKind::Constructor
+    ) {
+        return parseCallableDocumentation(*context, *source, member.getLine(), id);
+    }
 
     return true;
 }

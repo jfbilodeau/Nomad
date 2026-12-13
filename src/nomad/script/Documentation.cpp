@@ -36,6 +36,15 @@ NomadString getCallableSignature(const Runtime* runtime, const Callable& callabl
     return signature;
 }
 
+void writeParameterDocumentation(std::ostream& out, const NomadString& documentation) {
+    for (const auto character : documentation) {
+        out << character;
+        if (character == '\n') {
+            out << "  ";
+        }
+    }
+}
+
 struct MemberDocumentationInfo {
     MemberReference id;
     MemberType memberType;
@@ -409,6 +418,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         NomadString doc;
         std::vector<Parameter> parameters;
         const Type* returnType = nullptr;
+        NomadString returnDoc = {};
         std::vector<NomadString> parameterTypeNames = {};
         NomadString returnTypeName = {};
     };
@@ -428,7 +438,8 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
                 FunctionType::Native,
                 nativeFunction->getDoc(),
                 nativeFunction->getParameters(),
-                nativeFunction->getReturnType()
+                nativeFunction->getReturnType(),
+                nativeFunction->getReturnDoc()
             );
         }
 
@@ -449,6 +460,7 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         }
 
         information.returnTypeName = function->getReturnTypeName();
+        information.returnDoc = function->getReturnDoc();
         functions.push_back(std::move(information));
     }
 
@@ -458,25 +470,13 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         if (function->isNested() || function->getQualifiedName().starts_with("$") ||
             runtime->isPropertyAccessor(function->getId()) ||
             !runtime->canAccessDeclaration(runtime->getFunctionLookupKey(function->getId()))) continue;
-        std::vector<Parameter> parameters;
-
-        for (NomadIndex i = 0; i < function->getParameterCount(); i++) {
-            auto name = function->getParameterName(toNomadId(i));
-            auto type = function->getParameterType(toNomadId(i));
-
-            parameters.emplace_back(
-                name,
-                type,
-                ""
-            );
-        }
-
         functions.emplace_back(
             function->getQualifiedName(),
             FunctionType::Script,
-            "",
-            parameters,
-            function->getReturnType()
+            function->getDoc(),
+            function->getParameters(),
+            function->getReturnType(),
+            function->getReturnDoc()
         );
     }
 
@@ -509,7 +509,8 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
                 out << "- `" << parameter.name << ":" << parameterTypeName << "`";
 
                 if (parameter.doc.empty() == false) {
-                    out << " - " << parameter.doc;
+                    out << " - ";
+                    writeParameterDocumentation(out, parameter.doc);
                 }
 
                 out << std::endl;
@@ -524,6 +525,10 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         out << "`returns " << returnTypeName << "`" << std::endl;
 
         out << std::endl;
+
+        if (!function.returnDoc.empty()) {
+            out << function.returnDoc << std::endl << std::endl;
+        }
 
         if (function.doc.empty() == false) {
             out << function.doc << std::endl;
@@ -568,8 +573,22 @@ void generateTypeDocumentation(const Runtime* runtime, std::ostream& out) {
         return getCallableSignature(runtime, *left) < getCallableSignature(runtime, *right);
     });
     std::erase_if(types, [&](const Type* type) {
-        return type->isInternal() || runtime->getInaccessibleType(type) != nullptr ||
-            (type->getDocumentation().empty() && !scriptTypes.contains(type));
+        if (type->isInternal() || runtime->getInaccessibleType(type) != nullptr) {
+            return true;
+        }
+
+        if (!type->getDocumentation().empty() || scriptTypes.contains(type)) {
+            return false;
+        }
+
+        return std::ranges::none_of(constructors, [type](const auto* constructor) {
+            return constructor->getConstructedType() == type &&
+                constructor->getVisibility() == MemberVisibility::Public &&
+                (!constructor->getDoc().empty() || !constructor->getReturnDoc().empty() ||
+                    std::ranges::any_of(constructor->getParameters(), [](const auto& parameter) {
+                        return !parameter.doc.empty();
+                    }));
+        });
     });
     std::ranges::sort(types, {}, &Type::getTypeName);
 
@@ -595,6 +614,21 @@ void generateTypeDocumentation(const Runtime* runtime, std::ostream& out) {
 
             out << std::endl << "Constructor: `new " << getCallableSignature(runtime, constructor);
             out << "` -> `" << type->getTypeName() << "`" << std::endl;
+            if (!constructor.getDoc().empty()) {
+                out << std::endl << constructor.getDoc() << std::endl;
+            }
+
+            for (const auto& parameter : constructor.getParameters()) {
+                if (!parameter.doc.empty()) {
+                    out << std::endl << "- `" << parameter.name << "` - ";
+                    writeParameterDocumentation(out, parameter.doc);
+                    out << std::endl;
+                }
+            }
+
+            if (!constructor.getReturnDoc().empty()) {
+                out << std::endl << constructor.getReturnDoc() << std::endl;
+            }
         }
     }
 
@@ -695,7 +729,8 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                 for (const auto& parameter : method->getParameters()) {
                     out << "- `" << parameter.name << ":" << getDocumentedTypeName(runtime, parameter.type) << "`";
                     if (!parameter.doc.empty()) {
-                        out << " - " << parameter.doc;
+                        out << " - ";
+                        writeParameterDocumentation(out, parameter.doc);
                     }
                     out << std::endl;
                 }
@@ -704,6 +739,10 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
             out << std::endl;
             out << "`returns " << getDocumentedTypeName(runtime, method->getReturnType()) << "`" << std::endl;
             out << std::endl;
+            if (!method->getReturnDoc().empty()) {
+                out << method->getReturnDoc() << std::endl << std::endl;
+            }
+
             if (!method->getDoc().empty()) {
                 out << method->getDoc() << std::endl;
                 out << std::endl;

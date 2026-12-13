@@ -5,6 +5,7 @@
 #include <nomad/lsp/SignatureHelp.hpp>
 
 #include <nomad/compiler/AccessPolicy.hpp>
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Parser.hpp>
@@ -89,14 +90,40 @@ std::map<NomadPath, AnalysisGroup> collectAnalysisGroups(const LanguageDocuments
 NomadPath documentPath(const NomadString& uri);
 NomadString symbolValueType(const std::vector<ApiSymbol>& symbols, const NomadString& name);
 
+NomadString getCallableHelp(const Runtime& runtime, const Callable& callable) {
+    auto documentation = callable.getDoc();
+    if (documentation.empty()) {
+        if (const auto* script = callable.asScriptCallable()) {
+            documentation = "Defined in `" + script->getPath() + "`.";
+        }
+    }
+
+    for (const auto* parameter : getSourceCallParameters(runtime, callable.getParameters())) {
+        if (parameter->doc.empty()) {
+            continue;
+        }
+
+        documentation += "\n\n- `" + parameter->name + "`: ";
+        for (const auto character : parameter->doc) {
+            documentation += character;
+            if (character == '\n') {
+                documentation += "  ";
+            }
+        }
+    }
+
+    if (!callable.getReturnDoc().empty()) {
+        documentation += "\n\n**Returns**\n\n" + callable.getReturnDoc();
+    }
+
+    return documentation;
+}
+
 ApiSymbol createMethodSymbol(const Method& method) {
     const auto receiver = method.getClassType()->getTypeName();
     const auto* runtime = method.getClassType()->getRuntime();
     auto signature = runtime->getDeclarationName(receiver) + "." + method.getShortName();
-    auto documentation = method.getDoc();
-    if (const auto* script = method.asScriptCallable()) {
-        documentation = "Defined in `" + script->getPath() + "`.";
-    }
+    auto documentation = getCallableHelp(*runtime, method);
     if (method.getReceiverType() == nullptr) {
         documentation += "\n\nAuto-static method; callable through its type or an instance.";
     }
@@ -104,7 +131,6 @@ ApiSymbol createMethodSymbol(const Method& method) {
     for (const auto& parameter : method.getParameters()) {
         const auto typeName = parameter.type ? runtime->getDeclarationName(parameter.type->getSourceTypeName()) : "unknown";
         signature += " " + parameter.name + ":" + typeName;
-        if (!parameter.doc.empty()) documentation += "\n\n- `" + parameter.name + "`: " + parameter.doc;
     }
     auto overloadKey = signature;
     const auto* returnType = method.getReturnType();
@@ -277,7 +303,7 @@ ApiAnalysis analyzeApiSymbols(
         const auto& lookupKey = runtime->getFunctionLookupKey(function->getId());
         if (!isVisibleDeclaration(lookupKey) || lookupKey.find('$') != NomadString::npos) continue;
         auto signature = function->getQualifiedName();
-        auto documentation = function->getDoc();
+        auto documentation = getCallableHelp(*runtime, *function);
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
             const auto& parameter = function->getParameters()[index];
             const auto shape = runtime->getParameterShape(parameter.type);
@@ -285,9 +311,6 @@ ApiAnalysis analyzeApiSymbols(
                 shape == ParameterShape::SourceLine) continue;
             const auto typeName = function->getParameterTypeName(index);
             signature += " " + parameter.name + ":" + typeName;
-            if (!parameter.doc.empty()) {
-                documentation += "\n\n- `" + parameter.name + "`: " + parameter.doc;
-            }
         }
         signature += " -> " + function->getReturnTypeName();
         symbols.push_back({function->getQualifiedName(), CompletionItemKind::Function,
@@ -312,7 +335,7 @@ ApiAnalysis analyzeApiSymbols(
 
         signature += " -> " + function->getReturnTypeName();
         symbols.push_back({function->getQualifiedName(), CompletionItemKind::Function,
-            std::move(signature), function->getDoc()});
+            std::move(signature), getCallableHelp(*runtime, *function)});
     }
 
     for (auto id = runtime->getFirstConstantId(); id.isValid();
@@ -417,7 +440,7 @@ ApiAnalysis analyzeApiSymbols(
             name, 
             CompletionItemKind::Function,
             std::move(signature), 
-            "Defined in `" + function->getPath() + "`."
+            getCallableHelp(*runtime, *function)
         });
     }
 

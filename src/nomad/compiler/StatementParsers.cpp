@@ -4,6 +4,7 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/compiler/CallableDocumentation.hpp>
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/ClassDeclaration.hpp>
 #include <nomad/compiler/Compiler.hpp>
@@ -309,6 +310,8 @@ bool preParseFunStatement(
     if (phase == PreParsePhase::Declarations) {
         return true;
     }
+
+    const auto declarationLine = tokens->getLineIndex();
     NomadString funName;
 
     if (!tokens->nextIdentifier(funName)) {
@@ -362,7 +365,7 @@ bool preParseFunStatement(
         method->setVisibility(privateMethod ? MemberVisibility::Private : MemberVisibility::Public);
         compiler->registerMemberCompilation(id, function->getId(), CompilationCallableTarget::Function);
 
-        return true;
+        return parseCallableDocumentation(*context, *tokens, declarationLine, id);
     }
 
     const auto privateFunction = context->isPrivateDeclaration();
@@ -416,7 +419,7 @@ bool preParseFunStatement(
     auto fun = context->getRuntime()->getScriptCallable(funId);
     fun->setVisibility(privateFunction ? MemberVisibility::Private : MemberVisibility::Public);
 
-    return true;
+    return parseCallableDocumentation(*context, *tokens, declarationLine, funId);
 }
 
 bool parseCallbackFunParameters(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const FunctionType* callbackType) {

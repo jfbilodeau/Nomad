@@ -5667,6 +5667,92 @@ callable signature for Audio.playOnceThen, then source-declare it while
 preserving the existing Game-context capture and completion/cancellation
 contract.
 
+##### Audio completion signature review
+
+The user selected a named AudioCompletion delegate with no parameters and a
+void result. Audio.playOnceThen will accept that callback signature while
+retaining the existing Game/closure/scene/entity capture, native dispatch, and
+cancellation behavior. The signature and method migration are not implemented
+yet.
+
+Documentation support comes first: current source foreign declarations create
+empty method and parameter documentation, so removing the C++ completion
+registration now would lose generated API help. The first documentation
+increment should cover callable descriptions and parameter help before moving
+Audio.playOnceThen into source.
+
+The user selected ## documentation comments with --- section separators,
+parameter-name labels without tags, and unlabelled return text. Blank ##
+lines remain Markdown paragraph breaks. Parameterless callables omit the
+parameter section.
+
+##### Source callable documentation
+
+The first documentation increment collects descriptions, named parameter
+help, and return text from contiguous ## comments before callable declarations.
+Exact --- lines delimit sections; other blank lines and Markdown remain part
+of the documentation. Parameter labels accept whitespace around the colon.
+
+Ordinary functions, class/struct methods and constructors, and foreign
+callables use the same metadata path. Generic foreign specializations preserve
+their declaration's documentation. Existing C++-registered documentation remains
+unchanged, and no runtime instructions or execution behavior are added.
+
+The API reference, editor hover, and signature help expose the source
+descriptions, parameter help, and return text. The current Game loaders now
+carry their public documentation in game.nomad. Type/property documentation,
+Audio completion, Image-return migration, and Game lifecycle simplification
+remain separate increments.
+
+Focused coverage verifies Markdown paragraphs, section boundaries, whitespace,
+parameterless callables, source/native members, generic specialization
+metadata, diagnostics, editor help, and unchanged script execution.
+
+Validation completed with GCC only:
+
+- The language, nomad_test, CLI, runtime, and LSP targets built successfully.
+  The initial configure stopped on the changed game source fingerprint;
+  regenerating its binding inventory resolved that check before compilation.
+- Five focused cases and 172 assertions passed, covering Markdown and named
+  sections, parameterless callables, source/native members and constructors,
+  generic specialization metadata, diagnostics, editor help, and unchanged
+  script execution.
+- The language, binding, tooling, and game startup/text CTest shards passed
+  together. The ordinary Nomad suite passed 136 cases and 619 expectations.
+- The package-smoke project passed normal module loading. Refreshed generated
+  API documentation contains the source Game loader descriptions and parameter
+  help, and strict MkDocs passed.
+- Game binding freshness and whitespace checks passed. Regenerated TextMate
+  grammar is unchanged.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after this increment for review. Next source-declare AudioCompletion and
+Audio.playOnceThen while preserving the previously agreed Game-context capture
+and completion/cancellation contract.
+
+##### Pending migration follow-ups
+
+- Change game.loadImage to return an Image object instead of an int. This
+  supersedes the earlier integer-return scope for a future reviewed increment;
+  the current API remains unchanged until that migration. Review the existing
+  Texture/resource interfaces before choosing Image's members and relationship
+  to Texture, so loading, native resources, and ownership are not duplicated.
+- Review moving function, method, property, type, and parameter documentation
+  from C++ registrations into Nomad declarations. Check existing documentation
+  metadata and generation first, agree any required source documentation syntax,
+  and preserve public API documentation and host contracts during migration.
+- Simplify Game module loading: the module initializes the Runtime and Compiler
+  as necessary, the host performs ordinary script compilation, and the Game
+  module runs afterwards. No Game-specific hook should run or wrap host
+  compilation. Review native binding, VM attachment, analysis mode, and resource
+  preparation/publication ordering before removing the current special
+  compilation hooks; preserve once-only script initialization and shutdown.
+
+These are planned changes, not authorization to implement the Image interface,
+new documentation syntax, or module lifecycle redesign without discussion.
+The source documentation convention is agreed; Audio completion implementation
+follows the callable documentation increment.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

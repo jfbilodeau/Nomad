@@ -71,6 +71,59 @@ Nomad supports single‑line comments starting with `#`. Comments can appear aft
 score = 0 # Initialize score.
 ```
 
+### Documentation comments
+
+Place a contiguous block of `##` comments immediately before a function, method,
+or constructor declaration, including `foreign` declarations. Documentation
+supports basic Markdown, including **bold**, _italics_, links, lists, and
+paragraphs.
+
+Use a line containing `## ---` to separate the description, parameter
+descriptions, and return description. A bare `##` is a blank Markdown line,
+not a section separator.
+
+```nomad
+## Adds **two values**.
+##
+## The arguments are ordinary integers.
+## ---
+## first: The first value.
+## second :The second value.
+## ---
+## The sum of the arguments.
+fun add first:int second:int
+    return first + second
+end
+```
+
+Parameter descriptions use the names from the declaration; whitespace around
+the colon is ignored. Text continues until the next declared parameter label
+or section separator. Types come from the declaration and need not be repeated.
+Descriptions can span lines and paragraphs.
+
+Sections after the description are optional. For a callable with parameters,
+leave an empty parameter section when documenting only its return value.
+For a parameterless callable, omit the parameter section and use one separator
+between the description and return text:
+
+```nomad
+## Reads the answer.
+## ---
+## The answer is **42**.
+fun answer
+    return 42
+end
+```
+
+Extra sections, duplicate parameter labels, or a parameter section that does
+not start with a declared parameter label produce compiler diagnostics.
+Only the adjacent `##` block belongs to the declaration; an ordinary comment or
+blank source line breaks that association.
+
+Documentation appears in the generated API reference and editor hover and
+signature help. Comments do not change execution. Type, property, and variable
+documentation comments are not yet collected.
+
 ---
 
 ## Identifiers and naming rules

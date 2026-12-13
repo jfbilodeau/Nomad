@@ -3130,6 +3130,19 @@ Each category offers conversions to its implementation: `asNativeFunction()` /
 with its specialized type, or `nullptr` when the implementation does not match.
 Script methods and script constructors are available on compiled classes.
 
+`Callable::getDoc()` returns the callable description, `getReturnDoc()` returns
+its return description, and `getParameters()[index].doc` contains parameter
+help. Source `##` documentation populates these fields for ordinary and foreign
+callables and is preserved when a foreign function template is specialized.
+The API reference, editor hover, and signature help retain Markdown formatting.
+
+Hosts can replace this metadata with
+`Runtime::setCallableDocumentation(id, description, parameterDescriptions, returnDescription)`.
+Parameter descriptions must be in declaration order and match the parameter
+count. Invalid IDs or mismatched counts throw `NomadException` without changing
+the documentation. `Callable::setDocumentation` provides the same operation on
+a mutable callable.
+
 All callable categories expose consistent naming metadata:
 
 | Getter | Example |

@@ -307,6 +307,26 @@ const NomadString& Callable::getDoc() const {
     return m_doc;
 }
 
+const NomadString& Callable::getReturnDoc() const {
+    return m_returnDoc;
+}
+
+void Callable::setDocumentation(
+    NomadString description,
+    std::vector<NomadString> parameterDescriptions,
+    NomadString returnDescription
+) {
+    if (parameterDescriptions.size() != m_parameters.size()) {
+        throw NomadException("Callable documentation must match its parameter count");
+    }
+
+    m_doc = std::move(description);
+    m_returnDoc = std::move(returnDescription);
+    for (auto index = NomadIndex{0}; index < m_parameters.size(); ++index) {
+        m_parameters[index].doc = std::move(parameterDescriptions[index]);
+    }
+}
+
 void Callable::setReturnType(const Type* returnType) {
     m_returnType = returnType;
 }

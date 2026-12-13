@@ -117,6 +117,12 @@ public:
     [[nodiscard]] const Hub* getDeclaringHub() const;
     void setDeclaringHub(const Hub* hub);
     [[nodiscard]] const NomadString& getDoc() const;
+    [[nodiscard]] const NomadString& getReturnDoc() const;
+    void setDocumentation(
+        NomadString description,
+        std::vector<NomadString> parameterDescriptions,
+        NomadString returnDescription
+    );
     [[nodiscard]] MemberVisibility getVisibility() const;
     void setVisibility(MemberVisibility visibility);
     [[nodiscard]] virtual ScriptCallableBase* asScriptCallable();
@@ -152,6 +158,7 @@ private:
     const Type* m_returnType;
     const Type* m_classType;
     NomadString m_doc;
+    NomadString m_returnDoc;
     MemberVisibility m_visibility;
     const Hub* m_declaringHub = nullptr;
 };

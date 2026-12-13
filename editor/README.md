@@ -74,6 +74,8 @@ request signature help with Ctrl+Shift+Space. Functions, methods on named receiv
 (including `this` and stored-field chains), and `new` expressions show native and
 script overloads, parameter descriptions, and return types. Constructors show the
 type they produce. Hidden source-location parameters are omitted.
+Source `##` documentation supplies callable and parameter descriptions and
+return text; Markdown formatting is preserved in hover and signature help.
 Struct arguments and results keep their logical type names; empty structs remain
 visible parameters even though they require no value slots.
 

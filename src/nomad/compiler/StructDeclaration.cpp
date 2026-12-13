@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/StructDeclaration.hpp>
 
+#include <nomad/compiler/CallableDocumentation.hpp>
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -263,6 +264,9 @@ bool registerStructMemberSignatures(
             member->getKind() == CompositeMemberKind::Constructor
         ) {
             callable->setVisibility(member->getVisibility());
+            if (!parseCallableDocumentation(*context, *tokens, member->getLine(), id)) {
+                return false;
+            }
         }
 
         callable->setSourceLineRange(member->getLine(), member->getEndLine());

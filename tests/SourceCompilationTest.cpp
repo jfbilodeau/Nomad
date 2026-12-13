@@ -15,6 +15,7 @@
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ProjectSession.hpp>
 
@@ -615,6 +616,165 @@ BOOST_AUTO_TEST_CASE(generates_documentation_without_executing_source)
     BOOST_TEST(documentation.str().find("State.idle:State") == NomadString::npos);
     BOOST_TEST(documentation.str().find("ANSWER:int = 42") != NomadString::npos);
     BOOST_TEST(documentation.str().find("[Instructions](#instructions)") == NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(source_callable_documentation_preserves_markdown_and_named_sections) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    const SourceBatch sources{{{"documentedEntry", {"documentation.nomad",
+        "## Adds **two values**.\n"
+        "## The description continues.\n"
+        "##\n"
+        "## A second _paragraph_.\n"
+        "## ---\n"
+        "## first: The first _value_.\n"
+        "##   It can continue on another line.\n"
+        "##\n"
+        "##   Or another paragraph.\n"
+        "## second :The second value.\n"
+        "## ---\n"
+        "## The **sum**.\n"
+        "##\n"
+        "## Return text can have paragraphs too.\n"
+        "fun documentedSum first:int second:int\nreturn first + second\nend\n"
+        "## Reads the answer.\n"
+        "## ---\n"
+        "## The answer is **42**.\n"
+        "fun documentedAnswer\nreturn 42\nend\n"
+        "## Copies a value.\n"
+        "fun describedOnly value:int\nreturn value\nend\n"
+        "## This block is detached.\n"
+        "\n"
+        "fun undocumented\nreturn 0\nend\n"
+        "## This is interrupted by an ordinary comment.\n"
+        "# Ordinary comment.\n"
+        "fun ordinaryComment\nreturn 0\nend\n"
+        "return documentedSum 20 22\n"
+    }}}, {}};
+    const auto compilation = compileSources(sources, *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* sum = runtime.getScriptFunction(runtime.getScriptFunctionId("documentedSum"));
+    BOOST_REQUIRE(sum != nullptr);
+    BOOST_TEST(sum->getDoc() == "Adds **two values**.\nThe description continues.\n\nA second _paragraph_.");
+    BOOST_TEST(sum->getParameters()[0].doc ==
+        "The first _value_.\n  It can continue on another line.\n\n  Or another paragraph.");
+    BOOST_TEST(sum->getParameters()[1].doc == "The second value.");
+    BOOST_TEST(sum->getReturnDoc() == "The **sum**.\n\nReturn text can have paragraphs too.");
+    const auto* answer = runtime.getScriptFunction(runtime.getScriptFunctionId("documentedAnswer"));
+    BOOST_TEST(answer->getDoc() == "Reads the answer.");
+    BOOST_TEST(answer->getReturnDoc() == "The answer is **42**.");
+    const auto* described = runtime.getScriptFunction(runtime.getScriptFunctionId("describedOnly"));
+    BOOST_TEST(described->getDoc() == "Copies a value.");
+    BOOST_TEST(described->getParameters()[0].doc.empty());
+    BOOST_TEST(described->getReturnDoc().empty());
+    BOOST_TEST(runtime.getScriptFunction(runtime.getScriptFunctionId("undocumented"))->getDoc().empty());
+    BOOST_TEST(runtime.getScriptFunction(runtime.getScriptFunctionId("ordinaryComment"))->getDoc().empty());
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    BOOST_TEST(documentation.str().find(sum->getDoc()) != NomadString::npos);
+    BOOST_TEST(documentation.str().find(sum->getReturnDoc()) != NomadString::npos);
+    BOOST_TEST(documentation.str().find("- `second:int` - The second value.") != NomadString::npos);
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    RuntimeValue result;
+    machine.executeFunction(runtime.getScriptFunctionId("documentedEntry"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 42);
+}
+
+BOOST_AUTO_TEST_CASE(source_and_foreign_members_share_callable_documentation) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    const SourceBatch sources{{{"memberDocumentation", {"members.nomad",
+        "class Counter\n"
+        "## Creates a counter.\n## ---\n## initial: Initial value.\n"
+        "init initial:int\nend\n"
+        "## Reads a **class** value.\n## ---\n## amount: Value to read.\n"
+        "## ---\n## The class result.\n"
+        "fun read amount:int\nreturn amount\nend\nend\n"
+        "struct Snapshot\n"
+        "## Creates a snapshot.\n## ---\n## initial :Initial value.\n"
+        "init initial:int\nend\n"
+        "## Reads a **struct** value.\n## ---\n## amount: Value to read.\n"
+        "## ---\n## The struct result.\n"
+        "fun read amount:int\nreturn amount\nend\nend\n"
+        "foreign class NativeCounter\n"
+        "## Creates a native counter.\n## ---\n## initial: Initial native value.\n"
+        "foreign init initial:int\n"
+        "## Reads a **native** value.\n## ---\n## amount: Native value to read.\n"
+        "## ---\n## The native result.\n"
+        "foreign fun read amount:int return int\nend\n"
+        "hub documentedApi\n"
+        "## Keeps a generic value.\n## ---\n## value: The value to keep.\n"
+        "## ---\n## The unchanged value.\n"
+        "foreign fun keep value:T return T\nend\n"
+        "value = documentedApi.keep 42\n"
+    }}}, {}};
+    const auto compilation = compileSources(sources, *compiler, CompilationTarget::Analysis);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    for (const auto* name : {"Counter", "Snapshot", "NativeCounter"}) {
+        const auto* type = runtime.getTypeByName(name)->asCompositeType();
+        BOOST_REQUIRE(type != nullptr);
+        const auto constructors = type->getConstructors();
+        BOOST_REQUIRE(constructors.size() == 1U);
+        BOOST_TEST(!constructors[0]->getDoc().empty());
+        BOOST_TEST(!constructors[0]->getParameters()[0].doc.empty());
+        const auto* method = type->getMethod("read");
+        BOOST_REQUIRE(method != nullptr);
+        BOOST_TEST(!method->getDoc().empty());
+        BOOST_TEST(!method->getParameters()[0].doc.empty());
+        BOOST_TEST(!method->getReturnDoc().empty());
+    }
+
+    const auto declarations = runtime.getNativeFunctionTemplates();
+    const auto declaration = std::ranges::find_if(declarations, [](const auto* candidate) {
+        return candidate->getQualifiedName() == "documentedApi.keep";
+    });
+    BOOST_REQUIRE(declaration != declarations.end());
+    BOOST_TEST((*declaration)->getDoc() == "Keeps a generic value.");
+    BOOST_TEST((*declaration)->getParameters()[0].doc == "The value to keep.");
+    BOOST_TEST((*declaration)->getReturnDoc() == "The unchanged value.");
+    const auto& specializations = (*declaration)->getSpecializations();
+    BOOST_REQUIRE(specializations.size() == 1U);
+    const auto* specialization = runtime.getCallable(specializations[0].id);
+    BOOST_TEST(specialization->getDoc() == (*declaration)->getDoc());
+    BOOST_TEST(specialization->getParameters()[0].doc == (*declaration)->getParameters()[0].doc);
+    BOOST_TEST(specialization->getReturnDoc() == (*declaration)->getReturnDoc());
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    BOOST_TEST(documentation.str().find("Creates a counter.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("Creates a snapshot.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("Creates a native counter.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("The class result.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("The struct result.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("The native result.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("The unchanged value.") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(callable_documentation_reports_invalid_sections) {
+    for (const auto* source : {
+        "## Description.\n## ---\n## Result.\n## ---\n## Extra.\nfun answer\nreturn 42\nend\n",
+        "## Description.\n## ---\n## missing: Not a parameter.\nfun read value:int\nreturn value\nend\n",
+        "## Description.\n## ---\n## value: First.\n## value: Duplicate.\nfun read value:int\nreturn value\nend\n"
+    }) {
+        const auto runtimeOwner = Runtime::create();
+        auto compiler = runtimeOwner->createCompiler();
+        const auto compilation = compileSources(
+            SourceBatch{{{"invalidDocumentation", {"invalid-documentation.nomad", source}}}, {}},
+            *compiler
+        );
+        BOOST_TEST(!compilation.succeeded());
+        BOOST_REQUIRE(!compilation.diagnostics.empty());
+        BOOST_TEST(compilation.diagnostics.front().sourceName == "invalid-documentation.nomad");
+        BOOST_TEST(compilation.diagnostics.front().message.find("documentation") != NomadString::npos);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(documentation_uses_the_configured_compiler_roots_hooks_and_deferred_types)

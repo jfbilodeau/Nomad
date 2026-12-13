@@ -154,6 +154,8 @@ public:
 
     [[nodiscard]] const NomadString& getSource() const;
 
+    [[nodiscard]] std::vector<NomadStringView> getDocumentationLines(NomadIndex declarationLine) const;
+
     [[nodiscard]] bool isEndOfFile() const;
 
     bool nextLine();

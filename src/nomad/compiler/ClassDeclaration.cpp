@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/ClassDeclaration.hpp>
 
+#include <nomad/compiler/CallableDocumentation.hpp>
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/ClassFieldInitializerStatement.hpp>
 #include <nomad/compiler/Compiler.hpp>
@@ -281,6 +282,9 @@ bool registerClassMemberSignatures(
             member->getKind() == CompositeMemberKind::Constructor
         ) {
             callable->setVisibility(member->getVisibility());
+            if (!parseCallableDocumentation(*context, *tokens, member->getLine(), id)) {
+                return false;
+            }
         }
 
         callable->setSourceLineRange(member->getLine(), member->getEndLine());

@@ -635,6 +635,12 @@ public:
     // Every function, method and constructor shares this ID space. Native member IDs are separate.
     [[nodiscard]] const Callable* getCallable(CallableId functionId) const;
     void setCallableVisibility(CallableId id, MemberVisibility visibility);
+    void setCallableDocumentation(
+        CallableId id,
+        NomadString description,
+        std::vector<NomadString> parameterDescriptions,
+        NomadString returnDescription
+    );
     void setCallableDeclarationSource(
         CallableId id,
         const NomadString& sourceName,

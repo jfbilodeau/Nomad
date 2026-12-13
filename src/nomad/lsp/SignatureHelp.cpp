@@ -209,8 +209,14 @@ json::value describeSignatures(
 
         auto documentation = callable->getDoc();
 
-        if (const auto* script = callable->asScriptCallable()) {
-            documentation = "Defined in `" + script->getPath() + "`.";
+        if (documentation.empty()) {
+            if (const auto* script = callable->asScriptCallable()) {
+                documentation = "Defined in `" + script->getPath() + "`.";
+            }
+        }
+
+        if (!callable->getReturnDoc().empty()) {
+            documentation += "\n\n**Returns**\n\n" + callable->getReturnDoc();
         }
 
         json::object signature{

@@ -1181,6 +1181,17 @@ CallableId Runtime::specializeNativeFunctionTemplate(
         specialization.id, declaration->getFullName(), declaration->getSourceIdentity(), declaration->getQualifiedName()
     );
     setCallableVisibility(specialization.id, declaration->getVisibility());
+    auto parameterDescriptions = std::vector<NomadString>{};
+    for (const auto& parameter : declaration->getParameters()) {
+        parameterDescriptions.push_back(parameter.doc);
+    }
+
+    setCallableDocumentation(
+        specialization.id,
+        declaration->getDoc(),
+        std::move(parameterDescriptions),
+        declaration->getReturnDoc()
+    );
     getNativeFunction(specialization.id)->setDeclaringHub(declaration->getDeclaringHub());
     if (implementation) {
         bindNativeFunction(specialization.id, std::move(implementation));
@@ -1198,6 +1209,23 @@ void Runtime::setCallableVisibility(const CallableId id, const MemberVisibility 
     }
 
     m_callables[toNomadIndex(id.id)]->setVisibility(visibility);
+}
+
+void Runtime::setCallableDocumentation(
+    const CallableId id,
+    NomadString description,
+    std::vector<NomadString> parameterDescriptions,
+    NomadString returnDescription
+) {
+    if (getCallable(id) == nullptr) {
+        throw NomadException("Cannot set callable documentation: invalid callable ID");
+    }
+
+    m_callables[toNomadIndex(id.id)]->setDocumentation(
+        std::move(description),
+        std::move(parameterDescriptions),
+        std::move(returnDescription)
+    );
 }
 
 void Runtime::setCallableDeclarationSource(
