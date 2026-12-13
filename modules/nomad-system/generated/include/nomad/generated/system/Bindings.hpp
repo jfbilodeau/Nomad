@@ -9,10 +9,16 @@
 #include <nomad/modules/ScriptBindings.hpp>
 #include <nomad/modules/TypeReference.hpp>
 
+#include <nomad/script/Hub.hpp>
+
 #include <array>
 #include <span>
 
+#include <concepts>
+#include <memory>
+
 #include <functional>
+#include <type_traits>
 #include <utility>
 
 namespace nomad {
@@ -712,6 +718,359 @@ public:
 
 };
 
+template<typename Native>
+concept MathHubImplementation = std::destructible<Native> &&
+    requires {
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::arcCosine); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::arcCosine); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::arcSine); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::arcSine); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::arcTangent); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::arcTangent); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat)>(&Native::atan2); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat) const>(&Native::atan2); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::ceiling); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::ceiling); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::cosine); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::cosine); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::exponential); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::exponential); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::floor); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::floor); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat)>(&Native::hypotenuse); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat) const>(&Native::hypotenuse); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::logarithm); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::logarithm); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::logarithm10); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::logarithm10); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat)>(&Native::maximum); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat) const>(&Native::maximum); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat)>(&Native::minimum); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat) const>(&Native::minimum); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat)>(&Native::power); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat, nomad::NomadFloat) const>(&Native::power); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::round); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::round); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::sine); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::sine); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::squareRoot); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::squareRoot); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::tangent); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::tangent); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::truncate); } ||
+            requires { static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat) const>(&Native::truncate); }
+        );
+    };
+
+template<MathHubImplementation Native>
+class MathHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static MathHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<MathHubInstance*>(runtime.getMutableHub(runtime.getHubId("math")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'math' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static MathHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("math").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<MathHubInstance>(new MathHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'math'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'math' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    MathHubInstance(): nomad::Hub("math", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<MathHubImplementation Native>
+void bindMathHubMembers(nomad::Runtime& runtime) {
+    const auto& adapter = mathForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getFunctionId(0);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.arcCosine(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.arcSine(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(2);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.arcTangent(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(3);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.atan2(*machine, yArgument, xArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(4);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.ceiling(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(5);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto angleArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.cosine(*machine, angleArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(6);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.exponential(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(7);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.floor(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(8);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.hypotenuse(*machine, xArgument, yArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(9);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.logarithm(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(10);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.logarithm10(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(11);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto firstArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto secondArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.maximum(*machine, firstArgument, secondArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(12);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto firstArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto secondArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.minimum(*machine, firstArgument, secondArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(13);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto baseArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto exponentArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.power(*machine, baseArgument, exponentArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(14);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.round(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(15);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto angleArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.sine(*machine, angleArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(16);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.squareRoot(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(17);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto angleArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.tangent(*machine, angleArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(18);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = MathHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.truncate(*machine, valueArgument);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+}
+
 class systemForeignBindings final {
 public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
@@ -746,6 +1105,87 @@ public:
     }
 
 };
+
+template<typename Native>
+concept SystemHubImplementation = std::destructible<Native> &&
+    requires {
+        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getObjectCount);
+        static_cast<nomad::NativeFunctionFn (Native::*)(const std::vector<const nomad::Type*>&, const std::vector<nomad::Parameter>&, const nomad::Type*)>(&Native::createGetFunctionsSpecialization);
+    };
+
+template<SystemHubImplementation Native>
+class SystemHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static SystemHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<SystemHubInstance*>(runtime.getMutableHub(runtime.getHubId("system")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'system' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static SystemHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("system").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<SystemHubInstance>(new SystemHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'system'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'system' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    SystemHubInstance(): nomad::Hub("system", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<SystemHubImplementation Native>
+void bindSystemHubMembers(nomad::Runtime& runtime) {
+    const auto& adapter = systemForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = SystemHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getObjectCount(*machine);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    runtime.bindNativeFunctionTemplate(adapter.getFunctionTemplateId(0),
+        [&runtime](const std::vector<const nomad::Type*>& arguments,
+            const std::vector<nomad::Parameter>& parameters, const nomad::Type* returnType) {
+            return SystemHubInstance<Native>::getInstance(runtime).getNative().createGetFunctionsSpecialization(arguments, parameters, returnType);
+        }
+    );
+}
 
 class system_ClosureForeignImplementation final {
 public:

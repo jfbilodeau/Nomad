@@ -61,6 +61,18 @@ NomadString DirectNativeConstructorFixture::getLabel(VirtualMachine&) const {
     return m_label;
 }
 
+void DirectNativeConstructorFixture::setValue(VirtualMachine&, const NomadInteger value) {
+    m_value = value;
+}
+
+#if NOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE != 6 && NOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE != 7
+NomadInteger DirectNativeConstructorFixture::advance(VirtualMachine&, const NomadInteger amount) {
+    m_value += amount;
+
+    return m_value;
+}
+#endif
+
 } // namespace nomad::test
 
 namespace {
@@ -94,6 +106,20 @@ void runConstructorFixture(const NomadPath& moduleDirectory) {
     const auto objectsBefore = Runtime::getObjectCount();
     {
         auto runtime = Runtime::create();
+        VirtualMachine machine(runtime.get());
+        using HubInstance = generated::direct_constructor::OwnedCounterHubInstance<Native>;
+        auto constructions = 0;
+        auto& hub = HubInstance::registerInstance(*runtime, [&] {
+            ++constructions;
+
+            return std::unique_ptr<Native>(Native::create(machine));
+        });
+        requireConstructorResult(&HubInstance::registerInstance(*runtime, [&] {
+            ++constructions;
+
+            return std::unique_ptr<Native>{};
+        }) == &hub, "Repeated registration changed hub identity");
+        requireConstructorResult(constructions == 1, "Repeated registration recreated native state");
         generated::direct_constructor::registerNativeCounterType<Native>(*runtime);
         auto compiler = runtime->createCompiler();
         const auto sources = loadSourceRoots(std::vector{
@@ -110,8 +136,33 @@ void runConstructorFixture(const NomadPath& moduleDirectory) {
         }
 
         generated::direct_constructor::bindNativeCounterMembers<Native>(*runtime);
+        generated::direct_constructor::bindOwnedCounterHubMembers<Native>(*runtime);
+        const auto initializationId = runtime->getContextVariableId("ownedCounter.initializations");
+        RuntimeValue initializations;
+        runtime->getContextVariableValue(initializationId, initializations);
+        requireConstructorResult(
+            initializations.getIntegerValue() == 0,
+            "Compilation executed hub initialization"
+        );
         runtime->initializeScripts();
-        VirtualMachine machine(runtime.get());
+        runtime->initializeScripts();
+        runtime->getContextVariableValue(initializationId, initializations);
+        requireConstructorResult(
+            initializations.getIntegerValue() == 1,
+            "Hub initialization did not execute exactly once"
+        );
+        const Interpreter hubInterpreter(machine);
+        InterpreterContext hubContext(hubInterpreter);
+        requireConstructorResult(
+            hubInterpreter.execute("ownedCounter.value = 12", hubContext) &&
+                hubInterpreter.execute("ownedCounter.advance 3", hubContext),
+            "Native hub property or function dispatch failed"
+        );
+        requireConstructorResult(
+            hubContext.getResult()->getValue().getIntegerValue() == 15 &&
+                hub.getNative().getValue(machine) == 15,
+            "Native hub calls did not share the owned state"
+        );
         const auto liveObjects = Runtime::getObjectCount();
         {
             auto value = Handle::create(machine);
@@ -161,6 +212,20 @@ void runConstructorFixture(const NomadPath& moduleDirectory) {
             auto recovered = Handle::create(machine, 9, "recovered");
             requireConstructorResult(recovered.getValue(machine) == 9, "Constructor did not recover after failure");
         }
+
+        const auto hubId = runtime->getHubId("ownedCounter");
+        hub.shutdown();
+        hub.shutdown();
+        requireConstructorResult(runtime->getHub(hubId) == &hub, "Shutdown destroyed registered hub metadata");
+        requireConstructorResult(
+            !hubInterpreter.execute("ownedCounter.value", hubContext),
+            "Native hub call succeeded after shutdown"
+        );
+        requireConstructorResult(
+            hubContext.getFirstError().has_value() &&
+                hubContext.getFirstError()->message.find("has no active native implementation") != NomadString::npos,
+            "Native hub shutdown did not report an explicit failure"
+        );
     }
 
     requireConstructorResult(Runtime::getObjectCount() == objectsBefore, "Constructor fixture retained native objects");

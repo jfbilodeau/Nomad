@@ -132,6 +132,22 @@ std::unique_ptr<Game> createPreparedGame(
 
 BOOST_AUTO_TEST_SUITE(game_startup)
 
+BOOST_AUTO_TEST_CASE(game_hub_owns_native_resources_until_runtime_teardown) {
+    const TestDirectory directory("nomad_game_hub_teardown");
+    const auto objectsBefore = Runtime::getObjectCount();
+    auto runtime = Runtime::create();
+    auto& hub = generated::game::GameHubInstance<Game>::registerInstance(*runtime, [&] {
+        return Game::createHeadless(runtime.get(), makeOptions(directory));
+    });
+    auto texture = hub.getNative().getResources()->getTextures()->createTexture("owned-hub", 2, 3);
+    BOOST_TEST(texture->getValid());
+    runtime.reset();
+    BOOST_TEST(!texture->getValid());
+    BOOST_TEST(texture->getName() == "owned-hub");
+    texture.reset();
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
 BOOST_AUTO_TEST_CASE(game_borrows_the_host_machine_without_owning_its_lifetime) {
     TestDirectory directory("nomad_game_host_machine");
     GameOptions options = makeOptions(directory);

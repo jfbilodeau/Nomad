@@ -1072,9 +1072,11 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     }
     header <<
         "#include <nomad/modules/TypeReference.hpp>\n\n"
+        << (!model.hubs.empty() ? "#include <nomad/script/Hub.hpp>\n\n" : "")
         << (!model.types.empty() ? "#include <array>\n#include <span>\n\n" : "")
-        << (nativeBindings ? "#include <concepts>\n#include <memory>\n\n" : "")
-        << (foreignBindings ? "#include <functional>\n#include <utility>\n\n" : "")
+        << (nativeBindings || !model.hubs.empty() ? "#include <concepts>\n#include <memory>\n\n" : "")
+        << (foreignBindings || !model.hubs.empty() ?
+            "#include <functional>\n#include <type_traits>\n#include <utility>\n\n" : "")
         << "namespace nomad {\nclass Compiler;\nclass Runtime;\nclass Type;\nclass VirtualMachine;\n}\n\nnamespace " << scope << " {\n\n";
     source << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
         "#include <nomad/compiler/Compiler.hpp>\n";

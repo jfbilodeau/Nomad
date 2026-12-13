@@ -12,6 +12,8 @@
 #include <nomad/modules/ScriptBindings.hpp>
 #include <nomad/modules/TypeReference.hpp>
 
+#include <nomad/script/Hub.hpp>
+
 #include <array>
 #include <span>
 
@@ -19,6 +21,7 @@
 #include <memory>
 
 #include <functional>
+#include <type_traits>
 #include <utility>
 
 namespace nomad {
@@ -1108,6 +1111,19 @@ public:
     );
 };
 
+class gameHub final : public nomad::HubWrapper {
+public:
+    gameHub(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] ::nomad::generated::game::Font invokeLoadFont(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& fontNameArgument,
+        nomad::NomadInteger fontSizeArgument
+    ) const;
+};
+
 class PhysicsCollisionHandler final : public nomad::CallbackTypeWrapper {
 public:
     explicit PhysicsCollisionHandler(
@@ -1814,6 +1830,128 @@ void bindTextureMembers(nomad::Runtime& runtime) {
     }
 
 }
+
+class gameForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::Font, const nomad::NomadString&, nomad::NomadInteger>
+    static void bindLoadFont(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(0);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto fontSizeArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = std::invoke(function, fontNameArgument, fontSizeArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+};
+
+template<typename Native>
+concept GameHubImplementation = std::destructible<Native> &&
+    requires {
+        requires (
+            requires { static_cast<::nomad::generated::game::Font (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, nomad::NomadInteger)>(&Native::loadFont); } ||
+            requires { static_cast<::nomad::generated::game::Font (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, nomad::NomadInteger) const>(&Native::loadFont); }
+        );
+    };
+
+template<GameHubImplementation Native>
+class GameHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static GameHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<GameHubInstance*>(runtime.getMutableHub(runtime.getHubId("game")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static GameHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("game").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<GameHubInstance>(new GameHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'game'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    GameHubInstance(): nomad::Hub("game", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<GameHubImplementation Native>
+void bindGameHubMembers(nomad::Runtime& runtime) {
+    const auto& adapter = gameForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getFunctionId(0);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto fontSizeArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.loadFont(*machine, fontNameArgument, fontSizeArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+}
+
+class gameForeignImplementation final {
+public:
+    static ::nomad::generated::game::Font invokeLoadFont(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& fontNameArgument,
+        nomad::NomadInteger fontSizeArgument
+    );
+};
+
+void bindForeignImplementations(nomad::Runtime& runtime);
 
 struct DeferredTypes {
     const nomad::Type* bodyShape;

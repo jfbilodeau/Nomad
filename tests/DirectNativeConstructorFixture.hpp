@@ -48,6 +48,14 @@ public:
 
     [[nodiscard]] NomadInteger getValue(VirtualMachine& machine) const;
     [[nodiscard]] NomadString getLabel(VirtualMachine& machine) const;
+    void setValue(VirtualMachine& machine, NomadInteger value);
+#if NOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE == 6
+    [[nodiscard]] NomadInteger advance(const VirtualMachine& machine, NomadInteger amount);
+#elif NOMAD_DIRECT_CONSTRUCTOR_FAILURE_CASE == 7
+    [[nodiscard]] NomadFloat advance(VirtualMachine& machine, NomadInteger amount);
+#else
+    [[nodiscard]] NomadInteger advance(VirtualMachine& machine, NomadInteger amount);
+#endif
 
 private:
     DirectNativeConstructorFixture(NomadInteger value, NomadString label);

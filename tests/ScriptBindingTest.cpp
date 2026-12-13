@@ -84,6 +84,7 @@ static_assert(generated::game::PhysicsWorldImplementation<::nomad::PhysicsWorld>
 static_assert(generated::game::PhysicsBodyImplementation<::nomad::PhysicsBody>);
 static_assert(generated::game::FontImplementation<::nomad::FontObject>);
 static_assert(generated::game::AudioImplementation<::nomad::AudioObject>);
+static_assert(generated::game::GameHubImplementation<Game>);
 
 BOOST_AUTO_TEST_CASE(type_references_are_available_without_a_runtime_and_own_their_names) {
     const auto sinkReference = log_SinkConfiguration::typeReference();

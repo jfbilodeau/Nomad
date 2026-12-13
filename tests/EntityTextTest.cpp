@@ -120,17 +120,32 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     options.resourcePath = directory.getPath().string();
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
-    auto game = Game::createHeadless(&runtime, options);
+    auto& hub = generated::game::GameHubInstance<Game>::registerInstance(runtime, [&] {
+        return Game::createHeadless(&runtime, options);
+    });
+    auto* game = &hub.getNative();
     BOOST_TEST(runtime.getTypeByName("Font") == nullptr);
     BOOST_TEST(runtime.getNativeFunction("game.loadFont") == nullptr);
+    const auto hubId = runtime.getHubId("game");
+    BOOST_TEST(&hub == runtime.getHub(hubId));
+    auto recreated = false;
+    BOOST_TEST(&generated::game::GameHubInstance<Game>::registerInstance(runtime, [&] {
+        recreated = true;
+
+        return std::unique_ptr<Game>{};
+    }) == &hub);
+    BOOST_TEST(!recreated);
     auto compiler = runtime.createCompiler();
-    compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
+    compiler->registerPhaseHook([game](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
             game->registerFontFunctions();
         }
     });
-    auto sources = loadSourcePaths(std::vector<NomadPath>{
-        getSdkDirectory() / "modules" / "game" / "scripts" / "font.nomad"
+    auto sources = loadSourceRoots(std::vector{
+        SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
+    });
+    std::erase_if(sources.sources, [](const auto& source) {
+        return source.scriptName != "$game.font" && source.scriptName != "$game.game";
     });
     sources.sources.push_back({"fontReference", {"font-reference.nomad",
         "fun loadFontReference\nreturn game.loadFont \"font.ttf\" 13\nend\n"
@@ -140,6 +155,7 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
         compilation.succeeded(),
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
+    BOOST_TEST(runtime.getHub(hubId) == &hub);
     const auto* type = runtime.getTypeByName("Font")->asClassType();
     BOOST_REQUIRE(dynamic_cast<const FontType*>(type) != nullptr);
     BOOST_TEST(type->getConstructors().empty());
@@ -153,10 +169,18 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     BOOST_REQUIRE(font != nullptr);
     const generated::game::Font retained(machine, font);
     BOOST_TEST(retained.toValue(machine).getValue().getObjectValue() == font);
-    game.reset();
+    hub.shutdown();
+    BOOST_CHECK_NO_THROW(hub.shutdown());
     BOOST_TEST(font->getTtfFont() == nullptr);
     BOOST_TEST(font->getName() == "font.ttf");
     BOOST_TEST(font->getPointSize() == 13.0f);
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("loadFontReference"), {}),
+        NomadException,
+        [](const auto& error) {
+            return NomadString(error.what()).find("has no active native implementation") != NomadString::npos;
+        }
+    );
 }
 
 BOOST_AUTO_TEST_CASE(all_alignments_place_text_on_expected_sides_with_single_offsets)

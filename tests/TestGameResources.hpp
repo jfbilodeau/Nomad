@@ -52,6 +52,12 @@ inline void compileGameResources(Runtime& runtime) {
         });
     }
 
+    if (runtime.getNativeFunction("game.loadFont") != nullptr) {
+        std::erase_if(sources.sources, [](const ScriptSource& source) {
+            return source.scriptName == "$game.game";
+        });
+    }
+
     compiler->registerSources(&context, sources);
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();

@@ -19,6 +19,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <array>
+#include <memory>
 #include <type_traits>
 
 using namespace nomad;
@@ -38,6 +39,69 @@ static_assert(std::is_same_v<std::variant_alternative_t<5, HubMember>, DynamicVa
 static_assert(std::is_same_v<std::variant_alternative_t<6, HubMember>, HubTypeFamily>);
 
 BOOST_AUTO_TEST_SUITE(language_hubs)
+
+BOOST_AUTO_TEST_CASE(native_hub_instances_share_source_storage_and_initialize_once) {
+    auto destructions = 0;
+    {
+        class NativeHub final : public Hub {
+        public:
+            explicit NativeHub(int& destructions):
+                Hub("nativeHub", HubMode::Opened),
+                m_destructions(destructions)
+            {}
+
+            ~NativeHub() override {
+                ++m_destructions;
+            }
+
+        private:
+            int& m_destructions;
+        };
+
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        auto instance = std::make_unique<NativeHub>(destructions);
+        const auto* observer = instance.get();
+        const auto id = runtime.registerHub(std::move(instance));
+        BOOST_REQUIRE(id.isValid());
+        BOOST_TEST(runtime.registerHub("nativeHub", HubMode::Opened) == id);
+        BOOST_TEST(runtime.getHub(id) == observer);
+        BOOST_TEST(runtime.registerHub(std::make_unique<NativeHub>(destructions)).isInvalid());
+        BOOST_TEST(destructions == 1);
+        BOOST_TEST(runtime.getHub(id) == observer);
+        auto initializations = 0;
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "initializeNativeHub", [&] {
+                ++initializations;
+
+                return NomadInteger{41};
+            }, {}, ""
+        ).isValid());
+        fixture.addSources({{
+            {"first", {"first.nomad", "open hub nativeHub\nvalue = initializeNativeHub\nend\n"}},
+            {"second", {"second.nomad", "open hub nativeHub\nother = 1\nend\n"}}
+        }, {}});
+        fixture.addFunction("main", "nativeHub.value = nativeHub.value + nativeHub.other\nreturn nativeHub.value\n");
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        BOOST_TEST(initializations == 0);
+        BOOST_TEST(runtime.getHub(id) == observer);
+        BOOST_TEST(std::holds_alternative<VariableId>(*observer->getMember("value")));
+        const auto first = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!first.fault.has_value(), first.fault.value_or(""));
+        BOOST_TEST(first.integerValue == 42);
+        BOOST_CHECK_NO_THROW(runtime.initializeScripts());
+        const auto second = fixture.execute("main");
+        BOOST_REQUIRE_MESSAGE(!second.fault.has_value(), second.fault.value_or(""));
+        BOOST_TEST(second.integerValue == 43);
+        BOOST_TEST(initializations == 1);
+        auto otherRuntime = Runtime::create();
+        const auto otherId = otherRuntime->registerHub("nativeHub", HubMode::Opened);
+        BOOST_REQUIRE(otherId.isValid());
+        BOOST_TEST(otherRuntime->getHub(otherId) != observer);
+    }
+
+    BOOST_TEST(destructions == 2);
+}
 
 BOOST_AUTO_TEST_CASE(hub_properties_use_receiverless_owned_accessors_without_variable_storage) {
     LanguageTestFixture fixture;

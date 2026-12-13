@@ -95,7 +95,13 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/ThisDynamicVariables.cpp
 )
 nomad_configure_library_target(nomad-game)
-nomad_add_module_bindings(nomad-game)
+target_sources(nomad-game PRIVATE ${NOMAD_BINDING_HEADERS} ${NOMAD_BINDING_SOURCES})
+if(APPLE)
+    target_link_options(nomad-game PRIVATE "LINKER:-undefined,error")
+elseif(UNIX)
+    target_link_options(nomad-game PRIVATE "LINKER:--no-undefined")
+endif()
+
 set_target_properties(nomad-game PROPERTIES OUTPUT_NAME "game.nomad")
 target_link_libraries(nomad-game PUBLIC
     Nomad::Engine

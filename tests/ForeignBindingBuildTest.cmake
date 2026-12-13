@@ -94,6 +94,18 @@ end
 fun makeNativeCounter value:int label:string
     return new NativeCounter value label
 end
+
+open hub ownedCounter
+    initializations = 0
+    initialized = ownedCounter.initialize
+    fun initialize
+        ownedCounter.initializations = ownedCounter.initializations + 1
+        return 1
+    end
+    foreign prop value:int
+    set
+    foreign fun advance amount:int return int
+end
 ]=])
 file(WRITE "${workspace}/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.30)
@@ -314,7 +326,7 @@ check_command("Run direct-native constructor POC" pass "${CMAKE_COMMAND}" -E env
     ${environment} -- "${workspace}/build/direct/direct-constructor-poc${executable_suffix}"
     "${workspace}/direct")
 
-foreach(direct_constructor_failure_case RANGE 1 5)
+foreach(direct_constructor_failure_case RANGE 1 7)
     configure_fixture(0)
     check_command("Reject direct-native constructor implementation ${direct_constructor_failure_case}" fail
         "${CMAKE_COMMAND}" --build "${workspace}/build" --config "${NOMAD_BINDING_BUILD_CONFIGURATION}"
@@ -324,7 +336,7 @@ foreach(direct_constructor_failure_case RANGE 1 5)
             NOT last_output MATCHES "LNK20[01][19]|undefined reference|undefined symbol")
             message(FATAL_ERROR "Missing native factory did not fail linking:\n${last_output}")
         endif()
-    elseif(NOT last_output MATCHES "NativeCounterImplementation|constraints|constraint|no matching|no instance")
+    elseif(NOT last_output MATCHES "NativeCounterImplementation|OwnedCounterHubImplementation|constraints|constraint|no matching|no instance")
         message(FATAL_ERROR "Native factory signature failed for the wrong reason:\n${last_output}")
     endif()
 endforeach()

@@ -270,6 +270,10 @@ void Runtime::initializeStringMembers() {
 }
 
 Runtime::~Runtime() {
+    for (auto hub = m_hubs.rbegin(); hub != m_hubs.rend(); ++hub) {
+        (*hub)->shutdown();
+    }
+
     for (NomadIndex constantIndex = 0; constantIndex < m_constants.size(); ++constantIndex) {
         if (const auto* type = m_constantsMap.getVariableType(VariableId{toNomadId(constantIndex)})) {
             type->freeValue(&m_constants[constantIndex]);
@@ -488,6 +492,10 @@ HubId Runtime::getHubId(const NomadString& name) const {
 }
 
 const Hub* Runtime::getHub(const HubId id) const {
+    return isIdOutOfRange(id.id, m_hubs.size()) ? nullptr : m_hubs[toNomadIndex(id.id)].get();
+}
+
+Hub* Runtime::getMutableHub(const HubId id) {
     return isIdOutOfRange(id.id, m_hubs.size()) ? nullptr : m_hubs[toNomadIndex(id.id)].get();
 }
 
@@ -762,6 +770,27 @@ void Runtime::rebuildHubMembers() {
 }
 
 HubId Runtime::registerHub(const NomadString& name, const HubMode mode) {
+    return registerHubEntry(name, mode, {});
+}
+
+HubId Runtime::registerHub(std::unique_ptr<Hub> hub) {
+    if (hub == nullptr) {
+        log::error("Cannot register a null hub instance");
+
+        return HubId::INVALID;
+    }
+
+    const auto name = hub->getName();
+    const auto mode = hub->getMode();
+
+    return registerHubEntry(name, mode, std::move(hub));
+}
+
+HubId Runtime::registerHubEntry(
+    const NomadString& name,
+    const HubMode mode,
+    std::unique_ptr<Hub> hub
+) {
     if (
         name.empty() ||
         (mode != HubMode::Opened && mode != HubMode::Closed)
@@ -772,6 +801,12 @@ HubId Runtime::registerHub(const NomadString& name, const HubMode mode) {
     const auto existingId = getHubId(name);
 
     if (existingId.isValid()) {
+        if (hub != nullptr) {
+            log::error("Cannot replace registered hub instance '" + name + "'");
+
+            return HubId::INVALID;
+        }
+
         const auto* existing = getHub(existingId);
 
         if (existing->getMode() != mode || mode == HubMode::Closed) {
@@ -821,7 +856,7 @@ HubId Runtime::registerHub(const NomadString& name, const HubMode mode) {
     }
 
     const auto previousCount = m_hubs.size();
-    m_hubs.push_back(std::make_unique<Hub>(name, mode));
+    m_hubs.push_back(hub != nullptr ? std::move(hub) : std::make_unique<Hub>(name, mode));
 
     try {
         rebuildHubMembers();

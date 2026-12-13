@@ -12,6 +12,8 @@ namespace nomad {
 class Hub {
 public:
     Hub(NomadString name, HubMode mode);
+    virtual ~Hub();
+    virtual void shutdown() noexcept;
     Hub(const Hub&) = delete;
     Hub& operator=(const Hub&) = delete;
 

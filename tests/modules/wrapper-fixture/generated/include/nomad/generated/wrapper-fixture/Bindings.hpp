@@ -9,8 +9,17 @@
 #include <nomad/modules/ScriptBindings.hpp>
 #include <nomad/modules/TypeReference.hpp>
 
+#include <nomad/script/Hub.hpp>
+
 #include <array>
 #include <span>
+
+#include <concepts>
+#include <memory>
+
+#include <functional>
+#include <type_traits>
+#include <utility>
 
 namespace nomad {
 class Compiler;
@@ -479,6 +488,128 @@ public:
         nomad::NomadInteger valueArgument
     ) const;
 };
+
+template<typename Native>
+concept AdaptersHubImplementation = std::destructible<Native>;
+
+template<AdaptersHubImplementation Native>
+class AdaptersHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static AdaptersHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<AdaptersHubInstance*>(runtime.getMutableHub(runtime.getHubId("adapters")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'adapters' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static AdaptersHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("adapters").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<AdaptersHubInstance>(new AdaptersHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'adapters'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'adapters' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    AdaptersHubInstance(): nomad::Hub("adapters", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<AdaptersHubImplementation Native>
+void bindAdaptersHubMembers(nomad::Runtime& runtime) {
+    (void)adaptersHub::bind(runtime);
+}
+
+template<typename Native>
+concept Adapters_nestedHubImplementation = std::destructible<Native>;
+
+template<Adapters_nestedHubImplementation Native>
+class Adapters_nestedHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static Adapters_nestedHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<Adapters_nestedHubInstance*>(runtime.getMutableHub(runtime.getHubId("adapters.nested")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'adapters.nested' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static Adapters_nestedHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("adapters.nested").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<Adapters_nestedHubInstance>(new Adapters_nestedHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'adapters.nested'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'adapters.nested' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    Adapters_nestedHubInstance(): nomad::Hub("adapters.nested", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<Adapters_nestedHubImplementation Native>
+void bindAdapters_nestedHubMembers(nomad::Runtime& runtime) {
+    (void)adapters_nestedHub::bind(runtime);
+}
 
 struct DeferredTypes {
     const nomad::Type* adaptersMode;

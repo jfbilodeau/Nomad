@@ -3532,6 +3532,67 @@ child namespace members. Function members refer
 to registered callables; types and events refer to their registered definitions.
 Hub pointers remain valid when more hubs are registered.
 
+### Native hub singletons
+
+`Runtime::registerHub(std::unique_ptr<Hub>)` transfers ownership of a concrete
+hub instance to the Runtime. Each Runtime has its own instance and member
+storage. Register before compiling source that reopens the hub. The instance
+overload rejects replacement of an existing hub; rejected instances are
+destroyed. `getMutableHub(id)` returns a borrowed `Hub*`, or `nullptr` for an
+invalid ID. Hub destruction is virtual.
+
+Generated bindings provide a concrete `<Name>HubInstance<Native>` adapter.
+The native implementation supplies ordinary methods with the caller VM first;
+getters are const, setters are mutable, and functions may be const or mutable. Generated concepts check
+the exact argument/result signatures, and existing marshalling handles the
+values. There is no generated virtual member interface to implement.
+
+`registerInstance(runtime, factory)` registers the Hub and then calls `factory`
+to obtain its owned `std::unique_ptr<Native>`. Registering first allows native
+setup to reopen that same hub. Repeated registration returns the existing
+active adapter without invoking the new factory. Null results and calls after
+shutdown are errors. If native construction fails, discard that Runtime rather
+than treating the registered metadata as an initialized implementation.
+
+`getInstance(runtime).getNative()` returns a borrowed native reference while the
+adapter is active. `bind<Name>HubMembers<Native>(runtime)` binds direct calls
+after source declarations exist. Neither adapter nor generated calls retain a
+VM. No manifest configuration or process-wide singleton is needed.
+
+Generated singleton instances are open hubs. Source declarations must therefore
+use `open hub` to add members to the same instance. Native C++ members initialize
+in their constructor; Nomad variables retain their existing compiler defaults
+and once-only script initialization. No VM is retained, and hubs do not become
+Nomad object values.
+
+The game module owns its native Game through this adapter:
+
+```cpp
+using GameHub = nomad::generated::game::GameHubInstance<nomad::Game>;
+auto& hub = GameHub::registerInstance(runtime, [&] {
+    return nomad::Game::createForRuntime(&runtime, options, headless);
+});
+auto& game = hub.getNative();
+```
+
+`game.loadFont` delegates to `Game::loadFont(machine, name, size)` without a
+handwritten forwarding entry point. The loader keeps its existing arguments and
+font ownership. A separately C++-owned Game remains available through its native
+creation APIs, but is not automatically adopted by the source hub.
+
+The adapter destroys its owned Game during `shutdown()`. Repeated shutdown is
+harmless; later delegated hub calls fail explicitly while registered Hub metadata and
+Nomad variables remain intact. Module shutdown performs this before the host VM
+is destroyed. Runtime destruction also shuts hubs down before releasing
+constants and metadata, covering hosts that do not explicitly shut them down.
+No friendship, reciprocal back-pointers, or shared lifetime records are needed.
+
+The game module consumes the generated header and binding source and supplies
+the normal `ModuleBindingCallbacks` table in C++. Its native-binding callback is
+`bindGameHubMembers<Game>` rather than the generated static implementation
+entry points. Registration, Parse-phase binding, and once-only Nomad
+initialization still use the existing lifecycle.
+
 Hub-member registration reports an invalid or unregistered owner ID as
 `Cannot register hub member '<name>': invalid hub` before validating the member
 definition, and returns the corresponding invalid ID.
@@ -4044,9 +4105,9 @@ resource instances, or owning an execution VM. ModuleHost performs the
 registration and binding through the game module's existing compilation hooks.
 
 `Font` is an opaque foreign class with no generated constructor or members.
-Its existing `game.loadFont`, `this.setText`/`other.setText`, and
-`this.text.font`/`other.text.font` signatures are registered after the source
-declares the type. ModuleHost performs this during Parse. Standalone hosts with
+`game.loadFont` is declared in the source `game` hub. Its implementation and the
+existing `this.setText`/`other.setText` and `this.text.font`/`other.text.font`
+APIs bind after the source declares Font. ModuleHost performs this during Parse. Standalone hosts with
 a Game call `Game::registerFontFunctions()` from their compiler's Parse hook,
 before resolving application scripts that use those APIs. Loading, text
 measurement/rendering, and shutdown invalidation are unchanged.

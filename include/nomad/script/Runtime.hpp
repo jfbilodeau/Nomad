@@ -96,6 +96,12 @@ struct KeywordDefinition {
 
 class Runtime {
 private:
+    [[nodiscard]] HubId registerHubEntry(
+        const NomadString& name,
+        HubMode mode,
+        std::unique_ptr<Hub> hub
+    );
+
     struct DynamicVariableRegistration {
         NomadString name;
         const Type* type;
@@ -156,6 +162,8 @@ public:
     [[nodiscard]] const std::vector<Instruction>& getInstructions() const;
 
     [[nodiscard]] HubId registerHub(const NomadString& name, HubMode mode);
+    [[nodiscard]] HubId registerHub(std::unique_ptr<Hub> hub);
+    [[nodiscard]] Hub* getMutableHub(HubId id);
     [[nodiscard]] TypeId registerHubClass(
         HubId hubId,
         NomadString name,

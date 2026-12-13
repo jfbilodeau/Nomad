@@ -36,6 +36,7 @@ set(_nomad_expected_binding_sources
     [[scripts/body.nomad]]
     [[scripts/entity.nomad]]
     [[scripts/font.nomad]]
+    [[scripts/game.nomad]]
     [[scripts/physicsBody.nomad]]
     [[scripts/physicsCollision.nomad]]
     [[scripts/physicsWorld.nomad]]
@@ -70,6 +71,7 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/audio.n
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/body.nomad]] "97526460793765b1e82b828941a282c3aa2e79e0")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/entity.nomad]] "b3405a5e89de6b71d5d3318427ee0a498343df27")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/font.nomad]] "32cb5ae52456eced5d9aa9a1ae40dae7c51605e3")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/game.nomad]] "2801d8e85f84f6ea8159dccb9d37a1ffa4df54d0")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsBody.nomad]] "5318b1d0ca108436b1e09abd201d061181e9e990")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsCollision.nomad]] "b72f5b6dd06dd4d533972b4a25beee915a9a53b7")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsWorld.nomad]] "533fef882f3ffe230e6b3a192380079301778548")
@@ -79,6 +81,6 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectang
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangleF.nomad]] "1dd3bffa016b0bef047b674b3eae002a41c9ca95")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/sprite.nomad]] "7fe619eb5736ccf4f809a18a73e8070b2547aea6")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/texture.nomad]] "0f51aa8a27b8fe1d1cfef871c4a24f8e4fa19bcd")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "9d535815c7c74acef32ef731991224979084bee0")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "d61b8aabcd6e3afb4ac94e8f1f732887350274d6")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "e6971132b12bee2b92997a13ebfb8f05da531a4f")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "6d04d9d51c8ae87e49d91f3ef272ad064c0c9707")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "e00c9f6afd0a8fdd5e8f43e680608b25bdcc580c")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "211f35d313368abf5b8146c02af7ec213bb1002a")

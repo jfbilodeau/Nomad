@@ -1305,7 +1305,6 @@ void Game::initRuntime() {
     generated::game::registerPhysicsBodyType<PhysicsBody>(*m_runtime);
     generated::game::registerFontType<FontObject>(*m_runtime);
     generated::game::registerAudioType<AudioObject>(*m_runtime);
-
     for (const auto* hubName : {
         "game",
         "game.audio",

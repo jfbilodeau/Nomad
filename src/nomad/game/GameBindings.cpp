@@ -2,6 +2,7 @@
 
 #include <nomad/game/GameBindings.hpp>
 
+#include <nomad/game/Game.hpp>
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
@@ -16,6 +17,7 @@
 namespace nomad {
 
 void bindGameTypes(Runtime& runtime) {
+    generated::game::bindGameHubMembers<Game>(runtime);
     generated::game::bindTextureMembers<Texture>(runtime);
     generated::game::bindPhysicsWorldMembers<PhysicsWorld>(runtime);
     generated::game::bindPhysicsBodyMembers<PhysicsBody>(runtime);

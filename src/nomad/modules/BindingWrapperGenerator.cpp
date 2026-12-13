@@ -1531,6 +1531,170 @@ void writeForeignHubBindings(
     header << "};\n\n";
 }
 
+void writeHubInstance(
+    const BindingModel& model,
+    const BindingWrapperHub& hub,
+    std::ostream& header
+) {
+    const auto prefix = accessorSuffix(typeIdentifier(hub.name));
+    const auto name = prefix + "HubInstance";
+    const auto conceptName = prefix + "HubImplementation";
+    struct MemberBinding {
+        BindingCallable function;
+        NomadString target;
+        bool constant;
+        bool acceptsConstant = false;
+    };
+    std::vector<MemberBinding> members;
+    for (auto slot = NomadIndex{0}; slot < hub.foreignProperties.size(); ++slot) {
+        const auto& property = hub.foreignProperties[slot];
+        const auto target = "adapter.getPropertyBinding(" + std::to_string(slot) + ")";
+        if (property.readable) {
+            members.push_back({
+                {"get" + accessorSuffix(property.name), {}, property.type},
+                target + ".getterId",
+                true
+            });
+        }
+
+        if (property.writable) {
+            members.push_back({
+                {"set" + accessorSuffix(property.name), {{"value", property.type}}, VOID_TYPE_NAME},
+                target + ".setterId",
+                false
+            });
+        }
+    }
+
+    for (auto slot = NomadIndex{0}; slot < hub.foreignFunctions.size(); ++slot) {
+        members.push_back({
+            hub.foreignFunctions[slot],
+            "adapter.getFunctionId(" + std::to_string(slot) + ")",
+            false,
+            true
+        });
+    }
+
+    header << "template<typename Native>\n"
+        "concept " << conceptName << " = std::destructible<Native>";
+    const auto hasSignatures = !members.empty() || !hub.foreignFunctionTemplates.empty();
+    if (hasSignatures) {
+        header << " &&\n    requires {\n";
+    }
+
+    for (const auto& member : members) {
+        const auto& function = member.function;
+        auto signature = valueCppType(model, function.returnType) + " (Native::*)(nomad::VirtualMachine&";
+        for (const auto& parameter : function.parameters) {
+            signature += ", " + parameterCppType(model, parameter.type);
+        }
+
+        signature += ")";
+        const auto method = ">(&Native::" + function.name + ");";
+        if (member.acceptsConstant) {
+            header << "        requires (\n"
+                "            requires { static_cast<" << signature << method << " } ||\n"
+                "            requires { static_cast<" << signature << " const" << method << " }\n"
+                "        );\n";
+        } else {
+            header << "        static_cast<" << signature << (member.constant ? " const" : "") << method << "\n";
+        }
+    }
+
+    for (const auto& function : hub.foreignFunctionTemplates) {
+        header << "        static_cast<nomad::NativeFunctionFn (Native::*)("
+            "const std::vector<const nomad::Type*>&, const std::vector<nomad::Parameter>&, const nomad::Type*)>"
+            "(&Native::create" << accessorSuffix(function.name) << "Specialization);\n";
+    }
+
+    header << (hasSignatures ? "    };\n\n" : ";\n\n")
+        << "template<" << conceptName << " Native>\n"
+        "class " << name << " final : public nomad::Hub {\npublic:\n"
+        "    [[nodiscard]] static " << name << "& getInstance(nomad::Runtime& runtime) {\n"
+        "        auto* instance = dynamic_cast<" << name
+        << "*>(runtime.getMutableHub(runtime.getHubId(\"" << hub.name << "\")));\n"
+        "        if (instance == nullptr) {\n"
+        "            throw nomad::NomadException(\"Hub singleton '" << hub.name
+        << "' has no registered native adapter\");\n"
+        "        }\n\n"
+        "        return *instance;\n"
+        "    }\n\n"
+        "    template<typename Factory>\n"
+        "        requires std::invocable<Factory&> &&\n"
+        "            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>\n"
+        "    [[nodiscard]] static " << name << "& registerInstance(nomad::Runtime& runtime, Factory factory) {\n"
+        "        if (runtime.getHubId(\"" << hub.name << "\").isValid()) {\n"
+        "            auto& instance = getInstance(runtime);\n"
+        "            (void)instance.getNative();\n\n"
+        "            return instance;\n"
+        "        }\n\n"
+        "        auto instance = std::unique_ptr<" << name << ">(new " << name << ");\n"
+        "        auto* result = instance.get();\n"
+        "        if (runtime.registerHub(std::move(instance)).isInvalid()) {\n"
+        "            throw nomad::NomadException(\"Cannot register hub singleton '" << hub.name << "'\");\n"
+        "        }\n\n"
+        "        result->m_native = std::invoke(factory);\n"
+        "        (void)result->getNative();\n\n"
+        "        return *result;\n"
+        "    }\n\n"
+        "    [[nodiscard]] Native& getNative() {\n"
+        "        if (m_native == nullptr) {\n"
+        "            throw nomad::NomadException(\"Hub singleton '" << hub.name
+        << "' has no active native implementation\");\n"
+        "        }\n\n"
+        "        return *m_native;\n"
+        "    }\n\n"
+        "    void shutdown() noexcept override {\n"
+        "        m_native.reset();\n"
+        "    }\n\n"
+        "private:\n"
+        "    " << name << "(): nomad::Hub(\"" << hub.name << "\", nomad::HubMode::Opened) {}\n\n"
+        "    std::unique_ptr<Native> m_native;\n"
+        "};\n\n"
+        "template<" << conceptName << " Native>\n"
+        "void bind" << prefix << "HubMembers(nomad::Runtime& runtime) {\n";
+    if (hasForeignBindings(hub)) {
+        header << "    const auto& adapter = " << typeIdentifier(hub.name) << "ForeignBindings::bind(runtime);\n";
+    } else {
+        header << "    (void)" << typeIdentifier(hub.name) << "Hub::bind(runtime);\n";
+    }
+
+    for (const auto& member : members) {
+        const auto& function = member.function;
+        header << "    {\n"
+            "        const auto id = " << member.target << ";\n"
+            "        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);\n"
+            "        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {\n"
+            "            " << (member.constant ? "const " : "") << "auto& receiver = "
+            << name << "<Native>::getInstance(*machine->getRuntime()).getNative();\n";
+        writeForeignArguments(header, model, function.parameters);
+        header << (function.returnType == VOID_TYPE_NAME ? "            " : "            auto returnValue = ")
+            << "receiver." << function.name << "(*machine";
+        for (const auto& parameter : function.parameters) {
+            header << ", " << parameterName(parameter);
+        }
+
+        header << ");\n";
+        if (function.returnType != VOID_TYPE_NAME) {
+            writeForeignResult(header, model, function.returnType);
+        }
+
+        header << "        });\n    }\n\n";
+    }
+
+    for (auto slot = NomadIndex{0}; slot < hub.foreignFunctionTemplates.size(); ++slot) {
+        const auto& function = hub.foreignFunctionTemplates[slot];
+        header << "    runtime.bindNativeFunctionTemplate(adapter.getFunctionTemplateId(" << slot << "),\n"
+            "        [&runtime](const std::vector<const nomad::Type*>& arguments,\n"
+            "            const std::vector<nomad::Parameter>& parameters, const nomad::Type* returnType) {\n"
+            "            return " << name << "<Native>::getInstance(runtime).getNative().create"
+            << accessorSuffix(function.name) << "Specialization(arguments, parameters, returnType);\n"
+            "        }\n    );\n";
+    }
+
+    header << "}\n\n";
+}
+
 void writeRequiredImplementation(
     const BindingModel& model,
     const NomadString& owner,
@@ -1741,6 +1905,30 @@ void validateWrapperModel(
             addCallable(model, members, typeNames, hub.name, function);
         }
 
+        const auto instanceName = accessorSuffix(typeIdentifier(hub.name)) + "HubInstance";
+        const auto instancePrefix = accessorSuffix(typeIdentifier(hub.name));
+        if (
+            !names.insert(instanceName).second ||
+            !names.insert(instancePrefix + "HubImplementation").second ||
+            !names.insert("bind" + instancePrefix + "HubMembers").second
+        ) {
+            generatorError("C++ hub singleton name collision: '" + instanceName + "'");
+        }
+
+        auto instanceMembers = reservedMembers(instanceName);
+        instanceMembers.names.insert("getInstance");
+        instanceMembers.names.insert("registerInstance");
+        for (const auto& property : hub.foreignProperties) {
+            addAccessor(
+                model, instanceMembers, typeNames, hub.name,
+                property.name, property.type, property.readable, property.writable
+            );
+        }
+
+        for (const auto& function : hub.foreignFunctions) {
+            addCallable(model, instanceMembers, typeNames, hub.name, function, false);
+        }
+
         if (hasForeignBindings(hub)) {
             const auto foreignName = typeIdentifier(hub.name) + "ForeignBindings";
             if (
@@ -1796,6 +1984,7 @@ void renderWrapperBindings(const BindingModel& model, std::ostream& header, std:
 
     for (auto index = NomadIndex{0}; index < model.hubs.size(); ++index) {
         writeForeignHubBindings(model, model.hubs[index], index, header, source);
+        writeHubInstance(model, model.hubs[index], header);
     }
 }
 

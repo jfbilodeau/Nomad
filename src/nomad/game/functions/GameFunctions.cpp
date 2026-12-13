@@ -9,6 +9,8 @@
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/NativeFunction.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -256,30 +258,24 @@ void Game::initGameFunctions() {
 }
 
 void Game::initGameFontFunctions() {
-    const auto* fontType = m_runtime->getTypeByName("Font");
-    if (fontType == nullptr) {
-        raiseError("Font type is not registered");
+    generated::game::bindGameHubMembers<Game>(*m_runtime);
+}
+
+generated::game::Font Game::loadFont(
+    VirtualMachine& machine,
+    const NomadString& fontName,
+    const NomadInteger fontSize
+) {
+    if (machine.getRuntime() != m_runtime) {
+        throw GameException("Game hub requires a caller from its Runtime");
     }
 
-    const auto loadFontId = m_runtime->registerHubNativeFunction(
-        m_runtime->getHubId("game"),
-        "loadFont",
-        [this](VirtualMachine* interpreter) {
-            const auto& fontName = interpreter->getStringParameter(0)->getString();
-            const auto fontSize = interpreter->getIntegerParameter(1);
+    auto font = FontObjectRef::adopt(m_resourceManager->getFonts()->registerFont(
+        fontName,
+        static_cast<NomadFloat>(fontSize)
+    ));
 
-            auto* font = m_resourceManager->getFonts()->registerFont(fontName, static_cast<NomadFloat>(fontSize));
-            interpreter->getResult().setObjectValue(font);
-        }, {
-            defParameter("fontName", m_runtime->getStringType(), NomadParamDoc("Name of the font to load.")),
-            defParameter("fontSize", m_runtime->getIntegerType(), NomadParamDoc("Size of the font in point to load.")),
-        },
-        fontType,
-        NomadDoc("Loads a font from a file and returns a Font object.")
-    );
-    if (loadFontId.isInvalid()) {
-        raiseError("Failed to register game.loadFont");
-    }
+    return generated::game::Font(machine, font.get());
 }
 
 } // namespace nomad

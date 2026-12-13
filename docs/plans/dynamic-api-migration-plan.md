@@ -5501,6 +5501,93 @@ Stop for review. Next discuss the completion binding/context contract before
 source-declaring playOnceThen. Its current Game-managed implementation remains
 in place.
 
+##### Generated hub singleton and Game font-loader POC
+
+The user approved reusing the current per-Runtime hub registry, source member
+collection, Parse-phase binding, and once-only Nomad initialization. Generated
+bindings supply the singleton skeleton; native code supplies its implementation
+and constructor dependencies. No binding manifest configuration, process-global
+hub state, new Nomad constructor, or separate initialization framework is added.
+
+Runtime registration accepts an owned Hub subclass and retains the same instance
+when source reopens its namespace. Replacement is rejected, derived destruction
+is virtual, and variable storage remains shared with the existing context table.
+Generated HubInstance classes supply construct-once registration, instance lookup,
+and typed virtual foreign-member placeholders.
+
+Game registers its native GameHub before compilation. The new game source
+declares only the existing loadFont function for this POC. Its normal required
+foreign implementation entry dispatches to the singleton, which borrows the
+engine and retains no VM. Native font loading and reference transfer are unchanged;
+Game teardown detaches the borrowed engine so retained hub access fails explicitly.
+
+The other hub implementations retain their existing generated binding paths.
+Affected inventories, selective source fixtures, and public host documentation
+are updated.
+
+Validation completed with GCC only:
+
+- The generator and nomad_test targets built successfully.
+- Focused cases verify shared hub identity/storage, once-only initialization,
+  virtual destruction, singleton registration/lookup, native font loading,
+  preserved font references, and failure after Game teardown.
+- Both Game-first and Runtime-first teardown are covered. Singleton destruction
+  clears the engine's borrowed pointer when the registry ends first, matching
+  ModuleHost's existing cleanup order.
+- All ten unit CTest shards and the native binding build-contract integration
+  passed. The ordinary Nomad suite passed 136 cases and 619 expectations.
+- The real package-smoke project passed normal module loading. All six retained
+  binding inventories are current; regenerated grammar is unchanged. Refreshed
+  strict MkDocs and whitespace validation passed.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop for review. Next expand the source game hub by one existing
+API family, then revisit Audio factory/completion wiring through the singleton.
+
+##### Owning native hub adapter POC
+
+The user approved replacing the virtual hub skeleton/borrowed Game model with
+class-style native delegation and aggregation: Runtime owns the registered game
+Hub, and the generated concrete adapter owns Game.
+
+Generated HubInstance<Native> adapters use exact compile-time native signatures,
+existing argument/result marshalling, and a factory returning unique_ptr<Native>.
+The registered instance is published before native setup so it can be reopened
+without recursive ownership. No manifest selection, native member virtual
+interface, process singleton, or shared invalidation record is introduced.
+
+Game implements loadFont directly. The handwritten GameHub forwarding class,
+Game friendship, raw hub back-pointer, and reciprocal destructor callbacks are
+removed. Module callbacks borrow Game; the game module wires the existing module
+callback table to the generated native binder instead of the static implementation
+entry points. Scope remains game.loadFont; other APIs and Audio completions are
+not migrated.
+
+Explicit hub shutdown destroys native state while preserving registered
+metadata. Module shutdown runs before VM teardown, and Runtime destruction
+provides shutdown before constants and metadata disappear. Nomad variable
+initialization retains its original once-only path.
+
+Validation completed with GCC only:
+
+- The language/generator, nomad_test, CLI, and runtime targets built.
+- Six focused cases and 146 assertions passed, covering direct signatures,
+  shared singleton identity/storage, once-only initialization, real font
+  loading, explicit shutdown, and native texture invalidation during Runtime
+  teardown.
+- The native build-contract integration passed generated property/function
+  delegation and two new wrong-native-signature compilation failures, alongside
+  the retained constructor, missing-definition, and recovery contracts.
+- All ten unit CTest shards passed. The ordinary Nomad suite still passes
+  136 cases and 619 expectations.
+- The package-smoke project passed normal module loading. All six binding
+  inventories are current; regenerated grammar is unchanged. Refreshed strict
+  MkDocs and whitespace checks passed. Integration scratch was cleaned.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after the POC for review before expanding the game hub or changing Audio
+factory/completion semantics.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

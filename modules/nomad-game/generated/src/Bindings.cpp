@@ -3578,6 +3578,57 @@ void game_Entity::invokeUnpause(
 
 namespace {
 
+const nomad::BindingHub& hubContract0() {
+    static const nomad::BindingHub contract{
+        "game",
+        {
+        },
+        {
+        },
+        {
+        },
+        {
+            {"loadFont", {"string", "int"}, "Font"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+gameHub::gameHub(
+    nomad::VirtualMachine& machine
+):
+    nomad::HubWrapper(bind(*machine.getRuntime()))
+{}
+
+const nomad::HubAdapter& gameHub::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(hubContract0());
+}
+
+::nomad::generated::game::Font gameHub::invokeLoadFont(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& fontNameArgument,
+    nomad::NomadInteger fontSizeArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(0));
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, fontNameArgument),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{fontSizeArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 0, arguments);
+
+    return ::nomad::generated::game::Font(
+        machine,
+        result.getValue().getObjectValue()
+    );
+}
+
+namespace {
+
 const nomad::BindingHub& delegateContract0() {
     static const nomad::BindingHub contract{
         "PhysicsCollisionHandler",
@@ -3863,6 +3914,33 @@ const nomad::TypeAdapter& TextureForeignBindings::bind(nomad::Runtime& runtime) 
     return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract11());
 }
 
+namespace {
+
+const nomad::BindingHub& foreignHubContract0() {
+    static const nomad::BindingHub contract{
+        "game",
+        {
+        },
+        {
+        },
+        {
+        },
+        {
+            {"loadFont", {"string", "int"}, "Font"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+const nomad::HubAdapter& gameForeignBindings::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract0());
+}
+
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
     return {
         compiler.deferType(BodyShapeBinding::typeReference()),
@@ -3914,6 +3992,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)Sprite::bind(runtime);
     (void)Texture::bind(runtime);
     (void)game_Entity::bind(runtime);
+    (void)gameHub::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);
     (void)game_EntityCallback::bind(runtime);
 

@@ -12,10 +12,16 @@
 #include <nomad/modules/ScriptBindings.hpp>
 #include <nomad/modules/TypeReference.hpp>
 
+#include <nomad/script/Hub.hpp>
+
 #include <array>
 #include <span>
 
+#include <concepts>
+#include <memory>
+
 #include <functional>
+#include <type_traits>
 #include <utility>
 
 namespace nomad {
@@ -1240,6 +1246,446 @@ public:
     }
 
 };
+
+template<typename Native>
+concept ForeignApiHubImplementation = std::destructible<Native> &&
+    requires {
+        static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&) const>(&Native::getChildren);
+        static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>(&Native::getCurrent);
+        static_cast<void (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger)>(&Native::setCurrent);
+        static_cast<::nomad::generated::foreign_fixture::foreignApi_Data (Native::*)(nomad::VirtualMachine&) const>(&Native::getSnapshot);
+        requires (
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger)>(&Native::echo); } ||
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, nomad::NomadInteger) const>(&Native::echo); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::echo); } ||
+            requires { static_cast<nomad::NomadString (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::echo); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Action (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Action&)>(&Native::echoAction); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Action (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Action&) const>(&Native::echoAction); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Child (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Child&)>(&Native::echoChild); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Child (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Child&) const>(&Native::echoChild); }
+        );
+        requires (
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const nomad::Array1dObjectRef&, nomad::NomadInteger)>(&Native::echoChildren); } ||
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const nomad::Array1dObjectRef&, nomad::NomadInteger) const>(&Native::echoChildren); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Configuration (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Configuration&)>(&Native::echoConfiguration); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Configuration (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Configuration&) const>(&Native::echoConfiguration); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Data (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Data&, nomad::NomadInteger)>(&Native::echoData); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Data (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Data&, nomad::NomadInteger) const>(&Native::echoData); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_DataTransform (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_DataTransform&)>(&Native::echoDataDelegate); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_DataTransform (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_DataTransform&) const>(&Native::echoDataDelegate); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Measure (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Measure&)>(&Native::echoDelegate); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Measure (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_Measure&) const>(&Native::echoDelegate); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_EmptyTransform (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform&)>(&Native::echoEmptyDelegate); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_EmptyTransform (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform&) const>(&Native::echoEmptyDelegate); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_HigherOrder (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder&)>(&Native::echoHigherOrder); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_HigherOrder (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_HigherOrder&) const>(&Native::echoHigherOrder); }
+        );
+        requires (
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const nomad::Array1dObjectRef&)>(&Native::echoIntegers); } ||
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const nomad::Array1dObjectRef&) const>(&Native::echoIntegers); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Mode (Native::*)(nomad::VirtualMachine&, ::nomad::generated::foreign_fixture::foreignApi_Mode)>(&Native::echoMode); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_Mode (Native::*)(nomad::VirtualMachine&, ::nomad::generated::foreign_fixture::foreignApi_Mode) const>(&Native::echoMode); }
+        );
+        requires (
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const nomad::Array1dObjectRef&, nomad::NomadInteger)>(&Native::echoStrings); } ||
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const nomad::Array1dObjectRef&, nomad::NomadInteger) const>(&Native::echoStrings); }
+        );
+        requires (
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_TextTransform (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_TextTransform&)>(&Native::echoTextDelegate); } ||
+            requires { static_cast<::nomad::generated::foreign_fixture::foreignApi_TextTransform (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::foreign_fixture::foreignApi_TextTransform&) const>(&Native::echoTextDelegate); }
+        );
+    };
+
+template<ForeignApiHubImplementation Native>
+class ForeignApiHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static ForeignApiHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<ForeignApiHubInstance*>(runtime.getMutableHub(runtime.getHubId("foreignApi")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'foreignApi' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static ForeignApiHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("foreignApi").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<ForeignApiHubInstance>(new ForeignApiHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'foreignApi'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'foreignApi' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    ForeignApiHubInstance(): nomad::Hub("foreignApi", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<ForeignApiHubImplementation Native>
+void bindForeignApiHubMembers(nomad::Runtime& runtime) {
+    const auto& adapter = foreignApiForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getChildren(*machine);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getCurrent(*machine);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            receiver.setCurrent(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getSnapshot(*machine);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            if (callable->getReturnType()->getSize() != 0) {
+                callable->getReturnType()->copyValue(
+                    value.getStorage().data(),
+                    machine->getParameter(callable->getCallStorageLayout().returnOffset.value()).getStorageAddress()
+                );
+            }
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(0);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.echo(*machine, valueArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.echo(*machine, valueArgument);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(2);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_Action(
+                *machine,
+                operationArgumentValue
+            );
+            auto returnValue = receiver.echoAction(*machine, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(3);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valueArgument = ::nomad::generated::foreign_fixture::foreignApi_Child(
+                *machine,
+                valueArgumentValue.getValue().getObjectValue()
+            );
+            auto returnValue = receiver.echoChild(*machine, valueArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(4);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            const auto tailArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.echoChildren(*machine, valuesArgument, tailArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(5);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valueArgument = ::nomad::generated::foreign_fixture::foreignApi_Configuration(
+                *machine,
+                valueArgumentValue.getValue().getObjectValue()
+            );
+            auto returnValue = receiver.echoConfiguration(*machine, valueArgument);
+            nomad::RuntimeValue reference;
+            reference.setObjectValue(returnValue.nomad::ScriptBindingObject::getObject());
+            const nomad::InterpreterValue value(
+                &returnValue.nomad::ScriptBindingObject::getBinding().getType(), reference
+            );
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(6);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameterStorage(callable->getParameterOffset(0), callable->getParameters()[0].type->getSize()));
+            auto valueArgument = ::nomad::generated::foreign_fixture::foreignApi_Data(
+                *machine,
+                valueArgumentValue
+            );
+            const auto tailArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.echoData(*machine, valueArgument, tailArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            if (callable->getReturnType()->getSize() != 0) {
+                callable->getReturnType()->copyValue(
+                    value.getStorage().data(),
+                    machine->getParameter(callable->getCallStorageLayout().returnOffset.value()).getStorageAddress()
+                );
+            }
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(7);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_DataTransform(
+                *machine,
+                operationArgumentValue
+            );
+            auto returnValue = receiver.echoDataDelegate(*machine, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(8);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_Measure(
+                *machine,
+                operationArgumentValue
+            );
+            auto returnValue = receiver.echoDelegate(*machine, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(9);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_EmptyTransform(
+                *machine,
+                operationArgumentValue
+            );
+            auto returnValue = receiver.echoEmptyDelegate(*machine, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(10);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_HigherOrder(
+                *machine,
+                operationArgumentValue
+            );
+            auto returnValue = receiver.echoHigherOrder(*machine, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(11);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            auto returnValue = receiver.echoIntegers(*machine, valuesArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(12);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = foreignApi_ModeFromInteger(machine->getIntegerParameter(callable->getParameterOffset(0)));
+            auto returnValue = receiver.echoMode(*machine, valueArgument);
+            machine->setIntegerResult(foreignApi_ModeToInteger(returnValue));
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(13);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue valuesArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valuesArgument = nomad::getBindingArrayValue(valuesArgumentValue);
+            const auto tailArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.echoStrings(*machine, valuesArgument, tailArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(14);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = ForeignApiHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue operationArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto operationArgument = ::nomad::generated::foreign_fixture::foreignApi_TextTransform(
+                *machine,
+                operationArgumentValue
+            );
+            auto returnValue = receiver.echoTextDelegate(*machine, operationArgument);
+            const auto value = returnValue.nomad::CallbackTypeWrapper::getValue();
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+}
 
 class foreignApi_CounterForeignImplementation final {
 public:

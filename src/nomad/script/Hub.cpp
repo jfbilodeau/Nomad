@@ -14,6 +14,10 @@ Hub::Hub(NomadString name, const HubMode mode):
     m_variables(std::make_shared<SimpleVariableContext>())
 {}
 
+Hub::~Hub() = default;
+
+void Hub::shutdown() noexcept {}
+
 const NomadString& Hub::getName() const {
     return m_name;
 }

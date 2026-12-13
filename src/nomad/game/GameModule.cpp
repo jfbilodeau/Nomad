@@ -70,14 +70,25 @@ nomad::GameOptions getGameOptions(const nomad::ModuleContext& context) {
     return options;
 }
 
-std::shared_ptr<nomad::Game> createGame(const nomad::ModuleContext& context) {
-    auto game = std::shared_ptr<nomad::Game>(nomad::Game::createForRuntime(
-        context.runtime, getGameOptions(context), context.mode != nomad::ModuleMode::Application
-    ));
-    game->setExitHandler(
-        [requestExit = context.requestExit] { requestExit(0); }, context.pollExit
+nomad::Game& createGame(const nomad::ModuleContext& context) {
+    auto& hub = nomad::generated::game::GameHubInstance<nomad::Game>::registerInstance(
+        *context.runtime,
+        [&context] {
+            auto game = nomad::Game::createForRuntime(
+                context.runtime,
+                getGameOptions(context),
+                context.mode != nomad::ModuleMode::Application
+            );
+            game->setExitHandler(
+                [requestExit = context.requestExit] { requestExit(0); },
+                context.pollExit
+            );
+
+            return game;
+        }
     );
-    return game;
+
+    return hub.getNative();
 }
 
 int runModule(nomad::Game& game) {
@@ -94,8 +105,9 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
     if (context->mode == nomad::ModuleMode::Packaging) {
         return;
     }
-    const auto game = createGame(*context);
-    callbacks->shutdown = [game] { game->releaseScriptState(); };
+    auto* game = &createGame(*context);
+    auto& hub = nomad::generated::game::GameHubInstance<nomad::Game>::getInstance(*context->runtime);
+    callbacks->shutdown = [&hub] { hub.shutdown(); };
     callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
     callbacks->parse = [game, registered = false](nomad::CompilerContext* compilerContext) mutable {
         if (!registered && !compilerContext->hasError()) {
@@ -109,6 +121,7 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
             game->registerAudioFunctions();
             registered = true;
         }
+
     };
     callbacks->compilationCompleted = [game, context](nomad::CompilerContext* compilerContext) {
         if (compilerContext->hasError()) {
@@ -129,4 +142,14 @@ NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::Mo
         callbacks->run = [game] { return runModule(*game); };
         callbacks->exit = [game] { game->quit(); };
     }
+}
+
+NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
+    static const nomad::ModuleBindingCallbacks callbacks{
+        nomad::generated::game::registerBindings,
+        nomad::generated::game::releaseBindings,
+        nomad::generated::game::bindGameHubMembers<nomad::Game>
+    };
+
+    return callbacks;
 }

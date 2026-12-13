@@ -48,6 +48,10 @@ struct PreparedSpriteBatch;
 
 using WindowObjectRef = Reference<WindowObject>;
 
+namespace generated::game {
+class Font;
+}
+
 class GameException final : public NomadException {
 public:
     explicit GameException(const NomadString& message) : NomadException(message) {}
@@ -85,6 +89,11 @@ public:
     void registerBodyFunctions();
     void registerFontFunctions();
     void registerAudioFunctions();
+    [[nodiscard]] generated::game::Font loadFont(
+        VirtualMachine& machine,
+        const NomadString& fontName,
+        NomadInteger fontSize
+    );
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 

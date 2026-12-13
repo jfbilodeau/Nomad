@@ -100,6 +100,28 @@ BOOST_AUTO_TEST_CASE(memberless_foreign_classes_generate_native_metadata_without
     BOOST_TEST(generateModuleBindings(fixture.getOptions()).fresh);
 }
 
+BOOST_AUTO_TEST_CASE(hub_singletons_own_native_implementations_and_generate_direct_calls) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "open hub sample\n"
+        "foreign prop value:int\nset\n"
+        "foreign fun increment amount:int return int\nend\n"
+    );
+    const auto outputs = renderModuleBindings(analyzeModuleBindings(fixture.getOptions()));
+    BOOST_TEST(outputs[0].content.find("class SampleHubInstance final : public nomad::Hub") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("concept SampleHubImplementation") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("std::unique_ptr<Native> m_native") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("static SampleHubInstance& registerInstance(") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("runtime.registerHub(std::move(instance))") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("nomad::Hub(\"sample\", nomad::HubMode::Opened)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&) const>") !=
+        NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("receiver.getValue(*machine)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("receiver.setValue(*machine, valueArgument)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("receiver.increment(*machine, amountArgument)") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("virtual nomad::NomadInteger increment(") == NomadString::npos);
+}
+
 BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) {
     const BindingTestFixture fixture;
     const auto model = analyzeModuleBindings(fixture.getOptions());

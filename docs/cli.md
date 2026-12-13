@@ -71,6 +71,11 @@ dependency interfaces do not require loading their native libraries either.
 Executable compilation still requires the real native type factories and
 implementations.
 
+Hub declarations also generate concrete `<Name>HubInstance<Native>` adapters
+that own a native implementation and delegate to its methods with compile-time
+signature checks. Source-only generation does not construct these instances or
+run their initialization.
+
 The default output is `<module-directory>/generated`. An explicit `--output` is
 relative to the current working directory. Commit the generated files:
 
