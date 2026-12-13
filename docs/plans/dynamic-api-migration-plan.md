@@ -5623,6 +5623,50 @@ Stop after this increment for review. Next discuss the Audio factory/completion
 context contract through the owning singleton before source-declaring those
 remaining APIs.
 
+##### Source game Audio factory
+
+The user selected game.loadAudio to align with loadFont and loadImage. The
+source game hub now declares that factory, and generated direct delegation
+calls Game::loadAudio on the existing hub-owned Game. The old game.audio.load
+registration is removed rather than retained as an alias.
+
+The factory preserves extensionless dotted preloaded resource names,
+independent Audio instances/tracks, shared reference identity, unavailable
+playback faults, and missing-resource errors. Native references are transferred
+through the existing typed Audio wrapper. No Audio constructor, private factory,
+new generator capability, second Game owner, or lifetime record is introduced.
+
+Completion callbacks retain their current captured Game, scene/entity IDs,
+main-thread dispatch, and cancellation. Audio.playOnceThen and music completion
+registration are unchanged. Standalone audio script fixtures now use the same
+owning Game hub; selective font/compiler fixtures include the Audio declaration
+required by the Game hub's new factory signature.
+
+Focused coverage loads through ordinary Nomad functions and the generated C++
+hub handle, checks distinct instances and shared aliases, fails and recovers
+without leaking instances, and verifies retained Audio and factory access after
+hub shutdown. Existing script control and unavailable-playback coverage use the
+new public name.
+
+Validation completed with GCC only:
+
+- The nomad_test, CLI, and runtime targets built successfully.
+- Seven focused cases and 123 assertions passed, covering the source/generated
+  factory, aliasing, instance release, failure recovery, shutdown, unavailable
+  playback, existing completion/cancellation, and font/image/compiler behavior.
+- The Audio, game startup/text, binding, and tooling CTest shards passed together.
+- The ordinary Nomad suite passed 136 cases and 619 expectations. The
+  package-smoke project passed normal module loading.
+- Game binding freshness, refreshed strict MkDocs, and whitespace checks passed.
+  Regenerated grammar explicitly includes game.loadAudio and excludes
+  game.audio.load.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after this factory increment for review. Next discuss the source/native
+callable signature for Audio.playOnceThen, then source-declare it while
+preserving the existing Game-context capture and completion/cancellation
+contract.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

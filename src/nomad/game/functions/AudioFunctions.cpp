@@ -11,6 +11,8 @@
 #include <nomad/game/resource/AudioObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -242,41 +244,36 @@ void Game::initAudioFunctions() {
 
 }
 
+generated::game::Audio Game::loadAudio(
+    VirtualMachine& machine,
+    const NomadString& audioName
+) {
+    if (machine.getRuntime() != m_runtime) {
+        throw GameException("Game hub requires a caller from its Runtime");
+    }
+
+    auto* audio = m_resourceManager->getAudio();
+    if (!audio->isAvailable()) {
+        machine.fault("Audio playback is unavailable");
+    }
+
+    auto object = AudioObjectRef{};
+    executeAudioAction(&machine, [&] {
+        object = AudioObjectRef::adopt(audio->createAudioObject(audioName));
+        if (object == nullptr) {
+            machine.fault("Failed to load Audio '" + audioName + "'");
+        }
+    });
+
+    return generated::game::Audio(machine, object.get());
+}
+
 void Game::registerAudioFunctions() {
     const auto* audioType = static_cast<const ClassType*>(m_runtime->getTypeByName("Audio"));
     if (audioType == nullptr) {
         raiseError("Audio type is not registered");
     }
 
-    const auto loadAudioFunctionId = m_runtime->registerHubNativeFunction(
-        m_runtime->getHubId("game.audio"),
-        "load",
-        [this](VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            auto* audio = m_resourceManager->getAudio();
-
-            if (!audio->isAvailable()) {
-                virtualMachine->fault("Audio playback is unavailable");
-            }
-
-            executeAudioAction(virtualMachine, [&] {
-                auto* object = audio->createAudioObject(resourceName);
-                if (object == nullptr) {
-                    virtualMachine->fault("Failed to load Audio '" + resourceName + "'");
-                }
-                virtualMachine->getResult().setObjectValue(object);
-            });
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a preloaded sound effect.")
-            )
-        },
-        audioType,
-        NomadDoc("Creates a controllable audio instance for a preloaded sound effect.")
-    );
     const auto playOnceThenId = m_runtime->registerNativeClassMethod(audioType->getId(), {
         .name = "playOnceThen",
         .parameters = {{
@@ -292,8 +289,8 @@ void Game::registerAudioFunctions() {
         },
         .documentation = NomadDoc("Plays the sound effect once and invokes a callback when it finishes.")
     });
-    if (loadAudioFunctionId.isInvalid() || playOnceThenId.isInvalid()) {
-        raiseError("Failed to register Audio loading and completion");
+    if (playOnceThenId.isInvalid()) {
+        raiseError("Failed to register Audio completion");
     }
 }
 

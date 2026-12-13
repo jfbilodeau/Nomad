@@ -16,6 +16,7 @@
 
 #include <nomad/geometry/RectangleF.hpp>
 
+#include <nomad/game/resource/AudioObject.hpp>
 #include <nomad/game/resource/Font.hpp>
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
@@ -138,6 +139,7 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     auto compiler = runtime.createCompiler();
     compiler->registerPhaseHook([game](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
+            generated::game::bindAudioMembers<AudioObject>(*context->getRuntime());
             game->registerFontFunctions();
         }
     });
@@ -145,7 +147,8 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
     std::erase_if(sources.sources, [](const auto& source) {
-        return source.scriptName != "$game.font" && source.scriptName != "$game.game";
+        return source.scriptName != "$game.audio" && source.scriptName != "$game.font" &&
+            source.scriptName != "$game.game";
     });
     sources.sources.push_back({"fontReference", {"font-reference.nomad",
         "fun loadFontReference\nreturn game.loadFont \"font.ttf\" 13\nend\n"

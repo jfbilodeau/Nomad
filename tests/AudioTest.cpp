@@ -16,6 +16,8 @@
 #include <nomad/log/Logger.hpp>
 #include <nomad/log/MemorySink.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
+
 #include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/Type.hpp>
@@ -75,16 +77,19 @@ std::unique_ptr<Game> createHeadlessGame(Runtime& runtime, const TestDirectory& 
     return Game::createHeadless(&runtime, std::move(options));
 }
 
-std::unique_ptr<Game> createAudioGame(VirtualMachine& machine, GameOptions options) {
+Game* createAudioGame(VirtualMachine& machine, GameOptions options) {
     auto& runtime = *machine.getRuntime();
     compileSystemFunctions(runtime);
-    auto game = Game::createForRuntime(&runtime, options, false);
+    auto& hub = generated::game::GameHubInstance<Game>::registerInstance(runtime, [&] {
+        return Game::createForRuntime(&runtime, options, false);
+    });
+    auto* game = &hub.getNative();
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
     auto compiler = runtime.createCompiler();
     compiler->registerSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
-    compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
+    compiler->registerPhaseHook([game](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
             game->registerAudioFunctions();
         }
@@ -200,7 +205,7 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_preloaded_audio_instances)
         "fun adjust sound:Audio\n"
         " sound.volume = (toFloat \"a\".length) / 4.0\n"
         "end\n"
-        "sound = game.audio.load \"audio.hit\"\n"
+        "sound = game.loadAudio \"audio.hit\"\n"
         "alias = sound\n"
         "game.volume = 0.8\n"
         "game.audio.volume = 0.5\n"
@@ -302,14 +307,14 @@ BOOST_AUTO_TEST_CASE(game_scripts_log_invalid_audio_volume)
     BOOST_TEST(game->getResources()->getAudio()->getVolume() == 1.0);
 }
 
-BOOST_AUTO_TEST_CASE(game_audio_load_faults_when_playback_is_unavailable)
+BOOST_AUTO_TEST_CASE(game_load_audio_faults_when_playback_is_unavailable)
 {
     TestDirectory directory("nomad_audio_script_unavailable");
     directory.write("audio/hit.wav", makeWaveFile());
     directory.write("text/text.csv", "key,en\ntitle,Test\n");
     directory.write(
         "scripts/main.nomad",
-        "sound = game.audio.load \"audio.hit\"\n"
+        "sound = game.loadAudio \"audio.hit\"\n"
         "game.volume = 0.5\n"
     );
     std::filesystem::create_directories(directory.getPath() / "mods");
@@ -334,6 +339,74 @@ BOOST_AUTO_TEST_CASE(game_audio_load_faults_when_playback_is_unavailable)
         return entry.level == LogLevel::Warning &&
             entry.message.find("Audio playback is unavailable") != NomadString::npos;
     }));
+}
+
+BOOST_AUTO_TEST_CASE(game_load_audio_preserves_references_errors_and_shutdown) {
+    const TestDirectory directory("nomad_game_audio_factory");
+    directory.write("audio/hit.wav", makeWaveFile());
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    directory.write("scripts/main.nomad",
+        "fun loadAudioReference\nreturn game.loadAudio \"audio.hit\"\nend\n"
+        "fun loadMissingAudioReference\nreturn game.loadAudio \"audio.missing\"\nend\n"
+    );
+    std::filesystem::create_directories(directory.getPath() / "mods");
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    VirtualMachine machine(&runtime);
+    auto* game = createAudioGame(machine, std::move(options));
+    auto* audio = game->getResources()->getAudio();
+    BOOST_REQUIRE(audio->isAvailable());
+    BOOST_TEST(runtime.getNativeFunction("game.audio.load") == nullptr);
+    const Interpreter interpreter(machine);
+    const auto loadAudio = runtime.getScriptFunctionId("loadAudioReference");
+    const auto first = interpreter.runFunction(loadAudio, {});
+    auto* object = dynamic_cast<AudioObject*>(first.getValue().getObjectValue());
+    BOOST_REQUIRE(object != nullptr);
+    BOOST_TEST(object->getResource() == audio->getResourceByName("audio.hit"));
+    auto retained = generated::game::Audio(machine, object);
+    const auto alias = retained;
+    retained.setVolume(machine, 0.25f);
+    BOOST_TEST(alias.getVolume(machine) == 0.25f);
+    BOOST_TEST(alias.toValue(machine).getValue().getObjectValue() == object);
+    const generated::game::gameHub bindings(machine);
+    const auto second = bindings.invokeLoadAudio(machine, "audio.hit");
+    BOOST_TEST(second.toValue(machine).getValue().getObjectValue() != object);
+    BOOST_TEST(audio->getAudioObjectCount() == 2U);
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("loadMissingAudioReference"), {}),
+        NomadException,
+        [](const auto& error) {
+            return NomadString(error.what()).find("Failed to load Audio 'audio.missing'") != NomadString::npos;
+        }
+    );
+    BOOST_TEST(audio->getAudioObjectCount() == 2U);
+    {
+        const auto recovered = interpreter.runFunction(loadAudio, {});
+        BOOST_TEST(recovered.getValue().getObjectValue() != object);
+        BOOST_TEST(audio->getAudioObjectCount() == 3U);
+    }
+
+    BOOST_TEST(audio->getAudioObjectCount() == 2U);
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_TEST(object->getResource() == nullptr);
+    BOOST_CHECK_EXCEPTION(
+        (void)alias.getPlaying(machine),
+        NomadException,
+        [](const auto& error) {
+            return NomadString(error.what()).find("Audio resource is no longer available") != NomadString::npos;
+        }
+    );
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.runFunction(loadAudio, {}),
+        NomadException,
+        [](const auto& error) {
+            return NomadString(error.what()).find("has no active native implementation") != NomadString::npos;
+        }
+    );
 }
 
 BOOST_AUTO_TEST_CASE(preloads_and_finds_discovered_audio_resources)

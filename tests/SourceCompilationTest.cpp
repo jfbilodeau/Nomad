@@ -842,6 +842,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     directory.write(
         "start.nomad",
         "game.window.setTitle \"Nomad\"\n"
+        "sound = game.loadAudio \"audio.hit\"\n"
         "font = game.loadFont \"font.ttf\" 16\n"
         "image = game.loadImage \"image\"\n"
         "this.text.font = font\n"
@@ -871,7 +872,8 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
     std::erase_if(bodySources.sources, [](const ScriptSource& source) {
-        return source.scriptName != "$game.body" && source.scriptName != "$game.font" &&
+        return source.scriptName != "$game.audio" && source.scriptName != "$game.body" &&
+            source.scriptName != "$game.font" &&
             source.scriptName != "$game.game";
     });
     auto declarationCompiler = runtime->createCompiler();

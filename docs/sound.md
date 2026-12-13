@@ -21,13 +21,15 @@ Names must be unique case-insensitively across supported formats. For example,
 Sound-effect files are preloaded from the directories configured by
 `audio.directories` in `nomad.toml`. The default directory is `audio`.
 
-Load a controllable sound-effect instance with `game.audio.load`:
+Load a controllable sound-effect instance with `game.loadAudio`:
 
 ```nomad
-hit = game.audio.load "audio.hit"
+hit = game.loadAudio "audio.hit"
 hit.volume = 0.5
 hit.play
 ```
+
+`game.loadAudio` replaces `game.audio.load`; the old name is no longer supported.
 
 Assignments share the same `Audio` instance. Keep a reference for as long as it
 should play: releasing its last reference stops playback and cancels its

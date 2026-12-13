@@ -3575,9 +3575,11 @@ auto& hub = GameHub::registerInstance(runtime, [&] {
 auto& game = hub.getNative();
 ```
 
-`game.loadFont` and `game.loadImage` delegate to their native Game methods with
-the caller VM. Image loading appends `.png` to the supplied name and returns an
-integer texture ID; repeated loads create separate textures and IDs. Font
+`game.loadAudio`, `game.loadFont`, and `game.loadImage` delegate to their native
+Game methods with the caller VM. Audio loading returns an owning handle to a
+new instance of the named preloaded sound effect. Image loading appends `.png`
+to the supplied name and returns an integer texture ID; repeated loads create
+separate textures and IDs. Font
 loading keeps its existing arguments and ownership. A separately C++-owned Game
 remains available through its native creation APIs, but is not automatically
 adopted by the source hub.
@@ -4107,20 +4109,26 @@ resource instances, or owning an execution VM. ModuleHost performs the
 registration and binding through the game module's existing compilation hooks.
 
 `Font` is an opaque foreign class with no generated constructor or members.
-`game.loadFont` and `game.loadImage` are declared in the source `game` hub.
-Their implementations and the existing `this.setText`/`other.setText` and
-`this.text.font`/`other.text.font`
-APIs bind after the source declares Font. ModuleHost performs this during Parse. Standalone hosts with
-a Game call `Game::registerFontFunctions()` from their compiler's Parse hook,
-before resolving application scripts that use those APIs. Loading, text
-measurement/rendering, and shutdown invalidation are unchanged.
+`game.loadAudio`, `game.loadFont`, and `game.loadImage` are declared in the source
+`game` hub. Bind their implementations with
+`generated::game::bindGameHubMembers<Game>(runtime)` after the sources declare
+Audio and Font. The existing `this.setText`/`other.setText` and
+`this.text.font`/`other.text.font` APIs bind after Font is declared. Standalone
+hosts with a Game call `Game::registerFontFunctions()` from their compiler's
+Parse hook to bind these text APIs and the Game hub loaders; ModuleHost performs
+this automatically. Text measurement/rendering and shutdown invalidation are
+unchanged.
 
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`pause`/`resume`/`stop` through direct native bindings. Generated
 Audio handles wrap existing AudioObject instances and declare no constructor.
 Their operations still reject resources detached during shutdown.
 
-`game.audio.load` and `Audio.playOnceThen` remain Game-managed native APIs.
+`game.loadAudio` replaces `game.audio.load`, which is no longer registered.
+The factory preserves preloaded resource names, independent instance tracks,
+and explicit faults for unavailable playback or missing resources.
+
+`Audio.playOnceThen` remains a Game-managed native API.
 Standalone hosts call `Game::registerAudioFunctions()` from their Parse hook
 after the Audio declaration is available; ModuleHost does this automatically.
 `playOnceThen` is not yet declared in the source interface or exposed by the

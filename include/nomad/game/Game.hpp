@@ -49,6 +49,7 @@ struct PreparedSpriteBatch;
 using WindowObjectRef = Reference<WindowObject>;
 
 namespace generated::game {
+class Audio;
 class Font;
 }
 
@@ -89,6 +90,10 @@ public:
     void registerBodyFunctions();
     void registerFontFunctions();
     void registerAudioFunctions();
+    [[nodiscard]] generated::game::Audio loadAudio(
+        VirtualMachine& machine,
+        const NomadString& audioName
+    );
     [[nodiscard]] generated::game::Font loadFont(
         VirtualMachine& machine,
         const NomadString& fontName,

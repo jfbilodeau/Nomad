@@ -12,6 +12,21 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getFunctionId(0);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& audioNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = gameForeignImplementation::invokeLoadAudio(*machine, audioNameArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             const auto fontSizeArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
             auto returnValue = gameForeignImplementation::invokeLoadFont(*machine, fontNameArgument, fontSizeArgument);
@@ -25,7 +40,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = gameForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(1);
+        const auto id = adapter.getFunctionId(2);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));

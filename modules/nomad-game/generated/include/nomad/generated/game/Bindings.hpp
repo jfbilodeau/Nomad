@@ -1117,6 +1117,10 @@ public:
         nomad::VirtualMachine& machine
     );
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] ::nomad::generated::game::Audio invokeLoadAudio(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& audioNameArgument
+    ) const;
     [[nodiscard]] ::nomad::generated::game::Font invokeLoadFont(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& fontNameArgument,
@@ -1840,6 +1844,27 @@ public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
 
     template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::Audio, const nomad::NomadString&>
+    static void bindLoadAudio(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(0);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& audioNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = std::invoke(function, audioNameArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    template<typename Function>
         requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::Font, const nomad::NomadString&, nomad::NomadInteger>
     static void bindLoadFont(
         nomad::Runtime& runtime,
@@ -1847,7 +1872,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(0);
+        const auto id = adapter.getFunctionId(1);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
@@ -1869,7 +1894,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(1);
+        const auto id = adapter.getFunctionId(2);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
@@ -1883,6 +1908,10 @@ public:
 template<typename Native>
 concept GameHubImplementation = std::destructible<Native> &&
     requires {
+        requires (
+            requires { static_cast<::nomad::generated::game::Audio (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::loadAudio); } ||
+            requires { static_cast<::nomad::generated::game::Audio (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::loadAudio); }
+        );
         requires (
             requires { static_cast<::nomad::generated::game::Font (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, nomad::NomadInteger)>(&Native::loadFont); } ||
             requires { static_cast<::nomad::generated::game::Font (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, nomad::NomadInteger) const>(&Native::loadFont); }
@@ -1954,9 +1983,8 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
-            const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
-            const auto fontSizeArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
-            auto returnValue = receiver.loadFont(*machine, fontNameArgument, fontSizeArgument);
+            const auto& audioNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.loadAudio(*machine, audioNameArgument);
             const auto value = returnValue.toValue(*machine);
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
             nomad::RuntimeValue result;
@@ -1970,6 +1998,22 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto fontSizeArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            auto returnValue = receiver.loadFont(*machine, fontNameArgument, fontSizeArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(2);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             auto returnValue = receiver.loadImage(*machine, imageNameArgument);
             machine->setIntegerResult(returnValue);
@@ -1980,6 +2024,10 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
 
 class gameForeignImplementation final {
 public:
+    static ::nomad::generated::game::Audio invokeLoadAudio(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& audioNameArgument
+    );
     static ::nomad::generated::game::Font invokeLoadFont(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& fontNameArgument,

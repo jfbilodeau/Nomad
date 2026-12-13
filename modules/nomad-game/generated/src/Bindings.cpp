@@ -3588,6 +3588,7 @@ const nomad::BindingHub& hubContract0() {
         {
         },
         {
+            {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "int"},
         },
@@ -3610,17 +3611,33 @@ const nomad::HubAdapter& gameHub::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getHubAdapter(hubContract0());
 }
 
+::nomad::generated::game::Audio gameHub::invokeLoadAudio(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& audioNameArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(0));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, audioNameArgument)
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 0, arguments);
+
+    return ::nomad::generated::game::Audio(
+        machine,
+        result.getValue().getObjectValue()
+    );
+}
+
 ::nomad::generated::game::Font gameHub::invokeLoadFont(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& fontNameArgument,
     nomad::NomadInteger fontSizeArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(0));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, fontNameArgument),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{fontSizeArgument})
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 0, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
 
     return ::nomad::generated::game::Font(
         machine,
@@ -3632,11 +3649,11 @@ nomad::NomadInteger gameHub::invokeLoadImage(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& imageNameArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, imageNameArgument)
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 2, arguments);
 
     return result.getValue().getIntegerValue();
 }
@@ -3940,6 +3957,7 @@ const nomad::BindingHub& foreignHubContract0() {
         {
         },
         {
+            {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "int"},
         },
