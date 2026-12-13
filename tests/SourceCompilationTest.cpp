@@ -843,6 +843,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
         "start.nomad",
         "game.window.setTitle \"Nomad\"\n"
         "font = game.loadFont \"font.ttf\" 16\n"
+        "image = game.loadImage \"image\"\n"
         "this.text.font = font\n"
         "this.setText font \"Nomad\"\n"
         "this.text.alignment = alignment.topLeft\n"

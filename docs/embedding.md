@@ -3575,10 +3575,12 @@ auto& hub = GameHub::registerInstance(runtime, [&] {
 auto& game = hub.getNative();
 ```
 
-`game.loadFont` delegates to `Game::loadFont(machine, name, size)` without a
-handwritten forwarding entry point. The loader keeps its existing arguments and
-font ownership. A separately C++-owned Game remains available through its native
-creation APIs, but is not automatically adopted by the source hub.
+`game.loadFont` and `game.loadImage` delegate to their native Game methods with
+the caller VM. Image loading appends `.png` to the supplied name and returns an
+integer texture ID; repeated loads create separate textures and IDs. Font
+loading keeps its existing arguments and ownership. A separately C++-owned Game
+remains available through its native creation APIs, but is not automatically
+adopted by the source hub.
 
 The adapter destroys its owned Game during `shutdown()`. Repeated shutdown is
 harmless; later delegated hub calls fail explicitly while registered Hub metadata and
@@ -4105,8 +4107,9 @@ resource instances, or owning an execution VM. ModuleHost performs the
 registration and binding through the game module's existing compilation hooks.
 
 `Font` is an opaque foreign class with no generated constructor or members.
-`game.loadFont` is declared in the source `game` hub. Its implementation and the
-existing `this.setText`/`other.setText` and `this.text.font`/`other.text.font`
+`game.loadFont` and `game.loadImage` are declared in the source `game` hub.
+Their implementations and the existing `this.setText`/`other.setText` and
+`this.text.font`/`other.text.font`
 APIs bind after the source declares Font. ModuleHost performs this during Parse. Standalone hosts with
 a Game call `Game::registerFontFunctions()` from their compiler's Parse hook,
 before resolving application scripts that use those APIs. Loading, text

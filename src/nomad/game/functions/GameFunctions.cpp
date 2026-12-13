@@ -178,24 +178,6 @@ void Game::initGameFunctions() {
         NomadDoc("Returns true if this function is executing in a scene.")
     );
 
-    const auto loadImageId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "loadImage",
-        [this](VirtualMachine* interpreter) {
-            const auto& textureName = interpreter->getStringParameter(0)->getString();
-
-            const auto textureFileName = textureName + ".png";
-
-            const auto textureId = m_resourceManager->getTextures()->registerTexture(textureFileName);
-
-            interpreter->setIdResult(textureId);
-        }, {
-            defParameter("imageName", m_runtime->getStringType(), NomadParamDoc("Name of the image to load.")),
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Loads a font from a file.")
-    );
-
     const auto triggerId = m_runtime->registerHubNativeFunction(
         hubId,
         "trigger",
@@ -249,7 +231,6 @@ void Game::initGameFunctions() {
         createSceneByNameThenId.isInvalid() ||
         createSceneThenId.isInvalid() ||
         isInSceneId.isInvalid() ||
-        loadImageId.isInvalid() ||
         triggerId.isInvalid()
     ) {
         raiseError("Failed to register game hub functions");
@@ -276,6 +257,17 @@ generated::game::Font Game::loadFont(
     ));
 
     return generated::game::Font(machine, font.get());
+}
+
+NomadInteger Game::loadImage(
+    VirtualMachine& machine,
+    const NomadString& imageName
+) {
+    if (machine.getRuntime() != m_runtime) {
+        throw GameException("Game hub requires a caller from its Runtime");
+    }
+
+    return m_resourceManager->getTextures()->registerTexture(imageName + ".png");
 }
 
 } // namespace nomad

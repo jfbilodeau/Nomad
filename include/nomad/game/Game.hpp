@@ -94,6 +94,10 @@ public:
         const NomadString& fontName,
         NomadInteger fontSize
     );
+    [[nodiscard]] NomadInteger loadImage(
+        VirtualMachine& machine,
+        const NomadString& imageName
+    );
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 

@@ -3589,6 +3589,7 @@ const nomad::BindingHub& hubContract0() {
         },
         {
             {"loadFont", {"string", "int"}, "Font"},
+            {"loadImage", {"string"}, "int"},
         },
         {
         }
@@ -3625,6 +3626,19 @@ const nomad::HubAdapter& gameHub::bind(nomad::Runtime& runtime) {
         machine,
         result.getValue().getObjectValue()
     );
+}
+
+nomad::NomadInteger gameHub::invokeLoadImage(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& imageNameArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, imageNameArgument)
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+
+    return result.getValue().getIntegerValue();
 }
 
 namespace {
@@ -3927,6 +3941,7 @@ const nomad::BindingHub& foreignHubContract0() {
         },
         {
             {"loadFont", {"string", "int"}, "Font"},
+            {"loadImage", {"string"}, "int"},
         },
         {
         }

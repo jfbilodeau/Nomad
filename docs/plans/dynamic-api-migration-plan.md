@@ -5588,6 +5588,41 @@ Validation completed with GCC only:
 Stop after the POC for review before expanding the game hub or changing Audio
 factory/completion semantics.
 
+##### Source game image loader
+
+The next approved increment extends the owning game hub with its existing
+loadImage API. Its source declaration keeps the string argument and integer
+return type; generated direct binding calls Game::loadImage with the caller VM.
+The old native registration is removed rather than retained as a second path.
+
+The loader still appends .png and registers a new texture for each call,
+including repeated names. Texture IDs, native ownership, missing-file errors,
+and recovery after a failed load are unchanged. No texture-valued return,
+cache, lifecycle redesign, or Audio change is introduced.
+
+Focused coverage uses the normal game module and Nomad functions to load a real
+PNG twice, check distinct consecutive integer IDs, fail on a missing image, and
+load again. Native assertions inspect the resulting texture metadata and
+confirm failed loads do not allocate a catalog entry. The existing headless
+compiler test now also resolves game.loadImage.
+
+Validation completed with GCC only:
+
+- The nomad_test, CLI, and runtime targets built successfully.
+- Three focused cases and 87 assertions passed, including real source image
+  loading/error recovery, headless API compilation, and existing font lifetime
+  behavior.
+- The game startup/text, binding, and tooling CTest shards passed together.
+- The ordinary Nomad suite passed 136 cases and 619 expectations. The
+  package-smoke project passed normal module loading.
+- Game binding freshness, refreshed strict MkDocs, and whitespace checks passed.
+  Regenerated TextMate grammar is unchanged.
+- No MSVC build, other-platform execution, or gameplay run was performed.
+
+Stop after this increment for review. Next discuss the Audio factory/completion
+context contract through the owning singleton before source-declaring those
+remaining APIs.
+
 ##### Unit-test performance: steps 1 and 2 implemented; step 3 under discussion
 
 The source-state migration is paused while improving test turnaround. The user

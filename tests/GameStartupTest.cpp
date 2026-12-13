@@ -148,6 +148,60 @@ BOOST_AUTO_TEST_CASE(game_hub_owns_native_resources_until_runtime_teardown) {
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
+BOOST_AUTO_TEST_CASE(source_game_image_loader_preserves_ids_and_recovers_after_failure) {
+    const TestDirectory directory("nomad_source_game_image_loader");
+    writeTextCatalogue(directory);
+    writePng(directory, "images/icon.png");
+    directory.write("scripts/main.nomad",
+        "fun loadImageReference\n"
+        "first = game.loadImage \"images/icon\"\n"
+        "second = game.loadImage \"images/icon\"\n"
+        "assert first >= 0\n"
+        "assert second == first + 1\n"
+        "return first\n"
+        "end\n"
+        "fun loadMissingImageReference\n"
+        "return game.loadImage \"images/missing\"\n"
+        "end\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto* runtime = host->getRuntime();
+    BOOST_TEST(runtime->getNativeFunction("game.loadImage") == nullptr);
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    runtime->initializeScripts();
+    auto& game = generated::game::GameHubInstance<Game>::getInstance(*runtime).getNative();
+    auto* textures = game.getResources()->getTextures();
+    const auto texturesBefore = textures->getTextureCount();
+    const Interpreter interpreter(*host->getVirtualMachine());
+    const auto loadImage = runtime->getScriptFunctionId("loadImageReference");
+    const auto imageId = interpreter.runFunction(loadImage, {}).getValue().getIntegerValue();
+    BOOST_TEST(imageId == static_cast<NomadInteger>(texturesBefore));
+    BOOST_TEST(textures->getTextureCount() == texturesBefore + 2);
+    const auto* texture = textures->getTexture(toNomadId(imageId));
+    BOOST_REQUIRE(texture != nullptr);
+    BOOST_TEST(texture->getName() == "images/icon.png");
+    BOOST_TEST(texture->getWidth() == 2);
+    BOOST_TEST(texture->getHeight() == 2);
+    BOOST_TEST(texture->getValid());
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.runFunction(runtime->getScriptFunctionId("loadMissingImageReference"), {}),
+        NomadException,
+        [](const auto& error) {
+            return NomadString(error.what()).find("Failed to load image:") != NomadString::npos &&
+                NomadString(error.what()).find("missing.png") != NomadString::npos;
+        }
+    );
+    BOOST_TEST(textures->getTextureCount() == texturesBefore + 2);
+    const auto recoveredId = interpreter.runFunction(loadImage, {}).getValue().getIntegerValue();
+    BOOST_TEST(recoveredId == imageId + 2);
+    BOOST_TEST(textures->getTextureCount() == texturesBefore + 4);
+}
+
 BOOST_AUTO_TEST_CASE(game_borrows_the_host_machine_without_owning_its_lifetime) {
     TestDirectory directory("nomad_game_host_machine");
     GameOptions options = makeOptions(directory);

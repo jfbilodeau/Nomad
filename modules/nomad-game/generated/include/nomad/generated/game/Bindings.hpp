@@ -1122,6 +1122,10 @@ public:
         const nomad::NomadString& fontNameArgument,
         nomad::NomadInteger fontSizeArgument
     ) const;
+    [[nodiscard]] nomad::NomadInteger invokeLoadImage(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& imageNameArgument
+    ) const;
 };
 
 class PhysicsCollisionHandler final : public nomad::CallbackTypeWrapper {
@@ -1857,6 +1861,23 @@ public:
         });
     }
 
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, const nomad::NomadString&>
+    static void bindLoadImage(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = std::invoke(function, imageNameArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
 };
 
 template<typename Native>
@@ -1865,6 +1886,10 @@ concept GameHubImplementation = std::destructible<Native> &&
         requires (
             requires { static_cast<::nomad::generated::game::Font (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, nomad::NomadInteger)>(&Native::loadFont); } ||
             requires { static_cast<::nomad::generated::game::Font (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, nomad::NomadInteger) const>(&Native::loadFont); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::loadImage); } ||
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::loadImage); }
         );
     };
 
@@ -1940,6 +1965,17 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
         });
     }
 
+    {
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.loadImage(*machine, imageNameArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
 }
 
 class gameForeignImplementation final {
@@ -1948,6 +1984,10 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& fontNameArgument,
         nomad::NomadInteger fontSizeArgument
+    );
+    static nomad::NomadInteger invokeLoadImage(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& imageNameArgument
     );
 };
 
