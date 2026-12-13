@@ -719,11 +719,11 @@ return 42
     BOOST_TEST(result.getIntegerValue() == 42);
 }
 
-BOOST_AUTO_TEST_CASE(game_module_texture_interface_rejects_source_construction_and_property_writes) {
+BOOST_AUTO_TEST_CASE(game_module_image_interface_rejects_source_construction_and_property_writes) {
     const TestDirectory directory("host-game-texture-interface");
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
     const std::pair<NomadString, NomadString> attempts[]{
-        {"value = new Texture", "constructor"},
+        {"value = new Image", "constructor"},
         {"fun write value:Image\nvalue.name = \"changed\"\nend", "read-only"},
         {"fun write value:Image\nvalue.width = 7\nend", "read-only"},
         {"fun write value:Image\nvalue.height = 9\nend", "read-only"},

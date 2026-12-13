@@ -328,7 +328,7 @@ BOOST_AUTO_TEST_CASE(source_sprite_metadata_is_shared_precise_and_retained_witho
     auto game = createTestGame(machine, directory);
     auto compiler = runtime.createCompiler();
     const SourceBatch sources{{{"spriteMetadata", {"sprite-metadata.nomad", R"nomad(
-fun editSprite value:Sprite replacement:Texture
+fun editSprite value:Sprite replacement:Image
     value.name = "edited"
     value.source.width = 16777219
     value.frame.x = 2

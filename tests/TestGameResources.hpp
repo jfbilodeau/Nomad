@@ -52,6 +52,12 @@ inline void compileGameResources(Runtime& runtime) {
         });
     }
 
+    if (runtime.getTypeByName("Image") != nullptr) {
+        std::erase_if(sources.sources, [](const ScriptSource& source) {
+            return source.scriptName == "$game.image";
+        });
+    }
+
     if (runtime.getNativeFunction("game.loadFont") != nullptr) {
         std::erase_if(sources.sources, [](const ScriptSource& source) {
             return source.scriptName == "$game.game";

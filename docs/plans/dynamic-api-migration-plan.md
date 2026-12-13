@@ -5935,23 +5935,29 @@ Source tests cover metadata and alias return, repeated loads, failure recovery,
 and post-shutdown faults; generated host invocation and existing Sprite/resource
 ownership tests verify native identity and compatible bindings.
 
-Validation is blocked:
+Validation completed with GCC only after resolving the build-input blocker:
 
-- The existing game startup/resource and binding CTest baselines passed before
-  implementation. Image source analysis and binding generation succeeded, and
-  whitespace checks passed.
-- The first build stopped during CMake configuration with ExternalProject
-  configure_file failures before compiling the changed C++.
-- A retry with the other installed CMake progressed through dependency
-  population but failed generation because Boost source files were missing,
-  leaving boost_atomic, boost_charconv, boost_chrono, boost_container,
-  boost_context, boost_date_time, and boost_filesystem without sources.
-- Stop after these two failed attempts. The Image code, tests, and generated
-  bindings are persistent, but the new runtime behavior is not yet verified.
-  Do not treat previous binary tests as validation of these edits.
+- The previously missing Boost sources were present when work resumed. System
+  CMake reconfigured the existing GCC/Ninja tree successfully using its cached
+  dependencies with updates and population disabled. Dependency versions and
+  vendored sources were not changed.
+- The nomad_test, CLI, and runtime targets built successfully.
+- Three dependent fixtures were completed: construction rejection now names
+  Image, the Sprite mutation script accepts Image, and resource compilation
+  skips the Image declaration when an earlier fixture already compiled it.
+- Eight focused cases and 190 assertions passed, covering actual PNG loading,
+  shared native identity, distinct repeated loads, failure recovery, read-only
+  metadata, constructor rejection, Sprite use, and shutdown invalidation.
+- All eight selected Audio, binding, tooling, remaining-runtime, game state,
+  storage, callback, and startup/text CTest shards passed. The ordinary Nomad
+  suite passed 136 cases and 619 expectations.
+- The package-smoke project passed normal module loading. All six retained
+  binding inventories are current. Generated API output returns Image, and
+  regenerated grammar exports Image rather than Texture.
+- Refreshed strict MkDocs and whitespace checks passed. No MSVC build,
+  other-platform execution, or gameplay run was performed.
 
-Next restore a working dependency/build configuration and complete Image
-compilation and runtime validation. After that review Game module loading and
+Stop after this increment for review. Next review Game module loading and
 ordinary host compilation before removing special compilation hooks; do not
 redesign that lifecycle in this Image increment.
 
