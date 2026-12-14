@@ -4280,6 +4280,19 @@ this step. Music functions are no longer declared during native Game constructio
 Calls resolve the existing manager through the caller VM and fail after Game
 shutdown without retaining the caller VM or adding another Game owner.
 
+The source `game.debug.console` hub exposes writable `visible` and `scale`
+properties; `game.debug.draw` exposes writable `visible`. They use the existing
+Game debug settings, with the same `debug.json` keys, lazy loading after game
+identity is available, and saving when values change. Console scale remains
+clamped to 0.8 through 2.0; non-finite writes are ignored with a warning.
+Visibility only affects rendering in debug mode.
+
+Bind these hubs with `bindGameDebugHubs(runtime)` after the game declarations
+exist; shared Game/module binding paths include it. Calls resolve the active
+Game through the caller VM and fail after Game shutdown. Native no-VM getters
+still read cached values; the VM-taking getters preserve script-side lazy loading.
+No new settings store or Game owner is created.
+
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
 bindings. Generated Audio handles wrap existing AudioObject instances and

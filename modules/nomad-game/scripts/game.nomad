@@ -55,6 +55,27 @@ open hub game.audio
     foreign fun stopAll
 end
 
+## Debug console and physics-drawing settings.
+open hub game.debug
+    ## Debug console visibility and UI scale.
+    open hub console
+        ## The debug console UI scale, clamped between 0.8 and 2.0.
+        ## Saved to `debug.json` when changed. Non-finite values are ignored.
+        foreign prop scale:float set
+
+        ## Whether the debug console is visible. Only has an effect in debug mode.
+        ## Saved to `debug.json` when changed.
+        foreign prop visible:bool set
+    end
+
+    ## Physics debug drawing settings.
+    open hub draw
+        ## Whether physics debug drawing is visible. Only has an effect in debug mode.
+        ## Saved to `debug.json` when changed.
+        foreign prop visible:bool set
+    end
+end
+
 ## Music streaming, playback state, volume, and automatic pause.
 open hub game.music
     ## Whether the current music track repeats indefinitely.

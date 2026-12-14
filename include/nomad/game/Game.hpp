@@ -152,10 +152,13 @@ public:
     // Debug settings. Changes are saved to `debug.json` automatically.
     void setDebugConsoleVisible(bool visible);
     [[nodiscard]] bool isDebugConsoleVisible() const;
+    [[nodiscard]] bool getDebugConsoleVisible(VirtualMachine& machine);
     void setDebugConsoleScale(NomadFloat scale);
     [[nodiscard]] NomadFloat getDebugConsoleScale() const;
+    [[nodiscard]] NomadFloat getDebugConsoleScale(VirtualMachine& machine);
     void setDebugDrawVisible(bool visible);
     [[nodiscard]] bool isDebugDrawVisible() const;
+    [[nodiscard]] bool getDebugDrawVisible(VirtualMachine& machine);
 
     void run();
     void quit();
@@ -286,7 +289,6 @@ private:
 
     // Init dynamic variables
     void initDynamicVariables();
-    void initGameDynamicVariables();
     void initInputDynamicVariables();
     void initOtherDynamicVariables();
     void initOtherFontDynamicVariables();

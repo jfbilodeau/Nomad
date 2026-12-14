@@ -242,6 +242,7 @@ void Game::initGameFunctions() {
 void Game::initGameFontFunctions() {
     generated::game::bindGameHubMembers<Game>(*m_runtime);
     bindGameAudioHub(*m_runtime);
+    bindGameDebugHubs(*m_runtime);
     bindGameMusicHub(*m_runtime);
 }
 

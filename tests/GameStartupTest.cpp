@@ -7,6 +7,7 @@
 #include <nomad/game/Color.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
+#include <nomad/game/VariablePersistence.hpp>
 #include <nomad/game/WindowObject.hpp>
 
 #include <nomad/game/resource/ResourceManager.hpp>
@@ -30,6 +31,8 @@
 #include <TestDirectory.hpp>
 #include <TestSystemFunctions.hpp>
 
+#include <boost/json.hpp>
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <SDL3/SDL.h>
@@ -37,7 +40,9 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <limits>
 #include <stdexcept>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -282,6 +287,108 @@ BOOST_AUTO_TEST_CASE(source_game_clear_color_preserves_packed_conversion_and_nat
     hub.shutdown();
     BOOST_CHECK_THROW((void)bindings.getClearColor(machine), NomadException);
     BOOST_CHECK_THROW(bindings.setClearColor(machine, 0), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(source_debug_properties_preserve_lazy_persistence_and_native_state) {
+    const TestDirectory directory("nomad_source_debug_settings");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "hub debugStartup\n"
+        "consoleVisible = game.debug.console.visible\n"
+        "consoleScale = game.debug.console.scale\n"
+        "drawVisible = game.debug.draw.visible\nend\n"
+        "fun changeDebugSettings\n"
+        "assert !debugStartup.consoleVisible\nassert debugStartup.consoleScale == 1.25\n"
+        "assert !debugStartup.drawVisible\n"
+        "assert game.debug.console.visible\nassert game.debug.console.scale == 1.75\n"
+        "assert game.debug.draw.visible\n"
+        "game.debug.console.visible = false\ngame.debug.draw.visible = false\n"
+        "game.debug.console.scale = 0.1\n"
+        "assert game.debug.console.scale > 0.7999999\nassert game.debug.console.scale < 0.8000001\n"
+        "game.debug.console.scale = 3.0\nassert game.debug.console.scale == 2.0\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory, NomadConfiguration::parse("[game]\ndebug = false\n"));
+    auto& runtime = *host->getRuntime();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    runtime.initializeScripts();
+    const auto identity = pathToUtf8(directory.getPath().filename());
+    game.setOrganization(identity);
+    game.setName(identity + "-state");
+    const auto statePath = game.getStatePath();
+    BOOST_REQUIRE(!statePath.empty());
+    const auto stateDirectory = pathFromUtf8(statePath).parent_path();
+    const auto organizationDirectory = stateDirectory.parent_path();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        std::error_code error;
+        std::filesystem::remove(stateDirectory / "debug.json", error);
+        BOOST_CHECK_MESSAGE(!error, error.message());
+        std::filesystem::remove(stateDirectory / "debug.json.tmp", error);
+        BOOST_CHECK_MESSAGE(!error, error.message());
+        std::filesystem::remove(stateDirectory, error);
+        BOOST_CHECK_MESSAGE(!error, error.message());
+        if (organizationDirectory.filename() == pathFromUtf8(identity)) {
+            std::filesystem::remove(organizationDirectory, error);
+            BOOST_CHECK_MESSAGE(!error, error.message());
+        }
+    };
+    const auto settingsPath = pathToUtf8(stateDirectory / "debug.json");
+    const boost::json::object originalSettings{
+        {DEBUG_CONSOLE_VISIBLE_VARIABLE, true},
+        {DEBUG_CONSOLE_SCALE_VARIABLE, 1.75},
+        {DEBUG_DRAW_VISIBLE_VARIABLE, true}
+    };
+    BOOST_REQUIRE(writeJsonFile(settingsPath, originalSettings));
+    BOOST_TEST(!game.isDebugConsoleVisible());
+    BOOST_TEST(game.getDebugConsoleScale() == DEBUG_CONSOLE_DEFAULT_SCALE);
+    BOOST_TEST(!game.isDebugDrawVisible());
+    auto& machine = *host->getVirtualMachine();
+    {
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("game.debug.console.visible", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+        BOOST_REQUIRE(interpreter.execute("game.debug.console.scale", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 1.75);
+        BOOST_REQUIRE(interpreter.execute("game.debug.draw.visible", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+    }
+
+    BOOST_TEST(game.isDebugConsoleVisible());
+    BOOST_TEST(game.isDebugDrawVisible());
+    const Interpreter interpreter(machine);
+    (void)interpreter.runFunction(runtime.getScriptFunctionId("changeDebugSettings"), {});
+    BOOST_TEST(!game.isDebugConsoleVisible());
+    BOOST_TEST(game.getDebugConsoleScale() == DEBUG_CONSOLE_MAXIMUM_SCALE);
+    BOOST_TEST(!game.isDebugDrawVisible());
+    const auto saved = readJsonFile(settingsPath);
+    BOOST_REQUIRE(saved.has_value());
+    BOOST_TEST(saved->size() == 3U);
+    BOOST_TEST(!saved->at(DEBUG_CONSOLE_VISIBLE_VARIABLE).as_bool());
+    BOOST_TEST(saved->at(DEBUG_CONSOLE_SCALE_VARIABLE).to_number<NomadFloat>() == DEBUG_CONSOLE_MAXIMUM_SCALE);
+    BOOST_TEST(!saved->at(DEBUG_DRAW_VISIBLE_VARIABLE).as_bool());
+    generated::game::game_debug_consoleHub console(machine);
+    console.setScale(machine, std::numeric_limits<NomadFloat>::quiet_NaN());
+    BOOST_TEST(console.getScale(machine) == DEBUG_CONSOLE_MAXIMUM_SCALE);
+    console.setScale(machine, std::numeric_limits<NomadFloat>::infinity());
+    BOOST_TEST(console.getScale(machine) == DEBUG_CONSOLE_MAXIMUM_SCALE);
+    generated::game::game_debug_drawHub draw(machine);
+    draw.setVisible(machine, true);
+    BOOST_TEST(game.isDebugDrawVisible());
+    BOOST_TEST(!game.isDebug());
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+    BOOST_CHECK_THROW((void)console.getVisible(machine), NomadException);
+    BOOST_CHECK_THROW(console.setScale(machine, 1.0), NomadException);
+    BOOST_CHECK_THROW(draw.setVisible(machine, false), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(source_game_identity_properties_share_native_state_and_preserve_values) {

@@ -892,6 +892,22 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
         BOOST_TEST(std::holds_alternative<HubFunctions>(*member));
     }
 
+    for (const auto* qualifiedName : {
+        "game.debug.console.scale", "game.debug.console.visible", "game.debug.draw.visible"
+    }) {
+        const auto* property = runtime.getHubProperty(qualifiedName);
+        BOOST_REQUIRE(property != nullptr);
+        const auto* hub = property->getDeclaringHub();
+        BOOST_REQUIRE(hub != nullptr);
+        const auto name = NomadString(qualifiedName).substr(NomadString(qualifiedName).rfind('.') + 1);
+        const auto* member = hub->getMember(name);
+        BOOST_REQUIRE(member != nullptr);
+        BOOST_TEST(std::holds_alternative<PropertyId>(*member));
+        BOOST_TEST(std::get<PropertyId>(*member) == property->getId());
+        BOOST_TEST(property->hasSetterCallable());
+        BOOST_TEST(runtime.getDynamicVariableId(qualifiedName).isInvalid());
+    }
+
     const auto* loadAudioMember = gameHub->getMember("loadAudio");
     BOOST_REQUIRE(loadAudioMember != nullptr);
     BOOST_TEST(std::holds_alternative<HubFunctions>(*loadAudioMember));

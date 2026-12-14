@@ -6555,6 +6555,59 @@ Stop after this increment for review. Music settings and control declarations
 are then source-owned; next review a bounded debug-service migration, preserving
 its existing persisted settings and native owner.
 
+##### Source persisted debug settings
+
+The user approved continuing with a bounded debug-service migration after the
+music controls.
+
+- Declare one documented game.debug namespace and its console/draw hubs, with
+  writable console visible/scale and draw visible source properties.
+- Bind source callable IDs through bindGameDebugHubs using the existing per-call
+  Game lookup. VM-taking binding getters preserve lazy debug.json loading;
+  existing raw native getters remain cached and existing setters/save logic
+  remain unchanged.
+- Preserve existing JSON keys, loading after identity becomes available, saving
+  on changes, scale clamping/non-finite logging, and debug-mode visual effects.
+  No new store, state mirror, native owner, or VM retention is introduced.
+- Remove the three dynamic registrations and their now-unused registration
+  method/file/CMake entry. Update shared binding paths and the directly dependent
+  metadata regression.
+- Focused coverage exercises source initializers before identity, lazy loading
+  through a short-lived caller, compiled/native/interpreter state, exact saved
+  keys, scale behavior, generated access and shutdown. Persistence tests use a
+  unique test identity and remove only its named debug files and empty folders.
+- Audio/music, renderer behavior, module lifecycle, and scene/selection semantics
+  remain unchanged.
+
+Validation completed with GCC only:
+
+- Existing bindings, tooling, and startup CTests passed directly before building
+  the changed code.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 306 assertions passed, covering source initialization
+  before identity, lazy persisted loading, unchanged raw getters, live native/
+  interpreter state, exact saved keys, scale clamping/non-finite behavior,
+  generated access, property metadata, and shutdown.
+- The first persistence regression assumed JSON would retain 2.0 as a floating
+  value. Its assertion was corrected to accept either numeric representation;
+  no persistence behavior was changed.
+- All five selected CTests passed: bindings, audio, tooling, game startup, and
+  packaged graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source debug hubs.
+- The game binding inventory passed its freshness check, and editor grammar was
+  regenerated from the source API. No code references to the removed Game
+  dynamic-registration method/file remain.
+- Refreshed API documentation and strict MkDocs validation passed. Isolated
+  persistence-test files/folders and temporary build output were cleaned.
+- No MSVC build, other-platform execution, or manual editor/gameplay validation
+  was performed.
+
+Stop after this increment for review. Next review the remaining native game hub
+functions or one scene/context API slice, without changing scene/selection
+semantics or architecture implicitly.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

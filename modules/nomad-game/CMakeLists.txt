@@ -89,7 +89,6 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/TextureType.cpp
 
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/_EntityFontDynamicVariables.inl
-    ${NOMAD_SOURCE_DIR}/nomad/game/variables/GameDynamicVariables.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/InputDynamicVariables.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/OtherDynamicVariables.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/SceneDynamicVariables.cpp

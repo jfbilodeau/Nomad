@@ -202,6 +202,66 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
     }
 
     {
+        const auto& adapter = game_debug_consoleForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = game_debug_consoleForeignImplementation::getScale(*machine);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = game_debug_consoleForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            game_debug_consoleForeignImplementation::setScale(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_debug_consoleForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = game_debug_consoleForeignImplementation::getVisible(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = game_debug_consoleForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            game_debug_consoleForeignImplementation::setVisible(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_debug_drawForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = game_debug_drawForeignImplementation::getVisible(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = game_debug_drawForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            game_debug_drawForeignImplementation::setVisible(*machine, valueArgument);
+        });
+    }
+
+    {
         const auto& adapter = game_musicForeignBindings::bind(runtime);
         const auto id = adapter.getPropertyBinding(0).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);

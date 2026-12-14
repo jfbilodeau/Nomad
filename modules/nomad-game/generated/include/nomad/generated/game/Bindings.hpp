@@ -1197,6 +1197,43 @@ public:
     ) const;
 };
 
+class game_debug_consoleHub final : public nomad::HubWrapper {
+public:
+    game_debug_consoleHub(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::NomadFloat getScale(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setScale(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getVisible(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVisible(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+};
+
+class game_debug_drawHub final : public nomad::HubWrapper {
+public:
+    game_debug_drawHub(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::NomadBoolean getVisible(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVisible(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+};
+
 class game_musicHub final : public nomad::HubWrapper {
 public:
     game_musicHub(
@@ -2667,6 +2704,306 @@ void bindGame_audioHubMembers(nomad::Runtime& runtime) {
 
 }
 
+class game_debug_consoleForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat>
+    static void bindGetScale(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, nomad::NomadFloat>
+    static void bindSetScale(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, valueArgument);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadBoolean>
+    static void bindGetVisible(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, nomad::NomadBoolean>
+    static void bindSetVisible(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            std::invoke(function, valueArgument);
+        });
+    }
+
+};
+
+template<typename Native>
+concept Game_debug_consoleHubImplementation = std::destructible<Native> &&
+    requires {
+        static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&) const>(&Native::getScale);
+        static_cast<void (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::setScale);
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getVisible);
+        static_cast<void (Native::*)(nomad::VirtualMachine&, nomad::NomadBoolean)>(&Native::setVisible);
+    };
+
+template<Game_debug_consoleHubImplementation Native>
+class Game_debug_consoleHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static Game_debug_consoleHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<Game_debug_consoleHubInstance*>(runtime.getMutableHub(runtime.getHubId("game.debug.console")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game.debug.console' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static Game_debug_consoleHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("game.debug.console").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<Game_debug_consoleHubInstance>(new Game_debug_consoleHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'game.debug.console'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game.debug.console' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    Game_debug_consoleHubInstance(): nomad::Hub("game.debug.console", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<Game_debug_consoleHubImplementation Native>
+void bindGame_debug_consoleHubMembers(nomad::Runtime& runtime) {
+    const auto& adapter = game_debug_consoleForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = Game_debug_consoleHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getScale(*machine);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = Game_debug_consoleHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            receiver.setScale(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = Game_debug_consoleHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getVisible(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = Game_debug_consoleHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            receiver.setVisible(*machine, valueArgument);
+        });
+    }
+
+}
+
+class game_debug_drawForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadBoolean>
+    static void bindGetVisible(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, nomad::NomadBoolean>
+    static void bindSetVisible(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            std::invoke(function, valueArgument);
+        });
+    }
+
+};
+
+template<typename Native>
+concept Game_debug_drawHubImplementation = std::destructible<Native> &&
+    requires {
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getVisible);
+        static_cast<void (Native::*)(nomad::VirtualMachine&, nomad::NomadBoolean)>(&Native::setVisible);
+    };
+
+template<Game_debug_drawHubImplementation Native>
+class Game_debug_drawHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static Game_debug_drawHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<Game_debug_drawHubInstance*>(runtime.getMutableHub(runtime.getHubId("game.debug.draw")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game.debug.draw' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static Game_debug_drawHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("game.debug.draw").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<Game_debug_drawHubInstance>(new Game_debug_drawHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'game.debug.draw'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game.debug.draw' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    Game_debug_drawHubInstance(): nomad::Hub("game.debug.draw", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<Game_debug_drawHubImplementation Native>
+void bindGame_debug_drawHubMembers(nomad::Runtime& runtime) {
+    const auto& adapter = game_debug_drawForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = Game_debug_drawHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getVisible(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = Game_debug_drawHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            receiver.setVisible(*machine, valueArgument);
+        });
+    }
+
+}
+
 class game_musicForeignBindings final {
 public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
@@ -3178,6 +3515,35 @@ public:
     );
     static void invokeStopAll(
         nomad::VirtualMachine& machine
+    );
+};
+
+class game_debug_consoleForeignImplementation final {
+public:
+    static nomad::NomadFloat getScale(
+        nomad::VirtualMachine& machine
+    );
+    static void setScale(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    static nomad::NomadBoolean getVisible(
+        nomad::VirtualMachine& machine
+    );
+    static void setVisible(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+};
+
+class game_debug_drawForeignImplementation final {
+public:
+    static nomad::NomadBoolean getVisible(
+        nomad::VirtualMachine& machine
+    );
+    static void setVisible(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
     );
 };
 

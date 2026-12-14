@@ -1386,7 +1386,6 @@ void Game::initFunctions() {
 void Game::initDynamicVariables() {
     log::info("Initializing dynamic variables");
 
-    initGameDynamicVariables();
     initInputDynamicVariables();
     initOtherDynamicVariables();
     initSceneDynamicVariables();
