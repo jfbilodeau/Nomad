@@ -426,13 +426,15 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 } // namespace nomad::generated::foreign_fixture
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
-NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
-    static const nomad::ModuleBindingCallbacks callbacks{
+namespace nomad::generated::foreign_fixture {
+
+void configureBindings(nomad::ModuleContext& context) {
+    context.tools.setBindings({
         nomad::generated::foreign_fixture::registerBindings,
         nomad::generated::foreign_fixture::releaseBindings,
         nomad::generated::foreign_fixture::bindForeignImplementations
-    };
-
-    return callbacks;
+    });
 }
+
+} // namespace nomad::generated::foreign_fixture
 #endif

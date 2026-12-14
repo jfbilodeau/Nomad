@@ -6,11 +6,11 @@
 
 #include <nomad/system/Module.hpp>
 
-NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::ModuleCallbacks*) noexcept(false) {
+NOMAD_MODULE_EXPORT void configureModule(nomad::ModuleContext* context, nomad::ModuleCallbacks*) noexcept(false) {
     if (context->mode == nomad::ModuleMode::Packaging) {
         return;
     }
-    auto* runtime = context->runtime;
+    auto* runtime = &context->tools.getRuntime();
     nomad::registerKeyValueType(runtime);
     nomad::registerListType(runtime);
     nomad::registerMapType(runtime);

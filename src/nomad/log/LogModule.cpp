@@ -42,7 +42,7 @@ void registerLoggerClass(
     const HubId hubId,
     const generated::log::DeferredTypes& types
 ) {
-    auto* runtime = context->runtime;
+    auto* runtime = &context->tools.getRuntime();
     const auto typeId = runtime->registerHubClass(hubId, "Logger", ClassMode::Closed,
         NomadDoc("A reference to the host logger. The host must outlive all references."));
     if (typeId.isInvalid()) {
@@ -107,8 +107,8 @@ void registerSinkClass(
     const HubId hubId,
     const generated::log::DeferredTypes& types
 ) {
-    auto* runtime = context->runtime;
-    auto* logger = context->logger;
+    auto* runtime = &context->tools.getRuntime();
+    auto* logger = &context->tools.getLogger();
     for (const auto* name : {"ConsoleSink", "FileSink"}) {
         const auto typeId = runtime->registerHubClass(hubId, name, ClassMode::Closed,
             NomadDoc("A reference to a logger-owned sink. Releasing it does not remove the sink."));
@@ -268,11 +268,11 @@ void registerSinkClass(
 }
 
 void registerLogConstants(ModuleContext* context, const HubId hubId) {
-    auto* runtime = context->runtime;
+    auto* runtime = &context->tools.getRuntime();
     const auto* loggerType = runtime->getTypeByName("log.Logger");
     RuntimeValue loggerValue;
     const RuntimeValueGuard guard(*loggerType, &loggerValue);
-    loggerValue.setObjectValue(new LoggerObject(*context->logger));
+    loggerValue.setObjectValue(new LoggerObject(context->tools.getLogger()));
     const auto loggerId = runtime->registerHubConstant(hubId, "logger", loggerValue, loggerType);
     if (loggerId.isInvalid()) {
         throw NomadException("Failed to register log.logger");
@@ -284,8 +284,8 @@ void registerLogFunctions(
     const HubId hubId,
     const generated::log::DeferredTypes& types
 ) {
-    auto* runtime = context->runtime;
-    auto* logger = context->logger;
+    auto* runtime = &context->tools.getRuntime();
+    auto* logger = &context->tools.getLogger();
     const auto* consoleSinkType = runtime->getTypeByName("log.ConsoleSink");
     const auto* fileSinkType = runtime->getTypeByName("log.FileSink");
 
@@ -552,11 +552,8 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
     if (context->mode == ModuleMode::Packaging) {
         return;
     }
-    if (context->compiler == nullptr || context->runtime == nullptr || context->logger == nullptr) {
-        throw NomadException("Log module requires a compiler, runtime, and logger");
-    }
-    const auto types = generated::log::deferTypes(*context->compiler);
-    const auto hubId = context->runtime->registerHub("log", HubMode::Opened);
+    const auto types = generated::log::deferTypes(context->tools.getCompiler());
+    const auto hubId = context->tools.getRuntime().registerHub("log", HubMode::Opened);
     if (hubId.isInvalid()) {
         throw NomadException("Failed to register log hub");
     }
@@ -576,9 +573,9 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
             }
         }
 
-        auto& logger = *context->logger;
+        auto& logger = context->tools.getLogger();
         logger.clearAllSinks();
-        callbacks->shutdown = [logger = context->logger] {
+        callbacks->shutdown = [logger = &logger] {
             logger->clearAllSinks();
         };
         for (auto& sink : sinks) {
@@ -593,9 +590,10 @@ void registerLogModule(ModuleContext* context, ModuleCallbacks* callbacks) {
 
 } // namespace nomad
 
-NOMAD_MODULE_EXPORT void registerModule(
+NOMAD_MODULE_EXPORT void configureModule(
     nomad::ModuleContext* context,
     nomad::ModuleCallbacks* callbacks
 ) noexcept(false) {
+    nomad::generated::log::configureBindings(*context);
     nomad::registerLogModule(context, callbacks);
 }

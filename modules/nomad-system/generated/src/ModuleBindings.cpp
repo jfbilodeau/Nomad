@@ -337,13 +337,15 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 } // namespace nomad::generated::system
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
-NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
-    static const nomad::ModuleBindingCallbacks callbacks{
+namespace nomad::generated::system {
+
+void configureBindings(nomad::ModuleContext& context) {
+    context.tools.setBindings({
         nomad::generated::system::registerBindings,
         nomad::generated::system::releaseBindings,
         nomad::generated::system::bindForeignImplementations
-    };
-
-    return callbacks;
+    });
 }
+
+} // namespace nomad::generated::system
 #endif

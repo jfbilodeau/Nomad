@@ -139,7 +139,7 @@ Array1dObjectRef captureArguments(const ModuleContext& context, const Type* stri
 } // namespace
 
 void registerOs(ModuleContext* context) {
-    auto* runtime = context->runtime;
+    auto* runtime = &context->tools.getRuntime();
     if (runtime->registerHub("os", HubMode::Closed).isInvalid()) {
         throw NomadException("Failed to register os hub");
     }
@@ -185,7 +185,7 @@ void registerOs(ModuleContext* context) {
 
 } // namespace nomad
 
-NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::ModuleCallbacks*) noexcept(false) {
+NOMAD_MODULE_EXPORT void configureModule(nomad::ModuleContext* context, nomad::ModuleCallbacks*) noexcept(false) {
     if (context->mode == nomad::ModuleMode::Packaging) {
         return;
     }

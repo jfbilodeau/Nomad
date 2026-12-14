@@ -15,6 +15,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModuleHostToolsImpl.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
@@ -53,21 +54,15 @@ struct LogConfigurationFixture {
         const auto path = modules.front().directory / getModuleLibraryName("log");
         library.load(path.native(), boost::dll::load_mode::load_with_altered_search_path);
         auto compiler = runtime.createCompiler();
+        ModuleHostToolsImpl tools(&runtime, compiler.get(), logger);
         ModuleContext context{
-            &runtime,
-            compiler.get(),
-            {},
-            &logger, 
-            mode, 
-            directory.getPath(), 
-            modules.front().directory,
-            {}, 
-            {}, 
-            {}, 
-            nullptr
+            .mode = mode,
+            .projectDirectory = directory.getPath(),
+            .moduleDirectory = modules.front().directory,
+            .tools = tools
         };
         ModuleCallbacks callbacks;
-        library.get<RegisterModuleFn>("registerModule")(&context, &callbacks);
+        library.get<ConfigureModuleFn>("configureModule")(&context, &callbacks);
         compiler->registerSourceRoots(getModuleScriptRoots(modules));
         const auto compilation = compileSources({}, *compiler);
         BOOST_REQUIRE_MESSAGE(compilation.succeeded(), (compilation.diagnostics.empty() ?

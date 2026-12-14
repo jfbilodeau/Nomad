@@ -160,7 +160,9 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/system/Memory.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/ModuleHost.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/ModuleHostImpl.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/system/ModuleHostToolsImpl.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/ModuleManifest.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/system/ModulePackageToolsImpl.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/NomadConfiguration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/Path.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/String.cpp

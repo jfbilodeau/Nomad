@@ -58,13 +58,15 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 } // namespace nomad::generated::game
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
-NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
-    static const nomad::ModuleBindingCallbacks callbacks{
+namespace nomad::generated::game {
+
+void configureBindings(nomad::ModuleContext& context) {
+    context.tools.setBindings({
         nomad::generated::game::registerBindings,
         nomad::generated::game::releaseBindings,
         nomad::generated::game::bindForeignImplementations
-    };
-
-    return callbacks;
+    });
 }
+
+} // namespace nomad::generated::game
 #endif

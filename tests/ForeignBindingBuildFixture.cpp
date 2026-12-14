@@ -162,4 +162,6 @@ NOMAD_MODULE_EXPORT void bindDirectStringFixture(nomad::Runtime& runtime) {
     nomad::generated::core::bindStringMembers<DirectStringObject>(runtime);
 }
 
-NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext*, nomad::ModuleCallbacks*) {}
+NOMAD_MODULE_EXPORT void configureModule(nomad::ModuleContext* context, nomad::ModuleCallbacks*) {
+    nomad::generated::contract::configureBindings(*context);
+}

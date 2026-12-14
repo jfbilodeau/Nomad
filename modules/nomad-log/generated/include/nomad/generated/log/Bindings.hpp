@@ -10,6 +10,7 @@ class Compiler;
 class Runtime;
 class Type;
 class VirtualMachine;
+struct ModuleContext;
 }
 
 namespace nomad::generated::log {
@@ -130,5 +131,6 @@ struct DeferredTypes {
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);
 void registerBindings(nomad::Runtime& runtime);
 void releaseBindings() noexcept;
+void configureBindings(nomad::ModuleContext& context);
 
 } // namespace nomad::generated::log

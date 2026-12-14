@@ -14,6 +14,7 @@
 
 #include <nomad/script/Runtime.hpp>
 
+#include <nomad/system/ModulePackageToolsImpl.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
@@ -635,19 +636,27 @@ BOOST_AUTO_TEST_CASE(game_packaging_hook_plans_generated_sprites_without_writing
     auto release = source;
     std::set<NomadPath> planned;
     std::set<NomadPath> excluded;
-    ModulePackageContext context{};
+    auto rejectCatalog = false;
+    ModulePackageToolsImpl tools(
+        {},
+        {},
+        {},
+        [&](const NomadPath& path) {
+            BOOST_REQUIRE(planned.insert(path).second);
+        },
+        [&](const NomadPath& path) {
+            excluded.insert(path);
+        },
+        [&](const NomadPath& path) {
+            return rejectCatalog && path.filename() == NOMAD_SPRITE_CATALOG_FILE_NAME;
+        }
+    );
+    ModulePackageContext context{.tools = tools};
     context.source = &source;
     context.release = &release;
     context.resourceDirectory = directory.getPath() / "assets";
     context.stagingDirectory = directory.getPath() / "stage";
     context.dryRun = true;
-    context.recordFile = [&](const NomadPath& path) {
-        BOOST_REQUIRE(planned.insert(path).second);
-    };
-    context.excludeResource = [&](const NomadPath& path) {
-        excluded.insert(path);
-    };
-    context.isResourceExcluded = [](const NomadPath&) { return false; };
     packageGameResources(&context);
     BOOST_TEST(!std::filesystem::exists(context.stagingDirectory));
     BOOST_TEST(excluded.contains(NomadPath("sprites") / "player.png"));
@@ -666,9 +675,7 @@ BOOST_AUTO_TEST_CASE(game_packaging_hook_plans_generated_sprites_without_writing
     }
 
     context.resourceDirectory = context.stagingDirectory / "res";
-    context.isResourceExcluded = [](const NomadPath& path) {
-        return path.filename() == NOMAD_SPRITE_CATALOG_FILE_NAME;
-    };
+    rejectCatalog = true;
     BOOST_CHECK_THROW(packageGameResources(&context), ModuleException);
 }
 

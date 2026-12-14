@@ -81,6 +81,6 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/pointF.
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangle.nomad]] "2abbd38f4f1f3f489a6e0400077376a81b8fe1be")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangleF.nomad]] "1dd3bffa016b0bef047b674b3eae002a41c9ca95")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/sprite.nomad]] "c272acfbf99ae9de2f19707ee41b83e91fee70ee")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "8e3fa25a83b855f748cb76cfdb72201af4913681")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "bc23e2f64b437cf370ad911d0fe9a2aae6d4166f")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "04e24dc52b3d2d2310bd4aa404200ddfe244f23f")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "a3698eb35f076233d3334094f20f55462c46485a")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "dd57139620e1fb3546dc56ac60422cd4ddc7eb5a")

@@ -22,7 +22,6 @@
 #endif
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <exception>
 #include <memory>
@@ -35,19 +34,27 @@ namespace {
 
 std::atomic_flag s_moduleSessionActive = ATOMIC_FLAG_INIT;
 
-constexpr std::array PHASE_CALLBACKS{
-    &ModuleCallbacks::configureCompiler,
-    &ModuleCallbacks::preParse,
-    &ModuleCallbacks::parse,
-    &ModuleCallbacks::prepareFormatStrings,
-    &ModuleCallbacks::resolve,
-    &ModuleCallbacks::emit,
-    &ModuleCallbacks::link,
-    &ModuleCallbacks::verify,
-    &ModuleCallbacks::compilationCompleted
-};
-
 } // namespace
+
+ModuleHostImpl::LoadedModule::LoadedModule(ModuleHostImpl& host, const ModuleManifest& manifest) :
+    name(manifest.name),
+    tools(
+        host.m_runtime.get(),
+        host.m_compiler.get(),
+        log::getLogger(),
+        [&host](const int status) { host.requestExit(status); },
+        [&host] { return host.pollExit(); }
+    ),
+    context{
+        &host.m_configuration,
+        host.m_mode,
+        host.m_projectDirectory,
+        manifest.directory,
+        host.m_arguments,
+        &host.m_projectMetadata,
+        tools
+    } {
+}
 
 ModuleHostImpl::~ModuleHostImpl() {
     if (!m_modules.empty() && isExecutionMode(m_mode)) {
@@ -72,11 +79,12 @@ ModuleHostImpl::~ModuleHostImpl() {
     m_runtime.reset();
     for (auto module = m_modules.rbegin(); module != m_modules.rend(); ++module) {
         (*module)->callbacks = {};
+        (*module)->tools.clearServices();
     }
 
     for (auto module = m_modules.rbegin(); module != m_modules.rend(); ++module) {
         if ((*module)->bindingsRegistered) {
-            (*module)->bindings->releaseBindings();
+            (*module)->tools.getBindings().releaseBindings();
         }
     }
     while (!m_modules.empty()) {
@@ -103,8 +111,9 @@ bool ModuleHostImpl::pollExit() {
     if (!m_exitNotified) {
         m_exitNotified = true;
         for (auto module = m_modules.rbegin(); module != m_modules.rend(); ++module) {
-            if ((*module)->callbacks.exit) {
-                (*module)->callbacks.exit();
+            const auto& notification = (*module)->tools.getExitNotification();
+            if (notification) {
+                notification();
             }
         }
     }
@@ -178,8 +187,7 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
     const auto loadMode = boost::dll::load_mode::load_with_altered_search_path;
 #endif
     for (const auto& manifest : modules) {
-        auto loaded = std::make_unique<LoadedModule>();
-        loaded->name = manifest.name;
+        auto loaded = std::make_unique<LoadedModule>(*this, manifest);
         const auto libraryPath = manifest.directory / getModuleLibraryName(manifest.name);
         try {
 #ifdef _WIN32
@@ -202,33 +210,26 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
             throw ModuleException("Failed to load module '" + manifest.name + "' at '" +
                 pathToUtf8(libraryPath) + "': " + error.what());
         }
-        if (!loaded->library.has("registerModule")) {
-            throw ModuleException("Module '" + manifest.name + "' does not export registerModule");
-        }
-        if (loaded->library.has("getModuleBindings")) {
-            loaded->bindings = &loaded->library.get<GetModuleBindingsFn>("getModuleBindings")();
-            if (loaded->bindings->registerBindings == nullptr || loaded->bindings->releaseBindings == nullptr) {
-                throw ModuleException("Module '" + manifest.name + "' exports invalid generated binding callbacks");
-            }
+        if (!loaded->library.has("configureModule")) {
+            throw ModuleException("Module '" + manifest.name + "' does not export configureModule");
         }
 
-        loaded->context = {
-            m_runtime.get(), m_compiler.get(), &m_configuration, &log::getLogger(), m_mode,
-            m_projectDirectory, manifest.directory, m_arguments,
-            [this](const int status) { requestExit(status); },
-            [this] { return pollExit(); },
-            &m_projectMetadata, m_virtualMachine.get()
-        };
         m_modules.push_back(std::move(loaded));
     }
 
     for (auto& loaded : m_modules) {
         try {
-            loaded->library.get<RegisterModuleFn>("registerModule")(&loaded->context, &loaded->callbacks);
+            loaded->library.get<ConfigureModuleFn>("configureModule")(&loaded->context, &loaded->callbacks);
+            const auto& bindings = loaded->tools.getBindings();
+            if (bindings.registerBindings || bindings.releaseBindings || bindings.bindImplementations) {
+                if (bindings.registerBindings == nullptr || bindings.releaseBindings == nullptr) {
+                    throw ModuleException("Invalid configured generated binding callbacks");
+                }
+            }
         } catch (const NomadBug&) {
             throw;
         } catch (const NomadException& error) {
-            throw ModuleException("Module '" + loaded->name + "' registration failed: " + error.what());
+            throw ModuleException("Module '" + loaded->name + "' configuration failed: " + error.what());
         }
     }
     auto runProviders = 0;
@@ -256,14 +257,14 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
         for (const auto& loaded : m_modules) {
             auto* module = loaded.get();
             m_compiler->registerPhaseHook([module](CompilerContext* context, const CompilationPhase phase) {
+                const auto bindImplementations = module->tools.getBindings().bindImplementations;
                 if (
                     phase == CompilationPhase::Parse &&
                     !context->hasError() &&
-                    module->bindings != nullptr &&
-                    module->bindings->bindImplementations != nullptr
+                    bindImplementations != nullptr
                 ) {
                     try {
-                        module->bindings->bindImplementations(*module->context.runtime);
+                        bindImplementations(module->tools.getRuntime());
                     } catch (const NomadBug&) {
                         throw;
                     } catch (const NomadException& error) {
@@ -271,19 +272,6 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
                     }
                 }
 
-                const auto index = static_cast<NomadIndex>(phase) - 1U;
-                if (index < PHASE_CALLBACKS.size()) {
-                    const auto& callback = module->callbacks.*PHASE_CALLBACKS[index];
-                    if (callback) {
-                        try {
-                            callback(context);
-                        } catch (const NomadBug&) {
-                            throw;
-                        } catch (const NomadException& error) {
-                            throw ModuleException("Module '" + module->name + "' compiler hook failed: " + error.what());
-                        }
-                    }
-                }
             });
         }
         m_compiler->registerPhaseHook([this](CompilerContext* context, const CompilationPhase phase) {
@@ -292,12 +280,13 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
             }
             if (!context->hasError()) {
                 for (const auto& module : m_modules) {
-                    if (module->bindings == nullptr) {
+                    const auto registerBindings = module->tools.getBindings().registerBindings;
+                    if (registerBindings == nullptr) {
                         continue;
                     }
 
                     try {
-                        module->bindings->registerBindings(*m_runtime);
+                        registerBindings(*m_runtime);
                         module->bindingsRegistered = true;
                     } catch (const NomadBug&) {
                         throw;
@@ -345,7 +334,7 @@ int ModuleHostImpl::run() {
         }
 
         if (!pollExit()) {
-            const auto status = (*runnable)->callbacks.run();
+            const auto status = (*runnable)->callbacks.run(*m_virtualMachine);
             if (!m_exitRequested.load()) {
                 requestExit(status);
             }
@@ -366,9 +355,10 @@ int ModuleHostImpl::run() {
 
 void ModuleHostImpl::package(ModulePackageContext& context) {
     for (const auto& module : m_modules) {
-        if (module->callbacks.package) {
+        const auto& handler = module->tools.getPackageHandler();
+        if (handler) {
             context.moduleDirectory = module->context.moduleDirectory;
-            module->callbacks.package(context);
+            handler(context);
         }
     }
 }
@@ -439,7 +429,7 @@ void ModuleHostImpl::prepareRun() {
         }
 
         if (module->callbacks.preRun) {
-            module->callbacks.preRun();
+            module->callbacks.preRun(*m_virtualMachine);
         }
     }
 
@@ -449,8 +439,9 @@ void ModuleHostImpl::prepareRun() {
 NomadString ModuleHostImpl::checkResources() {
     NomadString report;
     for (const auto& module : m_modules) {
-        if (module->callbacks.checkResources) {
-            report += module->callbacks.checkResources();
+        const auto& check = module->tools.getResourceCheck();
+        if (check) {
+            report += check();
         }
     }
     return report;

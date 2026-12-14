@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModuleHostToolsImpl.hpp>
 
 #include <boost/dll/shared_library.hpp>
 
@@ -43,11 +44,13 @@ public:
 
 private:
     struct LoadedModule {
+        LoadedModule(ModuleHostImpl& host, const ModuleManifest& manifest);
+
         NomadString name;
         boost::dll::shared_library library;
+        ModuleHostToolsImpl tools;
         ModuleContext context;
         ModuleCallbacks callbacks;
-        const ModuleBindingCallbacks* bindings = nullptr;
         bool bindingsRegistered = false;
     };
 

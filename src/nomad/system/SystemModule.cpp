@@ -2,13 +2,17 @@
 
 #include <nomad/system/Module.hpp>
 
+#include <nomad/compiler/Compiler.hpp>
+
+#include <nomad/generated/system/Bindings.hpp>
+
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/SystemFunctions.hpp>
 
-NOMAD_MODULE_EXPORT void registerModule(
+NOMAD_MODULE_EXPORT void configureModule(
     nomad::ModuleContext* context,
-    nomad::ModuleCallbacks* callbacks
+    nomad::ModuleCallbacks*
 ) noexcept(false) {
     using nomad::NomadString;
 
@@ -17,25 +21,30 @@ NOMAD_MODULE_EXPORT void registerModule(
         return;
     }
 
-    nomad::registerSystemPrimitives(context->runtime);
+    nomad::registerSystemPrimitives(&context->tools.getRuntime());
+    nomad::generated::system::configureBindings(*context);
 
-    callbacks->parse = [context, registered = false](nomad::CompilerContext*) mutable {
-        if (registered) {
+    context->tools.getCompiler().registerPhaseHook([context, registered = false](
+        nomad::CompilerContext*,
+        const nomad::CompilationPhase phase
+    ) mutable {
+        if (phase != nomad::CompilationPhase::Parse || registered) {
 
             return;
         }
 
-        const auto hubId = context->runtime->getHubId("system");
+        auto& runtime = context->tools.getRuntime();
+        const auto hubId = runtime.getHubId("system");
         if (hubId.isInvalid()) {
             throw nomad::NomadException("System module requires a script-declared system hub");
         }
 
-        const auto id = context->runtime->registerHubNativeFunction(
+        const auto id = runtime.registerHubNativeFunction(
             hubId,
             "exit",
-            [requestExit = context->requestExit](nomad::VirtualMachine*) { requestExit(0); },
+            [&tools = context->tools](nomad::VirtualMachine*) { tools.requestExit(0); },
             {},
-            context->runtime->getVoidType(),
+            runtime.getVoidType(),
             NomadDoc("Requests orderly application shutdown after the current script invocation.")
         );
         if (id.isInvalid()) {
@@ -43,5 +52,5 @@ NOMAD_MODULE_EXPORT void registerModule(
         }
 
         registered = true;
-    };
+    });
 }

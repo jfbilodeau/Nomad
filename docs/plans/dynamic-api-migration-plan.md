@@ -6014,6 +6014,122 @@ Stop after the POC for review. Next review the remaining compiler-participation
 API separately; do not broaden this increment into removing general compiler
 extensions or splitting module/application compilation.
 
+##### Unified configuration export refinement
+
+The user selected a single configureModule export that configures the host
+and supplies the preRun, run, and shutdown callbacks. The current separate
+registerModule/getModuleBindings exports are to be consolidated; generated
+binding registration belongs to configuration, not another module entry point.
+
+The host creates, owns, and supplies the execution VM. The current POC already
+uses the host-owned VM, but execution callbacks should receive it explicitly
+rather than selecting it through a captured configuration context. Game borrows
+that VM; it does not provide or own it.
+
+The agreed lifecycle surface is Configure(host context), Pre-run(host VM),
+Run(host VM, main module only), and Shutdown. Compiler extensions and optional
+tooling capabilities are configuration concerns, not additional lifecycle
+stages. The next implementation should consolidate the entry points and make
+the host VM handoff explicit, updating generated bindings and native module
+consumers together rather than retaining compatibility exports.
+
+The refinement is implemented with one configureModule export and three
+preRun/run/shutdown callbacks. Configuration supplies binding setup, optional
+exit/resource/package services, and direct compiler-extension hooks.
+The host invokes execution callbacks with its own VM explicitly; configuration
+no longer exposes a VM pointer.
+
+Generated module sources supply namespaced configureBindings helpers instead of
+another export. Required native implementations, declaration-time binding,
+post-compilation contract validation, and borrowed binding release remain
+available through configuration. All native modules and affected fixtures use
+the new ABI; no compatibility exports are retained.
+
+Focused tests verify the absence of old exports, generated helper collision
+checking, configured binding validation, explicit host-VM calls in pre-run and
+run, existing compiler hooks, and the established lifecycle order.
+
+Binding function pointers use the requested ModuleRegisterCallback,
+ModuleReleaseCallback, and ModuleBindCallback aliases; release retains its
+noexcept contract.
+
+Validation completed with GCC only:
+
+- The language/generator, native modules, nomad_test, CLI, and runtime targets
+  built successfully. A later rebuild waited for an IDE test run to release the
+  Windows test DLL rather than terminating that run.
+- Nine focused cases and 136 assertions passed, including callback retrieval
+  through configureModule, absence of old exports, binding state/release,
+  explicit host-VM execution, configuration failures, and resource ordering.
+- All eleven selected CTests passed: eight affected unit shards, native binding
+  build contracts, module/runtime integration, and packaged graphical smoke.
+  The tooling shard was rerun after updating its expected missing-system-hub
+  diagnostic for the directly registered compiler hook.
+- The ordinary Nomad suite passed 136 cases and 619 expectations. The
+  package-smoke project passed normal module loading.
+- All six binding inventories are current; regenerated grammar is unchanged.
+  Refreshed strict MkDocs and whitespace checks passed. The native binding
+  contract cleaned its scratch workspace.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this increment for review before changing additional module or
+compiler behavior. Next review the consolidated lifecycle and configuration
+surface, then select the next remaining source Game API migration.
+
+##### Module context and tool interfaces
+
+The user approved separate C++ host/package tool interfaces and data contexts,
+with the context/tool split implemented first. Binding support will become a
+ModuleBindings interface in a separate reviewable increment.
+
+The first increment is implemented:
+
+- Module.hpp focuses on the configureModule export and the three returned
+  preRun, run, and shutdown lifecycle callbacks. Context data, execution mode,
+  tool interfaces, and binding callback definitions have focused headers.
+- ModuleContext contains configuration, paths, arguments, and project metadata
+  plus a borrowed ModuleHostTools reference. Host-owned tools provide borrowed
+  Runtime/Compiler/Logger access, exit operations, and configuration of bindings,
+  exit notifications, resource checks, and package handlers.
+- ModulePackageContext contains package data plus a borrowed ModulePackageTools
+  reference. Existing copying, writing, reservation, and exclusion operations
+  are preserved through the interface; their implementations are not duplicated.
+- LoadedModule no longer caches a pointer to its own binding table. Binding
+  setup is owned by its tool implementation. Binding callback aliases remain
+  isolated until the agreed binding-interface increment.
+- Native modules, manual test contexts, package callers, and generated
+  configureBindings helpers use the tools. Configuration still exposes no VM;
+  the host supplies the execution VM explicitly to pre-run and run.
+- Runtime/Compiler access in packaging and unavailable tool operations raise
+  ModuleException. Tool operation failures propagate rather than becoming
+  success-shaped results.
+- Compiler binding/validation timing, once-only pre-run, failure/exit guards,
+  reverse shutdown, callback destruction, and binding release before DLL unload
+  retain their existing behavior.
+
+Validation with GCC:
+
+- Three relevant baseline CTests passed directly before building.
+- The language/generator, native modules, nomad_test, CLI, and runtime targets
+  built successfully. The first consumer build exposed one omitted tools
+  argument in a package-context fixture; it was fixed and the rebuild passed.
+- Focused binding state, explicit VM, pre-run ordering/failure, configured
+  service/package, resource planning, and tool error cases passed.
+- The ordinary Nomad suite passed 136 cases and 619 expectations.
+- The real package-smoke project passed normal checking with sprite analysis.
+- All six selected CTests passed: bindings, tooling, and remaining unit shards,
+  native binding build contracts, module/runtime integration, and packaged
+  graphical smoke.
+- Documentation staging and strict MkDocs validation passed.
+- All six binding inventories were regenerated and passed freshness checks.
+- Changed-file whitespace checks passed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop for review after this increment. Next replace ModuleBindingCallbacks with
+the approved ModuleBindings interface, keeping bind implementations, validate
+generated contracts, and release borrowed binding state separate from lifecycle
+callbacks and preserving their distinct timing.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

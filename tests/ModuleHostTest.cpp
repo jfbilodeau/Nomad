@@ -39,6 +39,8 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModuleHostToolsImpl.hpp>
+#include <nomad/system/ModulePackageToolsImpl.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
@@ -208,7 +210,18 @@ BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_bet
     const boost::dll::shared_library library(
         std::filesystem::absolute(game->directory / getModuleLibraryName("game")).native()
     );
-    const auto& callbacks = library.get<GetModuleBindingsFn>("getModuleBindings")();
+    BOOST_TEST(library.has("configureModule"));
+    BOOST_TEST(!library.has("registerModule"));
+    BOOST_TEST(!library.has("getModuleBindings"));
+    ModuleHostToolsImpl tools(nullptr, nullptr, log::getLogger());
+    ModuleContext configuration{
+        .mode = ModuleMode::Packaging,
+        .tools = tools
+    };
+    ModuleCallbacks callbacks;
+    library.get<ConfigureModuleFn>("configureModule")(&configuration, &callbacks);
+    const auto registerBindings = tools.getBindings().registerBindings;
+    BOOST_REQUIRE(registerBindings != nullptr);
     for (auto attempt = 0; attempt < 2; ++attempt) {
         auto& host = fixture.start(modules);
         BOOST_TEST(host.getVirtualMachine() == nullptr);
@@ -219,7 +232,7 @@ BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_bet
         BOOST_REQUIRE_MESSAGE(result.succeeded(),
             (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front())));
         BOOST_CHECK_EXCEPTION(
-            callbacks.registerBindings(independent),
+            registerBindings(independent),
             NomadException,
             [](const NomadException& error) {
                 return NomadStringView(error.what()).find("already belong to another runtime") != NomadStringView::npos;
@@ -227,7 +240,7 @@ BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_bet
         );
         fixture.reset();
         BOOST_CHECK_EXCEPTION(
-            callbacks.registerBindings(independent),
+            registerBindings(independent),
             NomadException,
             [](const NomadException& error) {
                 return NomadStringView(error.what()).find("missing class or struct") != NomadStringView::npos;
@@ -990,8 +1003,7 @@ BOOST_AUTO_TEST_CASE(system_module_rejects_missing_script_hub_declarations) {
     const auto compilation = host->compileSources(sources, CompilationTarget::Analysis);
     BOOST_TEST(!compilation.succeeded());
     BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
-        return diagnostic.message.find("Module 'system' foreign implementations failed:") != NomadString::npos &&
-            diagnostic.message.find("missing ") != NomadString::npos;
+        return diagnostic.message == "System module requires a script-declared system hub";
     }));
     BOOST_TEST(host->getRuntime()->getHubId("system").isInvalid());
     BOOST_TEST(host->getRuntime()->getHubId("math").isInvalid());
@@ -4154,6 +4166,37 @@ BOOST_AUTO_TEST_CASE(pre_run_executes_once_after_compilation_before_script_initi
     BOOST_TEST(events(directory).find("shutdown\n") != NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(execution_callbacks_receive_the_host_virtual_machine) {
+    const TestDirectory directory("nomad_host_explicit_execution_machine");
+    const auto configuration = NomadConfiguration::parse(
+        "[fixture]\npre-run = true\npre-run-entry = 'beforeRun'\nentry = 'main'\n"
+    );
+    auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+    auto* machine = host->getVirtualMachine();
+    auto calls = 0;
+    BOOST_REQUIRE(host->getRuntime()->registerNativeFunction(
+        "observeExecutionMachine",
+        [&](VirtualMachine* active) {
+            BOOST_TEST(active == machine);
+            ++calls;
+        },
+        {},
+        host->getRuntime()->getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(compileFixture(
+        *host,
+        CompilationTarget::Executable,
+        "fun beforeRun\nobserveExecutionMachine\nend\nobserveExecutionMachine\n",
+        "main"
+    ));
+    BOOST_TEST(calls == 0);
+    BOOST_TEST(host->run() == 0);
+    BOOST_TEST(calls == 2);
+    BOOST_TEST(host->run() == 0);
+    BOOST_TEST(calls == 2);
+}
+
 BOOST_AUTO_TEST_CASE(pre_run_failure_or_exit_prevents_script_initialization_and_run) {
     for (const auto* outcome : {"failure", "exit"}) {
         const TestDirectory directory("nomad_host_pre_run_failure");
@@ -4300,18 +4343,63 @@ BOOST_AUTO_TEST_CASE(packaging_uses_context_without_runtime_registration) {
     auto generated = NomadString{};
     auto host = ModuleHost::create(source, directory.getPath(), fixtureModules(), {}, ModuleMode::Packaging);
     BOOST_TEST(host->getRuntime() == nullptr);
-    ModulePackageContext context{};
+    ModulePackageToolsImpl tools(
+        {},
+        {},
+        [&](const NomadPath& path, const NomadStringView value) {
+            BOOST_TEST(path == NomadPath("generated.txt"));
+            generated = value;
+        },
+        {},
+        {},
+        {}
+    );
+    ModulePackageContext context{.tools = tools};
     context.source = &source;
     context.release = &release;
-    context.writeFile = [&](const NomadPath& path, NomadStringView value) {
-        BOOST_TEST(path == NomadPath("generated.txt"));
-        generated = value;
-    };
     host->package(context);
     BOOST_TEST(source.contains("fixture.development"));
     BOOST_TEST(!release.contains("fixture.development"));
     BOOST_TEST(generated == "generated by fixture\n");
     BOOST_TEST(events(directory).empty());
+}
+
+BOOST_AUTO_TEST_CASE(module_tools_report_unavailable_execution_services) {
+    ModuleHostToolsImpl tools(nullptr, nullptr, log::getLogger());
+    BOOST_CHECK_THROW((void)tools.getRuntime(), ModuleException);
+    BOOST_CHECK_THROW((void)tools.getCompiler(), ModuleException);
+    BOOST_CHECK_THROW(tools.requestExit(), ModuleException);
+    BOOST_CHECK_THROW((void)tools.pollExit(), ModuleException);
+}
+
+BOOST_AUTO_TEST_CASE(package_tools_report_missing_operations_and_propagate_errors) {
+    ModulePackageToolsImpl tools(
+        {},
+        {},
+        [](const NomadPath&, NomadStringView) {
+            throw NomadException("Requested package write failure");
+        },
+        {},
+        {},
+        [](const NomadPath&) -> bool {
+            throw NomadException("Requested package exclusion failure");
+        }
+    );
+    BOOST_CHECK_THROW(tools.copyFile("source.txt", "destination.txt"), ModuleException);
+    BOOST_CHECK_EXCEPTION(
+        tools.writeFile("generated.txt", "content"),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()) == "Requested package write failure";
+        }
+    );
+    BOOST_CHECK_EXCEPTION(
+        (void)tools.isResourceExcluded("generated.txt"),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()) == "Requested package exclusion failure";
+        }
+    );
 }
 
 BOOST_AUTO_TEST_CASE(missing_library_is_an_explicit_startup_failure) {
@@ -4348,9 +4436,23 @@ BOOST_AUTO_TEST_CASE(missing_registration_entry_is_an_explicit_startup_failure) 
             {{"missing-entry", directory.getPath(), {}}}, {}, ModuleMode::Analysis),
         ModuleException,
         [](const auto& error) {
-            return NomadString(error.what()).find("does not export registerModule") != NomadString::npos;
+            return NomadString(error.what()).find("does not export configureModule") != NomadString::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(invalid_configured_binding_callbacks_are_an_explicit_startup_failure) {
+    const TestDirectory directory("nomad_host_invalid_configured_bindings");
+    const auto configuration = NomadConfiguration::parse("[fixture]\ninvalid-bindings = true\n");
+    BOOST_CHECK_EXCEPTION(
+        (void)ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis),
+        ModuleException,
+        [](const auto& error) {
+            return NomadStringView(error.what()).find("Invalid configured generated binding callbacks") !=
+                NomadStringView::npos;
+        }
+    );
+    BOOST_TEST(events(directory).find("shutdown\n") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(module_arguments_are_provided_during_registration) {

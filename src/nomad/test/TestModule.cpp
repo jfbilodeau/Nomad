@@ -14,7 +14,7 @@
 
 #include <vector>
 
-NOMAD_MODULE_EXPORT void registerModule(
+NOMAD_MODULE_EXPORT void configureModule(
     nomad::ModuleContext* context,
     nomad::ModuleCallbacks* callbacks
 ) noexcept(false) {
@@ -22,23 +22,23 @@ NOMAD_MODULE_EXPORT void registerModule(
         return;
     }
 
-    callbacks->run = [context] {
+    callbacks->run = [context](nomad::VirtualMachine& machine) {
+        auto& runtime = context->tools.getRuntime();
         const auto selected = context->mode == nomad::ModuleMode::Test;
-        const auto* stringType = context->runtime->getStringType();
-        const auto resolution = context->runtime->resolveFunction(
+        const auto* stringType = runtime.getStringType();
+        const auto resolution = runtime.resolveFunction(
             "test.run",
             selected ? std::vector<const nomad::Type*>{stringType, stringType} :
                 std::vector<const nomad::Type*>{}
         );
-        const auto* function = context->runtime->getScriptFunction(
+        const auto* function = runtime.getScriptFunction(
             resolution.id
         );
         if (
-            context->virtualMachine == nullptr ||
             !resolution.isResolved() ||
             function == nullptr ||
             !function->isCompiled() ||
-            function->getReturnType() != context->runtime->getIntegerType()
+            function->getReturnType() != runtime.getIntegerType()
         ) {
             throw nomad::NomadException("Test module requires a compiled test.run returning int");
         }
@@ -51,7 +51,7 @@ NOMAD_MODULE_EXPORT void registerModule(
             arguments.push_back(nomad::makeBindingStringValue(*stringType, prefix));
         }
 
-        const auto result = nomad::Interpreter(*context->virtualMachine).runFunction(function->getId(), arguments);
+        const auto result = nomad::Interpreter(machine).runFunction(function->getId(), arguments);
 
         return static_cast<int>(result.getValue().getIntegerValue());
     };

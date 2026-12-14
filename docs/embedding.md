@@ -237,12 +237,15 @@ generated files. Regenerate bindings before building after these changes.
 Line-ending differences between LF and CRLF do not invalidate the inventory.
 These checks do not run the generator during a build.
 
-The module source exports `getModuleBindings`, which lets `ModuleHost` automatically
-validate/register the generated contracts after successful compilation, including
-VM-less analysis, and before script initialization. Do not compile this
-module-only source into hosts combining bindings from several modules: each DLL
-has one such entry point. Merely loading or registering a DLL does not require
-its script types to have been compiled.
+The owning module's single `configureModule` export calls
+`generated::<module>::configureBindings(*context)`. This supplies
+binding setup through `context->tools.setBindings(...)` so ModuleHost can bind required native implementations
+after source signatures exist and validate/register the generated contracts
+after successful compilation, including VM-less analysis. The generated
+module-only source supplies this namespaced helper, not another DLL export.
+Compile it into the owning module with its required native implementations;
+standalone consumers need only the generated header and binding source.
+Configuration does not require script types to have been compiled.
 
 The generated module state borrows its session's Runtime; it does not own it or
 retain a VM. Resolved metadata stays in the Runtime-owned cache. The host clears
@@ -411,9 +414,11 @@ Host-side binding support is available under `<nomad/modules/...>`, including
 ## Source-declared foreign bindings
 
 Foreign declarations use ordinary class/struct/hub metadata and existing native
-call instructions. Module registration configures compilation; module and user
-sources compile together. Use `ModuleCallbacks::compilationCompleted` to attach
-C++ implementations after the declarations are available.
+call instructions. Module configuration registers native APIs and compiler
+extensions; module and user sources compile together. Generated modules call
+`configureBindings(*context)` to supply their required implementation bindings.
+Manual compiler extensions can register `Compiler::registerPhaseHook` during
+configuration to attach implementations after the declarations are available.
 
 Nomad uses the contextual `foreign` modifier; the C++ `Native*` API names below
 remain unchanged.
@@ -3772,18 +3777,56 @@ starting another. Runtime-free packaging sessions and independent bare language
 Runtimes do not reserve this module-session slot. Failed host startup releases
 the slot.
 
-`ModuleContext::compiler` is the host-owned compiler, available during native
-module registration in application, test, and analysis sessions. `ModuleHost::getCompiler()`
+`ModuleContext::tools.getCompiler()` returns the host-owned compiler, available
+during native module configuration in application, test, and analysis sessions. `ModuleHost::getCompiler()`
 returns that same compiler. Use it for deferred types and compilation targets;
 host compilation and phase callbacks use this instance. Packaging supplies neither
-a runtime nor a compiler. Shutdown callbacks run before the compiler and runtime
+a runtime nor a compiler; accessing either through the tools raises
+`ModuleException`. `getRuntime()` and `getLogger()` provide borrowed access to
+the host's runtime and logger in supported sessions. Shutdown callbacks run
+before the compiler and runtime
 are destroyed, and both are destroyed before module libraries are unloaded.
 Generated binding-release callbacks run after host execution state and module
 callback objects are destroyed but before DLL unload. They only clear borrowed
 module state; they must not access the already-destroyed Runtime.
 
-Module registration configures the host and installs lifecycle callbacks.
-`ModuleCallbacks::preRun` is optional and is invoked by `ModuleHost::run()` once
+Each native module exports only
+`configureModule(ModuleContext*, ModuleCallbacks*)`. It configures the host and
+supplies three optional callbacks for the remaining lifecycle stages:
+
+The four stages are:
+
+- `configureModule` (the export): configure runtime APIs, compiler extensions,
+  bindings, and optional services.
+- `preRun(VirtualMachine&)`: prepare execution resources.
+- `run(VirtualMachine&)`: execute the main module; only one module may provide it.
+- `shutdown()`: release module resources.
+
+The former `registerModule` and `getModuleBindings` exports are unsupported.
+`ModuleContext` contains configuration data, paths, arguments, project metadata,
+and a borrowed `ModuleHostTools& tools`. The host owns these tools and keeps
+them available through shutdown; modules must not retain them beyond the host
+session. Generated binding helpers use `context->tools.setBindings(...)`.
+Compiler extensions use `context->tools.getCompiler().registerPhaseHook(...)`
+directly rather than a second table of module compiler-phase callbacks.
+Optional exit notification, resource checks, and packaging services are
+configured through `tools.setExitNotification(...)`, `setResourceCheck(...)`,
+and `setPackageHandler(...)`;
+they are not extra lifecycle entry points.
+
+`ModulePackageContext` contains the source/release configurations, paths, dry-run
+state, and a borrowed `ModulePackageTools& tools`. Its caller keeps those tools
+alive for every package operation. Modules use `tools.copyFile(...)`,
+`copyDirectory(...)`, and `writeFile(...)` for package output.
+`recordFile(...)` reserves a generated output path; it does not write content.
+`excludeResource(...)` removes an original resource from the current package
+plan, while `isResourceExcluded(...)` checks configured package exclusions.
+Packaging does not create or require a runtime or VM.
+
+These context changes alter the native module ABI. Rebuild native modules
+against the matching SDK.
+
+`ModuleCallbacks::preRun` is invoked by `ModuleHost::run()` once
 in dependency order after successful compilation/native-binding validation,
 before script initializers and the main module's run callback. It is not a
 compiler callback, and analysis or documentation compilation does not invoke it.
@@ -3835,18 +3878,19 @@ compilation fails; an unknown requested dump function is an error.
 Omitted metadata defaults to blank fields, including for standalone tooling.
 Metadata does not control compilation.
 
-`ModuleHost` owns the Runtime, Compiler, and application VirtualMachine.
-`getVirtualMachine()` and `ModuleContext::virtualMachine` expose a borrowed
-application VM; both are `nullptr` in analysis and packaging modes. Modules must
-release their borrowed execution views during shutdown, before the host destroys
-the VM and Runtime.
+`ModuleHost` creates and owns the Runtime, Compiler, and execution VirtualMachine.
+`getVirtualMachine()` returns a borrowed VM or `nullptr` in analysis and
+packaging modes. Configuration does not expose a VM: the host passes its VM
+explicitly to the pre-run and run callbacks. Modules must release borrowed
+execution views during shutdown, before the host destroys the VM and Runtime.
 
 `ModuleMode::Test` is an execution session on that same host-owned VM.
 `isExecutionMode(mode)` is true for `Application` and `Test`. Modules are
 responsible for their test initialization and should not install an ordinary
 application entry or loop in test mode; the test module supplies the run
-callback. The game module handles headless testing and attaches the supplied
-VM itself. No game-specific startup is implemented by the module host.
+callback. The game module handles headless testing and borrows the VM supplied
+to its pre-run callback. No game-specific startup is implemented by the module
+host.
 
 `createTestSession(target, arguments)` in `<nomad/system/ProjectSession.hpp>`
 accepts an application or built/staged module directory, or its manifest.

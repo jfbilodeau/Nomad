@@ -7,6 +7,7 @@
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModuleHostToolsImpl.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
@@ -78,11 +79,14 @@ struct LogActivationFixture {
     void load(const NomadStringView text) {
         const auto configuration = NomadConfiguration::parse(text);
         auto compiler = runtime.createCompiler();
+        ModuleHostToolsImpl tools(&runtime, compiler.get(), logger);
         ModuleContext context{
-            &runtime, compiler.get(), &configuration, &logger, ModuleMode::Application,
-            directory.getPath(), {}, {}, {}, {}, nullptr
+            .configuration = &configuration,
+            .mode = ModuleMode::Application,
+            .projectDirectory = directory.getPath(),
+            .tools = tools
         };
-        library.get<RegisterModuleFn>("registerModule")(&context, &callbacks);
+        library.get<ConfigureModuleFn>("configureModule")(&context, &callbacks);
     }
 
     [[nodiscard]] NomadString read(const NomadPath& path) const {

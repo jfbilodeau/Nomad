@@ -53,6 +53,6 @@ endfunction()
 
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[module.toml]] "139bc208c3d4dd0cd0ef7122b78428edfcc0e56a")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/string.nomad]] "b915db644ead38ff67a069f911043dd2727d1c39")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/core/Bindings.hpp]] "9b04e2f858f62a7a99ebe9bc7999df2b05e0146a")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/core/Bindings.hpp]] "c1afe15aa68b81e4d591565c94d3ba7148e7e1df")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "b1695b32a81100d994a10fad6a3dfa51c60e78a0")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "6bb28e161264ade930e00c9c37bd31a9e4d1e665")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "09e3daa302f1143d8d81811c95f9ccf212e02409")

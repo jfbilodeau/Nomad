@@ -5,6 +5,7 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModulePackageToolsImpl.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 #include <nomad/system/String.hpp>
@@ -752,15 +753,9 @@ ProjectPackageResult packageProject(
         auto release = NomadConfiguration::parse(serializeReleaseProject(project, compilerOptions));
         release.setStringArray("nomad.modules", moduleNames);
         std::set<NomadPath> excludedResources;
-        ModulePackageContext context{};
-        context.source = &project.document;
-        context.release = &release;
-        context.projectDirectory = project.root;
-        context.stagingDirectory = staging;
-        context.dryRun = dryRun;
         std::map<NomadPath, NomadPath> copiedResources;
         auto packagedScriptDirectories = scriptDirectories;
-        context.copyFile = [&](const NomadPath& source, const NomadPath& relative) {
+        const auto copyResourceFile = [&](const NomadPath& source, const NomadPath& relative) {
             if (isTestFile(source)) {
                 return;
             }
@@ -778,7 +773,7 @@ ProjectPackageResult packageProject(
                 packageFiles.copy(source, relative);
             }
         };
-        context.copyDirectory = [&](const NomadPath& source, const NomadPath& destination) {
+        const auto copyResourceDirectory = [&](const NomadPath& source, const NomadPath& destination) {
             if (isWithin(outputDirectory, source) || isWithin(source, outputDirectory)) {
                 throw ProjectPackagingException("Package output must not contain or replace the project resources");
             }
@@ -788,7 +783,7 @@ ProjectPackageResult packageProject(
                 configuration.package.exclude,
                 excludedResources,
                 isTestFile,
-                context.copyFile
+                copyResourceFile
             );
             for (auto index = NomadIndex{0}; index < scriptDirectories.size(); ++index) {
                 const auto scriptPath = (project.root / scriptDirectories[index]).lexically_normal();
@@ -798,18 +793,30 @@ ProjectPackageResult packageProject(
                 }
             }
         };
-        context.writeFile = [&](const NomadPath& relative, const NomadStringView content) {
-            packageFiles.write(relative, content);
-        };
-        context.recordFile = [&](const NomadPath& relative) {
-            packageFiles.reserve(relative);
-        };
-        context.excludeResource = [&](const NomadPath& relative) {
-            validatePackagePath(relative);
-            excludedResources.insert(relative.lexically_normal());
-        };
-        context.isResourceExcluded = [&](const NomadPath& relative) {
-            return isExcluded(relative, configuration.package.exclude);
+        ModulePackageToolsImpl packageTools(
+            copyResourceFile,
+            copyResourceDirectory,
+            [&](const NomadPath& relative, const NomadStringView content) {
+                packageFiles.write(relative, content);
+            },
+            [&](const NomadPath& relative) {
+                packageFiles.reserve(relative);
+            },
+            [&](const NomadPath& relative) {
+                validatePackagePath(relative);
+                excludedResources.insert(relative.lexically_normal());
+            },
+            [&](const NomadPath& relative) {
+                return isExcluded(relative, configuration.package.exclude);
+            }
+        );
+        ModulePackageContext context{
+            .source = &project.document,
+            .release = &release,
+            .projectDirectory = project.root,
+            .dryRun = dryRun,
+            .stagingDirectory = staging,
+            .tools = packageTools
         };
         try {
             moduleHost->package(context);
@@ -844,7 +851,7 @@ ProjectPackageResult packageProject(
         release.setStringArray("scripts.directories", releaseScriptPaths);
         (void)getScriptPaths(release);
         for (auto index = NomadIndex{0}; index < scriptDirectories.size(); ++index) {
-            context.copyDirectory(project.root / scriptDirectories[index], releaseScripts[index]);
+            context.tools.copyDirectory(project.root / scriptDirectories[index], releaseScripts[index]);
         }
         release.setStringArray("nomad.modules", moduleNames);
         packageFiles.write(pathFromUtf8(NOMAD_PROJECT_FILE_NAME), release.serialize());

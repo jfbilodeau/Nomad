@@ -5,12 +5,14 @@
 #include <nomad/system/Module.hpp>
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
-NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
-    static const nomad::ModuleBindingCallbacks callbacks{
+namespace nomad::generated::core {
+
+void configureBindings(nomad::ModuleContext& context) {
+    context.tools.setBindings({
         nomad::generated::core::registerBindings,
         nomad::generated::core::releaseBindings
-    };
-
-    return callbacks;
+    });
 }
+
+} // namespace nomad::generated::core
 #endif

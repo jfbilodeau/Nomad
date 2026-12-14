@@ -224,6 +224,7 @@ void validateModel(const BindingModel& model) {
     names.insert("deferTypes");
     names.insert("registerBindings");
     names.insert("releaseBindings");
+    names.insert("configureBindings");
     names.insert("bindForeignImplementations");
     names.insert("s_moduleRuntime");
     for (auto index = NomadIndex{0}; index < model.classes.size(); ++index) {
@@ -1077,7 +1078,7 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         << (nativeBindings || !model.hubs.empty() ? "#include <concepts>\n#include <memory>\n\n" : "")
         << (foreignBindings || !model.hubs.empty() ?
             "#include <functional>\n#include <type_traits>\n#include <utility>\n\n" : "")
-        << "namespace nomad {\nclass Compiler;\nclass Runtime;\nclass Type;\nclass VirtualMachine;\n}\n\nnamespace " << scope << " {\n\n";
+        << "namespace nomad {\nclass Compiler;\nclass Runtime;\nclass Type;\nclass VirtualMachine;\nstruct ModuleContext;\n}\n\nnamespace " << scope << " {\n\n";
     source << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
         "#include <nomad/compiler/Compiler.hpp>\n";
     if (!model.types.empty() || !model.hubs.empty() || !model.delegates.empty()) {
@@ -1209,7 +1210,8 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     }
     header << "};\n\n[[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);\n"
         "void registerBindings(nomad::Runtime& runtime);\n"
-        "void releaseBindings() noexcept;\n\n"
+        "void releaseBindings() noexcept;\n"
+        "void configureBindings(nomad::ModuleContext& context);\n\n"
         "} // namespace " << scope << "\n";
     source << "    };\n}\n\n"
         "#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
@@ -1244,12 +1246,13 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         "} // namespace " << scope << "\n";
     moduleSource <<
         "#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
-        "NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {\n"
-        "    static const nomad::ModuleBindingCallbacks callbacks{\n"
+        "namespace " << scope << " {\n\n"
+        "void configureBindings(nomad::ModuleContext& context) {\n"
+        "    context.tools.setBindings({\n"
         "        " << scope << "::registerBindings,\n"
         "        " << scope << "::releaseBindings"
         << (requiredImplementations ? ",\n        " + scope + "::bindForeignImplementations" : "") <<
-        "\n    };\n\n    return callbacks;\n}\n"
+        "\n    });\n}\n\n} // namespace " << scope << "\n"
         "#endif\n";
     auto inventory = NomadString("# ") + generatedMarker +
         "\n# Include explicitly from a consuming target; this file never runs the generator.\n"

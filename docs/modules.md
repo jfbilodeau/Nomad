@@ -78,6 +78,38 @@ code; only use SDKs and modules you trust.
 
 The loader does not negotiate native C++ ABI versions.
 
+## Native configuration entry
+
+A module exports one `configureModule(ModuleContext*, ModuleCallbacks*)`
+function. During configuration it registers runtime APIs, compiler extensions,
+binding setup, and optional tooling services. It supplies up to three lifecycle
+callbacks: `preRun(VirtualMachine&)`, `run(VirtualMachine&)`, and `shutdown()`.
+Only the main module supplies `run`.
+
+The host creates, owns, and passes its execution VM to pre-run and run; modules
+only borrow it. Analysis and packaging do not invoke these execution callbacks.
+Generated bindings supply a namespaced `configureBindings(context)` helper for
+the module to call during configuration, not a separate export.
+The former `registerModule` and `getModuleBindings` exports are unsupported.
+
+Compiler hooks use the supplied Compiler's extension API. Exit notifications,
+resource checks, and packaging are optional configuration services, not
+additional lifecycle entry points.
+
+`Module.hpp` declares this lifecycle entry and callback table. `ModuleContext`
+holds configuration data and a borrowed `ModuleHostTools& tools`, not operation
+fields. Use `tools.getRuntime()`, `getCompiler()`, and `getLogger()` for host
+services, and `requestExit()`/`pollExit()` for orderly shutdown.
+Configure optional services with `setExitNotification(...)`,
+`setResourceCheck(...)`, and `setPackageHandler(...)`.
+The host owns the tools; modules must not retain them beyond the host session.
+
+Packaging receives a data-only `ModulePackageContext` with a borrowed
+`ModulePackageTools& tools`. Its methods provide file/directory copying, file
+writing, generated-file reservation, and resource exclusion checks.
+Packaging has no Runtime or Compiler; requesting either through host tools
+raises `ModuleException`. Native modules must be rebuilt for this context ABI.
+
 ## Module scripts
 
 A native module can supply `.nomad` files under its fixed `scripts/` directory.
@@ -112,7 +144,7 @@ in manifest order, and initializes dependencies before their dependents.
 Shared dependencies are initialized once. Missing modules, invalid manifests,
 and dependency cycles are errors.
 
-Modules configure the host's Runtime and Compiler during registration. The host
+Modules configure the host's Runtime and Compiler during configuration. The host
 then compiles scripts normally; modules do not invoke or wrap that compilation.
 
 On the first execution request, the host validates native bindings and calls
@@ -125,7 +157,7 @@ Pre-run failure prevents script initialization and execution and cannot be
 retried on that host. A pre-run shutdown request also prevents script
 initialization and execution. Shutdown still runs in reverse module order.
 
-The game module attaches its host VM during pre-run. In application mode it
+The host supplies its VM to Game's pre-run callback. In application mode Game
 then loads sprites and publishes the complete source Sprite descriptor batch,
 before application initializers. Compilation does not load or publish sprites.
 Resource failures are reported during pre-run rather than compilation.
@@ -133,8 +165,8 @@ Resource failures are reported during pre-run rather than compilation.
 All modules in a running or analyzed application share one Runtime. Embedding
 hosts allow one active application/analysis module session per process; end that
 session before starting another. Generated binding contracts are validated
-automatically after successful compilation when their module exports the
-generated registration hook. This validation does not execute script code.
+automatically after successful compilation when configured by their module.
+This validation does not execute script code.
 Generated native modules also wire their required foreign implementations
 automatically before function-body parsing. Their CMake integration rejects
 stale generation and missing native definitions; see

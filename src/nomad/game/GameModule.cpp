@@ -34,7 +34,7 @@ void packageModule(nomad::ModulePackageContext& context) {
     }
     nomad::normalizeGameConfiguration(*context.source, *context.release);
     nomad::packageGameResources(&context);
-    context.copyDirectory(context.resourceDirectory, "res");
+    context.tools.copyDirectory(context.resourceDirectory, "res");
 }
 
 nomad::GameOptions getGameOptions(const nomad::ModuleContext& context) {
@@ -70,16 +70,16 @@ nomad::GameOptions getGameOptions(const nomad::ModuleContext& context) {
 
 nomad::Game& createGame(const nomad::ModuleContext& context) {
     auto& hub = nomad::generated::game::GameHubInstance<nomad::Game>::registerInstance(
-        *context.runtime,
+        context.tools.getRuntime(),
         [&context] {
             auto game = nomad::Game::createForRuntime(
-                context.runtime,
+                &context.tools.getRuntime(),
                 getGameOptions(context),
                 context.mode != nomad::ModuleMode::Application
             );
             game->setExitHandler(
-                [requestExit = context.requestExit] { requestExit(0); },
-                context.pollExit
+                [&tools = context.tools] { tools.requestExit(0); },
+                [&tools = context.tools] { return tools.pollExit(); }
             );
 
             return game;
@@ -109,41 +109,30 @@ void bindGameImplementations(nomad::Runtime& runtime) {
 
 } // namespace
 
-NOMAD_MODULE_EXPORT void registerModule(nomad::ModuleContext* context, nomad::ModuleCallbacks* callbacks) noexcept(false) {
-    callbacks->package = packageModule;
+NOMAD_MODULE_EXPORT void configureModule(nomad::ModuleContext* context, nomad::ModuleCallbacks* callbacks) noexcept(false) {
+    context->tools.setBindings({
+        nomad::generated::game::registerBindings,
+        nomad::generated::game::releaseBindings,
+        bindGameImplementations
+    });
+    context->tools.setPackageHandler(packageModule);
     if (context->mode == nomad::ModuleMode::Packaging) {
         return;
     }
     auto* game = &createGame(*context);
-    auto& hub = nomad::generated::game::GameHubInstance<nomad::Game>::getInstance(*context->runtime);
+    auto& hub = nomad::generated::game::GameHubInstance<nomad::Game>::getInstance(context->tools.getRuntime());
     callbacks->shutdown = [&hub] { hub.shutdown(); };
-    callbacks->checkResources = [context] { return nomad::checkGameResources(*context); };
-    callbacks->preRun = [game, context] {
-        if (nomad::isExecutionMode(context->mode)) {
-            if (context->virtualMachine == nullptr) {
-                throw nomad::GameException("Game module requires the host's application virtual machine");
-            }
+    context->tools.setResourceCheck([context] { return nomad::checkGameResources(*context); });
+    callbacks->preRun = [game, mode = context->mode](nomad::VirtualMachine& machine) {
+        game->setVirtualMachine(machine);
 
-            game->setVirtualMachine(*context->virtualMachine);
-        }
-
-        if (context->mode == nomad::ModuleMode::Application) {
+        if (mode == nomad::ModuleMode::Application) {
             game->loadSprites();
         }
     };
 
     if (context->mode == nomad::ModuleMode::Application) {
-        callbacks->run = [game] { return runModule(*game); };
-        callbacks->exit = [game] { game->quit(); };
+        callbacks->run = [game](nomad::VirtualMachine&) { return runModule(*game); };
+        context->tools.setExitNotification([game] { game->quit(); });
     }
-}
-
-NOMAD_MODULE_EXPORT const nomad::ModuleBindingCallbacks& getModuleBindings() {
-    static const nomad::ModuleBindingCallbacks callbacks{
-        nomad::generated::game::registerBindings,
-        nomad::generated::game::releaseBindings,
-        bindGameImplementations
-    };
-
-    return callbacks;
 }

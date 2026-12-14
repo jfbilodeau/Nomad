@@ -154,8 +154,10 @@ BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) 
     const auto written = generateModuleBindings(fixture.getOptions());
     BOOST_TEST(!written.fresh);
     BOOST_TEST(written.changedFiles.size() == 4U);
-    BOOST_TEST(first[3].content.find("NOMAD_MODULE_EXPORT") != NomadString::npos);
-    BOOST_TEST(first[3].content.find("getModuleBindings") != NomadString::npos);
+    BOOST_TEST(first[3].content.find("NOMAD_MODULE_EXPORT") == NomadString::npos);
+    BOOST_TEST(first[3].content.find("getModuleBindings") == NomadString::npos);
+    BOOST_TEST(first[3].content.find("void configureBindings(nomad::ModuleContext& context)") != NomadString::npos);
+    BOOST_TEST(first[3].content.find("context.tools.setBindings({") != NomadString::npos);
     BOOST_TEST(first[1].content.find("Settings::bind(runtime)") != NomadString::npos);
     const auto header = fixture.getDirectory() / "generated" / first[0].path;
     const auto timestamp = std::filesystem::last_write_time(header);
@@ -335,6 +337,7 @@ BOOST_AUTO_TEST_CASE(cpp_keywords_flattened_names_and_accessor_collisions_are_re
         "class Settings\nbinding = 1\nend\n",
         "class typeReference\nend\n",
         "class DeferredTypes\nend\n",
+        "class configureBindings\nend\n",
         "enum deferTypes\nFirst\nend\n",
         "class Settings\nend\nclass settings\nend\n",
         "hub one\nclass Two\nend\nend\nclass oneTwo\nend\n",
