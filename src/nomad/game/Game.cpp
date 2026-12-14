@@ -1375,7 +1375,6 @@ void Game::initFunctions() {
     initOtherEntityFunctions();
     initSceneFunctions();
     initSceneMethods();
-    initSystemFunctions();
     initThisEntityFunctions();
     initWindowFunctions();
 }

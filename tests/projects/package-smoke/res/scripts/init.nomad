@@ -1,6 +1,6 @@
 game.name = "Nomad Packaging Smoke Test"
 game.organization = "Nomad"
-game.clearColor = rgb 24 32 48
+game.clearColor = color.rgb 24 32 48
 
 game.window.setTitle "Nomad Packaging Smoke Test"
 game.window.setSizeAndCenter 800 480

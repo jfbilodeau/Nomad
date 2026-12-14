@@ -6744,6 +6744,39 @@ name-based creation wrappers in Nomad using existing function-discovery APIs,
 first verifying exact lookup, visibility and error behavior; do not duplicate
 lookup or change semantics implicitly.
 
+##### Source-only color hub
+
+The user paused scene creation follow-ups and approved an open root color hub
+implemented entirely in Nomad. The selected palette is the classic VGA 16,
+not the web/terminal palette.
+
+- Provide the 16 opaque VGA constants and rgb/rgba constructors using existing
+  integer masking, arithmetic, and ordinary calls only.
+- Integer components keep their low 8 bits. Float overloads use normalized
+  components, clamp to 0–1, and round to the nearest byte, with 0.5 becoming 128.
+- Integer channel getters extract bytes from packed 0xRRGGBBAA values.
+  Corresponding Float-suffixed getters normalize each stored byte by 255.0.
+  High bits and signed input do not change the low-32-bit interpretation.
+- Infinities clamp normally. The user explicitly chose printing a warning and
+  treating NaN as zero, avoiding an unchecked NaN-to-integer conversion or new
+  native error API.
+- Remove the old global native rgb/rgba registrations and their now-unused
+  initSystemFunctions method/file/CMake entry. Update directly dependent
+  startup and packaged-game callers rather than retaining duplicate APIs.
+- All new color behavior and behavioral tests are Nomad. Cases use the regular
+  test module in the existing package-smoke project, including open extension,
+  masked integer extremes, VGA round-trips, normalized clipping/quantization,
+  every byte round-tripping through floats, and non-finite inputs.
+- Preserve unrelated pending scene-creation changes and native Color resource/
+  rendering state; no compiler, generator, VM, ownership, or language features
+  are added.
+
+Validation is in progress with GCC. Existing bindings and startup CTests passed
+directly before implementation.
+
+Stop after this feature for review. Then return to the pending name-based
+scene-creation review unless the user selects another slice.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

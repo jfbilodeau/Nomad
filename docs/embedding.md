@@ -4225,6 +4225,26 @@ Parse hook to bind these text APIs and the Game hub loaders; ModuleHost performs
 this automatically. Text measurement/rendering and shutdown invalidation are
 unchanged.
 
+The game module provides an open root `color` hub for packed `0xRRGGBBAA`
+integers. Its uppercase constants contain the classic 16 opaque VGA colors:
+`BLACK`, `BLUE`, `GREEN`, `CYAN`, `RED`, `MAGENTA`, `BROWN`, `LIGHT_GRAY`,
+`DARK_GRAY`, `LIGHT_BLUE`, `LIGHT_GREEN`, `LIGHT_CYAN`, `LIGHT_RED`,
+`LIGHT_MAGENTA`, `YELLOW`, and `WHITE`.
+
+`color.rgb` and `color.rgba` accept either all-int or all-float components.
+Integer components use their low 8 bits. Float components are normalized to
+0.0–1.0, clamped, then rounded to the nearest byte; 0.5 becomes 128.
+Infinities clamp to the endpoints. NaN components print a warning and become
+zero. RGB construction supplies opaque alpha.
+`color.getRed`/`getGreen`/`getBlue`/`getAlpha` return bytes from a packed integer;
+the corresponding `getRedFloat`/`getGreenFloat`/`getBlueFloat`/`getAlphaFloat`
+functions divide the stored byte by 255.0. Extraction ignores bits above the
+low 32, including for negative integers.
+
+These are ordinary Nomad functions and constants: compile the game module
+sources before invoking them. The former native global `rgb` and `rgba`
+functions are removed; use `color.rgb` and `color.rgba`.
+
 `game.createScene` and `game.createSceneThen` are declared in the source `game`
 hub and use `game.SceneCallback`, a zero-argument, void signature shared by the
 initializer and post-create callback. They return the allocated scene ID

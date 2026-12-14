@@ -64,7 +64,6 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/OtherEntityFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/SceneFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/SceneMethods.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/game/functions/SystemFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/ThisEntityFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/WindowFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/WindowProperties.cpp

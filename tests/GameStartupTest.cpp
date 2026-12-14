@@ -400,7 +400,7 @@ BOOST_AUTO_TEST_CASE(source_game_clear_color_preserves_packed_conversion_and_nat
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
         "fun initializeClearColor\n"
-        "game.clearColor = rgba 17 34 51 68\nreturn game.clearColor\nend\n"
+        "game.clearColor = color.rgba 17 34 51 68\nreturn game.clearColor\nend\n"
         "hub clearColorStartup\ncolor = initializeClearColor\nend\n"
         "fun checkClearColorConversion\n"
         "assert clearColorStartup.color == 287454020\n"
@@ -433,7 +433,7 @@ BOOST_AUTO_TEST_CASE(source_game_clear_color_preserves_packed_conversion_and_nat
     InterpreterContext context(interpreter);
     BOOST_REQUIRE(interpreter.execute("game.clearColor", context));
     BOOST_TEST(context.getResult()->getValue().getIntegerValue() == NomadInteger{0x89abcdef});
-    BOOST_REQUIRE(interpreter.execute("game.clearColor = rgba 1 2 3 4", context));
+    BOOST_REQUIRE(interpreter.execute("game.clearColor = color.rgba 1 2 3 4", context));
     BOOST_TEST(game.getClearColor().rgba == 0x01020304U);
 
     generated::game::gameHub bindings(machine);

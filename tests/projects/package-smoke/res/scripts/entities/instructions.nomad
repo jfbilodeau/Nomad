@@ -1,5 +1,5 @@
 this.text.alignment = alignment.topLeft
-this.text.color = rgb 240 240 240
+this.text.color = color.rgb 240 240 240
 this.text.font = global.font
 this.keyCount = 0
 this.clickCount = 0
