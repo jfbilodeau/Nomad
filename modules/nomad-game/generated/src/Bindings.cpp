@@ -3854,6 +3854,105 @@ void game_audioHub::invokeStopAll(
 
 namespace {
 
+const nomad::BindingHub& hubContract2() {
+    static const nomad::BindingHub contract{
+        "game.music",
+        {
+        },
+        {
+        },
+        {
+            {"looping", "bool", true, false},
+            {"pauseAutomatically", "bool", true, true},
+            {"paused", "bool", true, false},
+            {"playing", "bool", true, false},
+            {"volume", "float", true, true},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+game_musicHub::game_musicHub(
+    nomad::VirtualMachine& machine
+):
+    nomad::HubWrapper(bind(*machine.getRuntime()))
+{}
+
+const nomad::HubAdapter& game_musicHub::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(hubContract2());
+}
+
+nomad::NomadBoolean game_musicHub::getLooping(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 0);
+
+    return value.getValue().getBooleanValue();
+}
+
+nomad::NomadBoolean game_musicHub::getPauseAutomatically(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 1);
+
+    return value.getValue().getBooleanValue();
+}
+
+void game_musicHub::setPauseAutomatically(
+    nomad::VirtualMachine& machine,
+    nomad::NomadBoolean valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        1,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(1).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+nomad::NomadBoolean game_musicHub::getPaused(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 2);
+
+    return value.getValue().getBooleanValue();
+}
+
+nomad::NomadBoolean game_musicHub::getPlaying(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 3);
+
+    return value.getValue().getBooleanValue();
+}
+
+nomad::NomadFloat game_musicHub::getVolume(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 4);
+
+    return value.getValue().getFloatValue();
+}
+
+void game_musicHub::setVolume(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        4,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(4).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+namespace {
+
 const nomad::BindingHub& delegateContract0() {
     static const nomad::BindingHub contract{
         "AudioCompletion",
@@ -4263,6 +4362,37 @@ const nomad::HubAdapter& game_audioForeignBindings::bind(nomad::Runtime& runtime
     return runtime.getScriptBindings().getHubAdapter(foreignHubContract1());
 }
 
+namespace {
+
+const nomad::BindingHub& foreignHubContract2() {
+    static const nomad::BindingHub contract{
+        "game.music",
+        {
+        },
+        {
+        },
+        {
+            {"looping", "bool", true, false},
+            {"pauseAutomatically", "bool", true, true},
+            {"paused", "bool", true, false},
+            {"playing", "bool", true, false},
+            {"volume", "float", true, true},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+const nomad::HubAdapter& game_musicForeignBindings::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract2());
+}
+
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
     return {
         compiler.deferType(BodyShapeBinding::typeReference()),
@@ -4317,6 +4447,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)game_Entity::bind(runtime);
     (void)gameHub::bind(runtime);
     (void)game_audioHub::bind(runtime);
+    (void)game_musicHub::bind(runtime);
     (void)AudioCompletion::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);
     (void)game_EntityCallback::bind(runtime);

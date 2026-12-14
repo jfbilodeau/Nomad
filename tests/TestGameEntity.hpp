@@ -64,6 +64,7 @@ inline void compileGameEntity(Runtime& runtime) {
         generated::game::bindImageMembers<Texture>(runtime);
         generated::game::bindGameHubMembers<Game>(runtime);
         bindGameAudioHub(runtime);
+        bindGameMusicHub(runtime);
     }
 
     if (includeAudio) {

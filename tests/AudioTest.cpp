@@ -25,6 +25,7 @@
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/ModuleHost.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 #include <nomad/system/SystemFunctions.hpp>
@@ -597,6 +598,101 @@ BOOST_AUTO_TEST_CASE(source_audio_completion_restores_context_and_skips_removed_
     }
 }
 
+BOOST_AUTO_TEST_CASE(source_music_properties_share_existing_state_without_retaining_the_caller) {
+    const TestDirectory directory("nomad_source_music_properties");
+    directory.write("music/theme.wav", makeWaveFile());
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    directory.write("scripts/main.nomad",
+        "hub musicSettingsStartup\n"
+        "volume = game.music.volume\nautomaticPause = game.music.pauseAutomatically\n"
+        "playing = game.music.playing\npaused = game.music.paused\nlooping = game.music.looping\nend\n"
+        "assert musicSettingsStartup.volume == 1.0\nassert musicSettingsStartup.automaticPause\n"
+        "assert !musicSettingsStartup.playing\nassert !musicSettingsStartup.paused\n"
+        "assert !musicSettingsStartup.looping\n"
+        "game.music.volume = -0.5\nassert game.music.volume == 0.0\n"
+        "game.music.volume = 1.5\nassert game.music.volume == 1.0\n"
+        "game.music.volume = 0.25\ngame.music.pauseAutomatically = false\n"
+        "assert !game.music.pauseAutomatically\n"
+    );
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    VirtualMachine machine(&runtime);
+    auto* game = createAudioGame(machine, std::move(options));
+    auto* audio = game->getResources()->getAudio();
+    BOOST_TEST(audio->getMusicVolume() == 0.25);
+    BOOST_TEST(!audio->getMusicPauseAutomatically());
+    audio->setMusicVolume(0.375);
+    audio->setMusicPauseAutomatically(true);
+    BOOST_REQUIRE(audio->playMusic(directory.getPath(), "music.theme", true));
+    {
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("game.music.volume", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 0.375);
+        BOOST_REQUIRE(interpreter.execute("game.music.pauseAutomatically", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+        BOOST_REQUIRE(interpreter.execute("game.music.playing", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+        BOOST_REQUIRE(interpreter.execute("game.music.looping", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+        audio->pauseMusic();
+        BOOST_REQUIRE(interpreter.execute("game.music.paused", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+        audio->resumeMusic();
+        BOOST_REQUIRE(interpreter.execute("game.music.paused", context));
+        BOOST_TEST(!context.getResult()->getValue().getBooleanValue());
+        BOOST_REQUIRE(interpreter.execute("game.music.volume = 0.625", context));
+        BOOST_REQUIRE(interpreter.execute("game.music.pauseAutomatically = false", context));
+    }
+
+    BOOST_TEST(audio->getMusicVolume() == 0.625);
+    BOOST_TEST(!audio->getMusicPauseAutomatically());
+    BOOST_TEST(audio->getVolume() == 1.0);
+    BOOST_TEST(audio->getMasterVolume() == 1.0);
+    BOOST_TEST(audio->getAudioPauseAutomatically());
+    const generated::game::game_musicHub bindings(machine);
+    BOOST_TEST(bindings.getVolume(machine) == 0.625);
+    BOOST_TEST(bindings.getPlaying(machine));
+    BOOST_TEST(bindings.getLooping(machine));
+    audio->stopMusic();
+    BOOST_TEST(!bindings.getPlaying(machine));
+    BOOST_TEST(!bindings.getPaused(machine));
+    BOOST_TEST(!bindings.getLooping(machine));
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_CHECK_THROW((void)bindings.getPlaying(machine), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(source_music_playback_state_properties_reject_assignment) {
+    const TestDirectory directory("nomad_source_music_read_only");
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    for (const auto* name : {"playing", "paused", "looping"}) {
+        const auto configuration = NomadConfiguration::parse("[resources]\ndirectory = '.'\n");
+        const auto host = ModuleHost::create(
+            configuration,
+            directory.getPath(),
+            modules,
+            {},
+            ModuleMode::Analysis
+        );
+        const auto qualifiedName = "game.music." + NomadString(name);
+        const auto compilation = host->compileSources(
+            SourceBatch{{{"writeMusicState", {"write-music-state.nomad", qualifiedName + " = true\n"}}}, {}},
+            CompilationTarget::Analysis
+        );
+        BOOST_TEST(!compilation.succeeded());
+        BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [&](const auto& diagnostic) {
+            return diagnostic.message.find(qualifiedName) != NomadString::npos &&
+                diagnostic.message.find("read-only") != NomadString::npos;
+        }));
+    }
+}
+
 BOOST_AUTO_TEST_CASE(game_scripts_control_streamed_music)
 {
     TestDirectory directory("nomad_music_script_api");
@@ -610,12 +706,19 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_streamed_music)
         "game.music.volume = 0.4\n"
         "game.audio.pauseAutomatically = false\n"
         "game.music.pauseAutomatically = false\n"
+        "assert !game.music.playing\nassert !game.music.paused\nassert !game.music.looping\n"
         "game.music.play \"music.theme\"\n"
+        "assert game.music.playing\nassert !game.music.paused\nassert game.music.looping\n"
         "game.music.pause\n"
+        "assert game.music.paused\n"
         "game.music.resume\n"
+        "assert !game.music.paused\n"
         "game.music.playOnce \"music.theme\"\n"
+        "assert !game.music.looping\n"
         "game.music.playThen \"music.theme\" musicFinished\n"
+        "assert !game.music.looping\n"
         "game.music.stop\n"
+        "assert !game.music.playing\nassert !game.music.paused\nassert !game.music.looping\n"
     );
     std::filesystem::create_directories(directory.getPath() / "mods");
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");

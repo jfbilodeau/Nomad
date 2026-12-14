@@ -6463,6 +6463,49 @@ Validation completed with GCC only:
 Stop after this increment for review, then return to the pending music
 settings/state-property migration.
 
+##### Source music settings and playback state
+
+After review of hub documentation, the user approved resuming the bounded music
+property increment.
+
+- Declare volume and pauseAutomatically as writable source properties, and
+  playing, paused, and looping as read-only source properties in game.music.
+  Supply one canonical hub description and retain blank lines between members.
+- Remove the five replaced dynamic registrations. Bind existing source callable
+  IDs through bindGameMusicHub(Runtime&) using the established per-call
+  Game/AudioManager lookup and the current native operations.
+- Preserve music-volume clamping/logging, automatic pause, and live playback
+  state. There is no new owner, stored VM, duplicated state, generator feature,
+  language rule, or additional runtime error translation.
+- Shared host paths and directly dependent fixtures bind the music properties
+  after declarations. Focused coverage exercises initialization, clamping,
+  playback transitions, native/interpreter state, caller teardown, category
+  independence, read-only diagnostics, metadata, and shutdown.
+- Streaming/completion function declarations and debug services remain unchanged.
+
+Validation completed with GCC only:
+
+- Existing audio and bindings CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 210 assertions passed, covering source initialization,
+  clamping, playback-state transitions, native/interpreter state, a short-lived
+  caller VM, category independence, read-only diagnostics, metadata without
+  dynamic aliases, shutdown failures, and existing sound-effect/music behavior.
+- All four selected CTests passed: audio, bindings, game startup, and packaged
+  graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source music properties.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Changed-file
+  whitespace checks passed; temporary build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this increment for review. Next move the existing music control
+function declarations/documentation into source, reviewing the completion
+callback contract before including playThen; debug services remain separate.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

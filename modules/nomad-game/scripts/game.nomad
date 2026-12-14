@@ -54,3 +54,21 @@ open hub game.audio
     ## Stops every playing or paused sound effect.
     foreign fun stopAll
 end
+
+## Music playback state, volume, and automatic pause.
+open hub game.music
+    ## Whether the current music track repeats indefinitely.
+    foreign prop looping:bool
+
+    ## Whether pausing the game automatically pauses playing music.
+    foreign prop pauseAutomatically:bool set
+
+    ## Whether music is currently paused.
+    foreign prop paused:bool
+
+    ## Whether music is currently playing.
+    foreign prop playing:bool
+
+    ## The music volume from 0.0 to 1.0. Values outside this range are clamped.
+    foreign prop volume:float set
+end

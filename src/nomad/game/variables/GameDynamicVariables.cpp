@@ -17,60 +17,6 @@ void Game::initGameDynamicVariables() {
     log::debug("Initializing game dynamic variables");
 
     m_runtime->registerDynamicVariable(
-        "game.music.volume",
-        [this](VirtualMachine* /*virtualMachine*/, const RuntimeValue& value) {
-            m_resourceManager->getAudio()->setMusicVolume(value.getFloatValue());
-        },
-        [this](VirtualMachine* /*virtualMachine*/, RuntimeValue& value) {
-            value.setFloatValue(m_resourceManager->getAudio()->getMusicVolume());
-        },
-        m_runtime->getFloatType(),
-        NomadDoc("The music volume from 0.0 to 1.0.")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "game.music.playing",
-        nullptr,
-        [this](VirtualMachine* /*virtualMachine*/, RuntimeValue& value) {
-            value.setBooleanValue(m_resourceManager->getAudio()->isMusicPlaying());
-        },
-        m_runtime->getBooleanType(),
-        NomadDoc("Whether music is currently playing.")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "game.music.paused",
-        nullptr,
-        [this](VirtualMachine* /*virtualMachine*/, RuntimeValue& value) {
-            value.setBooleanValue(m_resourceManager->getAudio()->isMusicPaused());
-        },
-        m_runtime->getBooleanType(),
-        NomadDoc("Whether music is currently paused.")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "game.music.looping",
-        nullptr,
-        [this](VirtualMachine* /*virtualMachine*/, RuntimeValue& value) {
-            value.setBooleanValue(m_resourceManager->getAudio()->isMusicLooping());
-        },
-        m_runtime->getBooleanType(),
-        NomadDoc("Whether the current music track repeats indefinitely.")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "game.music.pauseAutomatically",
-        [this](VirtualMachine* /*virtualMachine*/, const RuntimeValue& value) {
-            m_resourceManager->getAudio()->setMusicPauseAutomatically(value.getBooleanValue());
-        },
-        [this](VirtualMachine* /*virtualMachine*/, RuntimeValue& value) {
-            value.setBooleanValue(m_resourceManager->getAudio()->getMusicPauseAutomatically());
-        },
-        m_runtime->getBooleanType(),
-        NomadDoc("Whether pausing the game automatically pauses playing music.")
-    );
-
-    m_runtime->registerDynamicVariable(
         DEBUG_CONSOLE_VISIBLE_VARIABLE,
         [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
             setDebugConsoleVisible(value.getBooleanValue());

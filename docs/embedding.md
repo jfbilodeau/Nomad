@@ -4265,6 +4265,16 @@ The controls are no longer declared during native Game construction; compile
 the module sources before using them. The former `bindGameAudioSettings` helper
 is replaced by `bindGameAudioHub`, which binds both settings and controls.
 
+`game.music.volume` and `game.music.pauseAutomatically` are writable source
+properties; `playing`, `paused`, and `looping` are read-only source properties.
+They expose the existing music track's live state and preserve music-volume
+clamping and automatic pause without changing sound-effect or master settings.
+Bind them with `bindGameMusicHub(runtime)` after the game declarations exist;
+`bindGameTypes(runtime)` and normal module binding include this step.
+Calls resolve the existing manager through the caller VM and fail after Game
+shutdown without retaining the VM or Game. Streaming/completion functions are
+unchanged in this increment.
+
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
 bindings. Generated Audio handles wrap existing AudioObject instances and

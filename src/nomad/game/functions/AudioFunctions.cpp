@@ -91,6 +91,45 @@ void bindGameAudioHub(Runtime& runtime) {
     });
 }
 
+void bindGameMusicHub(Runtime& runtime) {
+    const auto* volume = runtime.getHubProperty("game.music.volume");
+    const auto* pauseAutomatically = runtime.getHubProperty("game.music.pauseAutomatically");
+    const auto* playing = runtime.getHubProperty("game.music.playing");
+    const auto* paused = runtime.getHubProperty("game.music.paused");
+    const auto* looping = runtime.getHubProperty("game.music.looping");
+    if (
+        volume == nullptr ||
+        pauseAutomatically == nullptr ||
+        playing == nullptr ||
+        paused == nullptr ||
+        looping == nullptr
+    ) {
+        throw GameException("Music bindings require script-declared game.music properties");
+    }
+
+    runtime.bindNativeFunction(volume->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setFloatResult(getGameAudio(*machine).getMusicVolume());
+    });
+    runtime.bindNativeFunction(volume->getSetterCallableId(), [](VirtualMachine* machine) {
+        getGameAudio(*machine).setMusicVolume(machine->getFloatParameter(0));
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).getMusicPauseAutomatically());
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getSetterCallableId(), [](VirtualMachine* machine) {
+        getGameAudio(*machine).setMusicPauseAutomatically(machine->getBooleanParameter(0));
+    });
+    runtime.bindNativeFunction(playing->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).isMusicPlaying());
+    });
+    runtime.bindNativeFunction(paused->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).isMusicPaused());
+    });
+    runtime.bindNativeFunction(looping->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).isMusicLooping());
+    });
+}
+
 NomadFloat Game::getVolume(VirtualMachine&) const {
     return m_resourceManager->getAudio()->getMasterVolume();
 }

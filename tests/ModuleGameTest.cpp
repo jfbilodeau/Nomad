@@ -842,6 +842,21 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
         BOOST_TEST(std::holds_alternative<HubFunctions>(*member));
     }
 
+    const auto* musicHub = runtime.getHub(runtime.getHubId("game.music"));
+    BOOST_REQUIRE(musicHub != nullptr);
+    for (const auto* name : {"looping", "pauseAutomatically", "paused", "playing", "volume"}) {
+        const auto qualifiedName = "game.music." + NomadString(name);
+        const auto* member = musicHub->getMember(name);
+        BOOST_REQUIRE(member != nullptr);
+        const auto* property = runtime.getHubProperty(qualifiedName);
+        BOOST_REQUIRE(property != nullptr);
+        BOOST_TEST(std::holds_alternative<PropertyId>(*member));
+        BOOST_TEST(std::get<PropertyId>(*member) == property->getId());
+        BOOST_TEST(runtime.getDynamicVariableId(qualifiedName).isInvalid());
+        const auto writable = NomadStringView(name) == "volume" || NomadStringView(name) == "pauseAutomatically";
+        BOOST_TEST(property->hasSetterCallable() == writable);
+    }
+
     const auto* loadAudioMember = gameHub->getMember("loadAudio");
     BOOST_REQUIRE(loadAudioMember != nullptr);
     BOOST_TEST(std::holds_alternative<HubFunctions>(*loadAudioMember));
