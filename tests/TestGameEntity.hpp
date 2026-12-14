@@ -63,7 +63,7 @@ inline void compileGameEntity(Runtime& runtime) {
     if (includeFont) {
         generated::game::bindImageMembers<Texture>(runtime);
         generated::game::bindGameHubMembers<Game>(runtime);
-        bindGameAudioSettings(runtime);
+        bindGameAudioHub(runtime);
     }
 
     if (includeAudio) {

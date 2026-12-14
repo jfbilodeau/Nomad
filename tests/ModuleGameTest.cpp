@@ -24,6 +24,7 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/NativeFunction.hpp>
 #include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -761,6 +762,24 @@ BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_re
     BOOST_TEST(observed.back() == 17);
 }
 
+BOOST_AUTO_TEST_CASE(sound_effect_controls_require_source_declarations) {
+    auto game = Game::createForRuntime(&runtime, options, true);
+    for (const auto* name : {"game.audio.pauseAll", "game.audio.resumeAll", "game.audio.stopAll"}) {
+        BOOST_TEST(runtime.getNativeFunction(name) == nullptr);
+    }
+
+    game->setVirtualMachine(*virtualMachine);
+    compileGameEntity(runtime);
+    game->registerFontFunctions();
+    for (const auto* name : {"game.audio.pauseAll", "game.audio.resumeAll", "game.audio.stopAll"}) {
+        const auto* function = runtime.getNativeFunction(name);
+        BOOST_REQUIRE(function != nullptr);
+        BOOST_TEST(function->getParameters().empty());
+        BOOST_TEST(function->getReturnType() == runtime.getVoidType());
+        BOOST_CHECK_NO_THROW((void)function->getFn());
+    }
+}
+
 BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 {
     auto game = createGame();
@@ -815,6 +834,12 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
         BOOST_TEST(std::holds_alternative<PropertyId>(*member));
         BOOST_TEST(std::get<PropertyId>(*member) == property->getId());
         BOOST_TEST(runtime.getDynamicVariableId(qualifiedName).isInvalid());
+    }
+
+    for (const auto* name : {"pauseAll", "resumeAll", "stopAll"}) {
+        const auto* member = audioHub->getMember(name);
+        BOOST_REQUIRE(member != nullptr);
+        BOOST_TEST(std::holds_alternative<HubFunctions>(*member));
     }
 
     const auto* loadAudioMember = gameHub->getMember("loadAudio");

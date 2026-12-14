@@ -4247,11 +4247,16 @@ after the native Game is shut down.
 properties for the existing sound-effect manager. Volume retains its 0.0 to 1.0
 clamping, and automatic pause retains the game's current pause/resume behavior.
 They do not change master or music settings.
-Native hosts bind these properties with `bindGameAudioSettings(runtime)` after
-the game sources are declared; `bindGameTypes(runtime)` and the existing module
-binding path include this step. Each call uses the caller VM to resolve the
-active game hub, retains neither the VM nor Game, and fails after Game shutdown.
-The existing `pauseAll`/`resumeAll`/`stopAll` functions are unchanged.
+The same source hub declares `pauseAll`, `resumeAll`, and `stopAll`, which operate
+on all existing sound-effect instances without controlling the music track.
+Their documentation also comes from the source declarations.
+Native hosts bind the hub with `bindGameAudioHub(runtime)` after the game sources
+are declared; `bindGameTypes(runtime)` and the existing module binding path
+include this step. Each call uses the caller VM to resolve the active game hub,
+retains neither the VM nor Game, and fails after Game shutdown.
+The controls are no longer declared during native Game construction; compile
+the module sources before using them. The former `bindGameAudioSettings` helper
+is replaced by `bindGameAudioHub`, which binds both settings and controls.
 
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native

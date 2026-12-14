@@ -3773,6 +3773,9 @@ const nomad::BindingHub& hubContract1() {
             {"volume", "float", true, true},
         },
         {
+            {"pauseAll", {}, "void"},
+            {"resumeAll", {}, "void"},
+            {"stopAll", {}, "void"},
         },
         {
         }
@@ -3829,6 +3832,24 @@ void game_audioHub::setVolume(
         1,
         nomad::InterpreterValue(getAdapter().getPropertyBinding(1).valueType, nomad::RuntimeValue{valueArgument})
     );
+}
+
+void game_audioHub::invokePauseAll(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::HubWrapper::callFunction(machine, 0, {});
+}
+
+void game_audioHub::invokeResumeAll(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::HubWrapper::callFunction(machine, 1, {});
+}
+
+void game_audioHub::invokeStopAll(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::HubWrapper::callFunction(machine, 2, {});
 }
 
 namespace {
@@ -4225,6 +4246,9 @@ const nomad::BindingHub& foreignHubContract1() {
             {"volume", "float", true, true},
         },
         {
+            {"pauseAll", {}, "void"},
+            {"resumeAll", {}, "void"},
+            {"stopAll", {}, "void"},
         },
         {
         }

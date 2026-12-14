@@ -249,6 +249,71 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_preloaded_audio_instances)
     BOOST_TEST(audio->getAudioObjectCount() == 0U);
 }
 
+BOOST_AUTO_TEST_CASE(source_sound_effect_controls_operate_on_existing_tracks_and_survive_caller_teardown) {
+    const TestDirectory directory("nomad_source_sound_effect_controls");
+    directory.write("audio/hit.wav", makeWaveFile());
+    directory.write("music/theme.wav", makeWaveFile());
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    directory.write("scripts/main.nomad",
+        "fun verifyCompiledAudioControls\n"
+        "first = game.loadAudio \"audio.hit\"\nsecond = game.loadAudio \"audio.hit\"\n"
+        "first.playLoop\nsecond.playLoop\ngame.music.play \"music.theme\"\n"
+        "game.audio.pauseAll\nassert first.paused\nassert second.paused\n"
+        "assert game.music.playing\nassert !game.music.paused\n"
+        "game.audio.resumeAll\nassert first.playing\nassert second.playing\n"
+        "assert !first.paused\nassert !second.paused\n"
+        "game.audio.stopAll\nassert !first.playing\nassert !second.playing\n"
+        "assert !first.paused\nassert !second.paused\n"
+        "assert game.music.playing\nassert !game.music.paused\ngame.music.stop\n"
+        "return true\nend\n"
+        "hub audioControlsStartup\nready = verifyCompiledAudioControls\nend\n"
+        "assert audioControlsStartup.ready\n"
+    );
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    VirtualMachine machine(&runtime);
+    auto* game = createAudioGame(machine, std::move(options));
+    auto* audio = game->getResources()->getAudio();
+    const auto first = AudioObjectRef::adopt(audio->createAudioObject("audio.hit"));
+    const auto second = AudioObjectRef::adopt(audio->createAudioObject("audio.hit"));
+    BOOST_REQUIRE(first != nullptr);
+    BOOST_REQUIRE(second != nullptr);
+    first->playLoop();
+    second->playLoop();
+    {
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("game.audio.pauseAll", context));
+        BOOST_TEST(first->isPaused());
+        BOOST_TEST(second->isPaused());
+        BOOST_REQUIRE(interpreter.execute("game.audio.resumeAll", context));
+        BOOST_TEST(!first->isPaused());
+        BOOST_TEST(!second->isPaused());
+    }
+
+    const generated::game::game_audioHub bindings(machine);
+    bindings.invokePauseAll(machine);
+    BOOST_TEST(first->isPaused());
+    BOOST_TEST(second->isPaused());
+    bindings.invokeResumeAll(machine);
+    BOOST_TEST(first->isPlaying());
+    BOOST_TEST(second->isPlaying());
+    bindings.invokeStopAll(machine);
+    BOOST_TEST(!first->isPlaying());
+    BOOST_TEST(!second->isPlaying());
+    BOOST_TEST(!first->isPaused());
+    BOOST_TEST(!second->isPaused());
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_CHECK_THROW(bindings.invokePauseAll(machine), NomadException);
+    BOOST_CHECK_THROW(bindings.invokeResumeAll(machine), NomadException);
+    BOOST_CHECK_THROW(bindings.invokeStopAll(machine), NomadException);
+}
+
 BOOST_AUTO_TEST_CASE(source_game_volume_shares_native_state_and_preserves_clamping) {
     const TestDirectory directory("nomad_source_game_volume");
     directory.write("text/text.csv", "key,en\ntitle,Test\n");

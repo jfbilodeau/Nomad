@@ -42,4 +42,13 @@ open hub game.audio
 
     ## The sound-effect volume from 0.0 to 1.0. Values outside this range are clamped.
     foreign prop volume:float set
+
+    ## Pauses every playing sound effect.
+    foreign fun pauseAll
+
+    ## Resumes every paused sound effect.
+    foreign fun resumeAll
+
+    ## Stops every playing or paused sound effect.
+    foreign fun stopAll
 end

@@ -241,7 +241,7 @@ void Game::initGameFunctions() {
 
 void Game::initGameFontFunctions() {
     generated::game::bindGameHubMembers<Game>(*m_runtime);
-    bindGameAudioSettings(*m_runtime);
+    bindGameAudioHub(*m_runtime);
 }
 
 generated::game::Font Game::loadFont(

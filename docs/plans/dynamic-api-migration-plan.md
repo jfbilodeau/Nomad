@@ -6368,6 +6368,52 @@ sound-effect control function declarations and documentation into the same
 source hub, preserving their native behavior. Music/debug remain separate
 reviewed slices.
 
+##### Source sound-effect controls
+
+The user approved continuing with the existing pauseAll, resumeAll, and stopAll
+declarations and documentation after the sound-effect settings increment.
+
+- Declare the three parameterless void foreign functions and their documentation
+  in the existing source game.audio hub. Remove the handwritten native
+  declarations and documentation without compatibility aliases.
+- Expand the shared binder to include controls and rename it bindGameAudioHub,
+  updating native host paths, fixtures, and the embedding contract together.
+- Bind the source callable IDs through the existing native callback API.
+  Each call resolves the existing Game/AudioManager from its caller VM and uses
+  the existing audio action/error-translation path.
+- Preserve operation on all current sound-effect instances, music isolation,
+  and explicit failure after native Game shutdown. Do not retain the caller VM
+  or add an owner/service instance, generator feature, or language behavior.
+- Focused coverage exercises source-only availability after declarations,
+  compiled initializer calls, multiple looping tracks, interpreter calls through
+  a short-lived caller, generated calls after caller teardown, and shutdown.
+- Music declarations/state and debug services remain unchanged.
+
+Validation completed with GCC only:
+
+- Existing audio and bindings CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 168 assertions passed, covering declaration-time
+  availability, compiled initializer calls on multiple looping tracks, music
+  isolation, interpreter calls from a short-lived VM, generated calls after
+  caller teardown, shutdown failures, and existing settings/completion behavior.
+- All four selected CTests passed: audio, bindings, game startup, and packaged
+  graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source control declarations.
+- The game binding inventory passed its freshness check, editor grammar was
+  regenerated, and no code references to the obsolete settings-only binder
+  remain.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this increment for review. The sound-effect settings and controls are
+then source-declared. Next review the music settings/state properties as a
+bounded slice using the same existing AudioManager; streaming/completion
+function declarations and debug services remain separate reviewed steps.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

@@ -44,11 +44,20 @@ void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
 
 } // namespace
 
-void bindGameAudioSettings(Runtime& runtime) {
+void bindGameAudioHub(Runtime& runtime) {
     const auto* volume = runtime.getHubProperty("game.audio.volume");
     const auto* pauseAutomatically = runtime.getHubProperty("game.audio.pauseAutomatically");
-    if (volume == nullptr || pauseAutomatically == nullptr) {
-        throw GameException("Sound-effect settings require script-declared game.audio properties");
+    const auto pauseAllId = runtime.getNativeFunctionId("game.audio.pauseAll");
+    const auto resumeAllId = runtime.getNativeFunctionId("game.audio.resumeAll");
+    const auto stopAllId = runtime.getNativeFunctionId("game.audio.stopAll");
+    if (
+        volume == nullptr ||
+        pauseAutomatically == nullptr ||
+        pauseAllId.isInvalid() ||
+        resumeAllId.isInvalid() ||
+        stopAllId.isInvalid()
+    ) {
+        throw GameException("Sound-effect bindings require script-declared game.audio properties and controls");
     }
 
     runtime.bindNativeFunction(volume->getGetterCallableId(), [](VirtualMachine* machine) {
@@ -64,6 +73,21 @@ void bindGameAudioSettings(Runtime& runtime) {
     });
     runtime.bindNativeFunction(pauseAutomatically->getSetterCallableId(), [](VirtualMachine* machine) {
         getGameAudio(*machine).setAudioPauseAutomatically(machine->getBooleanParameter(0));
+    });
+    runtime.bindNativeFunction(pauseAllId, [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).pauseAll();
+        });
+    });
+    runtime.bindNativeFunction(resumeAllId, [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).resumeAll();
+        });
+    });
+    runtime.bindNativeFunction(stopAllId, [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).stopAll();
+        });
     });
 }
 
@@ -110,47 +134,7 @@ std::function<void()> Game::createAudioCompletionCallback(ClosureRef closure) {
 void Game::initAudioFunctions() {
     log::debug("Initializing audio functions");
 
-    const auto audioHubId = m_runtime->getHubId("game.audio");
     const auto musicHubId = m_runtime->getHubId("game.music");
-    const auto pauseAllFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "pauseAll",
-        [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [this] {
-                m_resourceManager->getAudio()->pauseAll();
-            });
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Pauses every playing sound effect.")
-    );
-
-    const auto resumeAllFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "resumeAll",
-        [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [this] {
-                m_resourceManager->getAudio()->resumeAll();
-            });
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Resumes every paused sound effect.")
-    );
-
-    const auto stopAllFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "stopAll",
-        [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [this] {
-                m_resourceManager->getAudio()->stopAll();
-            });
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Stops every playing or paused sound effect.")
-    );
-
     const auto playMusicFunctionId = m_runtime->registerHubNativeFunction(
         musicHubId,
         "play",
@@ -259,9 +243,6 @@ void Game::initAudioFunctions() {
     );
 
     if (
-        pauseAllFunctionId.isInvalid() ||
-        resumeAllFunctionId.isInvalid() ||
-        stopAllFunctionId.isInvalid() ||
         playMusicFunctionId.isInvalid() ||
         playMusicOnceFunctionId.isInvalid() ||
         playMusicThenFunctionId.isInvalid() ||
@@ -269,7 +250,7 @@ void Game::initAudioFunctions() {
         resumeMusicFunctionId.isInvalid() ||
         stopMusicFunctionId.isInvalid()
     ) {
-        raiseError("Failed to register audio and music hub functions");
+        raiseError("Failed to register music hub functions");
     }
 
 }
