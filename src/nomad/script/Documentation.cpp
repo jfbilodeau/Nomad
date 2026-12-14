@@ -9,6 +9,7 @@
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/EnumType.hpp>
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
@@ -210,6 +211,22 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
     out << "This reference describes registered script APIs."
         << std::endl;
     out << std::endl;
+
+    std::vector<const Hub*> hubs;
+    runtime->getHubs(hubs);
+    std::erase_if(hubs, [runtime](const Hub* hub) {
+        return !runtime->canAccessDeclaration(hub->getName());
+    });
+    std::ranges::sort(hubs, {}, &Hub::getName);
+    if (!hubs.empty()) {
+        out << "## Hubs" << std::endl << std::endl;
+        for (const auto* hub : hubs) {
+            out << "### `" << hub->getName() << "`" << std::endl << std::endl;
+            if (!hub->getDocumentation().empty()) {
+                out << hub->getDocumentation() << std::endl << std::endl;
+            }
+        }
+    }
 
     out << "## Constants" << std::endl;
 

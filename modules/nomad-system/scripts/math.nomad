@@ -1,4 +1,4 @@
-# Declare the `math` hub
+## Mathematical functions and constants.
 hub math
     const PI = 3.141592653589793
     const DOOM_PI = 3.141592657

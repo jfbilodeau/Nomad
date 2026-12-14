@@ -527,6 +527,47 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_appears_in_hover) {
     BOOST_TEST(json::serialize(replies.at(14).at("result")).find("The shared _answer_.") != NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(hub_documentation_appears_in_namespace_hover_and_completion_including_empty_hubs) {
+    const TestDirectory directory("nomad_lsp_hub_documentation");
+    const auto uri = uriFor(directory.getPath() / "documented-hubs.nomad");
+    const NomadString source =
+        "## Root **services**.\nopen hub services\nend\n"
+        "# An undocumented extension.\nopen hub services\nend\n"
+        "## Audio _controls_.\nhub services.audio\nend\n"
+        "## An empty service.\nhub emptyService\nend\n"
+        "serv";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "hub services\n", 6) +
+        symbolRequest(11, "textDocument/hover", uri, source, "hub services.audio", 10) +
+        symbolRequest(12, "textDocument/hover", uri, source, "hub emptyService", 6) +
+        symbolRequest(13, "textDocument/completion", uri, source, "\nserv", 5) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) {
+            replies.emplace(message.at("id").as_int64(), message);
+        }
+    }
+
+    BOOST_TEST(json::serialize(replies.at(10).at("result")).find("Root **services**.") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(11).at("result")).find("Audio _controls_.") != NomadString::npos);
+    BOOST_TEST(json::serialize(replies.at(12).at("result")).find("An empty service.") != NomadString::npos);
+    const auto& items = replies.at(13).at("result").as_object().at("items").as_array();
+    for (const auto* name : {"services.", "services.audio."}) {
+        const auto item = std::ranges::find_if(items, [name](const auto& value) {
+            return value.as_object().at("label").as_string() == name;
+        });
+        BOOST_REQUIRE(item != items.end());
+        const auto help = json::serialize(item->as_object().at("documentation"));
+        BOOST_TEST(help.find(NomadStringView(name) == "services." ? "Root **services**." : "Audio _controls_.") !=
+            NomadString::npos);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(named_delegate_hover_exposes_the_signature_in_declarations_and_annotations) {
     TestDirectory directory("nomad_lsp_delegate_declarations");
     const auto uri = uriFor(directory.getPath() / "delegates.nomad");

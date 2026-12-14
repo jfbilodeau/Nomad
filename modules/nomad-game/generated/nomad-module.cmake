@@ -71,7 +71,7 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/audio.n
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/body.nomad]] "97526460793765b1e82b828941a282c3aa2e79e0")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/entity.nomad]] "b3405a5e89de6b71d5d3318427ee0a498343df27")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/font.nomad]] "c040efa13f8bf496bcd985f6cfe3aea2c083707f")
-_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/game.nomad]] "6b6c8ed2a9d34e7d4fae2ddbab9b4d8d36d0d86d")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/game.nomad]] "ba03c1b3c56b449967164d9fead1e5ec4d0a19b7")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/image.nomad]] "ce5c7b24b6545335916af7b6dcab895292c80413")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsBody.nomad]] "da1f5a59f8aadb1bcd9082f3a12c2bfb33b1496e")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/physicsCollision.nomad]] "b72f5b6dd06dd4d533972b4a25beee915a9a53b7")

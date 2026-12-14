@@ -1,3 +1,4 @@
+## Game settings, resource loading, and access to scenes and the window.
 open hub game
     ## The packed RGBA clear color of the game window. Only the low 32 bits are used.
     foreign prop clearColor:int set
@@ -36,6 +37,7 @@ open hub game
     foreign fun loadImage imageName:string return Image
 end
 
+## Global sound-effect volume, automatic pause, and playback controls.
 open hub game.audio
     ## Whether pausing the game automatically pauses playing sound effects.
     foreign prop pauseAutomatically:bool set

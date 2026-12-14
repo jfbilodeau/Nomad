@@ -1,5 +1,6 @@
 # Logging configuration types.
 
+## Logging functions, levels, sinks, and configuration.
 open hub log
     enum Level
         Debug

@@ -15,6 +15,7 @@
 #include <nomad/project/ProjectConfiguration.hpp>
 
 #include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 
@@ -62,6 +63,7 @@ struct ApiSymbol {
     NomadString receiverType = {};
     NomadString overloadKey = {};
     bool staticMethod = false;
+    bool declaredHub = false;
 };
 
 struct ApiCatalogKey {
@@ -492,9 +494,32 @@ ApiAnalysis analyzeApiSymbols(
         const auto separator = symbol.name.find('.');
         if (separator != NomadString::npos) namespaces.insert(symbol.name.substr(0, separator + 1));
     }
-    for (const auto& name : namespaces) {
-        symbols.push_back({name, CompletionItemKind::Module, name, "Symbol namespace."});
+
+    std::vector<const Hub*> hubs;
+    runtime->getHubs(hubs);
+    for (const auto* hub : hubs) {
+        if (isVisibleDeclaration(hub->getName())) {
+            namespaces.insert(runtime->getDeclarationName(hub->getName()) + ".");
+        }
     }
+
+    for (const auto& name : namespaces) {
+        const auto* hub = runtime->getHub(runtime->getHubId(name.substr(0, name.size() - 1)));
+        if (hub != nullptr) {
+            const auto signature = NomadString(hub->getMode() == HubMode::Opened ? "open hub " : "hub ") +
+                runtime->getDeclarationName(hub->getName());
+            symbols.push_back({
+                .name = name,
+                .kind = CompletionItemKind::Module,
+                .signature = signature,
+                .documentation = hub->getDocumentation(),
+                .declaredHub = true
+            });
+        } else {
+            symbols.push_back({name, CompletionItemKind::Module, name, "Symbol namespace."});
+        }
+    }
+
     json::value signatureHelp;
     if (signaturePrefix != nullptr) {
         signatureHelp = createSignatureHelp(*runtime, uri, line, *signaturePrefix, [&](const auto& name) {
@@ -1084,7 +1109,10 @@ int runLanguageServer(
                                     symbol.name != word.name.substr(separator + 1)) {
                                         continue;
                                     }
-                            } else if (symbol.name != word.name) {
+                            } else if (
+                                symbol.name != word.name &&
+                                !(symbol.declaredHub && symbol.name == word.name + ".")
+                            ) {
                                 continue;
                             }
 

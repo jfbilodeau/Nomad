@@ -21,6 +21,7 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/EnumType.hpp>
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/String.hpp>
@@ -119,15 +120,42 @@ bool preParseHub(
     const HubMode mode,
     const bool declare
 ) {
+    const auto declarationLine = tokens->getLineIndex();
     NomadString name;
     if (!parseHubHeader(context, function, tokens, name)) {
         return false;
     }
-    if (declare && context->getRuntime()->registerHub(name, mode).isInvalid()) {
-        context->addError("Cannot declare hub '" + name + "': invalid or conflicting name", tokens);
-        return false;
+    if (declare) {
+        auto* runtime = context->getRuntime();
+        const auto id = runtime->registerHub(name, mode);
+        if (id.isInvalid()) {
+            context->addError("Cannot declare hub '" + name + "': invalid or conflicting name", tokens);
+
+            return false;
+        }
+
+        if (auto documentation = getDeclarationDocumentation(*tokens, declarationLine)) {
+            const auto& identity = context->getSourceIdentity().empty() ?
+                tokens->getSourceName() : context->getSourceIdentity();
+            if (!runtime->getMutableHub(id)->setSourceDocumentation(
+                std::move(*documentation),
+                identity,
+                declarationLine
+            )) {
+                context->addError(
+                    "Hub '" + name + "' documentation may only be declared once",
+                    tokens->getSourceName(),
+                    declarationLine,
+                    1
+                );
+
+                return false;
+            }
+        }
     }
+
     context->setHub(std::move(name));
+
     return true;
 }
 

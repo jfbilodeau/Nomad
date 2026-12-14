@@ -1,4 +1,4 @@
-# Declare the `system` hub
+## Runtime information, function discovery, and orderly application shutdown.
 open hub system
     ## Number of live Nomad objects across all runtimes and host-owned references.
     foreign prop objectCount:int

@@ -73,12 +73,12 @@ score = 0 # Initialize score.
 
 ### Documentation comments
 
-Place a contiguous block of `##` comments immediately before a class, struct,
+Place a contiguous block of `##` comments immediately before a hub, class, struct,
 property, function, method, or constructor declaration, including `foreign`
 declarations. Documentation supports basic Markdown, including **bold**,
 _italics_, links, lists, and paragraphs.
 
-Class, struct, and property documentation is plain Markdown:
+Hub, class, struct, and property documentation is plain Markdown:
 
 ```nomad
 ## A controllable sound-effect instance.
@@ -92,6 +92,25 @@ The entire block describes the type or property, including foreign indexers.
 Types and accessor visibility still come from the declaration. Explicit source
 documentation replaces a native type description; an undocumented declaration
 does not clear existing metadata.
+
+Document a hub on only one declaration, including when it is open. An
+undocumented extension preserves that description. A `##` block on a second
+declaration of the same hub is a compile-time error, even if the documentation
+is identical. Use ordinary `#` comments freely on extensions.
+Classes remain single-declaration, even when open, so repeated documented class
+declarations are also compile-time errors.
+
+```nomad
+## Shared application settings.
+open hub settings
+    enabled = true
+end
+
+# Add settings without repeating the hub documentation.
+open hub settings
+    volume = 1.0
+end
+```
 
 For callables, use at most one `## ---` line to separate the description from its
 parameter and return documentation. Parameters form a leading dashed list;

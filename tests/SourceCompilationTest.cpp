@@ -12,6 +12,7 @@
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/EnumType.hpp>
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
@@ -799,6 +800,115 @@ BOOST_AUTO_TEST_CASE(callable_documentation_reports_invalid_sections) {
         BOOST_TEST(compilation.diagnostics.front().sourceName == "invalid-documentation.nomad");
         BOOST_TEST(compilation.diagnostics.front().message.find("documentation") != NomadString::npos);
     }
+}
+
+BOOST_AUTO_TEST_CASE(source_hub_documentation_preserves_markdown_extensions_and_execution) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    const SourceBatch sources{{{"hubDocumentation", {"hub-documentation.nomad",
+        "## A **documented** hub.\n##\n## A second _paragraph_.\n"
+        "open hub documentedHub\nfun answer\nreturn 42\nend\nend\n"
+        "# Ordinary comments are allowed on extensions.\n"
+        "open hub documentedHub\nfun extra\nreturn 1\nend\nend\n"
+        "## A nested service.\nhub documentedHub.nested\nend\n"
+        "## Detached documentation.\n\nhub undocumentedHub\nend\n"
+        "return documentedHub.answer\n"
+    }}}, {}};
+    const auto compilation = compileSources(sources, *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    BOOST_TEST(runtime.getHub(runtime.getHubId("documentedHub"))->getDocumentation() ==
+        "A **documented** hub.\n\nA second _paragraph_.");
+    BOOST_TEST(runtime.getHub(runtime.getHubId("documentedHub.nested"))->getDocumentation() ==
+        "A nested service.");
+    BOOST_TEST(runtime.getHub(runtime.getHubId("undocumentedHub"))->getDocumentation().empty());
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    BOOST_TEST(documentation.str().find("## Hubs\n\n") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("### `documentedHub`\n\nA **documented** hub.\n\nA second _paragraph_.") !=
+        NomadString::npos);
+    BOOST_TEST(documentation.str().find("### `documentedHub.nested`\n\nA nested service.") != NomadString::npos);
+    BOOST_TEST(documentation.str().find("Detached documentation.") == NomadString::npos);
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    RuntimeValue result;
+    machine.executeFunction(runtime.getScriptFunctionId("hubDocumentation"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 42);
+}
+
+BOOST_AUTO_TEST_CASE(repeated_documented_hubs_and_classes_are_compile_errors_even_with_identical_text) {
+    for (const auto* declaration : {"open hub", "open class"}) {
+        for (const auto* secondDescription : {"First description.", "Different description."}) {
+            for (const auto separateSources : {false, true}) {
+                const auto runtimeOwner = Runtime::create();
+                auto compiler = runtimeOwner->createCompiler();
+                const auto first = "## First description.\n" + NomadString(declaration) + " Shared\nend\n";
+                const auto second = "## " + NomadString(secondDescription) + "\n" + declaration + " Shared\nend\n";
+                SourceBatch sources;
+                sources.sources.push_back({"first", {"first.nomad", first + (separateSources ? "" : second)}});
+                if (separateSources) {
+                    sources.sources.push_back({"second", {"second.nomad", second}});
+                }
+
+                const auto compilation = compileSources(sources, *compiler);
+                BOOST_TEST(!compilation.succeeded());
+                BOOST_REQUIRE(!compilation.diagnostics.empty());
+                if (NomadStringView(declaration) == "open hub") {
+                    const auto duplicate = std::ranges::find_if(compilation.diagnostics, [](const auto& diagnostic) {
+                        return diagnostic.message.find("documentation may only be declared once") != NomadString::npos;
+                    });
+                    BOOST_REQUIRE(duplicate != compilation.diagnostics.end());
+                    BOOST_TEST(duplicate->sourceName == (separateSources ? "second.nomad" : "first.nomad"));
+                    BOOST_TEST(duplicate->line == (separateSources ? 2U : 5U));
+                } else {
+                    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+                        return diagnostic.message.find("Cannot declare class 'Shared'") != NomadString::npos;
+                    }));
+                }
+            }
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(hub_documentation_ownership_survives_additional_compilers_and_empty_blocks_count) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    {
+        auto compiler = runtime.createCompiler();
+        const auto compilation = compileSources(
+            SourceBatch{{{"owner", {"owner.nomad", "##\nopen hub sharedDocumentation\nend\n"}}}, {}},
+            *compiler
+        );
+        BOOST_REQUIRE(compilation.succeeded());
+    }
+
+    {
+        auto compiler = runtime.createCompiler();
+        const auto compilation = compileSources(
+            SourceBatch{{{"extension", {"extension.nomad",
+                "# This is not a second documentation block.\nopen hub sharedDocumentation\nend\n"
+            }}}, {}},
+            *compiler
+        );
+        BOOST_REQUIRE(compilation.succeeded());
+    }
+
+    auto compiler = runtime.createCompiler();
+    const auto compilation = compileSources(
+        SourceBatch{{{"duplicate", {"duplicate.nomad",
+            "## A second documentation block.\nopen hub sharedDocumentation\nend\n"
+        }}}, {}},
+        *compiler,
+        CompilationTarget::Analysis
+    );
+    BOOST_TEST(!compilation.succeeded());
+    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("documentation may only be declared once") != NomadString::npos;
+    }));
+    BOOST_TEST(runtime.getHub(runtime.getHubId("sharedDocumentation"))->getDocumentation().empty());
 }
 
 BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_and_execution) {

@@ -3573,6 +3573,13 @@ child namespace members. Function members refer
 to registered callables; types and events refer to their registered definitions.
 Hub pointers remain valid when more hubs are registered.
 
+`Hub::getDocumentation()` returns the Markdown from the hub's documented source
+declaration. Undocumented open-hub extensions preserve it. A `##` block on a
+second declaration is a compile-time error even if the text is identical;
+ordinary `#` comments remain unrestricted. Classes remain single-declaration,
+including open classes, so duplicate documented class declarations are errors
+as well. The API reference and namespace hover/completion display hub descriptions.
+
 ### Native hub singletons
 
 `Runtime::registerHub(std::unique_ptr<Hub>)` transfers ownership of a concrete

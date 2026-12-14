@@ -1,3 +1,4 @@
+## Test discovery, execution, assertions, and result reporting.
 hub test
     delegate TestScript
     delegate TestCallback

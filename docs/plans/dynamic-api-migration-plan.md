@@ -6414,6 +6414,55 @@ then source-declared. Next review the music settings/state properties as a
 bounded slice using the same existing AudioManager; streaming/completion
 function declarations and debug services remain separate reviewed steps.
 
+##### Hub documentation and single documented declaration
+
+The user paused music migration to request hub documentation. Hub descriptions
+were not previously stored or exported; existing namespace completion help was
+generic. The existing declaration documentation extractor is reused.
+
+The user requires documentation in one declaration only, even when repeated
+text is identical. Regular # comments remain unrestricted.
+
+- Hub metadata retains its Markdown description and the source declaration
+  identity/line that supplied it. Documentation from a distinct declaration is
+  a compile-time error; revisiting the same declaration is idempotent.
+- Undocumented open-hub extensions preserve the existing description, and even
+  an empty ## block counts as the one documentation block.
+- Classes already reject duplicate declarations, including open classes.
+  Preserve that rule and add documentation-focused regression coverage; do not
+  introduce class reopening or redundant class registration rules.
+- The API reference lists hubs and their descriptions. Existing namespace
+  completion entries and hover use hub descriptions, including empty and
+  independently documented dotted hubs, without a parallel symbol model.
+- Canonical source declarations document game, game.audio, math, system, log,
+  and test. Open-hub extension blocks do not repeat documentation.
+- No VM, ownership, runtime execution, callable documentation syntax, or music
+  behavior changes are included.
+
+Validation completed with GCC only:
+
+- The existing tooling CTest passed directly before changes.
+- Compiler/language, native modules, nomad_test, CLI, runtime, compiler CLI, and
+  LSP targets built successfully.
+- Eight focused cases and 310 assertions passed, covering Markdown metadata,
+  API reference output, unchanged execution, ordinary-comment extensions,
+  identical/different duplicate documentation in one or multiple sources,
+  declaration ownership across compiler instances, empty documentation blocks,
+  existing class rejection, and empty/dotted namespace hover/completion.
+- All six selected CTests passed: bindings, language, tooling, compiler exports,
+  the LSP process, and packaged graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the documented module hubs.
+- All six binding inventories passed freshness checks. Source fingerprints for
+  game, system, and log were regenerated; exported editor grammar was refreshed.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual editor/gameplay validation
+  was performed.
+
+Stop after this increment for review, then return to the pending music
+settings/state-property migration.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation
