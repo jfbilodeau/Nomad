@@ -3604,6 +3604,7 @@ const nomad::BindingHub& hubContract0() {
         {
         },
         {
+            {"volume", "float", true, true},
         },
         {
             {"loadAudio", {"string"}, "Audio"},
@@ -3627,6 +3628,25 @@ gameHub::gameHub(
 
 const nomad::HubAdapter& gameHub::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getHubAdapter(hubContract0());
+}
+
+nomad::NomadFloat gameHub::getVolume(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 0);
+
+    return value.getValue().getFloatValue();
+}
+
+void gameHub::setVolume(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        0,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(0).valueType, nomad::RuntimeValue{valueArgument})
+    );
 }
 
 ::nomad::generated::game::Audio gameHub::invokeLoadAudio(
@@ -4036,6 +4056,7 @@ const nomad::BindingHub& foreignHubContract0() {
         {
         },
         {
+            {"volume", "float", true, true},
         },
         {
             {"loadAudio", {"string"}, "Audio"},

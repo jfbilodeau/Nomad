@@ -6186,6 +6186,56 @@ dynamic Game APIs and agree a small source class/hub migration, preferring Nomad
 implementations and retaining native code only where host services or resource
 ownership require it.
 
+##### Source game master-volume property
+
+After the module-interface cleanup, the remaining native APIs were reviewed.
+Window APIs already use real object members, while the old input registrations
+are commented out and are not an active migration family. Game scalar settings,
+audio/music/debug services, and scene/entity-selection APIs still include active
+dynamic registrations. Scene and selection semantics remain separate design
+work.
+
+The user approved migrating only game.volume in the next increment:
+
+- Declare a documented writable foreign float property in the existing source
+  game hub, retaining the spelling game.volume.
+- Reuse the generated native-hub property binding and its existing VM-taking
+  accessor convention. Game's typed accessors delegate directly to the existing
+  AudioManager master-volume operations.
+- Remove the replaced dynamic registration. Do not retain a compatibility
+  alias, mirror state in Nomad, or add compiler/generator/VM functionality.
+- Preserve the existing master-volume clamping, logging, and AudioException
+  translation. The existing audio-action execution path is reused.
+- Update the hub metadata regression from DynamicVariableId to PropertyId.
+  Add focused coverage for compiled initializers/read/write/clamping, shared
+  native/interpreter state, and access after native Game shutdown.
+- Other settings, audio/music/debug families, ownership, module lifecycle, and
+  scene/entity-selection APIs are unchanged.
+
+Validation completed with GCC only:
+
+- The existing audio and bindings CTests passed directly before implementation.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Six focused cases and 115 assertions passed, covering source master-volume
+  initialization/read/write/clamping, shared native/interpreter state, shutdown
+  failure, genuine PropertyId membership without a dynamic alias, and unchanged
+  audio completion and source resource loading.
+- All four selected CTests passed: audio, bindings, game startup, and packaged
+  graphical smoke.
+- The real package-smoke project passed normal checking and sprite analysis,
+  exercising the source game declarations in VM-less analysis.
+- The game binding inventory passed its freshness check. Editor grammar was
+  regenerated from the updated source API.
+- Refreshed API documentation and strict MkDocs validation passed. Changed-file
+  whitespace checks passed; temporary build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this property for review. Next select another scalar setting such as
+game.name/game.organization or game.clearColor, retaining its native consumers
+without mirrored state. Nested service hubs and scene/selection remain later,
+separately approved increments.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

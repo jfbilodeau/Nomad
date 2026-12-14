@@ -25,6 +25,7 @@
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -790,10 +791,11 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
     BOOST_REQUIRE(gameHub != nullptr);
     const auto* volumeMember = gameHub->getMember("volume");
     BOOST_REQUIRE(volumeMember != nullptr);
-    BOOST_TEST(std::holds_alternative<DynamicVariableId>(*volumeMember));
-    BOOST_TEST(
-        std::get<DynamicVariableId>(*volumeMember) == runtime.getDynamicVariableId("game.volume")
-    );
+    const auto* volumeProperty = runtime.getHubProperty("game.volume");
+    BOOST_REQUIRE(volumeProperty != nullptr);
+    BOOST_TEST(std::holds_alternative<PropertyId>(*volumeMember));
+    BOOST_TEST(std::get<PropertyId>(*volumeMember) == volumeProperty->getId());
+    BOOST_TEST(runtime.getDynamicVariableId("game.volume").isInvalid());
     const auto* createSceneMember = gameHub->getMember("createScene");
     BOOST_REQUIRE(createSceneMember != nullptr);
     BOOST_TEST(std::holds_alternative<HubFunctions>(*createSceneMember));

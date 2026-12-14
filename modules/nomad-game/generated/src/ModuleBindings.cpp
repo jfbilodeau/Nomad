@@ -10,6 +10,26 @@ namespace nomad::generated::game {
 void bindForeignImplementations(nomad::Runtime& runtime) {
     {
         const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = gameForeignImplementation::getVolume(*machine);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            gameForeignImplementation::setVolume(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
         const auto id = adapter.getFunctionId(0);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {

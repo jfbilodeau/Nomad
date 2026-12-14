@@ -4218,6 +4218,14 @@ Parse hook to bind these text APIs and the Game hub loaders; ModuleHost performs
 this automatically. Text measurement/rendering and shutdown invalidation are
 unchanged.
 
+`game.volume` is a writable float property declared in the source `game` hub,
+not a dynamic variable. It reads and changes the existing master audio volume;
+values outside 0.0 to 1.0 retain the audio manager's clamping behavior.
+Compile the game module sources and bind the hub before using this property.
+Native hosts can use `Game::getVolume(machine)` and
+`Game::setVolume(machine, volume)` with the caller's VM.
+Access through the source hub fails after its native Game is shut down.
+
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
 bindings. Generated Audio handles wrap existing AudioObject instances and

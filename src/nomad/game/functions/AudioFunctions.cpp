@@ -36,6 +36,16 @@ void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
 
 } // namespace
 
+NomadFloat Game::getVolume(VirtualMachine&) const {
+    return m_resourceManager->getAudio()->getMasterVolume();
+}
+
+void Game::setVolume(VirtualMachine& machine, const NomadFloat volume) {
+    executeAudioAction(&machine, [this, volume] {
+        m_resourceManager->getAudio()->setMasterVolume(volume);
+    });
+}
+
 std::function<void()> Game::createAudioCompletionCallback(ClosureRef closure) {
     const auto* context = getCurrentContext();
     const auto* scene = context->getScene();

@@ -249,6 +249,43 @@ BOOST_AUTO_TEST_CASE(game_scripts_control_preloaded_audio_instances)
     BOOST_TEST(audio->getAudioObjectCount() == 0U);
 }
 
+BOOST_AUTO_TEST_CASE(source_game_volume_shares_native_state_and_preserves_clamping) {
+    const TestDirectory directory("nomad_source_game_volume");
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    directory.write("scripts/main.nomad",
+        "hub volumeTest\ninitial = game.volume\nend\n"
+        "assert volumeTest.initial == 1.0\n"
+        "game.volume = -0.5\nassert game.volume == 0.0\n"
+        "game.volume = 1.5\nassert game.volume == 1.0\n"
+    );
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    options.audio.directories = std::vector<NomadPath>{};
+    options.sprites.directories = std::vector<NomadPath>{};
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    VirtualMachine machine(&runtime);
+    auto* game = createAudioGame(machine, std::move(options));
+    auto* audio = game->getResources()->getAudio();
+    BOOST_TEST(audio->getMasterVolume() == 1.0);
+
+    const Interpreter interpreter(machine);
+    InterpreterContext context(interpreter);
+    audio->setMasterVolume(0.375);
+    BOOST_REQUIRE(interpreter.execute("game.volume", context));
+    BOOST_TEST(context.getResult()->getValue().getFloatValue() == 0.375);
+    BOOST_REQUIRE(interpreter.execute("game.volume = 0.625", context));
+    BOOST_TEST(audio->getMasterVolume() == 0.625);
+    BOOST_REQUIRE(interpreter.execute("game.volume", context));
+    BOOST_TEST(context.getResult()->getValue().getFloatValue() == 0.625);
+
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_TEST(!interpreter.execute("game.volume", context));
+    BOOST_REQUIRE(context.getFirstError().has_value());
+}
+
 BOOST_AUTO_TEST_CASE(generated_audio_completion_retains_closures_without_the_caller_machine) {
     const TestDirectory directory("nomad_audio_generated_completion");
     directory.write("audio/hit.wav", makeWaveFile());

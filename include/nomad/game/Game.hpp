@@ -105,6 +105,9 @@ public:
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
 
+    [[nodiscard]] NomadFloat getVolume(VirtualMachine& machine) const;
+    void setVolume(VirtualMachine& machine, NomadFloat volume);
+
     void setDebug(bool debug);
     [[nodiscard]] bool isDebug() const;
 
