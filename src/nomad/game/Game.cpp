@@ -1373,7 +1373,6 @@ void Game::registerFontFunctions() {
 void Game::initFunctions() {
     log::info("Initializing functions");
 
-    initAudioFunctions();
     initGameFunctions();
     initInputFunctions();
     initOtherEntityFunctions();

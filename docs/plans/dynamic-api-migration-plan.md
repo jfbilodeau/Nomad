@@ -6506,6 +6506,55 @@ Stop after this increment for review. Next move the existing music control
 function declarations/documentation into source, reviewing the completion
 callback contract before including playThen; debug services remain separate.
 
+##### Source music control declarations
+
+The user chose to keep all volume names unchanged and continue with music
+controls. After reviewing playThen, the user approved including all six functions
+and reusing the existing zero-argument, void AudioCompletion signature.
+
+- Declare play, playOnce, playThen, pause, resume, and stop with their descriptions
+  and parameter documentation in the existing source game.music hub.
+- Expand bindGameMusicHub to bind their source callable IDs through the existing
+  native callback API and per-call active Game/AudioManager resolution.
+- Preserve resource-name/path handling, streaming/loop flags, native failure
+  logging, automatic pause, and sound-effect isolation.
+- playThen reuses Game::createAudioCompletionCallback and existing music
+  completion/cancellation. Capture still retains the closure and scene/entity
+  identities, not the caller VM; natural completion dispatches on Game's host VM.
+  No new callback type, service object, state mirror, owner, or VM path is added.
+- Remove the replaced native declarations/documentation and the now-unused
+  initAudioFunctions method and call, without compatibility shims.
+- Focused coverage exercises source declaration availability, typed callback
+  metadata, compiled streaming transitions, natural completion after caller
+  teardown, replacement/stop/shutdown cancellation, closure release, and music/
+  sound-effect independence.
+- Master, sound-effect, and music volume paths remain unchanged. Debug services
+  and scene/selection APIs remain separate reviewed work.
+
+Validation completed with GCC only:
+
+- Existing audio and bindings CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Nine focused cases and 274 assertions passed, covering source declaration
+  availability, the shared completion signature, compiled streaming transitions,
+  natural completion after caller teardown, replacement/stop/shutdown
+  cancellation and closure release, music/sound-effect independence, and prior
+  settings/completion behavior.
+- All four selected CTests passed: audio, bindings, game startup, and packaged
+  graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with all six source music controls.
+- The game binding inventory passed its freshness check, editor grammar was
+  regenerated, and no code references to initAudioFunctions remain.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this increment for review. Music settings and control declarations
+are then source-owned; next review a bounded debug-service migration, preserving
+its existing persisted settings and native owner.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

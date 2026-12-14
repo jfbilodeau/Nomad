@@ -780,6 +780,35 @@ BOOST_AUTO_TEST_CASE(sound_effect_controls_require_source_declarations) {
     }
 }
 
+BOOST_AUTO_TEST_CASE(music_controls_require_source_declarations) {
+    auto game = Game::createForRuntime(&runtime, options, true);
+    for (const auto* name : {
+        "game.music.play", "game.music.playOnce", "game.music.playThen",
+        "game.music.pause", "game.music.resume", "game.music.stop"
+    }) {
+        BOOST_TEST(runtime.getNativeFunction(name) == nullptr);
+    }
+
+    game->setVirtualMachine(*virtualMachine);
+    compileGameEntity(runtime);
+    game->registerFontFunctions();
+    for (const auto* name : {
+        "game.music.play", "game.music.playOnce", "game.music.playThen",
+        "game.music.pause", "game.music.resume", "game.music.stop"
+    }) {
+        const auto* function = runtime.getNativeFunction(name);
+        BOOST_REQUIRE(function != nullptr);
+        BOOST_TEST(function->getReturnType() == runtime.getVoidType());
+        BOOST_CHECK_NO_THROW((void)function->getFn());
+    }
+
+    const auto* playThen = runtime.getNativeFunction("game.music.playThen");
+    BOOST_REQUIRE(playThen != nullptr);
+    BOOST_REQUIRE(playThen->getParameters().size() == 2U);
+    BOOST_TEST(playThen->getParameters()[0].type == runtime.getStringType());
+    BOOST_TEST(playThen->getParameters()[1].type == runtime.getTypeByName("AudioCompletion"));
+}
+
 BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 {
     auto game = createGame();
@@ -855,6 +884,12 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
         BOOST_TEST(runtime.getDynamicVariableId(qualifiedName).isInvalid());
         const auto writable = NomadStringView(name) == "volume" || NomadStringView(name) == "pauseAutomatically";
         BOOST_TEST(property->hasSetterCallable() == writable);
+    }
+
+    for (const auto* name : {"play", "playOnce", "playThen", "pause", "resume", "stop"}) {
+        const auto* member = musicHub->getMember(name);
+        BOOST_REQUIRE(member != nullptr);
+        BOOST_TEST(std::holds_alternative<HubFunctions>(*member));
     }
 
     const auto* loadAudioMember = gameHub->getMember("loadAudio");

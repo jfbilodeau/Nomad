@@ -266,7 +266,6 @@ private:
     void initConstants() const;
 
     void initFunctions();
-    void initAudioFunctions();
     void initGameFunctions();
     void initGameFontFunctions();
     void initInputFunctions();

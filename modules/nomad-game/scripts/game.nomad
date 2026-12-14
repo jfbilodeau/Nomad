@@ -55,7 +55,7 @@ open hub game.audio
     foreign fun stopAll
 end
 
-## Music playback state, volume, and automatic pause.
+## Music streaming, playback state, volume, and automatic pause.
 open hub game.music
     ## Whether the current music track repeats indefinitely.
     foreign prop looping:bool
@@ -71,4 +71,29 @@ open hub game.music
 
     ## The music volume from 0.0 to 1.0. Values outside this range are clamped.
     foreign prop volume:float set
+
+    ## Streams and repeatedly plays a music resource from the music directory.
+    ## ---
+    ## - name: The extensionless dotted name of a streamed music resource.
+    foreign fun play name:string
+
+    ## Streams and plays a music resource once from the music directory.
+    ## ---
+    ## - name: The extensionless dotted name of a streamed music resource.
+    foreign fun playOnce name:string
+
+    ## Streams a music resource once and invokes a callback when it finishes naturally.
+    ## ---
+    ## - name: The extensionless dotted name of a streamed music resource.
+    ## - callback: Function to execute after the music finishes.
+    foreign fun playThen name:string callback:AudioCompletion
+
+    ## Pauses the current music track.
+    foreign fun pause
+
+    ## Resumes the paused music track.
+    foreign fun resume
+
+    ## Stops the current music track and releases its stream.
+    foreign fun stop
 end

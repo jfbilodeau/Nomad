@@ -4269,11 +4269,16 @@ is replaced by `bindGameAudioHub`, which binds both settings and controls.
 properties; `playing`, `paused`, and `looping` are read-only source properties.
 They expose the existing music track's live state and preserve music-volume
 clamping and automatic pause without changing sound-effect or master settings.
-Bind them with `bindGameMusicHub(runtime)` after the game declarations exist;
-`bindGameTypes(runtime)` and normal module binding include this step.
+The same source hub declares `play`, `playOnce`, `playThen`, `pause`, `resume`,
+and `stop`. `playThen` uses the existing zero-argument, void `AudioCompletion`
+signature. Its callback runs on Game's host VM after natural completion with
+the captured scene/entity context. Restarting or stopping music, or shutting
+down Game, cancels and releases the pending callback as before.
+Bind the properties and controls with `bindGameMusicHub(runtime)` after the game
+declarations exist; `bindGameTypes(runtime)` and normal module binding include
+this step. Music functions are no longer declared during native Game construction.
 Calls resolve the existing manager through the caller VM and fail after Game
-shutdown without retaining the VM or Game. Streaming/completion functions are
-unchanged in this increment.
+shutdown without retaining the caller VM or adding another Game owner.
 
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
@@ -4299,8 +4304,7 @@ release, and shutdown retain their existing cancellation behavior.
 Native hosts can use `Game::createAudioCompletionCallback(ClosureRef)` to capture
 the current scene/entity context for an AudioManager completion callback. The
 returned callback retains the closure and borrows Game, which must remain alive
-until dispatch or cancellation. Audio and music use the same capture contract;
-music completion APIs are unchanged.
+until dispatch or cancellation. Audio and music use the same capture contract.
 
 `nomad::PhysicsWorld::create(machine, gravityX, gravityY)` transfers one owned
 native reference to its caller. The generated

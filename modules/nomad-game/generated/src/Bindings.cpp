@@ -3869,6 +3869,12 @@ const nomad::BindingHub& hubContract2() {
             {"volume", "float", true, true},
         },
         {
+            {"pause", {}, "void"},
+            {"play", {"string"}, "void"},
+            {"playOnce", {"string"}, "void"},
+            {"playThen", {"string", "AudioCompletion"}, "void"},
+            {"resume", {}, "void"},
+            {"stop", {}, "void"},
         },
         {
         }
@@ -3949,6 +3955,59 @@ void game_musicHub::setVolume(
         4,
         nomad::InterpreterValue(getAdapter().getPropertyBinding(4).valueType, nomad::RuntimeValue{valueArgument})
     );
+}
+
+void game_musicHub::invokePause(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::HubWrapper::callFunction(machine, 0, {});
+}
+
+void game_musicHub::invokePlay(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& nameArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, nameArgument)
+    };
+    (void)nomad::HubWrapper::callFunction(machine, 1, arguments);
+}
+
+void game_musicHub::invokePlayOnce(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& nameArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, nameArgument)
+    };
+    (void)nomad::HubWrapper::callFunction(machine, 2, arguments);
+}
+
+void game_musicHub::invokePlayThen(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& nameArgument,
+    const ::nomad::generated::game::AudioCompletion& callbackArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(3));
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, nameArgument),
+        callbackArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::HubWrapper::callFunction(machine, 3, arguments);
+}
+
+void game_musicHub::invokeResume(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::HubWrapper::callFunction(machine, 4, {});
+}
+
+void game_musicHub::invokeStop(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::HubWrapper::callFunction(machine, 5, {});
 }
 
 namespace {
@@ -4379,6 +4438,12 @@ const nomad::BindingHub& foreignHubContract2() {
             {"volume", "float", true, true},
         },
         {
+            {"pause", {}, "void"},
+            {"play", {"string"}, "void"},
+            {"playOnce", {"string"}, "void"},
+            {"playThen", {"string", "AudioCompletion"}, "void"},
+            {"resume", {}, "void"},
+            {"stop", {}, "void"},
         },
         {
         }

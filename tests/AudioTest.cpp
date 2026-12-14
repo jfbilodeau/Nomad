@@ -693,6 +693,90 @@ BOOST_AUTO_TEST_CASE(source_music_playback_state_properties_reject_assignment) {
     }
 }
 
+BOOST_AUTO_TEST_CASE(source_music_controls_reuse_completion_capture_without_retaining_the_caller) {
+    const TestDirectory directory("nomad_source_music_controls");
+    directory.write("audio/hit.wav", makeWaveFile());
+    directory.write("music/theme.wav", makeWaveFile());
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    directory.write("scripts/main.nomad",
+        "fun musicCompleted\nobserveMusicCompletion\nend\n"
+    );
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    VirtualMachine machine(&runtime);
+    auto completed = 0;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeMusicCompletion",
+        [&machine, &completed](VirtualMachine* active) {
+            BOOST_TEST(active == &machine);
+            ++completed;
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    auto* game = createAudioGame(machine, std::move(options));
+    auto* audio = game->getResources()->getAudio();
+    const generated::game::game_musicHub bindings(machine);
+    const auto callbackId = runtime.getScriptFunctionId("musicCompleted");
+    {
+        VirtualMachine caller(&runtime);
+        const generated::game::AudioCompletion callback(caller, caller.createClosure(&runtime, callbackId));
+        bindings.invokePlayThen(caller, "music.theme", callback);
+    }
+
+    BOOST_REQUIRE(waitForAudioCallback(audio, [&completed] { return completed == 1; }));
+    audio->processCallbacks();
+    BOOST_TEST(completed == 1);
+    const auto effect = AudioObjectRef::adopt(audio->createAudioObject("audio.hit"));
+    BOOST_REQUIRE(effect != nullptr);
+    effect->playLoop();
+    const generated::game::AudioCompletion callback(machine, machine.createClosure(&runtime, callbackId));
+    const auto referencesBefore = callback.getClosure()->getReferenceCount();
+    bindings.invokePlayThen(machine, "music.theme", callback);
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore + 1);
+    bindings.invokePlay(machine, "music.theme");
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore);
+    BOOST_TEST(bindings.getLooping(machine));
+    {
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("game.music.pause", context));
+        BOOST_TEST(audio->isMusicPaused());
+        BOOST_TEST(effect->isPlaying());
+        BOOST_TEST(!effect->isPaused());
+    }
+
+    bindings.invokeResume(machine);
+    BOOST_TEST(!bindings.getPaused(machine));
+    bindings.invokePlayOnce(machine, "music.theme");
+    BOOST_TEST(!bindings.getLooping(machine));
+    bindings.invokePlayThen(machine, "music.theme", callback);
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore + 1);
+    bindings.invokeStop(machine);
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore);
+    BOOST_TEST(!bindings.getPlaying(machine));
+    BOOST_TEST(effect->isPlaying());
+    SDL_Delay(150);
+    audio->processCallbacks();
+    BOOST_TEST(completed == 1);
+    bindings.invokePlayThen(machine, "music.theme", callback);
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore + 1);
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_TEST(callback.getClosure()->getReferenceCount() == referencesBefore);
+    BOOST_CHECK_THROW(bindings.invokePlay(machine, "music.theme"), NomadException);
+    BOOST_CHECK_THROW(bindings.invokePlayOnce(machine, "music.theme"), NomadException);
+    BOOST_CHECK_THROW(bindings.invokePlayThen(machine, "music.theme", callback), NomadException);
+    BOOST_CHECK_THROW(bindings.invokePause(machine), NomadException);
+    BOOST_CHECK_THROW(bindings.invokeResume(machine), NomadException);
+    BOOST_CHECK_THROW(bindings.invokeStop(machine), NomadException);
+}
+
 BOOST_AUTO_TEST_CASE(game_scripts_control_streamed_music)
 {
     TestDirectory directory("nomad_music_script_api");

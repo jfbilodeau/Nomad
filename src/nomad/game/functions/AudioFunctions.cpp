@@ -27,10 +27,12 @@ namespace nomad {
 
 namespace {
 
-AudioManager& getGameAudio(VirtualMachine& machine) {
-    auto& game = generated::game::GameHubInstance<Game>::getInstance(*machine.getRuntime()).getNative();
+Game& getGameForAudio(VirtualMachine& machine) {
+    return generated::game::GameHubInstance<Game>::getInstance(*machine.getRuntime()).getNative();
+}
 
-    return *game.getResources()->getAudio();
+AudioManager& getGameAudio(VirtualMachine& machine) {
+    return *getGameForAudio(machine).getResources()->getAudio();
 }
 
 template<typename Fn>
@@ -97,14 +99,26 @@ void bindGameMusicHub(Runtime& runtime) {
     const auto* playing = runtime.getHubProperty("game.music.playing");
     const auto* paused = runtime.getHubProperty("game.music.paused");
     const auto* looping = runtime.getHubProperty("game.music.looping");
+    const auto playId = runtime.getNativeFunctionId("game.music.play");
+    const auto playOnceId = runtime.getNativeFunctionId("game.music.playOnce");
+    const auto playThenId = runtime.getNativeFunctionId("game.music.playThen");
+    const auto pauseId = runtime.getNativeFunctionId("game.music.pause");
+    const auto resumeId = runtime.getNativeFunctionId("game.music.resume");
+    const auto stopId = runtime.getNativeFunctionId("game.music.stop");
     if (
         volume == nullptr ||
         pauseAutomatically == nullptr ||
         playing == nullptr ||
         paused == nullptr ||
-        looping == nullptr
+        looping == nullptr ||
+        playId.isInvalid() ||
+        playOnceId.isInvalid() ||
+        playThenId.isInvalid() ||
+        pauseId.isInvalid() ||
+        resumeId.isInvalid() ||
+        stopId.isInvalid()
     ) {
-        throw GameException("Music bindings require script-declared game.music properties");
+        throw GameException("Music bindings require script-declared game.music properties and controls");
     }
 
     runtime.bindNativeFunction(volume->getGetterCallableId(), [](VirtualMachine* machine) {
@@ -127,6 +141,42 @@ void bindGameMusicHub(Runtime& runtime) {
     });
     runtime.bindNativeFunction(looping->getGetterCallableId(), [](VirtualMachine* machine) {
         machine->setBooleanResult(getGameAudio(*machine).isMusicLooping());
+    });
+    runtime.bindNativeFunction(playId, [](VirtualMachine* machine) {
+        auto& game = getGameForAudio(*machine);
+        (void)game.getResources()->getAudio()->playMusic(
+            pathFromUtf8(game.getResourcePath()),
+            machine->getStringParameter(0)->getString(),
+            true
+        );
+    });
+    runtime.bindNativeFunction(playOnceId, [](VirtualMachine* machine) {
+        auto& game = getGameForAudio(*machine);
+        (void)game.getResources()->getAudio()->playMusic(
+            pathFromUtf8(game.getResourcePath()),
+            machine->getStringParameter(0)->getString(),
+            false
+        );
+    });
+    runtime.bindNativeFunction(playThenId, [](VirtualMachine* machine) {
+        auto& game = getGameForAudio(*machine);
+        (void)game.getResources()->getAudio()->playMusic(
+            pathFromUtf8(game.getResourcePath()),
+            machine->getStringParameter(0)->getString(),
+            false,
+            game.createAudioCompletionCallback(
+                ClosureRef(machine->getParameter(1).asObject<Closure>())
+            )
+        );
+    });
+    runtime.bindNativeFunction(pauseId, [](VirtualMachine* machine) {
+        getGameAudio(*machine).pauseMusic();
+    });
+    runtime.bindNativeFunction(resumeId, [](VirtualMachine* machine) {
+        getGameAudio(*machine).resumeMusic();
+    });
+    runtime.bindNativeFunction(stopId, [](VirtualMachine* machine) {
+        getGameAudio(*machine).stopMusic();
     });
 }
 
@@ -168,130 +218,6 @@ std::function<void()> Game::createAudioCompletionCallback(ClosureRef closure) {
 
         executeFunction(closure.get(), callbackScene, callbackEntity);
     };
-}
-
-void Game::initAudioFunctions() {
-    log::debug("Initializing audio functions");
-
-    const auto musicHubId = m_runtime->getHubId("game.music");
-    const auto playMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "play",
-        [this](const VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            (void)m_resourceManager->getAudio()->playMusic(
-                pathFromUtf8(m_options.resourcePath),
-                resourceName,
-                true
-            );
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a streamed music resource.")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Streams and repeatedly plays a music resource from the music directory.")
-    );
-
-    const auto playMusicOnceFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "playOnce",
-        [this](VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            (void)m_resourceManager->getAudio()->playMusic(
-                pathFromUtf8(m_options.resourcePath),
-                resourceName,
-                false
-            );
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a streamed music resource.")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Streams and plays a music resource once from the music directory.")
-    );
-
-    const auto playMusicThenFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "playThen",
-        [this](VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            (void)m_resourceManager->getAudio()->playMusic(
-                pathFromUtf8(m_options.resourcePath),
-                resourceName,
-                false,
-                createAudioCompletionCallback(
-                    ClosureRef(virtualMachine->getParameter(1).asObject<Closure>())
-                )
-            );
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a streamed music resource.")
-            ),
-            defParameter(
-                "callback",
-                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("Function to execute after the music finishes.")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Streams a music resource once and invokes a callback when it finishes.")
-    );
-
-    const auto pauseMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "pause",
-        [this](VirtualMachine* /*virtualMachine*/) {
-            m_resourceManager->getAudio()->pauseMusic();
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Pauses the current music track.")
-    );
-
-    const auto resumeMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "resume",
-        [this](VirtualMachine* /*virtualMachine*/) {
-            m_resourceManager->getAudio()->resumeMusic();
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Resumes the paused music track.")
-    );
-
-    const auto stopMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "stop",
-        [this](VirtualMachine* /*virtualMachine*/) {
-            m_resourceManager->getAudio()->stopMusic();
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Stops the current music track and releases its stream.")
-    );
-
-    if (
-        playMusicFunctionId.isInvalid() ||
-        playMusicOnceFunctionId.isInvalid() ||
-        playMusicThenFunctionId.isInvalid() ||
-        pauseMusicFunctionId.isInvalid() ||
-        resumeMusicFunctionId.isInvalid() ||
-        stopMusicFunctionId.isInvalid()
-    ) {
-        raiseError("Failed to register music hub functions");
-    }
-
 }
 
 generated::game::Audio Game::loadAudio(

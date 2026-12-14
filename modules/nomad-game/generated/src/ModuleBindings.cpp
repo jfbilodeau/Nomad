@@ -271,6 +271,68 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         });
     }
 
+    {
+        const auto& adapter = game_musicForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(0);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            game_musicForeignImplementation::invokePause(*machine);
+        });
+    }
+
+    {
+        const auto& adapter = game_musicForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& nameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            game_musicForeignImplementation::invokePlay(*machine, nameArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_musicForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(2);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& nameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            game_musicForeignImplementation::invokePlayOnce(*machine, nameArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_musicForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(3);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& nameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const nomad::InterpreterValue callbackArgumentValue(callable->getParameters()[1].type, machine->getParameter(callable->getParameterOffset(1)));
+            auto callbackArgument = ::nomad::generated::game::AudioCompletion(
+                *machine,
+                callbackArgumentValue
+            );
+            game_musicForeignImplementation::invokePlayThen(*machine, nameArgument, callbackArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_musicForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(4);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            game_musicForeignImplementation::invokeResume(*machine);
+        });
+    }
+
+    {
+        const auto& adapter = game_musicForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(5);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            game_musicForeignImplementation::invokeStop(*machine);
+        });
+    }
+
 }
 
 } // namespace nomad::generated::game
