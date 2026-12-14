@@ -128,9 +128,13 @@ public:
 
     [[nodiscard]] const NomadString& getOrganization() const;
     void setOrganization(const NomadString& organization);
+    [[nodiscard]] NomadString getOrganization(VirtualMachine& machine) const;
+    void setOrganization(VirtualMachine& machine, const NomadString& organization);
 
     [[nodiscard]] const NomadString& getName() const;
     void setName(const NomadString& name);
+    [[nodiscard]] NomadString getName(VirtualMachine& machine) const;
+    void setName(VirtualMachine& machine, const NomadString& name);
 
     [[nodiscard]] NomadString getResourcePath() const;
     [[nodiscard]] NomadString getStatePath() const;

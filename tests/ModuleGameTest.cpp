@@ -789,13 +789,17 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 
     const auto* gameHub = runtime.getHub(runtime.getHubId("game"));
     BOOST_REQUIRE(gameHub != nullptr);
-    const auto* volumeMember = gameHub->getMember("volume");
-    BOOST_REQUIRE(volumeMember != nullptr);
-    const auto* volumeProperty = runtime.getHubProperty("game.volume");
-    BOOST_REQUIRE(volumeProperty != nullptr);
-    BOOST_TEST(std::holds_alternative<PropertyId>(*volumeMember));
-    BOOST_TEST(std::get<PropertyId>(*volumeMember) == volumeProperty->getId());
-    BOOST_TEST(runtime.getDynamicVariableId("game.volume").isInvalid());
+    for (const auto* name : {"name", "organization", "volume"}) {
+        const auto qualifiedName = "game." + NomadString(name);
+        const auto* member = gameHub->getMember(name);
+        BOOST_REQUIRE(member != nullptr);
+        const auto* property = runtime.getHubProperty(qualifiedName);
+        BOOST_REQUIRE(property != nullptr);
+        BOOST_TEST(std::holds_alternative<PropertyId>(*member));
+        BOOST_TEST(std::get<PropertyId>(*member) == property->getId());
+        BOOST_TEST(runtime.getDynamicVariableId(qualifiedName).isInvalid());
+    }
+
     const auto* createSceneMember = gameHub->getMember("createScene");
     BOOST_REQUIRE(createSceneMember != nullptr);
     BOOST_TEST(std::holds_alternative<HubFunctions>(*createSceneMember));

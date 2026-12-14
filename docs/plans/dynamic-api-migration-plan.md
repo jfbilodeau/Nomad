@@ -6236,6 +6236,50 @@ game.name/game.organization or game.clearColor, retaining its native consumers
 without mirrored state. Nested service hubs and scene/selection remain later,
 separately approved increments.
 
+##### Source game identity properties
+
+The user approved continuing with game.name and game.organization after the
+master-volume property increment.
+
+- Both are documented writable foreign string properties in the source game
+  hub. The replaced dynamic registrations are removed without aliases.
+- VM-taking Game accessors use the established native hub convention and
+  delegate to the existing native accessors/state. There is no mirrored Nomad
+  state, new identity validation, or change to state/save/debug path behavior.
+- Focused coverage exercises source initialization, compiled reads/writes,
+  string snapshots, live native/interpreter state, empty and embedded-null
+  strings, genuine property membership, and failure after native Game shutdown.
+- Direct-entry sprite fixtures use the existing owning game hub, as source hub
+  property calls require that owner. They still execute through the ordinary
+  Runtime and host-supplied VM; no separate test runtime is added.
+- Clear color, audio/music/debug families, ownership, module lifecycle, and
+  scene/entity-selection APIs are unchanged.
+
+Validation completed with GCC only:
+
+- Existing bindings and game-startup CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully. The first build found a const test wrapper used
+  for setter calls; the wrapper was corrected and the rebuild passed.
+- Eight focused cases and 100 assertions passed, covering source identity
+  initialization, compiled/native/interpreter state, empty and embedded-null
+  strings, snapshots, shutdown failures, property membership without dynamic
+  aliases, direct-entry sprite preparation, queued-capture cleanup, and the
+  previously migrated master-volume property.
+- All three selected CTests passed: bindings, game startup, and packaged
+  graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the updated source properties.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this increment for review. Next migrate game.clearColor using its
+existing native color state, then separately select the next nested service
+family or scene/selection increment.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

@@ -90,20 +90,23 @@ std::unique_ptr<ModuleHost> createGameHost(
     );
 }
 
-std::unique_ptr<Game> createPreparedGame(
+Game* createPreparedGame(
     VirtualMachine& machine,
     const GameOptions& options
 ) {
     auto& runtime = *machine.getRuntime();
     compileSystemFunctions(runtime);
-    auto game = Game::createForRuntime(&runtime, options, false);
+    auto& hub = generated::game::GameHubInstance<Game>::registerInstance(runtime, [&] {
+        return Game::createForRuntime(&runtime, options, false);
+    });
+    auto* game = &hub.getNative();
     game->setVirtualMachine(machine);
     const std::vector<NomadPath> paths{pathFromUtf8(options.resourcePath) / "scripts"};
     auto compiler = runtime.createCompiler();
     compiler->registerSourceRoots(std::vector{
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
-    compiler->registerPhaseHook([game = game.get()](CompilerContext* context, const CompilationPhase phase) {
+    compiler->registerPhaseHook([game](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
             game->registerFontFunctions();
         }
@@ -224,6 +227,71 @@ BOOST_AUTO_TEST_CASE(source_game_image_loader_returns_native_images_and_recovers
             return NomadString(error.what()).find("has no active native implementation") != NomadString::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(source_game_identity_properties_share_native_state_and_preserve_values) {
+    const TestDirectory directory("nomad_source_game_identity");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "fun initializeIdentity\n"
+        "game.name = \"Initialized\"\ngame.organization = \"Source organization\"\n"
+        "return game.name\nend\n"
+        "hub identityStartup\nname = initializeIdentity\norganization = game.organization\nend\n"
+        "fun updateIdentity\n"
+        "assert identityStartup.name == \"Initialized\"\n"
+        "assert identityStartup.organization == \"Source organization\"\n"
+        "savedName = game.name\nsavedOrganization = game.organization\n"
+        "game.name = \"Compiled\"\ngame.organization = \"Compiled organization\"\n"
+        "assert savedName == \"Initialized\"\nassert savedOrganization == \"Source organization\"\n"
+        "assert game.name == \"Compiled\"\nassert game.organization == \"Compiled organization\"\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    BOOST_TEST(game.getName().empty());
+    BOOST_TEST(game.getOrganization().empty());
+    runtime.initializeScripts();
+    BOOST_TEST(game.getName() == "Initialized");
+    BOOST_TEST(game.getOrganization() == "Source organization");
+    auto& machine = *host->getVirtualMachine();
+    const Interpreter interpreter(machine);
+    (void)interpreter.runFunction(runtime.getScriptFunctionId("updateIdentity"), {});
+    BOOST_TEST(game.getName() == "Compiled");
+    BOOST_TEST(game.getOrganization() == "Compiled organization");
+
+    game.setName("Native");
+    game.setOrganization("Native organization");
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("game.name", context));
+    BOOST_TEST(context.getResult()->getValue().getStringValue() == "Native");
+    BOOST_REQUIRE(interpreter.execute("game.organization", context));
+    BOOST_TEST(context.getResult()->getValue().getStringValue() == "Native organization");
+    BOOST_REQUIRE(interpreter.execute("game.name = \"\"", context));
+    BOOST_REQUIRE(interpreter.execute("game.organization = \"\"", context));
+    BOOST_TEST(game.getName().empty());
+    BOOST_TEST(game.getOrganization().empty());
+
+    generated::game::gameHub bindings(machine);
+    const auto embeddedName = NomadString("native\0name", 11);
+    const auto embeddedOrganization = NomadString("native\0organization", 19);
+    bindings.setName(machine, embeddedName);
+    bindings.setOrganization(machine, embeddedOrganization);
+    BOOST_TEST(game.getName() == embeddedName);
+    BOOST_TEST(game.getOrganization() == embeddedOrganization);
+    BOOST_TEST(bindings.getName(machine) == embeddedName);
+    BOOST_TEST(bindings.getOrganization(machine) == embeddedOrganization);
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+    BOOST_CHECK_THROW((void)bindings.getName(machine), NomadException);
+    BOOST_CHECK_THROW(bindings.setOrganization(machine, "Unavailable"), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(game_borrows_the_host_machine_without_owning_its_lifetime) {

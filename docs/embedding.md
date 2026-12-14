@@ -4226,6 +4226,15 @@ Native hosts can use `Game::getVolume(machine)` and
 `Game::setVolume(machine, volume)` with the caller's VM.
 Access through the source hub fails after its native Game is shut down.
 
+`game.name` and `game.organization` are writable string properties declared
+in the same source hub. They share the Game's existing native identity used by
+state/save paths and debug settings; empty strings remain valid property values.
+Native hosts can keep using `Game::getName()`/`setName(name)` and
+`Game::getOrganization()`/`setOrganization(organization)`. VM-taking overloads
+support the generated hub binding without retaining the caller VM.
+Compile the game declarations and bind the hub before accessing these properties.
+Hub access fails after the native Game is shut down.
+
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
 bindings. Generated Audio handles wrap existing AudioObject instances and

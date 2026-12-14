@@ -113,34 +113,6 @@ void Game::initGameDynamicVariables() {
     );
 
     m_runtime->registerDynamicVariable(
-        "game.name",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            const NomadString name = value.getStringValue();
-
-            m_name = name;
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            value.setStringValue(m_name);
-        },
-        m_runtime->getStringType(),
-        NomadDoc("The name of the game.")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "game.organization",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            const auto organization = value.getStringValue();
-
-            m_organization = organization;
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            value.setStringValue(m_organization);
-        },
-        m_runtime->getStringType(),
-        NomadDoc("The organization who made the game.")
-    );
-
-    m_runtime->registerDynamicVariable(
         DEBUG_CONSOLE_VISIBLE_VARIABLE,
         [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
             setDebugConsoleVisible(value.getBooleanValue());

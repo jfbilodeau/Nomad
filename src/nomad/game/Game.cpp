@@ -329,11 +329,28 @@ void Game::setOrganization(const NomadString& organization) {
     m_organization = organization;
 }
 
+NomadString Game::getOrganization(VirtualMachine&) const {
+    return getOrganization();
+}
+
+void Game::setOrganization(VirtualMachine&, const NomadString& organization) {
+    setOrganization(organization);
+}
+
 const NomadString& Game::getName() const {
     return m_name;
 }
+
 void Game::setName(const NomadString& name) {
     m_name = name;
+}
+
+NomadString Game::getName(VirtualMachine&) const {
+    return getName();
+}
+
+void Game::setName(VirtualMachine&, const NomadString& name) {
+    setName(name);
 }
 
 NomadString Game::getResourcePath() const {

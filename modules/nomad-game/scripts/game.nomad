@@ -1,4 +1,10 @@
 open hub game
+    ## The name of the game.
+    foreign prop name:string set
+
+    ## The organization that made the game.
+    foreign prop organization:string set
+
     ## The master game volume from 0.0 to 1.0. Values outside this range are clamped.
     foreign prop volume:float set
 
