@@ -4225,6 +4225,19 @@ Parse hook to bind these text APIs and the Game hub loaders; ModuleHost performs
 this automatically. Text measurement/rendering and shutdown invalidation are
 unchanged.
 
+`game.createScene` and `game.createSceneThen` are declared in the source `game`
+hub and use `game.SceneCallback`, a zero-argument, void signature shared by the
+initializer and post-create callback. They return the allocated scene ID
+immediately; creation and callback execution remain queued. Both callbacks run
+in the new scene's context on Game's host VM, with the initializer first.
+An empty initializer raises `Scene initializer is unbound`; an empty post-create
+callback is allowed.
+
+The existing queue owns the callback closures without retaining the caller VM.
+Native hosts can keep using `Game::createScene(name, initializer, postCreate)`;
+the VM-taking overloads support the generated Game hub binding after source
+compilation. The two name-based creation functions are unchanged.
+
 `game.isInScene` is a parameterless bool function declared in the source `game`
 hub. It uses the existing Game scene context, including when called through
 nested functions or a separate caller VM; it does not select a scene or change

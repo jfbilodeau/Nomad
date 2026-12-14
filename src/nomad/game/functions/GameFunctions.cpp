@@ -43,30 +43,6 @@ void Game::initGameFunctions() {
         NomadDoc("Returns the current scene. Raises a runtime error outside a scene context.")
     );
 
-    const auto createSceneId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "createScene",
-        [this](VirtualMachine* interpreter) {
-            auto initClosure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
-            if (initClosure == nullptr) {
-                interpreter->fault("Scene initializer is unbound");
-            }
-
-            const auto& functionName = initClosure->getFunction()->getQualifiedName();
-            const auto sceneId = createScene(functionName, std::move(initClosure));
-
-            interpreter->setIdResult(sceneId);
-        }, {
-            defParameter(
-                "function",
-                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("The function to execute to initialize the scene. Return the scene id.")
-            )
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Creates a new scene.")
-    );
-
     const auto createSceneByNameId = m_runtime->registerHubNativeFunction(
         hubId,
         "createSceneByName",
@@ -129,35 +105,6 @@ void Game::initGameFunctions() {
         NomadDoc("Creates a new scene and execute a function once the scene is created. Returns the scene id.")
     );
 
-    const auto createSceneThenId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "createSceneThen",
-        [this](VirtualMachine* interpreter) {
-            auto initClosure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
-            auto postCreateClosure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
-            if (initClosure == nullptr) {
-                interpreter->fault("Scene initializer is unbound");
-            }
-
-            const auto& functionName = initClosure->getFunction()->getQualifiedName();
-            const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
-
-            interpreter->setIdResult(sceneId);
-        },
-        {
-            defParameter(
-                "function", m_runtime->getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("The function to execute to initialize the scene.")
-            ),
-            defParameter(
-                "postCreateFunction", m_runtime->getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("Function to execute once the scene is created.")
-            )
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Creates a new scene and execute a function once the scene is created. Returns the scene id.")
-    );
-
     const auto triggerId = m_runtime->registerHubNativeFunction(
         hubId,
         "trigger",
@@ -206,15 +153,43 @@ void Game::initGameFunctions() {
 
     if (
         currentSceneId.isInvalid() ||
-        createSceneId.isInvalid() ||
         createSceneByNameId.isInvalid() ||
         createSceneByNameThenId.isInvalid() ||
-        createSceneThenId.isInvalid() ||
         triggerId.isInvalid()
     ) {
         raiseError("Failed to register game hub functions");
     }
 
+}
+
+NomadInteger Game::createScene(
+    VirtualMachine& machine,
+    const generated::game::game_SceneCallback& function
+) {
+    auto initClosure = function.getClosure();
+    if (initClosure == nullptr) {
+        machine.fault("Scene initializer is unbound");
+    }
+
+    const auto& functionName = initClosure->getFunction()->getQualifiedName();
+
+    return createScene(functionName, std::move(initClosure));
+}
+
+NomadInteger Game::createSceneThen(
+    VirtualMachine& machine,
+    const generated::game::game_SceneCallback& function,
+    const generated::game::game_SceneCallback& postCreateFunction
+) {
+    auto initClosure = function.getClosure();
+    auto postCreateClosure = postCreateFunction.getClosure();
+    if (initClosure == nullptr) {
+        machine.fault("Scene initializer is unbound");
+    }
+
+    const auto& functionName = initClosure->getFunction()->getQualifiedName();
+
+    return createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 }
 
 bool Game::isInScene(VirtualMachine&) const {

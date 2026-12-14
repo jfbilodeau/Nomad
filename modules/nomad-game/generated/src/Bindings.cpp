@@ -3610,6 +3610,8 @@ const nomad::BindingHub& hubContract0() {
             {"volume", "float", true, true},
         },
         {
+            {"createScene", {"game.SceneCallback"}, "int"},
+            {"createSceneThen", {"game.SceneCallback", "game.SceneCallback"}, "int"},
             {"isInScene", {}, "bool"},
             {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
@@ -3710,10 +3712,36 @@ void gameHub::setVolume(
     );
 }
 
+nomad::NomadInteger gameHub::invokeCreateScene(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SceneCallback& functionArgument
+) const {
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        functionArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 0, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger gameHub::invokeCreateSceneThen(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SceneCallback& functionArgument,
+    const ::nomad::generated::game::game_SceneCallback& postCreateFunctionArgument
+) const {
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        functionArgument.nomad::CallbackTypeWrapper::getValue(),
+        postCreateFunctionArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
 nomad::NomadBoolean gameHub::invokeIsInScene(
     nomad::VirtualMachine& machine
 ) const {
-    const auto result = nomad::HubWrapper::callFunction(machine, 0, {});
+    const auto result = nomad::HubWrapper::callFunction(machine, 2, {});
 
     return result.getValue().getBooleanValue();
 }
@@ -3722,11 +3750,11 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& audioNameArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(3));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, audioNameArgument)
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 3, arguments);
 
     return ::nomad::generated::game::Audio(
         machine,
@@ -3739,12 +3767,12 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
     const nomad::NomadString& fontNameArgument,
     nomad::NomadInteger fontSizeArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(4));
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, fontNameArgument),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{fontSizeArgument})
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 2, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 4, arguments);
 
     return ::nomad::generated::game::Font(
         machine,
@@ -3756,11 +3784,11 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& imageNameArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(3));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(5));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, imageNameArgument)
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 3, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 5, arguments);
 
     return ::nomad::generated::game::Image(
         machine,
@@ -4326,6 +4354,65 @@ void game_EntityCallback::invoke(
 
 namespace {
 
+const nomad::BindingHub& delegateContract3() {
+    static const nomad::BindingHub contract{
+        "game.SceneCallback",
+        {
+        },
+        {
+            {"empty", "game.SceneCallback"},
+        },
+        {
+        },
+        {
+            {"isEmpty", {"game.SceneCallback"}, "bool"},
+            {"invoke", {"game.SceneCallback"}, "void"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+game_SceneCallback::game_SceneCallback(
+    nomad::VirtualMachine& machine
+):
+    game_SceneCallback(machine, nomad::ClosureRef{})
+{}
+
+game_SceneCallback::game_SceneCallback(
+    nomad::VirtualMachine& machine,
+    nomad::ClosureRef closure
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
+{}
+
+game_SceneCallback::game_SceneCallback(
+    nomad::VirtualMachine& machine,
+    const nomad::InterpreterValue& value
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
+{}
+
+nomad::TypeReference game_SceneCallback::typeReference() {
+    return {"game.SceneCallback"};
+}
+
+const nomad::HubAdapter& game_SceneCallback::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(delegateContract3());
+}
+
+void game_SceneCallback::invoke(
+    nomad::VirtualMachine& machine
+) const {
+    (void)nomad::CallbackTypeWrapper::invoke(machine, {});
+}
+
+namespace {
+
 const nomad::BindingType& foreignTypeContract1() {
     static const nomad::BindingType contract{
         "Audio",
@@ -4506,6 +4593,8 @@ const nomad::BindingHub& foreignHubContract0() {
             {"volume", "float", true, true},
         },
         {
+            {"createScene", {"game.SceneCallback"}, "int"},
+            {"createSceneThen", {"game.SceneCallback", "game.SceneCallback"}, "int"},
             {"isInScene", {}, "bool"},
             {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
@@ -4668,6 +4757,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(AudioCompletion::typeReference()),
         compiler.deferType(PhysicsCollisionHandler::typeReference()),
         compiler.deferType(game_EntityCallback::typeReference()),
+        compiler.deferType(game_SceneCallback::typeReference()),
     };
 }
 
@@ -4707,6 +4797,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)AudioCompletion::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);
     (void)game_EntityCallback::bind(runtime);
+    (void)game_SceneCallback::bind(runtime);
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
     s_moduleRuntime = &runtime;

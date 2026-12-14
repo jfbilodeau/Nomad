@@ -1,5 +1,7 @@
 ## Game settings, resource loading, and access to scenes and the window.
 open hub game
+    delegate SceneCallback
+
     ## The packed RGBA clear color of the game window. Only the low 32 bits are used.
     foreign prop clearColor:int set
 
@@ -11,6 +13,22 @@ open hub game
 
     ## The master game volume from 0.0 to 1.0. Values outside this range are clamped.
     foreign prop volume:float set
+
+    ## Creates a new scene.
+    ## An unbound initializer raises a runtime error.
+    ## ---
+    ## - function: Function that initializes the scene in its scene context.
+    ##
+    ## The allocated scene ID. Creation and initialization are queued.
+    foreign fun createScene function:game.SceneCallback return int
+
+    ## Creates a scene and executes a function after its initializer.
+    ## ---
+    ## - function: Function that initializes the scene in its scene context.
+    ## - postCreateFunction: Function to execute afterward in the same scene context. An empty callback is ignored.
+    ##
+    ## The allocated scene ID. Creation and both callbacks are queued.
+    foreign fun createSceneThen function:game.SceneCallback postCreateFunction:game.SceneCallback return int
 
     ## Returns true if this function is executing in a scene.
     foreign fun isInScene return bool

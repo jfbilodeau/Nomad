@@ -6692,6 +6692,58 @@ Stop after this function for review. Next agree the callback/signature slice
 for source-declared scene creation, or review the source interface needed for
 the current native game.Scene reference; neither is implicitly redesigned.
 
+##### Source typed scene creation
+
+The user approved one game.SceneCallback signature shared by initializer and
+post-create roles, and migration of only createScene/createSceneThen. The existing
+shape is zero arguments and void; IDs are returned by creation, not callbacks.
+
+- Declare/document the two foreign functions and shared signature in the
+  existing source game hub. Preserve function/postCreateFunction parameter names
+  and int results.
+- Exact VM-taking Game bridges use the existing generated Game adapter and
+  forward retained ClosureRefs to the existing native queue API. Preserve
+  qualified initializer names, immediate IDs/deferred creation, callback order,
+  active scene context, and host VM execution.
+- Preserve the unbound-initializer runtime error and allow an empty post-create
+  callback. No new runtime, owner, queue, compiler rule, or callback mechanism is
+  introduced.
+- Remove the two replaced native declarations/checks. Keep both name-based
+  functions and the native C++ queue API unchanged for a later reviewed slice.
+- Only source-API callback fixtures adopt the existing runtime-owned Game hub;
+  unrelated native-owned Game fixtures and callback bodies remain unchanged
+  except focused scene-context assertions.
+- Coverage includes source declaration/type metadata, existing captured-value/
+  entity-context cases, short-lived caller VMs, retained closure references,
+  empty callbacks, allocated IDs/deferred execution, queue release/cancellation,
+  and shutdown.
+
+Validation completed with GCC only:
+
+- Existing bindings, game-callbacks, and startup CTests passed directly before
+  changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 244 assertions passed, covering source declaration
+  availability and typed callback metadata, immediate IDs/deferred creation,
+  captured values, initializer/post-create order and scene context, a short-lived
+  caller VM, host-VM execution, empty callbacks, closure release/cancellation,
+  scene references, and shutdown.
+- All five selected CTests passed: bindings, tooling, game callbacks, game
+  startup, and packaged graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source scene-creation signatures.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after these two functions for review. Next investigate implementing the
+name-based creation wrappers in Nomad using existing function-discovery APIs,
+first verifying exact lookup, visibility and error behavior; do not duplicate
+lookup or change semantics implicitly.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

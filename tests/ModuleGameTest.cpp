@@ -18,6 +18,8 @@
 #include <nomad/game/resource/Sprite.hpp>
 #include <nomad/game/resource/SpritePacker.hpp>
 
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <nomad/interpreter/Interpreter.hpp>
 
 #include <nomad/log/MemorySink.hpp>
@@ -79,6 +81,18 @@ struct ModuleGameFixture {
 
     std::unique_ptr<Game> createGame(const bool headless = true) {
         auto game = Game::createForRuntime(&runtime, options, headless);
+        game->setVirtualMachine(*virtualMachine);
+        compileGameEntity(runtime);
+        game->registerFontFunctions();
+
+        return game;
+    }
+
+    Game* createHubOwnedGame() {
+        auto& hub = generated::game::GameHubInstance<Game>::registerInstance(runtime, [this] {
+            return Game::createForRuntime(&runtime, options, true);
+        });
+        auto* game = &hub.getNative();
         game->setVirtualMachine(*virtualMachine);
         compileGameEntity(runtime);
         game->registerFontFunctions();
@@ -4201,17 +4215,19 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
 }
 
 BOOST_AUTO_TEST_CASE(queued_scene_initializers_preserve_captures_and_run_before_post_create) {
-    auto game = createGame();
+    auto* game = createHubOwnedGame();
     const auto enqueue = compile(
         "enqueueCapturedScenes",
         "params label:string\n"
         "captured = $\"{label}:scene\"\n"
         "global.sceneStage = 0\n"
         "global.capturedScene = game.createSceneThen fun\n"
+        "assert game.isInScene\n"
         "assert global.sceneStage == 0\n"
         "scene.z = 17\nglobal.sceneLabel = captured\n"
         "global.initializedScene = game.scene\nglobal.sceneStage = 1\n"
         "end fun\n"
+        "assert game.isInScene\n"
         "assert global.sceneStage == 1\nglobal.sceneStage = 2\n"
         "end\n"
         "global.otherScene = game.createScene fun\n"
@@ -4250,7 +4266,7 @@ BOOST_AUTO_TEST_CASE(queued_scene_initializers_preserve_captures_and_run_before_
 }
 
 BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_context) {
-    auto game = createGame();
+    auto* game = createHubOwnedGame();
     const auto enqueue = compile(
         "enqueueCapturedEntities",
         "fun createEmptyScene\nend\n"
@@ -4426,7 +4442,7 @@ end
 BOOST_AUTO_TEST_CASE(canceling_queued_scene_initializers_releases_their_captured_values) {
     NomadStringObject::createEmpty()->releaseRef();
 
-    auto game = createGame();
+    auto* game = createHubOwnedGame();
     const auto enqueue = compile(
         "cancelCapturedScene",
         "params label:string\ncaptured = $\"{label}:pending\"\n"

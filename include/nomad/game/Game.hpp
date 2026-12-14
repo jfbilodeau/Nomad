@@ -50,6 +50,7 @@ namespace generated::game {
 class Audio;
 class Font;
 class Image;
+class game_SceneCallback;
 }
 
 class GameException final : public NomadException {
@@ -190,6 +191,15 @@ public:
         const NomadString& sceneName,
         ClosureRef initClosure,
         ClosureRef postCreateClosure = nullptr
+    );
+    [[nodiscard]] NomadInteger createScene(
+        VirtualMachine& machine,
+        const generated::game::game_SceneCallback& function
+    );
+    [[nodiscard]] NomadInteger createSceneThen(
+        VirtualMachine& machine,
+        const generated::game::game_SceneCallback& function,
+        const generated::game::game_SceneCallback& postCreateFunction
     );
     void removeScene(const Scene* scene);
     [[nodiscard]] Scene* getSceneById(NomadId id) const;

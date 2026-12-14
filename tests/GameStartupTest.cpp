@@ -237,6 +237,103 @@ BOOST_AUTO_TEST_CASE(source_game_image_loader_returns_native_images_and_recovers
     );
 }
 
+BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_execution) {
+    const TestDirectory directory("nomad_source_scene_creation");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "fun initializeCreatedScene\n"
+        "assert game.isInScene\nscene.z = 17\nobserveSceneCreation 1\nend\n"
+        "fun afterCreatedScene\n"
+        "assert game.isInScene\nassert scene.z == 17\n"
+        "observeSceneCreation 2\nsystem.exit\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory, NomadConfiguration::parse("[game]\ndebug = false\n"));
+    auto& runtime = *host->getRuntime();
+    auto* machine = host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    BOOST_TEST(runtime.getNativeFunction("game.createScene") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.createSceneThen") == nullptr);
+    auto observed = std::vector<NomadInteger>{};
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeSceneCreation",
+        [machine, &observed](VirtualMachine* active) {
+            BOOST_TEST(active == machine);
+            observed.push_back(active->getIntegerParameter(0));
+        },
+        {defParameter("stage", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* createScene = runtime.getNativeFunction("game.createScene");
+    const auto* createSceneThen = runtime.getNativeFunction("game.createSceneThen");
+    BOOST_REQUIRE(createScene != nullptr);
+    BOOST_REQUIRE(createSceneThen != nullptr);
+    BOOST_TEST(createScene->getReturnType() == runtime.getIntegerType());
+    BOOST_REQUIRE(createScene->getParameters().size() == 1U);
+    BOOST_REQUIRE(createSceneThen->getParameters().size() == 2U);
+    BOOST_TEST(createScene->getParameters()[0].type == runtime.getTypeByName("game.SceneCallback"));
+    BOOST_TEST(createSceneThen->getParameters()[0].type == runtime.getTypeByName("game.SceneCallback"));
+    BOOST_TEST(createSceneThen->getParameters()[1].type == runtime.getTypeByName("game.SceneCallback"));
+    runtime.initializeScripts();
+    const generated::game::gameHub bindings(*machine);
+    const generated::game::game_SceneCallback unbound(*machine);
+    const auto reportsUnbound = [](const NomadException& error) {
+        return NomadStringView(error.what()).find("Scene initializer is unbound") != NomadStringView::npos;
+    };
+    BOOST_CHECK_EXCEPTION((void)bindings.invokeCreateScene(*machine, unbound), NomadException, reportsUnbound);
+    BOOST_CHECK_EXCEPTION(
+        (void)bindings.invokeCreateSceneThen(*machine, unbound, unbound),
+        NomadException,
+        reportsUnbound
+    );
+    ClosureRef initializerClosure;
+    ClosureRef postCreateClosure;
+    auto firstId = NOMAD_INVALID_ID;
+    auto secondId = NOMAD_INVALID_ID;
+    {
+        VirtualMachine caller(&runtime);
+        initializerClosure = caller.createClosure(&runtime, runtime.getScriptFunctionId("initializeCreatedScene"));
+        postCreateClosure = caller.createClosure(&runtime, runtime.getScriptFunctionId("afterCreatedScene"));
+        const generated::game::game_SceneCallback initializer(caller, initializerClosure);
+        const generated::game::game_SceneCallback postCreate(caller, postCreateClosure);
+        firstId = toNomadId(bindings.invokeCreateSceneThen(caller, initializer, unbound));
+        secondId = toNomadId(bindings.invokeCreateSceneThen(caller, initializer, postCreate));
+    }
+
+    BOOST_TEST(firstId != secondId);
+    BOOST_TEST(game.getSceneById(firstId) == nullptr);
+    BOOST_TEST(game.getSceneById(secondId) == nullptr);
+    BOOST_TEST(observed.empty());
+    BOOST_TEST(initializerClosure->getReferenceCount() == 3);
+    BOOST_TEST(postCreateClosure->getReferenceCount() == 2);
+    auto pollCount = 0;
+    game.setExitHandler(
+        [&host] { host->requestExit(); },
+        [&host, &pollCount] { return host->pollExit() || ++pollCount > 32; }
+    );
+    BOOST_TEST(host->run() == 0);
+    BOOST_TEST(observed == std::vector<NomadInteger>({1, 1, 2}), boost::test_tools::per_element());
+    BOOST_REQUIRE(game.getSceneById(firstId) != nullptr);
+    BOOST_REQUIRE(game.getSceneById(secondId) != nullptr);
+    BOOST_TEST(game.getSceneById(firstId)->getZ() == 17);
+    BOOST_TEST(game.getSceneById(secondId)->getZ() == 17);
+    BOOST_TEST(initializerClosure->getReferenceCount() == 1);
+    BOOST_TEST(postCreateClosure->getReferenceCount() == 1);
+    auto sceneCount = NomadIndex{0};
+    game.forEachScene([&sceneCount](Scene*) { ++sceneCount; });
+    BOOST_TEST(sceneCount == 2U);
+    const generated::game::game_SceneCallback initializer(*machine, initializerClosure);
+    hub.shutdown();
+    BOOST_CHECK_THROW((void)bindings.invokeCreateScene(*machine, initializer), NomadException);
+}
+
 BOOST_AUTO_TEST_CASE(source_scene_query_uses_the_existing_game_context_without_retaining_the_caller) {
     const TestDirectory directory("nomad_source_scene_query");
     writeTextCatalogue(directory);
