@@ -238,6 +238,7 @@ public:
 
     [[nodiscard]] GameExecutionContext* getCurrentContext();
     [[nodiscard]] const GameExecutionContext* getCurrentContext() const;
+    [[nodiscard]] bool isInScene(VirtualMachine& machine) const;
 
     void setLanguage(const NomadString& languageCode);
     [[nodiscard]] const NomadString& getLanguage() const;

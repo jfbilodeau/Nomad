@@ -6650,6 +6650,48 @@ Validation completed with GCC only:
 Stop after this requested layout change for review, then return to the pending
 review of remaining native game-hub functions.
 
+##### Source scene-context query
+
+The remaining native game-hub functions were reviewed after the debug layout
+change. The user approved migrating only game.isInScene in this increment.
+
+- Declare/document the parameterless bool foreign function in the source game
+  hub. Move the existing context check to Game's VM-taking method and use the
+  existing generated game-hub member binding.
+- Remove the replaced native declaration and its registration check, without
+  an alias or parallel implementation.
+- Preserve the current Game context semantics. The query does not select or
+  restore context, retain a VM, or change scene creation, ownership, or events.
+- Focused coverage exercises source-only availability, global initialization,
+  nested compiled calls, an active scene and explicit return to global context,
+  a short-lived interpreter caller, existing scene-destruction cleanup, and
+  shutdown through the ordinary ModuleHost/Game path.
+- Scene references/creation callbacks, delegate dispatch, debug, and audio/music
+  remain unchanged.
+
+Validation completed with GCC only:
+
+- Existing bindings and startup CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 286 assertions passed, covering source declaration
+  availability, global/nested/scene calls, a short-lived interpreter caller,
+  explicit context clearing and existing scene-destruction cleanup, shutdown,
+  and prior scene-reference/property behavior.
+- All four selected CTests passed: bindings, audio, game startup, and packaged
+  graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source scene query.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this function for review. Next agree the callback/signature slice
+for source-declared scene creation, or review the source interface needed for
+the current native game.Scene reference; neither is implicitly redesigned.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

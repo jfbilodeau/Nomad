@@ -93,6 +93,16 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getFunctionId(0);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = gameForeignImplementation::invokeIsInScene(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& audioNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             auto returnValue = gameForeignImplementation::invokeLoadAudio(*machine, audioNameArgument);
             const auto value = returnValue.toValue(*machine);
@@ -105,7 +115,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = gameForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(1);
+        const auto id = adapter.getFunctionId(2);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
@@ -121,7 +131,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = gameForeignBindings::bind(runtime);
-        const auto id = adapter.getFunctionId(2);
+        const auto id = adapter.getFunctionId(3);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));

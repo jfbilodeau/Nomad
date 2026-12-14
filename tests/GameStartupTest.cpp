@@ -7,6 +7,7 @@
 #include <nomad/game/Color.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
+#include <nomad/game/Scene.hpp>
 #include <nomad/game/VariablePersistence.hpp>
 #include <nomad/game/WindowObject.hpp>
 
@@ -234,6 +235,67 @@ BOOST_AUTO_TEST_CASE(source_game_image_loader_returns_native_images_and_recovers
             return NomadString(error.what()).find("has no active native implementation") != NomadString::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(source_scene_query_uses_the_existing_game_context_without_retaining_the_caller) {
+    const TestDirectory directory("nomad_source_scene_query");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "hub sceneQueryStartup\ninitial = game.isInScene\nend\n"
+        "fun nestedSceneQuery\nreturn game.isInScene\nend\n"
+        "fun querySceneContext\n"
+        "assert !sceneQueryStartup.initial\nreturn nestedSceneQuery\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    BOOST_TEST(runtime.getNativeFunction("game.isInScene") == nullptr);
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* query = runtime.getNativeFunction("game.isInScene");
+    BOOST_REQUIRE(query != nullptr);
+    BOOST_TEST(query->getParameters().empty());
+    BOOST_TEST(query->getReturnType() == runtime.getBooleanType());
+    runtime.initializeScripts();
+    auto& machine = *host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    game.setVirtualMachine(machine);
+    const generated::game::gameHub bindings(machine);
+    const Interpreter interpreter(machine);
+    const auto functionId = runtime.getScriptFunctionId("querySceneContext");
+    BOOST_TEST(!interpreter.runFunction(functionId, {}).getValue().getBooleanValue());
+    BOOST_TEST(!bindings.invokeIsInScene(machine));
+    const auto arguments = std::vector<RuntimeValue>{};
+    RuntimeValue result;
+    {
+        Scene scene(&game, 1);
+        game.executeFunction(functionId, &scene, nullptr, arguments, result);
+        BOOST_TEST(result.getBooleanValue());
+        {
+            VirtualMachine caller(&runtime);
+            const Interpreter callerInterpreter(caller);
+            InterpreterContext context(callerInterpreter);
+            BOOST_REQUIRE(callerInterpreter.execute("game.isInScene", context));
+            BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+        }
+
+        BOOST_TEST(bindings.invokeIsInScene(machine));
+        game.executeFunction(functionId, nullptr, nullptr, arguments, result);
+        BOOST_TEST(!result.getBooleanValue());
+        BOOST_TEST(!bindings.invokeIsInScene(machine));
+        game.executeFunction(functionId, &scene, nullptr, arguments, result);
+        BOOST_TEST(result.getBooleanValue());
+    }
+
+    BOOST_TEST(!bindings.invokeIsInScene(machine));
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+    BOOST_CHECK_THROW((void)bindings.invokeIsInScene(machine), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(source_game_clear_color_preserves_packed_conversion_and_native_state) {

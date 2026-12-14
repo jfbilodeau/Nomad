@@ -158,27 +158,6 @@ void Game::initGameFunctions() {
         NomadDoc("Creates a new scene and execute a function once the scene is created. Returns the scene id.")
     );
 
-    const auto isInSceneId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "isInScene",
-        [this](VirtualMachine* interpreter) {
-
-            const auto currentContext = getCurrentContext();
-
-            if (currentContext == nullptr) {
-                interpreter->setBooleanResult(false);
-                return;
-            }
-
-            const auto currentScene = currentContext->getScene();
-
-            interpreter->setBooleanResult(currentScene != nullptr);
-        },
-        { },
-        m_runtime->getBooleanType(),
-        NomadDoc("Returns true if this function is executing in a scene.")
-    );
-
     const auto triggerId = m_runtime->registerHubNativeFunction(
         hubId,
         "trigger",
@@ -231,12 +210,17 @@ void Game::initGameFunctions() {
         createSceneByNameId.isInvalid() ||
         createSceneByNameThenId.isInvalid() ||
         createSceneThenId.isInvalid() ||
-        isInSceneId.isInvalid() ||
         triggerId.isInvalid()
     ) {
         raiseError("Failed to register game hub functions");
     }
 
+}
+
+bool Game::isInScene(VirtualMachine&) const {
+    const auto* context = getCurrentContext();
+
+    return context != nullptr && context->getScene() != nullptr;
 }
 
 void Game::initGameFontFunctions() {

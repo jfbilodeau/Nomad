@@ -3610,6 +3610,7 @@ const nomad::BindingHub& hubContract0() {
             {"volume", "float", true, true},
         },
         {
+            {"isInScene", {}, "bool"},
             {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "Image"},
@@ -3709,15 +3710,23 @@ void gameHub::setVolume(
     );
 }
 
+nomad::NomadBoolean gameHub::invokeIsInScene(
+    nomad::VirtualMachine& machine
+) const {
+    const auto result = nomad::HubWrapper::callFunction(machine, 0, {});
+
+    return result.getValue().getBooleanValue();
+}
+
 ::nomad::generated::game::Audio gameHub::invokeLoadAudio(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& audioNameArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(0));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, audioNameArgument)
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 0, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
 
     return ::nomad::generated::game::Audio(
         machine,
@@ -3730,12 +3739,12 @@ void gameHub::setVolume(
     const nomad::NomadString& fontNameArgument,
     nomad::NomadInteger fontSizeArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, fontNameArgument),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{fontSizeArgument})
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 2, arguments);
 
     return ::nomad::generated::game::Font(
         machine,
@@ -3747,11 +3756,11 @@ void gameHub::setVolume(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& imageNameArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(3));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, imageNameArgument)
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 2, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 3, arguments);
 
     return ::nomad::generated::game::Image(
         machine,
@@ -4497,6 +4506,7 @@ const nomad::BindingHub& foreignHubContract0() {
             {"volume", "float", true, true},
         },
         {
+            {"isInScene", {}, "bool"},
             {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "Image"},

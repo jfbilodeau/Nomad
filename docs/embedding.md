@@ -4225,6 +4225,14 @@ Parse hook to bind these text APIs and the Game hub loaders; ModuleHost performs
 this automatically. Text measurement/rendering and shutdown invalidation are
 unchanged.
 
+`game.isInScene` is a parameterless bool function declared in the source `game`
+hub. It uses the existing Game scene context, including when called through
+nested functions or a separate caller VM; it does not select a scene or change
+execution context. Compile the declarations and bind the Game hub before using
+it. Native hosts can use `Game::isInScene(machine)`, and generated callers use
+`gameHub::invokeIsInScene(machine)`. Source hub calls fail after native Game
+shutdown.
+
 `game.volume` is a writable float property declared in the source `game` hub,
 not a dynamic variable. It reads and changes the existing master audio volume;
 values outside 0.0 to 1.0 retain the audio manager's clamping behavior.

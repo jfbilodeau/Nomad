@@ -12,6 +12,9 @@ open hub game
     ## The master game volume from 0.0 to 1.0. Values outside this range are clamped.
     foreign prop volume:float set
 
+    ## Returns true if this function is executing in a scene.
+    foreign fun isInScene return bool
+
     ## Creates a controllable instance of a preloaded sound effect.
     ## ---
     ## - audioName: Extensionless dotted resource name.
