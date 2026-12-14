@@ -7,6 +7,7 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/GameBindings.hpp>
 
 #include <nomad/game/resource/AudioObject.hpp>
 #include <nomad/game/resource/Texture.hpp>
@@ -62,6 +63,7 @@ inline void compileGameEntity(Runtime& runtime) {
     if (includeFont) {
         generated::game::bindImageMembers<Texture>(runtime);
         generated::game::bindGameHubMembers<Game>(runtime);
+        bindGameAudioSettings(runtime);
     }
 
     if (includeAudio) {

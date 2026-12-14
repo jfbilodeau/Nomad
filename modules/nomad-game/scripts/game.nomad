@@ -35,3 +35,11 @@ open hub game
     ## including repeated calls with the same name.
     foreign fun loadImage imageName:string return Image
 end
+
+open hub game.audio
+    ## Whether pausing the game automatically pauses playing sound effects.
+    foreign prop pauseAutomatically:bool set
+
+    ## The sound-effect volume from 0.0 to 1.0. Values outside this range are clamped.
+    foreign prop volume:float set
+end

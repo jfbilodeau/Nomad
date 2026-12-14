@@ -6,6 +6,7 @@ namespace nomad {
 
 class Runtime;
 
+void bindGameAudioSettings(Runtime& runtime);
 void bindGameTypes(Runtime& runtime);
 
 } // namespace nomad

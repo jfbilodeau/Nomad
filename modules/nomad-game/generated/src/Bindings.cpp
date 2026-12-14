@@ -3761,6 +3761,78 @@ void gameHub::setVolume(
 
 namespace {
 
+const nomad::BindingHub& hubContract1() {
+    static const nomad::BindingHub contract{
+        "game.audio",
+        {
+        },
+        {
+        },
+        {
+            {"pauseAutomatically", "bool", true, true},
+            {"volume", "float", true, true},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+game_audioHub::game_audioHub(
+    nomad::VirtualMachine& machine
+):
+    nomad::HubWrapper(bind(*machine.getRuntime()))
+{}
+
+const nomad::HubAdapter& game_audioHub::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(hubContract1());
+}
+
+nomad::NomadBoolean game_audioHub::getPauseAutomatically(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 0);
+
+    return value.getValue().getBooleanValue();
+}
+
+void game_audioHub::setPauseAutomatically(
+    nomad::VirtualMachine& machine,
+    nomad::NomadBoolean valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        0,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(0).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+nomad::NomadFloat game_audioHub::getVolume(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 1);
+
+    return value.getValue().getFloatValue();
+}
+
+void game_audioHub::setVolume(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        1,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(1).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+namespace {
+
 const nomad::BindingHub& delegateContract0() {
     static const nomad::BindingHub contract{
         "AudioCompletion",
@@ -4139,6 +4211,34 @@ const nomad::HubAdapter& gameForeignBindings::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getHubAdapter(foreignHubContract0());
 }
 
+namespace {
+
+const nomad::BindingHub& foreignHubContract1() {
+    static const nomad::BindingHub contract{
+        "game.audio",
+        {
+        },
+        {
+        },
+        {
+            {"pauseAutomatically", "bool", true, true},
+            {"volume", "float", true, true},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+const nomad::HubAdapter& game_audioForeignBindings::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract1());
+}
+
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
     return {
         compiler.deferType(BodyShapeBinding::typeReference()),
@@ -4192,6 +4292,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)Sprite::bind(runtime);
     (void)game_Entity::bind(runtime);
     (void)gameHub::bind(runtime);
+    (void)game_audioHub::bind(runtime);
     (void)AudioCompletion::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);
     (void)game_EntityCallback::bind(runtime);

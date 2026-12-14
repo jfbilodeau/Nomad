@@ -286,6 +286,58 @@ BOOST_AUTO_TEST_CASE(source_game_volume_shares_native_state_and_preserves_clampi
     BOOST_REQUIRE(context.getFirstError().has_value());
 }
 
+BOOST_AUTO_TEST_CASE(source_sound_effect_settings_share_existing_manager_without_retaining_the_caller) {
+    const TestDirectory directory("nomad_source_sound_effect_settings");
+    directory.write("text/text.csv", "key,en\ntitle,Test\n");
+    directory.write("scripts/main.nomad",
+        "hub soundSettingsStartup\n"
+        "volume = game.audio.volume\nautomaticPause = game.audio.pauseAutomatically\nend\n"
+        "assert soundSettingsStartup.volume == 1.0\nassert soundSettingsStartup.automaticPause\n"
+        "game.audio.volume = -0.5\nassert game.audio.volume == 0.0\n"
+        "game.audio.volume = 1.5\nassert game.audio.volume == 1.0\n"
+        "game.audio.volume = 0.25\ngame.audio.pauseAutomatically = false\n"
+        "assert !game.audio.pauseAutomatically\n"
+    );
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    GameOptions options;
+    options.resourcePath = directory.getPath().string();
+    options.audio.directories = std::vector<NomadPath>{};
+    options.sprites.directories = std::vector<NomadPath>{};
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    VirtualMachine machine(&runtime);
+    auto* game = createAudioGame(machine, std::move(options));
+    auto* audio = game->getResources()->getAudio();
+    BOOST_TEST(audio->getVolume() == 0.25);
+    BOOST_TEST(!audio->getAudioPauseAutomatically());
+    audio->setVolume(0.375);
+    audio->setAudioPauseAutomatically(true);
+    {
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("game.audio.volume", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 0.375);
+        BOOST_REQUIRE(interpreter.execute("game.audio.pauseAutomatically", context));
+        BOOST_TEST(context.getResult()->getValue().getBooleanValue());
+        BOOST_REQUIRE(interpreter.execute("game.audio.volume = 0.625", context));
+        BOOST_REQUIRE(interpreter.execute("game.audio.pauseAutomatically = false", context));
+    }
+
+    BOOST_TEST(audio->getVolume() == 0.625);
+    BOOST_TEST(!audio->getAudioPauseAutomatically());
+    BOOST_TEST(audio->getMasterVolume() == 1.0);
+    BOOST_TEST(audio->getMusicVolume() == 1.0);
+    BOOST_TEST(audio->getMusicPauseAutomatically());
+    generated::game::game_audioHub bindings(machine);
+    BOOST_TEST(bindings.getVolume(machine) == 0.625);
+    BOOST_TEST(!bindings.getPauseAutomatically(machine));
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_CHECK_THROW((void)bindings.getVolume(machine), NomadException);
+    BOOST_CHECK_THROW(bindings.setPauseAutomatically(machine, true), NomadException);
+}
+
 BOOST_AUTO_TEST_CASE(generated_audio_completion_retains_closures_without_the_caller_machine) {
     const TestDirectory directory("nomad_audio_generated_completion");
     directory.write("audio/hit.wav", makeWaveFile());

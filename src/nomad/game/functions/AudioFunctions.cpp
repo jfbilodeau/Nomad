@@ -3,6 +3,7 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
 
 #include <nomad/log/Logger.hpp>
@@ -14,6 +15,7 @@
 #include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/script/Closure.hpp>
+#include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -25,6 +27,12 @@ namespace nomad {
 
 namespace {
 
+AudioManager& getGameAudio(VirtualMachine& machine) {
+    auto& game = generated::game::GameHubInstance<Game>::getInstance(*machine.getRuntime()).getNative();
+
+    return *game.getResources()->getAudio();
+}
+
 template<typename Fn>
 void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
     try {
@@ -35,6 +43,29 @@ void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
 }
 
 } // namespace
+
+void bindGameAudioSettings(Runtime& runtime) {
+    const auto* volume = runtime.getHubProperty("game.audio.volume");
+    const auto* pauseAutomatically = runtime.getHubProperty("game.audio.pauseAutomatically");
+    if (volume == nullptr || pauseAutomatically == nullptr) {
+        throw GameException("Sound-effect settings require script-declared game.audio properties");
+    }
+
+    runtime.bindNativeFunction(volume->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setFloatResult(getGameAudio(*machine).getVolume());
+    });
+    runtime.bindNativeFunction(volume->getSetterCallableId(), [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).setVolume(machine->getFloatParameter(0));
+        });
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).getAudioPauseAutomatically());
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getSetterCallableId(), [](VirtualMachine* machine) {
+        getGameAudio(*machine).setAudioPauseAutomatically(machine->getBooleanParameter(0));
+    });
+}
 
 NomadFloat Game::getVolume(VirtualMachine&) const {
     return m_resourceManager->getAudio()->getMasterVolume();

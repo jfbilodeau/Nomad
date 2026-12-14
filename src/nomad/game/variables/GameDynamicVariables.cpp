@@ -17,34 +17,6 @@ void Game::initGameDynamicVariables() {
     log::debug("Initializing game dynamic variables");
 
     m_runtime->registerDynamicVariable(
-        "game.audio.volume",
-        [this](VirtualMachine* virtualMachine, const RuntimeValue& value) {
-            try {
-                m_resourceManager->getAudio()->setVolume(value.getFloatValue());
-            } catch (const AudioException& error) {
-                virtualMachine->fault(error.what());
-            }
-        },
-        [this](VirtualMachine* /*virtualMachine*/, RuntimeValue& value) {
-            value.setFloatValue(m_resourceManager->getAudio()->getVolume());
-        },
-        m_runtime->getFloatType(),
-        NomadDoc("The sound-effect volume from 0.0 to 1.0.")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "game.audio.pauseAutomatically",
-        [this](VirtualMachine* /*virtualMachine*/, const RuntimeValue& value) {
-            m_resourceManager->getAudio()->setAudioPauseAutomatically(value.getBooleanValue());
-        },
-        [this](VirtualMachine* /*virtualMachine*/, RuntimeValue& value) {
-            value.setBooleanValue(m_resourceManager->getAudio()->getAudioPauseAutomatically());
-        },
-        m_runtime->getBooleanType(),
-        NomadDoc("Whether pausing the game automatically pauses playing sound effects.")
-    );
-
-    m_runtime->registerDynamicVariable(
         "game.music.volume",
         [this](VirtualMachine* /*virtualMachine*/, const RuntimeValue& value) {
             m_resourceManager->getAudio()->setMusicVolume(value.getFloatValue());

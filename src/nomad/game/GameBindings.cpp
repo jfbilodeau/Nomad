@@ -18,6 +18,7 @@ namespace nomad {
 
 void bindGameTypes(Runtime& runtime) {
     generated::game::bindGameHubMembers<Game>(runtime);
+    bindGameAudioSettings(runtime);
     generated::game::bindImageMembers<Texture>(runtime);
     generated::game::bindPhysicsWorldMembers<PhysicsWorld>(runtime);
     generated::game::bindPhysicsBodyMembers<PhysicsBody>(runtime);

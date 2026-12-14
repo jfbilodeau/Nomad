@@ -3,6 +3,7 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/SceneObject.hpp>
 
@@ -240,6 +241,7 @@ void Game::initGameFunctions() {
 
 void Game::initGameFontFunctions() {
     generated::game::bindGameHubMembers<Game>(*m_runtime);
+    bindGameAudioSettings(*m_runtime);
 }
 
 generated::game::Font Game::loadFont(

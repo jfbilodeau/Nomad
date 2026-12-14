@@ -4243,6 +4243,16 @@ rendering. Native hosts can keep using `Game::setClearColor(Color)` and
 binding. Compile and bind the game declarations before hub access; access fails
 after the native Game is shut down.
 
+`game.audio.volume` and `game.audio.pauseAutomatically` are writable source
+properties for the existing sound-effect manager. Volume retains its 0.0 to 1.0
+clamping, and automatic pause retains the game's current pause/resume behavior.
+They do not change master or music settings.
+Native hosts bind these properties with `bindGameAudioSettings(runtime)` after
+the game sources are declared; `bindGameTypes(runtime)` and the existing module
+binding path include this step. Each call uses the caller VM to resolve the
+active game hub, retains neither the VM nor Game, and fails after Game shutdown.
+The existing `pauseAll`/`resumeAll`/`stopAll` functions are unchanged.
+
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
 bindings. Generated Audio handles wrap existing AudioObject instances and

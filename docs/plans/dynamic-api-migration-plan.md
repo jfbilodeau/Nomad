@@ -6322,6 +6322,52 @@ starting with sound-effect volume and automatic-pause settings. Discuss how that
 source hub binds its existing native owner before migrating the family; do not
 introduce duplicated audio state or another Game.
 
+##### Source sound-effect settings
+
+After review, the user approved migrating only game.audio.volume and
+game.audio.pauseAutomatically:
+
+- Extend the existing game.audio namespace with two documented writable foreign
+  properties in the game module source. Remove their dynamic registrations.
+- Bind existing source property callable IDs through the Runtime's native
+  callback API. Every call resolves the existing active Game through the caller
+  VM and delegates to its existing AudioManager.
+- Reuse existing volume clamping, AudioException-to-runtime-error translation,
+  and automatic-pause behavior. No new Game, service instance, stored VM,
+  ownership layer, duplicated audio state, or generator capability is added.
+- Shared host binding paths and directly dependent fixtures use
+  bindGameAudioSettings(Runtime&); source-only analysis still uses the normal
+  module declarations and contracts.
+- Focused coverage exercises source initialization, clamping, native/interpreter
+  state, a short-lived caller VM, master/music independence, generated access,
+  property metadata without dynamic aliases, and shutdown failures.
+- Existing pauseAll/resumeAll/stopAll functions and music/debug services remain
+  unchanged in this increment.
+
+Validation completed with GCC only:
+
+- Existing audio and bindings CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 133 assertions passed, covering source initialization,
+  clamping, live native/interpreter state, a short-lived caller VM, master/music
+  independence, generated access, shutdown failures, property membership without
+  dynamic aliases, automatic pause, and existing sound/music behavior.
+- All four selected CTests passed: audio, bindings, game startup, and packaged
+  graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source sound-effect properties.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after these two properties for review. Next move the existing three
+sound-effect control function declarations and documentation into the same
+source hub, preserving their native behavior. Music/debug remain separate
+reviewed slices.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

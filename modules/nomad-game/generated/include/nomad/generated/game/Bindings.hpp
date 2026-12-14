@@ -1166,6 +1166,28 @@ public:
     ) const;
 };
 
+class game_audioHub final : public nomad::HubWrapper {
+public:
+    game_audioHub(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::NomadBoolean getPauseAutomatically(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setPauseAutomatically(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getVolume(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVolume(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+};
+
 class AudioCompletion final : public nomad::CallbackTypeWrapper {
 public:
     explicit AudioCompletion(
@@ -2322,6 +2344,183 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
 
 }
 
+class game_audioForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadBoolean>
+    static void bindGetPauseAutomatically(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, nomad::NomadBoolean>
+    static void bindSetPauseAutomatically(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            std::invoke(function, valueArgument);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat>
+    static void bindGetVolume(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, nomad::NomadFloat>
+    static void bindSetVolume(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, valueArgument);
+        });
+    }
+
+};
+
+template<typename Native>
+concept Game_audioHubImplementation = std::destructible<Native> &&
+    requires {
+        static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&) const>(&Native::getPauseAutomatically);
+        static_cast<void (Native::*)(nomad::VirtualMachine&, nomad::NomadBoolean)>(&Native::setPauseAutomatically);
+        static_cast<nomad::NomadFloat (Native::*)(nomad::VirtualMachine&) const>(&Native::getVolume);
+        static_cast<void (Native::*)(nomad::VirtualMachine&, nomad::NomadFloat)>(&Native::setVolume);
+    };
+
+template<Game_audioHubImplementation Native>
+class Game_audioHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static Game_audioHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<Game_audioHubInstance*>(runtime.getMutableHub(runtime.getHubId("game.audio")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game.audio' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static Game_audioHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("game.audio").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<Game_audioHubInstance>(new Game_audioHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'game.audio'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'game.audio' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    Game_audioHubInstance(): nomad::Hub("game.audio", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<Game_audioHubImplementation Native>
+void bindGame_audioHubMembers(nomad::Runtime& runtime) {
+    const auto& adapter = game_audioForeignBindings::bind(runtime);
+    {
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = Game_audioHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getPauseAutomatically(*machine);
+            machine->setBooleanResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = Game_audioHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadBoolean>(machine, callable->getParameterOffset(0));
+            receiver.setPauseAutomatically(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& receiver = Game_audioHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            auto returnValue = receiver.getVolume(*machine);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getPropertyBinding(1).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = Game_audioHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            receiver.setVolume(*machine, valueArgument);
+        });
+    }
+
+}
+
 class gameForeignImplementation final {
 public:
     static nomad::NomadInteger getClearColor(
@@ -2364,6 +2563,24 @@ public:
     static ::nomad::generated::game::Image invokeLoadImage(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& imageNameArgument
+    );
+};
+
+class game_audioForeignImplementation final {
+public:
+    static nomad::NomadBoolean getPauseAutomatically(
+        nomad::VirtualMachine& machine
+    );
+    static void setPauseAutomatically(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    static nomad::NomadFloat getVolume(
+        nomad::VirtualMachine& machine
+    );
+    static void setVolume(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
     );
 };
 
