@@ -12,6 +12,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/CompilerConfiguration.hpp>
+#include <nomad/system/ModuleBindings.hpp>
 #include <nomad/system/Path.hpp>
 
 #ifdef _WIN32
@@ -84,7 +85,7 @@ ModuleHostImpl::~ModuleHostImpl() {
 
     for (auto module = m_modules.rbegin(); module != m_modules.rend(); ++module) {
         if ((*module)->bindingsRegistered) {
-            (*module)->tools.getBindings().releaseBindings();
+            (*module)->tools.getBindings()->releaseBindings();
         }
     }
     while (!m_modules.empty()) {
@@ -220,12 +221,6 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
     for (auto& loaded : m_modules) {
         try {
             loaded->library.get<ConfigureModuleFn>("configureModule")(&loaded->context, &loaded->callbacks);
-            const auto& bindings = loaded->tools.getBindings();
-            if (bindings.registerBindings || bindings.releaseBindings || bindings.bindImplementations) {
-                if (bindings.registerBindings == nullptr || bindings.releaseBindings == nullptr) {
-                    throw ModuleException("Invalid configured generated binding callbacks");
-                }
-            }
         } catch (const NomadBug&) {
             throw;
         } catch (const NomadException& error) {
@@ -257,14 +252,14 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
         for (const auto& loaded : m_modules) {
             auto* module = loaded.get();
             m_compiler->registerPhaseHook([module](CompilerContext* context, const CompilationPhase phase) {
-                const auto bindImplementations = module->tools.getBindings().bindImplementations;
+                auto* bindings = module->tools.getBindings();
                 if (
                     phase == CompilationPhase::Parse &&
                     !context->hasError() &&
-                    bindImplementations != nullptr
+                    bindings != nullptr
                 ) {
                     try {
-                        bindImplementations(module->tools.getRuntime());
+                        bindings->bindImplementations(module->tools.getRuntime());
                     } catch (const NomadBug&) {
                         throw;
                     } catch (const NomadException& error) {
@@ -280,13 +275,13 @@ void ModuleHostImpl::loadModules(const std::vector<ModuleManifest>& modules) {
             }
             if (!context->hasError()) {
                 for (const auto& module : m_modules) {
-                    const auto registerBindings = module->tools.getBindings().registerBindings;
-                    if (registerBindings == nullptr) {
+                    auto* bindings = module->tools.getBindings();
+                    if (bindings == nullptr) {
                         continue;
                     }
 
                     try {
-                        registerBindings(*m_runtime);
+                        bindings->registerBindings(*m_runtime);
                         module->bindingsRegistered = true;
                     } catch (const NomadBug&) {
                         throw;

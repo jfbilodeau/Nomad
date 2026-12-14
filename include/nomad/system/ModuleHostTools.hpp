@@ -10,8 +10,8 @@ namespace nomad {
 
 class Compiler;
 class Logger;
+class ModuleBindings;
 class Runtime;
-struct ModuleBindingCallbacks;
 struct ModulePackageContext;
 
 class ModuleHostTools {
@@ -27,7 +27,7 @@ public:
     [[nodiscard]] virtual Logger& getLogger() const = 0;
     virtual void requestExit(int status = 0) = 0;
     [[nodiscard]] virtual bool pollExit() = 0;
-    virtual void setBindings(ModuleBindingCallbacks bindings) = 0;
+    virtual void setBindings(ModuleBindings& bindings) = 0;
     virtual void setExitNotification(std::function<void()> notification) = 0;
     virtual void setResourceCheck(std::function<NomadString()> check) = 0;
     virtual void setPackageHandler(std::function<void(ModulePackageContext&)> handler) = 0;

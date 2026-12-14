@@ -255,13 +255,24 @@ Contract validation errors are compilation diagnostics and prevent startup.
 The same generated module entry automatically wires required foreign
 implementations during the existing parse phase, before function bodies need
 generic specializations. No handwritten bind-all call is required.
-Custom DLL hosts can obtain the `ModuleBindingCallbacks` table through
-`GetModuleBindingsFn`: call its non-null `bindImplementations(runtime)` callback
-after declaration collection and before parsing bodies, `registerBindings(runtime)` after successful
-compilation and `releaseBindings()` after runtime teardown, before unloading
-the DLL. Registration against a different Runtime without releasing the previous
-module state fails explicitly. Rebuild native modules and hosts together against
-the same SDK.
+Native modules provide a `ModuleBindings` instance through
+`context->tools.setBindings(bindings)` during `configureModule`.
+The generated `configureBindings(context)` helper supplies an implementation
+automatically. The host borrows it; the module must keep it alive through binding
+release and until its library is unloaded.
+
+Custom DLL hosts invoke the interface's `bindImplementations(runtime)` after
+declaration collection and before parsing bodies, and `registerBindings(runtime)`
+after successful compilation, including analysis. After successful registration,
+call `releaseBindings()` once during host teardown, after the Runtime and module
+callback objects are destroyed but before DLL unload. Release is `noexcept`
+and must not access the destroyed Runtime. These operations are binding support,
+not extra module lifecycle stages. Modules without binding support need not
+provide an instance.
+
+Registration against a different Runtime without releasing the previous module
+state fails explicitly. The former binding callback table is unsupported.
+Rebuild native modules and hosts together against the same SDK.
 
 Generated names live in `nomad::generated::<module-name>` with module hyphens
 changed to underscores. Qualified script type names use underscores in C++;
@@ -3622,10 +3633,10 @@ constants and metadata, covering hosts that do not explicitly shut them down.
 No friendship, reciprocal back-pointers, or shared lifetime records are needed.
 
 The game module consumes the generated header and binding source and supplies
-the normal `ModuleBindingCallbacks` table in C++. Its native-binding callback is
-`bindGameHubMembers<Game>` rather than the generated static implementation
-entry points. Registration, Parse-phase binding, and once-only Nomad
-initialization still use the existing lifecycle.
+a `ModuleBindings` implementation in C++. It binds its existing native resource
+members and uses the generated contract registration and release operations.
+Registration, Parse-phase binding, and once-only Nomad initialization still use
+the existing lifecycle.
 
 Hub-member registration reports an invalid or unregistered owner ID as
 `Cannot register hub member '<name>': invalid hub` before validating the member
@@ -3786,14 +3797,13 @@ a runtime nor a compiler; accessing either through the tools raises
 the host's runtime and logger in supported sessions. Shutdown callbacks run
 before the compiler and runtime
 are destroyed, and both are destroyed before module libraries are unloaded.
-Generated binding-release callbacks run after host execution state and module
+Binding-release methods run after host execution state and module
 callback objects are destroyed but before DLL unload. They only clear borrowed
 module state; they must not access the already-destroyed Runtime.
 
 Each native module exports only
 `configureModule(ModuleContext*, ModuleCallbacks*)`. It configures the host and
-supplies three optional callbacks for the remaining lifecycle stages:
-
+supplies three optional callbacks for the remaining lifecycle stages.
 The four stages are:
 
 - `configureModule` (the export): configure runtime APIs, compiler extensions,
@@ -3806,7 +3816,9 @@ The former `registerModule` and `getModuleBindings` exports are unsupported.
 `ModuleContext` contains configuration data, paths, arguments, project metadata,
 and a borrowed `ModuleHostTools& tools`. The host owns these tools and keeps
 them available through shutdown; modules must not retain them beyond the host
-session. Generated binding helpers use `context->tools.setBindings(...)`.
+session. Generated binding helpers use `context->tools.setBindings(...)` to
+provide a borrowed `ModuleBindings` interface, kept alive by the module through
+binding release before library unload.
 Compiler extensions use `context->tools.getCompiler().registerPhaseHook(...)`
 directly rather than a second table of module compiler-phase callbacks.
 Optional exit notification, resource checks, and packaging services are

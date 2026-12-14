@@ -3,15 +3,28 @@
 #include <nomad/generated/core/Bindings.hpp>
 
 #include <nomad/system/Module.hpp>
+#include <nomad/system/ModuleBindings.hpp>
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
 namespace nomad::generated::core {
 
 void configureBindings(nomad::ModuleContext& context) {
-    context.tools.setBindings({
-        nomad::generated::core::registerBindings,
-        nomad::generated::core::releaseBindings
-    });
+    class Bindings final : public nomad::ModuleBindings {
+    public:
+        void bindImplementations(nomad::Runtime&) override {
+        }
+
+        void registerBindings(nomad::Runtime& runtime) override {
+            nomad::generated::core::registerBindings(runtime);
+        }
+
+        void releaseBindings() noexcept override {
+            nomad::generated::core::releaseBindings();
+        }
+    };
+
+    static auto bindings = Bindings{};
+    context.tools.setBindings(bindings);
 }
 
 } // namespace nomad::generated::core

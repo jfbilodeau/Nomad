@@ -57,4 +57,4 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/math.no
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/system.nomad]] "b67fc66aff36a3d999f8339de5b3bc3b6c3a1368")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/system/Bindings.hpp]] "63b525f2c47690998632fb7ba430e824008fb0f0")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "c1ffbce3ef268e54ad96c8df25fbfb3d6a2bcaba")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "c99e03e0f585196bda74d068a9e3dbed64c3f197")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "13eaee5ecc38fdb8e5a840ac3e6dfb87cb10e1b8")

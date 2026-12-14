@@ -1182,7 +1182,8 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
     binding::renderWrapperBindings(model, header, source);
     std::ostringstream moduleSource;
     moduleSource << "// " << generatedMarker << "\n\n#include <" << includePath << ">\n\n"
-        "#include <nomad/system/Module.hpp>\n\n";
+        "#include <nomad/system/Module.hpp>\n"
+        "#include <nomad/system/ModuleBindings.hpp>\n\n";
     if (requiredImplementations) {
         moduleSource << "namespace " << scope << " {\n\n";
         binding::renderForeignImplementations(model, header, moduleSource);
@@ -1248,11 +1249,25 @@ std::vector<BindingOutput> renderModuleBindings(const BindingModel& model) {
         "#if !defined(NOMAD_EMBEDDED_BINDINGS)\n"
         "namespace " << scope << " {\n\n"
         "void configureBindings(nomad::ModuleContext& context) {\n"
-        "    context.tools.setBindings({\n"
-        "        " << scope << "::registerBindings,\n"
-        "        " << scope << "::releaseBindings"
-        << (requiredImplementations ? ",\n        " + scope + "::bindForeignImplementations" : "") <<
-        "\n    });\n}\n\n} // namespace " << scope << "\n"
+        "    class Bindings final : public nomad::ModuleBindings {\n"
+        "    public:\n"
+        "        void bindImplementations(nomad::Runtime&" << (requiredImplementations ? " runtime" : "") << ") override {\n";
+    if (requiredImplementations) {
+        moduleSource << "            " << scope << "::bindForeignImplementations(runtime);\n";
+    }
+
+    moduleSource <<
+        "        }\n\n"
+        "        void registerBindings(nomad::Runtime& runtime) override {\n"
+        "            " << scope << "::registerBindings(runtime);\n"
+        "        }\n\n"
+        "        void releaseBindings() noexcept override {\n"
+        "            " << scope << "::releaseBindings();\n"
+        "        }\n"
+        "    };\n\n"
+        "    static auto bindings = Bindings{};\n"
+        "    context.tools.setBindings(bindings);\n"
+        "}\n\n} // namespace " << scope << "\n"
         "#endif\n";
     auto inventory = NomadString("# ") + generatedMarker +
         "\n# Include explicitly from a consuming target; this file never runs the generator.\n"

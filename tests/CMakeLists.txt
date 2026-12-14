@@ -154,7 +154,11 @@ target_compile_definitions(
     NOMAD_TEST_WRAPPER_MODULE_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/modules/wrapper-fixture"
 )
 
-add_library(nomad-module-fixture SHARED ModuleFixture.cpp NativeCounterObject.cpp)
+add_library(nomad-module-fixture SHARED
+    FixtureModuleBindings.cpp
+    ModuleFixture.cpp
+    NativeCounterObject.cpp
+)
 target_include_directories(nomad-module-fixture PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(nomad-module-fixture PROPERTIES OUTPUT_NAME "fixture.nomad")
 if(WIN32)

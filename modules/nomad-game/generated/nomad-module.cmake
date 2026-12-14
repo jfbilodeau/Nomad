@@ -83,4 +83,4 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectang
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/sprite.nomad]] "c272acfbf99ae9de2f19707ee41b83e91fee70ee")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[include/nomad/generated/game/Bindings.hpp]] "bc23e2f64b437cf370ad911d0fe9a2aae6d4166f")
 _nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/Bindings.cpp]] "04e24dc52b3d2d2310bd4aa404200ddfe244f23f")
-_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "dd57139620e1fb3546dc56ac60422cd4ddc7eb5a")
+_nomad_check_binding_file("${CMAKE_CURRENT_LIST_DIR}" [[src/ModuleBindings.cpp]] "d49c119a3960b1dcd78c4b54c89a94c5ecbdf9dc")

@@ -4,14 +4,9 @@
 
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameConfiguration.hpp>
+#include <nomad/game/GameModuleBindings.hpp>
 #include <nomad/game/GamePackaging.hpp>
 #include <nomad/game/GameResourceCheck.hpp>
-#include <nomad/game/PhysicsBody.hpp>
-#include <nomad/game/PhysicsWorld.hpp>
-
-#include <nomad/game/resource/AudioObject.hpp>
-#include <nomad/game/resource/FontObject.hpp>
-#include <nomad/game/resource/Texture.hpp>
 
 #include <nomad/generated/game/Bindings.hpp>
 
@@ -96,25 +91,11 @@ int runModule(nomad::Game& game) {
     return 0;
 }
 
-void bindGameImplementations(nomad::Runtime& runtime) {
-    auto& game = nomad::generated::game::GameHubInstance<nomad::Game>::getInstance(runtime).getNative();
-    nomad::generated::game::bindImageMembers<nomad::Texture>(runtime);
-    nomad::generated::game::bindPhysicsWorldMembers<nomad::PhysicsWorld>(runtime);
-    nomad::generated::game::bindPhysicsBodyMembers<nomad::PhysicsBody>(runtime);
-    nomad::generated::game::bindFontMembers<nomad::FontObject>(runtime);
-    nomad::generated::game::bindAudioMembers<nomad::AudioObject>(runtime);
-    game.registerBodyFunctions();
-    game.registerFontFunctions();
-}
-
 } // namespace
 
 NOMAD_MODULE_EXPORT void configureModule(nomad::ModuleContext* context, nomad::ModuleCallbacks* callbacks) noexcept(false) {
-    context->tools.setBindings({
-        nomad::generated::game::registerBindings,
-        nomad::generated::game::releaseBindings,
-        bindGameImplementations
-    });
+    static auto bindings = nomad::GameModuleBindings{};
+    context->tools.setBindings(bindings);
     context->tools.setPackageHandler(packageModule);
     if (context->mode == nomad::ModuleMode::Packaging) {
         return;

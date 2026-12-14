@@ -2,6 +2,7 @@
 
 #include <nomad/system/Module.hpp>
 
+#include <FixtureModuleBindings.hpp>
 #include <NativeCounterObject.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
@@ -21,6 +22,8 @@
 #include <memory>
 
 namespace {
+
+std::unique_ptr<nomad::test::FixtureModuleBindings> s_bindings;
 
 void record(const nomad::ModuleContext* context, const char* event) {
     std::ofstream stream(context->projectDirectory / "module-events.txt", std::ios::app);
@@ -96,8 +99,12 @@ NOMAD_MODULE_EXPORT void configureModule(nomad::ModuleContext* context, nomad::M
     if (context->configuration->getBoolean("fixture.fail-registration").value_or(false)) {
         throw nomad::NomadException("Requested registration failure");
     }
-    if (context->configuration->getBoolean("fixture.invalid-bindings").value_or(false)) {
-        context->tools.setBindings({[](nomad::Runtime&) {}});
+    if (context->configuration->getBoolean("fixture.binding-events").value_or(false)) {
+        s_bindings = std::make_unique<nomad::test::FixtureModuleBindings>(
+            context->projectDirectory,
+            context->configuration->getString("fixture.binding-failure").value_or("")
+        );
+        context->tools.setBindings(*s_bindings);
     }
 
     auto state = std::make_shared<FixtureState>();

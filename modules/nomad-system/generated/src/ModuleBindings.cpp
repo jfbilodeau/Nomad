@@ -3,6 +3,7 @@
 #include <nomad/generated/system/Bindings.hpp>
 
 #include <nomad/system/Module.hpp>
+#include <nomad/system/ModuleBindings.hpp>
 
 namespace nomad::generated::system {
 
@@ -340,11 +341,23 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 namespace nomad::generated::system {
 
 void configureBindings(nomad::ModuleContext& context) {
-    context.tools.setBindings({
-        nomad::generated::system::registerBindings,
-        nomad::generated::system::releaseBindings,
-        nomad::generated::system::bindForeignImplementations
-    });
+    class Bindings final : public nomad::ModuleBindings {
+    public:
+        void bindImplementations(nomad::Runtime& runtime) override {
+            nomad::generated::system::bindForeignImplementations(runtime);
+        }
+
+        void registerBindings(nomad::Runtime& runtime) override {
+            nomad::generated::system::registerBindings(runtime);
+        }
+
+        void releaseBindings() noexcept override {
+            nomad::generated::system::releaseBindings();
+        }
+    };
+
+    static auto bindings = Bindings{};
+    context.tools.setBindings(bindings);
 }
 
 } // namespace nomad::generated::system

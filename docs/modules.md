@@ -90,7 +90,18 @@ The host creates, owns, and passes its execution VM to pre-run and run; modules
 only borrow it. Analysis and packaging do not invoke these execution callbacks.
 Generated bindings supply a namespaced `configureBindings(context)` helper for
 the module to call during configuration, not a separate export.
+It provides a module-owned `ModuleBindings` implementation through
+`context.tools.setBindings(bindings)`. The host borrows the instance; keep it
+alive through binding release and until the module library is unloaded.
 The former `registerModule` and `getModuleBindings` exports are unsupported.
+
+Binding support is separate from the four lifecycle stages. The host invokes
+`bindImplementations(Runtime&)` after declarations and before parsing bodies,
+then `registerBindings(Runtime&)` after successful compilation, including
+analysis. Following successful registration, `releaseBindings() noexcept` runs
+once at host teardown, after Runtime and callback destruction and before library
+unload; it must not access the destroyed Runtime. Modules without binding support
+do not provide an instance.
 
 Compiler hooks use the supplied Compiler's extension API. Exit notifications,
 resource checks, and packaging are optional configuration services, not

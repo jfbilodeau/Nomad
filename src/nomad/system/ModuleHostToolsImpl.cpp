@@ -57,8 +57,8 @@ bool ModuleHostToolsImpl::pollExit() {
     return m_pollExit();
 }
 
-void ModuleHostToolsImpl::setBindings(const ModuleBindingCallbacks bindings) {
-    m_bindings = bindings;
+void ModuleHostToolsImpl::setBindings(ModuleBindings& bindings) {
+    m_bindings = &bindings;
 }
 
 void ModuleHostToolsImpl::setExitNotification(std::function<void()> notification) {
@@ -73,7 +73,7 @@ void ModuleHostToolsImpl::setPackageHandler(std::function<void(ModulePackageCont
     m_packageHandler = std::move(handler);
 }
 
-const ModuleBindingCallbacks& ModuleHostToolsImpl::getBindings() const {
+ModuleBindings* ModuleHostToolsImpl::getBindings() const {
     return m_bindings;
 }
 

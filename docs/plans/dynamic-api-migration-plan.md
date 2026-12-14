@@ -6130,6 +6130,62 @@ the approved ModuleBindings interface, keeping bind implementations, validate
 generated contracts, and release borrowed binding state separate from lifecycle
 callbacks and preserving their distinct timing.
 
+##### Module binding interface
+
+The user approved continuing with the binding-interface increment after review
+of the context/tool split.
+
+The increment replaces ModuleBindingCallbacks and its function-pointer aliases
+with ModuleBindings, separate from the four lifecycle stages:
+
+- Modules supply a module-owned implementation through
+  ModuleHostTools::setBindings(ModuleBindings&). The host borrows it through
+  binding release before library unload. Modules without binding support do not
+  supply an instance.
+- bindImplementations(Runtime&) remains a Parse-phase operation, after source
+  declarations and before parsing bodies. registerBindings(Runtime&) validates
+  generated contracts after successful compilation, including VM-less analysis.
+- releaseBindings() remains noexcept and runs once following successful
+  registration, after Runtime and callback teardown and before DLL unload.
+  Binding implementations must not access the destroyed Runtime during release.
+- Generated configureBindings helpers provide the interface automatically.
+  Game supplies a dedicated implementation using its existing native resource
+  member binding and generated contract registration/release operations.
+- Pure virtual operations replace nullable callback validation. The obsolete
+  callback table/header and aliases are removed rather than retained as shims.
+- Focused native fixture cases exercise real source-declared foreign function
+  binding, application/analysis ordering, post-callback release, and binding or
+  validation failures preventing execution without releasing unregistered state.
+- The host still supplies the execution VM to pre-run/run; no execution,
+  compiler-sealing, package, or source-language behavior is added.
+
+Validation completed with GCC only:
+
+- The existing bindings and tooling CTests passed directly before changes.
+- The language/generator, native modules, nomad_test, CLI, and runtime targets
+  built successfully.
+- Seven focused cases and 58 assertions passed, covering application/analysis
+  interface dispatch and ordering, real foreign function execution, failure
+  diagnostics, post-callback release, generated binding state between sessions,
+  unchanged lifecycle order, and explicit host-VM execution.
+- All five selected CTests passed: bindings and tooling unit shards, native
+  binding build contracts, module/runtime integration, and packaged graphical
+  smoke.
+- The ordinary Nomad suite passed 136 cases and 619 expectations.
+- The package-smoke consuming project passed normal checking and sprite
+  resource analysis.
+- All six regenerated binding inventories passed freshness checks. The removed
+  callback table and aliases have no remaining code or public guide references.
+- Refreshed documentation staging, strict MkDocs validation, and changed-file
+  whitespace checks passed. Temporary build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this increment for review. The requested module-interface cleanup is
+then complete within its approved scope. Next review the remaining dotted and
+dynamic Game APIs and agree a small source class/hub migration, preferring Nomad
+implementations and retaining native code only where host services or resource
+ownership require it.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

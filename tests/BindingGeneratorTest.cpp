@@ -157,7 +157,8 @@ BOOST_AUTO_TEST_CASE(generation_is_deterministic_and_preserves_unchanged_files) 
     BOOST_TEST(first[3].content.find("NOMAD_MODULE_EXPORT") == NomadString::npos);
     BOOST_TEST(first[3].content.find("getModuleBindings") == NomadString::npos);
     BOOST_TEST(first[3].content.find("void configureBindings(nomad::ModuleContext& context)") != NomadString::npos);
-    BOOST_TEST(first[3].content.find("context.tools.setBindings({") != NomadString::npos);
+    BOOST_TEST(first[3].content.find("class Bindings final : public nomad::ModuleBindings") != NomadString::npos);
+    BOOST_TEST(first[3].content.find("context.tools.setBindings(bindings)") != NomadString::npos);
     BOOST_TEST(first[1].content.find("Settings::bind(runtime)") != NomadString::npos);
     const auto header = fixture.getDirectory() / "generated" / first[0].path;
     const auto timestamp = std::filesystem::last_write_time(header);

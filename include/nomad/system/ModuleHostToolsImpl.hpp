@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <nomad/system/ModuleBindingCallbacks.hpp>
 #include <nomad/system/ModuleHostTools.hpp>
 
 namespace nomad {
@@ -22,12 +21,12 @@ public:
     [[nodiscard]] Logger& getLogger() const override;
     void requestExit(int status = 0) override;
     [[nodiscard]] bool pollExit() override;
-    void setBindings(ModuleBindingCallbacks bindings) override;
+    void setBindings(ModuleBindings& bindings) override;
     void setExitNotification(std::function<void()> notification) override;
     void setResourceCheck(std::function<NomadString()> check) override;
     void setPackageHandler(std::function<void(ModulePackageContext&)> handler) override;
 
-    [[nodiscard]] const ModuleBindingCallbacks& getBindings() const;
+    [[nodiscard]] ModuleBindings* getBindings() const;
     [[nodiscard]] const std::function<void()>& getExitNotification() const;
     [[nodiscard]] const std::function<NomadString()>& getResourceCheck() const;
     [[nodiscard]] const std::function<void(ModulePackageContext&)>& getPackageHandler() const;
@@ -39,7 +38,7 @@ private:
     Logger& m_logger;
     std::function<void(int)> m_requestExit;
     std::function<bool()> m_pollExit;
-    ModuleBindingCallbacks m_bindings;
+    ModuleBindings* m_bindings = nullptr;
     std::function<void()> m_exitNotification;
     std::function<NomadString()> m_resourceCheck;
     std::function<void(ModulePackageContext&)> m_packageHandler;

@@ -38,6 +38,7 @@
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <nomad/system/ModuleBindings.hpp>
 #include <nomad/system/ModuleHost.hpp>
 #include <nomad/system/ModuleHostToolsImpl.hpp>
 #include <nomad/system/ModulePackageToolsImpl.hpp>
@@ -220,8 +221,8 @@ BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_bet
     };
     ModuleCallbacks callbacks;
     library.get<ConfigureModuleFn>("configureModule")(&configuration, &callbacks);
-    const auto registerBindings = tools.getBindings().registerBindings;
-    BOOST_REQUIRE(registerBindings != nullptr);
+    auto* bindings = tools.getBindings();
+    BOOST_REQUIRE(bindings != nullptr);
     for (auto attempt = 0; attempt < 2; ++attempt) {
         auto& host = fixture.start(modules);
         BOOST_TEST(host.getVirtualMachine() == nullptr);
@@ -232,7 +233,7 @@ BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_bet
         BOOST_REQUIRE_MESSAGE(result.succeeded(),
             (result.diagnostics.empty() ? "" : formatDiagnostic(result.diagnostics.front())));
         BOOST_CHECK_EXCEPTION(
-            registerBindings(independent),
+            bindings->registerBindings(independent),
             NomadException,
             [](const NomadException& error) {
                 return NomadStringView(error.what()).find("already belong to another runtime") != NomadStringView::npos;
@@ -240,7 +241,7 @@ BOOST_AUTO_TEST_CASE(generated_dll_bindings_register_in_analysis_and_release_bet
         );
         fixture.reset();
         BOOST_CHECK_EXCEPTION(
-            registerBindings(independent),
+            bindings->registerBindings(independent),
             NomadException,
             [](const NomadException& error) {
                 return NomadStringView(error.what()).find("missing class or struct") != NomadStringView::npos;
@@ -4441,18 +4442,60 @@ BOOST_AUTO_TEST_CASE(missing_registration_entry_is_an_explicit_startup_failure) 
     );
 }
 
-BOOST_AUTO_TEST_CASE(invalid_configured_binding_callbacks_are_an_explicit_startup_failure) {
-    const TestDirectory directory("nomad_host_invalid_configured_bindings");
-    const auto configuration = NomadConfiguration::parse("[fixture]\ninvalid-bindings = true\n");
-    BOOST_CHECK_EXCEPTION(
-        (void)ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Analysis),
-        ModuleException,
-        [](const auto& error) {
-            return NomadStringView(error.what()).find("Invalid configured generated binding callbacks") !=
-                NomadStringView::npos;
-        }
+BOOST_AUTO_TEST_CASE(module_binding_interface_preserves_compilation_and_release_order) {
+    const auto source = NomadString(
+        "open hub fixture\nforeign fun boundValue return int\nend\n"
+        "assert fixture.boundValue == 42\nfixture.exit\n"
     );
-    BOOST_TEST(events(directory).find("shutdown\n") != NomadString::npos);
+    for (const auto mode : {ModuleMode::Application, ModuleMode::Analysis}) {
+        const TestDirectory directory("nomad_host_binding_interface_order");
+        const auto configuration = NomadConfiguration::parse("[fixture]\nbinding-events = true\n");
+        {
+            auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, mode);
+            BOOST_TEST(events(directory) == "register\n");
+            BOOST_REQUIRE(compileFixture(
+                *host,
+                mode == ModuleMode::Analysis ? CompilationTarget::Analysis : CompilationTarget::Executable,
+                source
+            ));
+            BOOST_TEST(events(directory).find("release\n") == NomadString::npos);
+            if (mode == ModuleMode::Application) {
+                BOOST_TEST(host->run() == 7);
+            }
+        }
+
+        BOOST_TEST(events(directory) == (mode == ModuleMode::Application ?
+            "register\npreParse\nbind\nemit\ncompleted\nvalidate\nrun\nbinding-invoked\nexit\nshutdown\ndestroy\nrelease\n" :
+            "register\npreParse\nbind\ncompleted\nvalidate\nshutdown\ndestroy\nrelease\n"));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(module_binding_failures_prevent_execution_without_releasing_unregistered_state) {
+    for (const auto* failure : {"bind", "validate"}) {
+        const TestDirectory directory("nomad_host_binding_interface_failure");
+        const auto configuration = NomadConfiguration::parse(
+            "[fixture]\nbinding-events = true\nbinding-failure = '" + NomadString(failure) + "'\n"
+        );
+        auto host = ModuleHost::create(configuration, directory.getPath(), fixtureModules(), {}, ModuleMode::Application);
+        const auto result = host->compileSources(
+            SourceBatch{{{"init", {"init.nomad",
+                "open hub fixture\nforeign fun boundValue return int\nend\nfixture.exit\n"
+            }}}, {}},
+            CompilationTarget::Executable
+        );
+        BOOST_TEST(!result.succeeded());
+        const auto expected = NomadStringView(failure) == "bind" ?
+            "Requested implementation binding failure" : "Requested binding validation failure";
+        BOOST_TEST(std::ranges::any_of(result.diagnostics, [expected](const CompilerDiagnostic& diagnostic) {
+            return diagnostic.message.find(expected) != NomadString::npos;
+        }));
+        BOOST_CHECK_THROW((void)host->run(), ModuleException);
+        host.reset();
+        const auto recorded = events(directory);
+        BOOST_TEST(recorded.find("release\n") == NomadString::npos);
+        BOOST_TEST(recorded.find("\nrun\n") == NomadString::npos);
+        BOOST_TEST(recorded.ends_with("shutdown\ndestroy\n"));
+    }
 }
 
 BOOST_AUTO_TEST_CASE(module_arguments_are_provided_during_registration) {

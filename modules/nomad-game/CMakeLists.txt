@@ -28,6 +28,7 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/GameEventQueue.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GameExecutionContext.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GameModule.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/game/GameModuleBindings.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GamePackaging.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GameResourceCheck.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/GameStatementParsers.cpp

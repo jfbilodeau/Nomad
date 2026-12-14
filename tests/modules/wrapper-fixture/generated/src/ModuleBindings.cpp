@@ -3,15 +3,28 @@
 #include <nomad/generated/wrapper-fixture/Bindings.hpp>
 
 #include <nomad/system/Module.hpp>
+#include <nomad/system/ModuleBindings.hpp>
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
 namespace nomad::generated::wrapper_fixture {
 
 void configureBindings(nomad::ModuleContext& context) {
-    context.tools.setBindings({
-        nomad::generated::wrapper_fixture::registerBindings,
-        nomad::generated::wrapper_fixture::releaseBindings
-    });
+    class Bindings final : public nomad::ModuleBindings {
+    public:
+        void bindImplementations(nomad::Runtime&) override {
+        }
+
+        void registerBindings(nomad::Runtime& runtime) override {
+            nomad::generated::wrapper_fixture::registerBindings(runtime);
+        }
+
+        void releaseBindings() noexcept override {
+            nomad::generated::wrapper_fixture::releaseBindings();
+        }
+    };
+
+    static auto bindings = Bindings{};
+    context.tools.setBindings(bindings);
 }
 
 } // namespace nomad::generated::wrapper_fixture

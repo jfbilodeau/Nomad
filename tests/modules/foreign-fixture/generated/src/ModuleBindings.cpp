@@ -3,6 +3,7 @@
 #include <nomad/generated/foreign-fixture/Bindings.hpp>
 
 #include <nomad/system/Module.hpp>
+#include <nomad/system/ModuleBindings.hpp>
 
 namespace nomad::generated::foreign_fixture {
 
@@ -429,11 +430,23 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 namespace nomad::generated::foreign_fixture {
 
 void configureBindings(nomad::ModuleContext& context) {
-    context.tools.setBindings({
-        nomad::generated::foreign_fixture::registerBindings,
-        nomad::generated::foreign_fixture::releaseBindings,
-        nomad::generated::foreign_fixture::bindForeignImplementations
-    });
+    class Bindings final : public nomad::ModuleBindings {
+    public:
+        void bindImplementations(nomad::Runtime& runtime) override {
+            nomad::generated::foreign_fixture::bindForeignImplementations(runtime);
+        }
+
+        void registerBindings(nomad::Runtime& runtime) override {
+            nomad::generated::foreign_fixture::registerBindings(runtime);
+        }
+
+        void releaseBindings() noexcept override {
+            nomad::generated::foreign_fixture::releaseBindings();
+        }
+    };
+
+    static auto bindings = Bindings{};
+    context.tools.setBindings(bindings);
 }
 
 } // namespace nomad::generated::foreign_fixture

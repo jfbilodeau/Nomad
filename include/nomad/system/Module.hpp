@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <nomad/system/ModuleBindingCallbacks.hpp>
 #include <nomad/system/ModuleContext.hpp>
 #include <nomad/system/ModulePackageContext.hpp>
 

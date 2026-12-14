@@ -3,6 +3,7 @@
 #include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/system/Module.hpp>
+#include <nomad/system/ModuleBindings.hpp>
 
 namespace nomad::generated::game {
 
@@ -61,11 +62,23 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 namespace nomad::generated::game {
 
 void configureBindings(nomad::ModuleContext& context) {
-    context.tools.setBindings({
-        nomad::generated::game::registerBindings,
-        nomad::generated::game::releaseBindings,
-        nomad::generated::game::bindForeignImplementations
-    });
+    class Bindings final : public nomad::ModuleBindings {
+    public:
+        void bindImplementations(nomad::Runtime& runtime) override {
+            nomad::generated::game::bindForeignImplementations(runtime);
+        }
+
+        void registerBindings(nomad::Runtime& runtime) override {
+            nomad::generated::game::registerBindings(runtime);
+        }
+
+        void releaseBindings() noexcept override {
+            nomad::generated::game::releaseBindings();
+        }
+    };
+
+    static auto bindings = Bindings{};
+    context.tools.setBindings(bindings);
 }
 
 } // namespace nomad::generated::game
