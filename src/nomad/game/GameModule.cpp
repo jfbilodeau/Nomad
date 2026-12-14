@@ -47,6 +47,7 @@ nomad::GameOptions getGameOptions(const nomad::ModuleContext& context) {
     options.sprites.missingDirectoriesAllowed = options.audio.missingDirectoriesAllowed;
     auto hasDebug = false;
     auto hasNoDebug = false;
+
     for (const auto& argument : context.arguments) {
         if (argument == "--") {
             break;
@@ -54,12 +55,15 @@ nomad::GameOptions getGameOptions(const nomad::ModuleContext& context) {
         hasDebug = hasDebug || argument == "--debug";
         hasNoDebug = hasNoDebug || argument == "--no-debug";
     }
+
     if (hasDebug && hasNoDebug) {
         throw nomad::GameException("--debug and --no-debug cannot be used together");
     }
+
     if (hasDebug || hasNoDebug) {
         options.debug = hasDebug;
     }
+
     return options;
 }
 
@@ -88,7 +92,8 @@ int runModule(nomad::Game& game) {
     game.executeEntry();
     game.onEntryExecuted();
     game.run();
-    return 0;
+
+    return EXIT_SUCCESS;
 }
 
 } // namespace
@@ -97,11 +102,15 @@ NOMAD_MODULE_EXPORT void configureModule(nomad::ModuleContext* context, nomad::M
     static auto bindings = nomad::GameModuleBindings{};
     context->tools.setBindings(bindings);
     context->tools.setPackageHandler(packageModule);
+
     if (context->mode == nomad::ModuleMode::Packaging) {
         return;
     }
+
     auto* game = &createGame(*context);
+
     auto& hub = nomad::generated::game::GameHubInstance<nomad::Game>::getInstance(context->tools.getRuntime());
+
     callbacks->shutdown = [&hub] { hub.shutdown(); };
     context->tools.setResourceCheck([context] { return nomad::checkGameResources(*context); });
     callbacks->preRun = [game, mode = context->mode](nomad::VirtualMachine& machine) {
