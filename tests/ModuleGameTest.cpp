@@ -789,7 +789,7 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 
     const auto* gameHub = runtime.getHub(runtime.getHubId("game"));
     BOOST_REQUIRE(gameHub != nullptr);
-    for (const auto* name : {"name", "organization", "volume"}) {
+    for (const auto* name : {"clearColor", "name", "organization", "volume"}) {
         const auto qualifiedName = "game." + NomadString(name);
         const auto* member = gameHub->getMember(name);
         BOOST_REQUIRE(member != nullptr);

@@ -3604,6 +3604,7 @@ const nomad::BindingHub& hubContract0() {
         {
         },
         {
+            {"clearColor", "int", true, true},
             {"name", "string", true, true},
             {"organization", "string", true, true},
             {"volume", "float", true, true},
@@ -3632,10 +3633,29 @@ const nomad::HubAdapter& gameHub::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getHubAdapter(hubContract0());
 }
 
-nomad::NomadString gameHub::getName(
+nomad::NomadInteger gameHub::getClearColor(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::HubWrapper::getPropertyValue(machine, 0);
+
+    return value.getValue().getIntegerValue();
+}
+
+void gameHub::setClearColor(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        0,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(0).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+nomad::NomadString gameHub::getName(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 1);
 
     return value.getValue().getStringObject()->getString();
 }
@@ -3646,15 +3666,15 @@ void gameHub::setName(
 ) {
     nomad::HubWrapper::setPropertyValue(
         machine,
-        0,
-        nomad::makeBindingStringValue(*getAdapter().getPropertyBinding(0).valueType, valueArgument)
+        1,
+        nomad::makeBindingStringValue(*getAdapter().getPropertyBinding(1).valueType, valueArgument)
     );
 }
 
 nomad::NomadString gameHub::getOrganization(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::HubWrapper::getPropertyValue(machine, 1);
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 2);
 
     return value.getValue().getStringObject()->getString();
 }
@@ -3665,15 +3685,15 @@ void gameHub::setOrganization(
 ) {
     nomad::HubWrapper::setPropertyValue(
         machine,
-        1,
-        nomad::makeBindingStringValue(*getAdapter().getPropertyBinding(1).valueType, valueArgument)
+        2,
+        nomad::makeBindingStringValue(*getAdapter().getPropertyBinding(2).valueType, valueArgument)
     );
 }
 
 nomad::NomadFloat gameHub::getVolume(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::HubWrapper::getPropertyValue(machine, 2);
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 3);
 
     return value.getValue().getFloatValue();
 }
@@ -3684,8 +3704,8 @@ void gameHub::setVolume(
 ) {
     nomad::HubWrapper::setPropertyValue(
         machine,
-        2,
-        nomad::InterpreterValue(getAdapter().getPropertyBinding(2).valueType, nomad::RuntimeValue{valueArgument})
+        3,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(3).valueType, nomad::RuntimeValue{valueArgument})
     );
 }
 
@@ -4096,6 +4116,7 @@ const nomad::BindingHub& foreignHubContract0() {
         {
         },
         {
+            {"clearColor", "int", true, true},
             {"name", "string", true, true},
             {"organization", "string", true, true},
             {"volume", "float", true, true},

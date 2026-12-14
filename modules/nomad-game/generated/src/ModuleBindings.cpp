@@ -13,8 +13,8 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getPropertyBinding(0).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
-            auto returnValue = gameForeignImplementation::getName(*machine);
-            machine->setStringResult(returnValue);
+            auto returnValue = gameForeignImplementation::getClearColor(*machine);
+            machine->setIntegerResult(returnValue);
         });
     }
 
@@ -23,8 +23,8 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getPropertyBinding(0).setterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
-            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
-            gameForeignImplementation::setName(*machine, valueArgument);
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            gameForeignImplementation::setClearColor(*machine, valueArgument);
         });
     }
 
@@ -33,7 +33,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getPropertyBinding(1).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
-            auto returnValue = gameForeignImplementation::getOrganization(*machine);
+            auto returnValue = gameForeignImplementation::getName(*machine);
             machine->setStringResult(returnValue);
         });
     }
@@ -44,13 +44,33 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
-            gameForeignImplementation::setOrganization(*machine, valueArgument);
+            gameForeignImplementation::setName(*machine, valueArgument);
         });
     }
 
     {
         const auto& adapter = gameForeignBindings::bind(runtime);
         const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = gameForeignImplementation::getOrganization(*machine);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).setterId;
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            gameForeignImplementation::setOrganization(*machine, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(3).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto returnValue = gameForeignImplementation::getVolume(*machine);
@@ -60,7 +80,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
 
     {
         const auto& adapter = gameForeignBindings::bind(runtime);
-        const auto id = adapter.getPropertyBinding(2).setterId;
+        const auto id = adapter.getPropertyBinding(3).setterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));

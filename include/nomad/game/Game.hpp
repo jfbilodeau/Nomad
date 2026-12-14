@@ -229,6 +229,8 @@ public:
 
     void setClearColor(const Color& color);
     [[nodiscard]] const Color& getClearColor() const;
+    void setClearColor(VirtualMachine& machine, NomadInteger color);
+    [[nodiscard]] NomadInteger getClearColor(VirtualMachine& machine) const;
 
     [[nodiscard]] GameExecutionContext* getCurrentContext();
     [[nodiscard]] const GameExecutionContext* getCurrentContext() const;

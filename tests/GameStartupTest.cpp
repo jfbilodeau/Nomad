@@ -4,6 +4,7 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/game/Color.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
 #include <nomad/game/WindowObject.hpp>
@@ -227,6 +228,60 @@ BOOST_AUTO_TEST_CASE(source_game_image_loader_returns_native_images_and_recovers
             return NomadString(error.what()).find("has no active native implementation") != NomadString::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(source_game_clear_color_preserves_packed_conversion_and_native_state) {
+    const TestDirectory directory("nomad_source_game_clear_color");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "fun initializeClearColor\n"
+        "game.clearColor = rgba 17 34 51 68\nreturn game.clearColor\nend\n"
+        "hub clearColorStartup\ncolor = initializeClearColor\nend\n"
+        "fun checkClearColorConversion\n"
+        "assert clearColorStartup.color == 287454020\n"
+        "snapshot = game.clearColor\n"
+        "game.clearColor = -1\nassert game.clearColor == 4294967295\n"
+        "assert snapshot == 287454020\n"
+        "game.clearColor = 4294967296 + 287454020\n"
+        "assert game.clearColor == 287454020\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    const auto originalColor = game.getClearColor().rgba;
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    BOOST_TEST(game.getClearColor().rgba == originalColor);
+    runtime.initializeScripts();
+    BOOST_TEST(game.getClearColor().rgba == 0x11223344U);
+    auto& machine = *host->getVirtualMachine();
+    const Interpreter interpreter(machine);
+    (void)interpreter.runFunction(runtime.getScriptFunctionId("checkClearColorConversion"), {});
+    BOOST_TEST(game.getClearColor().rgba == 0x11223344U);
+
+    game.setClearColor(Color{Rgba{0x89abcdef}});
+    InterpreterContext context(interpreter);
+    BOOST_REQUIRE(interpreter.execute("game.clearColor", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == NomadInteger{0x89abcdef});
+    BOOST_REQUIRE(interpreter.execute("game.clearColor = rgba 1 2 3 4", context));
+    BOOST_TEST(game.getClearColor().rgba == 0x01020304U);
+
+    generated::game::gameHub bindings(machine);
+    bindings.setClearColor(machine, NomadInteger{0x100000000} + NomadInteger{0x55667788});
+    BOOST_TEST(game.getClearColor().rgba == 0x55667788U);
+    BOOST_TEST(bindings.getClearColor(machine) == 0x55667788);
+    bindings.setClearColor(machine, 0);
+    BOOST_TEST(game.getClearColor().rgba == 0U);
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+    BOOST_CHECK_THROW((void)bindings.getClearColor(machine), NomadException);
+    BOOST_CHECK_THROW(bindings.setClearColor(machine, 0), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(source_game_identity_properties_share_native_state_and_preserve_values) {

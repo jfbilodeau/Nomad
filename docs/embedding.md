@@ -4235,6 +4235,14 @@ support the generated hub binding without retaining the caller VM.
 Compile the game declarations and bind the hub before accessing these properties.
 Hub access fails after the native Game is shut down.
 
+`game.clearColor` is a writable int property in the source `game` hub. Its value
+is packed RGBA (`0xRRGGBBAA`); writes retain the low 32 bits, and reads return the
+non-negative packed value. It shares the existing native clear color used when
+rendering. Native hosts can keep using `Game::setClearColor(Color)` and
+`Game::getClearColor()`, or use the VM-taking packed-integer overloads for hub
+binding. Compile and bind the game declarations before hub access; access fails
+after the native Game is shut down.
+
 The Audio source interface exposes volume/state properties and
 `play`/`playLoop`/`playOnceThen`/`pause`/`resume`/`stop` through direct native
 bindings. Generated Audio handles wrap existing AudioObject instances and

@@ -99,20 +99,6 @@ void Game::initGameDynamicVariables() {
     );
 
     m_runtime->registerDynamicVariable(
-        "game.clearColor",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            const auto color = value.getIntegerValue();
-            const auto rgba = static_cast<Rgba>(color);
-            m_clearColor = Color{rgba};
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            value.setIntegerValue(m_clearColor.rgba);
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("The clear color of the game window.")
-    );
-
-    m_runtime->registerDynamicVariable(
         DEBUG_CONSOLE_VISIBLE_VARIABLE,
         [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
             setDebugConsoleVisible(value.getBooleanValue());

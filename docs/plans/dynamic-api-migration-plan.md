@@ -6280,6 +6280,48 @@ Stop after this increment for review. Next migrate game.clearColor using its
 existing native color state, then separately select the next nested service
 family or scene/selection increment.
 
+##### Source game clear-color property
+
+The user approved continuing with game.clearColor after the identity-property
+increment.
+
+- Declare a documented writable foreign int property in the source game hub.
+  Remove the replaced dynamic registration without a compatibility alias.
+- VM-taking Game accessors reuse the existing Color state and native accessors.
+  Preserve conversion to the low 32 bits of Rgba and non-negative packed RGBA
+  reads, including negative and wider integer inputs.
+- Focused coverage exercises source initialization, compiled conversion and
+  snapshots, live native/interpreter state, generated access, transparent zero,
+  genuine property membership, and failure after native Game shutdown.
+- The native renderer still consumes the same clear-color state. No new color
+  type, syntax, generator capability, VM instruction, or ownership is introduced.
+- Audio/music/debug services and scene/entity-selection APIs are unchanged.
+
+Validation completed with GCC only:
+
+- Existing bindings and game-startup CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Six focused cases and 128 assertions passed, covering packed RGBA source
+  initialization, negative and wider integer conversion, snapshots, live
+  native/interpreter state, generated access, transparent zero, shutdown
+  failures, property membership without a dynamic alias, and prior identity,
+  master-volume, image-loading, and configured-entry behavior.
+- All three selected CTests passed: bindings, game startup, and packaged
+  graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source clear-color property.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this property for review. Next agree a bounded service-family slice,
+starting with sound-effect volume and automatic-pause settings. Discuss how that
+source hub binds its existing native owner before migrating the family; do not
+introduce duplicated audio state or another Game.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

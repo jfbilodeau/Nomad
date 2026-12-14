@@ -1,4 +1,7 @@
 open hub game
+    ## The packed RGBA clear color of the game window. Only the low 32 bits are used.
+    foreign prop clearColor:int set
+
     ## The name of the game.
     foreign prop name:string set
 

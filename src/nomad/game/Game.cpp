@@ -492,6 +492,14 @@ const Color& Game::getClearColor() const {
     return m_clearColor;
 }
 
+void Game::setClearColor(VirtualMachine&, const NomadInteger color) {
+    setClearColor(Color{static_cast<Rgba>(color)});
+}
+
+NomadInteger Game::getClearColor(VirtualMachine&) const {
+    return getClearColor().rgba;
+}
+
 GameExecutionContext* Game::getCurrentContext() {
     return &m_currentContext;
 }
