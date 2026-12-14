@@ -20,6 +20,7 @@
 
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/script/Hub.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -296,13 +297,13 @@ BOOST_AUTO_TEST_CASE(source_debug_properties_preserve_lazy_persistence_and_nativ
         "hub debugStartup\n"
         "consoleVisible = game.debug.console.visible\n"
         "consoleScale = game.debug.console.scale\n"
-        "drawVisible = game.debug.draw.visible\nend\n"
+        "drawVisible = game.debug.draw\nend\n"
         "fun changeDebugSettings\n"
         "assert !debugStartup.consoleVisible\nassert debugStartup.consoleScale == 1.25\n"
         "assert !debugStartup.drawVisible\n"
         "assert game.debug.console.visible\nassert game.debug.console.scale == 1.75\n"
-        "assert game.debug.draw.visible\n"
-        "game.debug.console.visible = false\ngame.debug.draw.visible = false\n"
+        "assert game.debug.draw\n"
+        "game.debug.console.visible = false\ngame.debug.draw = false\n"
         "game.debug.console.scale = 0.1\n"
         "assert game.debug.console.scale > 0.7999999\nassert game.debug.console.scale < 0.8000001\n"
         "game.debug.console.scale = 3.0\nassert game.debug.console.scale == 2.0\nend\n"
@@ -312,11 +313,20 @@ BOOST_AUTO_TEST_CASE(source_debug_properties_preserve_lazy_persistence_and_nativ
     auto& runtime = *host->getRuntime();
     auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
     auto& game = hub.getNative();
+    BOOST_TEST(runtime.getHubId("game.debug").isInvalid());
+    BOOST_TEST(runtime.getHubId("game.debug.console").isInvalid());
     const auto compilation = host->compileProject();
     BOOST_REQUIRE_MESSAGE(
         compilation.succeeded(),
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
+    for (const auto* name : {"game.debug", "game.debug.console"}) {
+        const auto* debugHub = runtime.getHub(runtime.getHubId(name));
+        BOOST_REQUIRE(debugHub != nullptr);
+        BOOST_TEST((debugHub->getMode() == HubMode::Closed));
+    }
+
+    BOOST_TEST(runtime.getHubId("game.debug.draw").isInvalid());
     runtime.initializeScripts();
     const auto identity = pathToUtf8(directory.getPath().filename());
     game.setOrganization(identity);
@@ -357,7 +367,7 @@ BOOST_AUTO_TEST_CASE(source_debug_properties_preserve_lazy_persistence_and_nativ
         BOOST_TEST(context.getResult()->getValue().getBooleanValue());
         BOOST_REQUIRE(interpreter.execute("game.debug.console.scale", context));
         BOOST_TEST(context.getResult()->getValue().getFloatValue() == 1.75);
-        BOOST_REQUIRE(interpreter.execute("game.debug.draw.visible", context));
+        BOOST_REQUIRE(interpreter.execute("game.debug.draw", context));
         BOOST_TEST(context.getResult()->getValue().getBooleanValue());
     }
 
@@ -374,13 +384,14 @@ BOOST_AUTO_TEST_CASE(source_debug_properties_preserve_lazy_persistence_and_nativ
     BOOST_TEST(!saved->at(DEBUG_CONSOLE_VISIBLE_VARIABLE).as_bool());
     BOOST_TEST(saved->at(DEBUG_CONSOLE_SCALE_VARIABLE).to_number<NomadFloat>() == DEBUG_CONSOLE_MAXIMUM_SCALE);
     BOOST_TEST(!saved->at(DEBUG_DRAW_VISIBLE_VARIABLE).as_bool());
+    BOOST_TEST(!saved->contains("game.debug.draw"));
     generated::game::game_debug_consoleHub console(machine);
     console.setScale(machine, std::numeric_limits<NomadFloat>::quiet_NaN());
     BOOST_TEST(console.getScale(machine) == DEBUG_CONSOLE_MAXIMUM_SCALE);
     console.setScale(machine, std::numeric_limits<NomadFloat>::infinity());
     BOOST_TEST(console.getScale(machine) == DEBUG_CONSOLE_MAXIMUM_SCALE);
-    generated::game::game_debug_drawHub draw(machine);
-    draw.setVisible(machine, true);
+    generated::game::game_debugHub debug(machine);
+    debug.setDraw(machine, true);
     BOOST_TEST(game.isDebugDrawVisible());
     BOOST_TEST(!game.isDebug());
     host->requestExit();
@@ -388,7 +399,33 @@ BOOST_AUTO_TEST_CASE(source_debug_properties_preserve_lazy_persistence_and_nativ
     hub.shutdown();
     BOOST_CHECK_THROW((void)console.getVisible(machine), NomadException);
     BOOST_CHECK_THROW(console.setScale(machine, 1.0), NomadException);
-    BOOST_CHECK_THROW(draw.setVisible(machine, false), NomadException);
+    BOOST_CHECK_THROW(debug.setDraw(machine, false), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(closed_debug_hubs_reject_extensions) {
+    const TestDirectory directory("nomad_closed_debug_hubs");
+    writeTextCatalogue(directory);
+    const auto modules = resolveModules(getSdkDirectory() / "modules", {"game"});
+    for (const auto* name : {"game.debug", "game.debug.console"}) {
+        const auto configuration = NomadConfiguration::parse("[resources]\ndirectory = '.'\n");
+        const auto host = ModuleHost::create(
+            configuration,
+            directory.getPath(),
+            modules,
+            {},
+            ModuleMode::Analysis
+        );
+        const auto source = "open hub " + NomadString(name) + "\nextra = true\nend\n";
+        const auto compilation = host->compileSources(
+            SourceBatch{{{"extendDebug", {"extend-debug.nomad", source}}}, {}},
+            CompilationTarget::Analysis
+        );
+        BOOST_TEST(!compilation.succeeded());
+        const auto expected = "Cannot declare hub '" + NomadString(name) + "'";
+        BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [&](const auto& diagnostic) {
+            return diagnostic.message.find(expected) != NomadString::npos;
+        }));
+    }
 }
 
 BOOST_AUTO_TEST_CASE(source_game_identity_properties_share_native_state_and_preserve_values) {

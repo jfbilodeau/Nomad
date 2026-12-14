@@ -1275,9 +1275,6 @@ void Game::initRuntime() {
         "game",
         "game.audio",
         "game.music",
-        "game.debug",
-        "game.debug.console",
-        "game.debug.draw",
     }) {
         if (m_runtime->registerHub(hubName, HubMode::Opened).isInvalid()) {
             raiseError("Failed to register game API hub '" + NomadString(hubName) + "'");

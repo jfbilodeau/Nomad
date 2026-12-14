@@ -3856,6 +3856,58 @@ namespace {
 
 const nomad::BindingHub& hubContract2() {
     static const nomad::BindingHub contract{
+        "game.debug",
+        {
+        },
+        {
+        },
+        {
+            {"draw", "bool", true, true},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+game_debugHub::game_debugHub(
+    nomad::VirtualMachine& machine
+):
+    nomad::HubWrapper(bind(*machine.getRuntime()))
+{}
+
+const nomad::HubAdapter& game_debugHub::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(hubContract2());
+}
+
+nomad::NomadBoolean game_debugHub::getDraw(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::HubWrapper::getPropertyValue(machine, 0);
+
+    return value.getValue().getBooleanValue();
+}
+
+void game_debugHub::setDraw(
+    nomad::VirtualMachine& machine,
+    nomad::NomadBoolean valueArgument
+) {
+    nomad::HubWrapper::setPropertyValue(
+        machine,
+        0,
+        nomad::InterpreterValue(getAdapter().getPropertyBinding(0).valueType, nomad::RuntimeValue{valueArgument})
+    );
+}
+
+namespace {
+
+const nomad::BindingHub& hubContract3() {
+    static const nomad::BindingHub contract{
         "game.debug.console",
         {
         },
@@ -3883,7 +3935,7 @@ game_debug_consoleHub::game_debug_consoleHub(
 {}
 
 const nomad::HubAdapter& game_debug_consoleHub::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(hubContract2());
+    return runtime.getScriptBindings().getHubAdapter(hubContract3());
 }
 
 nomad::NomadFloat game_debug_consoleHub::getScale(
@@ -3921,58 +3973,6 @@ void game_debug_consoleHub::setVisible(
         machine,
         1,
         nomad::InterpreterValue(getAdapter().getPropertyBinding(1).valueType, nomad::RuntimeValue{valueArgument})
-    );
-}
-
-namespace {
-
-const nomad::BindingHub& hubContract3() {
-    static const nomad::BindingHub contract{
-        "game.debug.draw",
-        {
-        },
-        {
-        },
-        {
-            {"visible", "bool", true, true},
-        },
-        {
-        },
-        {
-        }
-    };
-
-    return contract;
-}
-
-} // namespace
-
-game_debug_drawHub::game_debug_drawHub(
-    nomad::VirtualMachine& machine
-):
-    nomad::HubWrapper(bind(*machine.getRuntime()))
-{}
-
-const nomad::HubAdapter& game_debug_drawHub::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(hubContract3());
-}
-
-nomad::NomadBoolean game_debug_drawHub::getVisible(
-    nomad::VirtualMachine& machine
-) const {
-    const auto value = nomad::HubWrapper::getPropertyValue(machine, 0);
-
-    return value.getValue().getBooleanValue();
-}
-
-void game_debug_drawHub::setVisible(
-    nomad::VirtualMachine& machine,
-    nomad::NomadBoolean valueArgument
-) {
-    nomad::HubWrapper::setPropertyValue(
-        machine,
-        0,
-        nomad::InterpreterValue(getAdapter().getPropertyBinding(0).valueType, nomad::RuntimeValue{valueArgument})
     );
 }
 
@@ -4549,6 +4549,33 @@ namespace {
 
 const nomad::BindingHub& foreignHubContract2() {
     static const nomad::BindingHub contract{
+        "game.debug",
+        {
+        },
+        {
+        },
+        {
+            {"draw", "bool", true, true},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+const nomad::HubAdapter& game_debugForeignBindings::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract2());
+}
+
+namespace {
+
+const nomad::BindingHub& foreignHubContract3() {
+    static const nomad::BindingHub contract{
         "game.debug.console",
         {
         },
@@ -4570,33 +4597,6 @@ const nomad::BindingHub& foreignHubContract2() {
 } // namespace
 
 const nomad::HubAdapter& game_debug_consoleForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(foreignHubContract2());
-}
-
-namespace {
-
-const nomad::BindingHub& foreignHubContract3() {
-    static const nomad::BindingHub contract{
-        "game.debug.draw",
-        {
-        },
-        {
-        },
-        {
-            {"visible", "bool", true, true},
-        },
-        {
-        },
-        {
-        }
-    };
-
-    return contract;
-}
-
-} // namespace
-
-const nomad::HubAdapter& game_debug_drawForeignBindings::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getHubAdapter(foreignHubContract3());
 }
 
@@ -4691,8 +4691,8 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)game_Entity::bind(runtime);
     (void)gameHub::bind(runtime);
     (void)game_audioHub::bind(runtime);
+    (void)game_debugHub::bind(runtime);
     (void)game_debug_consoleHub::bind(runtime);
-    (void)game_debug_drawHub::bind(runtime);
     (void)game_musicHub::bind(runtime);
     (void)AudioCompletion::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);

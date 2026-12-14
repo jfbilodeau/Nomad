@@ -29,7 +29,7 @@ Game& getGameForDebug(VirtualMachine& machine) {
 void bindGameDebugHubs(Runtime& runtime) {
     const auto* consoleVisible = runtime.getHubProperty(DEBUG_CONSOLE_VISIBLE_VARIABLE);
     const auto* consoleScale = runtime.getHubProperty(DEBUG_CONSOLE_SCALE_VARIABLE);
-    const auto* drawVisible = runtime.getHubProperty(DEBUG_DRAW_VISIBLE_VARIABLE);
+    const auto* drawVisible = runtime.getHubProperty("game.debug.draw");
     if (consoleVisible == nullptr || consoleScale == nullptr || drawVisible == nullptr) {
         throw GameException("Debug bindings require script-declared game.debug properties");
     }

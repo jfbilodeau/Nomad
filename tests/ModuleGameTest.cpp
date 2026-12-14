@@ -819,13 +819,14 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
         "game.music",
         "game.debug",
         "game.debug.console",
-        "game.debug.draw",
     }) {
         BOOST_TEST(runtime.getHubId(hubName).isValid());
     }
 
     BOOST_TEST(runtime.getHubId("game.inventory").isInvalid());
     BOOST_TEST(runtime.getHubId("game.settings").isInvalid());
+    BOOST_TEST(runtime.getHubId("game.debug.draw").isInvalid());
+    BOOST_TEST(runtime.getHubProperty("game.debug.draw.visible") == nullptr);
     for (const auto* name : {
         "game.inventory.save", "game.inventory.load", "game.inventory.saveExists",
         "game.settings.save", "game.settings.load"
@@ -893,7 +894,7 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
     }
 
     for (const auto* qualifiedName : {
-        "game.debug.console.scale", "game.debug.console.visible", "game.debug.draw.visible"
+        "game.debug.console.scale", "game.debug.console.visible", "game.debug.draw"
     }) {
         const auto* property = runtime.getHubProperty(qualifiedName);
         BOOST_REQUIRE(property != nullptr);

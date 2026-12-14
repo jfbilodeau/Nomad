@@ -6608,6 +6608,48 @@ Stop after this increment for review. Next review the remaining native game hub
 functions or one scene/context API slice, without changing scene/selection
 semantics or architecture implicitly.
 
+##### Closed debug hubs and parent drawing property
+
+The user requested closing the debug hubs and moving the drawing flag to the
+parent hub, confirming the final property spelling game.debug.draw.
+
+- Declare game.debug and game.debug.console as closed source hubs.
+- Replace the drawing child hub/visible property with writable bool draw on
+  game.debug, with no script compatibility alias.
+- Remove the three native open-hub predeclarations so the closed source
+  declarations are authoritative and do not conflict during compilation.
+- Bind game.debug.draw to the existing native flag/getters/setters. Preserve
+  the on-disk game.debug.draw.visible key so existing debug.json files continue
+  to load and save without migration or duplicate keys.
+- Update metadata, generated-wrapper and persisted-state regressions to the
+  new path. Verify closed-hub extensions fail while existing writable settings
+  remain usable in compiled code and the interpreter.
+- No debug rendering, ownership, scale, lazy-loading, audio/music, or
+  scene/selection behavior changes are included.
+
+Validation completed with GCC only:
+
+- Existing bindings, tooling, and startup CTests passed directly before changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 306 assertions passed, covering source-only closed
+  hub declarations, reopening rejection, compiled/interpreter writes to the
+  parent drawing property, removed old hub/property metadata, existing saved
+  preferences and keys, shutdown, and prior services.
+- All five selected CTests passed: bindings, audio, tooling, game startup, and
+  packaged graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the closed debug layout.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Isolated
+  persistence-test files/folders and temporary build output were cleaned.
+- No MSVC build, other-platform execution, or manual editor/gameplay validation
+  was performed.
+
+Stop after this requested layout change for review, then return to the pending
+review of remaining native game-hub functions.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

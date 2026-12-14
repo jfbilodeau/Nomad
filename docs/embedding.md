@@ -4280,12 +4280,18 @@ this step. Music functions are no longer declared during native Game constructio
 Calls resolve the existing manager through the caller VM and fail after Game
 shutdown without retaining the caller VM or adding another Game owner.
 
-The source `game.debug.console` hub exposes writable `visible` and `scale`
-properties; `game.debug.draw` exposes writable `visible`. They use the existing
-Game debug settings, with the same `debug.json` keys, lazy loading after game
-identity is available, and saving when values change. Console scale remains
-clamped to 0.8 through 2.0; non-finite writes are ignored with a warning.
-Visibility only affects rendering in debug mode.
+The source `game.debug` hub exposes writable `draw:bool`; `game.debug.console`
+exposes writable `visible` and `scale` properties. Both hubs are closed and are
+declared only by the game module sources, not predeclared by native Game startup.
+The former `game.debug.draw` hub and `game.debug.draw.visible` property are no
+longer provided.
+
+These properties use the existing Game debug settings, with unchanged
+`debug.json` keys, lazy loading after game identity is available, and saving when
+values change. In particular, the drawing flag retains its stored
+`game.debug.draw.visible` key so existing preferences still load.
+Console scale remains clamped to 0.8 through 2.0; non-finite writes are ignored
+with a warning. Visibility only affects rendering in debug mode.
 
 Bind these hubs with `bindGameDebugHubs(runtime)` after the game declarations
 exist; shared Game/module binding paths include it. Calls resolve the active

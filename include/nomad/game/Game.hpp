@@ -63,6 +63,7 @@ constexpr NomadFloat DEBUG_CONSOLE_DEFAULT_SCALE = 1.25f;
 
 const NomadString DEBUG_CONSOLE_VISIBLE_VARIABLE = "game.debug.console.visible";
 const NomadString DEBUG_CONSOLE_SCALE_VARIABLE = "game.debug.console.scale";
+// Keep the persisted key; the script property is game.debug.draw.
 const NomadString DEBUG_DRAW_VISIBLE_VARIABLE = "game.debug.draw.visible";
 
 class Game {
