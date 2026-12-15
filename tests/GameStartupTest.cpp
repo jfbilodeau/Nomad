@@ -414,6 +414,151 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
     hub.shutdown();
 }
 
+BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following_and_receivers) {
+    const TestDirectory directory("nomad_source_scene_camera");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "fun writeSceneCamera target:game.Scene\n"
+        "target.cameraX = 4.5\nassert target.cameraY == 2.5\n"
+        "target.cameraY = -8.25\nassert target.cameraX == 4.5\n"
+        "target.setCameraPosition 12.5 13.5\n"
+        "assert target.cameraX == 12.5\nassert target.cameraY == 13.5\nend\n"
+        "fun followSceneCamera target:game.Scene\ntarget.cameraFollow 17\nend\n"
+        "fun readCurrentCameraX\nreturn game.scene.cameraX\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    runtime.initializeScripts();
+    auto& machine = *host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    game.setVirtualMachine(machine);
+    const Interpreter interpreter(machine);
+    {
+        auto first = std::make_unique<Scene>(&game, 1);
+        Scene second(&game, 2);
+        first->setCameraPosition(-1.5f, 2.5f);
+        second.setCameraPosition(100.0f, 200.0f);
+        game.getCurrentContext()->reset(&second, nullptr);
+        generated::game::game_Scene target(machine, first->getSceneObject());
+        const auto reference = target.toValue(machine);
+        (void)interpreter.runFunction(
+            runtime.getScriptFunctionId("writeSceneCamera"),
+            {&reference, 1}
+        );
+        BOOST_TEST(first->getCameraX() == 12.5f);
+        BOOST_TEST(first->getCameraY() == 13.5f);
+        BOOST_TEST(second.getCameraX() == 100.0f);
+        BOOST_TEST(second.getCameraY() == 200.0f);
+        BOOST_TEST(game.getCurrentContext()->getScene() == &second);
+
+        InterpreterContext context(interpreter);
+        context.setVariable("target", runtime.getTypeByName("game.Scene"), reference.getValue());
+        first->setCameraX(-20.5f);
+        BOOST_REQUIRE(interpreter.execute("target.cameraX", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == -20.5f);
+        first->addEntity(std::make_unique<Entity>(
+            *first,
+            game.getEntityVariables(),
+            17,
+            60.0f,
+            70.0f,
+            0
+        ));
+        (void)interpreter.runFunction(
+            runtime.getScriptFunctionId("followSceneCamera"),
+            {&reference, 1}
+        );
+        BOOST_TEST(first->getCameraX() == -20.5f);
+        BOOST_TEST(first->getCameraY() == 13.5f);
+        BOOST_TEST(game.getCurrentContext()->getScene() == &second);
+        first->update(&game);
+        BOOST_TEST(target.getCameraX(machine) == 60.0f);
+        BOOST_TEST(target.getCameraY(machine) == 70.0f);
+
+        first->getEntityById(17)->setX(80.0f);
+        first->getEntityById(17)->setY(90.0f);
+        BOOST_REQUIRE(interpreter.execute("target.cameraX = 9.5", context));
+        first->update(&game);
+        BOOST_TEST(first->getCameraX() == 9.5f);
+        BOOST_TEST(first->getCameraY() == 70.0f);
+        target.invokeCameraFollow(machine, 17);
+        BOOST_REQUIRE(interpreter.execute("target.cameraY = -2.5", context));
+        first->update(&game);
+        BOOST_TEST(first->getCameraX() == 9.5f);
+        BOOST_TEST(first->getCameraY() == -2.5f);
+        target.invokeCameraFollow(machine, 17);
+        target.invokeSetCameraPosition(machine, 25.0f, 35.0f);
+        first->getEntityById(17)->setX(100.0f);
+        first->getEntityById(17)->setY(110.0f);
+        first->update(&game);
+        BOOST_TEST(first->getCameraX() == 25.0f);
+        BOOST_TEST(first->getCameraY() == 35.0f);
+
+        target.invokeCameraFollow(machine, 17);
+        first->update(&game);
+        BOOST_TEST(first->getCameraX() == 100.0f);
+        BOOST_TEST(first->getCameraY() == 110.0f);
+        first->removeEntity(first->getEntityById(17));
+        first->update(&game);
+        first->addEntity(std::make_unique<Entity>(
+            *first,
+            game.getEntityVariables(),
+            17,
+            200.0f,
+            210.0f,
+            0
+        ));
+        first->update(&game);
+        BOOST_TEST(first->getCameraX() == 100.0f);
+        BOOST_TEST(first->getCameraY() == 110.0f);
+        target.invokeCameraFollow(machine, 99);
+        first->update(&game);
+        first->addEntity(std::make_unique<Entity>(
+            *first,
+            game.getEntityVariables(),
+            99,
+            300.0f,
+            310.0f,
+            0
+        ));
+        first->update(&game);
+        BOOST_TEST(first->getCameraX() == 100.0f);
+        BOOST_TEST(first->getCameraY() == 110.0f);
+
+        game.getCurrentContext()->reset(&second, nullptr);
+        BOOST_REQUIRE(interpreter.execute("game.scene.cameraX", context));
+        BOOST_TEST(context.getResult()->getValue().getFloatValue() == 100.0f);
+        BOOST_REQUIRE(interpreter.execute("game.scene.cameraY = -44.5", context));
+        BOOST_TEST(second.getCameraY() == -44.5f);
+        BOOST_TEST(first->getCameraY() == 110.0f);
+        game.getCurrentContext()->reset(nullptr, nullptr);
+        BOOST_CHECK_EXCEPTION(
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("readCurrentCameraX"), {}),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
+            }
+        );
+        BOOST_TEST(target.getCameraX(machine) == 100.0f);
+        first.reset();
+        BOOST_CHECK_THROW((void)target.getCameraX(machine), NomadException);
+        BOOST_CHECK_THROW(target.setCameraY(machine, 0.0f), NomadException);
+        BOOST_CHECK_THROW(target.invokeCameraFollow(machine, 17), NomadException);
+        BOOST_CHECK_THROW(target.invokeSetCameraPosition(machine, 0.0f, 0.0f), NomadException);
+    }
+
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+}
+
 BOOST_AUTO_TEST_CASE(source_scene_interface_does_not_allow_direct_scene_construction) {
     const TestDirectory directory("nomad_source_scene_private_constructor");
     writeTextCatalogue(directory);

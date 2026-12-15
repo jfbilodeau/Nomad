@@ -1,4 +1,4 @@
-scene.camera.setPosition 400.0 240.0
+game.scene.setCameraPosition 400.0 240.0
 
 game.scene.loadInputMapping "controls"
 

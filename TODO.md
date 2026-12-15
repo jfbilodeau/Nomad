@@ -6,7 +6,6 @@ Things the author wants to do.
 [ ] `$init` shows up in LSP
 
 # This iteration
-[ ] Remove `Compiler` dependency from Runtime
 [ ] Add `init this.name:string this.value:int`...
 [ ] Clean/speed up unit tests
 [ ] Clean up documentation
@@ -25,8 +24,7 @@ class example.A
     # ...
 end
 ```
-[ ] Support for Nomad unit testing
-[ ] "Nomad Doc" strings for script functions, enums, events, etc...
+[ ] Cached compiled modules
 
 ## Open
 [ ] Compiler inline functions
@@ -64,6 +62,8 @@ a = new 20  # Type for `a` is known. Reused.
 ```
  
 ## Completed
+[X] Support for Nomad unit testing
+[X] "Nomad Doc" strings for script functions, enums, events, etc...
 [X] Add private hub/class members
 [X] `struct` (Embedded types, pass by copy)
 [X] Refactor module names. `<module_name>` -> `<module_name>.nomad.dll`. Drop the `nomad-*` prefix. Replace with `nomad.*`?

@@ -869,13 +869,27 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
 
     const auto* sceneType = runtime.getTypeByName("game.Scene")->asClassType();
     BOOST_REQUIRE(sceneType != nullptr);
-    for (const auto* name : {"name", "tint", "z"}) {
+    for (const auto* name : {"cameraX", "cameraY", "name", "tint", "z"}) {
         const auto* property = sceneType->getProperty(name);
         BOOST_REQUIRE(property != nullptr);
         BOOST_TEST(property->hasGetterCallable());
         BOOST_TEST(property->hasSetterCallable());
         BOOST_TEST(runtime.getDynamicVariableId("scene." + NomadString(name)).isInvalid());
     }
+
+    const auto* cameraFollow = sceneType->getMethod("cameraFollow");
+    BOOST_REQUIRE(cameraFollow != nullptr);
+    BOOST_TEST(cameraFollow->getReturnType() == runtime.getVoidType());
+    BOOST_REQUIRE(cameraFollow->getParameters().size() == 1U);
+    BOOST_TEST(cameraFollow->getParameters()[0].type == runtime.getIntegerType());
+    const auto* setCameraPosition = sceneType->getMethod("setCameraPosition");
+    BOOST_REQUIRE(setCameraPosition != nullptr);
+    BOOST_TEST(setCameraPosition->getReturnType() == runtime.getVoidType());
+    BOOST_REQUIRE(setCameraPosition->getParameters().size() == 2U);
+    BOOST_TEST(setCameraPosition->getParameters()[0].type == runtime.getFloatType());
+    BOOST_TEST(setCameraPosition->getParameters()[1].type == runtime.getFloatType());
+    BOOST_TEST(runtime.getNativeFunctionId("scene.camera.follow").isInvalid());
+    BOOST_TEST(runtime.getNativeFunctionId("scene.camera.setPosition").isInvalid());
 
     const auto* audioHub = runtime.getHub(runtime.getHubId("game.audio"));
     BOOST_REQUIRE(audioHub != nullptr);
@@ -1041,7 +1055,8 @@ BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_the
     BOOST_TEST(runtime.getNativeFunctionId("scene.pauseAll").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("scene.unpauseAll").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("scene.onUpdate").isValid());
-    BOOST_TEST(runtime.getDynamicVariableId("scene.camera.x").isValid());
+    BOOST_TEST(runtime.getDynamicVariableId("scene.camera.x").isInvalid());
+    BOOST_TEST(runtime.getDynamicVariableId("scene.camera.y").isInvalid());
 }
 
 BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destruction) {
@@ -1098,6 +1113,12 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     );
     BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsRemovedScene);
     BOOST_CHECK_EXCEPTION(firstHandle.setTint(*virtualMachine, 0), NomadException, reportsRemovedScene);
+    BOOST_CHECK_EXCEPTION((void)firstHandle.getCameraX(*virtualMachine), NomadException, reportsRemovedScene);
+    BOOST_CHECK_EXCEPTION(
+        firstHandle.invokeSetCameraPosition(*virtualMachine, 0.0f, 0.0f),
+        NomadException,
+        reportsRemovedScene
+    );
     (void)interpreter.runObjectMethod(secondReference, pause.id, {});
     generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
     BOOST_CHECK_EXCEPTION(
@@ -1106,6 +1127,12 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         reportsRemovedScene
     );
     BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsRemovedScene);
+    BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsRemovedScene);
+    BOOST_CHECK_EXCEPTION(
+        secondHandle.invokeCameraFollow(*virtualMachine, 1),
+        NomadException,
+        reportsRemovedScene
+    );
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances_independent) {

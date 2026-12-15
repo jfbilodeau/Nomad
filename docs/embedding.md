@@ -4153,7 +4153,7 @@ fields.
 Its private constructor prevents direct scene creation from scripts. The
 existing native Scene reference still represents the engine-owned scene and
 becomes unavailable when that scene is removed; it does not keep the scene alive.
-Its 13 existing method signatures and documentation come from source, with
+Its method signatures and documentation come from source, with
 `game.EntityCallback` used for the existing zero-argument, void entity callbacks.
 Native method behavior, queued creation/removal, and field storage are unchanged.
 
@@ -4177,7 +4177,22 @@ its own scene, including outside the ambient scene context; removed references
 raise a runtime error. The former built-in dynamic `scene.name`, `scene.z`, and
 `scene.tint` registrations are removed without aliases. Generic custom
 `scene.*` context variables remain supported, but the old names no longer update
-engine state. Camera and tile-map APIs remain unchanged.
+engine state.
+
+Camera access also uses the Scene receiver: writable `cameraX:float` and
+`cameraY:float` properties, `setCameraPosition(x:float, y:float)`, and
+`cameraFollow(entityId:int)`. For example, use
+`game.scene.setCameraPosition 400.0 240.0` or call the same method on an explicit
+reference. Writing either coordinate preserves the other coordinate and stops
+following; setting both coordinates also stops following. Following updates the
+camera position during scene updates. A missing or removed entity stops
+following without resetting the last position.
+
+The former `scene.camera.x/y` dynamic variables and
+`scene.camera.setPosition/follow` functions are removed without aliases. Camera
+operations target the receiver's native Scene and retain the same missing-scene
+and removed-reference faults as other Scene members. Camera rendering and
+view-entry/view-exit behavior are unchanged. Tile-map APIs remain unchanged.
 
 The game module's scene and entity references support stored fields declared by
 host-configured object scripts targeting `game.Scene` or `game.Entity`. Each
@@ -4620,9 +4635,10 @@ not guarantee release of temporary values evaluated by a later failing compiled
 method.
 
 Object-script file bodies must still be invoked explicitly by the host; the game factories and
-project directory configuration do not yet enable them automatically. Existing
+project directory configuration do not yet enable them automatically.
 Remaining `scene.*`, `this.*`, and `other.*` context APIs stay separate.
-Scene name, ordering, and tint use the explicit Scene properties described above.
+Scene name, ordering, tint, and camera access use the explicit Scene members
+described above.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
 `game.Entity`. Source name, filter, body configuration, presentation, geometry/vector,
 pause, speed, sprite-anchor, and animation-control state is shared with native accessors and existing legacy contexts. Other engine

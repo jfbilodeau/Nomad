@@ -25,38 +25,6 @@ void Game::initSceneFunctions() {
     log::debug("Initializing scene functions");
 
     m_runtime->registerNativeFunction(
-        "scene.camera.follow",
-        [this](VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot set camera position outside of a scene")
-
-            auto entityId = interpreter->getIdParameter(0);
-
-            scene->cameraStartFollowEntity(entityId);
-        }, {
-            defParameter("entityId", m_runtime->getIntegerType(), NomadParamDoc("ID of the entity to follow."))
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Makes the camera follow the specified entity.")
-    );
-
-    m_runtime->registerNativeFunction(
-        "scene.camera.setPosition",
-        [this](const VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot set camera position outside of a scene")
-
-            auto x = interpreter->getFloatParameter(0);
-            auto y = interpreter->getFloatParameter(1);
-
-            scene->setCameraPosition(x, y);
-        }, {
-            defParameter("x", m_runtime->getFloatType(), NomadParamDoc("X position of the camera.")),
-            defParameter("y", m_runtime->getFloatType(), NomadParamDoc("Y position of the camera."))
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Sets the camera position.")
-    );
-
-    m_runtime->registerNativeFunction(
         "scene.on",
         [this](const VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot set onEvent outside of a scene")

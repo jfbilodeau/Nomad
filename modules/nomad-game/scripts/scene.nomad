@@ -5,6 +5,12 @@ open hub game
         private init
         end
 
+        ## The camera's x position. Writing it stops following an entity.
+        foreign prop cameraX:float set
+
+        ## The camera's y position. Writing it stops following an entity.
+        foreign prop cameraY:float set
+
         ## The name of this scene.
         foreign prop name:string set
 
@@ -20,6 +26,12 @@ open hub game
         ## - count: Number of consecutive tiles to animate.
         ## - speed: Scene updates per displayed tile frame.
         foreign fun addAnimatedTile tileName:string count:int speed:int
+
+        ## Makes the camera follow an entity in this scene on scene updates.
+        ## If the entity is missing or removed, following stops without changing the camera position.
+        ## ---
+        ## - entityId: ID of the entity to follow.
+        foreign fun cameraFollow entityId:int
 
         ## Creates a new entity for this scene.
         ## ---
@@ -99,6 +111,15 @@ open hub game
 
         ## Queues removal of this scene.
         foreign fun removeSelf
+
+        ## Sets both camera coordinates and stops following an entity.
+        ## ---
+        ## - x: X position of the camera.
+        ## - y: Y position of the camera.
+        fun setCameraPosition x:float y:float
+            this.cameraX = x
+            this.cameraY = y
+        end
 
         ## Unpauses all entities in this scene.
         foreign fun unpauseAll

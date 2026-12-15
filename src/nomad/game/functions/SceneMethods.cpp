@@ -23,13 +23,33 @@ void bindGameSceneMembers(Runtime& runtime) {
         throw GameException("Scene bindings require the script-declared game.Scene class");
     }
 
+    const auto* cameraX = classType->getProperty("cameraX");
+    const auto* cameraY = classType->getProperty("cameraY");
     const auto* name = classType->getProperty("name");
     const auto* tint = classType->getProperty("tint");
     const auto* z = classType->getProperty("z");
-    if (name == nullptr || tint == nullptr || z == nullptr) {
-        throw GameException("Scene bindings require script-declared name, tint, and z properties");
+    if (
+        cameraX == nullptr ||
+        cameraY == nullptr ||
+        name == nullptr ||
+        tint == nullptr ||
+        z == nullptr
+    ) {
+        throw GameException("Scene bindings require script-declared cameraX, cameraY, name, tint, and z properties");
     }
 
+    runtime.bindNativeMethod(cameraX->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setFloatResult(machine->getThisAs<SceneObject>()->getScene().getCameraX());
+    });
+    runtime.bindNativeMethod(cameraX->getSetterCallableId(), [](VirtualMachine* machine) {
+        machine->getThisAs<SceneObject>()->getScene().setCameraX(machine->getFloatParameter(0));
+    });
+    runtime.bindNativeMethod(cameraY->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setFloatResult(machine->getThisAs<SceneObject>()->getScene().getCameraY());
+    });
+    runtime.bindNativeMethod(cameraY->getSetterCallableId(), [](VirtualMachine* machine) {
+        machine->getThisAs<SceneObject>()->getScene().setCameraY(machine->getFloatParameter(0));
+    });
     runtime.bindNativeMethod(name->getGetterCallableId(), [](VirtualMachine* machine) {
         machine->setStringResult(machine->getThisAs<SceneObject>()->getScene().getName());
     });
@@ -72,6 +92,11 @@ void bindGameSceneMembers(Runtime& runtime) {
         )) {
             log::error("Cannot add animated tile with an unknown name, invalid count, or invalid speed");
         }
+    });
+
+    bindSceneMethod("cameraFollow", [](VirtualMachine* machine) {
+        auto& scene = machine->getThisAs<SceneObject>()->getScene();
+        scene.cameraStartFollowEntity(machine->getIdParameter(0));
     });
 
     bindSceneMethod("createEntity", [](VirtualMachine* machine) {

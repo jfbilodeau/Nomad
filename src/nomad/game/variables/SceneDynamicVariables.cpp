@@ -21,44 +21,6 @@ void Game::initSceneDynamicVariables() const {
     log::debug("Initializing scene dynamic variables");
 
     m_runtime->registerDynamicVariable(
-        "scene.camera.x",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't set camera x, scene is null")
-
-            const auto cameraX = value.getFloatValue();
-            scene->setCameraX(cameraX);
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't get camera x, scene is null")
-
-            const auto cameraX = scene->getCameraX();
-
-            value.setFloatValue(cameraX);
-        },
-        m_runtime->getFloatType(),
-        NomadDoc("The x position of the camera")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "scene.camera.y",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't set camera y, scene is null")
-
-            const auto cameraY = value.getFloatValue();
-            scene->setCameraY(cameraY);
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't get camera y, scene is null")
-
-            const auto cameraY = scene->getCameraY();
-
-            value.setFloatValue(cameraY);
-        },
-        m_runtime->getFloatType(),
-        NomadDoc("The y position of the camera")
-    );
-
-    m_runtime->registerDynamicVariable(
         "scene.tilemap.height",
         nullptr,
         [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {

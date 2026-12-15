@@ -7006,6 +7006,59 @@ Stop after these properties for review. Next agree the Scene camera API shape,
 keeping live receiver state and existing follow/position behavior without
 duplicated camera storage or a new ownership model.
 
+##### Source Scene camera members
+
+The user approved the minimal flat Scene API after reviewing the camera surface:
+two writable dynamic variables, scene.camera.x/y, and two native functions,
+scene.camera.setPosition/follow.
+There is no separate native Camera class: Scene owns the position and followed
+entity ID, and its existing update/render paths consume that state directly.
+
+- Writing either coordinate or setting both stops following and preserves the
+  other coordinate when only one is assigned.
+- Following takes an integer entity ID and updates the position during scene
+  updates. If the target is missing or removed, the existing update stops
+  following without resetting the position.
+- Keep native camera state, follow timing, view-entry/view-exit notifications,
+  renderer offsets, and ownership unchanged.
+
+Approved bounded increment:
+
+- Add documented writable cameraX:float and cameraY:float properties to
+  game.Scene, bound to its existing native accessors.
+- Add setCameraPosition(x:float, y:float), implemented in Nomad by assigning
+  those properties. Both native setters already stop following, so this retains
+  the existing positioning behavior without a second native scripting bridge.
+- Add cameraFollow(entityId:int), bound to the existing follow operation.
+- Remove the four old camera built-ins without aliases and migrate the
+  package-smoke scene's positioning call. Explicit references target their own
+  Scene; game.scene retains its missing-scene fault, and detached references
+  retain their invalidation fault. Generic custom context support is unchanged.
+
+No Camera view, additional object, or ownership model is introduced. Focused
+coverage checks independent receivers, axis preservation, following and
+cancellation, missing/removed targets, and removal/shutdown through the existing
+source Scene bindings and normal runtime. Tile-map, selection, events, scheduling,
+and new camera features are outside this step.
+
+Validation:
+
+- Existing bindings, game-callbacks, and game-startup CTests passed directly
+  before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Seven focused cases passed with 325 assertions.
+- Six selected CTest groups passed: bindings, tooling, game-state, game-storage,
+  game-callbacks, and game-startup.
+- The migrated package-smoke consumer check, game binding freshness, exported
+  grammar regeneration, documentation staging, strict MkDocs, and whitespace
+  checks passed. No old camera calls remain in the module, test, or template
+  Nomad sources.
+
+No manual gameplay validation was performed.
+
+Stop after the camera increment for review. Next review the Scene tile-map
+dimension APIs and agree their receiver/member shape before migrating them.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation
