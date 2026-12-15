@@ -2,14 +2,28 @@ open hub game
     ## A reference to an existing scene.
     ## References become unavailable when the scene is removed.
     class Scene
+        private cameraFollowEntityId = -1
+        private cameraXValue = 0.0
+        private cameraYValue = 0.0
+
         private init
         end
 
         ## The camera's x position. Writing it stops following an entity.
-        foreign prop cameraX:float set
+        prop cameraX
+            return this.cameraXValue
+        set
+            this.cameraXValue = value
+            this.cameraFollowEntityId = -1
+        end
 
         ## The camera's y position. Writing it stops following an entity.
-        foreign prop cameraY:float set
+        prop cameraY
+            return this.cameraYValue
+        set
+            this.cameraYValue = value
+            this.cameraFollowEntityId = -1
+        end
 
         ## The name of this scene.
         foreign prop name:string set
@@ -31,7 +45,13 @@ open hub game
         ## If the entity is missing or removed, following stops without changing the camera position.
         ## ---
         ## - entityId: ID of the entity to follow.
-        foreign fun cameraFollow entityId:int
+        fun cameraFollow entityId:int
+            # Preserve the signed 32-bit engine ID conversion.
+            this.cameraFollowEntityId = entityId & 0xFFFFFFFF
+            if this.cameraFollowEntityId > 0x7FFFFFFF
+                this.cameraFollowEntityId = this.cameraFollowEntityId - 0x100000000
+            end
+        end
 
         ## Creates a new entity for this scene.
         ## ---

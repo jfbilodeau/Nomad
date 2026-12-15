@@ -2,11 +2,14 @@
 
 #include <nomad/game/SceneObject.hpp>
 
+#include <nomad/compiler/CompilerDiagnostic.hpp>
+
 #include <nomad/game/Game.hpp>
 #include <nomad/game/Scene.hpp>
 
+#include <nomad/interpreter/Interpreter.hpp>
+
 #include <nomad/script/ClassType.hpp>
-#include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptObject.hpp>
 
@@ -25,14 +28,18 @@ SceneObject::SceneObject(Scene& scene) : m_scene(&scene) {
         throw NomadException("Scene field storage requires the registered game.Scene class");
     }
 
-    m_storage = ScriptObjectRef::adopt(new ScriptObject(classType));
-    auto fieldIndex = NomadIndex{0};
-    for (const auto* property : classType->getVariables()) {
-        const auto field = m_storage->getFieldStorage(fieldIndex++);
-        if (!field.empty()) {
-            property->getValueType()->initValue(field.data());
-        }
+    const auto constructor = game->getRuntime()->resolveConstructor(classType, {});
+    if (!constructor.isResolved()) {
+        throw NomadException(describeResolveFailure("game.Scene", constructor));
     }
+
+    const auto value = Interpreter(game->getVirtualMachine()).construct(constructor.id, {});
+    auto* storage = value.getValue().getObjectValue()->asScriptObject();
+    if (storage == nullptr || storage->getClassType() != classType) {
+        throw NomadException("Scene constructor requires ordinary game.Scene field storage");
+    }
+
+    m_storage = ScriptObjectRef(storage);
 }
 
 SceneObject::~SceneObject() = default;

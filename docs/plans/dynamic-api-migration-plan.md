@@ -7059,6 +7059,55 @@ No manual gameplay validation was performed.
 Stop after the camera increment for review. Next review the Scene tile-map
 dimension APIs and agree their receiver/member shape before migrating them.
 
+##### Source-owned Scene camera state
+
+The user approved implementing the source-ownership review, starting with camera
+state before migrating IDs or other properties. The prior source-interface
+increment retained native storage; this increment replaces it rather than
+mirroring it.
+
+- Store coordinates and the followed entity ID in ordinary private Nomad fields.
+  Implement cameraX/cameraY and cameraFollow in Nomad; retain the existing
+  setCameraPosition source method. Axis writes preserve the other coordinate
+  and cancel following. Preserve the signed 32-bit engine ID conversion.
+- Remove the C++ camera position/follow fields and their native scripting
+  accessor/method bridges. Native accessors, update, and rendering use the
+  generated Scene interface and its single shared source state.
+- Preserve native entity lookup, follow timing, last-position behavior for
+  missing/removed targets, visibility notifications, and renderer offsets.
+  The native PointF positioning overload writes coordinates without cancelling
+  following; the scalar overload and script positioning continue to cancel.
+- Construct Game-backed Scene field storage through the ordinary Nomad
+  constructor path already used by Entity. Source defaults and the private
+  constructor run before queued initializers; object-script extension fields
+  still start at type defaults and their file bodies remain explicitly invoked.
+- Retained references still fault after removal/shutdown. Source camera members
+  use ordinary unavailable-field-storage errors rather than native Scene
+  accessor errors. No new VM checks, opcode, Camera object, or owner is added.
+- Focused coverage exercises source-only camera objects, source defaults/private
+  construction and failure cleanup, cross-frame following and the native
+  non-cancelling overload. Existing receiver, axis, removal, target-disappearance,
+  native/interpreter, queued creation, and field-storage regressions remain.
+
+Validation:
+
+- Existing game-storage, game-callbacks, and game-startup CTests passed directly
+  before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Ten focused cases passed with 222 assertions, including source-only camera
+  execution and source-construction failure cleanup.
+- Six selected CTest groups passed: bindings, tooling, game-state, game-storage,
+  game-callbacks, and game-startup.
+- The package-smoke consumer check, game binding freshness, exported grammar
+  regeneration, documentation staging, strict MkDocs, and whitespace checks
+  passed.
+
+No manual gameplay validation was performed.
+
+Stop after this increment for review. Next migrate Scene name/z/tint to ordinary
+Nomad state, then address IDs and the reviewed convenience wrappers in separately
+validated increments. Tile-map APIs and resource/service policy remain later work.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

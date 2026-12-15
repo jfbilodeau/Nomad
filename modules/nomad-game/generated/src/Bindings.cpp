@@ -3601,6 +3601,9 @@ const nomad::BindingType& typeContract13() {
         "game.Scene",
         nomad::BindingTypeKind::Class,
         {
+            {"cameraFollowEntityId", "int"},
+            {"cameraXValue", "float"},
+            {"cameraYValue", "float"},
         },
         {
             {"cameraX", "float", true, true},
@@ -3665,6 +3668,57 @@ game_Scene game_Scene::create(
     const auto value = interpreter.construct(adapter.getConstructorId(0), {});
 
     return game_Scene(machine, value.getValue().getObjectValue());
+}
+
+nomad::NomadInteger game_Scene::getCameraFollowEntityId(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 0);
+
+    return value.getValue().getIntegerValue();
+}
+
+void game_Scene::setCameraFollowEntityId(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(0).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 0, value);
+}
+
+nomad::NomadFloat game_Scene::getCameraXValue(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 1);
+
+    return value.getValue().getFloatValue();
+}
+
+void game_Scene::setCameraXValue(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(1).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 1, value);
+}
+
+nomad::NomadFloat game_Scene::getCameraYValue(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 2);
+
+    return value.getValue().getFloatValue();
+}
+
+void game_Scene::setCameraYValue(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(2).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
 }
 
 nomad::NomadFloat game_Scene::getCameraX(
@@ -5470,15 +5524,12 @@ const nomad::BindingType& foreignTypeContract13() {
         {
         },
         {
-            {"cameraX", "float", true, true},
-            {"cameraY", "float", true, true},
             {"name", "string", true, true},
             {"tint", "int", true, true},
             {"z", "int", true, true},
         },
         {
             {"addAnimatedTile", {"string", "int", "int"}, "void"},
-            {"cameraFollow", {"int"}, "void"},
             {"createEntity", {"float", "float", "int", "game.EntityCallback"}, "void"},
             {"createEntityByName", {"string", "float", "float", "int"}, "void"},
             {"createEntityByNameThen", {"string", "float", "float", "int", "game.EntityCallback"}, "void"},

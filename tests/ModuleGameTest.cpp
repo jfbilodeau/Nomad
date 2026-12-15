@@ -1113,11 +1113,16 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     );
     BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsRemovedScene);
     BOOST_CHECK_EXCEPTION(firstHandle.setTint(*virtualMachine, 0), NomadException, reportsRemovedScene);
-    BOOST_CHECK_EXCEPTION((void)firstHandle.getCameraX(*virtualMachine), NomadException, reportsRemovedScene);
+    const auto reportsMissingCameraState = [](const NomadException& error) {
+
+        return NomadStringView(error.what()).find("Stored property receiver has no matching field storage") !=
+            NomadStringView::npos;
+    };
+    BOOST_CHECK_EXCEPTION((void)firstHandle.getCameraX(*virtualMachine), NomadException, reportsMissingCameraState);
     BOOST_CHECK_EXCEPTION(
         firstHandle.invokeSetCameraPosition(*virtualMachine, 0.0f, 0.0f),
         NomadException,
-        reportsRemovedScene
+        reportsMissingCameraState
     );
     (void)interpreter.runObjectMethod(secondReference, pause.id, {});
     generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
@@ -1127,12 +1132,123 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         reportsRemovedScene
     );
     BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsRemovedScene);
-    BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsRemovedScene);
+    BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsMissingCameraState);
     BOOST_CHECK_EXCEPTION(
         secondHandle.invokeCameraFollow(*virtualMachine, 1),
         NomadException,
-        reportsRemovedScene
+        reportsMissingCameraState
     );
+}
+
+BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
+    const auto sourceRuntimeOwner = Runtime::create();
+    auto& sourceRuntime = *sourceRuntimeOwner;
+    VirtualMachine machine(&sourceRuntime);
+    auto game = Game::createForRuntime(&sourceRuntime, options, true);
+    game->setVirtualMachine(machine);
+    auto constructions = 0;
+    auto failConstruction = false;
+    sourceRuntime.registerNativeFunction(
+        "recordSceneConstruction",
+        [&constructions, &failConstruction, &machine](VirtualMachine* active) {
+            ++constructions;
+            BOOST_TEST(active == &machine);
+            BOOST_TEST(active->getFloatParameter(0) == 6.25f);
+            if (failConstruction) {
+                throw NomadException("Expected Scene constructor failure");
+            }
+        },
+        {defParameter("cameraX", sourceRuntime.getFloatType(), "")},
+        sourceRuntime.getVoidType(),
+        ""
+    );
+    auto sources = loadGameResourceSources();
+    std::erase_if(sources.sources, [](const auto& source) {
+        return source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
+    });
+    const auto sceneSource = std::ranges::find(sources.sources, "$game.scene", &ScriptSource::scriptName);
+    BOOST_REQUIRE(sceneSource != sources.sources.end());
+    auto& source = sceneSource->source.text;
+    const auto cameraX = source.find("cameraXValue = 0.0");
+    BOOST_REQUIRE(cameraX != NomadString::npos);
+    source.replace(cameraX, NomadStringView{"cameraXValue = 0.0"}.size(), "cameraXValue = 6.25");
+    const auto constructor = source.find("private init");
+    BOOST_REQUIRE(constructor != NomadString::npos);
+    const auto headerEnd = source.find('\n', constructor);
+    BOOST_REQUIRE(headerEnd != NomadString::npos);
+    source.insert(headerEnd + 1,
+        "            this.cameraY = this.cameraX + 2.0\n"
+        "            recordSceneConstruction this.cameraX\n"
+    );
+    source.insert(0, "class ScenePayload\nend\n");
+    const auto fields = source.find("        private cameraFollowEntityId");
+    BOOST_REQUIRE(fields != NomadString::npos);
+    source.insert(fields, "        private payload = new ScenePayload\n");
+    auto compiler = sourceRuntime.createCompiler();
+    CompilerContext context(compiler.get());
+    compiler->registerSources(&context, sources);
+    const auto compiled = compiler->compileFunctions(&context);
+    const auto error = context.getFirstError();
+    BOOST_REQUIRE_MESSAGE(compiled, (error ? formatDiagnostic(*error) : "Scene source did not compile"));
+    bindGameSceneMembers(sourceRuntime);
+    sourceRuntime.initializeScripts();
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        Scene first(game.get(), 1);
+        Scene second(game.get(), 2);
+        BOOST_TEST(constructions == 2);
+        BOOST_TEST(first.getCameraX() == 6.25f);
+        BOOST_TEST(first.getCameraY() == 8.25f);
+        first.setCameraPosition(15.0f, 25.0f);
+        BOOST_TEST(second.getCameraX() == 6.25f);
+        BOOST_TEST(second.getCameraY() == 8.25f);
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    failConstruction = true;
+    BOOST_CHECK_EXCEPTION(
+        static_cast<void>(Scene(game.get(), 3)),
+        NomadException,
+        [](const NomadException& exception) {
+            return NomadStringView(exception.what()) == "Expected Scene constructor failure";
+        }
+    );
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(plain_scene_camera_members_use_nomad_state_without_a_native_scene) {
+    auto game = createGame();
+    compileObjectScript(
+        "game.Scene",
+        "scenes.cameraState",
+        "fun createCameraState\n"
+        "target = new game.Scene\n"
+        "assert target.cameraFollowEntityId == -1\n"
+        "target.cameraFollow 17\nassert target.cameraFollowEntityId == 17\n"
+        "target.cameraX = 4.5\nassert target.cameraY == 0.0\n"
+        "assert target.cameraFollowEntityId == -1\n"
+        "target.cameraFollow 17\ntarget.cameraY = -8.25\nassert target.cameraX == 4.5\n"
+        "assert target.cameraFollowEntityId == -1\n"
+        "target.cameraFollow 17\ntarget.setCameraPosition 12.5 13.5\n"
+        "assert target.cameraX == 12.5\nassert target.cameraY == 13.5\n"
+        "assert target.cameraFollowEntityId == -1\n"
+        "target.cameraFollow 0x100000011\nassert target.cameraFollowEntityId == 17\n"
+        "target.cameraFollow -4294967279\nassert target.cameraFollowEntityId == 17\n"
+        "target.cameraFollow 0x80000000\nassert target.cameraFollowEntityId == -2147483648\n"
+        "target.cameraFollow 0xFFFFFFFF\nassert target.cameraFollowEntityId == -1\n"
+        "return target\nend"
+    );
+    runtime.initializeScripts();
+    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto constructor = runtime.resolveMethod(type, "createCameraState", {});
+    BOOST_REQUIRE(constructor.isResolved());
+    const Interpreter interpreter(*virtualMachine);
+    const auto value = interpreter.runFunction(constructor.id, {});
+    BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
+    generated::game::game_Scene object(*virtualMachine, value.getValue().getObjectValue());
+    object.setCameraX(*virtualMachine, -5.0f);
+    BOOST_TEST(object.getCameraX(*virtualMachine) == -5.0f);
+    BOOST_TEST(object.getCameraY(*virtualMachine) == 13.5f);
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances_independent) {

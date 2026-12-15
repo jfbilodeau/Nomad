@@ -3,6 +3,7 @@
 #include <nomad/game/Scene.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/SceneObject.hpp>
 
 #include <nomad/game/resource/ResourceManager.hpp>
 
@@ -363,23 +364,26 @@ void Scene::updateEntityLayers() {
 }
 
 void Scene::updateCamera() {
-    if (m_cameraFollowEntityId != NOMAD_INVALID_ID) {
-        const auto entity = getEntityById(m_cameraFollowEntityId);
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const auto cameraFollowEntityId = toNomadId(object.getCameraFollowEntityId(machine));
+    if (cameraFollowEntityId != NOMAD_INVALID_ID) {
+        const auto entity = getEntityById(cameraFollowEntityId);
 
         if (entity) {
-            m_cameraPosition.set(entity->getPosition());
+            setCameraPosition(entity->getPosition());
         } else {
-            // Entity no longer exists, stop following
-            m_cameraFollowEntityId = NOMAD_INVALID_ID;
+            cameraStopFollowEntity();
         }
     }
 
     // Update which entities are in the camera view
     const auto resolution = m_game->getResolution().toPointF();
+    const auto cameraPosition = getCameraPosition();
 
     const auto cameraRectangle = RectangleF{
-        m_cameraPosition.getX() - resolution.getX() / 2,
-        m_cameraPosition.getY() - resolution.getY() / 2,
+        cameraPosition.getX() - resolution.getX() / 2,
+        cameraPosition.getY() - resolution.getY() / 2,
         resolution.getX(),
         resolution.getY()
     };

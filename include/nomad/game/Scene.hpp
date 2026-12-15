@@ -138,7 +138,7 @@ public:
     void setCameraPosition(NomadFloat x, NomadFloat y);
     void setCameraX(NomadFloat x);
     void setCameraY(NomadFloat y);
-    void cameraStartFollowEntity(NomadId entity_id);
+    void cameraStartFollowEntity(NomadId entityId);
     void cameraStopFollowEntity();
 
     [[nodiscard]] PointF getCameraPosition() const;
@@ -300,10 +300,6 @@ private: // data
     NomadInteger m_tileMapWidth = 0, m_tileMapHeight = 0;
     std::vector<TileDefinition> m_tiles;
     std::vector<AnimatedTileDefinition> m_animatedTiles;
-
-    // Camera
-    PointF m_cameraPosition;
-    NomadId m_cameraFollowEntityId = NOMAD_INVALID_ID;
 
     // Events
     std::vector<EventRegistrations> m_entityEvents;

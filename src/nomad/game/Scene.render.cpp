@@ -17,10 +17,11 @@ void Scene::render(Canvas* canvas) const {
 
     const auto resolutionWidth = static_cast<NomadFloat>(resolution.getX());
     const auto resolutionHeight = static_cast<NomadFloat>(resolution.getY());
+    const auto cameraPosition = getCameraPosition();
 
     // Use integer-aligned camera offset to avoid sub-pixel gaps between tiles
-    const auto rawOffsetX = -m_cameraPosition.getX() + resolutionWidth / 2.0f;
-    const auto rawOffsetY = -m_cameraPosition.getY() + resolutionHeight / 2.0f;
+    const auto rawOffsetX = -cameraPosition.getX() + resolutionWidth / 2.0f;
+    const auto rawOffsetY = -cameraPosition.getY() + resolutionHeight / 2.0f;
 
     const auto alignedOffsetX = std::round(rawOffsetX);
     const auto alignedOffsetY = std::round(rawOffsetY);
@@ -53,8 +54,8 @@ void Scene::render(Canvas* canvas) const {
         auto height = static_cast<NomadFloat>(resolution.getY());
 
         const RectangleF tintRect(
-            -m_cameraPosition.getX() + width / 2.0f,
-            -m_cameraPosition.getY() + height / 2.0f,
+            -cameraPosition.getX() + width / 2.0f,
+            -cameraPosition.getY() + height / 2.0f,
             width,
             height
         );

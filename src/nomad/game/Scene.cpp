@@ -566,42 +566,60 @@ void Scene::processGroundTilesAt(const NomadInteger layer, const Rectangle& rect
     }
 }
 
-void Scene::setCameraPosition(const PointF &position) {
-    m_cameraPosition = position;
+void Scene::setCameraPosition(const PointF& position) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setCameraXValue(machine, position.getX());
+    object.setCameraYValue(machine, position.getY());
 }
 
-void Scene::setCameraPosition(NomadFloat x, NomadFloat y) {
-    cameraStopFollowEntity();
-
-    setCameraPosition({x, y});
+void Scene::setCameraPosition(const NomadFloat x, const NomadFloat y) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.invokeSetCameraPosition(machine, x, y);
 }
 
-void Scene::setCameraX(NomadFloat x) {
-    setCameraPosition(x, m_cameraPosition.getY());
+void Scene::setCameraX(const NomadFloat x) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setCameraX(machine, x);
 }
 
-void Scene::setCameraY(NomadFloat y) {
-    setCameraPosition( m_cameraPosition.getX(), y);
+void Scene::setCameraY(const NomadFloat y) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setCameraY(machine, y);
 }
 
-void Scene::cameraStartFollowEntity(NomadId entity_id) {
-    m_cameraFollowEntityId = entity_id;
+void Scene::cameraStartFollowEntity(const NomadId entityId) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.invokeCameraFollow(machine, entityId);
 }
 
 void Scene::cameraStopFollowEntity() {
-    m_cameraFollowEntityId = NOMAD_INVALID_ID;
+    cameraStartFollowEntity(NOMAD_INVALID_ID);
 }
 
 PointF Scene::getCameraPosition() const {
-    return m_cameraPosition;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return {object.getCameraX(machine), object.getCameraY(machine)};
 }
 
 NomadFloat Scene::getCameraX() const {
-    return m_cameraPosition.getX();
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getCameraX(machine);
 }
 
 NomadFloat Scene::getCameraY() const {
-    return m_cameraPosition.getY();
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getCameraY(machine);
 }
 
 NomadInteger Scene::getMaskAtLocation(const NomadInteger layer, const PointF &location, const Entity * /*exclude*/) const {

@@ -484,10 +484,14 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
 
         first->getEntityById(17)->setX(80.0f);
         first->getEntityById(17)->setY(90.0f);
+        first->setCameraPosition(PointF{-30.0f, -40.0f});
+        first->update(&game);
+        BOOST_TEST(target.getCameraX(machine) == 80.0f);
+        BOOST_TEST(target.getCameraY(machine) == 90.0f);
         BOOST_REQUIRE(interpreter.execute("target.cameraX = 9.5", context));
         first->update(&game);
         BOOST_TEST(first->getCameraX() == 9.5f);
-        BOOST_TEST(first->getCameraY() == 70.0f);
+        BOOST_TEST(first->getCameraY() == 90.0f);
         target.invokeCameraFollow(machine, 17);
         BOOST_REQUIRE(interpreter.execute("target.cameraY = -2.5", context));
         first->update(&game);
