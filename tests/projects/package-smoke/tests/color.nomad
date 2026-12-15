@@ -15,6 +15,7 @@ end
 
 it "extracts and rebuilds packed colors including the VGA palette" fun
     palette = new List<int>
+    
     palette.append color.BLACK
     palette.append color.BLUE
     palette.append color.GREEN
@@ -31,6 +32,7 @@ it "extracts and rebuilds packed colors including the VGA palette" fun
     palette.append color.LIGHT_MAGENTA
     palette.append color.YELLOW
     palette.append color.WHITE
+
     for packed in palette
         red = color.getRed packed
         green = color.getGreen packed
