@@ -2,7 +2,7 @@ open hub game
     ## A reference to an existing scene.
     ## References become unavailable when the scene is removed.
     class Scene
-        private cameraFollowEntityId = -1
+        private cameraFollowEntityId = system.INVALID_ID
         private cameraXValue = 0.0
         private cameraYValue = 0.0
 
@@ -14,7 +14,7 @@ open hub game
             return this.cameraXValue
         set
             this.cameraXValue = value
-            this.cameraFollowEntityId = -1
+            this.cameraFollowEntityId = system.INVALID_ID
         end
 
         ## The camera's y position. Writing it stops following an entity.
@@ -22,7 +22,7 @@ open hub game
             return this.cameraYValue
         set
             this.cameraYValue = value
-            this.cameraFollowEntityId = -1
+            this.cameraFollowEntityId = system.INVALID_ID
         end
 
         ## The name of this scene.

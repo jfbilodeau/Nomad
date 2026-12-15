@@ -137,6 +137,7 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     }) == &hub);
     BOOST_TEST(!recreated);
     auto compiler = runtime.createCompiler();
+    configureSystemCompiler(*compiler);
     compiler->registerPhaseHook([game](CompilerContext* context, const CompilationPhase phase) {
         if (phase == CompilationPhase::Parse && !context->hasError()) {
             generated::game::bindAudioMembers<AudioObject>(*context->getRuntime());

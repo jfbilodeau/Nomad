@@ -18,6 +18,11 @@ cannot be extended or redeclared by application scripts. The `system` hub remain
 open; scripts may add members using `open hub system` blocks. Put custom math
 functions in a separate hub.
 
+## Invalid IDs
+
+`system.INVALID_ID` is the integer sentinel `-1`, indicating that no valid engine
+ID is available. Use this constant instead of a numeric sentinel in ID-based APIs.
+
 ## Object count
 
 `system.objectCount` is a read-only `int` containing the number of live Nomad

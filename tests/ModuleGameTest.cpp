@@ -1143,6 +1143,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
 BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
     const auto sourceRuntimeOwner = Runtime::create();
     auto& sourceRuntime = *sourceRuntimeOwner;
+    compileSystemFunctions(sourceRuntime);
     VirtualMachine machine(&sourceRuntime);
     auto game = Game::createForRuntime(&sourceRuntime, options, true);
     game->setVirtualMachine(machine);
@@ -1223,19 +1224,19 @@ BOOST_AUTO_TEST_CASE(plain_scene_camera_members_use_nomad_state_without_a_native
         "scenes.cameraState",
         "fun createCameraState\n"
         "target = new game.Scene\n"
-        "assert target.cameraFollowEntityId == -1\n"
+        "assert target.cameraFollowEntityId == system.INVALID_ID\n"
         "target.cameraFollow 17\nassert target.cameraFollowEntityId == 17\n"
         "target.cameraX = 4.5\nassert target.cameraY == 0.0\n"
-        "assert target.cameraFollowEntityId == -1\n"
+        "assert target.cameraFollowEntityId == system.INVALID_ID\n"
         "target.cameraFollow 17\ntarget.cameraY = -8.25\nassert target.cameraX == 4.5\n"
-        "assert target.cameraFollowEntityId == -1\n"
+        "assert target.cameraFollowEntityId == system.INVALID_ID\n"
         "target.cameraFollow 17\ntarget.setCameraPosition 12.5 13.5\n"
         "assert target.cameraX == 12.5\nassert target.cameraY == 13.5\n"
-        "assert target.cameraFollowEntityId == -1\n"
+        "assert target.cameraFollowEntityId == system.INVALID_ID\n"
         "target.cameraFollow 0x100000011\nassert target.cameraFollowEntityId == 17\n"
         "target.cameraFollow -4294967279\nassert target.cameraFollowEntityId == 17\n"
         "target.cameraFollow 0x80000000\nassert target.cameraFollowEntityId == -2147483648\n"
-        "target.cameraFollow 0xFFFFFFFF\nassert target.cameraFollowEntityId == -1\n"
+        "target.cameraFollow 0xFFFFFFFF\nassert target.cameraFollowEntityId == system.INVALID_ID\n"
         "return target\nend"
     );
     runtime.initializeScripts();

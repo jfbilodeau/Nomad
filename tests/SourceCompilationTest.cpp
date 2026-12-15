@@ -22,6 +22,7 @@
 #include <nomad/system/ProjectSession.hpp>
 
 #include <TestDirectory.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <boost/test/unit_test.hpp>
 
@@ -1397,6 +1398,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
             source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
     });
     auto declarationCompiler = runtime->createCompiler();
+    configureSystemCompiler(*declarationCompiler);
     const auto declarations = compileSources(bodySources, *declarationCompiler);
     BOOST_REQUIRE_MESSAGE(
         declarations.succeeded(),

@@ -224,6 +224,7 @@ public:
         nomad::VirtualMachine& machine
     );
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::NomadInteger getINVALID_ID() const;
     [[nodiscard]] nomad::NomadInteger getObjectCount(
         nomad::VirtualMachine& machine
     ) const;

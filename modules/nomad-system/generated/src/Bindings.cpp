@@ -713,6 +713,7 @@ const nomad::BindingHub& hubContract1() {
         {
         },
         {
+            {"INVALID_ID", "int"},
         },
         {
             {"objectCount", "int", true, false},
@@ -739,6 +740,12 @@ systemHub::systemHub(
 
 const nomad::HubAdapter& systemHub::bind(nomad::Runtime& runtime) {
     return runtime.getScriptBindings().getHubAdapter(hubContract1());
+}
+
+nomad::NomadInteger systemHub::getINVALID_ID() const {
+    const auto value = nomad::HubWrapper::getConstantValue(0);
+
+    return value.getValue().getIntegerValue();
 }
 
 nomad::NomadInteger systemHub::getObjectCount(

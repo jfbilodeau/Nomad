@@ -424,6 +424,7 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
         "target.setCameraPosition 12.5 13.5\n"
         "assert target.cameraX == 12.5\nassert target.cameraY == 13.5\nend\n"
         "fun followSceneCamera target:game.Scene\ntarget.cameraFollow 17\nend\n"
+        "fun stopFollowingSceneCamera target:game.Scene\ntarget.cameraFollow system.INVALID_ID\nend\n"
         "fun readCurrentCameraX\nreturn game.scene.cameraX\nend\n"
     );
     selectDummyDrivers();
@@ -488,6 +489,16 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
         first->update(&game);
         BOOST_TEST(target.getCameraX(machine) == 80.0f);
         BOOST_TEST(target.getCameraY(machine) == 90.0f);
+        (void)interpreter.runFunction(
+            runtime.getScriptFunctionId("stopFollowingSceneCamera"),
+            {&reference, 1}
+        );
+        first->getEntityById(17)->setX(85.0f);
+        first->getEntityById(17)->setY(95.0f);
+        first->update(&game);
+        BOOST_TEST(first->getCameraX() == 80.0f);
+        BOOST_TEST(first->getCameraY() == 90.0f);
+        target.invokeCameraFollow(machine, 17);
         BOOST_REQUIRE(interpreter.execute("target.cameraX = 9.5", context));
         first->update(&game);
         BOOST_TEST(first->getCameraX() == 9.5f);

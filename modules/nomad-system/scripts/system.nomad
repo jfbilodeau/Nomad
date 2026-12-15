@@ -1,5 +1,8 @@
 ## Runtime information, function discovery, and orderly application shutdown.
 open hub system
+    ## The invalid engine ID sentinel (-1).
+    const INVALID_ID = -1
+
     ## Number of live Nomad objects across all runtimes and host-owned references.
     foreign prop objectCount:int
 
