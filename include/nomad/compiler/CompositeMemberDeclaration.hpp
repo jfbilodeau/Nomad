@@ -35,11 +35,13 @@ public:
         CompositeMemberKind kind,
         NomadString name,
         std::vector<Parameter> parameters,
-        std::vector<CompositeMemberSourceLine> sourceLines
+        std::vector<CompositeMemberSourceLine> sourceLines,
+        NomadString documentation = {}
     );
 
     [[nodiscard]] CompositeMemberKind getKind() const;
     [[nodiscard]] const NomadString& getName() const;
+    [[nodiscard]] const NomadString& getDocumentation() const;
     [[nodiscard]] MemberVisibility getVisibility() const;
     void setVisibility(MemberVisibility visibility);
     [[nodiscard]] MemberVisibility getSetterVisibility() const;
@@ -69,6 +71,7 @@ public:
 private:
     CompositeMemberKind m_kind;
     NomadString m_name;
+    NomadString m_documentation;
     MemberVisibility m_visibility = MemberVisibility::Public;
     MemberVisibility m_setterVisibility = MemberVisibility::Public;
     std::vector<Parameter> m_parameters;

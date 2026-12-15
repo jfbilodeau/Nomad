@@ -1028,12 +1028,16 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_a
     auto compiler = runtime.createCompiler();
     const SourceBatch sources{{{"typeDocumentation", {"type-documentation.nomad",
         "## A **counter**.\n##\n## A second _paragraph_.\n"
-        "class DocumentedCounter\nstored = 0\n"
+        "class DocumentedCounter\n"
+        "## The stored **counter**.\n##\n## A field paragraph.\nstored = 0\n"
+        "## Internal field documentation must stay private.\nprivate internal = 0\n"
+        "## This field documentation is detached.\n# An ordinary comment breaks association.\nundocumented = 0\n"
         "## The current **amount**.\n##\n## Changes update the counter.\n"
         "prop amount this.stored\nset this.stored = value\n"
         "## Internal documentation must stay private.\n"
         "private prop hidden 0\nend\n"
-        "## A value snapshot.\nstruct DocumentedSnapshot\nstored = 0\n"
+        "## A value snapshot.\nstruct DocumentedSnapshot\n"
+        "## The stored _snapshot_.\nstored = 0\n"
         "## The snapshot _amount_.\nprop amount this.stored\nset this.stored = value\nend\n"
         "hub documentedProperties\n"
         "## The shared answer.\n##\n## A hub property paragraph.\n"
@@ -1053,9 +1057,12 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_a
     BOOST_REQUIRE(counter != nullptr);
     BOOST_REQUIRE(snapshot != nullptr);
     BOOST_TEST(counter->getDocumentation() == "A **counter**.\n\nA second _paragraph_.");
+    BOOST_TEST(counter->getVariable("stored")->getDoc() == "The stored **counter**.\n\nA field paragraph.");
+    BOOST_TEST(counter->getVariable("undocumented")->getDoc().empty());
     BOOST_TEST(counter->getProperty("amount")->getDoc() ==
         "The current **amount**.\n\nChanges update the counter.");
     BOOST_TEST(snapshot->getDocumentation() == "A value snapshot.");
+    BOOST_TEST(snapshot->getVariable("stored")->getDoc() == "The stored _snapshot_.");
     BOOST_TEST(snapshot->getProperty("amount")->getDoc() == "The snapshot _amount_.");
     BOOST_TEST(runtime.getHubProperty("documentedProperties.answer")->getDoc() ==
         "The shared answer.\n\nA hub property paragraph.");
@@ -1064,12 +1071,15 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_a
     generateDocumentation(&runtime, documentation);
     for (const auto* text : {
         "A **counter**.", "A second _paragraph_.", "The current **amount**.",
-        "The snapshot _amount_.", "The shared answer.", "A hub property paragraph."
+        "The snapshot _amount_.", "The shared answer.", "A hub property paragraph.",
+        "The stored **counter**.", "A field paragraph.", "The stored _snapshot_."
     }) {
         BOOST_TEST(documentation.str().find(text) != NomadString::npos);
     }
 
     BOOST_TEST(documentation.str().find("Internal documentation must stay private.") == NomadString::npos);
+    BOOST_TEST(documentation.str().find("Internal field documentation must stay private.") == NomadString::npos);
+    BOOST_TEST(documentation.str().find("This field documentation is detached.") == NomadString::npos);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
     RuntimeValue result;
@@ -1393,6 +1403,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     });
     std::erase_if(bodySources.sources, [](const ScriptSource& source) {
         return source.scriptName != "$game.audio" && source.scriptName != "$game.body" &&
+            source.scriptName != "$game.color" &&
             source.scriptName != "$game.font" &&
             source.scriptName != "$game.game" && source.scriptName != "$game.image" &&
             source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";

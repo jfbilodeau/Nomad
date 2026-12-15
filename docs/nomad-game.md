@@ -38,6 +38,35 @@ The API uses the `game`, `game.audio`, `game.music`, `game.debug`,
 `game.debug.console`, and `game.debug.draw` hubs. Scripts can extend these open
 hubs with their own declarations.
 
+## Color values
+
+`Color` is a Nomad struct containing a packed RGBA `value:int`. `new Color`
+starts as transparent black; `new Color packed` retains the low 32 bits of the
+supplied integer. Assigning `value` also retains only those bits.
+
+The writable `red`, `green`, `blue`, and `alpha` properties read bytes from 0
+through 255. Component writes use the low 8 bits and preserve the other channels.
+The corresponding `redFloat`, `greenFloat`, `blueFloat`, and `alphaFloat`
+properties read normalized values. Float writes clamp to 0.0 through 1.0 and
+round to the nearest byte; NaN prints a warning and becomes zero.
+
+```nomad
+shade = new Color (color.rgba 17 34 51 68)
+shade.red = 255
+shade.alphaFloat = 0.5
+game.scene.tint = shade
+game.scene.tint.blue = 64
+```
+
+Scene `tint` is a stored Color field, so its component edits persist. Assigning,
+passing, or returning a Color otherwise copies its value; editing a copy does
+not modify the original.
+
+The existing `color` palette constants and `color.rgb`/`color.rgba` builders
+remain packed integers. Wrap them in `new Color ...` when assigning a Scene
+tint. Use `.value` when passing a Color to integer color APIs such as
+`game.clearColor` or entity text colors.
+
 ## Image references
 
 The root `Image` class describes an existing native texture. References share

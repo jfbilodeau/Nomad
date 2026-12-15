@@ -74,11 +74,12 @@ score = 0 # Initialize score.
 ### Documentation comments
 
 Place a contiguous block of `##` comments immediately before a hub, class, struct,
-constant, enum, enum value, property, function, method, or constructor declaration, including `foreign`
+constant, enum, enum value, stored class/struct field, property, function, method,
+or constructor declaration, including `foreign`
 declarations. Documentation supports basic Markdown, including **bold**,
 _italics_, links, lists, and paragraphs.
 
-Hub, class, struct, constant, enum, enum-value, and property documentation is
+Hub, class, struct, constant, enum, enum-value, field, and property documentation is
 plain Markdown:
 
 ```nomad

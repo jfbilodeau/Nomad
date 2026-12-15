@@ -410,9 +410,11 @@ void ClassDeclaration::onResolve(CompilerContext* context, ScriptCallableBase*) 
                 if (variable != nullptr) {
                     member->setMemberId(variable->getId());
                     context->getRuntime()->setVariableHasExplicitInitializer(variable->getId(), true);
-                    context->getRuntime()->getTypeManager().getMutableVariable(variable->getId())->setVisibility(
-                        member->getVisibility()
+                    auto* mutableVariable = context->getRuntime()->getTypeManager().getMutableVariable(
+                        variable->getId()
                     );
+                    mutableVariable->setVisibility(member->getVisibility());
+                    mutableVariable->setDocumentation(member->getDocumentation());
                 }
             }
         }

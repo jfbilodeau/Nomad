@@ -60,6 +60,10 @@ const NomadString& Variable::getDoc() const {
     return m_doc;
 }
 
+void Variable::setDocumentation(NomadString documentation) {
+    m_doc = std::move(documentation);
+}
+
 bool Variable::hasExplicitInitializer() const {
 
     return m_hasExplicitInitializer;

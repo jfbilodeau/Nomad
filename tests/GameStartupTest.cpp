@@ -323,9 +323,11 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
     directory.write("scripts/main.nomad",
         "fun changeSceneScalars target:game.Scene\n"
         "snapshot = target.name\ntarget.name = \"compiled scene\"\n"
-        "target.z = 17\ntarget.tint = color.rgba 17 34 51 68\n"
+        "target.z = 17\ntarget.tint = new Color (color.rgba 17 34 51 68)\n"
         "assert snapshot == \"native scene\"\nassert target.name == \"compiled scene\"\n"
-        "assert target.z == 17\nassert target.tint == 0x11223344\n"
+        "assert target.z == 17\nassert target.tint.value == 0x11223344\n"
+        "tintSnapshot = target.tint\ntarget.tint.red = 85\n"
+        "assert tintSnapshot.value == 0x11223344\nassert target.tint.value == 0x55223344\n"
         "scene.name = \"custom context value\"\n"
         "assert scene.name == \"custom context value\"\nassert target.name == \"compiled scene\"\nend\n"
         "fun readCurrentSceneOrder\nreturn game.scene.z\nend\n"
@@ -360,7 +362,7 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         (void)interpreter.runFunction(runtime.getScriptFunctionId("changeSceneScalars"), {&reference, 1});
         BOOST_TEST(first->getName() == "compiled scene");
         BOOST_TEST(first->getZ() == 17);
-        BOOST_TEST(first->getTint().rgba == 0x11223344U);
+        BOOST_TEST(first->getTint().rgba == 0x55223344U);
         BOOST_TEST(second.getName() == "ambient scene");
         BOOST_TEST(second.getZ() == -7);
         BOOST_TEST(second.getTint().rgba == 0U);
@@ -375,8 +377,10 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         BOOST_TEST(context.getResult()->getValue().getStringValue() == "native update");
         BOOST_REQUIRE(interpreter.execute("target.z", context));
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == -23);
-        BOOST_REQUIRE(interpreter.execute("target.tint", context));
+        BOOST_REQUIRE(interpreter.execute("target.tint.value", context));
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == NomadInteger{0x89abcdef});
+        BOOST_REQUIRE(interpreter.execute("target.tint.green = 0x155", context));
+        BOOST_TEST(first->getTint().rgba == 0x8955cdefU);
         BOOST_REQUIRE(interpreter.execute("target.name = \"\"", context));
         BOOST_TEST(first->getName().empty());
         BOOST_REQUIRE(interpreter.execute("game.scene.name", context));
@@ -384,11 +388,19 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         BOOST_REQUIRE(interpreter.execute("game.scene.z = 5", context));
         BOOST_TEST(second.getZ() == 5);
         BOOST_TEST(first->getZ() == -23);
-        BOOST_REQUIRE(interpreter.execute("game.scene.tint = color.rgba 1 2 3 4", context));
+        BOOST_REQUIRE(interpreter.execute("game.scene.tint = new Color (color.rgba 1 2 3 4)", context));
         BOOST_TEST(second.getTint().rgba == 0x01020304U);
-        target.setTint(machine, -1);
-        BOOST_TEST(target.getTint(machine) == 0xffffffff);
-        target.setTint(machine, NomadInteger{0x100000000} + NomadInteger{0x55667788});
+        target.setTint(machine, generated::game::Color::create(machine, -1));
+        BOOST_TEST(target.getTint(machine).getValue(machine) == 0xffffffff);
+        auto tintCopy = target.getTint(machine);
+        tintCopy.setRed(machine, 0);
+        BOOST_TEST(first->getTint().rgba == 0xffffffffU);
+        target.setTint(machine, tintCopy);
+        BOOST_TEST(first->getTint().rgba == 0x00ffffffU);
+        target.setTint(machine, generated::game::Color::create(
+            machine,
+            NomadInteger{0x100000000} + NomadInteger{0x55667788}
+        ));
         BOOST_TEST(first->getTint().rgba == 0x55667788U);
         target.setZ(machine, std::numeric_limits<NomadInteger>::min());
         BOOST_TEST(first->getZ() == std::numeric_limits<NomadInteger>::min());

@@ -2,6 +2,15 @@ open hub game
     ## A reference to an existing scene.
     ## References become unavailable when the scene is removed.
     class Scene
+        ## The name of this scene.
+        name = ""
+
+        ## The RGBA tint of this scene. Component edits update this scene directly.
+        tint = new Color
+
+        ## The z-index used to order this scene.
+        z = 0
+
         private cameraFollowEntityId = system.INVALID_ID
         private cameraXValue = 0.0
         private cameraYValue = 0.0
@@ -24,15 +33,6 @@ open hub game
             this.cameraYValue = value
             this.cameraFollowEntityId = system.INVALID_ID
         end
-
-        ## The name of this scene.
-        foreign prop name:string set
-
-        ## The packed RGBA tint of this scene. Only the low 32 bits are used.
-        foreign prop tint:int set
-
-        ## The z-index used to order this scene.
-        foreign prop z:int set
 
         ## Adds a looping animation for a consecutive range of tiles.
         ## ---

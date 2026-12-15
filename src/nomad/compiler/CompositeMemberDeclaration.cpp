@@ -2,6 +2,7 @@
 
 #include <nomad/compiler/CompositeMemberDeclaration.hpp>
 
+#include <nomad/compiler/CallableDocumentation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/NativeDeclaration.hpp>
@@ -442,11 +443,13 @@ CompositeMemberDeclaration::CompositeMemberDeclaration(
     const CompositeMemberKind kind,
     NomadString name,
     std::vector<Parameter> parameters,
-    std::vector<CompositeMemberSourceLine> sourceLines
+    std::vector<CompositeMemberSourceLine> sourceLines,
+    NomadString documentation
 ):
     AstNode(line, column),
     m_kind(kind),
     m_name(std::move(name)),
+    m_documentation(std::move(documentation)),
     m_parameters(std::move(parameters)),
     m_sourceLines(std::move(sourceLines))
 {}
@@ -459,6 +462,10 @@ CompositeMemberKind CompositeMemberDeclaration::getKind() const {
 const NomadString& CompositeMemberDeclaration::getName() const {
 
     return m_name;
+}
+
+const NomadString& CompositeMemberDeclaration::getDocumentation() const {
+    return m_documentation;
 }
 
 MemberVisibility CompositeMemberDeclaration::getVisibility() const {
@@ -603,9 +610,11 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
 
     std::vector<Parameter> parameters;
     std::vector<CompositeMemberSourceLine> sourceLines;
+    NomadString documentation;
     auto setterLine = NOMAD_INVALID_INDEX;
     auto setterVisibility = visibility;
     if (kind == CompositeMemberKind::Variable) {
+        documentation = getDeclarationDocumentation(*tokens, line).value_or("");
         if (!tokens->expect("=")) {
 
             return nullptr;
@@ -670,7 +679,13 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     }
 
     auto member = std::make_unique<CompositeMemberDeclaration>(
-        line, column, kind, std::move(name), std::move(parameters), std::move(sourceLines)
+        line,
+        column,
+        kind,
+        std::move(name),
+        std::move(parameters),
+        std::move(sourceLines),
+        std::move(documentation)
     );
     member->setVisibility(visibility);
     member->setSetterVisibility(setterVisibility);

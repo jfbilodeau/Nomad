@@ -86,3 +86,58 @@ it "clamps infinities and reports NaN components before using zero" fun
     expect (color.rgba unbounded (-unbounded) 0.0 1.0) == 0xFF0000FF
     expect (color.rgba notANumber 0.5 1.0 notANumber) == 0x0080FF00
 end
+
+it "edits Color bytes independently and copies packed values" fun
+    shade = new Color 0x11223344
+    shade.red = 0x1FF
+    expect shade.value == 0xFF223344
+    shade.green = -1
+    expect shade.value == 0xFFFF3344
+    shade.blue = 256
+    expect shade.value == 0xFFFF0044
+    shade.alpha = 511
+    expect shade.value == 0xFFFF00FF
+
+    copied = shade
+    copied.value = 0x155667788
+    expect copied.value == 0x55667788
+    expect shade.value == 0xFFFF00FF
+    copied.value = -1
+    expect copied.value == 0xFFFFFFFF
+end
+
+it "edits normalized Color components with the existing color rules" fun
+    shade = new Color 0x11223344
+    shade.redFloat = 0.5
+    expect shade.value == 0x80223344
+    shade.greenFloat = -1.0
+    expect shade.value == 0x80003344
+    shade.blueFloat = 2.0
+    expect shade.value == 0x8000FF44
+    shade.alphaFloat = 0.25
+    expect shade.value == 0x8000FF40
+    expect shade.redFloat == 128.0 / 255.0
+    expect shade.greenFloat == 0.0
+    expect shade.blueFloat == 1.0
+    expect shade.alphaFloat == 64.0 / 255.0
+
+    unbounded = toFloat "inf"
+    notANumber = toFloat "nan"
+    shade.redFloat = unbounded
+    shade.blueFloat = -unbounded
+    shade.greenFloat = notANumber
+    shade.alphaFloat = notANumber
+    expect shade.value == 0xFF000000
+end
+
+it "preserves every stored Color byte through float property writes" fun
+    for component in range 0 256
+        packed = color.rgba component component component component
+        shade = new Color packed
+        shade.redFloat = shade.redFloat
+        shade.greenFloat = shade.greenFloat
+        shade.blueFloat = shade.blueFloat
+        shade.alphaFloat = shade.alphaFloat
+        expect shade.value == packed
+    end
+end

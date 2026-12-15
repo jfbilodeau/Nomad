@@ -7108,6 +7108,68 @@ Stop after this increment for review. Next migrate Scene name/z/tint to ordinary
 Nomad state, then address IDs and the reviewed convenience wrappers in separately
 validated increments. Tile-map APIs and resource/service policy remain later work.
 
+##### Source-owned Scene scalars and a Nomad Color value
+
+The user approved the next source-ownership increment for Scene name, ordering,
+and tint. During the native tint-return discussion, the user proposed a Nomad
+color struct and selected a root Color type plus Scene tint integration with
+explicit packed-integer conversions.
+
+- Store name:string and z:int as ordinary Nomad fields with their existing
+  defaults. Native lookup and ordering read the shared source state. Remove the
+  corresponding C++ fields and native script-accessor bindings.
+- Add an ordinary root Color struct, distinct from the existing color hub.
+  Keep its packed value and integer/normalized-float RGBA properties entirely in
+  Nomad. Reuse the current color helpers instead of duplicating packing,
+  extraction, clamping, rounding, infinity, or NaN policy.
+- Store Scene.tint as a Color field, initially transparent black. Stored
+  component writes persist; assignment, arguments, returns, and snapshots use
+  ordinary struct-copy semantics. The value property retains only the low 32
+  bits, and integer component writes retain only the low 8 bits.
+- Existing color palette constants and builders remain integers. Scene tint
+  assignments explicitly construct Color values; callers of other packed-int
+  color APIs use the value property. No struct constants, implicit conversions,
+  replacement hub, new opcode, or compiler special case is introduced.
+- Remove native tint storage and accessor bridges. Native rendering consumes a
+  Color snapshot from source state; Scene::getTint now returns that value rather
+  than a borrowed reference. Generated hosts get/set the typed Color value.
+- Preserve string snapshots, int64 ordering, queued initialization, receiver
+  independence, field cleanup, and Game ownership. Removed source state faults
+  through the existing unavailable-field-storage path, as camera state does.
+- Focused source tests exercise integer/float component edits, all 256 byte
+  round trips, normalization and copies. Native integration covers source-only
+  Scene state, interpreter/generated access, lookup, typed tint edits, bounds,
+  constructor cleanup, and removal/shutdown. Selective fixtures include the
+  canonical Color declaration rather than defining another color type.
+- The user also approved wiring stored-field documentation after the API check
+  exposed missing descriptions. Adjacent ## comments on class/struct fields now
+  populate the existing field metadata, preserving reference and hover help
+  without new syntax or execution behavior. Coverage checks Markdown, private
+  fields, detached comments, and unchanged execution.
+
+Validation:
+
+- Existing game-storage, game-callbacks, and game-startup CTests passed directly
+  before implementation.
+- Regenerated game bindings and built the GCC test, CLI, runtime, compiler, and
+  language-server targets.
+- Thirteen focused C++ cases passed with 466 assertions. Eight regular-runtime
+  Nomad color cases passed with 591 expectations, both with assertions enabled
+  and disabled, including all 256 byte round trips.
+- Eight selected CTests passed: bindings, tooling, game-state, game-storage,
+  game-callbacks, game-startup, compiler exports, and the LSP process.
+- The ordinary Nomad language suite passed 136 cases with 619 expectations.
+- The real package-smoke project check, binding freshness, grammar regeneration,
+  documentation staging, and strict MkDocs passed. The generated reference
+  includes the restored name/tint/z field descriptions.
+
+No manual gameplay validation was performed.
+
+Stop after this increment for review. Next discuss moving Scene/Entity ID values
+into Nomad state while preserving native allocation, lookup, queues, and ID
+conversion. Broader typed-color APIs and the reviewed convenience wrappers remain
+separate increments.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

@@ -49,7 +49,8 @@ void Scene::render(Canvas* canvas) const {
     }
 
     // Render tint.
-    if (m_tint.getAlpha() != 0x00) {
+    const auto tint = getTint();
+    if (tint.getAlpha() != 0x00) {
         auto width = static_cast<NomadFloat>(resolution.getX());
         auto height = static_cast<NomadFloat>(resolution.getY());
 
@@ -60,7 +61,7 @@ void Scene::render(Canvas* canvas) const {
             height
         );
 
-        canvas->renderRectangle(tintRect, m_tint);
+        canvas->renderRectangle(tintRect, tint);
     }
 
     canvas->setOffset(previousOffset);

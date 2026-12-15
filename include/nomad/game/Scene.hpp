@@ -187,7 +187,7 @@ public:
 
     // Presentation / FXs
     void setTint(const Color& color);
-    [[nodiscard]] const Color& getTint() const;
+    [[nodiscard]] Color getTint() const;
 
 private: // structs
     struct TileDefinition {
@@ -276,8 +276,6 @@ private: // data
     Game* m_game;
     SceneObjectRef m_sceneObject;
     NomadId m_id = NOMAD_INVALID_ID;
-    NomadString m_name;
-    NomadInteger m_z = 0;
     NomadInteger m_frameNumber = 0;
 
     VariableList m_variables;
@@ -309,8 +307,6 @@ private: // data
     ActionManager m_actionManager;
     std::vector<ActionMapping> m_actionMapping;
 
-    // SFX
-    Color m_tint = Colors::Transparent;
 };
 
 } // nomad

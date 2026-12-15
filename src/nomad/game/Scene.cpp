@@ -75,19 +75,29 @@ NomadId Scene::getId() const {
 }
 
 void Scene::setName(const NomadString& name) {
-    m_name = name;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setName(machine, name);
 }
 
 NomadString Scene::getName() const {
-    return m_name;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getName(machine);
 }
 
-void Scene::setZ(NomadInteger z) {
-    this->m_z = z;
+void Scene::setZ(const NomadInteger z) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setZ(machine, z);
 }
 
 NomadInteger Scene::getZ() const {
-    return m_z;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getZ(machine);
 }
 
 void Scene::setFrameNumber(NomadInteger frameNumber) {
@@ -1036,11 +1046,17 @@ void Scene::removeEntityFromCollisionTracking(Entity* entity) {
 }
 
 void Scene::setTint(const Color& color) {
-    m_tint = color;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setTint(machine, generated::game::Color::create(machine, color.rgba));
 }
 
-const Color& Scene::getTint() const {
-    return m_tint;
+Color Scene::getTint() const {
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    auto tint = object.getTint(machine);
+
+    return Color{static_cast<Rgba>(tint.getValue(machine))};
 }
 
 } // nomad

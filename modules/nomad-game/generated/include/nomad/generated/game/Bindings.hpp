@@ -36,6 +36,7 @@ namespace nomad::generated::game {
 
 class Animation;
 class Audio;
+class Color;
 class Font;
 class Image;
 class PhysicsBody;
@@ -210,6 +211,102 @@ public:
     void invokeStop(
         nomad::VirtualMachine& machine
     );
+};
+
+class Color final {
+public:
+    Color() = default;
+    Color(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    Color(
+        nomad::VirtualMachine& machine,
+        std::span<const nomad::RuntimeValue> storage
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] std::span<const nomad::RuntimeValue> getStorage() const noexcept;
+    [[nodiscard]] nomad::RuntimeValue* getReference() noexcept;
+    [[nodiscard]] const nomad::RuntimeValue* getReference() const noexcept;
+    [[nodiscard]] static Color create(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static Color create(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getPackedValue() const;
+    void setPackedValue(
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getAlpha(
+        nomad::VirtualMachine& machine
+    );
+    void setAlpha(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getAlphaFloat(
+        nomad::VirtualMachine& machine
+    );
+    void setAlphaFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getBlue(
+        nomad::VirtualMachine& machine
+    );
+    void setBlue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getBlueFloat(
+        nomad::VirtualMachine& machine
+    );
+    void setBlueFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getGreen(
+        nomad::VirtualMachine& machine
+    );
+    void setGreen(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getGreenFloat(
+        nomad::VirtualMachine& machine
+    );
+    void setGreenFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getRed(
+        nomad::VirtualMachine& machine
+    );
+    void setRed(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getRedFloat(
+        nomad::VirtualMachine& machine
+    );
+    void setRedFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getValue(
+        nomad::VirtualMachine& machine
+    );
+    void setValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+
+private:
+    std::array<nomad::RuntimeValue, 1> m_values{};
 };
 
 class Font final : public nomad::ObjectTypeWrapper {
@@ -1152,6 +1249,27 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Color getTint(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTint(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Color& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getZ(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setZ(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] nomad::NomadFloat getCameraX(
         nomad::VirtualMachine& machine
     ) const;
@@ -1165,27 +1283,6 @@ public:
     void setCameraY(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getName(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setName(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getTint(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setTint(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getZ(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setZ(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
     );
     void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
@@ -2325,102 +2422,6 @@ void bindPhysicsWorldMembers(nomad::Runtime& runtime) {
 class game_SceneForeignBindings final {
 public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadString, Receiver&>
-    static void bindGetName(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(0).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
-            machine->setStringResult(returnValue);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&>
-    static void bindSetName(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(0).setterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
-            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
-    static void bindGetTint(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(1).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
-            machine->setIntegerResult(returnValue);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
-    static void bindSetTint(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(1).setterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
-            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
-    static void bindGetZ(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(2).getterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
-            machine->setIntegerResult(returnValue);
-        });
-    }
-
-    template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
-    static void bindSetZ(
-        nomad::Runtime& runtime,
-        Function function
-    ) {
-        nomad::binding::requireForeignCallback(function);
-        const auto& adapter = bind(runtime);
-        const auto id = adapter.getPropertyBinding(2).setterId;
-        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
-        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
-            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
-            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
-        });
-    }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
         requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadInteger, nomad::NomadInteger>
@@ -4388,33 +4389,6 @@ void bindGame_musicHubMembers(nomad::Runtime& runtime) {
 
 class game_SceneForeignImplementation final {
 public:
-    static nomad::NomadString getName(
-        nomad::VirtualMachine& machine,
-        const game_Scene& receiver
-    );
-    static void setName(
-        nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
-        const nomad::NomadString& valueArgument
-    );
-    static nomad::NomadInteger getTint(
-        nomad::VirtualMachine& machine,
-        const game_Scene& receiver
-    );
-    static void setTint(
-        nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
-        nomad::NomadInteger valueArgument
-    );
-    static nomad::NomadInteger getZ(
-        nomad::VirtualMachine& machine,
-        const game_Scene& receiver
-    );
-    static void setZ(
-        nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
-        nomad::NomadInteger valueArgument
-    );
     static void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
         const game_Scene& receiver,
@@ -4691,6 +4665,7 @@ struct DeferredTypes {
     const nomad::Type* body;
     const nomad::Type* animation;
     const nomad::Type* audio;
+    const nomad::Type* color;
     const nomad::Type* font;
     const nomad::Type* image;
     const nomad::Type* physicsBody;

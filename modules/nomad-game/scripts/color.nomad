@@ -192,3 +192,86 @@ open hub color
         return (toFloat (color.getAlpha value)) / 255.0
     end
 end
+
+## A packed RGBA color value. Assigning or passing a Color copies it.
+struct Color
+    private packedValue = 0
+
+    ## Creates a transparent black color.
+    init
+    end
+
+    ## Creates a color from a packed RGBA integer.
+    ## ---
+    ## - value: Packed color; only the low 32 bits are used.
+    init value:int
+        this.value = value
+    end
+
+    ## The packed RGBA integer. Writing it retains only the low 32 bits.
+    prop value
+        return this.packedValue
+    set
+        this.packedValue = value & 0xFFFFFFFF
+    end
+
+    ## The red byte. Writing it uses the low 8 bits and preserves the other components.
+    prop red
+        return color.getRed this.value
+    set
+        this.value = color.rgba value this.green this.blue this.alpha
+    end
+
+    ## The green byte. Writing it uses the low 8 bits and preserves the other components.
+    prop green
+        return color.getGreen this.value
+    set
+        this.value = color.rgba this.red value this.blue this.alpha
+    end
+
+    ## The blue byte. Writing it uses the low 8 bits and preserves the other components.
+    prop blue
+        return color.getBlue this.value
+    set
+        this.value = color.rgba this.red this.green value this.alpha
+    end
+
+    ## The alpha byte. Writing it uses the low 8 bits and preserves the other components.
+    prop alpha
+        return color.getAlpha this.value
+    set
+        this.value = color.rgba this.red this.green this.blue value
+    end
+
+    ## Normalized red. Writes clamp to 0.0 through 1.0 and round to the nearest byte.
+    ## NaN prints a warning and becomes zero. Other components are preserved.
+    prop redFloat
+        return color.getRedFloat this.value
+    set
+        this.value = color.rgba value this.greenFloat this.blueFloat this.alphaFloat
+    end
+
+    ## Normalized green. Writes clamp to 0.0 through 1.0 and round to the nearest byte.
+    ## NaN prints a warning and becomes zero. Other components are preserved.
+    prop greenFloat
+        return color.getGreenFloat this.value
+    set
+        this.value = color.rgba this.redFloat value this.blueFloat this.alphaFloat
+    end
+
+    ## Normalized blue. Writes clamp to 0.0 through 1.0 and round to the nearest byte.
+    ## NaN prints a warning and becomes zero. Other components are preserved.
+    prop blueFloat
+        return color.getBlueFloat this.value
+    set
+        this.value = color.rgba this.redFloat this.greenFloat value this.alphaFloat
+    end
+
+    ## Normalized alpha. Writes clamp to 0.0 through 1.0 and round to the nearest byte.
+    ## NaN prints a warning and becomes zero. Other components are preserved.
+    prop alphaFloat
+        return color.getAlphaFloat this.value
+    set
+        this.value = color.rgba this.redFloat this.greenFloat this.blueFloat value
+    end
+end

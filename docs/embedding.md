@@ -4166,11 +4166,23 @@ returns the current reference through the generated Game adapter and raises
 `gameHub::invokeScene(machine)` and the `game_Scene` handle. Calls through the
 source game hub require its active native Game and fail after hub shutdown.
 
-The source Scene interface exposes writable `name:string`, `z:int`, and
-`tint:int` properties. They share the existing native name, scene ordering, and
-rendered tint. Tint uses packed RGBA and retains the low 32 bits of assigned
-integers. `bindGameSceneMembers(runtime)` binds these properties as well as the
-existing methods.
+The source Scene interface stores writable `name:string`, `z:int`, and
+`tint:Color` fields. Native accessors, name lookup, scene ordering, and rendering
+use those same values. `bindGameSceneMembers(runtime)` binds the remaining
+foreign methods, not these fields.
+
+`Color` is an ordinary Nomad struct with a packed integer `value` and writable
+integer/normalized-float RGBA properties. Its `value` retains the low 32 bits.
+Assign `new Color packed` to Scene tint, or mutate its stored components such as
+`game.scene.tint.red = 128`. Tint copies are independent values; changing a copy
+requires assigning it back to the Scene. Existing palette constants and color
+builders still produce packed integers, and other integer color APIs accept
+the Color's `.value`. See [Color values](nomad-game.md#color-values).
+
+Native `Scene::getTint()` now returns a `Color` snapshot by value rather than a
+borrowed `const Color&`. Generated `game_Scene::getTint(machine)` returns the
+source `generated::game::Color` value; generated callers use its component
+properties or `getValue(machine)` and assign the complete tint to write it back.
 
 Use `game.scene.name`, `game.scene.z`, and `game.scene.tint` for the current scene,
 or access them through an explicit Scene reference. A reference always targets
@@ -4193,7 +4205,7 @@ The former `scene.camera.x/y` dynamic variables and
 `scene.camera.setPosition/follow` functions are removed without aliases. Camera
 operations target the receiver's Scene. Outside a scene context, `game.scene`
 still faults; removed references raise the ordinary unavailable-field-storage
-error for these source-owned camera members. Camera rendering and
+error for source-owned Scene fields and camera members. Camera rendering and
 view-entry/view-exit behavior are unchanged. Tile-map APIs remain unchanged.
 
 The game module's scene and entity references support stored fields declared by

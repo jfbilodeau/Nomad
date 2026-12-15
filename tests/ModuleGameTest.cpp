@@ -870,11 +870,19 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
     const auto* sceneType = runtime.getTypeByName("game.Scene")->asClassType();
     BOOST_REQUIRE(sceneType != nullptr);
     for (const auto* name : {"cameraX", "cameraY", "name", "tint", "z"}) {
+        BOOST_TEST(runtime.getDynamicVariableId("scene." + NomadString(name)).isInvalid());
+    }
+
+    for (const auto* name : {"name", "tint", "z"}) {
+        BOOST_REQUIRE(sceneType->getVariable(name) != nullptr);
+    }
+
+    BOOST_TEST(sceneType->getVariable("tint")->getValueType() == runtime.getTypeByName("Color"));
+    for (const auto* name : {"cameraX", "cameraY"}) {
         const auto* property = sceneType->getProperty(name);
         BOOST_REQUIRE(property != nullptr);
         BOOST_TEST(property->hasGetterCallable());
         BOOST_TEST(property->hasSetterCallable());
-        BOOST_TEST(runtime.getDynamicVariableId("scene." + NomadString(name)).isInvalid());
     }
 
     const auto* cameraFollow = sceneType->getMethod("cameraFollow");
@@ -1111,18 +1119,27 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
-    BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsRemovedScene);
-    BOOST_CHECK_EXCEPTION(firstHandle.setTint(*virtualMachine, 0), NomadException, reportsRemovedScene);
-    const auto reportsMissingCameraState = [](const NomadException& error) {
+    const auto reportsMissingStoredState = [](const NomadException& error) {
+
+        return NomadStringView(error.what()).find("Type wrapper: object receiver has no field storage") !=
+            NomadStringView::npos;
+    };
+    const auto reportsMissingComputedState = [](const NomadException& error) {
 
         return NomadStringView(error.what()).find("Stored property receiver has no matching field storage") !=
             NomadStringView::npos;
     };
-    BOOST_CHECK_EXCEPTION((void)firstHandle.getCameraX(*virtualMachine), NomadException, reportsMissingCameraState);
+    BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsMissingStoredState);
+    BOOST_CHECK_EXCEPTION(
+        firstHandle.setTint(*virtualMachine, generated::game::Color::create(*virtualMachine, 0)),
+        NomadException,
+        reportsMissingStoredState
+    );
+    BOOST_CHECK_EXCEPTION((void)firstHandle.getCameraX(*virtualMachine), NomadException, reportsMissingComputedState);
     BOOST_CHECK_EXCEPTION(
         firstHandle.invokeSetCameraPosition(*virtualMachine, 0.0f, 0.0f),
         NomadException,
-        reportsMissingCameraState
+        reportsMissingComputedState
     );
     (void)interpreter.runObjectMethod(secondReference, pause.id, {});
     generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
@@ -1131,12 +1148,12 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
-    BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsRemovedScene);
-    BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsMissingCameraState);
+    BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsMissingStoredState);
+    BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsMissingComputedState);
     BOOST_CHECK_EXCEPTION(
         secondHandle.invokeCameraFollow(*virtualMachine, 1),
         NomadException,
-        reportsMissingCameraState
+        reportsMissingComputedState
     );
 }
 
@@ -1165,7 +1182,8 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
     );
     auto sources = loadGameResourceSources();
     std::erase_if(sources.sources, [](const auto& source) {
-        return source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
+        return source.scriptName != "$game.color" &&
+            source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
     });
     const auto sceneSource = std::ranges::find(sources.sources, "$game.scene", &ScriptSource::scriptName);
     BOOST_REQUIRE(sceneSource != sources.sources.end());
@@ -1250,6 +1268,34 @@ BOOST_AUTO_TEST_CASE(plain_scene_camera_members_use_nomad_state_without_a_native
     object.setCameraX(*virtualMachine, -5.0f);
     BOOST_TEST(object.getCameraX(*virtualMachine) == -5.0f);
     BOOST_TEST(object.getCameraY(*virtualMachine) == 13.5f);
+}
+
+BOOST_AUTO_TEST_CASE(plain_scene_scalar_state_and_color_components_work_without_a_native_scene) {
+    auto game = createGame();
+    compileObjectScript(
+        "game.Scene",
+        "scenes.scalarState",
+        "fun createScalarState\n"
+        "first = new game.Scene\nsecond = new game.Scene\n"
+        "first.name = \"source scene\"\nfirst.z = -43\n"
+        "first.tint = new Color (color.rgba 1 2 3 4)\n"
+        "copied = first.tint\ncopied.alphaFloat = 0.5\n"
+        "assert copied.value == 0x01020380\nassert first.tint.value == 0x01020304\n"
+        "first.tint.red = 255\nassert first.tint.value == 0xFF020304\n"
+        "assert second.name == \"\"\nassert second.z == 0\nassert second.tint.value == 0\n"
+        "return first\nend"
+    );
+    runtime.initializeScripts();
+    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto constructor = runtime.resolveMethod(type, "createScalarState", {});
+    BOOST_REQUIRE(constructor.isResolved());
+    const Interpreter interpreter(*virtualMachine);
+    const auto value = interpreter.runFunction(constructor.id, {});
+    BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
+    const generated::game::game_Scene object(*virtualMachine, value.getValue().getObjectValue());
+    BOOST_TEST(object.getName(*virtualMachine) == "source scene");
+    BOOST_TEST(object.getZ(*virtualMachine) == -43);
+    BOOST_TEST(object.getTint(*virtualMachine).getValue(*virtualMachine) == 0xFF020304);
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances_independent) {
@@ -2680,9 +2726,12 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     );
     auto sources = loadGameEntitySources();
     auto sceneSources = loadGameResourceSources();
-    const auto sceneSource = std::ranges::find(sceneSources.sources, "$game.scene", &ScriptSource::scriptName);
-    BOOST_REQUIRE(sceneSource != sceneSources.sources.end());
-    sources.sources.push_back(std::move(*sceneSource));
+    for (const auto* scriptName : {"$game.color", "$game.scene"}) {
+        const auto sceneSource = std::ranges::find(sceneSources.sources, scriptName, &ScriptSource::scriptName);
+        BOOST_REQUIRE(sceneSource != sceneSources.sources.end());
+        sources.sources.push_back(std::move(*sceneSource));
+    }
+
     const auto entitySource = std::ranges::find(sources.sources, "$game.entity", &ScriptSource::scriptName);
     BOOST_REQUIRE(entitySource != sources.sources.end());
     auto& source = entitySource->source.text;
