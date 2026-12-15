@@ -59,25 +59,6 @@ void Game::initSceneDynamicVariables() const {
     );
 
     m_runtime->registerDynamicVariable(
-        "scene.name",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't set scene name, scene is null")
-
-            const auto sceneName = value.getStringValue();
-            scene->setName(sceneName);
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't get scene name, scene is null")
-
-            const auto scene_name = scene->getName();
-
-            value.setStringValue(scene_name);
-        },
-        m_runtime->getStringType(),
-        NomadDoc("The name of the current scene")
-    );
-
-    m_runtime->registerDynamicVariable(
         "scene.tilemap.height",
         nullptr,
         [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
@@ -135,44 +116,6 @@ void Game::initSceneDynamicVariables() const {
         },
         m_runtime->getIntegerType(),
         NomadDoc("The width of the tile map in pixel units")
-    );
-
-    m_runtime->registerDynamicVariable(
-        "scene.tint",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't set scene tint, scene is null")
-
-            const auto tint = value.getIntegerValue();
-            const auto rgba = static_cast<Rgba>(tint);
-            scene->setTint(Color(rgba));
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't get scene tint, scene is null")
-
-            const auto tint = scene->getTint();
-
-            value.setIntegerValue(tint.rgba);
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("The tint of the current scene")
-    );
-
-    m_runtime->registerDynamicVariable("scene.z",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't set scene z, scene is null")
-
-            const auto sceneZ = value.getIntegerValue();
-            scene->setZ(sceneZ);
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            CHECK_SCENE_NOT_NULL("Can't get scene z, scene is null")
-
-            const auto sceneZ = scene->getZ();
-
-            value.setIntegerValue(sceneZ);
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("The z-index of the current scene")
     );
 
     m_runtime->registerDynamicVariable(

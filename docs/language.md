@@ -2098,7 +2098,7 @@ end
 game.createSceneByNameThen "test" afterCreateScene
 
 game.createSceneByNameThen "test" fun
-    scene.z = 100
+    game.scene.z = 100
 end
 ```
 
@@ -2107,7 +2107,7 @@ a closing `end`:
 
 ```nomad
 game.createSceneByNameThen "test" then
-scene.z = 100
+game.scene.z = 100
 print "scene created!"
 ```
 

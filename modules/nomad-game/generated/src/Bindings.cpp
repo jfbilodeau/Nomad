@@ -3603,6 +3603,9 @@ const nomad::BindingType& typeContract13() {
         {
         },
         {
+            {"name", "string", true, true},
+            {"tint", "int", true, true},
+            {"z", "int", true, true},
         },
         {
             {"addAnimatedTile", {"string", "int", "int"}, "void"},
@@ -3658,6 +3661,78 @@ game_Scene game_Scene::create(
     const auto value = interpreter.construct(adapter.getConstructorId(0), {});
 
     return game_Scene(machine, value.getValue().getObjectValue());
+}
+
+nomad::NomadString game_Scene::getName(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        0
+    );
+
+    return value.getValue().getStringObject()->getString();
+}
+
+void game_Scene::setName(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::makeBindingStringValue(*adapter.getPropertyBinding(0).valueType, valueArgument);
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 0, value);
+}
+
+nomad::NomadInteger game_Scene::getTint(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        1
+    );
+
+    return value.getValue().getIntegerValue();
+}
+
+void game_Scene::setTint(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(1).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 1, value);
+}
+
+nomad::NomadInteger game_Scene::getZ(
+    nomad::VirtualMachine& machine
+) const {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
+        adapter,
+        interpreter,
+        2
+    );
+
+    return value.getValue().getIntegerValue();
+}
+
+void game_Scene::setZ(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(2).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 2, value);
 }
 
 void game_Scene::invokeAddAnimatedTile(
@@ -5305,6 +5380,9 @@ const nomad::BindingType& foreignTypeContract13() {
         {
         },
         {
+            {"name", "string", true, true},
+            {"tint", "int", true, true},
+            {"z", "int", true, true},
         },
         {
             {"addAnimatedTile", {"string", "int", "int"}, "void"},

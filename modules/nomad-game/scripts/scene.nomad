@@ -5,6 +5,15 @@ open hub game
         private init
         end
 
+        ## The name of this scene.
+        foreign prop name:string set
+
+        ## The packed RGBA tint of this scene. Only the low 32 bits are used.
+        foreign prop tint:int set
+
+        ## The z-index used to order this scene.
+        foreign prop z:int set
+
         ## Adds a looping animation for a consecutive range of tiles.
         ## ---
         ## - tileName: Name of the first tile in the animation.

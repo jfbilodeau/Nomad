@@ -8,6 +8,7 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Closure.hpp>
+#include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
@@ -21,6 +22,34 @@ void bindGameSceneMembers(Runtime& runtime) {
     if (classType == nullptr) {
         throw GameException("Scene bindings require the script-declared game.Scene class");
     }
+
+    const auto* name = classType->getProperty("name");
+    const auto* tint = classType->getProperty("tint");
+    const auto* z = classType->getProperty("z");
+    if (name == nullptr || tint == nullptr || z == nullptr) {
+        throw GameException("Scene bindings require script-declared name, tint, and z properties");
+    }
+
+    runtime.bindNativeMethod(name->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setStringResult(machine->getThisAs<SceneObject>()->getScene().getName());
+    });
+    runtime.bindNativeMethod(name->getSetterCallableId(), [](VirtualMachine* machine) {
+        machine->getThisAs<SceneObject>()->getScene().setName(machine->getStringParameter(0)->getString());
+    });
+    runtime.bindNativeMethod(tint->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setIntegerResult(machine->getThisAs<SceneObject>()->getScene().getTint().rgba);
+    });
+    runtime.bindNativeMethod(tint->getSetterCallableId(), [](VirtualMachine* machine) {
+        machine->getThisAs<SceneObject>()->getScene().setTint(
+            Color{static_cast<Rgba>(machine->getIntegerParameter(0))}
+        );
+    });
+    runtime.bindNativeMethod(z->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setIntegerResult(machine->getThisAs<SceneObject>()->getScene().getZ());
+    });
+    runtime.bindNativeMethod(z->getSetterCallableId(), [](VirtualMachine* machine) {
+        machine->getThisAs<SceneObject>()->getScene().setZ(machine->getIntegerParameter(0));
+    });
 
     const auto bindSceneMethod = [&runtime, classType](
         const NomadStringView name,

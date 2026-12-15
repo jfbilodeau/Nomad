@@ -867,6 +867,16 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
     BOOST_REQUIRE(createSceneMember != nullptr);
     BOOST_TEST(std::holds_alternative<HubFunctions>(*createSceneMember));
 
+    const auto* sceneType = runtime.getTypeByName("game.Scene")->asClassType();
+    BOOST_REQUIRE(sceneType != nullptr);
+    for (const auto* name : {"name", "tint", "z"}) {
+        const auto* property = sceneType->getProperty(name);
+        BOOST_REQUIRE(property != nullptr);
+        BOOST_TEST(property->hasGetterCallable());
+        BOOST_TEST(property->hasSetterCallable());
+        BOOST_TEST(runtime.getDynamicVariableId("scene." + NomadString(name)).isInvalid());
+    }
+
     const auto* audioHub = runtime.getHub(runtime.getHubId("game.audio"));
     BOOST_REQUIRE(audioHub != nullptr);
     for (const auto* name : {"pauseAutomatically", "volume"}) {
@@ -1058,6 +1068,8 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     const auto* type = runtime.getTypeByName("game.Scene");
     const InterpreterValue firstReference(type, firstValue);
     const InterpreterValue secondReference(type, secondValue);
+    generated::game::game_Scene firstHandle(*virtualMachine, firstValue.getObjectValue());
+    generated::game::game_Scene secondHandle(*virtualMachine, secondValue.getObjectValue());
     const Interpreter interpreter(*virtualMachine);
     const auto remove = runtime.resolveMethod(type, "removeSelf", {});
     const auto pause = runtime.resolveMethod(type, "pauseAll", {});
@@ -1084,6 +1096,8 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
+    BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsRemovedScene);
+    BOOST_CHECK_EXCEPTION(firstHandle.setTint(*virtualMachine, 0), NomadException, reportsRemovedScene);
     (void)interpreter.runObjectMethod(secondReference, pause.id, {});
     generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
     BOOST_CHECK_EXCEPTION(
@@ -1091,6 +1105,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
+    BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsRemovedScene);
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances_independent) {
@@ -2520,6 +2535,10 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
         ""
     );
     auto sources = loadGameEntitySources();
+    auto sceneSources = loadGameResourceSources();
+    const auto sceneSource = std::ranges::find(sceneSources.sources, "$game.scene", &ScriptSource::scriptName);
+    BOOST_REQUIRE(sceneSource != sceneSources.sources.end());
+    sources.sources.push_back(std::move(*sceneSource));
     const auto entitySource = std::ranges::find(sources.sources, "$game.entity", &ScriptSource::scriptName);
     BOOST_REQUIRE(entitySource != sources.sources.end());
     auto& source = entitySource->source.text;
@@ -2550,6 +2569,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity source did not compile"));
+    bindGameSceneMembers(sourceRuntime);
     sourceRuntime.initializeScripts();
     Scene scene(game.get(), 1);
     const auto objectsBefore = Runtime::getObjectCount();
@@ -4224,7 +4244,7 @@ BOOST_AUTO_TEST_CASE(queued_scene_initializers_preserve_captures_and_run_before_
         "global.capturedScene = game.createSceneThen fun\n"
         "assert game.isInScene\n"
         "assert global.sceneStage == 0\n"
-        "scene.z = 17\nglobal.sceneLabel = captured\n"
+        "game.scene.z = 17\nglobal.sceneLabel = captured\n"
         "global.initializedScene = game.scene\nglobal.sceneStage = 1\n"
         "end fun\n"
         "assert game.isInScene\n"

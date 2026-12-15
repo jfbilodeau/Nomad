@@ -6961,6 +6961,51 @@ Stop after this interface migration for review. Next review the remaining Scene
 state/camera APIs or global delegate dispatch, discussing their semantics before
 implementing another slice.
 
+##### Source Scene scalar properties
+
+The user approved migrating name, z-order, and tint as a bounded receiver-property
+increment after the source Scene interface.
+
+- Declare documented writable name:string, z:int, and tint:int properties on
+  game.Scene. Extend the existing shared Scene binder with native getter/setter
+  callbacks that reuse the current Scene state/accessors.
+- Preserve string snapshots, native scene-name lookup, int64 z-order values, and
+  the existing low-32-bit packed RGBA tint conversion. There is no mirrored
+  state, new owner, or change to rendering/scene queues.
+- Remove the three built-in scene.name/z/tint dynamic registrations without
+  aliases and migrate their callers to game.scene.* or explicit references.
+  Generic custom scene.* context variables remain supported, but those old
+  spellings no longer change engine state.
+- References target their own scene independently of ambient context. The
+  current-scene accessor retains its missing-scene fault, and detached references
+  retain existing invalidation errors.
+- Focused coverage checks compiled/generated/interpreter/native state,
+  independent receivers, snapshots, tint and z integer extremes, custom context
+  independence, actual native name lookup, and removal/shutdown.
+- Camera, tile-map, selection, event, audio/music, and debug APIs remain
+  unchanged.
+
+Validation:
+
+- Existing bindings, game-callbacks, and startup CTests passed directly before
+  implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Ten focused cases passed with 347 assertions.
+- Six selected CTest groups passed: bindings, tooling, game-state, game-storage,
+  game-callbacks, and game-startup. The additional game-state run exposed an
+  Entity-construction fixture missing the source Scene declaration; the fixture
+  now loads and binds that declaration, with its existing behavioral assertions
+  unchanged.
+- Game binding freshness, the package-smoke consumer check, exported grammar
+  regeneration, documentation staging, strict MkDocs, and whitespace checks
+  passed.
+
+No manual gameplay validation was performed.
+
+Stop after these properties for review. Next agree the Scene camera API shape,
+keeping live receiver state and existing follow/position behavior without
+duplicated camera storage or a new ownership model.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

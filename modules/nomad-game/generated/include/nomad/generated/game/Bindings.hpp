@@ -1131,6 +1131,27 @@ public:
     [[nodiscard]] static game_Scene create(
         nomad::VirtualMachine& machine
     );
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getTint(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTint(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getZ(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setZ(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& tileNameArgument,
@@ -2260,6 +2281,102 @@ void bindPhysicsWorldMembers(nomad::Runtime& runtime) {
 class game_SceneForeignBindings final {
 public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadString, Receiver&>
+    static void bindGetName(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&>
+    static void bindSetName(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetTint(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
+    static void bindSetTint(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetZ(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
+    static void bindSetZ(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
         requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadInteger, nomad::NomadInteger>
@@ -4227,6 +4344,33 @@ void bindGame_musicHubMembers(nomad::Runtime& runtime) {
 
 class game_SceneForeignImplementation final {
 public:
+    static nomad::NomadString getName(
+        nomad::VirtualMachine& machine,
+        const game_Scene& receiver
+    );
+    static void setName(
+        nomad::VirtualMachine& machine,
+        const game_Scene& receiver,
+        const nomad::NomadString& valueArgument
+    );
+    static nomad::NomadInteger getTint(
+        nomad::VirtualMachine& machine,
+        const game_Scene& receiver
+    );
+    static void setTint(
+        nomad::VirtualMachine& machine,
+        const game_Scene& receiver,
+        nomad::NomadInteger valueArgument
+    );
+    static nomad::NomadInteger getZ(
+        nomad::VirtualMachine& machine,
+        const game_Scene& receiver
+    );
+    static void setZ(
+        nomad::VirtualMachine& machine,
+        const game_Scene& receiver,
+        nomad::NomadInteger valueArgument
+    );
     static void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
         const game_Scene& receiver,

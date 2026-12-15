@@ -4165,6 +4165,20 @@ returns the current reference through the generated Game adapter and raises
 `gameHub::invokeScene(machine)` and the `game_Scene` handle. Calls through the
 source game hub require its active native Game and fail after hub shutdown.
 
+The source Scene interface exposes writable `name:string`, `z:int`, and
+`tint:int` properties. They share the existing native name, scene ordering, and
+rendered tint. Tint uses packed RGBA and retains the low 32 bits of assigned
+integers. `bindGameSceneMembers(runtime)` binds these properties as well as the
+existing methods.
+
+Use `game.scene.name`, `game.scene.z`, and `game.scene.tint` for the current scene,
+or access them through an explicit Scene reference. A reference always targets
+its own scene, including outside the ambient scene context; removed references
+raise a runtime error. The former built-in dynamic `scene.name`, `scene.z`, and
+`scene.tint` registrations are removed without aliases. Generic custom
+`scene.*` context variables remain supported, but the old names no longer update
+engine state. Camera and tile-map APIs remain unchanged.
+
 The game module's scene and entity references support stored fields declared by
 host-configured object scripts targeting `game.Scene` or `game.Entity`. Each
 object-script extension field starts at its type default. Entity's source-declared
@@ -4607,7 +4621,8 @@ method.
 
 Object-script file bodies must still be invoked explicitly by the host; the game factories and
 project directory configuration do not yet enable them automatically. Existing
-`scene.*`, `this.*`, and `other.*` context APIs remain separate and unchanged.
+Remaining `scene.*`, `this.*`, and `other.*` context APIs stay separate.
+Scene name, ordering, and tint use the explicit Scene properties described above.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
 `game.Entity`. Source name, filter, body configuration, presentation, geometry/vector,
 pause, speed, sprite-anchor, and animation-control state is shared with native accessors and existing legacy contexts. Other engine

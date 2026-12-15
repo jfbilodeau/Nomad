@@ -317,6 +317,103 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
     BOOST_CHECK_THROW((void)bindings.invokeScene(machine), NomadException);
 }
 
+BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_target_their_receiver) {
+    const TestDirectory directory("nomad_source_scene_scalars");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "fun changeSceneScalars target:game.Scene\n"
+        "snapshot = target.name\ntarget.name = \"compiled scene\"\n"
+        "target.z = 17\ntarget.tint = color.rgba 17 34 51 68\n"
+        "assert snapshot == \"native scene\"\nassert target.name == \"compiled scene\"\n"
+        "assert target.z == 17\nassert target.tint == 0x11223344\n"
+        "scene.name = \"custom context value\"\n"
+        "assert scene.name == \"custom context value\"\nassert target.name == \"compiled scene\"\nend\n"
+        "fun readCurrentSceneOrder\nreturn game.scene.z\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    for (const auto* name : {"scene.name", "scene.tint", "scene.z"}) {
+        BOOST_TEST(runtime.getDynamicVariableId(name).isInvalid());
+    }
+
+    runtime.initializeScripts();
+    auto& machine = *host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    game.setVirtualMachine(machine);
+    const Interpreter interpreter(machine);
+    {
+        auto first = std::make_unique<Scene>(&game, 1);
+        Scene second(&game, 2);
+        first->setName("native scene");
+        second.setName("ambient scene");
+        second.setZ(-7);
+        game.getCurrentContext()->reset(&second, nullptr);
+        generated::game::game_Scene target(machine, first->getSceneObject());
+        const auto reference = target.toValue(machine);
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("changeSceneScalars"), {&reference, 1});
+        BOOST_TEST(first->getName() == "compiled scene");
+        BOOST_TEST(first->getZ() == 17);
+        BOOST_TEST(first->getTint().rgba == 0x11223344U);
+        BOOST_TEST(second.getName() == "ambient scene");
+        BOOST_TEST(second.getZ() == -7);
+        BOOST_TEST(second.getTint().rgba == 0U);
+        BOOST_TEST(game.getCurrentContext()->getScene() == &second);
+
+        first->setName("native update");
+        first->setZ(-23);
+        first->setTint(Color{Rgba{0x89abcdef}});
+        InterpreterContext context(interpreter);
+        context.setVariable("target", runtime.getTypeByName("game.Scene"), reference.getValue());
+        BOOST_REQUIRE(interpreter.execute("target.name", context));
+        BOOST_TEST(context.getResult()->getValue().getStringValue() == "native update");
+        BOOST_REQUIRE(interpreter.execute("target.z", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == -23);
+        BOOST_REQUIRE(interpreter.execute("target.tint", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == NomadInteger{0x89abcdef});
+        BOOST_REQUIRE(interpreter.execute("target.name = \"\"", context));
+        BOOST_TEST(first->getName().empty());
+        BOOST_REQUIRE(interpreter.execute("game.scene.name", context));
+        BOOST_TEST(context.getResult()->getValue().getStringValue() == "ambient scene");
+        BOOST_REQUIRE(interpreter.execute("game.scene.z = 5", context));
+        BOOST_TEST(second.getZ() == 5);
+        BOOST_TEST(first->getZ() == -23);
+        BOOST_REQUIRE(interpreter.execute("game.scene.tint = color.rgba 1 2 3 4", context));
+        BOOST_TEST(second.getTint().rgba == 0x01020304U);
+        target.setTint(machine, -1);
+        BOOST_TEST(target.getTint(machine) == 0xffffffff);
+        target.setTint(machine, NomadInteger{0x100000000} + NomadInteger{0x55667788});
+        BOOST_TEST(first->getTint().rgba == 0x55667788U);
+        target.setZ(machine, std::numeric_limits<NomadInteger>::min());
+        BOOST_TEST(first->getZ() == std::numeric_limits<NomadInteger>::min());
+        target.setZ(machine, std::numeric_limits<NomadInteger>::max());
+        BOOST_TEST(target.getZ(machine) == std::numeric_limits<NomadInteger>::max());
+        game.getCurrentContext()->reset(nullptr, nullptr);
+        BOOST_CHECK_EXCEPTION(
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("readCurrentSceneOrder"), {}),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
+            }
+        );
+        BOOST_TEST(target.getName(machine).empty());
+        first.reset();
+        BOOST_CHECK_THROW((void)target.getName(machine), NomadException);
+        BOOST_CHECK_THROW(target.setZ(machine, 0), NomadException);
+        BOOST_CHECK_THROW((void)target.getTint(machine), NomadException);
+    }
+
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+}
+
 BOOST_AUTO_TEST_CASE(source_scene_interface_does_not_allow_direct_scene_construction) {
     const TestDirectory directory("nomad_source_scene_private_constructor");
     writeTextCatalogue(directory);
@@ -344,9 +441,9 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
         "fun initializeCreatedScene\n"
-        "assert game.isInScene\nscene.z = 17\nobserveSceneCreation 1\nend\n"
+        "assert game.isInScene\ngame.scene.z = 17\nobserveSceneCreation 1\nend\n"
         "fun afterCreatedScene\n"
-        "assert game.isInScene\nassert scene.z == 17\n"
+        "assert game.isInScene\nassert game.scene.z == 17\n"
         "observeSceneCreation 2\nsystem.exit\nend\n"
     );
     selectDummyDrivers();
@@ -426,6 +523,12 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
     BOOST_REQUIRE(game.getSceneById(secondId) != nullptr);
     BOOST_TEST(game.getSceneById(firstId)->getZ() == 17);
     BOOST_TEST(game.getSceneById(secondId)->getZ() == 17);
+    generated::game::game_Scene firstScene(*machine, game.getSceneById(firstId)->getSceneObject());
+    firstScene.setName(*machine, "renamed scene");
+    BOOST_TEST(game.getSceneByName("renamed scene") == game.getSceneById(firstId));
+    firstScene.setZ(*machine, -17);
+    BOOST_TEST(game.getSceneById(firstId)->getZ() == -17);
+    BOOST_TEST(game.getSceneById(secondId)->getZ() == 17);
     BOOST_TEST(initializerClosure->getReferenceCount() == 1);
     BOOST_TEST(postCreateClosure->getReferenceCount() == 1);
     auto sceneCount = NomadIndex{0};
@@ -441,17 +544,17 @@ BOOST_AUTO_TEST_CASE(source_named_scene_creation_preserves_exact_lookup_and_queu
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
         "fun initializeNamedScene\n"
-        "assert game.isInScene\nscene.z = 22\nobserveNamedSceneCreation 2\nend\n"
+        "assert game.isInScene\ngame.scene.z = 22\nobserveNamedSceneCreation 2\nend\n"
         "private fun initializePrivateScene\n"
-        "assert game.isInScene\nscene.z = 33\nobserveNamedSceneCreation 3\nsystem.exit\nend\n"
+        "assert game.isInScene\ngame.scene.z = 33\nobserveNamedSceneCreation 3\nsystem.exit\nend\n"
         "fun requiresArgument value:int\nobserveNamedSceneCreation value\nend\n"
         "fun enqueueNamedScene label:string\n"
         "return game.createSceneByNameThen \"initializeNamedScene\" fun\n"
-        "assert game.isInScene\nassert scene.z == 22\n"
+        "assert game.isInScene\nassert game.scene.z == 22\n"
         "game.name = label\nobserveNamedSceneCreation 4\nend\nend\n"
     );
     directory.write("scripts/scenes/named.nomad",
-        "assert game.isInScene\nscene.z = 11\nobserveNamedSceneCreation 1\n"
+        "assert game.isInScene\ngame.scene.z = 11\nobserveNamedSceneCreation 1\n"
     );
     selectDummyDrivers();
     const auto host = createGameHost(directory, NomadConfiguration::parse("[game]\ndebug = false\n"));
