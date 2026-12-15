@@ -3596,6 +3596,351 @@ void game_Entity::invokeUnpause(
 
 namespace {
 
+const nomad::BindingType& typeContract13() {
+    static const nomad::BindingType contract{
+        "game.Scene",
+        nomad::BindingTypeKind::Class,
+        {
+        },
+        {
+        },
+        {
+            {"addAnimatedTile", {"string", "int", "int"}, "void"},
+            {"createEntity", {"float", "float", "int", "game.EntityCallback"}, "void"},
+            {"createEntityByName", {"string", "float", "float", "int"}, "void"},
+            {"createEntityByNameThen", {"string", "float", "float", "int", "game.EntityCallback"}, "void"},
+            {"createEntityThen", {"float", "float", "int", "game.EntityCallback", "game.EntityCallback"}, "void"},
+            {"createTextByNameEntity", {"string", "float", "float", "int", "string"}, "void"},
+            {"createTextEntity", {"float", "float", "int", "string", "game.EntityCallback"}, "void"},
+            {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.EntityCallback"}, "void"},
+            {"loadInputMapping", {"string"}, "void"},
+            {"loadMap", {"string", "string"}, "void"},
+            {"pauseAll", {}, "void"},
+            {"removeSelf", {}, "void"},
+            {"unpauseAll", {}, "void"},
+        },
+        {
+            {},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+game_Scene::game_Scene(
+    nomad::VirtualMachine& machine,
+    nomad::NomadObject* object
+):
+    nomad::ObjectTypeWrapper(bind(*machine.getRuntime()), object)
+{}
+
+nomad::TypeReference game_Scene::typeReference() {
+    return {"game.Scene"};
+}
+
+const nomad::TypeAdapter& game_Scene::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(typeContract13());
+}
+
+nomad::InterpreterValue game_Scene::toValue(nomad::VirtualMachine& machine) const {
+    return nomad::ObjectTypeWrapper::getValue(bind(*machine.getRuntime()));
+}
+
+game_Scene game_Scene::create(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = interpreter.construct(adapter.getConstructorId(0), {});
+
+    return game_Scene(machine, value.getValue().getObjectValue());
+}
+
+void game_Scene::invokeAddAnimatedTile(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& tileNameArgument,
+    nomad::NomadInteger countArgument,
+    nomad::NomadInteger speedArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(0).id);
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, tileNameArgument),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{countArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{speedArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        0,
+        arguments
+    );
+}
+
+void game_Scene::invokeCreateEntity(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadInteger layerArgument,
+    const ::nomad::generated::game::game_EntityCallback& initializerArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(1).id);
+    const std::array<nomad::InterpreterValue, 4> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{layerArgument}),
+        initializerArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        1,
+        arguments
+    );
+}
+
+void game_Scene::invokeCreateEntityByName(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& functionNameArgument,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadInteger layerArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(2).id);
+    const std::array<nomad::InterpreterValue, 4> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, functionNameArgument),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{layerArgument})
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        2,
+        arguments
+    );
+}
+
+void game_Scene::invokeCreateEntityByNameThen(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& functionNameArgument,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadInteger layerArgument,
+    const ::nomad::generated::game::game_EntityCallback& functionArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(3).id);
+    const std::array<nomad::InterpreterValue, 5> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, functionNameArgument),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{layerArgument}),
+        functionArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        3,
+        arguments
+    );
+}
+
+void game_Scene::invokeCreateEntityThen(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadInteger layerArgument,
+    const ::nomad::generated::game::game_EntityCallback& initializerArgument,
+    const ::nomad::generated::game::game_EntityCallback& onCreatedArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(4).id);
+    const std::array<nomad::InterpreterValue, 5> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{layerArgument}),
+        initializerArgument.nomad::CallbackTypeWrapper::getValue(),
+        onCreatedArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        4,
+        arguments
+    );
+}
+
+void game_Scene::invokeCreateTextByNameEntity(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& functionNameArgument,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadInteger layerArgument,
+    const nomad::NomadString& textArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(5).id);
+    const std::array<nomad::InterpreterValue, 5> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, functionNameArgument),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{layerArgument}),
+        nomad::makeBindingStringValue(*callable->getParameters()[4].type, textArgument)
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        5,
+        arguments
+    );
+}
+
+void game_Scene::invokeCreateTextEntity(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadInteger layerArgument,
+    const nomad::NomadString& textArgument,
+    const ::nomad::generated::game::game_EntityCallback& initializerArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(6).id);
+    const std::array<nomad::InterpreterValue, 5> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{layerArgument}),
+        nomad::makeBindingStringValue(*callable->getParameters()[3].type, textArgument),
+        initializerArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        6,
+        arguments
+    );
+}
+
+void game_Scene::invokeCreateTextEntityAndThen(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& functionNameArgument,
+    nomad::NomadFloat xArgument,
+    nomad::NomadFloat yArgument,
+    nomad::NomadInteger layerArgument,
+    const nomad::NomadString& textArgument,
+    const ::nomad::generated::game::game_EntityCallback& functionArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(7).id);
+    const std::array<nomad::InterpreterValue, 6> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, functionNameArgument),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{xArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{yArgument}),
+        nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{layerArgument}),
+        nomad::makeBindingStringValue(*callable->getParameters()[4].type, textArgument),
+        functionArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        7,
+        arguments
+    );
+}
+
+void game_Scene::invokeLoadInputMapping(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& mappingNameArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(8).id);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, mappingNameArgument)
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        8,
+        arguments
+    );
+}
+
+void game_Scene::invokeLoadMap(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& mapNameArgument,
+    const nomad::NomadString& tileSetTextureArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(9).id);
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, mapNameArgument),
+        nomad::makeBindingStringValue(*callable->getParameters()[1].type, tileSetTextureArgument)
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        9,
+        arguments
+    );
+}
+
+void game_Scene::invokePauseAll(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        10,
+        {}
+    );
+}
+
+void game_Scene::invokeRemoveSelf(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        11,
+        {}
+    );
+}
+
+void game_Scene::invokeUnpauseAll(
+    nomad::VirtualMachine& machine
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        12,
+        {}
+    );
+}
+
+namespace {
+
 const nomad::BindingHub& hubContract0() {
     static const nomad::BindingHub contract{
         "color",
@@ -3950,6 +4295,7 @@ const nomad::BindingHub& hubContract1() {
             {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "Image"},
+            {"scene", {}, "game.Scene"},
         },
         {
         }
@@ -4153,6 +4499,17 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
     const auto result = nomad::HubWrapper::callFunction(machine, 7, arguments);
 
     return ::nomad::generated::game::Image(
+        machine,
+        result.getValue().getObjectValue()
+    );
+}
+
+::nomad::generated::game::game_Scene gameHub::invokeScene(
+    nomad::VirtualMachine& machine
+) const {
+    const auto result = nomad::HubWrapper::callFunction(machine, 8, {});
+
+    return ::nomad::generated::game::game_Scene(
         machine,
         result.getValue().getObjectValue()
     );
@@ -4941,6 +5298,46 @@ const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::Runtime& runt
 
 namespace {
 
+const nomad::BindingType& foreignTypeContract13() {
+    static const nomad::BindingType contract{
+        "game.Scene",
+        nomad::BindingTypeKind::Class,
+        {
+        },
+        {
+        },
+        {
+            {"addAnimatedTile", {"string", "int", "int"}, "void"},
+            {"createEntity", {"float", "float", "int", "game.EntityCallback"}, "void"},
+            {"createEntityByName", {"string", "float", "float", "int"}, "void"},
+            {"createEntityByNameThen", {"string", "float", "float", "int", "game.EntityCallback"}, "void"},
+            {"createEntityThen", {"float", "float", "int", "game.EntityCallback", "game.EntityCallback"}, "void"},
+            {"createTextByNameEntity", {"string", "float", "float", "int", "string"}, "void"},
+            {"createTextEntity", {"float", "float", "int", "string", "game.EntityCallback"}, "void"},
+            {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.EntityCallback"}, "void"},
+            {"loadInputMapping", {"string"}, "void"},
+            {"loadMap", {"string", "string"}, "void"},
+            {"pauseAll", {}, "void"},
+            {"removeSelf", {}, "void"},
+            {"unpauseAll", {}, "void"},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+const nomad::TypeAdapter& game_SceneForeignBindings::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(foreignTypeContract13());
+}
+
+namespace {
+
 const nomad::BindingHub& foreignHubContract1() {
     static const nomad::BindingHub contract{
         "game",
@@ -4963,6 +5360,7 @@ const nomad::BindingHub& foreignHubContract1() {
             {"loadAudio", {"string"}, "Audio"},
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "Image"},
+            {"scene", {}, "game.Scene"},
         },
         {
         }
@@ -5118,6 +5516,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(RectangleF::typeReference()),
         compiler.deferType(Sprite::typeReference()),
         compiler.deferType(game_Entity::typeReference()),
+        compiler.deferType(game_Scene::typeReference()),
         compiler.deferType(AudioCompletion::typeReference()),
         compiler.deferType(PhysicsCollisionHandler::typeReference()),
         compiler.deferType(game_EntityCallback::typeReference()),
@@ -5153,6 +5552,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)RectangleF::bind(runtime);
     (void)Sprite::bind(runtime);
     (void)game_Entity::bind(runtime);
+    (void)game_Scene::bind(runtime);
     (void)colorHub::bind(runtime);
     (void)gameHub::bind(runtime);
     (void)game_audioHub::bind(runtime);

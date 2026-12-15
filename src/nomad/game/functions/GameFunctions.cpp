@@ -25,24 +25,6 @@ void Game::initGameFunctions() {
     log::debug("Initializing game functions");
 
     const auto hubId = m_runtime->getHubId("game");
-    const auto currentSceneId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "scene",
-        [this](VirtualMachine* machine) {
-            auto* scene = getCurrentContext()->getScene();
-            if (scene == nullptr) {
-                machine->fault("There is no current scene");
-            }
-
-            auto* object = scene->getSceneObject();
-            object->addRef();
-            machine->getResult().setObjectValue(object);
-        },
-        {},
-        m_runtime->getTypeByName("game.Scene"),
-        NomadDoc("Returns the current scene. Raises a runtime error outside a scene context.")
-    );
-
     const auto triggerId = m_runtime->registerHubNativeFunction(
         hubId,
         "trigger",
@@ -89,10 +71,7 @@ void Game::initGameFunctions() {
         NomadDoc("Trigger a global event.")
     );
 
-    if (
-        currentSceneId.isInvalid() ||
-        triggerId.isInvalid()
-    ) {
+    if (triggerId.isInvalid()) {
         raiseError("Failed to register game hub functions");
     }
 
@@ -161,6 +140,15 @@ NomadInteger Game::createSceneThen(
     return createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 }
 
+generated::game::game_Scene Game::scene(VirtualMachine& machine) {
+    auto* currentScene = getCurrentContext()->getScene();
+    if (currentScene == nullptr) {
+        machine.fault("There is no current scene");
+    }
+
+    return generated::game::game_Scene(machine, currentScene->getSceneObject());
+}
+
 bool Game::isInScene(VirtualMachine&) const {
     const auto* context = getCurrentContext();
 
@@ -172,6 +160,7 @@ void Game::initGameFontFunctions() {
     bindGameAudioHub(*m_runtime);
     bindGameDebugHubs(*m_runtime);
     bindGameMusicHub(*m_runtime);
+    bindGameSceneMembers(*m_runtime);
 }
 
 generated::game::Font Game::loadFont(

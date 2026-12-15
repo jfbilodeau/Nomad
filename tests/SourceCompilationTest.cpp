@@ -1393,7 +1393,8 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     std::erase_if(bodySources.sources, [](const ScriptSource& source) {
         return source.scriptName != "$game.audio" && source.scriptName != "$game.body" &&
             source.scriptName != "$game.font" &&
-            source.scriptName != "$game.game" && source.scriptName != "$game.image";
+            source.scriptName != "$game.game" && source.scriptName != "$game.image" &&
+            source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
     });
     auto declarationCompiler = runtime->createCompiler();
     const auto declarations = compileSources(bodySources, *declarationCompiler);

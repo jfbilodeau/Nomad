@@ -978,7 +978,7 @@ BOOST_AUTO_TEST_CASE(borrowed_runtime_remains_usable_after_game_destruction)
 }
 
 BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_their_receiver) {
-    auto game = createGame();
+    auto* game = createHubOwnedGame();
     const Interpreter interpreter(*virtualMachine);
     const auto accessorId = runtime.getFunctionId("game.scene");
     const auto reportsNoScene = [](const NomadException& error) {
@@ -990,8 +990,8 @@ BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_the
     );
 
     runtime.initializeScripts();
-    Scene first(game.get(), 1);
-    Scene second(game.get(), 2);
+    Scene first(game, 1);
+    Scene second(game, 2);
     first.addEntity(std::make_unique<Entity>(
         first,
         game->getEntityVariables(),
@@ -1035,7 +1035,7 @@ BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_the
 }
 
 BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destruction) {
-    auto game = createGame();
+    auto* game = createHubOwnedGame();
     const auto firstInitializer = compile("initializeFirstScene", "global.firstScene = game.scene");
     const auto secondInitializer = compile("initializeSecondScene", "global.secondScene = game.scene");
     runtime.initializeScripts();
@@ -1085,7 +1085,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         reportsRemovedScene
     );
     (void)interpreter.runObjectMethod(secondReference, pause.id, {});
-    game.reset();
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
     BOOST_CHECK_EXCEPTION(
         (void)interpreter.runObjectMethod(secondReference, pause.id, {}),
         NomadException,
@@ -4147,7 +4147,7 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
 }
 
 BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_captures) {
-    auto game = createGame();
+    auto* game = createHubOwnedGame();
     const auto declarations = compile(
         "declareSceneRequests",
         "class SceneRequests\ncompleted = 0\n"

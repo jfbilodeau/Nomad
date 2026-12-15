@@ -1,0 +1,97 @@
+open hub game
+    ## A reference to an existing scene.
+    ## References become unavailable when the scene is removed.
+    class Scene
+        private init
+        end
+
+        ## Adds a looping animation for a consecutive range of tiles.
+        ## ---
+        ## - tileName: Name of the first tile in the animation.
+        ## - count: Number of consecutive tiles to animate.
+        ## - speed: Scene updates per displayed tile frame.
+        foreign fun addAnimatedTile tileName:string count:int speed:int
+
+        ## Creates a new entity for this scene.
+        ## ---
+        ## - x: X position of the entity.
+        ## - y: Y position of the entity.
+        ## - layer: Layer of the entity.
+        ## - initializer: Function to initialize the entity.
+        foreign fun createEntity x:float y:float layer:int initializer:game.EntityCallback
+
+        ## Creates a new entity for this scene by initializer name.
+        ## ---
+        ## - functionName: Name of the function to initialize the entity.
+        ## - x: X position of the entity.
+        ## - y: Y position of the entity.
+        ## - layer: Layer of the entity.
+        foreign fun createEntityByName functionName:string x:float y:float layer:int
+
+        ## Creates an entity and executes a callback after creation.
+        ## ---
+        ## - functionName: Name of the function to initialize the entity.
+        ## - x: X position of the entity.
+        ## - y: Y position of the entity.
+        ## - layer: Layer of the entity.
+        ## - function: Function to execute after creating the entity.
+        foreign fun createEntityByNameThen functionName:string x:float y:float layer:int function:game.EntityCallback
+
+        ## Creates an entity and executes a callback after creation.
+        ## ---
+        ## - x: X position of the entity.
+        ## - y: Y position of the entity.
+        ## - layer: Layer of the entity.
+        ## - initializer: Function to initialize the entity.
+        ## - onCreated: Function to execute after creating the entity.
+        foreign fun createEntityThen x:float y:float layer:int initializer:game.EntityCallback onCreated:game.EntityCallback
+
+        ## Creates a text entity for this scene by initializer name.
+        ## ---
+        ## - functionName: Name of the function to initialize the entity.
+        ## - x: X position of the entity.
+        ## - y: Y position of the entity.
+        ## - layer: Layer of the entity.
+        ## - text: Text to display for the entity.
+        foreign fun createTextByNameEntity functionName:string x:float y:float layer:int text:string
+
+        ## Creates a text entity for this scene.
+        ## ---
+        ## - x: X position of the entity.
+        ## - y: Y position of the entity.
+        ## - layer: Layer of the entity.
+        ## - text: Text to display for the entity.
+        ## - initializer: Function to initialize the entity.
+        foreign fun createTextEntity x:float y:float layer:int text:string initializer:game.EntityCallback
+
+        ## Creates a text entity and executes a callback after creation.
+        ## ---
+        ## - functionName: Name of the function to initialize the entity.
+        ## - x: X position of the entity.
+        ## - y: Y position of the entity.
+        ## - layer: Layer of the entity.
+        ## - text: Text to display for the entity.
+        ## - function: Function to execute after creating the entity.
+        foreign fun createTextEntityAndThen functionName:string x:float y:float layer:int text:string function:game.EntityCallback
+
+        ## Loads an input mapping for this scene.
+        ## ---
+        ## - mappingName: Name of the input mapping to load.
+        foreign fun loadInputMapping mappingName:string
+
+        ## Loads a map for this scene.
+        ## ---
+        ## - mapName: Name of the map to load, without the .tmj extension.
+        ## - tileSetTexture: Name of the tile set texture, without the .png extension.
+        foreign fun loadMap mapName:string tileSetTexture:string
+
+        ## Pauses all entities in this scene.
+        foreign fun pauseAll
+
+        ## Queues removal of this scene.
+        foreign fun removeSelf
+
+        ## Unpauses all entities in this scene.
+        foreign fun unpauseAll
+    end
+end

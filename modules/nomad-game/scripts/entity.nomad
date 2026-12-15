@@ -1,6 +1,4 @@
 open hub game
-    delegate EntityCallback
-
     class Entity
         animationDuration = 1
         animationRepeat = true

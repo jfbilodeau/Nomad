@@ -5,9 +5,11 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Color.hpp>
+#include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
+#include <nomad/game/SceneObject.hpp>
 #include <nomad/game/VariablePersistence.hpp>
 #include <nomad/game/WindowObject.hpp>
 
@@ -23,7 +25,9 @@
 
 #include <nomad/modules/TypeAdapter.hpp>
 
+#include <nomad/script/ClassType.hpp>
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/NativeCallable.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
@@ -238,6 +242,101 @@ BOOST_AUTO_TEST_CASE(source_game_image_loader_returns_native_images_and_recovers
             return NomadString(error.what()).find("has no active native implementation") != NomadString::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_native_receivers) {
+    const TestDirectory directory("nomad_source_scene_interface");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "fun captureCurrentScene\nreturn game.scene\nend\n"
+        "fun pauseScene target:game.Scene\ntarget.pauseAll\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    BOOST_TEST(runtime.getTypeByName("game.Scene") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.scene") == nullptr);
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    BOOST_REQUIRE(type != nullptr);
+    BOOST_TEST(type->getDocumentation() ==
+        "A reference to an existing scene.\nReferences become unavailable when the scene is removed.");
+    const auto* createEntity = type->getMethod("createEntity");
+    BOOST_REQUIRE(createEntity != nullptr);
+    BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("game.EntityCallback"));
+    const auto* accessor = runtime.getNativeFunction("game.scene");
+    BOOST_REQUIRE(accessor != nullptr);
+    BOOST_TEST(accessor->getReturnType() == type);
+    runtime.initializeScripts();
+    auto& machine = *host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    game.setVirtualMachine(machine);
+    const generated::game::gameHub bindings(machine);
+    const Interpreter interpreter(machine);
+    const auto capture = runtime.getScriptFunctionId("captureCurrentScene");
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.runFunction(capture, {}),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
+        }
+    );
+    {
+        Scene first(&game, 1);
+        Scene second(&game, 2);
+        first.addEntity(std::make_unique<Entity>(first, game.getEntityVariables(), 1, 0.0, 0.0, 0));
+        second.addEntity(std::make_unique<Entity>(second, game.getEntityVariables(), 1, 0.0, 0.0, 0));
+        game.getCurrentContext()->reset(&first, nullptr);
+        const auto reference = interpreter.runFunction(capture, {});
+        auto alias = bindings.invokeScene(machine);
+        BOOST_TEST(reference.getValue().getObjectValue() == first.getSceneObject());
+        BOOST_TEST(alias.getObject() == reference.getValue().getObjectValue());
+        game.getCurrentContext()->reset(&second, nullptr);
+        const auto other = bindings.invokeScene(machine);
+        BOOST_TEST(other.getObject() == second.getSceneObject());
+        BOOST_TEST(other.getObject() != alias.getObject());
+        alias.invokePauseAll(machine);
+        BOOST_TEST(first.getEntityById(1)->isPaused());
+        BOOST_TEST(!second.getEntityById(1)->isPaused());
+        alias.invokeUnpauseAll(machine);
+        BOOST_TEST(!first.getEntityById(1)->isPaused());
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("pauseScene"), {&reference, 1});
+        BOOST_TEST(first.getEntityById(1)->isPaused());
+        BOOST_TEST(!second.getEntityById(1)->isPaused());
+        BOOST_TEST(game.getCurrentContext()->getScene() == &second);
+    }
+
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+    BOOST_CHECK_THROW((void)bindings.invokeScene(machine), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(source_scene_interface_does_not_allow_direct_scene_construction) {
+    const TestDirectory directory("nomad_source_scene_private_constructor");
+    writeTextCatalogue(directory);
+    const auto configuration = NomadConfiguration::parse("[resources]\ndirectory = '.'\n");
+    const auto host = ModuleHost::create(
+        configuration,
+        directory.getPath(),
+        resolveModules(getSdkDirectory() / "modules", {"game"}),
+        {},
+        ModuleMode::Analysis
+    );
+    const auto compilation = host->compileSources(
+        SourceBatch{{{"constructScene", {"construct-scene.nomad", "return new game.Scene\n"}}}, {}},
+        CompilationTarget::Analysis
+    );
+    BOOST_TEST(!compilation.succeeded());
+    BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
+        return diagnostic.message.find("private") != NomadString::npos &&
+            diagnostic.message.find("game.Scene") != NomadString::npos;
+    }));
 }
 
 BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_execution) {

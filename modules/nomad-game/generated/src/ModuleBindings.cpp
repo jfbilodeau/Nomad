@@ -9,6 +9,200 @@ namespace nomad::generated::game {
 
 void bindForeignImplementations(nomad::Runtime& runtime) {
     {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(0).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& tileNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto countArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(1));
+            const auto speedArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeAddAnimatedTile(*machine, receiver, tileNameArgument, countArgument, speedArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(1).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
+            const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[3].type, machine->getParameter(callable->getParameterOffset(3)));
+            auto initializerArgument = ::nomad::generated::game::game_EntityCallback(
+                *machine,
+                initializerArgumentValue
+            );
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeCreateEntity(*machine, receiver, xArgument, yArgument, layerArgument, initializerArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(2).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
+            const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeCreateEntityByName(*machine, receiver, functionNameArgument, xArgument, yArgument, layerArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(3).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
+            const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
+            const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
+            auto functionArgument = ::nomad::generated::game::game_EntityCallback(
+                *machine,
+                functionArgumentValue
+            );
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeCreateEntityByNameThen(*machine, receiver, functionNameArgument, xArgument, yArgument, layerArgument, functionArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(4).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
+            const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[3].type, machine->getParameter(callable->getParameterOffset(3)));
+            auto initializerArgument = ::nomad::generated::game::game_EntityCallback(
+                *machine,
+                initializerArgumentValue
+            );
+            const nomad::InterpreterValue onCreatedArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
+            auto onCreatedArgument = ::nomad::generated::game::game_EntityCallback(
+                *machine,
+                onCreatedArgumentValue
+            );
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeCreateEntityThen(*machine, receiver, xArgument, yArgument, layerArgument, initializerArgument, onCreatedArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(5).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
+            const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
+            const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(4));
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeCreateTextByNameEntity(*machine, receiver, functionNameArgument, xArgument, yArgument, layerArgument, textArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(6).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
+            const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(3));
+            const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
+            auto initializerArgument = ::nomad::generated::game::game_EntityCallback(
+                *machine,
+                initializerArgumentValue
+            );
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeCreateTextEntity(*machine, receiver, xArgument, yArgument, layerArgument, textArgument, initializerArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(7).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto xArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
+            const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
+            const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
+            const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(4));
+            const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[5].type, machine->getParameter(callable->getParameterOffset(5)));
+            auto functionArgument = ::nomad::generated::game::game_EntityCallback(
+                *machine,
+                functionArgumentValue
+            );
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeCreateTextEntityAndThen(*machine, receiver, functionNameArgument, xArgument, yArgument, layerArgument, textArgument, functionArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(8).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& mappingNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeLoadInputMapping(*machine, receiver, mappingNameArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(9).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& mapNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const auto& tileSetTextureArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(1));
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeLoadMap(*machine, receiver, mapNameArgument, tileSetTextureArgument);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(10).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokePauseAll(*machine, receiver);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(11).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeRemoveSelf(*machine, receiver);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(12).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const game_Scene receiver(*machine, machine->getThis());
+            game_SceneForeignImplementation::invokeUnpauseAll(*machine, receiver);
+        });
+    }
+
+    {
         const auto& adapter = gameForeignBindings::bind(runtime);
         const auto id = adapter.getPropertyBinding(0).getterId;
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
@@ -198,6 +392,20 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             auto returnValue = gameForeignImplementation::invokeLoadImage(*machine, imageNameArgument);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(8);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto returnValue = gameForeignImplementation::invokeScene(*machine);
             const auto value = returnValue.toValue(*machine);
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
             nomad::RuntimeValue result;

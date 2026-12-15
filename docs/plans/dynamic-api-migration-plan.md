@@ -6907,6 +6907,60 @@ Stop after this increment for review. Remaining native root game-hub declaration
 are the current Scene accessor and global delegate dispatch; review the Scene
 source interface next rather than introducing special compiler/VM behavior.
 
+##### Source Scene reference interface
+
+The user approved moving the existing Scene interface and current-scene accessor
+into source together, without starting the larger Scene-state migration.
+
+- Declare ordinary closed game.Scene with a private constructor and its 13
+  existing foreign method signatures/documentation. Existing entity callbacks
+  use game.EntityCallback; its one existing declaration moves to a small shared
+  source so Scene can use it without importing Entity's implementation.
+- Declare/document game.scene and bind it through the generated Game adapter,
+  returning the same stable SceneObject reference. Preserve the missing-scene
+  error, current Game context, and active-owner requirement of source hub calls.
+- Remove native Scene class/accessor/method declarations. The shared
+  bindGameSceneMembers entry binds the existing native method bodies after
+  source declarations, using the normal Game/module host binding paths.
+- Native Scene/SceneObject state, object-script storage, field snapshots,
+  initialization/creation/removal queues, reference invalidation and ownership
+  remain unchanged. No second Scene, foreign state facade, VM instruction,
+  compiler rule, or allocation path is introduced.
+- Directly dependent selective source fixtures load Scene and the shared
+  callback declaration as needed. Tests invoking game.scene use the existing
+  runtime-owned Game hub; unrelated native-owned fixtures remain native-owned.
+- Focused coverage checks source-only class/accessor availability, inaccessible
+  direct construction, callback metadata, generated/compiled receiver targeting,
+  stable aliases, stored fields/layout, queued callbacks, removal and shutdown.
+- The native global delegate-dispatch declaration remains separate.
+
+Validation completed with GCC only:
+
+- Existing bindings, game-callbacks, and startup CTests passed directly before
+  changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully. The first build found a const generated receiver
+  in the new mutating-method test; the test was corrected and the rebuild passed.
+- Sixteen focused cases and 438 assertions passed, covering source-only
+  class/accessor availability, inaccessible direct construction, callback
+  metadata, stable aliases and receiver targeting, stored fields/layout
+  snapshots, captured queued callbacks, removal invalidation and shutdown.
+- All six selected CTests passed: bindings, tooling, game storage, game
+  callbacks, game startup, and packaged graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis. Its ordinary test-mode suite passed five cases and 319 expectations.
+- The game binding inventory passed its freshness check. Exported editor
+  grammar was regenerated and remained unchanged.
+- Refreshed API documentation and strict MkDocs validation passed, including
+  the actual source Scene description and method documentation. Changed-file
+  whitespace checks passed; temporary build output was removed.
+- No MSVC build, other-platform execution, or manual editor/gameplay validation
+  was performed.
+
+Stop after this interface migration for review. Next review the remaining Scene
+state/camera APIs or global delegate dispatch, discussing their semantics before
+implementing another slice.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

@@ -59,6 +59,7 @@ void bindGameTypes(Runtime& runtime) {
     bindGameAudioHub(runtime);
     bindGameDebugHubs(runtime);
     bindGameMusicHub(runtime);
+    bindGameSceneMembers(runtime);
     generated::game::bindImageMembers<Texture>(runtime);
     generated::game::bindPhysicsWorldMembers<PhysicsWorld>(runtime);
     generated::game::bindPhysicsBodyMembers<PhysicsBody>(runtime);

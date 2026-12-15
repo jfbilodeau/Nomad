@@ -73,6 +73,10 @@ open hub game
     ## An Image object. Each call loads a separate image,
     ## including repeated calls with the same name.
     foreign fun loadImage imageName:string return Image
+
+    ## Returns the current scene.
+    ## Raises a runtime error outside a scene context.
+    foreign fun scene return game.Scene
 end
 
 ## Global sound-effect volume, automatic pause, and playback controls.

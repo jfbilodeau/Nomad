@@ -64,6 +64,18 @@ inline void compileGameResources(Runtime& runtime) {
         });
     }
 
+    if (runtime.getTypeByName("game.EntityCallback") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.entityCallback";
+        });
+    }
+
+    if (runtime.getTypeByName("game.Scene") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.scene";
+        });
+    }
+
     compiler->registerSources(&context, sources);
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();

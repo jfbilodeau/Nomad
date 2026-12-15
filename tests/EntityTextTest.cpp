@@ -149,7 +149,8 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
     });
     std::erase_if(sources.sources, [](const auto& source) {
         return source.scriptName != "$game.audio" && source.scriptName != "$game.font" &&
-            source.scriptName != "$game.game" && source.scriptName != "$game.image";
+            source.scriptName != "$game.game" && source.scriptName != "$game.image" &&
+            source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
     });
     sources.sources.push_back({"fontReference", {"font-reference.nomad",
         "fun loadFontReference\nreturn game.loadFont \"font.ttf\" 13\nend\n"

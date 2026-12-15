@@ -4149,6 +4149,22 @@ or automatically initialize objects. Native receivers need the existing
 [stored-field storage contract](#script-object-storage) when their scripts add
 fields.
 
+`game.Scene` is an ordinary closed class declared in the game module sources.
+Its private constructor prevents direct scene creation from scripts. The
+existing native Scene reference still represents the engine-owned scene and
+becomes unavailable when that scene is removed; it does not keep the scene alive.
+Its 13 existing method signatures and documentation come from source, with
+`game.EntityCallback` used for the existing zero-argument, void entity callbacks.
+Native method behavior, queued creation/removal, and field storage are unchanged.
+
+Compile the game declarations before creating Game-backed scenes. Native hosts
+can bind the existing methods with `bindGameSceneMembers(runtime)`; the shared
+Game/module binding paths include this step. The source `game.scene` function
+returns the current reference through the generated Game adapter and raises
+`There is no current scene` outside a scene context. Generated C++ callers use
+`gameHub::invokeScene(machine)` and the `game_Scene` handle. Calls through the
+source game hub require its active native Game and fail after hub shutdown.
+
 The game module's scene and entity references support stored fields declared by
 host-configured object scripts targeting `game.Scene` or `game.Entity`. Each
 object-script extension field starts at its type default. Entity's source-declared

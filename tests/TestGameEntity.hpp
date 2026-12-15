@@ -30,9 +30,10 @@ inline SourceBatch loadGameEntitySources(const bool includeFont = false, const b
     });
     std::erase_if(sources.sources, [includeFont, includeAudio](const ScriptSource& source) {
         return source.scriptName != "$game.body" && source.scriptName != "$game.entity" &&
+            source.scriptName != "$game.entityCallback" &&
             (!includeFont ||
                 (source.scriptName != "$game.font" && source.scriptName != "$game.game" &&
-                    source.scriptName != "$game.image")) &&
+                    source.scriptName != "$game.image" && source.scriptName != "$game.scene")) &&
             (!includeAudio || source.scriptName != "$game.audio");
     });
 
@@ -56,6 +57,18 @@ inline void compileGameEntity(Runtime& runtime) {
         });
     }
 
+    if (runtime.getTypeByName("game.EntityCallback") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.entityCallback";
+        });
+    }
+
+    if (runtime.getTypeByName("game.Scene") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.scene";
+        });
+    }
+
     compiler->registerSources(&context, sources);
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
@@ -66,6 +79,7 @@ inline void compileGameEntity(Runtime& runtime) {
         bindGameAudioHub(runtime);
         bindGameDebugHubs(runtime);
         bindGameMusicHub(runtime);
+        bindGameSceneMembers(runtime);
     }
 
     if (includeAudio) {
