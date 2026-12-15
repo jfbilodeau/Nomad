@@ -346,7 +346,7 @@ ApiAnalysis analyzeApiSymbols(
         if (!isVisibleDeclaration(registeredName)) continue;
         const auto name = runtime->getDeclarationName(registeredName);
         symbols.push_back({name, CompletionItemKind::Constant,
-            name + ":" + runtime->getConstantType(id)->getTypeName(), ""});
+            name + ":" + runtime->getConstantType(id)->getTypeName(), runtime->getConstantDocumentation(id)});
     }
     for (auto id = runtime->getFirstDynamicVariableId(); id.isValid();
         id = runtime->getNextDynamicVariableId(id)) {

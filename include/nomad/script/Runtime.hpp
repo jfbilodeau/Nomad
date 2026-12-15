@@ -187,7 +187,8 @@ public:
         HubId hubId,
         const NomadString& name,
         const RuntimeValue& value,
-        const Type* type
+        const Type* type,
+        NomadString documentation = {}
     );
     [[nodiscard]] TypeId registerHubEnum(
         HubId hubId,
@@ -685,18 +686,24 @@ public:
     void getKeywords(std::vector<KeywordDefinition>& keywords) const;
 
     // Constants
-    ConstantId registerConstant(const NomadString& name, const RuntimeValue& value, const Type* type);
+    ConstantId registerConstant(
+        const NomadString& name,
+        const RuntimeValue& value,
+        const Type* type,
+        NomadString documentation = {}
+    );
     // Borrows the constant's value. The runtime retains ownership, so callers must not free the
     // returned value; copy it with `Type::copyValue` first if they need to own it.
     // Invalid IDs throw NomadException without changing the output or logging.
     void getConstantValue(ConstantId id, RuntimeValue& value) const;
     // Requires a compiler-resolved ID; the same borrowed-value contract applies without validation.
     void getUncheckedConstantValue(const ConstantId id, RuntimeValue& value) const {
-        value = m_constants[toNomadIndex(id.id)];
+        value = m_constants[toNomadIndex(id.id)].value;
     }
     [[nodiscard]] ConstantId getConstantId(const NomadString& name) const;
     // Throws NomadException for invalid or unregistered IDs without logging.
     [[nodiscard]] const NomadString& getConstantName(ConstantId id) const;
+    [[nodiscard]] const NomadString& getConstantDocumentation(ConstantId id) const;
     // Returns nullptr for an invalid or unregistered ID without logging.
     [[nodiscard]] const Type* getConstantType(ConstantId id) const;
     // Requires an ID already resolved by the compiler; performs no validation.
@@ -1019,8 +1026,13 @@ private:
     std::vector<Callable*> m_callables;
     std::unordered_map<NomadString, std::vector<CallableId>> m_functionIdsByName;
     std::vector<KeywordDefinition> m_keywords;
+    struct ConstantRegistration {
+        RuntimeValue value;
+        NomadString documentation;
+    };
+
     VariableMap m_constantsMap;
-    std::vector<RuntimeValue> m_constants;
+    std::vector<ConstantRegistration> m_constants;
     // Compile-time only; see `registerString`.
     std::vector<NomadStringObjectRef> m_strings;
     std::vector<DynamicVariableRegistration> m_dynamicVariables;

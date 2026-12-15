@@ -11,6 +11,7 @@ namespace nomad {
 struct EnumValueDefinition {
     NomadString name;
     NomadInteger value;
+    NomadString doc = {};
 };
 
 class EnumType final : public ValueType {

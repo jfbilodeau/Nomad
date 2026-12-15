@@ -911,6 +911,116 @@ BOOST_AUTO_TEST_CASE(hub_documentation_ownership_survives_additional_compilers_a
     BOOST_TEST(runtime.getHub(runtime.getHubId("sharedDocumentation"))->getDocumentation().empty());
 }
 
+BOOST_AUTO_TEST_CASE(source_constant_and_enum_documentation_preserves_markdown_visibility_and_values) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    const SourceBatch sources{{{"valueDocumentation", {"value-documentation.nomad",
+        "## A global **answer**.\n##\n## Constant paragraph.\nconst DOCUMENTED_ANSWER = 40\n"
+        "## Execution _states_.\n##\n## Enum paragraph.\nenum DocumentedState\n"
+        "## Ready for **execution**.\n##\n## Value paragraph.\nReady\n"
+        "# No documentation on this value.\nBusy\nend\n"
+        "hub documentedValues\n"
+        "## The additional _amount_.\nconst EXTRA = 2\n"
+        "## The selected **state**.\nconst DEFAULT = DocumentedState.Ready\n"
+        "## This private constant must not be published.\nprivate const HIDDEN = 99\n"
+        "## Hub-local choices.\nenum Choice\n"
+        "## First hub choice.\nFirst\nSecond\nend\nend\n"
+        "## Detached constant help.\n\nconst UNDOCUMENTED = 1\n"
+        "## Detached enum help.\n# Association ends here.\nenum UndocumentedEnum\n"
+        "## Detached value help.\n\nPlain\nend\n"
+        "assert documentedValues.DEFAULT == DocumentedState.Ready\n"
+        "return DOCUMENTED_ANSWER + documentedValues.EXTRA\n"
+    }}}, {}};
+    const auto compilation = compileSources(sources, *compiler);
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    BOOST_TEST(runtime.getConstantDocumentation(runtime.getConstantId("DOCUMENTED_ANSWER")) ==
+        "A global **answer**.\n\nConstant paragraph.");
+    BOOST_TEST(runtime.getConstantDocumentation(runtime.getConstantId("documentedValues.EXTRA")) ==
+        "The additional _amount_.");
+    const auto* state = runtime.getTypeByName("DocumentedState")->asEnum();
+    BOOST_REQUIRE(state != nullptr);
+    BOOST_TEST(state->getDocumentation() == "Execution _states_.\n\nEnum paragraph.");
+    BOOST_TEST(state->getValue(0).doc == "Ready for **execution**.\n\nValue paragraph.");
+    BOOST_TEST(runtime.getConstantDocumentation(runtime.getConstantId("DocumentedState.Ready")) ==
+        state->getValue(0).doc);
+    BOOST_TEST(state->getValue(1).doc.empty());
+    BOOST_TEST(runtime.getConstantDocumentation(runtime.getConstantId("UNDOCUMENTED")).empty());
+    BOOST_TEST(runtime.getTypeByName("UndocumentedEnum")->getDocumentation().empty());
+    BOOST_TEST(runtime.getConstantDocumentation(runtime.getConstantId("UndocumentedEnum.Plain")).empty());
+    BOOST_TEST(runtime.getTypeByName("documentedValues.Choice")->getDocumentation() == "Hub-local choices.");
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    const auto reference = documentation.str();
+    for (const auto* text : {
+        "A global **answer**.", "Constant paragraph.", "The additional _amount_.",
+        "Execution _states_.", "Enum paragraph.", "Ready for **execution**.", "Value paragraph.",
+        "The selected **state**.", "Hub-local choices.", "First hub choice.",
+        "documentedValues.DEFAULT:DocumentedState = Ready"
+    }) {
+        BOOST_TEST(reference.find(text) != NomadString::npos);
+    }
+
+    BOOST_TEST(reference.find("Execution _states_.") == reference.rfind("Execution _states_."));
+    for (const auto* text : {
+        "This private constant must not be published.", "Detached constant help.",
+        "Detached enum help.", "Detached value help."
+    }) {
+        BOOST_TEST(reference.find(text) == NomadString::npos);
+    }
+
+    runtime.initializeScripts();
+    VirtualMachine machine(&runtime);
+    RuntimeValue result;
+    machine.executeFunction(runtime.getScriptFunctionId("valueDocumentation"), {}, result);
+    BOOST_TEST(result.getIntegerValue() == 42);
+}
+
+BOOST_AUTO_TEST_CASE(native_constant_and_enum_descriptions_share_the_public_reference_and_catalog) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto hubId = runtime.registerHub("nativeDocumented", HubMode::Opened);
+    BOOST_REQUIRE(hubId.isValid());
+    BOOST_REQUIRE(runtime.registerConstant(
+        "NATIVE_ANSWER",
+        RuntimeValue{NomadInteger{42}},
+        runtime.getIntegerType(),
+        "Native **constant** help."
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerHubConstant(
+        hubId,
+        "LIMIT",
+        RuntimeValue{NomadInteger{8}},
+        runtime.getIntegerType(),
+        "Native hub _limit_."
+    ).isValid());
+    const auto enumId = runtime.registerHubEnum(
+        hubId,
+        "State",
+        {{"Ready", 1, "Native ready **state**."}, {"Busy", 2}},
+        "Native enum description."
+    );
+    BOOST_REQUIRE(enumId.isValid());
+    const auto* type = runtime.getType(enumId).value()->asEnum();
+    BOOST_REQUIRE(type != nullptr);
+    BOOST_TEST(runtime.getConstantDocumentation(runtime.getConstantId("nativeDocumented.State.Ready")) ==
+        type->getValue(0).doc);
+    BOOST_CHECK_THROW((void)runtime.getConstantDocumentation(ConstantId::INVALID), NomadException);
+    std::ostringstream documentation;
+    generateDocumentation(&runtime, documentation);
+    const auto reference = documentation.str();
+    for (const auto* text : {
+        "Native **constant** help.", "Native hub _limit_.", "Native enum description.", "Native ready **state**."
+    }) {
+        BOOST_TEST(reference.find(text) != NomadString::npos);
+    }
+
+    BOOST_TEST(reference.find("Native enum description.") == reference.rfind("Native enum description."));
+}
+
 BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_and_execution) {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;

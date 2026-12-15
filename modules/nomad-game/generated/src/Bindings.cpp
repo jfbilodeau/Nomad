@@ -3598,6 +3598,338 @@ namespace {
 
 const nomad::BindingHub& hubContract0() {
     static const nomad::BindingHub contract{
+        "color",
+        {
+        },
+        {
+            {"BLACK", "int"},
+            {"BLUE", "int"},
+            {"BROWN", "int"},
+            {"CYAN", "int"},
+            {"DARK_GRAY", "int"},
+            {"GREEN", "int"},
+            {"LIGHT_BLUE", "int"},
+            {"LIGHT_CYAN", "int"},
+            {"LIGHT_GRAY", "int"},
+            {"LIGHT_GREEN", "int"},
+            {"LIGHT_MAGENTA", "int"},
+            {"LIGHT_RED", "int"},
+            {"MAGENTA", "int"},
+            {"RED", "int"},
+            {"WHITE", "int"},
+            {"YELLOW", "int"},
+        },
+        {
+        },
+        {
+            {"getAlpha", {"int"}, "int"},
+            {"getAlphaFloat", {"int"}, "float"},
+            {"getBlue", {"int"}, "int"},
+            {"getBlueFloat", {"int"}, "float"},
+            {"getGreen", {"int"}, "int"},
+            {"getGreenFloat", {"int"}, "float"},
+            {"getRed", {"int"}, "int"},
+            {"getRedFloat", {"int"}, "float"},
+            {"rgb", {"float", "float", "float"}, "int"},
+            {"rgb", {"int", "int", "int"}, "int"},
+            {"rgba", {"float", "float", "float", "float"}, "int"},
+            {"rgba", {"int", "int", "int", "int"}, "int"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+colorHub::colorHub(
+    nomad::VirtualMachine& machine
+):
+    nomad::HubWrapper(bind(*machine.getRuntime()))
+{}
+
+const nomad::HubAdapter& colorHub::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(hubContract0());
+}
+
+nomad::NomadInteger colorHub::getBLACK() const {
+    const auto value = nomad::HubWrapper::getConstantValue(0);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getBLUE() const {
+    const auto value = nomad::HubWrapper::getConstantValue(1);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getBROWN() const {
+    const auto value = nomad::HubWrapper::getConstantValue(2);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getCYAN() const {
+    const auto value = nomad::HubWrapper::getConstantValue(3);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getDARK_GRAY() const {
+    const auto value = nomad::HubWrapper::getConstantValue(4);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getGREEN() const {
+    const auto value = nomad::HubWrapper::getConstantValue(5);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getLIGHT_BLUE() const {
+    const auto value = nomad::HubWrapper::getConstantValue(6);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getLIGHT_CYAN() const {
+    const auto value = nomad::HubWrapper::getConstantValue(7);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getLIGHT_GRAY() const {
+    const auto value = nomad::HubWrapper::getConstantValue(8);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getLIGHT_GREEN() const {
+    const auto value = nomad::HubWrapper::getConstantValue(9);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getLIGHT_MAGENTA() const {
+    const auto value = nomad::HubWrapper::getConstantValue(10);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getLIGHT_RED() const {
+    const auto value = nomad::HubWrapper::getConstantValue(11);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getMAGENTA() const {
+    const auto value = nomad::HubWrapper::getConstantValue(12);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getRED() const {
+    const auto value = nomad::HubWrapper::getConstantValue(13);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getWHITE() const {
+    const auto value = nomad::HubWrapper::getConstantValue(14);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::getYELLOW() const {
+    const auto value = nomad::HubWrapper::getConstantValue(15);
+
+    return value.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::invokeGetAlpha(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(0));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 0, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadFloat colorHub::invokeGetAlphaFloat(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+
+    return result.getValue().getFloatValue();
+}
+
+nomad::NomadInteger colorHub::invokeGetBlue(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 2, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadFloat colorHub::invokeGetBlueFloat(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(3));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 3, arguments);
+
+    return result.getValue().getFloatValue();
+}
+
+nomad::NomadInteger colorHub::invokeGetGreen(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(4));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 4, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadFloat colorHub::invokeGetGreenFloat(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(5));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 5, arguments);
+
+    return result.getValue().getFloatValue();
+}
+
+nomad::NomadInteger colorHub::invokeGetRed(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(6));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 6, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadFloat colorHub::invokeGetRedFloat(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(7));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 7, arguments);
+
+    return result.getValue().getFloatValue();
+}
+
+nomad::NomadInteger colorHub::invokeRgb(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat redArgument,
+    nomad::NomadFloat greenArgument,
+    nomad::NomadFloat blueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(8));
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{redArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{greenArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{blueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 8, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::invokeRgb(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger redArgument,
+    nomad::NomadInteger greenArgument,
+    nomad::NomadInteger blueArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(9));
+    const std::array<nomad::InterpreterValue, 3> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{redArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{greenArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{blueArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 9, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::invokeRgba(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat redArgument,
+    nomad::NomadFloat greenArgument,
+    nomad::NomadFloat blueArgument,
+    nomad::NomadFloat alphaArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(10));
+    const std::array<nomad::InterpreterValue, 4> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{redArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{greenArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{blueArgument}),
+        nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{alphaArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 10, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger colorHub::invokeRgba(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger redArgument,
+    nomad::NomadInteger greenArgument,
+    nomad::NomadInteger blueArgument,
+    nomad::NomadInteger alphaArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(11));
+    const std::array<nomad::InterpreterValue, 4> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{redArgument}),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{greenArgument}),
+        nomad::InterpreterValue(callable->getParameters()[2].type, nomad::RuntimeValue{blueArgument}),
+        nomad::InterpreterValue(callable->getParameters()[3].type, nomad::RuntimeValue{alphaArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 11, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+namespace {
+
+const nomad::BindingHub& hubContract1() {
+    static const nomad::BindingHub contract{
         "game",
         {
         },
@@ -3633,7 +3965,7 @@ gameHub::gameHub(
 {}
 
 const nomad::HubAdapter& gameHub::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(hubContract0());
+    return runtime.getScriptBindings().getHubAdapter(hubContract1());
 }
 
 nomad::NomadInteger gameHub::getClearColor(
@@ -3798,7 +4130,7 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
 
 namespace {
 
-const nomad::BindingHub& hubContract1() {
+const nomad::BindingHub& hubContract2() {
     static const nomad::BindingHub contract{
         "game.audio",
         {
@@ -3830,7 +4162,7 @@ game_audioHub::game_audioHub(
 {}
 
 const nomad::HubAdapter& game_audioHub::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(hubContract1());
+    return runtime.getScriptBindings().getHubAdapter(hubContract2());
 }
 
 nomad::NomadBoolean game_audioHub::getPauseAutomatically(
@@ -3891,7 +4223,7 @@ void game_audioHub::invokeStopAll(
 
 namespace {
 
-const nomad::BindingHub& hubContract2() {
+const nomad::BindingHub& hubContract3() {
     static const nomad::BindingHub contract{
         "game.debug",
         {
@@ -3919,7 +4251,7 @@ game_debugHub::game_debugHub(
 {}
 
 const nomad::HubAdapter& game_debugHub::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(hubContract2());
+    return runtime.getScriptBindings().getHubAdapter(hubContract3());
 }
 
 nomad::NomadBoolean game_debugHub::getDraw(
@@ -3943,7 +4275,7 @@ void game_debugHub::setDraw(
 
 namespace {
 
-const nomad::BindingHub& hubContract3() {
+const nomad::BindingHub& hubContract4() {
     static const nomad::BindingHub contract{
         "game.debug.console",
         {
@@ -3972,7 +4304,7 @@ game_debug_consoleHub::game_debug_consoleHub(
 {}
 
 const nomad::HubAdapter& game_debug_consoleHub::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(hubContract3());
+    return runtime.getScriptBindings().getHubAdapter(hubContract4());
 }
 
 nomad::NomadFloat game_debug_consoleHub::getScale(
@@ -4015,7 +4347,7 @@ void game_debug_consoleHub::setVisible(
 
 namespace {
 
-const nomad::BindingHub& hubContract4() {
+const nomad::BindingHub& hubContract5() {
     static const nomad::BindingHub contract{
         "game.music",
         {
@@ -4053,7 +4385,7 @@ game_musicHub::game_musicHub(
 {}
 
 const nomad::HubAdapter& game_musicHub::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(hubContract4());
+    return runtime.getScriptBindings().getHubAdapter(hubContract5());
 }
 
 nomad::NomadBoolean game_musicHub::getLooping(
@@ -4579,7 +4911,7 @@ const nomad::TypeAdapter& PhysicsWorldForeignBindings::bind(nomad::Runtime& runt
 
 namespace {
 
-const nomad::BindingHub& foreignHubContract0() {
+const nomad::BindingHub& foreignHubContract1() {
     static const nomad::BindingHub contract{
         "game",
         {
@@ -4610,12 +4942,12 @@ const nomad::BindingHub& foreignHubContract0() {
 } // namespace
 
 const nomad::HubAdapter& gameForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(foreignHubContract0());
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract1());
 }
 
 namespace {
 
-const nomad::BindingHub& foreignHubContract1() {
+const nomad::BindingHub& foreignHubContract2() {
     static const nomad::BindingHub contract{
         "game.audio",
         {
@@ -4641,12 +4973,12 @@ const nomad::BindingHub& foreignHubContract1() {
 } // namespace
 
 const nomad::HubAdapter& game_audioForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(foreignHubContract1());
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract2());
 }
 
 namespace {
 
-const nomad::BindingHub& foreignHubContract2() {
+const nomad::BindingHub& foreignHubContract3() {
     static const nomad::BindingHub contract{
         "game.debug",
         {
@@ -4668,12 +5000,12 @@ const nomad::BindingHub& foreignHubContract2() {
 } // namespace
 
 const nomad::HubAdapter& game_debugForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(foreignHubContract2());
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract3());
 }
 
 namespace {
 
-const nomad::BindingHub& foreignHubContract3() {
+const nomad::BindingHub& foreignHubContract4() {
     static const nomad::BindingHub contract{
         "game.debug.console",
         {
@@ -4696,12 +5028,12 @@ const nomad::BindingHub& foreignHubContract3() {
 } // namespace
 
 const nomad::HubAdapter& game_debug_consoleForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(foreignHubContract3());
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract4());
 }
 
 namespace {
 
-const nomad::BindingHub& foreignHubContract4() {
+const nomad::BindingHub& foreignHubContract5() {
     static const nomad::BindingHub contract{
         "game.music",
         {
@@ -4733,7 +5065,7 @@ const nomad::BindingHub& foreignHubContract4() {
 } // namespace
 
 const nomad::HubAdapter& game_musicForeignBindings::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(foreignHubContract4());
+    return runtime.getScriptBindings().getHubAdapter(foreignHubContract5());
 }
 
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
@@ -4789,6 +5121,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)RectangleF::bind(runtime);
     (void)Sprite::bind(runtime);
     (void)game_Entity::bind(runtime);
+    (void)colorHub::bind(runtime);
     (void)gameHub::bind(runtime);
     (void)game_audioHub::bind(runtime);
     (void)game_debugHub::bind(runtime);

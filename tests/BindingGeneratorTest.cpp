@@ -811,6 +811,30 @@ BOOST_AUTO_TEST_CASE(dependency_hub_extensions_generate_only_selected_members_wi
     BOOST_TEST(outputs[0].content.find("getCount") == NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(source_analysis_shares_conversions_only_with_a_system_dependency) {
+    const BindingTestFixture fixture;
+    fixture.write("module.toml",
+        "schema = 1\n[module]\nname = 'test-module'\n[nomad]\nmodules = ['system']\n");
+    fixture.write(NomadPath("sdk") / "modules" / "system" / "module.toml",
+        "schema = 1\n[module]\nname = 'system'\n");
+    fixture.write(NomadPath("sdk") / "modules" / "system" / "scripts" / "system.nomad",
+        "open hub system\nend\n");
+    fixture.setScript(
+        "hub conversions\n"
+        "fun integer value:float\nreturn toInt value\nend\n"
+        "fun floating value:int\nreturn toFloat value\nend\nend\n"
+    );
+    auto options = fixture.getOptions();
+    options.sdkDirectory = fixture.getDirectory() / "sdk";
+    const auto model = analyzeModuleBindings(options);
+    BOOST_REQUIRE(model.hubs.size() == 1U);
+    BOOST_TEST(model.hubs.front().functions.size() == 2U);
+    BOOST_TEST(!generateModuleBindings(options).fresh);
+
+    fixture.write("module.toml", "schema = 1\n[module]\nname = 'test-module'\n");
+    BOOST_CHECK_THROW((void)analyzeModuleBindings(options), NomadException);
+}
+
 BOOST_AUTO_TEST_CASE(imported_foreign_classes_keep_their_own_native_binding_contracts) {
     const BindingTestFixture fixture;
     fixture.write("module.toml",

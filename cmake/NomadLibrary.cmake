@@ -166,6 +166,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/system/NomadConfiguration.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/Path.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/String.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/system/SystemFunctions.primitives.cpp
     ${NOMAD_SOURCE_DIR}/nomad/system/TempHeap.cpp
 )
 add_library(Nomad::Language ALIAS nomad-language)

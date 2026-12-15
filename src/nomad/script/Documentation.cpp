@@ -234,10 +234,22 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         NomadString name;
         const Type* type;
         RuntimeValue value;
+        NomadString documentation;
     };
 
     std::vector<constantInfo> constants;
     std::vector<const EnumType*> enums;
+    std::vector<const Type*> registeredTypes;
+    runtime->getTypes(registeredTypes);
+    for (const auto* type : registeredTypes) {
+        if (
+            type->asEnum() != nullptr &&
+            !type->isInternal() &&
+            runtime->getInaccessibleType(type) == nullptr
+        ) {
+            enums.push_back(type->asEnum());
+        }
+    }
 
     auto constantId = runtime->getFirstConstantId();
 
@@ -252,15 +264,19 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         RuntimeValue value;
         runtime->getConstantValue(constantId, value);
 
+        auto enumMember = false;
         if (const auto* enumType = type->asEnum()) {
-            if (std::ranges::find(enums, enumType) == enums.end()) {
-                enums.push_back(enumType);
-            }
-        } else {
+            const auto prefix = enumType->getTypeName() + ".";
+            auto memberValue = NomadInteger{0};
+            enumMember = name.starts_with(prefix) && enumType->getValueByName(name.substr(prefix.size()), memberValue);
+        }
+
+        if (!enumMember) {
             constants.emplace_back(
                 name,
                 type,
-                value
+                value,
+                runtime->getConstantDocumentation(constantId)
             );
         }
 
@@ -305,6 +321,8 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             constantTextValue = std::format("\"{}\"", escaped);
         } else if (constant.type == runtime->getFunctionType()) {
             constantTextValue = runtime->getScriptFunction(CallableId{constant.value.getIdValue()})->getQualifiedName();
+        } else if (const auto* enumType = constant.type->asEnum()) {
+            constantTextValue = enumType->toString(&constant.value);
         } else {
             constantTextValue = "<unknown_type>";
         }
@@ -318,6 +336,11 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
             << constantTextValue
             << "`"
             << std::endl;
+        if (!constant.documentation.empty()) {
+            out << std::endl << "  ";
+            writeParameterDocumentation(out, constant.documentation);
+            out << std::endl << std::endl;
+        }
     }
 
     out << std::endl;
@@ -332,9 +355,18 @@ void generateDocumentation(const Runtime* runtime, std::ostream& out) {
         out << std::endl;
         out << "### " << enumType->getTypeName() << std::endl;
         out << std::endl;
+        if (!enumType->getDocumentation().empty()) {
+            out << enumType->getDocumentation() << std::endl << std::endl;
+        }
 
         for (NomadIndex index = 0; index < enumType->getValueCount(); ++index) {
-            out << "* `" << enumType->getTypeName() << "." << enumType->getValue(index).name << "`" << std::endl;
+            const auto& definition = enumType->getValue(index);
+            out << "* `" << enumType->getTypeName() << "." << definition.name << "`" << std::endl;
+            if (!definition.doc.empty()) {
+                out << std::endl << "  ";
+                writeParameterDocumentation(out, definition.doc);
+                out << std::endl << std::endl;
+            }
         }
     }
 
@@ -593,7 +625,7 @@ void generateTypeDocumentation(const Runtime* runtime, std::ostream& out) {
         return getCallableSignature(runtime, *left) < getCallableSignature(runtime, *right);
     });
     std::erase_if(types, [&](const Type* type) {
-        if (type->isInternal() || runtime->getInaccessibleType(type) != nullptr) {
+        if (type->isInternal() || type->asEnum() != nullptr || runtime->getInaccessibleType(type) != nullptr) {
             return true;
         }
 

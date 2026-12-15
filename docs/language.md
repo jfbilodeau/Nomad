@@ -74,11 +74,12 @@ score = 0 # Initialize score.
 ### Documentation comments
 
 Place a contiguous block of `##` comments immediately before a hub, class, struct,
-property, function, method, or constructor declaration, including `foreign`
+constant, enum, enum value, property, function, method, or constructor declaration, including `foreign`
 declarations. Documentation supports basic Markdown, including **bold**,
 _italics_, links, lists, and paragraphs.
 
-Hub, class, struct, and property documentation is plain Markdown:
+Hub, class, struct, constant, enum, enum-value, and property documentation is
+plain Markdown:
 
 ```nomad
 ## A controllable sound-effect instance.
@@ -88,7 +89,21 @@ foreign class Audio
 end
 ```
 
-The entire block describes the type or property, including foreign indexers.
+```nomad
+## Opaque VGA brown.
+const BROWN = 0xAA5500FF
+
+## Playback modes.
+enum PlaybackMode
+    ## Play the resource once.
+    Once
+
+    ## Repeat the resource.
+    Loop
+end
+```
+
+The entire block describes the declaration, including foreign indexers.
 Types and accessor visibility still come from the declaration. Explicit source
 documentation replaces a native type description; an undocumented declaration
 does not clear existing metadata.
@@ -163,8 +178,7 @@ blank source line breaks that association.
 
 Documentation appears in the generated API reference and editor hover; callable
 and parameter documentation also appears in signature help. Comments do not
-change execution. Stored variable and enum documentation comments are not yet
-collected.
+change execution. Stored variable documentation comments are not yet collected.
 
 ---
 

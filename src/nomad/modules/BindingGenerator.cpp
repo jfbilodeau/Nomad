@@ -23,6 +23,7 @@
 
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
+#include <nomad/system/SystemFunctions.hpp>
 
 #include <boost/uuid/detail/sha1.hpp>
 
@@ -850,16 +851,24 @@ std::vector<NomadString> referencedTypes(const BindingModel& model) {
 
 BindingModel analyzeModuleBindings(const BindingGenerationOptions& options) {
     const auto selected = loadModuleManifest(options.moduleDirectory);
-    const auto createRuntime = [&selected] {
+    const auto dependencies = dependencyManifests(options, selected);
+    const auto systemSelected = selected.name == "system" ||
+        std::ranges::any_of(dependencies, [](const auto& module) {
+            return module.name == "system";
+        });
+    const auto createRuntime = [&selected, systemSelected] {
         auto runtime = selected.name == "core" ?
             std::unique_ptr<Runtime>(new Runtime) : Runtime::create();
         if (selected.name == "core") {
             generated::core::registerStringType<NomadStringObject>(*runtime);
         }
 
+        if (systemSelected) {
+            registerSystemPrimitives(runtime.get());
+        }
+
         return runtime;
     };
-    const auto dependencies = dependencyManifests(options, selected);
     std::set<NomadString> dependencyTypes;
     std::map<NomadString, HubSnapshot> previousHubs;
     {

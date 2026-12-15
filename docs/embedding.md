@@ -247,6 +247,10 @@ Compile it into the owning module with its required native implementations;
 standalone consumers need only the generated header and binding source.
 Configuration does not require script types to have been compiled.
 
+Source-only binding analysis recognizes the existing conversion primitives
+when analyzing `system` or a module that depends on it. It still loads no
+native module libraries and executes no module initializers.
+
 The generated module state borrows its session's Runtime; it does not own it or
 retain a VM. Resolved metadata stays in the Runtime-owned cache. The host clears
 that borrowed state during teardown before unloading the DLL, allowing a later
@@ -1458,9 +1462,12 @@ Type creation does not register constructors or finalize a script field layout.
 ### Enum creation
 
 `Runtime::createEnum(name, values, documentation = {})` declares an enum and
-returns its `TypeId`. Each `EnumValueDefinition` supplies a member name and an
-explicit integer value. The runtime owns the resulting type and copies or moves
-the supplied names, values, and documentation.
+returns its `TypeId`. Each `EnumValueDefinition` supplies a member name, an
+explicit integer value, and an optional `doc` string. The runtime owns the
+resulting type and copies or moves the supplied names, values, and documentation.
+Enum-member descriptions are also available through their registered constant
+IDs. Source `##` blocks above enum types and individual values populate the same
+metadata used by the API reference and editor hover/completion.
 
 Enum constants and equality operators are registered with their existing IDs
 and calling conventions. `TypeManager::createEnum` creates only the descriptor;
@@ -1521,7 +1528,7 @@ lists remain valid results.
 ### Constant IDs
 
 Include `<nomad/script/Runtime.hpp>` for `ConstantId`.
-`Runtime::registerConstant(name, value, type)` returns a `ConstantId`, or
+`Runtime::registerConstant(name, value, type, documentation = {})` returns a `ConstantId`, or
 `ConstantId::INVALID` when registration fails. Duplicate names are logged and
 rejected without replacing the original value. `getConstantId(name)` returns
 `ConstantId::INVALID` when absent. Constant IDs belong to the runtime that issued
@@ -1533,8 +1540,14 @@ one-slot, multi-slot, and unfinalized structs. Invalid types are logged and
 return `ConstantId::INVALID` without publishing a constant or hub member or
 retaining the supplied value. Strings and class references remain supported.
 
-`getConstantName` and `getConstantValue` throw `NomadException` for invalid or
-unregistered IDs; a failed value read leaves its output unchanged.
+`getConstantDocumentation(id)` returns the constant's Markdown description, or
+an empty string when undocumented. Source `##` blocks above global and hub
+constants populate it; native hosts can supply the optional registration
+argument. Enum-valued constants can have their own descriptions independently
+of enum type and member documentation.
+
+`getConstantName`, `getConstantDocumentation`, and `getConstantValue` throw
+`NomadException` for invalid or unregistered IDs; a failed value read leaves its output unchanged.
 `getConstantType` returns `nullptr` for an invalid or unregistered ID.
 None of these lookups log. Successful value reads are borrowed and do not retain
 the value; the runtime retains ownership. Do not free a borrowed result; copy it
@@ -3732,7 +3745,7 @@ are available as `os.Platform` and `os.Platform.ValueName`. Empty value lists,
 duplicate names or numeric values, and conflicting declarations fail without
 publishing the enum or any of its values.
 
-Use `registerHubConstant(hubId, name, value, type)` to register a locally named
+Use `registerHubConstant(hubId, name, value, type, documentation = {})` to register a locally named
 constant, such as `"platform"` in hub `"os"`. It returns a `ConstantId` and
 copies the value using the supplied runtime-owned, public, non-void type.
 Object values are retained; the caller remains responsible for releasing its

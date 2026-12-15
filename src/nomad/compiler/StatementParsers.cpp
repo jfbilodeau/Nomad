@@ -1227,6 +1227,8 @@ bool preParseConstStatement(
     if (phase == PreParsePhase::Declarations) {
         return true;
     }
+
+    const auto declarationLine = tokens->getLineIndex();
     NomadString constantName;
 
     if (!parseConstantName(context, tokens, constantName)) {
@@ -1249,7 +1251,12 @@ bool preParseConstStatement(
         return false;
     }
 
-    if (context->getRuntime()->registerConstant(constantName, constant.value, constant.type).isInvalid()) {
+    if (context->getRuntime()->registerConstant(
+        constantName,
+        constant.value,
+        constant.type,
+        getDeclarationDocumentation(*tokens, declarationLine).value_or("")
+    ).isInvalid()) {
         context->addError("Failed to register constant '" + constantName + "'", tokens);
         return false;
     }
@@ -1317,6 +1324,7 @@ bool parseEnumDefinition(
             continue;
         }
 
+        const auto declarationLine = tokens->getLineIndex();
         const auto valueName = tokens->next().textValue;
 
         if (!tokens->endOfLine()) {
@@ -1334,7 +1342,11 @@ bool parseEnumDefinition(
             continue;
         }
 
-        values.push_back({valueName, static_cast<NomadInteger>(values.size() + 1)});
+        values.push_back({
+            valueName,
+            static_cast<NomadInteger>(values.size() + 1),
+            getDeclarationDocumentation(*tokens, declarationLine).value_or("")
+        });
     }
 
     context->addError("Unexpected end of file while parsing enum '" + enumName + "': expected 'end'", tokens);
@@ -1350,6 +1362,8 @@ bool preParseEnumStatement(
     if (phase == PreParsePhase::Declarations) {
         return true;
     }
+
+    const auto declarationLine = tokens->getLineIndex();
     NomadString enumName;
     std::vector<EnumValueDefinition> values;
 
@@ -1383,7 +1397,11 @@ bool preParseEnumStatement(
         }
     }
 
-    if (runtime->createEnum(enumName, values).isInvalid()) {
+    if (runtime->createEnum(
+        enumName,
+        std::move(values),
+        getDeclarationDocumentation(*tokens, declarationLine).value_or("")
+    ).isInvalid()) {
         context->addError("Failed to register enum '" + enumName + "'", tokens);
         return false;
     }

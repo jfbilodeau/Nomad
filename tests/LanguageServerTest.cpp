@@ -11,8 +11,12 @@
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <set>
 #include <sstream>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 using namespace nomad;
 using namespace nomad::test;
@@ -525,6 +529,62 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_appears_in_hover) {
     BOOST_TEST(json::serialize(replies.at(12).at("result")).find("A native interface.") != NomadString::npos);
     BOOST_TEST(json::serialize(replies.at(13).at("result")).find("The native **value**.") != NomadString::npos);
     BOOST_TEST(json::serialize(replies.at(14).at("result")).find("The shared _answer_.") != NomadString::npos);
+}
+
+BOOST_AUTO_TEST_CASE(constant_and_enum_documentation_appears_in_hover_and_completion) {
+    const TestDirectory directory("nomad_lsp_constant_enum_documentation");
+    const auto uri = uriFor(directory.getPath() / "documented-values.nomad");
+    const NomadString source =
+        "## A **global** answer.\n##\n## Global paragraph.\nconst DOCUMENTED_ANSWER = 42\n"
+        "hub documentedColors\n"
+        "## Opaque _brown_.\nconst BROWN = 0xAA5500FF\n"
+        "## Available **shades**.\nenum Shade\n"
+        "## The _light_ shade.\nLight\n"
+        "## The **dark** shade.\nDark\nend\n"
+        "## The default _shade_.\nconst DEFAULT = documentedColors.Shade.Light\nend\n"
+        "fun inspect shade:documentedColors.Shade\nreturn shade\nend\n"
+        "answer = DOCUMENTED_ANSWER\nbrown = documentedColors.BROWN\n"
+        "shade = documentedColors.Shade.Dark\ndefaultShade = documentedColors.DEFAULT\n";
+    std::istringstream input(start() + frame(openDocument(uri, source)) +
+        symbolRequest(10, "textDocument/hover", uri, source, "answer = DOCUMENTED_ANSWER", 12) +
+        symbolRequest(11, "textDocument/hover", uri, source, "documentedColors.BROWN", 18) +
+        symbolRequest(12, "textDocument/hover", uri, source, "shade:documentedColors.Shade", 12) +
+        symbolRequest(13, "textDocument/hover", uri, source, "documentedColors.Shade.Dark", 23) +
+        symbolRequest(14, "textDocument/hover", uri, source, "documentedColors.DEFAULT", 18) +
+        symbolRequest(15, "textDocument/completion", uri, source, "documentedColors.BROWN", 17) +
+        symbolRequest(16, "textDocument/completion", uri, source, "documentedColors.Shade.Dark", 23) +
+        finish());
+    std::ostringstream output;
+    std::ostringstream errors;
+    BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
+    BOOST_REQUIRE_MESSAGE(errors.str().empty(), errors.str());
+    std::map<std::int64_t, json::object> replies;
+    for (const auto& message : responses(output.str())) {
+        if (message.contains("id")) {
+            replies.emplace(message.at("id").as_int64(), message);
+        }
+    }
+
+    for (const auto& [id, text] : std::vector<std::pair<std::int64_t, NomadStringView>>{
+        {10, "A **global** answer."}, {11, "Opaque _brown_."}, {12, "Available **shades**."},
+        {13, "The **dark** shade."}, {14, "The default _shade_."}
+    }) {
+        BOOST_TEST(json::serialize(replies.at(id).at("result")).find(text) != NomadString::npos);
+    }
+
+    BOOST_TEST(json::serialize(replies.at(10).at("result")).find("Global paragraph.") != NomadString::npos);
+    for (const auto& [id, name, text] : std::vector<std::tuple<std::int64_t, NomadStringView, NomadStringView>>{
+        {15, "documentedColors.BROWN", "Opaque _brown_."},
+        {15, "documentedColors.Shade", "Available **shades**."},
+        {16, "documentedColors.Shade.Dark", "The **dark** shade."}
+    }) {
+        const auto& items = replies.at(id).at("result").as_object().at("items").as_array();
+        const auto item = std::ranges::find_if(items, [name](const auto& value) {
+            return value.as_object().at("label").as_string() == name;
+        });
+        BOOST_REQUIRE(item != items.end());
+        BOOST_TEST(json::serialize(item->as_object().at("documentation")).find(text) != NomadString::npos);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(hub_documentation_appears_in_namespace_hover_and_completion_including_empty_hubs) {

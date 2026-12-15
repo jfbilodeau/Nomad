@@ -1118,6 +1118,88 @@ public:
     );
 };
 
+class colorHub final : public nomad::HubWrapper {
+public:
+    colorHub(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::NomadInteger getBLACK() const;
+    [[nodiscard]] nomad::NomadInteger getBLUE() const;
+    [[nodiscard]] nomad::NomadInteger getBROWN() const;
+    [[nodiscard]] nomad::NomadInteger getCYAN() const;
+    [[nodiscard]] nomad::NomadInteger getDARK_GRAY() const;
+    [[nodiscard]] nomad::NomadInteger getGREEN() const;
+    [[nodiscard]] nomad::NomadInteger getLIGHT_BLUE() const;
+    [[nodiscard]] nomad::NomadInteger getLIGHT_CYAN() const;
+    [[nodiscard]] nomad::NomadInteger getLIGHT_GRAY() const;
+    [[nodiscard]] nomad::NomadInteger getLIGHT_GREEN() const;
+    [[nodiscard]] nomad::NomadInteger getLIGHT_MAGENTA() const;
+    [[nodiscard]] nomad::NomadInteger getLIGHT_RED() const;
+    [[nodiscard]] nomad::NomadInteger getMAGENTA() const;
+    [[nodiscard]] nomad::NomadInteger getRED() const;
+    [[nodiscard]] nomad::NomadInteger getWHITE() const;
+    [[nodiscard]] nomad::NomadInteger getYELLOW() const;
+    [[nodiscard]] nomad::NomadInteger invokeGetAlpha(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadFloat invokeGetAlphaFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeGetBlue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadFloat invokeGetBlueFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeGetGreen(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadFloat invokeGetGreenFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeGetRed(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadFloat invokeGetRedFloat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeRgb(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat redArgument,
+        nomad::NomadFloat greenArgument,
+        nomad::NomadFloat blueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeRgb(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger redArgument,
+        nomad::NomadInteger greenArgument,
+        nomad::NomadInteger blueArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeRgba(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat redArgument,
+        nomad::NomadFloat greenArgument,
+        nomad::NomadFloat blueArgument,
+        nomad::NomadFloat alphaArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeRgba(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger redArgument,
+        nomad::NomadInteger greenArgument,
+        nomad::NomadInteger blueArgument,
+        nomad::NomadInteger alphaArgument
+    ) const;
+};
+
 class gameHub final : public nomad::HubWrapper {
 public:
     gameHub(
@@ -2067,6 +2149,67 @@ void bindPhysicsWorldMembers(nomad::Runtime& runtime) {
         });
     }
 
+}
+
+template<typename Native>
+concept ColorHubImplementation = std::destructible<Native>;
+
+template<ColorHubImplementation Native>
+class ColorHubInstance final : public nomad::Hub {
+public:
+    [[nodiscard]] static ColorHubInstance& getInstance(nomad::Runtime& runtime) {
+        auto* instance = dynamic_cast<ColorHubInstance*>(runtime.getMutableHub(runtime.getHubId("color")));
+        if (instance == nullptr) {
+            throw nomad::NomadException("Hub singleton 'color' has no registered native adapter");
+        }
+
+        return *instance;
+    }
+
+    template<typename Factory>
+        requires std::invocable<Factory&> &&
+            std::same_as<std::invoke_result_t<Factory&>, std::unique_ptr<Native>>
+    [[nodiscard]] static ColorHubInstance& registerInstance(nomad::Runtime& runtime, Factory factory) {
+        if (runtime.getHubId("color").isValid()) {
+            auto& instance = getInstance(runtime);
+            (void)instance.getNative();
+
+            return instance;
+        }
+
+        auto instance = std::unique_ptr<ColorHubInstance>(new ColorHubInstance);
+        auto* result = instance.get();
+        if (runtime.registerHub(std::move(instance)).isInvalid()) {
+            throw nomad::NomadException("Cannot register hub singleton 'color'");
+        }
+
+        result->m_native = std::invoke(factory);
+        (void)result->getNative();
+
+        return *result;
+    }
+
+    [[nodiscard]] Native& getNative() {
+        if (m_native == nullptr) {
+            throw nomad::NomadException("Hub singleton 'color' has no active native implementation");
+        }
+
+        return *m_native;
+    }
+
+    void shutdown() noexcept override {
+        m_native.reset();
+    }
+
+private:
+    ColorHubInstance(): nomad::Hub("color", nomad::HubMode::Opened) {}
+
+    std::unique_ptr<Native> m_native;
+};
+
+template<ColorHubImplementation Native>
+void bindColorHubMembers(nomad::Runtime& runtime) {
+    (void)colorHub::bind(runtime);
 }
 
 class gameForeignBindings final {

@@ -6768,14 +6768,92 @@ not the web/terminal palette.
   masked integer extremes, VGA round-trips, normalized clipping/quantization,
   every byte round-tripping through floats, and non-finite inputs.
 - Preserve unrelated pending scene-creation changes and native Color resource/
-  rendering state; no compiler, generator, VM, ownership, or language features
-  are added.
+  rendering state. No native color implementation, VM instruction, ownership
+  change, or language feature is added.
+- Source-only generation initially could not resolve the existing toInt/toFloat
+  primitives. The user separately approved sharing their existing registration
+  with binding analysis instead of duplicating conversions or implementing a
+  custom byte-conversion algorithm in color.
+- The existing primitive registration code is moved into the language library,
+  retaining the same system-module runtime setup. The generator uses that same
+  code only when system is selected or a declared dependency. A focused
+  regression covers the dependency and the absence of implicit primitives
+  without it.
+- The new color source was temporarily staged outside the module while building
+  the updated generator, then restored before regeneration. No generated
+  fingerprint file was edited manually.
 
-Validation is in progress with GCC. Existing bindings and startup CTests passed
-directly before implementation.
+Validation completed with GCC only:
+
+- Existing bindings and startup CTests passed directly before changes.
+- The language/generator, native modules, nomad_test, CLI, runtime, and compiler
+  CLI targets built successfully. Build checks caught and corrected a copied
+  conversion result setter and a retained math-helper include during the
+  primitive-registration move; conversion behavior remains unchanged.
+- Five entirely Nomad color cases passed 319 expectations, both normally and
+  with assertion compilation disabled. They cover masking/extremes, palette
+  channel round-trips, normalized clipping/rounding, all 256 byte values
+  round-tripping through floats, infinities, and printed NaN warnings.
+- The ordinary Nomad suite passed 136 cases and 619 expectations.
+- Two focused native cases and 18 assertions passed for dependency-scoped
+  generator primitive availability and existing clear-color integration.
+- All six selected CTests passed: bindings, tooling, remaining units, game
+  startup, native binding build contracts, and packaged graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis after its old global color calls were migrated.
+- All six binding inventories passed freshness checks. Game bindings and
+  exported editor grammar were regenerated from the new source API.
+- Refreshed API documentation and strict MkDocs validation passed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
 
 Stop after this feature for review. Then return to the pending name-based
 scene-creation review unless the user selects another slice.
+
+##### Constant and enum documentation
+
+The user requested documentation support for constants and enums after adding
+the source-only color hub. Existing enum types already accepted native
+descriptions, but source ## blocks were ignored; constants and enum values had
+no description metadata.
+
+- Reuse adjacent plain-Markdown ## extraction for global/hub constants, enum
+  types, and enum values. Preserve current values, declaration/visibility rules,
+  numeric mappings, and execution.
+- Retain optional descriptions with existing constant registrations and enum
+  value definitions. Runtime constant and hub-constant registration accepts
+  optional documentation; enum values publish their help through the same
+  existing constant catalog.
+- Render constant descriptions and enum type/value descriptions in the API
+  reference and existing editor hover/completion. Keep enum-valued named
+  constants distinct from enum member entries, so their own documentation is
+  not discarded. Render enum type help once in the enum section.
+- Document the VGA constants and representative physics enums in the game
+  module sources. Keep one canonical documentation location per declaration.
+- No new syntax, ownership, runtime instructions, registration phases, or
+  language restrictions are introduced. Preserve pending unrelated worktree
+  changes and the paused name-based scene creation follow-up.
+
+Validation completed with GCC only:
+
+- Existing language and tooling CTests passed directly before changes.
+- Language/compiler, native modules, nomad_test, CLI, runtime, compiler CLI,
+  and LSP targets built successfully.
+- Six focused cases and 309 assertions passed, covering source/native
+  descriptions, Markdown paragraphs, comment adjacency, private constant
+  filtering, enum-valued named constants, enum type/member help, hover and
+  completion, unchanged execution, and constant ID/catalog growth.
+- All seven selected CTests passed: bindings, language, tooling, compiler
+  exports, LSP process, native binding build contracts, and packaged graphical
+  smoke.
+- The color suite passed five Nomad cases and 319 expectations; the ordinary
+  Nomad suite passed 136 cases and 619 expectations.
+- All six binding inventories passed freshness checks. Game source fingerprints
+  and exported editor grammar were regenerated.
+- Refreshed API documentation and strict MkDocs validation passed.
+- No MSVC build, other-platform execution, or manual editor/gameplay validation
+  was performed.
+
+Stop after this feature for review before returning to another migration slice.
 
 ##### Pending migration follow-ups
 

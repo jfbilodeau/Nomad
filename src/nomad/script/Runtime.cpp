@@ -276,7 +276,7 @@ Runtime::~Runtime() {
 
     for (NomadIndex constantIndex = 0; constantIndex < m_constants.size(); ++constantIndex) {
         if (const auto* type = m_constantsMap.getVariableType(VariableId{toNomadId(constantIndex)})) {
-            type->freeValue(&m_constants[constantIndex]);
+            type->freeValue(&m_constants[constantIndex].value);
         }
     }
 }
@@ -404,14 +404,15 @@ ConstantId Runtime::registerHubConstant(
     const HubId hubId,
     const NomadString& name,
     const RuntimeValue& value,
-    const Type* type
+    const Type* type,
+    NomadString documentation
 ) {
     const auto qualifiedName = qualifyHubMemberName(hubId, name);
     if (!qualifiedName) {
         return ConstantId::INVALID;
     }
 
-    return registerConstant(*qualifiedName, value, type);
+    return registerConstant(*qualifiedName, value, type, std::move(documentation));
 }
 
 TypeId Runtime::registerHubEnum(
@@ -2654,7 +2655,10 @@ TypeId Runtime::createEnum(
     for (auto index = NomadIndex{0}; index < type->getValueCount(); ++index) {
         const auto& definition = type->getValue(index);
         const auto constantId = registerConstant(
-            name + "." + definition.name, RuntimeValue{definition.value}, type
+            name + "." + definition.name,
+            RuntimeValue{definition.value},
+            type,
+            definition.doc
         );
         if (constantId.isInvalid()) {
             throw NomadException("Failed to register value '" + definition.name + "' in enum '" + name + "'");
@@ -3612,7 +3616,12 @@ void Runtime::getKeywords(std::vector<KeywordDefinition>& keywords) const {
     keywords = m_keywords;
 }
 
-ConstantId Runtime::registerConstant(const NomadString& name, const RuntimeValue& value, const Type* type) {
+ConstantId Runtime::registerConstant(
+    const NomadString& name,
+    const RuntimeValue& value,
+    const Type* type,
+    NomadString documentation
+) {
     if (!ownsType(type) || type->isVoid() || type->isInternal() || type->isStruct()) {
         log::error("Cannot register constant '" + name + "': invalid value type");
         return ConstantId::INVALID;
@@ -3631,7 +3640,8 @@ ConstantId Runtime::registerConstant(const NomadString& name, const RuntimeValue
     const auto constantIndex = toNomadIndex(constantId.id);
 
     m_constants.resize(constantIndex + 1);
-    type->copyValue(&value, &m_constants[constantIndex]);
+    type->copyValue(&value, &m_constants[constantIndex].value);
+    m_constants[constantIndex].documentation = std::move(documentation);
     registerHubMember(name, constantId);
 
     return constantId;
@@ -3655,6 +3665,14 @@ const NomadString& Runtime::getConstantName(const ConstantId id) const {
     }
 
     return m_constantsMap.getVariableName(VariableId{id.id});
+}
+
+const NomadString& Runtime::getConstantDocumentation(const ConstantId id) const {
+    if (isIdOutOfRange(id.id, m_constants.size())) {
+        throw NomadException("Constant ID out of range");
+    }
+
+    return m_constants[toNomadIndex(id.id)].documentation;
 }
 
 const Type* Runtime::getConstantType(const ConstantId id) const {

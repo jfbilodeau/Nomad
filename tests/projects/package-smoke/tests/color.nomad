@@ -79,8 +79,8 @@ it "round-trips every stored byte through normalized components" fun
 end
 
 it "clamps infinities and reports NaN components before using zero" fun
-    infinity = toFloat "inf"
-    nan = toFloat "nan"
-    expect (color.rgba infinity (-infinity) 0.0 1.0) == 0xFF0000FF
-    expect (color.rgba nan 0.5 1.0 nan) == 0x0080FF00
+    unbounded = toFloat "inf"
+    notANumber = toFloat "nan"
+    expect (color.rgba unbounded (-unbounded) 0.0 1.0) == 0xFF0000FF
+    expect (color.rgba notANumber 0.5 1.0 notANumber) == 0x0080FF00
 end

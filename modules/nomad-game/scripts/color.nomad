@@ -1,36 +1,52 @@
 ## Packed RGBA colors, with the classic 16-color VGA palette.
 ## Colors use `0xRRGGBBAA`; the palette constants are opaque.
 open hub color
+    ## Opaque VGA black (`#000000`).
     const BLACK = 0x000000FF
 
+    ## Opaque VGA blue (`#0000AA`).
     const BLUE = 0x0000AAFF
 
+    ## Opaque VGA green (`#00AA00`).
     const GREEN = 0x00AA00FF
 
+    ## Opaque VGA cyan (`#00AAAA`).
     const CYAN = 0x00AAAAFF
 
+    ## Opaque VGA red (`#AA0000`).
     const RED = 0xAA0000FF
 
+    ## Opaque VGA magenta (`#AA00AA`).
     const MAGENTA = 0xAA00AAFF
 
+    ## Opaque VGA brown (`#AA5500`).
     const BROWN = 0xAA5500FF
 
+    ## Opaque VGA light gray (`#AAAAAA`).
     const LIGHT_GRAY = 0xAAAAAAFF
 
+    ## Opaque VGA dark gray (`#555555`).
     const DARK_GRAY = 0x555555FF
 
+    ## Opaque VGA light blue (`#5555FF`).
     const LIGHT_BLUE = 0x5555FFFF
 
+    ## Opaque VGA light green (`#55FF55`).
     const LIGHT_GREEN = 0x55FF55FF
 
+    ## Opaque VGA light cyan (`#55FFFF`).
     const LIGHT_CYAN = 0x55FFFFFF
 
+    ## Opaque VGA light red (`#FF5555`).
     const LIGHT_RED = 0xFF5555FF
 
+    ## Opaque VGA light magenta (`#FF55FF`).
     const LIGHT_MAGENTA = 0xFF55FFFF
 
+    ## Opaque VGA yellow (`#FFFF55`).
     const YELLOW = 0xFFFF55FF
 
+    ## Opaque VGA white (`#FFFFFF`).
     const WHITE = 0xFFFFFFFF
 
     private fun quantizeComponent component:float
