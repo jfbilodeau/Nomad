@@ -3943,6 +3943,8 @@ const nomad::BindingHub& hubContract1() {
         },
         {
             {"createScene", {"game.SceneCallback"}, "int"},
+            {"createSceneByName", {"string"}, "int"},
+            {"createSceneByNameThen", {"string", "game.SceneCallback"}, "int"},
             {"createSceneThen", {"game.SceneCallback", "game.SceneCallback"}, "int"},
             {"isInScene", {}, "bool"},
             {"loadAudio", {"string"}, "Audio"},
@@ -4056,6 +4058,34 @@ nomad::NomadInteger gameHub::invokeCreateScene(
     return result.getValue().getIntegerValue();
 }
 
+nomad::NomadInteger gameHub::invokeCreateSceneByName(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& functionNameArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, functionNameArgument)
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
+nomad::NomadInteger gameHub::invokeCreateSceneByNameThen(
+    nomad::VirtualMachine& machine,
+    const nomad::NomadString& functionNameArgument,
+    const ::nomad::generated::game::game_SceneCallback& postCreateFunctionArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(2));
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        nomad::makeBindingStringValue(*callable->getParameters()[0].type, functionNameArgument),
+        postCreateFunctionArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 2, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
 nomad::NomadInteger gameHub::invokeCreateSceneThen(
     nomad::VirtualMachine& machine,
     const ::nomad::generated::game::game_SceneCallback& functionArgument,
@@ -4065,7 +4095,7 @@ nomad::NomadInteger gameHub::invokeCreateSceneThen(
         functionArgument.nomad::CallbackTypeWrapper::getValue(),
         postCreateFunctionArgument.nomad::CallbackTypeWrapper::getValue()
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 1, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 3, arguments);
 
     return result.getValue().getIntegerValue();
 }
@@ -4073,7 +4103,7 @@ nomad::NomadInteger gameHub::invokeCreateSceneThen(
 nomad::NomadBoolean gameHub::invokeIsInScene(
     nomad::VirtualMachine& machine
 ) const {
-    const auto result = nomad::HubWrapper::callFunction(machine, 2, {});
+    const auto result = nomad::HubWrapper::callFunction(machine, 4, {});
 
     return result.getValue().getBooleanValue();
 }
@@ -4082,11 +4112,11 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& audioNameArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(3));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(5));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, audioNameArgument)
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 3, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 5, arguments);
 
     return ::nomad::generated::game::Audio(
         machine,
@@ -4099,12 +4129,12 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
     const nomad::NomadString& fontNameArgument,
     nomad::NomadInteger fontSizeArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(4));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(6));
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, fontNameArgument),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{fontSizeArgument})
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 4, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 6, arguments);
 
     return ::nomad::generated::game::Font(
         machine,
@@ -4116,11 +4146,11 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
     nomad::VirtualMachine& machine,
     const nomad::NomadString& imageNameArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(5));
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(7));
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::makeBindingStringValue(*callable->getParameters()[0].type, imageNameArgument)
     };
-    const auto result = nomad::HubWrapper::callFunction(machine, 5, arguments);
+    const auto result = nomad::HubWrapper::callFunction(machine, 7, arguments);
 
     return ::nomad::generated::game::Image(
         machine,
@@ -4926,6 +4956,8 @@ const nomad::BindingHub& foreignHubContract1() {
         },
         {
             {"createScene", {"game.SceneCallback"}, "int"},
+            {"createSceneByName", {"string"}, "int"},
+            {"createSceneByNameThen", {"string", "game.SceneCallback"}, "int"},
             {"createSceneThen", {"game.SceneCallback", "game.SceneCallback"}, "int"},
             {"isInScene", {}, "bool"},
             {"loadAudio", {"string"}, "Audio"},

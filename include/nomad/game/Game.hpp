@@ -196,6 +196,15 @@ public:
         VirtualMachine& machine,
         const generated::game::game_SceneCallback& function
     );
+    [[nodiscard]] NomadInteger createSceneByName(
+        VirtualMachine& machine,
+        const NomadString& functionName
+    );
+    [[nodiscard]] NomadInteger createSceneByNameThen(
+        VirtualMachine& machine,
+        const NomadString& functionName,
+        const generated::game::game_SceneCallback& postCreateFunction
+    );
     [[nodiscard]] NomadInteger createSceneThen(
         VirtualMachine& machine,
         const generated::game::game_SceneCallback& function,

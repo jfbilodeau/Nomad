@@ -6855,6 +6855,58 @@ Validation completed with GCC only:
 
 Stop after this feature for review before returning to another migration slice.
 
+##### Source name-based scene declarations
+
+The user resumed the pending name-based creation review after the color and
+documentation work. Existing system.getFunctions discovery was not equivalent
+to native exact lookup: it filters signatures/captures, while displayed private
+names differ from exact runtime keys.
+
+The user chose source declarations with unchanged native exact lookup. The user
+also explicitly approved preserving the missing-name error log/message and
+raising a runtime fault rather than returning an unset result or a manufactured
+scene ID.
+
+- Declare/document createSceneByName and createSceneByNameThen in the source game
+  hub. Reuse game.SceneCallback for the post-create callback.
+- Exact VM-taking Game methods delegate to the existing getFunctionId,
+  createClosure, and scene queue paths. Preserve existing lookup keys,
+  overload selection, supplied scene names, IDs, capture, and queue/context
+  behavior; do not replace lookup with a discovery scan or introduce a registry.
+- Remove the two native declarations and registration checks. Missing names now
+  log and fault as approved, without queuing a scene.
+- Focused coverage exercises source-only availability, public/file-entry and
+  exact private keys, missing-name faults, deferred callbacks/captures after a
+  short-lived caller, host VM execution, names/state/order, optional empty
+  post-create callbacks, no added signature filtering, and shutdown.
+- Source discovery APIs, Scene ownership, event dispatch, audio/music/debug, and
+  the rest of the language are unchanged.
+
+Validation completed with GCC only:
+
+- Existing bindings, game-callbacks, and startup CTests passed directly before
+  changes.
+- Game bindings were regenerated; native modules, nomad_test, CLI, and runtime
+  consumers built successfully.
+- Eight focused cases and 270 assertions passed, covering source declaration
+  availability, typed post-create metadata, exact public/file-entry/private
+  lookup keys, approved missing-name faults, deferred captured callbacks after
+  caller teardown, host VM execution, names/IDs/state/order, optional empty
+  post-create callbacks, no added signature filtering, and shutdown.
+- All five selected CTests passed: bindings, tooling, game callbacks, game
+  startup, and packaged graphical smoke.
+- The package-smoke consuming project passed normal checking and sprite
+  analysis with the source name-based creation declarations.
+- The game binding inventory passed its freshness check, and editor grammar
+  was regenerated from the source API.
+- Refreshed API documentation and strict MkDocs validation passed. Temporary
+  build output was removed.
+- No MSVC build, other-platform execution, or manual gameplay was performed.
+
+Stop after this increment for review. Remaining native root game-hub declarations
+are the current Scene accessor and global delegate dispatch; review the Scene
+source interface next rather than introducing special compiler/VM behavior.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

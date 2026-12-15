@@ -21,8 +21,11 @@
 
 #include <nomad/log/Logger.hpp>
 
+#include <nomad/modules/TypeAdapter.hpp>
+
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
@@ -332,6 +335,129 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
     const generated::game::game_SceneCallback initializer(*machine, initializerClosure);
     hub.shutdown();
     BOOST_CHECK_THROW((void)bindings.invokeCreateScene(*machine, initializer), NomadException);
+}
+
+BOOST_AUTO_TEST_CASE(source_named_scene_creation_preserves_exact_lookup_and_queued_context) {
+    const TestDirectory directory("nomad_source_named_scene_creation");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad",
+        "fun initializeNamedScene\n"
+        "assert game.isInScene\nscene.z = 22\nobserveNamedSceneCreation 2\nend\n"
+        "private fun initializePrivateScene\n"
+        "assert game.isInScene\nscene.z = 33\nobserveNamedSceneCreation 3\nsystem.exit\nend\n"
+        "fun requiresArgument value:int\nobserveNamedSceneCreation value\nend\n"
+        "fun enqueueNamedScene label:string\n"
+        "return game.createSceneByNameThen \"initializeNamedScene\" fun\n"
+        "assert game.isInScene\nassert scene.z == 22\n"
+        "game.name = label\nobserveNamedSceneCreation 4\nend\nend\n"
+    );
+    directory.write("scripts/scenes/named.nomad",
+        "assert game.isInScene\nscene.z = 11\nobserveNamedSceneCreation 1\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory, NomadConfiguration::parse("[game]\ndebug = false\n"));
+    auto& runtime = *host->getRuntime();
+    auto* machine = host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    BOOST_TEST(runtime.getNativeFunction("game.createSceneByName") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.createSceneByNameThen") == nullptr);
+    auto observed = std::vector<NomadInteger>{};
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeNamedSceneCreation",
+        [machine, &observed](VirtualMachine* active) {
+            BOOST_TEST(active == machine);
+            observed.push_back(active->getIntegerParameter(0));
+        },
+        {defParameter("stage", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* namedThen = runtime.getNativeFunction("game.createSceneByNameThen");
+    BOOST_REQUIRE(namedThen != nullptr);
+    BOOST_REQUIRE(namedThen->getParameters().size() == 2U);
+    BOOST_TEST(namedThen->getParameters()[0].type == runtime.getStringType());
+    BOOST_TEST(namedThen->getParameters()[1].type == runtime.getTypeByName("game.SceneCallback"));
+    runtime.initializeScripts();
+    const generated::game::gameHub bindings(*machine);
+    const generated::game::game_SceneCallback empty(*machine);
+    const auto reportsMissing = [](const NomadException& error) {
+        return NomadStringView(error.what()).find("Function for scene 'missing.namedScene' not found") !=
+            NomadStringView::npos;
+    };
+    BOOST_CHECK_EXCEPTION(
+        (void)bindings.invokeCreateSceneByName(*machine, "missing.namedScene"),
+        NomadException,
+        reportsMissing
+    );
+    BOOST_CHECK_EXCEPTION(
+        (void)bindings.invokeCreateSceneByNameThen(*machine, "missing.namedScene", empty),
+        NomadException,
+        reportsMissing
+    );
+    std::vector<ScriptFunction*> functions;
+    runtime.getScriptFunctions(functions);
+    const auto privateFunction = std::ranges::find_if(functions, [](const auto* function) {
+        return function->getQualifiedName() == "initializePrivateScene";
+    });
+    BOOST_REQUIRE(privateFunction != functions.end());
+    const auto privateKey = runtime.getFunctionLookupKey((*privateFunction)->getId());
+    BOOST_TEST(runtime.getScriptFunctionId("initializePrivateScene").isInvalid());
+    BOOST_CHECK_THROW((void)bindings.invokeCreateSceneByName(*machine, "initializePrivateScene"), NomadException);
+    const auto firstId = toNomadId(bindings.invokeCreateSceneByName(*machine, "scenes.named"));
+    auto secondId = NOMAD_INVALID_ID;
+    {
+        VirtualMachine caller(&runtime);
+        const Interpreter interpreter(caller);
+        const auto arguments = std::vector<InterpreterValue>{
+            makeBindingStringValue(*runtime.getStringType(), "captured post-create")
+        };
+        secondId = toNomadId(interpreter.runFunction(
+            runtime.getScriptFunctionId("enqueueNamedScene"),
+            arguments
+        ).getValue().getIntegerValue());
+    }
+
+    const auto thirdId = toNomadId(bindings.invokeCreateSceneByNameThen(*machine, privateKey, empty));
+    BOOST_TEST(firstId != secondId);
+    BOOST_TEST(secondId != thirdId);
+    BOOST_TEST(game.getSceneById(firstId) == nullptr);
+    BOOST_TEST(game.getSceneById(secondId) == nullptr);
+    BOOST_TEST(game.getSceneById(thirdId) == nullptr);
+    BOOST_TEST(observed.empty());
+    auto pollCount = 0;
+    game.setExitHandler(
+        [&host] { host->requestExit(); },
+        [&host, &pollCount] { return host->pollExit() || ++pollCount > 32; }
+    );
+    BOOST_TEST(host->run() == 0);
+    BOOST_TEST(observed == std::vector<NomadInteger>({1, 2, 4, 3}), boost::test_tools::per_element());
+    BOOST_REQUIRE(game.getSceneById(firstId) != nullptr);
+    BOOST_REQUIRE(game.getSceneById(secondId) != nullptr);
+    BOOST_REQUIRE(game.getSceneById(thirdId) != nullptr);
+    BOOST_TEST(game.getSceneById(firstId)->getName() == "scenes.named");
+    BOOST_TEST(game.getSceneById(secondId)->getName() == "initializeNamedScene");
+    BOOST_TEST(game.getSceneById(thirdId)->getName() == privateKey);
+    BOOST_TEST(game.getSceneById(firstId)->getZ() == 11);
+    BOOST_TEST(game.getSceneById(secondId)->getZ() == 22);
+    BOOST_TEST(game.getSceneById(thirdId)->getZ() == 33);
+    BOOST_TEST(game.getName() == "captured post-create");
+    auto sceneCount = NomadIndex{0};
+    game.forEachScene([&sceneCount](Scene*) { ++sceneCount; });
+    BOOST_TEST(sceneCount == 3U);
+    const auto incompatibleId = toNomadId(bindings.invokeCreateSceneByName(*machine, "requiresArgument"));
+    BOOST_TEST(game.getSceneById(incompatibleId) == nullptr);
+    hub.shutdown();
+    BOOST_CHECK_THROW((void)bindings.invokeCreateSceneByName(*machine, "scenes.named"), NomadException);
+    BOOST_CHECK_THROW(
+        (void)bindings.invokeCreateSceneByNameThen(*machine, "initializeNamedScene", empty),
+        NomadException
+    );
 }
 
 BOOST_AUTO_TEST_CASE(source_scene_query_uses_the_existing_game_context_without_retaining_the_caller) {

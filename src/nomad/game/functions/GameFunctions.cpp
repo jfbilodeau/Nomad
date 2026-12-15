@@ -43,68 +43,6 @@ void Game::initGameFunctions() {
         NomadDoc("Returns the current scene. Raises a runtime error outside a scene context.")
     );
 
-    const auto createSceneByNameId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "createSceneByName",
-        [this](VirtualMachine* interpreter) {
-            const auto& functionName = interpreter->getStringParameter(0)->getString();
-
-            const auto functionId = getFunctionId(functionName);
-
-            if (functionId.isInvalid()) {
-                log::error("Function for scene '" + functionName + "' not found");
-                return;
-            }
-
-            auto initClosure = interpreter->createClosure(m_runtime, functionId);
-            const auto sceneId = createScene(functionName, std::move(initClosure));
-
-            interpreter->setIdResult(sceneId);
-        }, {
-            defParameter(
-                "functionName", m_runtime->getStringType(),
-                NomadParamDoc("Name of the function to execute to initialize the scene. Return the scene id.")
-            )
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Creates a new scene.")
-    );
-
-    const auto createSceneByNameThenId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "createSceneByNameThen",
-        [this](VirtualMachine* interpreter) {
-            const auto& functionName = interpreter->getStringParameter(0)->getString();
-            auto postCreateClosure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
-
-            const auto functionId = getFunctionId(functionName);
-
-            if (functionId.isInvalid()) {
-                log::error("Function for scene '" + functionName + "' not found");
-                return;
-            }
-
-            auto initClosure = interpreter->createClosure(m_runtime, functionId);
-            const auto sceneId = createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
-
-            interpreter->setIdResult(sceneId);
-        },
-        {
-            defParameter(
-                "functionName",
-                m_runtime->getStringType(),
-                NomadParamDoc("Name of the function to execute to initialize the scene.")
-            ),
-            defParameter(
-                "postCreateFunction",
-                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("Function to execute once the scene is created.")
-            )
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Creates a new scene and execute a function once the scene is created. Returns the scene id.")
-    );
-
     const auto triggerId = m_runtime->registerHubNativeFunction(
         hubId,
         "trigger",
@@ -153,8 +91,6 @@ void Game::initGameFunctions() {
 
     if (
         currentSceneId.isInvalid() ||
-        createSceneByNameId.isInvalid() ||
-        createSceneByNameThenId.isInvalid() ||
         triggerId.isInvalid()
     ) {
         raiseError("Failed to register game hub functions");
@@ -174,6 +110,39 @@ NomadInteger Game::createScene(
     const auto& functionName = initClosure->getFunction()->getQualifiedName();
 
     return createScene(functionName, std::move(initClosure));
+}
+
+NomadInteger Game::createSceneByName(
+    VirtualMachine& machine,
+    const NomadString& functionName
+) {
+    const auto functionId = getFunctionId(functionName);
+    if (functionId.isInvalid()) {
+        const auto message = "Function for scene '" + functionName + "' not found";
+        log::error(message);
+        machine.fault(message);
+    }
+
+    auto initClosure = machine.createClosure(m_runtime, functionId);
+
+    return createScene(functionName, std::move(initClosure));
+}
+
+NomadInteger Game::createSceneByNameThen(
+    VirtualMachine& machine,
+    const NomadString& functionName,
+    const generated::game::game_SceneCallback& postCreateFunction
+) {
+    const auto functionId = getFunctionId(functionName);
+    if (functionId.isInvalid()) {
+        const auto message = "Function for scene '" + functionName + "' not found";
+        log::error(message);
+        machine.fault(message);
+    }
+
+    auto initClosure = machine.createClosure(m_runtime, functionId);
+
+    return createScene(functionName, std::move(initClosure), postCreateFunction.getClosure());
 }
 
 NomadInteger Game::createSceneThen(

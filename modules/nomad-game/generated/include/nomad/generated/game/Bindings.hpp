@@ -1238,6 +1238,15 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::game_SceneCallback& functionArgument
     ) const;
+    [[nodiscard]] nomad::NomadInteger invokeCreateSceneByName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& functionNameArgument
+    ) const;
+    [[nodiscard]] nomad::NomadInteger invokeCreateSceneByNameThen(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& functionNameArgument,
+        const ::nomad::generated::game::game_SceneCallback& postCreateFunctionArgument
+    ) const;
     [[nodiscard]] nomad::NomadInteger invokeCreateSceneThen(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::game_SceneCallback& functionArgument,
@@ -2366,6 +2375,45 @@ public:
     }
 
     template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, const nomad::NomadString&>
+    static void bindCreateSceneByName(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(1);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = std::invoke(function, functionNameArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::game_SceneCallback&>
+    static void bindCreateSceneByNameThen(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(2);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const nomad::InterpreterValue postCreateFunctionArgumentValue(callable->getParameters()[1].type, machine->getParameter(callable->getParameterOffset(1)));
+            auto postCreateFunctionArgument = ::nomad::generated::game::game_SceneCallback(
+                *machine,
+                postCreateFunctionArgumentValue
+            );
+            auto returnValue = std::invoke(function, functionNameArgument, postCreateFunctionArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<typename Function>
         requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, const ::nomad::generated::game::game_SceneCallback&, const ::nomad::generated::game::game_SceneCallback&>
     static void bindCreateSceneThen(
         nomad::Runtime& runtime,
@@ -2373,7 +2421,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(1);
+        const auto id = adapter.getFunctionId(3);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
@@ -2399,7 +2447,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(2);
+        const auto id = adapter.getFunctionId(4);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             auto returnValue = std::invoke(function);
@@ -2415,7 +2463,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(3);
+        const auto id = adapter.getFunctionId(5);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto& audioNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
@@ -2436,7 +2484,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(4);
+        const auto id = adapter.getFunctionId(6);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto& fontNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
@@ -2458,7 +2506,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getFunctionId(5);
+        const auto id = adapter.getFunctionId(7);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             const auto& imageNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
@@ -2487,6 +2535,14 @@ concept GameHubImplementation = std::destructible<Native> &&
         requires (
             requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::game_SceneCallback&)>(&Native::createScene); } ||
             requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::game_SceneCallback&) const>(&Native::createScene); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&)>(&Native::createSceneByName); } ||
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::createSceneByName); }
+        );
+        requires (
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, const ::nomad::generated::game::game_SceneCallback&)>(&Native::createSceneByNameThen); } ||
+            requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&, const ::nomad::generated::game::game_SceneCallback&) const>(&Native::createSceneByNameThen); }
         );
         requires (
             requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::game_SceneCallback&, const ::nomad::generated::game::game_SceneCallback&)>(&Native::createSceneThen); } ||
@@ -2666,6 +2722,33 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            auto returnValue = receiver.createSceneByName(*machine, functionNameArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(2);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const nomad::InterpreterValue postCreateFunctionArgumentValue(callable->getParameters()[1].type, machine->getParameter(callable->getParameterOffset(1)));
+            auto postCreateFunctionArgument = ::nomad::generated::game::game_SceneCallback(
+                *machine,
+                postCreateFunctionArgumentValue
+            );
+            auto returnValue = receiver.createSceneByNameThen(*machine, functionNameArgument, postCreateFunctionArgument);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(3);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
             auto functionArgument = ::nomad::generated::game::game_SceneCallback(
                 *machine,
@@ -2682,7 +2765,7 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getFunctionId(2);
+        const auto id = adapter.getFunctionId(4);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
@@ -2692,7 +2775,7 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getFunctionId(3);
+        const auto id = adapter.getFunctionId(5);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
@@ -2707,7 +2790,7 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getFunctionId(4);
+        const auto id = adapter.getFunctionId(6);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
@@ -2723,7 +2806,7 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
     }
 
     {
-        const auto id = adapter.getFunctionId(5);
+        const auto id = adapter.getFunctionId(7);
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
@@ -3775,6 +3858,15 @@ public:
     static nomad::NomadInteger invokeCreateScene(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::game_SceneCallback& functionArgument
+    );
+    static nomad::NomadInteger invokeCreateSceneByName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& functionNameArgument
+    );
+    static nomad::NomadInteger invokeCreateSceneByNameThen(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& functionNameArgument,
+        const ::nomad::generated::game::game_SceneCallback& postCreateFunctionArgument
     );
     static nomad::NomadInteger invokeCreateSceneThen(
         nomad::VirtualMachine& machine,

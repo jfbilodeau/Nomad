@@ -4269,7 +4269,17 @@ callback is allowed.
 The existing queue owns the callback closures without retaining the caller VM.
 Native hosts can keep using `Game::createScene(name, initializer, postCreate)`;
 the VM-taking overloads support the generated Game hub binding after source
-compilation. The two name-based creation functions are unchanged.
+compilation.
+
+`game.createSceneByName` and `game.createSceneByNameThen` are also source-declared.
+They retain exact native script-function lookup, existing overload selection,
+and the supplied name as the scene name. The latter accepts `game.SceneCallback`
+for its optional post-create action; it is queued after initialization in the
+same scene context. These functions do not use signature-filtered discovery.
+Missing exact names log `Function for scene '<name>' not found` and raise a
+runtime error, rather than continuing with an unset result. Compile and bind
+the game declarations before calling them; no additional Game or caller VM is
+retained.
 
 `game.isInScene` is a parameterless bool function declared in the source `game`
 hub. It uses the existing Game scene context, including when called through
