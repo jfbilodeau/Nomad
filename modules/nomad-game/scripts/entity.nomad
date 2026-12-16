@@ -27,6 +27,7 @@ open hub game
         private bodyShapeValue = BodyShape.None
         private bodyTypeValue = body.static
         private bodyWidthValue = 0.0
+        private idValue = system.INVALID_ID
         private movingToDestination = false
         private onAnimationEnd = game.EntityCallback.empty
         private onArriveAtDestination = game.EntityCallback.empty
@@ -34,6 +35,7 @@ open hub game
         private velocityInvalidated = true
 
         private init id:int x:float y:float
+            this.idValue = id
             this.rectangle = new RectangleF x y 0.0 0.0
             this.previousPosition = new PointF this.rectangle.x this.rectangle.y
             this.velocity = new PointF
@@ -261,6 +263,9 @@ open hub game
         set
             this.rectangle.height = value
         end
+
+        ## The ID assigned to this entity when it was created, local to its scene.
+        prop id this.idValue
 
         prop width
             return this.rectangle.width

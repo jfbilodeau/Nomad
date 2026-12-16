@@ -18,7 +18,12 @@
 
 namespace nomad {
 
-EntityObject::EntityObject(Entity& entity, const NomadFloat x, const NomadFloat y) : m_entity(&entity) {
+EntityObject::EntityObject(
+    Entity& entity,
+    const NomadId id,
+    const NomadFloat x,
+    const NomadFloat y
+): m_entity(&entity) {
     auto* scene = entity.getScene();
     auto* game = scene != nullptr ? scene->getGame() : nullptr;
     if (game == nullptr) {
@@ -43,7 +48,7 @@ EntityObject::EntityObject(Entity& entity, const NomadFloat x, const NomadFloat 
     }
 
     const std::array arguments{
-        InterpreterValue(idType, RuntimeValue{static_cast<NomadInteger>(entity.getId())}),
+        InterpreterValue(idType, RuntimeValue{static_cast<NomadInteger>(id)}),
         InterpreterValue(coordinateType, RuntimeValue{x}),
         InterpreterValue(coordinateType, RuntimeValue{y})
     };

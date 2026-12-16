@@ -7170,6 +7170,49 @@ into Nomad state while preserving native allocation, lookup, queues, and ID
 conversion. Broader typed-color APIs and the reviewed convenience wrappers remain
 separate increments.
 
+##### Source-owned Entity IDs
+
+The user approved moving Entity IDs first, using a public read-only id:int
+property backed by private Nomad state. Scene ID migration remains separate:
+Scene still supports a native-only tools/test constructor without a Game or VM.
+
+- Initialize private Entity ID storage with system.INVALID_ID and assign the
+  host-allocated ID in the existing private constructor. Expose it through an
+  ordinary source getter. Do not add a public setter, new compiler checks,
+  allocation scheme, ID conversion policy, or identity owner.
+- Pass the native construction ID directly into EntityObject's construction
+  arguments, rather than calling Entity::getId before source storage exists.
+  Remove Entity's duplicate C++ ID field and have native getId and direct event
+  filtering read the source state through generated bindings.
+- Preserve native signed 32-bit allocation, scene-local lookup, queued ID
+  snapshots, audio/event callback context, removal, and constructor cleanup.
+  Reading an explicit reference does not change ambient execution context.
+  Integer snapshots remain numbers after removal; retained source getters fail
+  through the existing unavailable-field-storage path.
+- Focused coverage exercises source-only Entity IDs, initialization/defaults,
+  native/generated/interpreter/legacy agreement, independent receivers, boundary
+  IDs, directed event filtering, queued creation, read-only assignment errors,
+  and removal. Existing queue, callback, and storage regressions remain.
+
+Validation:
+
+- Existing game-state, game-storage, and game-callback CTests passed directly
+  before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Four focused cases passed with 144 assertions.
+- Seven selected CTest groups passed: audio, bindings, tooling, game-state,
+  game-storage, game-callbacks, and game-startup.
+- The real package-smoke project check, game binding freshness, exported grammar
+  regeneration, documentation staging, and strict MkDocs passed. The generated
+  reference exposes id as a documented read-only property.
+
+No manual gameplay validation was performed.
+
+Stop after this increment for review. Next agree how to migrate Scene IDs while
+handling its native-only constructor without duplicate identity state. The
+reviewed creation convenience wrappers and broader service APIs remain later
+increments.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

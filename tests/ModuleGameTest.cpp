@@ -704,10 +704,14 @@ BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_wh
     BOOST_TEST(std::ranges::count(observed, NomadInteger{99}) == 3);
     game->executeFunction(install, &scene, &first);
     BOOST_TEST(warningCount() == 18);
-    first.dispatchEvent({
+    const auto observedBeforeTargetedDispatch = observed.size();
+    const DelegateDispatch targetedDispatch{
         runtime.getDelegateId("StructNotice"), scene.getId(), NOMAD_INVALID_ID, first.getId(),
         0, {RuntimeValue{NomadInteger{10}}}
-    });
+    };
+    first.dispatchEvent(targetedDispatch);
+    second.dispatchEvent(targetedDispatch);
+    BOOST_TEST(observed.size() == observedBeforeTargetedDispatch + 1U);
     BOOST_TEST(observed.back() == 13);
     BOOST_TEST(warningCount() == 18);
 }
@@ -1433,6 +1437,94 @@ BOOST_AUTO_TEST_CASE(native_entity_requires_a_game_backed_scene) {
             return NomadString(error.what()).find("scene must belong to a Game") != NomadString::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_identity) {
+    auto game = createGame();
+    compile(
+        "readEntityIdentity",
+        "fun readEntityId target:game.Entity\nreturn target.id\nend\n"
+        "fun readLegacyEntityId\nreturn this\nend\n"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    scene.addEntity(std::make_unique<Entity>(
+        scene,
+        game->getEntityVariables(),
+        17,
+        0.0f,
+        0.0f,
+        0
+    ));
+    scene.addEntity(std::make_unique<Entity>(
+        scene,
+        game->getEntityVariables(),
+        23,
+        0.0f,
+        0.0f,
+        0
+    ));
+    auto* first = scene.getEntityById(17);
+    auto* second = scene.getEntityById(23);
+    BOOST_REQUIRE(first != nullptr);
+    BOOST_REQUIRE(second != nullptr);
+    const generated::game::game_Entity firstHandle(*virtualMachine, first->getEntityObject());
+    const generated::game::game_Entity secondHandle(*virtualMachine, second->getEntityObject());
+    const auto reference = firstHandle.toValue(*virtualMachine);
+    const Interpreter interpreter(*virtualMachine);
+    game->getCurrentContext()->reset(&scene, second);
+    BOOST_TEST(interpreter.runFunction(
+        runtime.getScriptFunctionId("readEntityId"),
+        {&reference, 1}
+    ).getValue().getIntegerValue() == 17);
+    BOOST_TEST(first->getId() == 17);
+    BOOST_TEST(firstHandle.getId(*virtualMachine) == 17);
+    BOOST_TEST(secondHandle.getId(*virtualMachine) == 23);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == second);
+    BOOST_TEST(interpreter.runFunction(
+        runtime.getScriptFunctionId("readLegacyEntityId"),
+        {}
+    ).getValue().getIntegerValue() == 23);
+    InterpreterContext inspection(interpreter);
+    inspection.setVariable("target", runtime.getTypeByName("game.Entity"), reference.getValue());
+    BOOST_REQUIRE(interpreter.execute("target.id", inspection));
+    BOOST_TEST(inspection.getResult()->getValue().getIntegerValue() == 17);
+
+    for (const auto id : {
+        std::numeric_limits<NomadId>::min(),
+        std::numeric_limits<NomadId>::max()
+    }) {
+        Entity boundary(scene, game->getEntityVariables(), id, 0.0f, 0.0f, 0);
+        const generated::game::game_Entity handle(*virtualMachine, boundary.getEntityObject());
+        BOOST_TEST(handle.getId(*virtualMachine) == static_cast<NomadInteger>(id));
+        BOOST_TEST(boundary.getId() == id);
+    }
+
+    const auto idSnapshot = firstHandle.getId(*virtualMachine);
+    scene.removeEntity(first);
+    BOOST_TEST(scene.getEntityById(17) == nullptr);
+    BOOST_TEST(scene.getEntityById(23) == second);
+    BOOST_TEST(idSnapshot == 17);
+    BOOST_CHECK_EXCEPTION(
+        (void)firstHandle.getId(*virtualMachine),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()).find("Stored property receiver has no matching field storage") !=
+                NomadStringView::npos;
+        }
+    );
+
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    compiler->registerSources(&context, {{{
+        "writeEntityId", {"write-entity-id.nomad",
+            "fun changeEntityId target:game.Entity\ntarget.id = 99\nend\n"
+        }
+    }}, {}});
+    BOOST_TEST(!compiler->compileFunctions(&context));
+    const auto error = context.getFirstError();
+    BOOST_REQUIRE(error.has_value());
+    BOOST_TEST(error->message.find("read-only") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_context_storage) {
@@ -2751,7 +2843,11 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     BOOST_REQUIRE(constructor != NomadString::npos);
     const auto headerEnd = source.find('\n', constructor);
     BOOST_REQUIRE(headerEnd != NomadString::npos);
-    source.insert(headerEnd + 1, "            recordEntityConstruction this.opacity\n");
+    source.insert(
+        headerEnd + 1,
+        "            assert this.id == system.INVALID_ID\n"
+        "            recordEntityConstruction this.opacity\n"
+    );
     const auto fields = source.find("        opacity");
     BOOST_REQUIRE(fields != NomadString::npos);
     source.insert(fields, "        private payload = new EntityPayload\n");
@@ -2770,6 +2866,8 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
         Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
         Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
         BOOST_TEST(constructions == 2);
+        BOOST_TEST(first.getId() == 1);
+        BOOST_TEST(second.getId() == 2);
         BOOST_TEST(first.getName() == "source-1");
         BOOST_TEST(second.getName() == "source-2");
         BOOST_TEST(first.getOpacity() == 0.4f);
@@ -2815,6 +2913,7 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     const auto value = interpreter.runFunction(constructor.id, {});
     BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
     const auto receiver = interpreter.createObjectReceiver(*type, value.getValue().getObjectValue());
+    BOOST_TEST(receiver->getMemberValue("id").getValue().getIntegerValue() == 73);
     BOOST_TEST(receiver->getMemberValue("name").getValue().getStringValue() == "<entity73>");
     BOOST_TEST(receiver->getMemberValue("opacity").getValue().getFloatValue() == 1.0f);
     const auto* property = type->getProperty("x");
@@ -4525,6 +4624,9 @@ BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_con
     BOOST_REQUIRE(entities.size() == 3U);
     for (const auto* entity : entities) {
         BOOST_TEST(entity->getName() == "captured:entity");
+        const generated::game::game_Entity handle(*virtualMachine, entity->getEntityObject());
+        BOOST_TEST(handle.getId(*virtualMachine) == entity->getId());
+        BOOST_TEST(scene->getEntityById(toNomadId(handle.getId(*virtualMachine))) == entity);
     }
 
     BOOST_TEST(entities[0]->getX() == 1.0);

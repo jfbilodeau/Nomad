@@ -14,7 +14,12 @@ using ScriptObjectRef = Reference<ScriptObject>;
 
 class EntityObject final : public NomadObject {
 public:
-    explicit EntityObject(Entity& entity, NomadFloat x, NomadFloat y);
+    explicit EntityObject(
+        Entity& entity,
+        NomadId id,
+        NomadFloat x,
+        NomadFloat y
+    );
     EntityObject(const EntityObject&) = delete;
     EntityObject& operator=(const EntityObject&) = delete;
     ~EntityObject() override;

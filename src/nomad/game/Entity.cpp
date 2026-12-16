@@ -45,9 +45,8 @@ Entity::Entity(
     const NomadFloat y,
     const NomadInteger layer
 ):
-    m_id(id),
     m_scene(bindEntityScene(scene)),
-    m_entityObject(EntityObjectRef::adopt(new EntityObject(*this, x, y))),
+    m_entityObject(EntityObjectRef::adopt(new EntityObject(*this, id, x, y))),
     m_layer(layer),
     m_variables(variableMap)
 {
@@ -253,7 +252,10 @@ void Entity::render(Canvas* canvas) {
 }
 
 NomadId Entity::getId() const {
-    return m_id;
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+
+    return toNomadId(object.getId(machine));
 }
 
 Scene* Entity::getScene() const {
@@ -1561,7 +1563,9 @@ void Entity::unregisterEvent(DelegateId eventId) {
 }
 
 void Entity::dispatchEvent(const DelegateDispatch& dispatch) {
-    if (dispatch.entityId != m_id && dispatch.entityId != NOMAD_INVALID_ID) return;
+    if (dispatch.entityId != getId() && dispatch.entityId != NOMAD_INVALID_ID) {
+        return;
+    }
 
     if (dispatch.delegateId == DelegateId::INVALID) {
         return;

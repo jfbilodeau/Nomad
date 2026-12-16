@@ -907,6 +907,13 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PointF& valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getIdValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setIdValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] nomad::NomadInteger getMask(
         nomad::VirtualMachine& machine
     ) const;
@@ -1082,6 +1089,9 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getId(
+        nomad::VirtualMachine& machine
+    ) const;
     [[nodiscard]] nomad::NomadFloat getWidth(
         nomad::VirtualMachine& machine
     ) const;

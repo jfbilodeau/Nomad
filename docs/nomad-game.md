@@ -161,6 +161,23 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Entity identity
+
+Typed `game.Entity` references expose a read-only `id:int` property. The ID is
+assigned when the entity is created and is local to its scene. Reading it does
+not select the entity or change the current execution context.
+
+```nomad
+fun describeEntity entity:game.Entity
+    return $"{entity.id}: {entity.name}"
+end
+```
+
+Legacy bare `this` and `other` values still return integer entity IDs. Queued
+operations and callbacks keep the IDs captured when they were registered.
+An integer ID snapshot remains a number after removal; accessing `id` through a
+removed Entity reference raises a runtime error, like its other source members.
+
 ## Entity movement
 
 Typed `game.Entity` references and lexical entity `this` receivers expose four

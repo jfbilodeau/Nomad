@@ -346,7 +346,6 @@ private: // Functions
     void generateBody(const PhysicsWorldRef& world);
 
 private: // Data members
-    NomadId m_id = NOMAD_INVALID_ID;
     Scene* m_scene;
     EntityObjectRef m_entityObject;
     NomadString m_functionName;

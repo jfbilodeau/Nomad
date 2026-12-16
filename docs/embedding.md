@@ -4231,6 +4231,14 @@ Game hosts compile them before script initialization or entity construction;
 Entity geometry needs no native implementation binding. Creating a Game still
 neither compiles declarations nor executes an entry script.
 
+Entity's read-only `id:int` property is assigned by its source constructor from
+the host-supplied ID. `Entity::getId()` and the generated
+`game_Entity::getId(machine)` read that same state. Native allocation, signed
+32-bit IDs, lookup, event targeting, queued ID snapshots, and callback context
+selection are unchanged. The source property uses ordinary private field and
+getter semantics, without a new native property or language restriction.
+Retained references cannot read it after entity removal.
+
 Entity steering also requires the system math APIs. ModuleHost loads the game's
 system dependency automatically through ordinary module source roots and compiler
 hooks. Hosts managing their own Runtime and compiler use the same source-loading
