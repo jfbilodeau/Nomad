@@ -125,3 +125,93 @@ it "preserves nested value calls at callback argument boundaries" fun
     expect (receiver.calculateWithStep incrementCallbackValue 20 20 incrementCallbackValue) == 42
     expect (nestedCallbackTotal receiver.calculateWithStep 40 1 incrementCallbackValue 0) == 42
 end
+
+class PresentContents
+    number = 0
+
+    fun bump
+        this.number = this.number + 1
+    end
+end
+
+struct PresentPoint
+    number = 0
+
+    fun bump
+        this.number = this.number + 1
+    end
+end
+
+class PresentOwner
+    present id = 0
+    present contents = new PresentContents
+    present point = new PresentPoint
+
+    init id:int
+        this.id = id
+    end
+
+    fun assignId other:PresentOwner id:int
+        other.id = id
+    end
+
+    fun updateFromCallback id:int
+        operation = retainCallbackStep fun value
+            this.id = value
+            return this.id
+        end
+
+        return CallbackStep.invoke id operation
+    end
+end
+
+struct PresentRecord
+    present id = 0
+    present point = new PresentPoint
+
+    init id:int
+        this.id = id
+    end
+
+    fun withId other:PresentRecord id:int
+        other.id = id
+        return other
+    end
+end
+
+it "assigns present fields inside their declaring types" fun
+    owner = new PresentOwner 3
+    other = new PresentOwner 5
+    owner.assignId other 7
+    expect owner.id == 3
+    expect other.id == 7
+    expect (owner.updateFromCallback 11) == 11
+    expect owner.id == 11
+
+    record = new PresentRecord 13
+    updated = record.withId record 17
+    expect record.id == 13
+    expect updated.id == 17
+end
+
+it "allows shallow mutation through present fields without replacing them" fun
+    owner = new PresentOwner 1
+    owner.contents.bump
+    owner.point.bump
+    expect owner.contents.number == 1
+    expect owner.point.number == 1
+
+    owner.point.number = 9
+    copiedPoint = owner.point
+    copiedPoint.bump
+    expect owner.point.number == 9
+    expect copiedPoint.number == 10
+
+    copiedContents = owner.contents
+    copiedContents.bump
+    expect owner.contents.number == 2
+
+    record = new PresentRecord 2
+    record.point.bump
+    expect record.point.number == 1
+end

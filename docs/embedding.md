@@ -2510,9 +2510,11 @@ members. Use `resolveMethod` to select a method overload.
 Stored variables, properties, and method callables expose `getVisibility()` and
 `setVisibility(MemberVisibility)`. Include `<nomad/script/Member.hpp>`
 for `MemberVisibility::Public` and `MemberVisibility::Private`; members are public
-by default. Properties also provide `getSetterVisibility()` and
-`setSetterVisibility()`. A private property's effective setter visibility is
-always private.
+by default. Stored variables and properties also provide
+`getSetterVisibility()` and `setSetterVisibility()`. A private member's effective
+setter visibility is always private. Source `present` fields have public read
+visibility and private assignment visibility; they remain stored variables,
+without getter/setter callables.
 
 Include `<nomad/compiler/AccessPolicy.hpp>` for
 `nomad::canAccessMember(runtime, member, declaringType, assignment, sourceName)`.
@@ -4166,7 +4168,7 @@ returns the current reference through the generated Game adapter and raises
 `gameHub::invokeScene(machine)` and the `game_Scene` handle. Calls through the
 source game hub require its active native Game and fail after hub shutdown.
 
-Scene's read-only `id:int` property is assigned by its source constructor from
+Scene's `present id:int` field is assigned by its source constructor from
 the host-supplied ID. `Scene::getId()` and the generated
 `game_Scene::getId(machine)` read that same state. Native allocation, signed
 32-bit IDs, lookup, queued ID snapshots, event targeting, and callback context
@@ -4241,12 +4243,13 @@ Game hosts compile them before script initialization or entity construction;
 Entity geometry needs no native implementation binding. Creating a Game still
 neither compiles declarations nor executes an entry script.
 
-Entity's read-only `id:int` property is assigned by its source constructor from
+Entity's `present id:int` field is assigned by its source constructor from
 the host-supplied ID. `Entity::getId()` and the generated
 `game_Entity::getId(machine)` read that same state. Native allocation, signed
 32-bit IDs, lookup, event targeting, queued ID snapshots, and callback context
-selection are unchanged. The source property uses ordinary private field and
-getter semantics, without a new native property or language restriction.
+selection are unchanged. Both ID fields use ordinary `present` assignment
+visibility, without separate backing fields, forwarding getters, or native
+properties.
 Retained references cannot read it after entity removal.
 
 Entity steering also requires the system math APIs. ModuleHost loads the game's

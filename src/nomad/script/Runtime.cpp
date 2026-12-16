@@ -231,6 +231,7 @@ Runtime::Runtime():
     registerKeyword("struct", NomadDoc("Declares a closed struct"));
     registerKeyword("prop", NomadDoc("Declares a computed instance property"));
     registerKeyword("private", NomadDoc("Restricts a declaration to its source file or an instance member to its declaring type"));
+    registerKeyword("present", NomadDoc("Declares a publicly readable stored field assignable only by its declaring type"));
     registerKeyword("hub", NomadDoc("Declare a hub"));
     registerKeyword("open", NomadDoc("Declares an extensible class, struct or hub"));
     registerKeyword("new", NomadDoc("Constructs a new object"));

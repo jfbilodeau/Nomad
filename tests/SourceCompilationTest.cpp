@@ -1029,7 +1029,7 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_a
     const SourceBatch sources{{{"typeDocumentation", {"type-documentation.nomad",
         "## A **counter**.\n##\n## A second _paragraph_.\n"
         "class DocumentedCounter\n"
-        "## The stored **counter**.\n##\n## A field paragraph.\nstored = 0\n"
+        "## The stored **counter**.\n##\n## A field paragraph.\npresent stored = 0\n"
         "## Internal field documentation must stay private.\nprivate internal = 0\n"
         "## This field documentation is detached.\n# An ordinary comment breaks association.\nundocumented = 0\n"
         "## The current **amount**.\n##\n## Changes update the counter.\n"
@@ -1037,7 +1037,7 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_a
         "## Internal documentation must stay private.\n"
         "private prop hidden 0\nend\n"
         "## A value snapshot.\nstruct DocumentedSnapshot\n"
-        "## The stored _snapshot_.\nstored = 0\n"
+        "## The stored _snapshot_.\npresent stored = 0\n"
         "## The snapshot _amount_.\nprop amount this.stored\nset this.stored = value\nend\n"
         "hub documentedProperties\n"
         "## The shared answer.\n##\n## A hub property paragraph.\n"
@@ -1080,6 +1080,7 @@ BOOST_AUTO_TEST_CASE(source_type_and_property_documentation_preserves_markdown_a
     BOOST_TEST(documentation.str().find("Internal documentation must stay private.") == NomadString::npos);
     BOOST_TEST(documentation.str().find("Internal field documentation must stay private.") == NomadString::npos);
     BOOST_TEST(documentation.str().find("This field documentation is detached.") == NomadString::npos);
+    BOOST_TEST(documentation.str().find("#### `stored` (*read-only variable*)") != NomadString::npos);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
     RuntimeValue result;

@@ -17,11 +17,16 @@ bool canAccessMember(
 ) {
     if (const auto* variableId = std::get_if<MemberVariableId>(&member)) {
         const auto* variable = runtime.getVariable(*variableId);
+        if (
+            variable == nullptr ||
+            runtime.getInaccessibleType(variable->getOwnerType(), sourceName) != nullptr
+        ) {
+            return false;
+        }
 
-        return variable != nullptr && runtime.getInaccessibleType(variable->getOwnerType(), sourceName) == nullptr && (
-            variable->getVisibility() == MemberVisibility::Public ||
-            variable->getOwnerType() == declaringType
-        );
+        const auto visibility = assignment ? variable->getSetterVisibility() : variable->getVisibility();
+
+        return visibility == MemberVisibility::Public || variable->getOwnerType() == declaringType;
     }
 
     if (const auto* propertyId = std::get_if<PropertyId>(&member)) {

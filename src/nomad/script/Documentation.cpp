@@ -713,7 +713,9 @@ void writeMemberDocumentation(const Runtime* runtime, const bool includeScript, 
                 throw NomadException("Registered variable is unavailable");
             }
 
-            out << " (*read/write variable*)" << std::endl << std::endl;
+            const auto writable = canAccessMember(*runtime, member.id, nullptr, true);
+            out << " (*" << (writable ? "read/write" : "read-only") << " variable*)"
+                << std::endl << std::endl;
             out << "`" << member.name << ":" << getDocumentedTypeName(runtime, variable->getValueType()) << "`"
                 << std::endl << std::endl;
             if (!variable->getDoc().empty()) {

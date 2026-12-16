@@ -564,13 +564,28 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
         return nullptr;
     }
 
+    const auto presentField = tokens->is("present");
     auto visibility = MemberVisibility::Public;
-    if (tokens->is("private")) {
-        visibility = MemberVisibility::Private;
+    if (tokens->is("private") || presentField) {
+        visibility = presentField ? MemberVisibility::Public : MemberVisibility::Private;
         tokens->next();
         if (!tokens->expect(TokenType::Identifier)) {
             return nullptr;
         }
+    }
+
+    if (
+        presentField &&
+        (
+            isNativeDeclaration(tokens) ||
+            tokens->is("init") ||
+            tokens->is("fun") ||
+            tokens->is("prop")
+        )
+    ) {
+        context->addError("'present' is only allowed on stored class or struct fields", tokens);
+
+        return nullptr;
     }
 
     if (isNativeDeclaration(tokens)) {
@@ -612,7 +627,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     std::vector<CompositeMemberSourceLine> sourceLines;
     NomadString documentation;
     auto setterLine = NOMAD_INVALID_INDEX;
-    auto setterVisibility = visibility;
+    auto setterVisibility = presentField ? MemberVisibility::Private : visibility;
     if (kind == CompositeMemberKind::Variable) {
         documentation = getDeclarationDocumentation(*tokens, line).value_or("");
         if (!tokens->expect("=")) {
@@ -732,7 +747,7 @@ bool parseCompositeMemberBody(
     if (member.getKind() == CompositeMemberKind::Variable) {
         Tokenizer tokens(context, source->getSourceName(), source->getSource());
         while (tokens.nextLine() && tokens.getLineIndex() < member.getLine()) {}
-        if (tokens.is("private")) {
+        if (tokens.is("private") || tokens.is("present")) {
             tokens.next();
         }
 

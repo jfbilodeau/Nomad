@@ -633,6 +633,48 @@ without a native factory or implementation; this does not make the class
 executable. See [built-in core initialization](embedding.md#built-in-core-initialization)
 for the source-declared string interface and its automatic availability.
 
+## Present fields
+
+Prefix a stored class or struct field with `present` to make it publicly
+readable while restricting assignment to code with the declaring type's private
+access rights:
+
+```nomad
+class Counter
+    present value = 0
+
+    fun update value:int
+        this.value = value
+    end
+end
+
+counter = new Counter
+counter.update 7
+assert counter.value == 7
+# counter.value = 9  # Compile-time error outside Counter.
+```
+
+`present` fields use ordinary field storage and initializers. They are not
+constants, constructor-only values, or computed properties. Constructors,
+methods, accessors, receiver-bound object scripts, and their lexical callbacks
+can assign them under the same rules as
+[private members](#private-instance-members), including on other instances of
+the declaring type. A free function in the same file has no special access.
+
+The restriction is shallow: callers cannot replace the field, but its contents
+remain mutable. Class references retain their shared-reference semantics.
+Nested field edits and method calls on a stored struct operate on that stored
+value normally; copies remain independent values. Reading a `present` struct
+field does not introduce a computed-property snapshot.
+
+The interpreter applies the same assignment rules, including declaring-type
+access when evaluating an active member frame. API references describe these
+fields as read-only for external assignment; editor help marks them `present`.
+The modifier applies only to stored class/struct fields, not hub variables,
+foreign declarations, properties, or callables.
+`present` is a reserved keyword; existing identifiers with that name must be
+renamed.
+
 ## Private instance members
 
 Class and struct members are public by default. Prefix a stored variable,

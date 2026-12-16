@@ -414,6 +414,7 @@ void ClassDeclaration::onResolve(CompilerContext* context, ScriptCallableBase*) 
                         variable->getId()
                     );
                     mutableVariable->setVisibility(member->getVisibility());
+                    mutableVariable->setSetterVisibility(member->getSetterVisibility());
                     mutableVariable->setDocumentation(member->getDocumentation());
                 }
             }

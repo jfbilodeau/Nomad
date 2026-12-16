@@ -907,10 +907,10 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PointF& valueArgument
     );
-    [[nodiscard]] nomad::NomadInteger getIdValue(
+    [[nodiscard]] nomad::NomadInteger getId(
         nomad::VirtualMachine& machine
     ) const;
-    void setIdValue(
+    void setId(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
     );
@@ -1089,9 +1089,6 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
-    [[nodiscard]] nomad::NomadInteger getId(
-        nomad::VirtualMachine& machine
-    ) const;
     [[nodiscard]] nomad::NomadFloat getWidth(
         nomad::VirtualMachine& machine
     ) const;
@@ -1260,10 +1257,10 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
-    [[nodiscard]] nomad::NomadInteger getIdValue(
+    [[nodiscard]] nomad::NomadInteger getId(
         nomad::VirtualMachine& machine
     ) const;
-    void setIdValue(
+    void setId(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
     );
@@ -1302,9 +1299,6 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
-    [[nodiscard]] nomad::NomadInteger getId(
-        nomad::VirtualMachine& machine
-    ) const;
     void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& tileNameArgument,

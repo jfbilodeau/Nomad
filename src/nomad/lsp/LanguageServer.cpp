@@ -16,6 +16,7 @@
 
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/Hub.hpp>
+#include <nomad/script/Member.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 
@@ -270,8 +271,10 @@ ApiAnalysis analyzeApiSymbols(
             if (!canAccessMember(*runtime, variable->getId(), declaringType, false, uri)) continue;
             const auto* valueType = variable->getValueType();
             const auto value = valueType ? valueType->getTypeName() : "unknown";
+            const auto modifier = variable->getVisibility() == MemberVisibility::Public &&
+                variable->getSetterVisibility() == MemberVisibility::Private ? "present " : "";
             symbols.push_back({variable->getName(), CompletionItemKind::Variable,
-                typeName + "." + variable->getName() + ":" + runtime->getDeclarationName(value),
+                modifier + typeName + "." + variable->getName() + ":" + runtime->getDeclarationName(value),
                 variable->getDoc(), valueType ? value : NomadString{}, type->getTypeName()});
         }
         for (const auto* property : composite->getProperties()) {

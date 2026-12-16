@@ -37,6 +37,8 @@ public:
     void setDocumentation(NomadString documentation);
     [[nodiscard]] MemberVisibility getVisibility() const;
     void setVisibility(MemberVisibility visibility);
+    [[nodiscard]] MemberVisibility getSetterVisibility() const;
+    void setSetterVisibility(MemberVisibility visibility);
     [[nodiscard]] bool hasExplicitInitializer() const;
     void setHasExplicitInitializer(bool hasExplicitInitializer);
 
@@ -47,6 +49,7 @@ private:
     const Type* m_valueType;
     NomadString m_doc;
     MemberVisibility m_visibility;
+    MemberVisibility m_setterVisibility;
     bool m_hasExplicitInitializer = false;
 };
 

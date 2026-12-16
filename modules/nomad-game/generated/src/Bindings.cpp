@@ -2540,7 +2540,7 @@ const nomad::BindingType& typeContract13() {
             {"bodyWidthValue", "float"},
             {"collisionMask", "int"},
             {"destination", "PointF"},
-            {"idValue", "int"},
+            {"id", "int"},
             {"mask", "int"},
             {"movingToDestination", "bool"},
             {"name", "string"},
@@ -2570,7 +2570,6 @@ const nomad::BindingType& typeContract13() {
             {"bodyType", "body", true, false},
             {"bodyWidth", "float", true, false},
             {"height", "float", true, true},
-            {"id", "int", true, false},
             {"width", "float", true, true},
             {"x", "float", true, true},
             {"y", "float", true, true},
@@ -2971,7 +2970,7 @@ void game_Entity::setDestination(
     nomad::ObjectTypeWrapper::setVariableValue(adapter, 16, value);
 }
 
-nomad::NomadInteger game_Entity::getIdValue(
+nomad::NomadInteger game_Entity::getId(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 17);
@@ -2979,7 +2978,7 @@ nomad::NomadInteger game_Entity::getIdValue(
     return value.getValue().getIntegerValue();
 }
 
-void game_Entity::setIdValue(
+void game_Entity::setId(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger valueArgument
 ) {
@@ -3487,7 +3486,7 @@ void game_Entity::setHeight(
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 8, value);
 }
 
-nomad::NomadInteger game_Entity::getId(
+nomad::NomadFloat game_Entity::getWidth(
     nomad::VirtualMachine& machine
 ) const {
     const auto& adapter = bind(*machine.getRuntime());
@@ -3498,10 +3497,20 @@ nomad::NomadInteger game_Entity::getId(
         9
     );
 
-    return value.getValue().getIntegerValue();
+    return value.getValue().getFloatValue();
 }
 
-nomad::NomadFloat game_Entity::getWidth(
+void game_Entity::setWidth(
+    nomad::VirtualMachine& machine,
+    nomad::NomadFloat valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(9).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 9, value);
+}
+
+nomad::NomadFloat game_Entity::getX(
     nomad::VirtualMachine& machine
 ) const {
     const auto& adapter = bind(*machine.getRuntime());
@@ -3515,7 +3524,7 @@ nomad::NomadFloat game_Entity::getWidth(
     return value.getValue().getFloatValue();
 }
 
-void game_Entity::setWidth(
+void game_Entity::setX(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat valueArgument
 ) {
@@ -3525,7 +3534,7 @@ void game_Entity::setWidth(
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 10, value);
 }
 
-nomad::NomadFloat game_Entity::getX(
+nomad::NomadFloat game_Entity::getY(
     nomad::VirtualMachine& machine
 ) const {
     const auto& adapter = bind(*machine.getRuntime());
@@ -3539,7 +3548,7 @@ nomad::NomadFloat game_Entity::getX(
     return value.getValue().getFloatValue();
 }
 
-void game_Entity::setX(
+void game_Entity::setY(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat valueArgument
 ) {
@@ -3547,30 +3556,6 @@ void game_Entity::setX(
     const nomad::Interpreter interpreter(machine);
     const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(11).valueType, nomad::RuntimeValue{valueArgument});
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 11, value);
-}
-
-nomad::NomadFloat game_Entity::getY(
-    nomad::VirtualMachine& machine
-) const {
-    const auto& adapter = bind(*machine.getRuntime());
-    const nomad::Interpreter interpreter(machine);
-    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
-        adapter,
-        interpreter,
-        12
-    );
-
-    return value.getValue().getFloatValue();
-}
-
-void game_Entity::setY(
-    nomad::VirtualMachine& machine,
-    nomad::NomadFloat valueArgument
-) {
-    const auto& adapter = bind(*machine.getRuntime());
-    const nomad::Interpreter interpreter(machine);
-    const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(12).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 12, value);
 }
 
 nomad::NomadBoolean game_Entity::invokeAdvanceAnimationCountdown(
@@ -4033,7 +4018,7 @@ const nomad::BindingType& typeContract14() {
             {"cameraFollowEntityId", "int"},
             {"cameraXValue", "float"},
             {"cameraYValue", "float"},
-            {"idValue", "int"},
+            {"id", "int"},
             {"name", "string"},
             {"tint", "Color"},
             {"z", "int"},
@@ -4041,7 +4026,6 @@ const nomad::BindingType& typeContract14() {
         {
             {"cameraX", "float", true, true},
             {"cameraY", "float", true, true},
-            {"id", "int", true, false},
         },
         {
             {"addAnimatedTile", {"string", "int", "int"}, "void"},
@@ -4157,7 +4141,7 @@ void game_Scene::setCameraYValue(
     nomad::ObjectTypeWrapper::setVariableValue(adapter, 2, value);
 }
 
-nomad::NomadInteger game_Scene::getIdValue(
+nomad::NomadInteger game_Scene::getId(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 3);
@@ -4165,7 +4149,7 @@ nomad::NomadInteger game_Scene::getIdValue(
     return value.getValue().getIntegerValue();
 }
 
-void game_Scene::setIdValue(
+void game_Scene::setId(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger valueArgument
 ) {
@@ -4274,20 +4258,6 @@ void game_Scene::setCameraY(
     const nomad::Interpreter interpreter(machine);
     const auto value = nomad::InterpreterValue(adapter.getPropertyBinding(1).valueType, nomad::RuntimeValue{valueArgument});
     nomad::ObjectTypeWrapper::setPropertyValue(adapter, interpreter, 1, value);
-}
-
-nomad::NomadInteger game_Scene::getId(
-    nomad::VirtualMachine& machine
-) const {
-    const auto& adapter = bind(*machine.getRuntime());
-    const nomad::Interpreter interpreter(machine);
-    const auto value = nomad::ObjectTypeWrapper::getPropertyValue(
-        adapter,
-        interpreter,
-        2
-    );
-
-    return value.getValue().getIntegerValue();
 }
 
 void game_Scene::invokeAddAnimatedTile(

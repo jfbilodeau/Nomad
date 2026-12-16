@@ -26,7 +26,8 @@ Variable::Variable(
     m_name(std::move(name)),
     m_valueType(valueType),
     m_doc(std::move(doc)),
-    m_visibility(MemberVisibility::Public)
+    m_visibility(MemberVisibility::Public),
+    m_setterVisibility(MemberVisibility::Public)
 {
 }
 
@@ -75,6 +76,14 @@ MemberVisibility Variable::getVisibility() const {
 
 void Variable::setVisibility(const MemberVisibility visibility) {
     m_visibility = visibility;
+}
+
+MemberVisibility Variable::getSetterVisibility() const {
+    return m_visibility == MemberVisibility::Private ? m_visibility : m_setterVisibility;
+}
+
+void Variable::setSetterVisibility(const MemberVisibility visibility) {
+    m_setterVisibility = visibility;
 }
 
 void Variable::setHasExplicitInitializer(const bool hasExplicitInitializer) {

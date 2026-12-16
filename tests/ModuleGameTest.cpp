@@ -1148,7 +1148,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
             NomadStringView::npos;
     };
     BOOST_TEST(idSnapshot == firstId);
-    BOOST_CHECK_EXCEPTION((void)firstHandle.getId(*virtualMachine), NomadException, reportsMissingComputedState);
+    BOOST_CHECK_EXCEPTION((void)firstHandle.getId(*virtualMachine), NomadException, reportsMissingStoredState);
     BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsMissingStoredState);
     BOOST_CHECK_EXCEPTION(
         firstHandle.setTint(*virtualMachine, generated::game::Color::create(*virtualMachine, 0)),
@@ -1169,7 +1169,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         reportsRemovedScene
     );
     BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsMissingStoredState);
-    BOOST_CHECK_EXCEPTION((void)secondHandle.getId(*virtualMachine), NomadException, reportsMissingComputedState);
+    BOOST_CHECK_EXCEPTION((void)secondHandle.getId(*virtualMachine), NomadException, reportsMissingStoredState);
     BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsMissingComputedState);
     BOOST_CHECK_EXCEPTION(
         secondHandle.invokeCameraFollow(*virtualMachine, 1),
@@ -1492,7 +1492,7 @@ BOOST_AUTO_TEST_CASE(native_scene_id_is_read_only_source_state_and_preserves_bou
     BOOST_TEST(!compiler->compileFunctions(&context));
     const auto error = context.getFirstError();
     BOOST_REQUIRE(error.has_value());
-    BOOST_TEST(error->message.find("read-only") != NomadString::npos);
+    BOOST_TEST(error->message.find("Cannot assign to present field") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_identity) {
@@ -1565,7 +1565,7 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
         (void)firstHandle.getId(*virtualMachine),
         NomadException,
         [](const NomadException& error) {
-            return NomadStringView(error.what()).find("Stored property receiver has no matching field storage") !=
+            return NomadStringView(error.what()).find("Type wrapper: object receiver has no field storage") !=
                 NomadStringView::npos;
         }
     );
@@ -1580,7 +1580,7 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
     BOOST_TEST(!compiler->compileFunctions(&context));
     const auto error = context.getFirstError();
     BOOST_REQUIRE(error.has_value());
-    BOOST_TEST(error->message.find("read-only") != NomadString::npos);
+    BOOST_TEST(error->message.find("Cannot assign to present field") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_context_storage) {

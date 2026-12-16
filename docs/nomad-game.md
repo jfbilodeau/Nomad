@@ -163,7 +163,8 @@ entity properties or automatically write geometry values back to engine objects.
 
 ## Scene identity
 
-Typed `game.Scene` references expose a read-only `id:int` property. It is the
+Typed `game.Scene` references expose a `present id:int` field, readable by
+callers but assignable only by the declaring type. It is the
 same ID returned when the scene was queued for creation. Reading an explicit
 reference does not select the scene or change the execution context.
 
@@ -174,7 +175,8 @@ Native allocation and queued ID snapshots are unchanged.
 
 ## Entity identity
 
-Typed `game.Entity` references expose a read-only `id:int` property. The ID is
+Typed `game.Entity` references expose a `present id:int` field, readable by
+callers but assignable only by the declaring type. The ID is
 assigned when the entity is created and is local to its scene. Reading it does
 not select the entity or change the current execution context.
 

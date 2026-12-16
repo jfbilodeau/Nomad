@@ -288,12 +288,14 @@ BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexi
     for (const auto* declaration : {"class", "struct"}) {
         BOOST_TEST_CONTEXT(declaration) {
             const auto source = NomadString{declaration} + " Counter\nprivate stored = 1\n"
+                "## The published identity.\npresent identity = 3\n"
                 "prop width\nreturn this.stored + 1\nprivate set\nthis.stored = value - 1\nend\n"
                 "private prop secret\nreturn this.stored\nend\n"
                 "private fun read number:int\nreturn this.stored + number\nend\n"
                 "fun read text:string\nreturn text\nend\n"
                 "fun inspect\nsaved = this.stored\nreturn this.read 1\nend\nend\n"
-                "counter = new Counter\nvisible = counter.width\ntext = counter.read \"visible\"\n"
+                "counter = new Counter\nvisible = counter.width\nidentity = counter.identity\n"
+                "text = counter.read \"visible\"\n"
                 "blockedValue = counter.stored\nblockedProperty = counter.secret\n";
             const auto query = [&](const int id, const char* method, const NomadString& word, const std::size_t offset) {
                 return symbolRequest(id, method, uri, source, word, offset);
@@ -307,7 +309,8 @@ BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexi
                 query(15, "textDocument/completion", "saved = this.stored", 13) +
                 query(16, "textDocument/signatureHelp", "this.read 1", 10) +
                 query(17, "textDocument/hover", "this.stored = value - 1", 7) +
-                query(18, "textDocument/completion", "return this.stored\n", 12) + finish());
+                query(18, "textDocument/completion", "return this.stored\n", 12) +
+                query(19, "textDocument/hover", "counter.identity", 10) + finish());
             std::ostringstream output;
             std::ostringstream errors;
             BOOST_TEST(runLanguageServer(input, output, errors, [](const auto&) { return LanguageDiagnostics{}; }) == 0);
@@ -329,6 +332,7 @@ BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexi
                 }
 
                 BOOST_TEST(names.contains("width"));
+                BOOST_TEST(names.contains("identity"));
                 BOOST_TEST(names.contains("stored") == (id != 10));
                 BOOST_TEST(names.contains("secret") == (id != 10));
                 BOOST_TEST(readSignatures.contains("Counter.read text:string -> string"));
@@ -341,6 +345,9 @@ BOOST_AUTO_TEST_CASE(private_member_completion_hover_and_signatures_use_the_lexi
             BOOST_TEST(publicHover.find("Counter.read text:string -> string") != NomadString::npos);
             BOOST_TEST(publicHover.find("Counter.read number:int") == NomadString::npos);
             BOOST_TEST(!replies.at(17).at("result").is_null());
+            const auto presentHover = json::serialize(replies.at(19).at("result"));
+            BOOST_TEST(presentHover.find("present Counter.identity:int") != NomadString::npos);
+            BOOST_TEST(presentHover.find("The published identity.") != NomadString::npos);
             const auto& publicSignatures = replies.at(14).at("result").as_object().at("signatures").as_array();
             BOOST_REQUIRE(publicSignatures.size() == 1u);
             BOOST_TEST(publicSignatures[0].as_object().at("label").as_string() == "Counter.read text:string -> string");

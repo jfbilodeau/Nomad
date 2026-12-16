@@ -144,6 +144,19 @@ Compiler::Compiler(Runtime *runtime, std::vector<Instruction>& instructions):
         parsePrivateStatement, 
         preParsePrivateStatement
     );
+    registerParseStatementFn(
+        "present",
+        StatementAvailability::Compiler,
+        [](
+            CompilerContext* context,
+            ScriptCallableBase*,
+            Tokenizer* tokens
+        ) -> std::unique_ptr<Statement> {
+            context->addError("'present' is only allowed on stored class or struct fields", tokens);
+
+            return nullptr;
+        }
+    );
     registerParseStatementFn("foreign", StatementAvailability::Compiler, parseNativeStatement, preParseNativeStatement);
     registerParseStatementFn(
         "if",
@@ -689,8 +702,16 @@ bool Compiler::checkMemberAccess(
     const auto* property = propertyId != nullptr ? m_runtime->getProperty(*propertyId) : nullptr;
     const auto privateSetter = assignment && property != nullptr &&
         property->getVisibility() == MemberVisibility::Public;
+    const auto* variableId = std::get_if<MemberVariableId>(&member);
+    const auto* variable = variableId != nullptr ? m_runtime->getVariable(*variableId) : nullptr;
+    const auto presentAssignment = assignment && variable != nullptr &&
+        variable->getVisibility() == MemberVisibility::Public &&
+        variable->getSetterVisibility() == MemberVisibility::Private;
+    const auto message = presentAssignment ?
+        "Cannot assign to present field '" + name + "' outside its declaring type" :
+        (privateSetter ? "Cannot access private setter of property '" : "Cannot access private member '") + name + "'";
     context->addError(
-        (privateSetter ? "Cannot access private setter of property '" : "Cannot access private member '") + name + "'",
+        message,
         function != nullptr ? function->getPath() : NomadString{},
         line,
         column

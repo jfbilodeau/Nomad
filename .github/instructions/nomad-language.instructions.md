@@ -54,6 +54,10 @@ Use the [language guide](../../docs/language.md) for detailed semantics and the
 - Preserve the distinction between an ordinary typed `this` receiver and
   host-provided contexts such as `scene.*`, `this.*`, and `other.*`. Do not
   invent contexts or assume engine variables exist in standalone scripts.
+- Use `present` on a stored class or struct field for public reads and assignment
+  restricted to its declaring type. It is shallow: contents and method receivers
+  remain mutable. It is not a constant or a computed property. `present` is a
+  reserved keyword, not a usable variable or function name.
 - Script file bodies become callables named from their paths relative to their
   script roots: `entities/player.nomad` becomes `entities.player`. Do not add a
   named function that collides with that script entry.

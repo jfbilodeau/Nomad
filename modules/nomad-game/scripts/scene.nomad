@@ -2,6 +2,9 @@ open hub game
     ## A reference to an existing scene.
     ## References become unavailable when the scene is removed.
     class Scene
+        ## The ID assigned to this scene when it was created.
+        present id = system.INVALID_ID
+
         ## The name of this scene.
         name = ""
 
@@ -14,14 +17,10 @@ open hub game
         private cameraFollowEntityId = system.INVALID_ID
         private cameraXValue = 0.0
         private cameraYValue = 0.0
-        private idValue = system.INVALID_ID
 
         private init id:int
-            this.idValue = id
+            this.id = id
         end
-
-        ## The ID assigned to this scene when it was created.
-        prop id this.idValue
 
         ## The camera's x position. Writing it stops following an entity.
         prop cameraX

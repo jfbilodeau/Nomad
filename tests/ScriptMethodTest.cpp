@@ -756,6 +756,89 @@ BOOST_AUTO_TEST_CASE(interpreter_constructor_privacy_keeps_lexical_frames_and_tr
     }
 }
 
+BOOST_AUTO_TEST_CASE(present_fields_reject_external_replacement_without_granting_shared_file_access) {
+    for (const auto* declaration : {"class", "open class", "struct"}) {
+        const auto definitions = NomadString{declaration} + " Counter\npresent number = 1\nend\n";
+        for (const auto* body : {
+            "owner = new Counter\nowner.number = 7\n",
+            "fun replace target:Counter\ntarget.number = 7\nend\n",
+            "class Outsider\nfun replace target:Counter\ntarget.number = 7\nend\nend\n"
+        }) {
+            BOOST_TEST_CONTEXT(declaration << ": " << body) {
+                LanguageTestFixture fixture;
+                fixture.addFunction("main", definitions + body);
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(fixture.hasError("Cannot assign to present field"), fixture.getDiagnostics());
+            }
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(present_fields_preserve_interpreter_assignment_privacy_and_shallow_struct_mutation) {
+    for (const auto* declaration : {"class", "struct"}) {
+        LanguageTestFixture fixture;
+        auto& runtime = fixture.getRuntime();
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "inspectPresentFrame",
+            [](VirtualMachine* machine) {
+                const auto* callable = machine->getCurrentCallable();
+                BOOST_REQUIRE(callable != nullptr);
+                const Interpreter interpreter(*machine);
+                InterpreterContext frame(interpreter, *callable);
+                BOOST_REQUIRE(interpreter.execute("this.number = 7", frame));
+                BOOST_REQUIRE(interpreter.execute("this.number", frame));
+                machine->setIntegerResult(frame.getResult()->getValue().getIntegerValue());
+            },
+            {},
+            runtime.getIntegerType(),
+            ""
+        ).isValid());
+        fixture.addFunction("main",
+            "struct Point\nnumber = 0\nfun bump\nthis.number = this.number + 1\nend\nend\n" +
+            NomadString{declaration} + " Counter\npresent number = 1\npresent point = new Point\n"
+            "fun inspect\nassert this.number == 1\nreturn inspectPresentFrame\nend\nend\n"
+        );
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const Interpreter interpreter(fixture.getVirtualMachine());
+        InterpreterContext context(interpreter);
+        BOOST_REQUIRE(interpreter.execute("owner = new Counter", context));
+        BOOST_TEST(!interpreter.execute("owner.number = 19", context));
+        BOOST_REQUIRE(context.getFirstError().has_value());
+        BOOST_TEST(context.getFirstError()->message.find("Cannot assign to present field") != NomadString::npos);
+        BOOST_REQUIRE(interpreter.execute("owner.number", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 1);
+        BOOST_REQUIRE(interpreter.execute("owner.inspect", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 7);
+        BOOST_REQUIRE(interpreter.execute("owner.number", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 7);
+        BOOST_TEST(!interpreter.execute("owner.point = new Point", context));
+        BOOST_REQUIRE(interpreter.execute("owner.point.bump", context));
+        BOOST_REQUIRE(interpreter.execute("owner.point.number = 9", context));
+        BOOST_REQUIRE(interpreter.execute("owner.point.number", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 9);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(present_modifiers_only_declare_stored_fields) {
+    for (const auto* source : {
+        "present = 1\n",
+        "fun present\nreturn 1\nend\n",
+        "present number = 1\n",
+        "hub shared\npresent number = 1\nend\n",
+        "class Owner\npresent\nend\n",
+        "class Owner\npresent fun change\nend\nend\n",
+        "class Owner\npresent init\nend\nend\n",
+        "class Owner\npresent prop number 1\nend\n",
+        "class Owner\npresent foreign prop number:int\nend\n",
+        "class Owner\nprivate present number = 1\nend\n",
+        "struct Owner\npresent present number = 1\nend\n"
+    }) {
+        const auto errors = compileErrors(source);
+        BOOST_TEST(!errors.empty());
+        BOOST_TEST(errors.find("Internal error") == NomadString::npos);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(private_modifiers_reject_unsupported_declarations_and_malformed_setters) {
     for (const auto* body : {
         "private\n", "private fun init\nend\n",

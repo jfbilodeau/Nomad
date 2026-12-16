@@ -7256,6 +7256,65 @@ creation convenience functions into Nomad wrappers over the existing callback-
 capable primitives, preserving exact name lookup and deferred execution. Broader
 typed-color APIs, tile-map interfaces, and service policy remain separate work.
 
+##### Present stored fields and ID naming
+
+The user paused creation-wrapper work to discuss the separate ID backing fields
+and selected present as a general stored-field modifier. Its agreed meaning is
+public reading with assignment restricted to the declaring type's private
+access scope, not deep immutability.
+
+- Support present on ordinary stored class/struct fields, preserving field
+  initializers and layouts. Reuse shared read/write visibility metadata and
+  access checks for compiler and interpreter source expressions. No new opcode,
+  runtime storage path, automatic property, or ID-specific compiler behavior.
+- Declaring-type constructors, methods, accessors, object scripts, and lexical
+  callbacks can assign the field, including on another same-type instance.
+  External functions and other types cannot replace it.
+- Keep shallow mutation: referenced objects, nested fields, and methods
+  borrowing stored struct receivers retain ordinary behavior. Struct copies
+  remain copies; present fields do not introduce property snapshots.
+- Reject present on callables, computed properties, foreign declarations, hub
+  variables, and other unsupported declarations with normal diagnostics.
+- The user selected global keyword reservation rather than contextual parsing.
+  Two existing map-test scripts renamed their local present variable without
+  altering their behavior or assertions; identifier-rejection coverage was added.
+- Describe public field assignment access in generated references and mark
+  present fields in editor details. Trusted host metadata/member APIs retain
+  their existing access to private members and setters.
+- Replace both Scene and Entity idValue fields and forwarding getters with
+  documented present id fields, assigned through this.id in their source
+  constructors. Preserve native allocation, queues, lookup, conversions, and
+  reference invalidation.
+- Use ordinary Nomad tests for owner assignment and shallow mutation, with
+  focused host tests for rejected assignments, interpreter frames, callbacks,
+  object scripts, documentation, editor help, and source-owned ID integration.
+
+Validation:
+
+- Existing language, bindings, tooling, and game-storage CTests passed directly
+  before implementation.
+- Built the GCC language library, test, CLI, runtime, compiler, and language
+  server targets. Compiler support was tested before migrating module sources,
+  then game bindings were regenerated before rebuilding consumers.
+- Eighteen focused cases passed with 952 assertions. The ordinary Nomad suite
+  passed 138 cases with 631 expectations, both with assertions enabled and
+  disabled, including declaring-type assignment and shallow mutation cases.
+- All 12 selected unit/lifecycle/compiler/editor CTest targets passed after
+  rerunning the tooling group with the approved reserved-identifier renames.
+  The map behavior and assertions remain unchanged.
+- The real package-smoke project check, game binding freshness, exported grammar
+  regeneration, staged strict MkDocs, and whitespace checks passed. Generated
+  references expose the IDs as documented read-only variables, not properties.
+- The test-only language harness was validated through nomad test. Plain check
+  does not add its test framework or test-root declarations and is not an
+  application check for that harness; its manifest and consuming scripts were
+  not changed to conceal those errors.
+
+No manual gameplay validation was performed.
+
+Stop after this language and ID increment for review. The reviewed creation
+convenience wrappers remain paused until then.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

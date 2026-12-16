@@ -278,12 +278,14 @@ BOOST_AUTO_TEST_CASE(object_scripts_and_retained_callbacks_can_use_private_recei
     ).isValid());
     fixture.addSources({{
         {"types", {"types.nomad",
-            "class Entity\nprivate stored = 3\n"
+            "class Entity\nprivate stored = 3\npresent published = 0\n"
             "prop width\nreturn this.stored + 1\nprivate set\nthis.stored = value - 1\nend\n"
             "private fun advance\nthis.stored = this.stored + 1\nreturn this.stored\nend\nend"}},
         {"entities.player", {"editor:player",
-            "this.width = 7\nfun reset\nthis.stored = 0\nreturn this.advance\nend\n"
-            "keepPrivateCallback fun\nreturn this.stored\nend\nreturn this.width"}, {}, {}, "Entity"}
+            "this.width = 7\nthis.published = 7\n"
+            "fun reset\nthis.stored = 0\nreturn this.advance\nend\n"
+            "keepPrivateCallback fun\nthis.published = this.published + 1\n"
+            "return this.stored\nend\nreturn this.width"}, {}, {}, "Entity"}
     }, {}});
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     const auto* type = runtime.getTypeByName("Entity")->asClassType();
@@ -298,6 +300,8 @@ BOOST_AUTO_TEST_CASE(object_scripts_and_retained_callbacks_can_use_private_recei
     BOOST_TEST(interpreter.runFunction(*callback, {}).getValue().getIntegerValue() == 6);
     BOOST_TEST(interpreter.runObjectMethod(entity, reset.id, {}).getValue().getIntegerValue() == 1);
     BOOST_TEST(interpreter.runFunction(*callback, {}).getValue().getIntegerValue() == 1);
+    const auto receiver = interpreter.createObjectReceiver(*type, entity.getValue().getObjectValue());
+    BOOST_TEST(receiver->getMemberValue("published").getValue().getIntegerValue() == 9);
 }
 
 BOOST_AUTO_TEST_CASE(object_script_mappings_preserve_editor_snapshots_and_reject_conflicting_receivers) {
