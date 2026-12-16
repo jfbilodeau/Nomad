@@ -1339,6 +1339,31 @@ BOOST_AUTO_TEST_CASE(plain_scene_scalar_state_and_color_components_work_without_
     BOOST_TEST(object.getTint(*virtualMachine).getValue(*virtualMachine) == 0xFF020304);
 }
 
+BOOST_AUTO_TEST_CASE(plain_scene_tilemap_dimensions_use_integer_source_state_without_a_native_scene) {
+    auto game = createGame();
+    compileObjectScript(
+        "game.Scene",
+        "scenes.tileMapDimensions",
+        "fun createTileMapState\n"
+        "target = new game.Scene 73\n"
+        "target.tileMapWidth = 16777217\ntarget.tileMapHeight = 3\n"
+        "target.tileWidth = 17\ntarget.tileHeight = 5\n"
+        "assert target.tileMapWidthInPixels == 285212689\n"
+        "assert target.tileMapHeightInPixels == 15\nreturn target\nend"
+    );
+    runtime.initializeScripts();
+    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto constructor = runtime.resolveMethod(type, "createTileMapState", {});
+    BOOST_REQUIRE(constructor.isResolved());
+    const Interpreter interpreter(*virtualMachine);
+    const auto value = interpreter.runFunction(constructor.id, {});
+    BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
+    const generated::game::game_Scene object(*virtualMachine, value.getValue().getObjectValue());
+    BOOST_TEST(object.getTileMapWidth(*virtualMachine) == 16777217);
+    BOOST_TEST(object.getTileMapWidthInPixels(*virtualMachine) == 285212689);
+    BOOST_TEST(object.getTileMapHeightInPixels(*virtualMachine) == 15);
+}
+
 BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances_independent) {
     auto game = createGame();
     const auto initializer = compileObjectScript(

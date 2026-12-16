@@ -69,18 +69,36 @@ void Scene::render(Canvas* canvas) const {
 
 void Scene::renderTileMap(const Canvas* canvas, const Scene::Layer& layer) const {
     if (layer.hasTileMap) {
-        for (auto y = 0; y < m_tileMapHeight; ++y) {
-            for (auto x = 0; x < m_tileMapWidth; ++x) {
-                const auto groundTileIndex = layer.tileMap[y * m_tileMapWidth + x];
+        const auto tileMapWidth = getTileMapWidth();
+        const auto tileMapHeight = getTileMapHeight();
+        const auto tileWidth = static_cast<Coord>(getTileWidth());
+        const auto tileHeight = static_cast<Coord>(getTileHeight());
+        for (auto y = 0; y < tileMapHeight; ++y) {
+            for (auto x = 0; x < tileMapWidth; ++x) {
+                const auto groundTileIndex = layer.tileMap[y * tileMapWidth + x];
                 if (groundTileIndex > 0) {
-                    renderTile(canvas, static_cast<Coord>(y), static_cast<Coord>(x), groundTileIndex);
+                    renderTile(
+                        canvas,
+                        static_cast<Coord>(y),
+                        static_cast<Coord>(x),
+                        groundTileIndex,
+                        tileWidth,
+                        tileHeight
+                    );
                 }
             }
         }
     }
 }
 
-void Scene::renderTile(const Canvas* canvas, const Coord y, const Coord x, const NomadIndex tileIndex) const {
+void Scene::renderTile(
+    const Canvas* canvas,
+    const Coord y,
+    const Coord x,
+    const NomadIndex tileIndex,
+    const Coord tileWidth,
+    const Coord tileHeight
+) const {
     auto displayedTileIndex = tileIndex;
     for (const auto& animatedTile : m_animatedTiles) {
         if (tileIndex == animatedTile.startId) {
@@ -91,9 +109,6 @@ void Scene::renderTile(const Canvas* canvas, const Coord y, const Coord x, const
 
     if (displayedTileIndex > 0 && displayedTileIndex < m_tiles.size()) {
         const auto source = m_tiles[displayedTileIndex].source.toRectangleF();
-
-        const auto tileWidth = static_cast<Coord>(m_tileWidth);
-        const auto tileHeight = static_cast<Coord>(m_tileHeight);
 
         const RectangleF destination(
             x * tileWidth,

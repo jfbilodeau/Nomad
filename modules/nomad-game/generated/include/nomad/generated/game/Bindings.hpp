@@ -1271,6 +1271,34 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getTileHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTileHeight(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getTileMapHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTileMapHeight(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getTileMapWidth(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTileMapWidth(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getTileWidth(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTileWidth(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
     [[nodiscard]] ::nomad::generated::game::Color getTint(
         nomad::VirtualMachine& machine
     ) const;
@@ -1299,6 +1327,12 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getTileMapHeightInPixels(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getTileMapWidthInPixels(
+        nomad::VirtualMachine& machine
+    ) const;
     void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& tileNameArgument,

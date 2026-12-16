@@ -161,6 +161,28 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Scene tile-map dimensions
+
+The current scene exposes four dimension queries:
+
+| Member | Meaning |
+| --- | --- |
+| `game.scene.tileMapWidth` | Map width in tiles |
+| `game.scene.tileMapHeight` | Map height in tiles |
+| `game.scene.tileMapWidthInPixels` | Map width in pixels |
+| `game.scene.tileMapHeightInPixels` | Map height in pixels |
+
+Use the same members on an explicit `game.Scene` reference to query another
+scene. Values are integers and start at zero. Map width/height are `present`
+fields; the pixel dimensions are read-only computed properties.
+`loadMap mapName tileSetTexture` sets these values using the loaded map and its
+tileset cell size. `loadMap` and `addAnimatedTile` keep their existing behavior.
+
+The former `scene.tilemap.width`, `scene.tilemap.height`,
+`scene.tilemap.width.pixel`, and `scene.tilemap.height.pixel` built-ins are
+removed without aliases. Outside a scene context, `game.scene` raises a runtime
+error. Removed scene references cannot read their dimension fields or properties.
+
 ## Scene identity
 
 Typed `game.Scene` references expose a `present id:int` field, readable by

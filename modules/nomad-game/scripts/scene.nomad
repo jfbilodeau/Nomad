@@ -8,6 +8,12 @@ open hub game
         ## The name of this scene.
         name = ""
 
+        ## The number of vertical tiles in this scene's map. Zero before map dimensions are set.
+        present tileMapHeight = 0
+
+        ## The number of horizontal tiles in this scene's map. Zero before map dimensions are set.
+        present tileMapWidth = 0
+
         ## The RGBA tint of this scene. Component edits update this scene directly.
         tint = new Color
 
@@ -17,6 +23,8 @@ open hub game
         private cameraFollowEntityId = system.INVALID_ID
         private cameraXValue = 0.0
         private cameraYValue = 0.0
+        private tileHeight = 0
+        private tileWidth = 0
 
         private init id:int
             this.id = id
@@ -37,6 +45,12 @@ open hub game
             this.cameraYValue = value
             this.cameraFollowEntityId = system.INVALID_ID
         end
+
+        ## The height of this scene's map in pixels.
+        prop tileMapHeightInPixels this.tileMapHeight * this.tileHeight
+
+        ## The width of this scene's map in pixels.
+        prop tileMapWidthInPixels this.tileMapWidth * this.tileWidth
 
         ## Adds a looping animation for a consecutive range of tiles.
         ## ---

@@ -7366,6 +7366,72 @@ Stop after these wrappers for review. Next review the remaining Scene tile-map
 metadata and operations, agreeing their source/member shape before migration.
 Broader typed-color APIs and service policy remain separate work.
 
+##### Source-owned Scene tile-map dimensions
+
+The remaining tile-map dynamic variables are scene.tilemap.width/height and
+scene.tilemap.width.pixel/height.pixel. The first pair reports map dimensions in
+tiles; the second multiplies them by the tileset's cell size. All four are
+read-only and initially zero.
+
+The current native Scene owns map and cell dimensions alongside texture, tile
+definitions, layer cells, animation registrations, and physics. The source
+Scene already declares loadMap and addAnimatedTile; those operations use the
+existing native loader, resource, validation, and animation paths.
+
+The user approved the flat-source metadata increment:
+
+- Move map width/height into documented present tileMapWidth/tileMapHeight int
+  fields on Scene. Keep tileWidth/tileHeight as private ordinary Nomad fields
+  for the tileset cell size, avoiding new public cell-size APIs.
+- Implement read-only tileMapWidthInPixels/tileMapHeightInPixels as ordinary
+  Nomad computed properties. Preserve zero defaults and existing int arithmetic.
+- Remove the four duplicate native dimension fields and have native
+  initialization, resizing, tile addressing, rendering, collision queries, and
+  physics consume the same source state through generated bindings.
+  Snapshot dimensions within native traversals rather than adding persistent
+  caches or repeated source access for every tile.
+- Keep resizing tile arrays in the native operation and preserve its previous-
+  dimension copy behavior. Keep loader publication order and existing failure
+  handling; do not introduce a new transactional loading contract.
+- Remove only the four old tile-map dynamic registrations without aliases.
+  Explicit references target their own Scene; game.scene retains its missing-
+  scene fault and removed references fail through ordinary unavailable storage.
+  Generic custom scene context remains supported, but old custom spellings no
+  longer read engine dimensions. Leave select.count untouched in this step.
+- Leave native map loading, source loadMap/addAnimatedTile signatures, texture
+  ownership, tile IDs/masks, animation state, and physics algorithms unchanged.
+  Do not add a TileMap view/type, a second owner, new public mutation APIs,
+  opcodes, or language special cases.
+
+Focused coverage checks rectangular maps, zero defaults, reload/early-load
+failure behavior, native resize/cell preservation, tile/mask queries, derived
+integer pixel dimensions, receiver independence, assignment access, and removal.
+Rendering checks actual output pixels after a rectangular map reload; physics
+generation uses the same dimensions without per-cell source reads. Source-only
+Scene coverage checks integer calculations beyond float's exact-integer range.
+Tests reuse the normal runtime and existing Game-backed fixtures.
+
+Validation:
+
+- Existing bindings, remaining root tile tests, game-callbacks, and game-startup
+  CTests passed directly before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Ten focused cases passed with 204 assertions, including actual rendered-pixel
+  checks and source-only integer dimension arithmetic.
+- Seven selected CTest groups passed: bindings, remaining root tests, tooling,
+  game-state, game-storage, game-callbacks, and game-startup.
+- The real package-smoke project check, game binding freshness, exported grammar
+  regeneration, documentation staging, and strict MkDocs passed. The generated
+  reference exposes only the four approved public dimension queries; cell sizes
+  remain private.
+
+No manual gameplay validation was performed.
+
+Stop after the dimension increment for review. Next review the remaining
+selection APIs and select.count separately before changing their source/member
+shape or context semantics. Scene events/scheduling and broader service APIs
+remain later work.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

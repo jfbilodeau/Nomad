@@ -88,6 +88,10 @@ void Scene::updateScheduledEvents() {
 }
 
 void Scene::generateLayerPhysicsBodies(Scene::Layer& layer) const {
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
+    const auto tileWidth = getTileWidth();
+    const auto tileHeight = getTileHeight();
     // Destroy existing walls.
     for (const auto& wall : layer.bodies) {
         b2DestroyBody(wall);
@@ -96,13 +100,13 @@ void Scene::generateLayerPhysicsBodies(Scene::Layer& layer) const {
     layer.bodies.clear();
 
     // Auxiliary vector to track processed tiles
-    auto processed = createTempVector<bool>(static_cast<size_t>(m_tileMapHeight * m_tileMapWidth), false);
+    auto processed = createTempVector<bool>(static_cast<size_t>(tileMapHeight * tileMapWidth), false);
 
-    for (auto y = 0; y < m_tileMapHeight; ++y) {
-        for (auto x = 0; x < m_tileMapWidth; ++x) {
-            const auto currentMask = getTileMask(layer.number, x, y);;
+    for (auto y = 0; y < tileMapHeight; ++y) {
+        for (auto x = 0; x < tileMapWidth; ++x) {
+            const auto currentMask = getTileMask(layer.tileMap[static_cast<std::size_t>(y * tileMapWidth + x)]);
 
-            if (currentMask == 0 || processed[static_cast<std::size_t>(y * m_tileMapWidth + x)]) {
+            if (currentMask == 0 || processed[static_cast<std::size_t>(y * tileMapWidth + x)]) {
                 continue; // Skip empty or already processed tiles
             }
 
@@ -112,20 +116,24 @@ void Scene::generateLayerPhysicsBodies(Scene::Layer& layer) const {
 
             // Expand horizontally
             while (
-                endX + 1 < m_tileMapWidth &&
-                getTileMask(layer.number, endX + 1, y) == currentMask &&
-                !processed[static_cast<std::size_t>(y * m_tileMapWidth + (endX + 1))]
+                endX + 1 < tileMapWidth &&
+                getTileMask(
+                    layer.tileMap[static_cast<std::size_t>(y * tileMapWidth + (endX + 1))]
+                ) == currentMask &&
+                !processed[static_cast<std::size_t>(y * tileMapWidth + (endX + 1))]
             ) {
                 ++endX;
             }
 
             // Expand vertically
             bool canExpandVertically = true;
-            while (canExpandVertically && endY + 1 < m_tileMapHeight) {
+            while (canExpandVertically && endY + 1 < tileMapHeight) {
                 for (int i = startX; i <= endX; ++i) {
                     if (
-                        getTileMask(layer.number, i, endY + 1) != currentMask ||
-                        processed[static_cast<std::size_t>((endY + 1) * m_tileMapWidth + i)]
+                        getTileMask(
+                            layer.tileMap[static_cast<std::size_t>((endY + 1) * tileMapWidth + i)]
+                        ) != currentMask ||
+                        processed[static_cast<std::size_t>((endY + 1) * tileMapWidth + i)]
                     ) {
                         canExpandVertically = false;
                         break;
@@ -139,15 +147,15 @@ void Scene::generateLayerPhysicsBodies(Scene::Layer& layer) const {
             // Mark tiles as processed
             for (int i = startY; i <= endY; ++i) {
                 for (int j = startX; j <= endX; ++j) {
-                    processed[static_cast<std::size_t>(i * m_tileMapWidth + j)] = true;
+                    processed[static_cast<std::size_t>(i * tileMapWidth + j)] = true;
                 }
             }
 
             // Create the physics body for the rectangle
-            const auto x1 = startX * m_tileWidth;
-            const auto x2 = (endX + 1) * m_tileWidth;
-            const auto y1 = startY * m_tileHeight;
-            const auto y2 = (endY + 1) * m_tileHeight;
+            const auto x1 = startX * tileWidth;
+            const auto x2 = (endX + 1) * tileWidth;
+            const auto y1 = startY * tileHeight;
+            const auto y2 = (endY + 1) * tileHeight;
 
             auto bodyDef = b2DefaultBodyDef();
             bodyDef.type = b2_staticBody;

@@ -268,7 +268,14 @@ private: // methods
     void updateCamera();
 
     void renderTileMap(const Canvas* canvas, const Layer& layer) const;
-    void renderTile(const Canvas* canvas, Coord y, Coord x, NomadIndex tileIndex) const;
+    void renderTile(
+        const Canvas* canvas,
+        Coord y,
+        Coord x,
+        NomadIndex tileIndex,
+        Coord tileWidth,
+        Coord tileHeight
+    ) const;
 
 private: // data
     Game* m_game;
@@ -291,8 +298,6 @@ private: // data
     // Tile map
     const Texture* m_tileTexture = nullptr;
     NomadInteger m_tileCount = 0;
-    NomadInteger m_tileWidth = 0, m_tileHeight = 0;
-    NomadInteger m_tileMapWidth = 0, m_tileMapHeight = 0;
     std::vector<TileDefinition> m_tiles;
     std::vector<AnimatedTileDefinition> m_animatedTiles;
 

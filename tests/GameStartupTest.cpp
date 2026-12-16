@@ -4,6 +4,7 @@
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/game/Canvas.hpp>
 #include <nomad/game/Color.hpp>
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Game.hpp>
@@ -18,6 +19,7 @@
 #include <nomad/game/resource/SpriteCatalog.hpp>
 #include <nomad/game/resource/SpriteDiscovery.hpp>
 #include <nomad/game/resource/SpritePacker.hpp>
+#include <nomad/game/resource/Texture.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -48,6 +50,7 @@
 #include <SDL3_image/SDL_image.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
@@ -419,6 +422,173 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         BOOST_CHECK_THROW((void)target.getName(machine), NomadException);
         BOOST_CHECK_THROW(target.setZ(machine, 0), NomadException);
         BOOST_CHECK_THROW((void)target.getTint(machine), NomadException);
+    }
+
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+}
+
+BOOST_AUTO_TEST_CASE(source_scene_tilemap_dimensions_share_loading_storage_and_receiver_state) {
+    const TestDirectory directory("nomad_source_scene_tilemap");
+    writeTextCatalogue(directory);
+    writePng(directory, "tiles.png");
+    directory.write("wide.tmj", R"({
+        "width": 3, "height": 2, "tilewidth": 2, "tileheight": 1,
+        "tilesets": [{
+            "firstgid": 1, "tilecount": 2,
+            "tiles": [
+                {"id": 0, "properties": [{"name": "mask", "value": 1}]},
+                {"id": 1, "properties": [{"name": "mask", "value": 2}]}
+            ]
+        }],
+        "layers": [{"name": "layer-0-tiles", "data": [1, 2, 0, 2, 1, 1]}]
+    })");
+    directory.write("tall.tmj", R"({
+        "width": 2, "height": 3, "tilewidth": 1, "tileheight": 2,
+        "tilesets": [{
+            "firstgid": 1, "tilecount": 2,
+            "tiles": [
+                {"id": 0, "properties": [{"name": "mask", "value": 1}]},
+                {"id": 1, "properties": [{"name": "mask", "value": 2}]}
+            ]
+        }],
+        "layers": [{"name": "layer-0-tiles", "data": [1, 2, 0, 1, 2, 0]}]
+    })");
+    directory.write("invalid.tmj",
+        R"({"width": 0, "height": 1, "tilewidth": 1, "tileheight": 2})"
+    );
+    directory.write("scripts/main.nomad",
+        "fun inspectMap target:game.Scene\n"
+        "assert target.tileMapWidth == 3\nassert target.tileMapHeight == 2\n"
+        "assert target.tileMapWidthInPixels == 6\nassert target.tileMapHeightInPixels == 2\n"
+        "scene.tilemap.width = 999\nassert scene.tilemap.width == 999\n"
+        "assert target.tileMapWidth == 3\nend\n"
+        "fun currentMapPixelWidth\nreturn game.scene.tileMapWidthInPixels\nend\n"
+    );
+    selectDummyDrivers();
+    const auto host = createGameHost(directory, NomadConfiguration::parse(
+        "[game]\ndebug = false\n[window]\nresolution = [8, 8]\nsize = [8, 8]\n"
+    ));
+    auto& runtime = *host->getRuntime();
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    for (const auto* name : {
+        "scene.tilemap.width", "scene.tilemap.height",
+        "scene.tilemap.width.pixel", "scene.tilemap.height.pixel"
+    }) {
+        BOOST_TEST(runtime.getDynamicVariableId(name).isInvalid());
+    }
+
+    BOOST_TEST(runtime.getDynamicVariableId("select.count").isValid());
+    runtime.initializeScripts();
+    auto& machine = *host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    game.setVirtualMachine(machine);
+    const Interpreter interpreter(machine);
+    {
+        const auto texture = game.getResources()->getTextures()->registerTexture("tiles.png");
+        auto first = std::make_unique<Scene>(&game, 1);
+        Scene second(&game, 2);
+        generated::game::game_Scene target(machine, first->getSceneObject());
+        BOOST_TEST(target.getTileMapWidth(machine) == 0);
+        BOOST_TEST(target.getTileMapHeight(machine) == 0);
+        BOOST_TEST(target.getTileMapWidthInPixels(machine) == 0);
+        BOOST_TEST(target.getTileMapHeightInPixels(machine) == 0);
+        game.getCurrentContext()->reset(&second, nullptr);
+        target.invokeLoadMap(machine, "wide", "tiles");
+        const auto reference = target.toValue(machine);
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("inspectMap"), {&reference, 1});
+        BOOST_TEST(game.getCurrentContext()->getScene() == &second);
+        BOOST_TEST(first->getTileWidth() == 2);
+        BOOST_TEST(first->getTileHeight() == 1);
+        BOOST_TEST(second.getTileMapWidth() == 0);
+        BOOST_TEST(second.getTileMapHeight() == 0);
+        BOOST_TEST(first->getTileId(0, 1, 0) == 2U);
+        BOOST_TEST(first->getTileMask(0, 1, 0) == 2);
+        BOOST_TEST(first->getMaskAtLocation(0, PointF{3.0f, 0.0f}) == 2);
+        std::vector<NomadInteger> masks;
+        first->processGroundTilesAt(0, Rectangle{0, 0, 6, 2}, [&masks](const TileInformation& tile) {
+            masks.push_back(tile.mask);
+        });
+        BOOST_TEST(masks == std::vector<NomadInteger>({1, 2, 0, 2, 1, 1}), boost::test_tools::per_element());
+        first->update(&game);
+
+        first->setTileId(0, 2, 0, 2);
+        first->setTileMapSize(4, 3);
+        BOOST_TEST(target.getTileMapWidth(machine) == 4);
+        BOOST_TEST(target.getTileMapHeight(machine) == 3);
+        BOOST_TEST(target.getTileMapWidthInPixels(machine) == 8);
+        BOOST_TEST(target.getTileMapHeightInPixels(machine) == 3);
+        BOOST_TEST(first->getTileId(0, 2, 0) == 2U);
+        BOOST_TEST(first->getTileId(0, 0, 1) == 2U);
+        BOOST_TEST(first->getTileId(0, 3, 2) == 0U);
+        first->setTileMapSize(2, 1);
+        BOOST_TEST(target.getTileMapWidthInPixels(machine) == 4);
+        BOOST_TEST(target.getTileMapHeightInPixels(machine) == 1);
+        BOOST_TEST(first->getTileId(0, 1, 0) == 2U);
+        BOOST_TEST(first->getTileId(0, 2, 0) == 0U);
+        target.invokeLoadMap(machine, "tall", "tiles");
+        BOOST_TEST(first->getTileMapWidth() == 2);
+        BOOST_TEST(first->getTileMapHeight() == 3);
+        BOOST_TEST(target.getTileMapWidthInPixels(machine) == 2);
+        BOOST_TEST(target.getTileMapHeightInPixels(machine) == 6);
+        BOOST_TEST(first->getMaskAtLocation(0, PointF{0.0f, 4.0f}) == 2);
+        for (const auto* mapName : {"missing", "invalid"}) {
+            target.invokeLoadMap(machine, mapName, "tiles");
+            BOOST_TEST(first->getTileMapWidth() == 2);
+            BOOST_TEST(first->getTileMapHeight() == 3);
+            BOOST_TEST(first->getTileId(0, 0, 2) == 2U);
+            BOOST_TEST(target.getTileMapWidthInPixels(machine) == 2);
+            BOOST_TEST(target.getTileMapHeightInPixels(machine) == 6);
+        }
+
+        first->initTileSet(texture.get(), 0, 1, 1, {});
+        BOOST_TEST(first->getTileWidth() == 1);
+        BOOST_TEST(first->getTileHeight() == 2);
+        first->setCameraPosition(4.0f, 4.0f);
+        auto* canvas = game.getCanvas();
+        canvas->clear(Colors::Black);
+        first->render(canvas);
+        const SdlSurfacePtr pixels(SDL_RenderReadPixels(canvas->getSdlRenderer(), nullptr));
+        BOOST_REQUIRE_MESSAGE(pixels != nullptr, SDL_GetError());
+        for (const auto& pixel : {
+            std::array{0, 0, 255}, std::array{1, 3, 255}, std::array{0, 3, 0},
+            std::array{0, 5, 255}, std::array{1, 5, 0}, std::array{2, 0, 0}, std::array{0, 6, 0}
+        }) {
+            Uint8 red, green, blue, alpha;
+            BOOST_REQUIRE(SDL_ReadSurfacePixel(pixels.get(), pixel[0], pixel[1], &red, &green, &blue, &alpha));
+            BOOST_TEST(static_cast<int>(red) == pixel[2]);
+            BOOST_TEST(green == 0);
+            BOOST_TEST(blue == 0);
+        }
+
+        InterpreterContext context(interpreter);
+        context.setVariable("target", runtime.getTypeByName("game.Scene"), reference.getValue());
+        BOOST_REQUIRE(interpreter.execute("target.tileMapHeightInPixels", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 6);
+        BOOST_REQUIRE(interpreter.execute("game.scene.tileMapWidth", context));
+        BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 0);
+        BOOST_TEST(!interpreter.execute("target.tileMapWidth = 9", context));
+        BOOST_REQUIRE(context.getFirstError().has_value());
+        BOOST_TEST(context.getFirstError()->message.find("Cannot assign to present field") != NomadString::npos);
+        BOOST_TEST(!interpreter.execute("target.tileMapWidthInPixels = 9", context));
+        game.getCurrentContext()->reset(nullptr, nullptr);
+        BOOST_CHECK_EXCEPTION(
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("currentMapPixelWidth"), {}),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
+            }
+        );
+        BOOST_TEST(target.getTileMapWidth(machine) == 2);
+        first.reset();
+        BOOST_CHECK_THROW((void)target.getTileMapWidth(machine), NomadException);
+        BOOST_CHECK_THROW((void)target.getTileMapHeightInPixels(machine), NomadException);
     }
 
     host->requestExit();

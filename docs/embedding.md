@@ -4218,7 +4218,22 @@ The former `scene.camera.x/y` dynamic variables and
 operations target the receiver's Scene. Outside a scene context, `game.scene`
 still faults; removed references raise the ordinary unavailable-field-storage
 error for source-owned Scene fields and camera members. Camera rendering and
-view-entry/view-exit behavior are unchanged. Tile-map APIs remain unchanged.
+view-entry/view-exit behavior are unchanged.
+
+Tile-map dimensions use `present tileMapWidth:int` and `tileMapHeight:int`
+fields for counts in tiles, with read-only `tileMapWidthInPixels:int` and
+`tileMapHeightInPixels:int` properties for pixel dimensions. They start at zero
+and target their own Scene independently of ambient context. The former
+`scene.tilemap.width/height` and `scene.tilemap.width.pixel/height.pixel` dynamic
+registrations are removed without aliases; generic custom Scene context remains
+separate.
+
+Native dimension getters and map loading use the same source state. Native
+hosts resize layer storage through `Scene::setTileMapSize(width, height)` and
+initialize cell sizes through `Scene::initTileSet(...)`; generated field setters
+alone do not resize tile arrays. Cell sizes remain private source fields.
+Map loading, tile IDs/masks, animations, texture ownership, and physics retain
+their existing native contracts.
 
 The game module's scene and entity references support stored fields declared by
 host-configured object scripts targeting `game.Scene` or `game.Entity`. Each

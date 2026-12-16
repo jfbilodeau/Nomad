@@ -409,8 +409,10 @@ void Scene::initTileSet(
     m_tileTexture = texture;
     const auto horizontalTileCount = texture->getWidth() / tileWidth;
     const auto verticalTileCount = texture->getHeight() / tileHeight;
-    m_tileWidth = tileWidth;
-    m_tileHeight = tileHeight;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setTileWidth(machine, tileWidth);
+    object.setTileHeight(machine, tileHeight);
     m_tileCount = horizontalTileCount * verticalTileCount + firstTileIndex;
     m_tiles.resize(static_cast<size_t>(m_tileCount));
 
@@ -457,14 +459,17 @@ NomadInteger Scene::getTileMask(NomadIndex tileIndex) const {
 }
 
 void Scene::setTileMapSize(NomadInteger width, NomadInteger height) {
+    const auto previousWidth = getTileMapWidth();
+    const auto previousHeight = getTileMapHeight();
     for (auto& layer : m_layers) {
         std::vector<NomadIndex> newTileLayer(static_cast<size_t>(width * height));
         std::vector<NomadIndex> newWallTileLayer(static_cast<size_t>(width * height));
 
         for (NomadInteger y = 0; y < height; ++y) {
             for (NomadInteger x = 0; x < width; ++x) {
-                if (x < m_tileMapWidth && y < m_tileMapHeight) {
-                    newTileLayer[static_cast<size_t>(y * width + x)] = layer.tileMap[static_cast<size_t>(y * m_tileMapWidth + x)];
+                if (x < previousWidth && y < previousHeight) {
+                    newTileLayer[static_cast<size_t>(y * width + x)] =
+                        layer.tileMap[static_cast<size_t>(y * previousWidth + x)];
                 } else {
                     newTileLayer[static_cast<size_t>(y * width + x)] = 0;
                 }
@@ -474,24 +479,38 @@ void Scene::setTileMapSize(NomadInteger width, NomadInteger height) {
         layer.tileMap = std::move(newTileLayer);
     }
 
-    m_tileMapWidth = width;
-    m_tileMapHeight = height;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.setTileMapWidth(machine, width);
+    object.setTileMapHeight(machine, height);
 }
 
 NomadInteger Scene::getTileWidth() const {
-    return m_tileWidth;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getTileWidth(machine);
 }
 
 NomadInteger Scene::getTileHeight() const {
-    return m_tileHeight;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getTileHeight(machine);
 }
 
 NomadInteger Scene::getTileMapWidth() const {
-    return m_tileMapWidth;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getTileMapWidth(machine);
 }
 
 NomadInteger Scene::getTileMapHeight() const {
-    return m_tileMapHeight;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return object.getTileMapHeight(machine);
 }
 
 void Scene::setTileId(const NomadInteger layer, const NomadInteger x, const NomadInteger y, const NomadIndex tileId) {
@@ -502,12 +521,14 @@ void Scene::setTileId(const NomadInteger layer, const NomadInteger x, const Noma
     }
 
     auto& tile_layer = m_layers[layerIndex];
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
 
-    if (x < 0 || x >= m_tileMapWidth || y < 0 || y >= m_tileMapHeight) {
+    if (x < 0 || x >= tileMapWidth || y < 0 || y >= tileMapHeight) {
         return;
     }
 
-    tile_layer.tileMap[static_cast<size_t>(y * m_tileMapWidth + x)] = tileId;
+    tile_layer.tileMap[static_cast<size_t>(y * tileMapWidth + x)] = tileId;
 }
 
 NomadIndex Scene::getTileId(const NomadInteger layer, const NomadInteger x, const NomadInteger y) const {
@@ -515,11 +536,14 @@ NomadIndex Scene::getTileId(const NomadInteger layer, const NomadInteger x, cons
     if (layerIndex >= m_layers.size()) {
         return 0;
     }
-    if (x < 0 || x >= m_tileMapWidth || y < 0 || y >= m_tileMapHeight) {
+
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
+    if (x < 0 || x >= tileMapWidth || y < 0 || y >= tileMapHeight) {
         return 0;
     }
 
-    return m_layers[layerIndex].tileMap[static_cast<size_t>(y * m_tileMapWidth + x)];
+    return m_layers[layerIndex].tileMap[static_cast<size_t>(y * tileMapWidth + x)];
 }
 
 NomadInteger Scene::getTileMask(const NomadInteger layerId, const NomadInteger x, const NomadInteger y) const {
@@ -546,15 +570,19 @@ void Scene::processGroundTilesAt(const NomadInteger layer, const Rectangle& rect
     }
 
     auto& tileLayer = m_layers[layerIndex];
+    const auto tileWidth = getTileWidth();
+    const auto tileHeight = getTileHeight();
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
 
-    const auto tileLeft = std::max(rectangle.getLeft() / m_tileWidth, static_cast<NomadInteger>(0));
-    const auto tileRight = std::min(rectangle.getRight() / m_tileWidth, m_tileMapWidth - 1);
-    const auto tileTop = std::max(rectangle.getTop() / m_tileHeight, static_cast<NomadInteger>(0));
-    const auto tileBottom = std::min(rectangle.getBottom() / m_tileHeight, m_tileMapHeight - 1);
+    const auto tileLeft = std::max(rectangle.getLeft() / tileWidth, static_cast<NomadInteger>(0));
+    const auto tileRight = std::min(rectangle.getRight() / tileWidth, tileMapWidth - 1);
+    const auto tileTop = std::max(rectangle.getTop() / tileHeight, static_cast<NomadInteger>(0));
+    const auto tileBottom = std::min(rectangle.getBottom() / tileHeight, tileMapHeight - 1);
 
     for (NomadInteger y = tileTop; y <= tileBottom; ++y) {
         for (NomadInteger x = tileLeft; x <= tileRight; ++x) {
-            const auto tileId = tileLayer.tileMap[static_cast<size_t>(y * m_tileMapWidth + x)];
+            const auto tileId = tileLayer.tileMap[static_cast<size_t>(y * tileMapWidth + x)];
             const auto tileMask = m_tiles[tileId].mask;
 
             TileInformation information {
@@ -631,14 +659,18 @@ NomadInteger Scene::getMaskAtLocation(const NomadInteger layer, const PointF &lo
 
     const auto x = location.getX();
     const auto y = location.getY();
+    const auto tileWidth = getTileWidth();
+    const auto tileHeight = getTileHeight();
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
 
-    const auto tileX = static_cast<NomadInteger>(x) / m_tileWidth;
-    const auto tileY = static_cast<NomadInteger>(y) / m_tileHeight;
+    const auto tileX = static_cast<NomadInteger>(x) / tileWidth;
+    const auto tileY = static_cast<NomadInteger>(y) / tileHeight;
 
     NomadInteger mask = 0;
 
-    if (tileX >= 0 && tileX < m_tileMapWidth && tileY >= 0 && tileY < m_tileMapHeight) {
-        const auto tileId = l.tileMap[static_cast<size_t>(tileY * m_tileMapWidth + tileX)];
+    if (tileX >= 0 && tileX < tileMapWidth && tileY >= 0 && tileY < tileMapHeight) {
+        const auto tileId = l.tileMap[static_cast<size_t>(tileY * tileMapWidth + tileX)];
 
         if (tileId < m_tiles.size()) {
             mask |= m_tiles[tileId].mask;
