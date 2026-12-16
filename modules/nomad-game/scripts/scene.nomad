@@ -63,7 +63,9 @@ open hub game
         ## - y: Y position of the entity.
         ## - layer: Layer of the entity.
         ## - initializer: Function to initialize the entity.
-        foreign fun createEntity x:float y:float layer:int initializer:game.EntityCallback
+        fun createEntity x:float y:float layer:int initializer:game.EntityCallback
+            this.createEntityThen x y layer initializer game.EntityCallback.empty
+        end
 
         ## Creates a new entity for this scene by initializer name.
         ## ---
@@ -71,7 +73,9 @@ open hub game
         ## - x: X position of the entity.
         ## - y: Y position of the entity.
         ## - layer: Layer of the entity.
-        foreign fun createEntityByName functionName:string x:float y:float layer:int
+        fun createEntityByName functionName:string x:float y:float layer:int
+            this.createEntityByNameThen functionName x y layer game.EntityCallback.empty
+        end
 
         ## Creates an entity and executes a callback after creation.
         ## ---
@@ -98,7 +102,9 @@ open hub game
         ## - y: Y position of the entity.
         ## - layer: Layer of the entity.
         ## - text: Text to display for the entity.
-        foreign fun createTextByNameEntity functionName:string x:float y:float layer:int text:string
+        fun createTextByNameEntity functionName:string x:float y:float layer:int text:string
+            this.createTextEntityAndThen functionName x y layer text game.EntityCallback.empty
+        end
 
         ## Creates a text entity for this scene.
         ## ---

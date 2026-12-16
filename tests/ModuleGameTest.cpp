@@ -1137,6 +1137,22 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
+    const generated::game::game_EntityCallback unboundInitializer(*virtualMachine);
+    BOOST_CHECK_EXCEPTION(
+        firstHandle.invokeCreateEntity(*virtualMachine, 0.0f, 0.0f, 0, unboundInitializer),
+        NomadException,
+        reportsRemovedScene
+    );
+    BOOST_CHECK_EXCEPTION(
+        firstHandle.invokeCreateEntityByName(*virtualMachine, "missing.entity", 0.0f, 0.0f, 0),
+        NomadException,
+        reportsRemovedScene
+    );
+    BOOST_CHECK_EXCEPTION(
+        firstHandle.invokeCreateTextByNameEntity(*virtualMachine, "missing.entity", 0.0f, 0.0f, 0, "text"),
+        NomadException,
+        reportsRemovedScene
+    );
     const auto reportsMissingStoredState = [](const NomadException& error) {
 
         return NomadStringView(error.what()).find("Type wrapper: object receiver has no field storage") !=
@@ -4516,6 +4532,14 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
 
 BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_captures) {
     auto* game = createHubOwnedGame();
+    const auto* sceneType = runtime.getTypeByName("game.Scene")->asClassType();
+    BOOST_REQUIRE(sceneType != nullptr);
+    for (const auto* name : {"createEntity", "createEntityByName", "createTextByNameEntity"}) {
+        const auto* method = sceneType->getMethod(name);
+        BOOST_REQUIRE(method != nullptr);
+        BOOST_TEST(method->asScriptMethod() != nullptr);
+    }
+
     const auto declarations = compile(
         "declareSceneRequests",
         "class SceneRequests\ncompleted = 0\n"
@@ -4580,6 +4604,35 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
         *runtime.getTypeByName("SceneRequests")->asClassType(), requestsValue.getObjectValue()
     );
     BOOST_TEST(requests->getMemberValue("completed").getValue().getIntegerValue() == 3);
+
+    auto& logger = log::getLogger();
+    logger.flush();
+    const auto previousLevel = logger.getLogLevel();
+    const auto sinkId = logger.createMemorySink();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        logger.removeSink(sinkId);
+        logger.setLogLevel(previousLevel);
+    };
+
+    logger.setLogLevel(LogLevel::Warning);
+    auto* sink = static_cast<MemorySink*>(logger.getSink(sinkId));
+    BOOST_REQUIRE(sink != nullptr);
+    generated::game::game_Scene target(*virtualMachine, first->getSceneObject());
+    game->getCurrentContext()->reset(second, nullptr);
+    target.invokeCreateEntityByName(*virtualMachine, "missing.entity", 8.0f, 80.0f, 0);
+    target.invokeCreateTextByNameEntity(*virtualMachine, "missing.entity", 9.0f, 90.0f, 0, "missing text");
+    BOOST_TEST(game->getCurrentContext()->getScene() == second);
+    polls = 0;
+    game->setExitHandler({}, [&polls] { return ++polls > 2; });
+    game->run();
+    auto firstCount = NomadIndex{0};
+    first->forEachEntities([&firstCount](Entity*) { ++firstCount; });
+    BOOST_TEST(firstCount == 7U);
+    logger.flush();
+    BOOST_TEST(std::ranges::count_if(sink->getEntries(), [](const LogEntry& entry) {
+        return entry.level == LogLevel::Warning &&
+            entry.message.find("Function 'missing.entity' not found. Cannot create entity.") != NomadString::npos;
+    }) == 2);
 }
 
 BOOST_AUTO_TEST_CASE(queued_scene_initializers_preserve_captures_and_run_before_post_create) {
@@ -4758,6 +4811,10 @@ fun enqueue target:game.Scene label:string
     target.createEntityThen requestX requestY requestLayer (makeInitializer label) (makeCompletion label)
     label = "changed after queuing"
 end
+fun enqueueSimple target:game.Scene label:string
+    target.createEntity requestX requestY requestLayer (makeInitializer label)
+    label = "changed after queuing"
+end
 fun enqueueThen target:game.Scene label:string
     target.createEntityThen 4.0 8.0 1 fun
         this.name = label
@@ -4787,19 +4844,29 @@ end
     label.setStringValue("captured");
     virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueue"), {sceneValue, label});
     virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueueThen"), {sceneValue, label});
-    BOOST_TEST(evaluations == std::vector<NomadInteger>({1, 2, 3, 4, 5}), boost::test_tools::per_element());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueueSimple"), {sceneValue, label});
+    BOOST_TEST(
+        evaluations == std::vector<NomadInteger>({1, 2, 3, 4, 5, 2, 3, 4, 5}),
+        boost::test_tools::per_element()
+    );
     BOOST_TEST(scene->getEntityById(1) == nullptr);
     BOOST_TEST(scene->getEntityById(2) == nullptr);
+    BOOST_TEST(scene->getEntityById(3) == nullptr);
     polls = 0;
     game->setExitHandler({}, [&] {
-        return ++polls > 16 || (scene->getEntityById(1) != nullptr && scene->getEntityById(2) != nullptr);
+        return ++polls > 16 || scene->getEntityById(3) != nullptr;
     });
     game->run();
     const auto* first = scene->getEntityById(1);
     const auto* second = scene->getEntityById(2);
+    const auto* third = scene->getEntityById(3);
     BOOST_REQUIRE(first != nullptr);
     BOOST_REQUIRE(second != nullptr);
-    BOOST_TEST(evaluations == std::vector<NomadInteger>({1, 2, 3, 4, 5, 6, 7, 8, 9}), boost::test_tools::per_element());
+    BOOST_REQUIRE(third != nullptr);
+    BOOST_TEST(
+        evaluations == std::vector<NomadInteger>({1, 2, 3, 4, 5, 2, 3, 4, 5, 6, 7, 8, 9, 6}),
+        boost::test_tools::per_element()
+    );
     BOOST_TEST(first->getName() == "captured");
     BOOST_TEST(first->getX() == 8.0f);
     BOOST_TEST(first->getY() == 14.0f);
@@ -4808,6 +4875,10 @@ end
     BOOST_TEST(second->getX() == 4.0f);
     BOOST_TEST(second->getY() == 9.0f);
     BOOST_TEST(second->getLayer() == 1);
+    BOOST_TEST(third->getName() == "captured");
+    BOOST_TEST(third->getX() == 8.0f);
+    BOOST_TEST(third->getY() == 13.0f);
+    BOOST_TEST(third->getLayer() == 2);
 }
 
 BOOST_AUTO_TEST_CASE(canceling_queued_scene_initializers_releases_their_captured_values) {

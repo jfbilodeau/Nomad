@@ -7315,6 +7315,57 @@ No manual gameplay validation was performed.
 Stop after this language and ID increment for review. The reviewed creation
 convenience wrappers remain paused until then.
 
+##### Source creation convenience wrappers
+
+The user approved resuming the five reviewed creation conveniences after the
+present-field increment.
+
+- Implement game.createScene and game.createSceneByName in ordinary Nomad by
+  calling their existing callback-capable forms with game.SceneCallback.empty.
+  Preserve their inferred int result, immediate allocated ID, native exact-name
+  lookup and existing missing-name/unbound-initializer errors.
+- Implement Scene.createEntity, Scene.createEntityByName, and
+  Scene.createTextByNameEntity as ordinary receiver methods over
+  createEntityThen, createEntityByNameThen, and createTextEntityAndThen,
+  respectively, using game.EntityCallback.empty for the omitted post-create
+  callback.
+- Remove only the two VM-taking Game convenience methods and three native
+  Scene convenience bindings. Preserve native core creation/queue APIs,
+  callback-capable bindings, resource ownership, receiver selection, and
+  initializer/post-create timing. Do not add a lookup/discovery API or duplicate
+  callback/queue behavior.
+- Preserve public script names, signatures, descriptions, argument evaluation,
+  captures, exact private lookup keys, error logging, and detached-reference
+  behavior. Native hosts can use existing core creation APIs or generated
+  convenience invocations; no compatibility bridge is retained.
+- Treat a source empty delegate as an omitted post-create callback at the two
+  shared native queue entry points. Previously those paths recognized only
+  null references and would try to invoke the empty delegate object passed by
+  the new wrappers. Empty scene initializers retain the documented unbound
+  initializer fault, rather than being accepted as optional callbacks.
+- Exercise the source wrappers through the existing queued creation, exact-name,
+  native/generated host, and failure regressions. Extend argument-order
+  coverage to the no-post-create source receiver wrapper.
+
+Validation:
+
+- Existing bindings, game-callbacks, and game-startup CTests passed directly
+  before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Nine focused cases passed with 243 assertions, including direct calls through
+  all three Scene convenience wrappers after receiver removal.
+- Seven selected CTest groups passed: audio, bindings, tooling, game-state,
+  game-storage, game-callbacks, and game-startup.
+- The real package-smoke project check, game binding freshness, exported grammar
+  regeneration, documentation staging, and strict MkDocs passed. The generated
+  reference retains the public signatures and descriptions.
+
+No manual gameplay validation was performed.
+
+Stop after these wrappers for review. Next review the remaining Scene tile-map
+metadata and operations, agreeing their source/member shape before migration.
+Broader typed-color APIs and service policy remain separate work.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

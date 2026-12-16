@@ -5946,11 +5946,8 @@ const nomad::BindingType& foreignTypeContract14() {
         },
         {
             {"addAnimatedTile", {"string", "int", "int"}, "void"},
-            {"createEntity", {"float", "float", "int", "game.EntityCallback"}, "void"},
-            {"createEntityByName", {"string", "float", "float", "int"}, "void"},
             {"createEntityByNameThen", {"string", "float", "float", "int", "game.EntityCallback"}, "void"},
             {"createEntityThen", {"float", "float", "int", "game.EntityCallback", "game.EntityCallback"}, "void"},
-            {"createTextByNameEntity", {"string", "float", "float", "int", "string"}, "void"},
             {"createTextEntity", {"float", "float", "int", "string", "game.EntityCallback"}, "void"},
             {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.EntityCallback"}, "void"},
             {"loadInputMapping", {"string"}, "void"},
@@ -5990,8 +5987,6 @@ const nomad::BindingHub& foreignHubContract1() {
             {"volume", "float", true, true},
         },
         {
-            {"createScene", {"game.SceneCallback"}, "int"},
-            {"createSceneByName", {"string"}, "int"},
             {"createSceneByNameThen", {"string", "game.SceneCallback"}, "int"},
             {"createSceneThen", {"game.SceneCallback", "game.SceneCallback"}, "int"},
             {"isInScene", {}, "bool"},

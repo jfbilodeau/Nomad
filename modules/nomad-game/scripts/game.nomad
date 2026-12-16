@@ -20,7 +20,9 @@ open hub game
     ## - function: Function that initializes the scene in its scene context.
     ##
     ## The allocated scene ID. Creation and initialization are queued.
-    foreign fun createScene function:game.SceneCallback return int
+    fun createScene function:game.SceneCallback
+        return game.createSceneThen function game.SceneCallback.empty
+    end
 
     ## Creates a new scene using an exact script-function name.
     ## Missing names are logged and raise a runtime error.
@@ -28,7 +30,9 @@ open hub game
     ## - functionName: Exact name of the function that initializes the scene.
     ##
     ## The allocated scene ID. Creation and initialization are queued.
-    foreign fun createSceneByName functionName:string return int
+    fun createSceneByName functionName:string
+        return game.createSceneByNameThen functionName game.SceneCallback.empty
+    end
 
     ## Creates a scene by name and executes a function after its initializer.
     ## Missing initializer names are logged and raise a runtime error.

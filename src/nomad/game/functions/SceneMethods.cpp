@@ -45,43 +45,6 @@ void bindGameSceneMembers(Runtime& runtime) {
         }
     });
 
-    bindSceneMethod("createEntity", [](VirtualMachine* machine) {
-        auto& scene = machine->getThisAs<SceneObject>()->getScene();
-        scene.getGame()->addEntityToScene(
-            scene.getId(),
-            ClosureRef(machine->getParameter(3).asObject<Closure>()),
-            machine->getFloatParameter(0),
-            machine->getFloatParameter(1),
-            0.0,
-            0.0,
-            machine->getIntegerParameter(2),
-            ""
-        );
-    });
-
-    bindSceneMethod("createEntityByName", [](VirtualMachine* machine) {
-        auto& scene = machine->getThisAs<SceneObject>()->getScene();
-        auto* game = scene.getGame();
-        const auto& functionName = machine->getStringParameter(0)->getString();
-        const auto functionId = game->getFunctionId(functionName);
-        if (functionId.isInvalid()) {
-            log::warning("Function '" + functionName + "' not found. Cannot create entity.");
-
-            return;
-        }
-
-        game->addEntityToScene(
-            scene.getId(),
-            machine->createClosure(game->getRuntime(), functionId),
-            machine->getFloatParameter(1),
-            machine->getFloatParameter(2),
-            0.0,
-            0.0,
-            machine->getIntegerParameter(3),
-            ""
-        );
-    });
-
     bindSceneMethod("createEntityByNameThen", [](VirtualMachine* machine) {
         auto& scene = machine->getThisAs<SceneObject>()->getScene();
         auto* game = scene.getGame();
@@ -122,29 +85,6 @@ void bindGameSceneMembers(Runtime& runtime) {
             machine->getIntegerParameter(2),
             "",
             std::move(callback)
-        );
-    });
-
-    bindSceneMethod("createTextByNameEntity", [](VirtualMachine* machine) {
-        auto& scene = machine->getThisAs<SceneObject>()->getScene();
-        auto* game = scene.getGame();
-        const auto& functionName = machine->getStringParameter(0)->getString();
-        const auto functionId = game->getFunctionId(functionName);
-        if (functionId.isInvalid()) {
-            log::warning("Function '" + functionName + "' not found. Cannot create entity.");
-
-            return;
-        }
-
-        game->addEntityToScene(
-            scene.getId(),
-            machine->createClosure(game->getRuntime(), functionId),
-            machine->getFloatParameter(1),
-            machine->getFloatParameter(2),
-            0.0,
-            0.0,
-            machine->getIntegerParameter(3),
-            machine->getStringParameter(4)->getString()
         );
     });
 

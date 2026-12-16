@@ -77,36 +77,6 @@ void Game::initGameFunctions() {
 
 }
 
-NomadInteger Game::createScene(
-    VirtualMachine& machine,
-    const generated::game::game_SceneCallback& function
-) {
-    auto initClosure = function.getClosure();
-    if (initClosure == nullptr) {
-        machine.fault("Scene initializer is unbound");
-    }
-
-    const auto& functionName = initClosure->getFunction()->getQualifiedName();
-
-    return createScene(functionName, std::move(initClosure));
-}
-
-NomadInteger Game::createSceneByName(
-    VirtualMachine& machine,
-    const NomadString& functionName
-) {
-    const auto functionId = getFunctionId(functionName);
-    if (functionId.isInvalid()) {
-        const auto message = "Function for scene '" + functionName + "' not found";
-        log::error(message);
-        machine.fault(message);
-    }
-
-    auto initClosure = machine.createClosure(m_runtime, functionId);
-
-    return createScene(functionName, std::move(initClosure));
-}
-
 NomadInteger Game::createSceneByNameThen(
     VirtualMachine& machine,
     const NomadString& functionName,
@@ -131,7 +101,7 @@ NomadInteger Game::createSceneThen(
 ) {
     auto initClosure = function.getClosure();
     auto postCreateClosure = postCreateFunction.getClosure();
-    if (initClosure == nullptr) {
+    if (initClosure == nullptr || initClosure->isEmpty()) {
         machine.fault("Scene initializer is unbound");
     }
 

@@ -193,14 +193,6 @@ public:
         ClosureRef initClosure,
         ClosureRef postCreateClosure = nullptr
     );
-    [[nodiscard]] NomadInteger createScene(
-        VirtualMachine& machine,
-        const generated::game::game_SceneCallback& function
-    );
-    [[nodiscard]] NomadInteger createSceneByName(
-        VirtualMachine& machine,
-        const NomadString& functionName
-    );
     [[nodiscard]] NomadInteger createSceneByNameThen(
         VirtualMachine& machine,
         const NomadString& functionName,

@@ -617,6 +617,9 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
         "fun afterCreatedScene\n"
         "assert game.isInScene\nassert game.scene.z == 17\n"
         "observeSceneCreation 2\nsystem.exit\nend\n"
+        "fun createWithEmptyInitializer\nreturn game.createScene game.SceneCallback.empty\nend\n"
+        "fun createThenWithEmptyInitializer\n"
+        "return game.createSceneThen game.SceneCallback.empty game.SceneCallback.empty\nend\n"
     );
     selectDummyDrivers();
     const auto host = createGameHost(directory, NomadConfiguration::parse("[game]\ndebug = false\n"));
@@ -642,9 +645,10 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
         compilation.succeeded(),
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
-    const auto* createScene = runtime.getNativeFunction("game.createScene");
+    const auto* createScene = runtime.getScriptFunction(runtime.getScriptFunctionId("game.createScene"));
     const auto* createSceneThen = runtime.getNativeFunction("game.createSceneThen");
     BOOST_REQUIRE(createScene != nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.createScene") == nullptr);
     BOOST_REQUIRE(createSceneThen != nullptr);
     BOOST_TEST(createScene->getReturnType() == runtime.getIntegerType());
     BOOST_REQUIRE(createScene->getParameters().size() == 1U);
@@ -664,6 +668,15 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
         NomadException,
         reportsUnbound
     );
+    const Interpreter interpreter(*machine);
+    for (const auto* name : {"createWithEmptyInitializer", "createThenWithEmptyInitializer"}) {
+        BOOST_CHECK_EXCEPTION(
+            (void)interpreter.runFunction(runtime.getScriptFunctionId(name), {}),
+            NomadException,
+            reportsUnbound
+        );
+    }
+
     ClosureRef initializerClosure;
     ClosureRef postCreateClosure;
     auto firstId = NOMAD_INVALID_ID;
@@ -674,7 +687,7 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
         postCreateClosure = caller.createClosure(&runtime, runtime.getScriptFunctionId("afterCreatedScene"));
         const generated::game::game_SceneCallback initializer(caller, initializerClosure);
         const generated::game::game_SceneCallback postCreate(caller, postCreateClosure);
-        firstId = toNomadId(bindings.invokeCreateSceneThen(caller, initializer, unbound));
+        firstId = toNomadId(bindings.invokeCreateScene(caller, initializer));
         secondId = toNomadId(bindings.invokeCreateSceneThen(caller, initializer, postCreate));
     }
 
@@ -752,6 +765,9 @@ BOOST_AUTO_TEST_CASE(source_named_scene_creation_preserves_exact_lookup_and_queu
         compilation.succeeded(),
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
+    const auto* named = runtime.getScriptFunction(runtime.getScriptFunctionId("game.createSceneByName"));
+    BOOST_REQUIRE(named != nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.createSceneByName") == nullptr);
     const auto* namedThen = runtime.getNativeFunction("game.createSceneByNameThen");
     BOOST_REQUIRE(namedThen != nullptr);
     BOOST_REQUIRE(namedThen->getParameters().size() == 2U);
@@ -797,7 +813,7 @@ BOOST_AUTO_TEST_CASE(source_named_scene_creation_preserves_exact_lookup_and_queu
         ).getValue().getIntegerValue());
     }
 
-    const auto thirdId = toNomadId(bindings.invokeCreateSceneByNameThen(*machine, privateKey, empty));
+    const auto thirdId = toNomadId(bindings.invokeCreateSceneByName(*machine, privateKey));
     BOOST_TEST(firstId != secondId);
     BOOST_TEST(secondId != thirdId);
     BOOST_TEST(game.getSceneById(firstId) == nullptr);

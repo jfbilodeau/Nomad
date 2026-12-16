@@ -951,6 +951,10 @@ NomadId Game::createScene(
     ClosureRef initClosure,
     ClosureRef postCreateClosure
 ) {
+    if (postCreateClosure != nullptr && postCreateClosure->isEmpty()) {
+        postCreateClosure.reset();
+    }
+
     // Generate scene ID
     const auto sceneId = getNextSceneId();
 
@@ -1017,6 +1021,10 @@ NomadId Game::addEntityToScene(
 
     if (scene == nullptr) {
         raiseError("Scene ID " + toString(sceneId) + " not found");
+    }
+
+    if (postCreateClosure != nullptr && postCreateClosure->isEmpty()) {
+        postCreateClosure.reset();
     }
 
     const auto entityId = scene->generateEntityId();
