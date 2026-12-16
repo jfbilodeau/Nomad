@@ -14,7 +14,7 @@ using ScriptObjectRef = Reference<ScriptObject>;
 
 class SceneObject final : public NomadObject {
 public:
-    explicit SceneObject(Scene& scene);
+    explicit SceneObject(Scene& scene, NomadId id);
     SceneObject(const SceneObject&) = delete;
     SceneObject& operator=(const SceneObject&) = delete;
     ~SceneObject() override;

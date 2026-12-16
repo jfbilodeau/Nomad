@@ -4166,6 +4166,16 @@ returns the current reference through the generated Game adapter and raises
 `gameHub::invokeScene(machine)` and the `game_Scene` handle. Calls through the
 source game hub require its active native Game and fail after hub shutdown.
 
+Scene's read-only `id:int` property is assigned by its source constructor from
+the host-supplied ID. `Scene::getId()` and the generated
+`game_Scene::getId(machine)` read that same state. Native allocation, signed
+32-bit IDs, lookup, queued ID snapshots, event targeting, and callback context
+selection are unchanged. Retained references cannot read it after removal.
+
+The native `Scene(sceneId, variableMap)` overload is removed. Native hosts must
+use `Scene(game, sceneId)` with a non-null Game, compiled game declarations, and
+an attached host VM. Passing a null Game raises `NomadException`.
+
 The source Scene interface stores writable `name:string`, `z:int`, and
 `tint:Color` fields. Native accessors, name lookup, scene ordering, and rendering
 use those same values. `bindGameSceneMembers(runtime)` binds the remaining

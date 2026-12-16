@@ -992,17 +992,6 @@ BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)
     BOOST_TEST(scene.getEntityById(2) == nullptr);
 }
 
-BOOST_AUTO_TEST_CASE(scene_rejects_invalid_animated_tile_ranges)
-{
-    VariableMap variableMap;
-    Scene scene(1, &variableMap);
-
-    BOOST_TEST(!scene.addAnimatedTile("missing", 4, 1));
-    BOOST_TEST(!scene.addAnimatedTile("", 4, 1));
-    BOOST_TEST(!scene.addAnimatedTile("missing", 0, 1));
-    BOOST_TEST(!scene.addAnimatedTile("missing", 4, 0));
-}
-
 BOOST_AUTO_TEST_CASE(animated_tile_resolves_frames_at_the_configured_update_interval)
 {
     const AnimatedTileDefinition animation{1408, 4, 2, 10};

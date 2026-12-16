@@ -161,6 +161,17 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Scene identity
+
+Typed `game.Scene` references expose a read-only `id:int` property. It is the
+same ID returned when the scene was queued for creation. Reading an explicit
+reference does not select the scene or change the execution context.
+
+Use `game.scene.id` for the current scene. Outside a scene context, `game.scene`
+still raises a runtime error. An integer ID snapshot remains a number after
+removal; accessing `id` through a removed Scene reference raises a runtime error.
+Native allocation and queued ID snapshots are unchanged.
+
 ## Entity identity
 
 Typed `game.Entity` references expose a read-only `id:int` property. The ID is

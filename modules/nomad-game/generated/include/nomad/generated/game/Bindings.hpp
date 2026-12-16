@@ -1236,7 +1236,8 @@ public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
     [[nodiscard]] static game_Scene create(
-        nomad::VirtualMachine& machine
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger idArgument
     );
     [[nodiscard]] nomad::NomadInteger getCameraFollowEntityId(
         nomad::VirtualMachine& machine
@@ -1258,6 +1259,13 @@ public:
     void setCameraYValue(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getIdValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setIdValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
     );
     [[nodiscard]] nomad::NomadString getName(
         nomad::VirtualMachine& machine
@@ -1294,6 +1302,9 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
+    [[nodiscard]] nomad::NomadInteger getId(
+        nomad::VirtualMachine& machine
+    ) const;
     void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& tileNameArgument,

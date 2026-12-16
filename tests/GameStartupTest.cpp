@@ -598,7 +598,7 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_does_not_allow_direct_scene_construc
         ModuleMode::Analysis
     );
     const auto compilation = host->compileSources(
-        SourceBatch{{{"constructScene", {"construct-scene.nomad", "return new game.Scene\n"}}}, {}},
+        SourceBatch{{{"constructScene", {"construct-scene.nomad", "return new game.Scene 1\n"}}}, {}},
         CompilationTarget::Analysis
     );
     BOOST_TEST(!compilation.succeeded());

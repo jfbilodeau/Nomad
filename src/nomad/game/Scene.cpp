@@ -19,18 +19,8 @@ namespace nomad {
 
 Scene::Scene(Game* game, const NomadId sceneId):
     m_game(game),
-    m_sceneObject(SceneObjectRef::adopt(new SceneObject(*this))),
-    m_id (sceneId),
+    m_sceneObject(SceneObjectRef::adopt(new SceneObject(*this, sceneId))),
     m_variables(game->getSceneVariables())
-{
-    initializePhysicsLayers();
-}
-
-Scene::Scene(const NomadId sceneId, const VariableMap* variableMap):
-    m_game(nullptr),
-    m_sceneObject(SceneObjectRef::adopt(new SceneObject(*this))),
-    m_id(sceneId),
-    m_variables(variableMap)
 {
     initializePhysicsLayers();
 }
@@ -71,7 +61,10 @@ SceneObject* Scene::getSceneObject() const {
 }
 
 NomadId Scene::getId() const {
-    return m_id;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+
+    return toNomadId(object.getId(machine));
 }
 
 void Scene::setName(const NomadString& name) {
@@ -900,7 +893,7 @@ void Scene::dispatchEvent(const DelegateDispatch& dispatch) {
         return;
     }
 
-    if (dispatch.sceneId == m_id || dispatch.sceneId == NOMAD_INVALID_ID) {
+    if (dispatch.sceneId == getId() || dispatch.sceneId == NOMAD_INVALID_ID) {
         for (const auto& layer : m_layers) {
             if (dispatch.layerId == layer.number || dispatch.layerId == NOMAD_INVALID_ID)     {
                 for (const auto& entity : layer.entities) {
@@ -923,7 +916,6 @@ void Scene::triggerUserEvent(const NomadString &name) {
     for (const auto& entity: m_entities) {
         entity->triggerUserEvent(name);
     }
-    // m_game->triggerSceneEvent(m_id, name);
 }
 
 void Scene::triggerEventLayer(const NomadString &name, const NomadInteger layer) {

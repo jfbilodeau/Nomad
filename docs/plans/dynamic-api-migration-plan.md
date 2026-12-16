@@ -7213,6 +7213,49 @@ handling its native-only constructor without duplicate identity state. The
 reviewed creation convenience wrappers and broader service APIs remain later
 increments.
 
+##### Source-owned Scene IDs
+
+The user approved removing the game-less Scene overload after review found
+only two repository callers, both tests, and using the same read-only source
+identity pattern as Entity.
+
+- Store the host-assigned ID in a private Nomad field initialized with
+  system.INVALID_ID, assigned by the private constructor, and exposed by an
+  ordinary read-only id:int getter. Pass the native construction ID directly
+  into SceneObject and the source constructor before any getter is used.
+- Remove Scene's duplicate C++ ID field. Native getId and direct event filtering
+  read the source state through generated bindings. Preserve native signed
+  32-bit allocation, Game lookup, queues, callback context, and ownership.
+- Remove Scene(sceneId, VariableMap*) rather than introducing fallback identity
+  storage or a separate runtime. Keep Scene(Game*, sceneId); reject null Game
+  explicitly before field storage or Game-dependent members are initialized.
+  Move the animated-tile range regression to the existing Game fixture and
+  replace the game-less Entity test with Scene null-Game rejection coverage.
+- Preserve ordinary source initialization, private constructor failure cleanup,
+  explicit receiver independence, and removal/shutdown errors. Internal source
+  construction cases supply IDs; public direct construction remains private.
+- Focused coverage exercises source-only Scene IDs, native boundary values,
+  read-only assignment rejection, actual queued allocation/lookup/removal,
+  generated/interpreter reads, missing-scene behavior, and detached references.
+
+Validation:
+
+- Existing game-storage, game-callbacks, and game-startup CTests passed directly
+  before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Eleven focused cases passed with 175 assertions.
+- Seven selected CTest groups passed: audio, bindings, tooling, game-state,
+  game-storage, game-callbacks, and game-startup.
+- The real package-smoke project check, game binding freshness, exported grammar
+  regeneration, documentation staging, and strict MkDocs passed.
+
+No manual gameplay validation was performed.
+
+Stop after this increment for review. Next migrate the reviewed scene/entity
+creation convenience functions into Nomad wrappers over the existing callback-
+capable primitives, preserving exact name lookup and deferred execution. Broader
+typed-color APIs, tile-map interfaces, and service policy remain separate work.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

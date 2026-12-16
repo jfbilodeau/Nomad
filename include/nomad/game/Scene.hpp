@@ -52,8 +52,6 @@ struct AnimatedTileDefinition {
 class Scene {
 public:
     explicit Scene(Game* game, NomadId sceneId);
-    // Creates a scene with explicit variables for tests and tools that do not initialize Game.
-    Scene(NomadId sceneId, const VariableMap* variableMap);
     Scene(const Scene& other) = delete;
     ~Scene();
 
@@ -275,7 +273,6 @@ private: // methods
 private: // data
     Game* m_game;
     SceneObjectRef m_sceneObject;
-    NomadId m_id = NOMAD_INVALID_ID;
     NomadInteger m_frameNumber = 0;
 
     VariableList m_variables;

@@ -1075,6 +1075,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     auto* game = createHubOwnedGame();
     const auto firstInitializer = compile("initializeFirstScene", "global.firstScene = game.scene");
     const auto secondInitializer = compile("initializeSecondScene", "global.secondScene = game.scene");
+    compile("readSceneIdentity", "fun readSceneId target:game.Scene\nreturn target.id\nend\n");
     runtime.initializeScripts();
     const auto firstId = game->createScene("first", virtualMachine->createClosure(&runtime, firstInitializer));
     const auto secondId = game->createScene("second", virtualMachine->createClosure(&runtime, secondInitializer));
@@ -1098,6 +1099,19 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     generated::game::game_Scene firstHandle(*virtualMachine, firstValue.getObjectValue());
     generated::game::game_Scene secondHandle(*virtualMachine, secondValue.getObjectValue());
     const Interpreter interpreter(*virtualMachine);
+    const auto idSnapshot = firstHandle.getId(*virtualMachine);
+    BOOST_TEST(idSnapshot == firstId);
+    BOOST_TEST(secondHandle.getId(*virtualMachine) == secondId);
+    auto* secondScene = game->getSceneById(secondId);
+    game->getCurrentContext()->reset(secondScene, nullptr);
+    BOOST_TEST(interpreter.runFunction(
+        runtime.getScriptFunctionId("readSceneId"),
+        {&firstReference, 1}
+    ).getValue().getIntegerValue() == firstId);
+    BOOST_TEST(game->getCurrentContext()->getScene() == secondScene);
+    InterpreterContext inspection(interpreter);
+    BOOST_REQUIRE(interpreter.execute("game.scene.id", inspection));
+    BOOST_TEST(inspection.getResult()->getValue().getIntegerValue() == secondId);
     const auto remove = runtime.resolveMethod(type, "removeSelf", {});
     const auto pause = runtime.resolveMethod(type, "pauseAll", {});
     BOOST_REQUIRE(remove.isResolved());
@@ -1133,6 +1147,8 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         return NomadStringView(error.what()).find("Stored property receiver has no matching field storage") !=
             NomadStringView::npos;
     };
+    BOOST_TEST(idSnapshot == firstId);
+    BOOST_CHECK_EXCEPTION((void)firstHandle.getId(*virtualMachine), NomadException, reportsMissingComputedState);
     BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsMissingStoredState);
     BOOST_CHECK_EXCEPTION(
         firstHandle.setTint(*virtualMachine, generated::game::Color::create(*virtualMachine, 0)),
@@ -1153,6 +1169,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         reportsRemovedScene
     );
     BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsMissingStoredState);
+    BOOST_CHECK_EXCEPTION((void)secondHandle.getId(*virtualMachine), NomadException, reportsMissingComputedState);
     BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsMissingComputedState);
     BOOST_CHECK_EXCEPTION(
         secondHandle.invokeCameraFollow(*virtualMachine, 1),
@@ -1199,7 +1216,9 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
     BOOST_REQUIRE(constructor != NomadString::npos);
     const auto headerEnd = source.find('\n', constructor);
     BOOST_REQUIRE(headerEnd != NomadString::npos);
-    source.insert(headerEnd + 1,
+    source.insert(
+        headerEnd + 1,
+        "            assert this.id == system.INVALID_ID\n"
         "            this.cameraY = this.cameraX + 2.0\n"
         "            recordSceneConstruction this.cameraX\n"
     );
@@ -1220,6 +1239,8 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
         Scene first(game.get(), 1);
         Scene second(game.get(), 2);
         BOOST_TEST(constructions == 2);
+        BOOST_TEST(first.getId() == 1);
+        BOOST_TEST(second.getId() == 2);
         BOOST_TEST(first.getCameraX() == 6.25f);
         BOOST_TEST(first.getCameraY() == 8.25f);
         first.setCameraPosition(15.0f, 25.0f);
@@ -1245,7 +1266,7 @@ BOOST_AUTO_TEST_CASE(plain_scene_camera_members_use_nomad_state_without_a_native
         "game.Scene",
         "scenes.cameraState",
         "fun createCameraState\n"
-        "target = new game.Scene\n"
+        "target = new game.Scene 73\nassert target.id == 73\n"
         "assert target.cameraFollowEntityId == system.INVALID_ID\n"
         "target.cameraFollow 17\nassert target.cameraFollowEntityId == 17\n"
         "target.cameraX = 4.5\nassert target.cameraY == 0.0\n"
@@ -1280,7 +1301,7 @@ BOOST_AUTO_TEST_CASE(plain_scene_scalar_state_and_color_components_work_without_
         "game.Scene",
         "scenes.scalarState",
         "fun createScalarState\n"
-        "first = new game.Scene\nsecond = new game.Scene\n"
+        "first = new game.Scene 1\nsecond = new game.Scene 2\n"
         "first.name = \"source scene\"\nfirst.z = -43\n"
         "first.tint = new Color (color.rgba 1 2 3 4)\n"
         "copied = first.tint\ncopied.alphaFloat = 0.5\n"
@@ -1427,16 +1448,51 @@ BOOST_AUTO_TEST_CASE(native_scene_field_layouts_do_not_expand_after_creation) {
     BOOST_TEST(interpreter.runObjectMethod(freshReference, initializer, {}).getValue().getIntegerValue() == 42);
 }
 
-BOOST_AUTO_TEST_CASE(native_entity_requires_a_game_backed_scene) {
-    VariableMap variables;
-    Scene scene(1, &variables);
+BOOST_AUTO_TEST_CASE(native_scene_requires_a_game) {
     BOOST_CHECK_EXCEPTION(
-        static_cast<void>(Entity(scene, &variables, 1, 0.0f, 0.0f, 0)),
+        static_cast<void>(Scene(nullptr, 1)),
         NomadException,
         [](const NomadException& error) {
-            return NomadString(error.what()).find("scene must belong to a Game") != NomadString::npos;
+            return NomadStringView(error.what()).find("Cannot create Scene: a Game is required") !=
+                NomadStringView::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(native_scene_rejects_invalid_animated_tile_ranges) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    BOOST_TEST(!scene.addAnimatedTile("missing", 4, 1));
+    BOOST_TEST(!scene.addAnimatedTile("", 4, 1));
+    BOOST_TEST(!scene.addAnimatedTile("missing", 0, 1));
+    BOOST_TEST(!scene.addAnimatedTile("missing", 4, 0));
+}
+
+BOOST_AUTO_TEST_CASE(native_scene_id_is_read_only_source_state_and_preserves_boundary_values) {
+    auto game = createGame();
+    runtime.initializeScripts();
+    for (const auto id : {
+        std::numeric_limits<NomadId>::min(),
+        std::numeric_limits<NomadId>::max()
+    }) {
+        Scene scene(game.get(), id);
+        const generated::game::game_Scene handle(*virtualMachine, scene.getSceneObject());
+        BOOST_TEST(handle.getId(*virtualMachine) == static_cast<NomadInteger>(id));
+        BOOST_TEST(scene.getId() == id);
+    }
+
+    auto compiler = runtime.createCompiler();
+    CompilerContext context(compiler.get());
+    compiler->registerSources(&context, {{{
+        "writeSceneId", {"write-scene-id.nomad",
+            "fun changeSceneId target:game.Scene\ntarget.id = 99\nend\n"
+        }
+    }}, {}});
+    BOOST_TEST(!compiler->compileFunctions(&context));
+    const auto error = context.getFirstError();
+    BOOST_REQUIRE(error.has_value());
+    BOOST_TEST(error->message.find("read-only") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_identity) {
