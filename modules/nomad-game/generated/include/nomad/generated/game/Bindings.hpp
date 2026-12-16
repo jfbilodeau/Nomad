@@ -53,6 +53,7 @@ class AudioCompletion;
 class PhysicsCollisionHandler;
 class game_EntityCallback;
 class game_SceneCallback;
+class game_SelectPredicate;
 
 enum class BodyShape : nomad::NomadInteger {
     None = 1LL,
@@ -1413,6 +1414,10 @@ public:
     void invokeRemoveSelf(
         nomad::VirtualMachine& machine
     );
+    [[nodiscard]] nomad::Array1dObjectRef invokeSelect(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_SelectPredicate& predicateArgument
+    );
     void invokeSetCameraPosition(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
@@ -1575,6 +1580,10 @@ public:
     ) const;
     [[nodiscard]] ::nomad::generated::game::game_Scene invokeScene(
         nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::Array1dObjectRef invokeSelect(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_SelectPredicate& predicateArgument
     ) const;
 };
 
@@ -1777,6 +1786,27 @@ public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
     void invoke(
         nomad::VirtualMachine& machine
+    ) const;
+};
+
+class game_SelectPredicate final : public nomad::CallbackTypeWrapper {
+public:
+    explicit game_SelectPredicate(
+        nomad::VirtualMachine& machine
+    );
+    game_SelectPredicate(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    game_SelectPredicate(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::NomadBoolean invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_Entity& entityArgument
     ) const;
 };
 
@@ -2655,6 +2685,31 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::Array1dObjectRef, Receiver&, const ::nomad::generated::game::game_SelectPredicate&>
+    static void bindSelect(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getMethodBinding(9).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue predicateArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto predicateArgument = ::nomad::generated::game::game_SelectPredicate(
+                *machine,
+                predicateArgumentValue
+            );
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>(), predicateArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
         requires nomad::binding::ForeignCallback<Function, void, Receiver&>
     static void bindUnpauseAll(
         nomad::Runtime& runtime,
@@ -2662,7 +2717,7 @@ public:
     ) {
         nomad::binding::requireForeignCallback(function);
         const auto& adapter = bind(runtime);
-        const auto id = adapter.getMethodBinding(9).id;
+        const auto id = adapter.getMethodBinding(10).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
             std::invoke(function, *machine->getThisAs<Receiver>());
@@ -3012,6 +3067,31 @@ public:
         });
     }
 
+    template<typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::Array1dObjectRef, const ::nomad::generated::game::game_SelectPredicate&>
+    static void bindSelect(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getFunctionId(7);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue predicateArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto predicateArgument = ::nomad::generated::game::game_SelectPredicate(
+                *machine,
+                predicateArgumentValue
+            );
+            auto returnValue = std::invoke(function, predicateArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
 };
 
 template<typename Native>
@@ -3052,6 +3132,10 @@ concept GameHubImplementation = std::destructible<Native> &&
         requires (
             requires { static_cast<::nomad::generated::game::game_Scene (Native::*)(nomad::VirtualMachine&)>(&Native::scene); } ||
             requires { static_cast<::nomad::generated::game::game_Scene (Native::*)(nomad::VirtualMachine&) const>(&Native::scene); }
+        );
+        requires (
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::game_SelectPredicate&)>(&Native::select); } ||
+            requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::game_SelectPredicate&) const>(&Native::select); }
         );
     };
 
@@ -3290,6 +3374,25 @@ void bindGameHubMembers(nomad::Runtime& runtime) {
             auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
             auto returnValue = receiver.scene(*machine);
             const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto id = adapter.getFunctionId(7);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            auto& receiver = GameHubInstance<Native>::getInstance(*machine->getRuntime()).getNative();
+            const nomad::InterpreterValue predicateArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto predicateArgument = ::nomad::generated::game::game_SelectPredicate(
+                *machine,
+                predicateArgumentValue
+            );
+            auto returnValue = receiver.select(*machine, predicateArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
             nomad::RuntimeValue result;
             callable->getReturnType()->copyValue(&value.getValue(), &result);
@@ -4367,6 +4470,11 @@ public:
         nomad::VirtualMachine& machine,
         const game_Scene& receiver
     );
+    static nomad::Array1dObjectRef invokeSelect(
+        nomad::VirtualMachine& machine,
+        const game_Scene& receiver,
+        const ::nomad::generated::game::game_SelectPredicate& predicateArgument
+    );
     static void invokeUnpauseAll(
         nomad::VirtualMachine& machine,
         const game_Scene& receiver
@@ -4431,6 +4539,10 @@ public:
     );
     static ::nomad::generated::game::game_Scene invokeScene(
         nomad::VirtualMachine& machine
+    );
+    static nomad::Array1dObjectRef invokeSelect(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_SelectPredicate& predicateArgument
     );
 };
 
@@ -4564,6 +4676,7 @@ struct DeferredTypes {
     const nomad::Type* physicsCollisionHandler;
     const nomad::Type* entityCallback;
     const nomad::Type* sceneCallback;
+    const nomad::Type* selectPredicate;
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);

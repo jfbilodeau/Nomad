@@ -4235,6 +4235,31 @@ alone do not resize tile arrays. Cell sizes remain private source fields.
 Map loading, tile IDs/masks, animations, texture ownership, and physics retain
 their existing native contracts.
 
+`game.select` and `game.Scene.select` accept the source
+`game.SelectPredicate(entity:game.Entity) -> bool` signature and return the
+ordinary `game.Entity[]` array type. The former searches all Game-owned scenes;
+the latter searches its own receiver. Both include all layers and the current
+entity if it matches. Native iteration supplies candidate references before
+predicates run. Predicates execute synchronously on the caller's VM without
+implicitly resetting Game's scene/entity/other context or retaining that VM.
+
+Generated hosts use `gameHub::invokeSelect(machine, predicate)` and
+`game_Scene::invokeSelect(machine, predicate)`, returning `Array1dObjectRef`.
+Native Game hosts can use `Game::select(machine, predicate)`. Compile the
+game module sources before binding; selective hosts must include the canonical
+Entity and SelectPredicate declarations required by the query signatures.
+Scene query binding is included in `bindGameSceneMembers(runtime)`.
+Unbound predicates and unavailable Game/Scene references raise runtime errors.
+Errors propagate and release partial query storage; predicate side effects
+are not rolled back.
+
+Results retain Entity references, not native Entity or Scene ownership.
+Candidate and result membership are snapshots; replacing array entries does not
+change scene membership. Removing a native entity invalidates its reference
+even while an array retains it. See [Selecting entities](nomad-game.md#selecting-entities).
+The former ambient selection functions and both count aliases are removed;
+other context/broadcast host APIs retain their existing contracts.
+
 The game module's scene and entity references support stored fields declared by
 host-configured object scripts targeting `game.Scene` or `game.Entity`. Each
 object-script extension field starts at its type default. Scene's and Entity's

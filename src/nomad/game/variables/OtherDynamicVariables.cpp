@@ -53,18 +53,6 @@ void Game::initOtherDynamicVariables() {
         "Get the ID of the `other` entity."
     );
 
-    m_runtime->registerDynamicVariable(
-        "others.count",
-        [this](VirtualMachine* /*interpreter*/, const RuntimeValue& /*value*/) {
-            log::error("Cannot set 'other.count'");
-        },
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            value.setIntegerValue(getCurrentContext()->getOtherEntityCount());
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Returns the number of selected 'other' entities")
-    );
-
     #include "_EntityDynamicVariables.inl"
 }
 

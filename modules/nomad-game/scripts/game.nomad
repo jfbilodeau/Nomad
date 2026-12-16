@@ -81,6 +81,17 @@ open hub game
     ## Returns the current scene.
     ## Raises a runtime error outside a scene context.
     foreign fun scene return game.Scene
+
+    ## Finds matching entities across every scene and layer.
+    ## Candidates are snapshotted before predicates run, including the current entity if it matches.
+    ## Predicates run synchronously without implicitly changing the current scene or entity context.
+    ## An unbound predicate raises a runtime error.
+    ## ---
+    ## - predicate: Tests each candidate entity.
+    ##
+    ## A snapshot array of matching entity references in scene traversal order, then entity insertion order.
+    ## The references do not keep native entities or scenes alive.
+    foreign fun select predicate:game.SelectPredicate return game.Entity[]
 end
 
 ## Global sound-effect volume, automatic pause, and playback controls.

@@ -4047,6 +4047,7 @@ const nomad::BindingType& typeContract14() {
             {"loadMap", {"string", "string"}, "void"},
             {"pauseAll", {}, "void"},
             {"removeSelf", {}, "void"},
+            {"select", {"game.SelectPredicate"}, "Array1<game.Entity>"},
             {"setCameraPosition", {"float", "float"}, "void"},
             {"unpauseAll", {}, "void"},
         },
@@ -4646,6 +4647,25 @@ void game_Scene::invokeRemoveSelf(
     );
 }
 
+nomad::Array1dObjectRef game_Scene::invokeSelect(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SelectPredicate& predicateArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        predicateArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    const auto result = nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        13,
+        arguments
+    );
+
+    return nomad::getBindingArrayValue(result);
+}
+
 void game_Scene::invokeSetCameraPosition(
     nomad::VirtualMachine& machine,
     nomad::NomadFloat xArgument,
@@ -4653,7 +4673,7 @@ void game_Scene::invokeSetCameraPosition(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(13).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(14).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
@@ -4661,7 +4681,7 @@ void game_Scene::invokeSetCameraPosition(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        13,
+        14,
         arguments
     );
 }
@@ -4674,7 +4694,7 @@ void game_Scene::invokeUnpauseAll(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        14,
+        15,
         {}
     );
 }
@@ -5036,6 +5056,7 @@ const nomad::BindingHub& hubContract1() {
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "Image"},
             {"scene", {}, "game.Scene"},
+            {"select", {"game.SelectPredicate"}, "Array1<game.Entity>"},
         },
         {
         }
@@ -5253,6 +5274,18 @@ nomad::NomadBoolean gameHub::invokeIsInScene(
         machine,
         result.getValue().getObjectValue()
     );
+}
+
+nomad::Array1dObjectRef gameHub::invokeSelect(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SelectPredicate& predicateArgument
+) const {
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        predicateArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 9, arguments);
+
+    return nomad::getBindingArrayValue(result);
 }
 
 namespace {
@@ -5872,6 +5905,71 @@ void game_SceneCallback::invoke(
 
 namespace {
 
+const nomad::BindingHub& delegateContract4() {
+    static const nomad::BindingHub contract{
+        "game.SelectPredicate",
+        {
+        },
+        {
+            {"empty", "game.SelectPredicate"},
+        },
+        {
+        },
+        {
+            {"isEmpty", {"game.SelectPredicate"}, "bool"},
+            {"invoke", {"game.Entity", "game.SelectPredicate"}, "bool"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+game_SelectPredicate::game_SelectPredicate(
+    nomad::VirtualMachine& machine
+):
+    game_SelectPredicate(machine, nomad::ClosureRef{})
+{}
+
+game_SelectPredicate::game_SelectPredicate(
+    nomad::VirtualMachine& machine,
+    nomad::ClosureRef closure
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
+{}
+
+game_SelectPredicate::game_SelectPredicate(
+    nomad::VirtualMachine& machine,
+    const nomad::InterpreterValue& value
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
+{}
+
+nomad::TypeReference game_SelectPredicate::typeReference() {
+    return {"game.SelectPredicate"};
+}
+
+const nomad::HubAdapter& game_SelectPredicate::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(delegateContract4());
+}
+
+nomad::NomadBoolean game_SelectPredicate::invoke(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_Entity& entityArgument
+) const {
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        entityArgument.toValue(machine)
+    };
+    const auto result = nomad::CallbackTypeWrapper::invoke(machine, arguments);
+
+    return result.getValue().getBooleanValue();
+}
+
+namespace {
+
 const nomad::BindingType& foreignTypeContract1() {
     static const nomad::BindingType contract{
         "Audio",
@@ -6056,6 +6154,7 @@ const nomad::BindingType& foreignTypeContract14() {
             {"loadMap", {"string", "string"}, "void"},
             {"pauseAll", {}, "void"},
             {"removeSelf", {}, "void"},
+            {"select", {"game.SelectPredicate"}, "Array1<game.Entity>"},
             {"unpauseAll", {}, "void"},
         },
         {
@@ -6096,6 +6195,7 @@ const nomad::BindingHub& foreignHubContract1() {
             {"loadFont", {"string", "int"}, "Font"},
             {"loadImage", {"string"}, "Image"},
             {"scene", {}, "game.Scene"},
+            {"select", {"game.SelectPredicate"}, "Array1<game.Entity>"},
         },
         {
         }
@@ -6257,6 +6357,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(PhysicsCollisionHandler::typeReference()),
         compiler.deferType(game_EntityCallback::typeReference()),
         compiler.deferType(game_SceneCallback::typeReference()),
+        compiler.deferType(game_SelectPredicate::typeReference()),
     };
 }
 
@@ -6300,6 +6401,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)PhysicsCollisionHandler::bind(runtime);
     (void)game_EntityCallback::bind(runtime);
     (void)game_SceneCallback::bind(runtime);
+    (void)game_SelectPredicate::bind(runtime);
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
     s_moduleRuntime = &runtime;

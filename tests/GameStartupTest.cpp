@@ -483,7 +483,7 @@ BOOST_AUTO_TEST_CASE(source_scene_tilemap_dimensions_share_loading_storage_and_r
         BOOST_TEST(runtime.getDynamicVariableId(name).isInvalid());
     }
 
-    BOOST_TEST(runtime.getDynamicVariableId("select.count").isValid());
+    BOOST_TEST(runtime.getDynamicVariableId("select.count").isInvalid());
     runtime.initializeScripts();
     auto& machine = *host->getVirtualMachine();
     auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);

@@ -30,6 +30,7 @@
 namespace nomad {
 
 // Forward declarations
+class Array1dObject;
 class DebugConsole;
 class Canvas;
 class ThisEntityVariableContext;
@@ -45,6 +46,7 @@ class WindowObject;
 struct PreparedSpriteBatch;
 
 using WindowObjectRef = Reference<WindowObject>;
+using Array1dObjectRef = Reference<Array1dObject>;
 
 namespace generated::game {
 class Audio;
@@ -52,6 +54,7 @@ class Font;
 class Image;
 class game_Scene;
 class game_SceneCallback;
+class game_SelectPredicate;
 }
 
 class GameException final : public NomadException {
@@ -186,7 +189,10 @@ public:
     // The caller owns the copy placed in `returnValue` and must free it through the function's return type.
     void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
 
-    [[nodiscard]] bool executePredicate(const Closure* closure) const;
+    [[nodiscard]] Array1dObjectRef select(
+        VirtualMachine& machine,
+        const generated::game::game_SelectPredicate& predicate
+    );
 
     NomadId createScene(
         const NomadString& sceneName,
@@ -305,7 +311,6 @@ private:
     void initInputDynamicVariables();
     void initOtherDynamicVariables();
     void initOtherFontDynamicVariables();
-    void initSceneDynamicVariables() const;
     void initThisDynamicVariables();
     void initThisFontDynamicVariables();
 

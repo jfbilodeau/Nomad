@@ -938,14 +938,6 @@ void Game::executeFunction(
 //     executeFunctionInNewContext(function_id, scene, entity, returnValue);
 // }
 
-bool Game::executePredicate(const Closure* closure) const {
-    RuntimeValue return_value;
-
-    getVirtualMachine().executeFunction(closure, {}, return_value);
-
-    return return_value.getBooleanValue();
-}
-
 NomadId Game::createScene(
     const NomadString& sceneName,
     ClosureRef initClosure,
@@ -1382,7 +1374,6 @@ void Game::initDynamicVariables() {
 
     initInputDynamicVariables();
     initOtherDynamicVariables();
-    initSceneDynamicVariables();
     initThisDynamicVariables();
 }
 

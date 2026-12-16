@@ -3,6 +3,7 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/EntitySelection.hpp>
 #include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/SceneObject.hpp>
@@ -18,6 +19,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <utility>
+#include <vector>
 
 namespace nomad {
 
@@ -117,6 +119,24 @@ generated::game::game_Scene Game::scene(VirtualMachine& machine) {
     }
 
     return generated::game::game_Scene(machine, currentScene->getSceneObject());
+}
+
+Array1dObjectRef Game::select(
+    VirtualMachine& machine,
+    const generated::game::game_SelectPredicate& predicate
+) {
+    if (machine.getRuntime() != m_runtime) {
+        throw GameException("Game hub requires a caller from its Runtime");
+    }
+
+    std::vector<EntityObjectRef> candidates;
+    forEachScene([&candidates](Scene* scene) {
+        scene->forEachEntities([&candidates](Entity* entity) {
+            candidates.emplace_back(entity->getEntityObject());
+        });
+    });
+
+    return selectEntities(machine, predicate, candidates);
 }
 
 bool Game::isInScene(VirtualMachine&) const {

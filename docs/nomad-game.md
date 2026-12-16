@@ -161,6 +161,52 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Selecting entities
+
+`game.select` searches all scenes. `scene.select` on a `game.Scene` reference
+searches only that scene. Both accept `game.SelectPredicate`, a callback taking
+an explicit `entity:game.Entity` and returning `bool`, and return `game.Entity[]`.
+
+```nomad
+entities = game.scene.select fun entity
+    return entity.name == "test"
+end
+
+for entity in entities
+    entity.pause
+end
+
+print $"Matches: {entities.count}"
+```
+
+Both queries include every layer and include the current entity if it matches.
+Predicates run synchronously on the calling VM; neither query implicitly changes
+the current Scene, `this`, or the legacy `other` list. Name matching, filtering,
+and actions on the result use ordinary Entity members and loops.
+`game.select` does not require a current scene. `game.scene.select` still faults
+outside a scene context, and selecting through a removed Scene reference faults
+before invoking the predicate. An unbound predicate raises
+`Selection predicate is unbound`, even when there are no candidates.
+
+The candidate references are snapshotted before predicates run. Results preserve
+entity insertion order within a scene; game-wide results use the current scene
+traversal order first. New entities created during a predicate are not added to
+that query's candidate snapshot. Predicate errors propagate without returning a
+partial result; explicit side effects of predicate code are not rolled back.
+
+The returned array is a snapshot of references, not copied entities or a live
+query. Editing the array does not add, remove, or replace entities in a scene.
+Editing an Entity through an array entry updates the original. References do
+not keep native entities or scenes alive: removing a candidate or a result
+invalidates its usual source/native members. A predicate that uses a reference
+removed by earlier predicate code encounters the ordinary invalidation error.
+
+The old `select`, `select.all`, `select.byName`, `select.this`, `select.count`,
+and `others.count` registrations are removed without aliases. Replace ambient
+selection/broadcast sequences with a query and a loop; use the result array's
+`count` for the number of matches. Other legacy `other` APIs are unchanged, but
+the new queries do not populate their context.
+
 ## Scene tile-map dimensions
 
 The current scene exposes four dimension queries:

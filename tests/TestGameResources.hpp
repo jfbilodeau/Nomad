@@ -76,6 +76,12 @@ inline void compileGameResources(Runtime& runtime) {
         });
     }
 
+    if (runtime.getTypeByName("game.SelectPredicate") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.selectPredicate";
+        });
+    }
+
     if (runtime.getTypeByName("game.Scene") != nullptr) {
         std::erase_if(sources.sources, [](const auto& source) {
             return source.scriptName == "$game.scene";

@@ -150,6 +150,26 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto id = adapter.getMethodBinding(9).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
         runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue predicateArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto predicateArgument = ::nomad::generated::game::game_SelectPredicate(
+                *machine,
+                predicateArgumentValue
+            );
+            const game_Scene receiver(*machine, machine->getThis());
+            auto returnValue = game_SceneForeignImplementation::invokeSelect(*machine, receiver, predicateArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = game_SceneForeignBindings::bind(runtime);
+        const auto id = adapter.getMethodBinding(10).id;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
             const game_Scene receiver(*machine, machine->getThis());
             game_SceneForeignImplementation::invokeUnpauseAll(*machine, receiver);
         });
@@ -334,6 +354,25 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             auto returnValue = gameForeignImplementation::invokeScene(*machine);
             const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = gameForeignBindings::bind(runtime);
+        const auto id = adapter.getFunctionId(7);
+        const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
+        runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue predicateArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto predicateArgument = ::nomad::generated::game::game_SelectPredicate(
+                *machine,
+                predicateArgumentValue
+            );
+            auto returnValue = gameForeignImplementation::invokeSelect(*machine, predicateArgument);
+            const auto value = nomad::makeBindingArrayValue(*callable->getReturnType(), returnValue);
             nomad::binding::requireForeignResult(value, *callable->getReturnType());
             nomad::RuntimeValue result;
             callable->getReturnType()->copyValue(&value.getValue(), &result);

@@ -156,6 +156,17 @@ open hub game
         ## Queues removal of this scene.
         foreign fun removeSelf
 
+        ## Finds matching entities in every layer of this scene.
+        ## Candidates are snapshotted before predicates run, including the current entity if it matches.
+        ## Predicates run synchronously without implicitly changing the current scene or entity context.
+        ## An unavailable scene or unbound predicate raises a runtime error.
+        ## ---
+        ## - predicate: Tests each candidate entity.
+        ##
+        ## A snapshot array of matching entity references in entity insertion order.
+        ## The references do not keep native entities or scenes alive.
+        foreign fun select predicate:game.SelectPredicate return game.Entity[]
+
         ## Sets both camera coordinates and stops following an entity.
         ## ---
         ## - x: X position of the camera.

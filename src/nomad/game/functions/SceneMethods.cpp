@@ -2,9 +2,12 @@
 
 #include <nomad/game/GameBindings.hpp>
 
+#include <nomad/game/EntitySelection.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/Scene.hpp>
 #include <nomad/game/SceneObject.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Closure.hpp>
@@ -12,6 +15,7 @@
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <utility>
+#include <vector>
 
 namespace nomad {
 
@@ -147,6 +151,20 @@ void bindGameSceneMembers(Runtime& runtime) {
     bindSceneMethod("removeSelf", [](VirtualMachine* machine) {
         auto& scene = machine->getThisAs<SceneObject>()->getScene();
         scene.getGame()->removeScene(&scene);
+    });
+
+    bindSceneMethod("select", [](VirtualMachine* machine) {
+        auto& scene = machine->getThisAs<SceneObject>()->getScene();
+        const generated::game::game_SelectPredicate predicate(
+            *machine,
+            ClosureRef(machine->getParameter(0).asObject<Closure>())
+        );
+        std::vector<EntityObjectRef> candidates;
+        scene.forEachEntities([&candidates](Entity* entity) {
+            candidates.emplace_back(entity->getEntityObject());
+        });
+        auto result = selectEntities(*machine, predicate, candidates);
+        machine->getResult().setObjectValue(result.detach());
     });
 
     bindSceneMethod("unpauseAll", [](VirtualMachine* machine) {

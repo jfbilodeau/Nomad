@@ -10,8 +10,6 @@
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
-#include <nomad/system/TempHeap.hpp>
-
 namespace nomad {
 
 #define CHECK_SCENE_NOT_NULL(message) \
@@ -205,127 +203,6 @@ void Game::initSceneFunctions() {
         m_runtime->getVoidType(),
         NomadDoc("Trigger an event for all entities on the specified layer.")
     );
-
-    m_runtime->registerNativeFunction(
-        "select",
-        [this](VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot load input mapping outside of a scene")
-
-            const auto predicate = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
-
-            auto executionContext = getCurrentContext();
-            auto thisEntity = executionContext->getThisEntity();
-
-            auto otherEntities = createTempVector<Entity*>();
-
-            NomadInteger layerIndex = thisEntity->getLayer();
-
-            scene->forEachEntityByLayer(
-                layerIndex,
-                [&](Entity* entity) {
-                    if (entity != thisEntity) {
-                        executionContext->clearOtherEntitiesAndAdd(entity);
-
-                        const auto result = executePredicate(predicate.get());
-
-                        if (result) {
-                            otherEntities.push_back(entity);
-                        }
-                    }
-                }
-            );
-
-            executionContext->setOtherEntities(otherEntities);
-        }, {
-            defParameter(
-                "predicate", m_runtime->getCallbackType({}, m_runtime->getBooleanType()),
-                NomadParamDoc("The predicate used to select other entities")
-            ),
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Select entities in the same layer as the `this` entity that match the predicate.")
-    );
-
-    m_runtime->registerNativeFunction(
-        "select.all",
-        [this](const VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot load input mapping outside of a scene")
-
-            const auto predicate = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
-
-            auto executionContext = getCurrentContext();
-            auto thisEntity = executionContext->getThisEntity();
-
-            auto otherEntities = createTempVector<Entity*>();
-
-            executionContext->clearOtherEntities();
-
-            scene->forEachEntities(
-                [&](Entity* entity) {
-                    if (entity != thisEntity) {
-                        executionContext->clearOtherEntitiesAndAdd(entity);
-
-                        auto result = executePredicate(predicate.get());
-
-                        if (result) {
-                            otherEntities.push_back(entity);
-                        }
-                    }
-                }
-            );
-
-            executionContext->setOtherEntities(otherEntities);
-        }, {
-            defParameter(
-                "predicate", m_runtime->getCallbackType({}, m_runtime->getBooleanType()),
-                NomadParamDoc("The predicate used to select other entities")
-            ),
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Select entities in all layers that match the predicate.")
-    );
-
-    m_runtime->registerNativeFunction(
-        "select.byName",
-        [this](VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot load input mapping outside of a scene")
-
-            const auto& name = interpreter->getStringParameter(0)->getString();
-
-            auto executionContext = getCurrentContext();
-
-            executionContext->clearOtherEntities();
-
-            scene->forEachEntities(
-                [&](Entity* entity) {
-                    if (entity->getName() == name) {
-                        executionContext->addOtherEntity(entity);
-                    }
-                }
-            );
-        }, {
-            defParameter("name", m_runtime->getStringType(), NomadParamDoc("The name of the entity to select")),
-        },
-        m_runtime->getIntegerType(),
-        NomadDoc("Select entities across all layers that have the given name.")
-    );
-
-    m_runtime->registerNativeFunction(
-        "select.this",
-        [this](VirtualMachine* /*interpreter*/) {
-            CHECK_SCENE_NOT_NULL("Cannot load input mapping outside of a scene")
-
-            auto executionContext = getCurrentContext();
-            auto thisEntity = executionContext->getThisEntity();
-
-            executionContext->clearOtherEntities();
-            executionContext->addOtherEntity(thisEntity);
-        },
-        { },
-        m_runtime->getVoidType(),
-        NomadDoc("Select the `this` as `other` entity. Useful to pass the `this` entity to a function that takes `other` entities.")
-    );
-
 
 }
 

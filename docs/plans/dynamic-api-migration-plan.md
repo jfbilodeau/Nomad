@@ -7432,6 +7432,150 @@ selection APIs and select.count separately before changing their source/member
 shape or context semantics. Scene events/scheduling and broader service APIs
 remain later work.
 
+##### Selection API context review and superseded hub proposal
+
+The initial game.selection hub proposal below was superseded before
+implementation. The user instead approved explicit game.select/Scene.select
+predicate queries returning entity arrays; see the following increment.
+
+Selection is the borrowed native Entity pointer list in GameExecutionContext.
+It is shared by the current Game execution, not owned independently by each
+Scene or VM. Legacy other field/context writes and entity calls broadcast over
+that list; the bare other ID and ordinary other field/context reads use its
+first entity.
+
+Existing behavior:
+
+- select evaluates a zero-argument bool predicate for entities in the current
+  this entity's layer, excluding this. It uses the layer entity traversal order.
+- select.all evaluates the same kind of predicate across the current Scene's
+  entity list, excluding this, including when there is no current this entity.
+- During each predicate, other contains the candidate. On successful completion,
+  the collected matches replace the selection. Predicates run on Game's host
+  VM without resetting the Game context. Nested selection and predicate errors
+  do not automatically restore the earlier other list.
+- select.byName selects across all layers in Scene entity-list order and can
+  include this. select.this replaces the selection with this.
+- select.count and others.count duplicate the live selected-entity count.
+  The former requires a Scene; the latter does not.
+- The first three selectors are registered as returning int but never set a
+  result. This must be resolved explicitly rather than carried into a source
+  declaration as a reliable return contract.
+- Missing-Scene operations log a mismatched input-mapping message and return
+  without a result. select dereferences this without checking it, and
+  select.this can put a null entity into the broadcast list. Define explicit
+  context errors during migration instead of preserving these invalid states.
+
+Recommended first bounded increment, pending approval:
+
+- Introduce a documented open source game.selection hub with live count,
+  byName, and self operations, using the existing native context and entity
+  iteration. Do not copy selection into source fields or add a Selection object,
+  owning entity collection, or another execution lifecycle.
+- Replace both old count registrations with one read-only count query. Recommend
+  making it valid without a current Scene, reading the actual list size rather
+  than returning a fabricated fallback.
+- Recommend byName and self return the resulting selected count. This deliberately
+  defines byName's previously unset result and gives self a count result instead
+  of void; approve this before implementation.
+- Require a current Scene for byName and a current Scene/entity for self.
+  Recommend explicit runtime faults before modifying selection on invalid
+  context. Preserve valid matching, order, inclusion of this, context
+  persistence, and legacy other broadcast behavior.
+- Remove select.byName, select.this, select.count, and others.count without
+  aliases. Keep select/select.all unchanged for the following predicate
+  increment; they continue sharing the same selection state.
+
+Following increment, requiring its own API/semantic approval:
+
+- Move the remaining predicate selectors to source game.selection declarations,
+  with proposed sameLayer/all names and one named zero-argument bool signature.
+- Agree result counts, missing entity/Scene and empty-predicate errors, and
+  nested/failing predicate behavior before implementation. Preserve host-VM
+  execution, existing traversal order, candidate other visibility, and
+  non-restoring Game context unless a behavioral change is explicitly approved.
+
+The current script API exposes no general entity enumeration or native other-
+context assignment primitive with which to reproduce these selectors entirely
+in Nomad. Retain the genuine context/iteration boundary instead of inventing a
+new collection or duplicating selection behavior solely for this migration.
+Borrowed selection lifetime and broader other APIs are not redesigned by this
+review.
+
+Validate approved work through the normal runtime: live counts, empty/multiple
+matches, self inclusion, layer/Scene order, ambient context, existing other
+broadcasts, and defined errors/results. Add candidate/nested/exception/capture
+coverage when migrating predicates. This review changed no runtime code and
+required no C++ build.
+
+After selection, review the remaining Scene event/scheduling APIs separately.
+
+##### Explicit entity selection queries
+
+The user replaced the ambient selection-hub proposal with explicit game.select
+and Scene.select queries returning arrays. They approved game-wide versus
+scene-local scope, removal of the old selector/count paths, and implementing
+the existing explicit-callback API before considering expression shorthand.
+
+- Declare one source game.SelectPredicate(entity:game.Entity) -> bool signature
+  and both documented foreign query functions returning game.Entity[].
+  Predicates receive the candidate explicitly; select, not its predicate,
+  builds the result array.
+- game.select visits every current Game-owned Scene; Scene.select visits only
+  its receiver. Include all layers and the current entity when it matches.
+  Preserve current scene traversal order followed by entity insertion order.
+- Run ordinary delegate invocation synchronously on the caller VM. Do not
+  implicitly change Game's scene/this/other context or introduce automatic
+  context restoration. Explicit predicate side effects remain ordinary code.
+- Snapshot retained Entity references before invoking predicates so structural
+  callback changes cannot invalidate native traversal. Result arrays retain
+  those references, not native Entity/Scene ownership. New entities do not
+  join the current snapshot; removed references retain normal invalidation.
+  Editing array entries does not change native scene membership.
+- Use the existing Array1 reference storage and generated type/delegate
+  interfaces. Reuse shared predicate/filter/result construction for both
+  native enumeration scopes; no new container, owner, VM instruction,
+  lifecycle, implicit receiver, or compiler-expression rule.
+- Require available Game/Scene receivers and a nonempty predicate before
+  predicate execution. Fault explicitly for unbound predicates, even on empty
+  candidates. Propagate predicate failures without returning a partial array;
+  release temporary references without rolling back predicate side effects.
+- Remove select/select.all/select.byName/select.this, select.count, and
+  others.count without aliases. Remove the now-empty Scene dynamic-registration
+  path and obsolete host-VM-only predicate evaluator. Migrate the by-name
+  consuming test to an explicit entity query; retain existing other context/
+  broadcast behavior for host-supplied lists.
+- Selective fixtures include the canonical Entity/SelectPredicate declarations
+  needed by the new query signatures. Do not add a second Entity declaration
+  or a source-only fallback type.
+- Focused coverage exercises scope/order, layers/current-entity inclusion,
+  captured predicates, normal loops and returned-array edits, nested queries,
+  caller VM and ambient-context independence, empty/error predicates, candidate
+  mutation, exception cleanup, removal/shutdown, and removed legacy paths.
+
+Validation:
+
+- Existing bindings, game-state, game-callbacks, and game-startup CTests passed
+  directly before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Nine focused cases passed with 649 assertions, including callback-driven
+  candidate removal/addition, snapshot references, and failure cleanup.
+- Nine selected CTests passed: audio, bindings, tooling, game-state,
+  game-storage, game-callbacks, game-startup, compiler exports, and the LSP
+  process.
+- The real package-smoke project check passed. Its nine regular-runtime Nomad
+  cases passed with 593 expectations, both with assertions enabled and disabled,
+  including the empty-game query case.
+- Game binding freshness, exported grammar regeneration, staged strict MkDocs,
+  and whitespace checks passed. The generated reference publishes the
+  SelectPredicate argument and game.Entity[] return shape for both query scopes.
+
+No manual gameplay validation was performed.
+
+Stop after this increment for review. Next review the remaining Scene
+event/scheduling APIs. General expression-predicate shorthand and migration of
+the remaining other/entity APIs remain separate design work.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

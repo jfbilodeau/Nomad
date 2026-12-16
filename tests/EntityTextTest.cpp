@@ -149,7 +149,11 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
         SourceRoot{getSdkDirectory() / "modules" / "game" / "scripts", "game"}
     });
     std::erase_if(sources.sources, [](const auto& source) {
-        return source.scriptName != "$game.audio" && source.scriptName != "$game.color" &&
+        return source.scriptName != "$game.audio" && source.scriptName != "$game.body" &&
+            source.scriptName != "$game.color" && source.scriptName != "$game.entity" &&
+            source.scriptName != "$game.selectPredicate" &&
+            source.scriptName != "$game.point" && source.scriptName != "$game.pointF" &&
+            source.scriptName != "$game.rectangle" && source.scriptName != "$game.rectangleF" &&
             source.scriptName != "$game.font" &&
             source.scriptName != "$game.game" && source.scriptName != "$game.image" &&
             source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";

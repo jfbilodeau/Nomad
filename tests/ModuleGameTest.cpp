@@ -4,6 +4,8 @@
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/SourceLoader.hpp>
 
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
@@ -1201,6 +1203,7 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
     VirtualMachine machine(&sourceRuntime);
     auto game = Game::createForRuntime(&sourceRuntime, options, true);
     game->setVirtualMachine(machine);
+    compileGameGeometry(sourceRuntime);
     auto constructions = 0;
     auto failConstruction = false;
     sourceRuntime.registerNativeFunction(
@@ -1217,11 +1220,14 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
         sourceRuntime.getVoidType(),
         ""
     );
-    auto sources = loadGameResourceSources();
-    std::erase_if(sources.sources, [](const auto& source) {
-        return source.scriptName != "$game.color" &&
-            source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
-    });
+    auto sources = loadGameEntitySources();
+    auto resourceSources = loadGameResourceSources();
+    for (const auto* scriptName : {"$game.color", "$game.scene"}) {
+        const auto source = std::ranges::find(resourceSources.sources, scriptName, &ScriptSource::scriptName);
+        BOOST_REQUIRE(source != resourceSources.sources.end());
+        sources.sources.push_back(std::move(*source));
+    }
+
     const auto sceneSource = std::ranges::find(sources.sources, "$game.scene", &ScriptSource::scriptName);
     BOOST_REQUIRE(sceneSource != sources.sources.end());
     auto& source = sceneSource->source.text;
@@ -1664,12 +1670,317 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
     BOOST_TEST(second.getOpacity() == 0.75f);
 }
 
+BOOST_AUTO_TEST_CASE(entity_queries_return_snapshots_on_the_caller_without_changing_game_context) {
+    auto* game = createHubOwnedGame();
+    VirtualMachine caller(&runtime);
+    Scene* ambientScene = nullptr;
+    Entity* ambientEntity = nullptr;
+    std::vector<Entity*> ambientOthers;
+    std::vector<NomadObject*> visited;
+    const auto* entityType = runtime.getTypeByName("game.Entity");
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeQueryEntity",
+        [&](VirtualMachine* active) {
+            BOOST_TEST(active == &caller);
+            BOOST_TEST(game->getCurrentContext()->getScene() == ambientScene);
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == ambientEntity);
+            BOOST_TEST(game->getCurrentContext()->getOtherEntities() == ambientOthers,
+                boost::test_tools::per_element());
+            visited.push_back(active->getParameter(0).getObjectValue());
+        },
+        {defParameter("entity", entityType, "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile("entityQueryDeclarations", R"nomad(
+fun emptyQueryScene
+end
+fun includeQueryEntity entity:game.Entity
+    observeQueryEntity entity
+    return true
+end
+fun namedSceneEntities target:game.Scene name:string
+    return target.select fun entity
+        observeQueryEntity entity
+        return entity.name == name
+    end
+end
+fun pauseNamedEntities target:game.Scene name:string
+    matches = namedSceneEntities target name
+    for entity in matches
+        entity.pause
+    end
+    return matches
+end
+fun nestedSceneQuery target:game.Scene
+    return target.select fun entity
+        matches = target.select includeQueryEntity
+        return entity.id > 0 && matches.count > 0
+    end
+end
+fun queryWithEmptyPredicate
+    return game.select game.SelectPredicate.empty
+end
+fun queryCurrentScene
+    return game.scene.select includeQueryEntity
+end
+)nomad");
+    runtime.initializeScripts();
+    const auto initializer = virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("emptyQueryScene"));
+    const auto firstId = game->createScene("first", initializer);
+    const auto secondId = game->createScene("second", initializer);
+    auto polls = 0;
+    game->setExitHandler({}, [&] {
+        return ++polls > 16 ||
+            (game->getSceneById(firstId) != nullptr && game->getSceneById(secondId) != nullptr);
+    });
+    game->run();
+    auto* first = game->getSceneById(firstId);
+    auto* second = game->getSceneById(secondId);
+    BOOST_REQUIRE(first != nullptr);
+    BOOST_REQUIRE(second != nullptr);
+    const auto addEntity = [game](
+        Scene& scene,
+        const NomadId id,
+        const NomadInteger layer,
+        const NomadString& name
+    ) {
+        auto entity = std::make_unique<Entity>(
+            scene,
+            game->getEntityVariables(),
+            id,
+            0.0f,
+            0.0f,
+            layer
+        );
+        entity->setName(name);
+        auto* object = entity->getEntityObject();
+        scene.addEntity(std::move(entity));
+
+        return object;
+    };
+    auto* firstObject = addEntity(*first, 1, 3, "match");
+    auto* secondObject = addEntity(*first, 2, 0, "other");
+    auto* thirdObject = addEntity(*first, 3, 4, "match");
+    auto* fourthObject = addEntity(*second, 1, 1, "match");
+    ambientScene = second;
+    ambientEntity = second->getEntityById(1);
+    ambientOthers = {first->getEntityById(2)};
+    game->getCurrentContext()->reset(ambientScene, ambientEntity);
+    game->getCurrentContext()->setOtherEntities(ambientOthers);
+    const generated::game::game_SelectPredicate predicate(
+        caller,
+        caller.createClosure(&runtime, runtime.getScriptFunctionId("includeQueryEntity"))
+    );
+    const generated::game::gameHub bindings(caller);
+    generated::game::game_Scene firstHandle(caller, first->getSceneObject());
+    const auto checkMatches = [entityType](
+        const Array1dObjectRef& matches,
+        const std::vector<NomadObject*>& expected
+    ) {
+        BOOST_REQUIRE(matches != nullptr);
+        BOOST_REQUIRE(matches->getCount() == expected.size());
+        for (auto index = NomadIndex{0}; index < expected.size(); ++index) {
+            RuntimeValue value;
+            const RuntimeValueGuard guard(*entityType, &value);
+            matches->getValue(static_cast<NomadInteger>(index), value);
+            BOOST_TEST(value.getObjectValue() == expected[index]);
+        }
+    };
+    auto local = firstHandle.invokeSelect(caller, predicate);
+    checkMatches(local, {firstObject, secondObject, thirdObject});
+    BOOST_TEST(visited == std::vector<NomadObject*>({firstObject, secondObject, thirdObject}),
+        boost::test_tools::per_element());
+    visited.clear();
+    auto global = bindings.invokeSelect(caller, predicate);
+    checkMatches(global, {firstObject, secondObject, thirdObject, fourthObject});
+    BOOST_TEST(visited == std::vector<NomadObject*>({firstObject, secondObject, thirdObject, fourthObject}),
+        boost::test_tools::per_element());
+    const Interpreter interpreter(caller);
+    const auto firstReference = firstHandle.toValue(caller);
+    const std::array arguments{
+        firstReference,
+        makeBindingStringValue(*runtime.getStringType(), "match")
+    };
+    const auto namedResult = interpreter.runFunction(runtime.getScriptFunctionId("pauseNamedEntities"), arguments);
+    auto named = getBindingArrayValue(namedResult);
+    checkMatches(named, {firstObject, thirdObject});
+    BOOST_TEST(first->getEntityById(1)->isPaused());
+    BOOST_TEST(!first->getEntityById(2)->isPaused());
+    BOOST_TEST(first->getEntityById(3)->isPaused());
+    BOOST_TEST(!ambientEntity->isPaused());
+    RuntimeValue replacement;
+    replacement.setObjectValue(fourthObject);
+    named->setValue(0, replacement);
+    BOOST_TEST(first->getEntityById(1)->getEntityObject() == firstObject);
+    checkMatches(local, {firstObject, secondObject, thirdObject});
+    const std::array unmatchedArguments{
+        firstReference,
+        makeBindingStringValue(*runtime.getStringType(), "missing")
+    };
+    const auto unmatched = interpreter.runFunction(runtime.getScriptFunctionId("namedSceneEntities"), unmatchedArguments);
+    checkMatches(getBindingArrayValue(unmatched), {});
+    const auto nested = interpreter.runFunction(runtime.getScriptFunctionId("nestedSceneQuery"), {&firstReference, 1});
+    checkMatches(getBindingArrayValue(nested), {firstObject, secondObject, thirdObject});
+    const auto visitsBeforeEmpty = visited.size();
+    {
+        Scene empty(game, 99);
+        generated::game::game_Scene emptyHandle(caller, empty.getSceneObject());
+        checkMatches(emptyHandle.invokeSelect(caller, predicate), {});
+        BOOST_TEST(visited.size() == visitsBeforeEmpty);
+        const auto reportsUnbound = [](const NomadException& error) {
+            return NomadStringView(error.what()).find("Selection predicate is unbound") != NomadStringView::npos;
+        };
+        const generated::game::game_SelectPredicate unbound(caller);
+        BOOST_CHECK_EXCEPTION((void)bindings.invokeSelect(caller, unbound), NomadException, reportsUnbound);
+        BOOST_CHECK_EXCEPTION((void)emptyHandle.invokeSelect(caller, unbound), NomadException, reportsUnbound);
+        BOOST_CHECK_EXCEPTION(
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("queryWithEmptyPredicate"), {}),
+            NomadException,
+            reportsUnbound
+        );
+    }
+
+    ambientScene = nullptr;
+    ambientEntity = nullptr;
+    ambientOthers.clear();
+    game->getCurrentContext()->reset(nullptr, nullptr);
+    checkMatches(bindings.invokeSelect(caller, predicate), {firstObject, secondObject, thirdObject, fourthObject});
+    const auto visitsBeforeUnavailable = visited.size();
+    BOOST_CHECK_EXCEPTION(
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("queryCurrentScene"), {}),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
+        }
+    );
+    first->removeEntity(first->getEntityById(1));
+    checkMatches(local, {firstObject, secondObject, thirdObject});
+    const generated::game::game_Entity removed(caller, firstObject);
+    BOOST_CHECK_THROW((void)removed.getId(caller), NomadException);
+    for (const auto* name : {"select", "select.all", "select.byName", "select.this"}) {
+        BOOST_TEST(runtime.getFunctionId(name).isInvalid());
+    }
+
+    BOOST_TEST(runtime.getDynamicVariableId("select.count").isInvalid());
+    BOOST_TEST(runtime.getDynamicVariableId("others.count").isInvalid());
+    generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
+    BOOST_CHECK_THROW((void)bindings.invokeSelect(caller, predicate), NomadException);
+    BOOST_CHECK_THROW((void)firstHandle.invokeSelect(caller, predicate), NomadException);
+    BOOST_TEST(visited.size() == visitsBeforeUnavailable);
+    checkMatches(global, {firstObject, secondObject, thirdObject, fourthObject});
+}
+
+BOOST_AUTO_TEST_CASE(entity_query_candidates_survive_predicate_mutation_and_failures_release_temporaries) {
+    auto game = createGame();
+    VirtualMachine caller(&runtime);
+    auto mutateCandidates = true;
+    auto failPredicate = false;
+    auto visits = NomadIndex{0};
+    Scene* scene = nullptr;
+    Entity* ambientEntity = nullptr;
+    Entity* ambientOther = nullptr;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "visitMutableQueryCandidate",
+        [&](VirtualMachine* active) {
+            BOOST_TEST(active == &caller);
+            BOOST_TEST(game->getCurrentContext()->getScene() == scene);
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == ambientEntity);
+            BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == ambientOther);
+            ++visits;
+            if (mutateCandidates && visits == 1) {
+                scene->removeEntity(scene->getEntityById(2));
+                scene->addEntity(std::make_unique<Entity>(
+                    *scene,
+                    game->getEntityVariables(),
+                    4,
+                    0.0f,
+                    0.0f,
+                    0
+                ));
+            }
+
+            if (failPredicate && visits == 2) {
+                active->fault("Expected selection predicate failure");
+            }
+
+            active->setBooleanResult(true);
+        },
+        {defParameter("entity", runtime.getTypeByName("game.Entity"), "")},
+        runtime.getBooleanType(),
+        ""
+    ).isValid());
+    compile("mutableQueryPredicate",
+        "fun includeMutableCandidate entity:game.Entity\nreturn visitMutableQueryCandidate entity\nend\n"
+    );
+    runtime.initializeScripts();
+    Scene target(game.get(), 1);
+    scene = &target;
+    for (auto id = NomadId{1}; id <= 3; ++id) {
+        target.addEntity(std::make_unique<Entity>(
+            target,
+            game->getEntityVariables(),
+            id,
+            0.0f,
+            0.0f,
+            0
+        ));
+    }
+
+    ambientEntity = target.getEntityById(1);
+    ambientOther = target.getEntityById(3);
+    auto* removedObject = target.getEntityById(2)->getEntityObject();
+    game->getCurrentContext()->reset(&target, ambientEntity);
+    game->getCurrentContext()->addOtherEntity(ambientOther);
+    const generated::game::game_SelectPredicate predicate(
+        caller,
+        caller.createClosure(&runtime, runtime.getScriptFunctionId("includeMutableCandidate"))
+    );
+    generated::game::game_Scene handle(caller, target.getSceneObject());
+    auto matches = handle.invokeSelect(caller, predicate);
+    BOOST_TEST(visits == 3U);
+    BOOST_REQUIRE(matches->getCount() == 3U);
+    RuntimeValue removedValue;
+    const RuntimeValueGuard removedOwner(*runtime.getTypeByName("game.Entity"), &removedValue);
+    matches->getValue(1, removedValue);
+    BOOST_TEST(removedValue.getObjectValue() == removedObject);
+    BOOST_TEST(target.getEntityById(2) == nullptr);
+    BOOST_TEST(target.getEntityById(4) != nullptr);
+    const generated::game::game_Entity removed(caller, removedObject);
+    BOOST_CHECK_THROW((void)removed.getName(caller), NomadException);
+    mutateCandidates = false;
+    visits = 0;
+    const auto updated = handle.invokeSelect(caller, predicate);
+    BOOST_TEST(visits == 3U);
+    RuntimeValue addedValue;
+    const RuntimeValueGuard addedOwner(*runtime.getTypeByName("game.Entity"), &addedValue);
+    updated->getValue(2, addedValue);
+    BOOST_TEST(addedValue.getObjectValue() == target.getEntityById(4)->getEntityObject());
+    const auto objectsBeforeFailure = Runtime::getObjectCount();
+    visits = 0;
+    failPredicate = true;
+    BOOST_CHECK_EXCEPTION(
+        (void)handle.invokeSelect(caller, predicate),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()).find("Expected selection predicate failure") != NomadStringView::npos;
+        }
+    );
+    BOOST_TEST(visits == 2U);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBeforeFailure);
+    BOOST_TEST(game->getCurrentContext()->getScene() == &target);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == ambientEntity);
+    BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == ambientOther);
+}
+
 BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     auto game = createGame();
     compile(
         "entityNaming",
         "fun renameEntity entity:game.Entity\n"
-        "entity.name = \"source-name\"\nreturn entity.name\nend"
+        "entity.name = \"source-name\"\nreturn entity.name\nend\n"
+        "fun findGeneratedName target:game.Scene\n"
+        "return target.select fun entity\nreturn entity.name == \"generated-name\"\nend\nend"
     );
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
@@ -1717,7 +2028,19 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     BOOST_TEST(first->getName() == "generated-name");
 
     InterpreterContext context(interpreter);
-    BOOST_REQUIRE(interpreter.execute("select.byName \"generated-name\"", context));
+    const generated::game::game_Scene sceneHandle(*virtualMachine, scene.getSceneObject());
+    const auto sceneReference = sceneHandle.toValue(*virtualMachine);
+    const auto matches = interpreter.runFunction(
+        runtime.getScriptFunctionId("findGeneratedName"),
+        {&sceneReference, 1}
+    );
+    context.setVariable("matches", matches.getType(), matches.getStorage());
+    BOOST_REQUIRE(interpreter.execute("matches.count", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 1);
+    BOOST_REQUIRE(interpreter.execute("matches[0].id", context));
+    BOOST_TEST(context.getResult()->getValue().getIntegerValue() == first->getId());
+    BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
+    game->getCurrentContext()->addOtherEntity(first);
     BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == first);
     game->getCurrentContext()->addOtherEntity(second);
     BOOST_REQUIRE(interpreter.execute("other.name = \"broadcast\"", context));
