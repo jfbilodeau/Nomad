@@ -152,7 +152,7 @@ open hub game
         ## - tileSetTexture: Name of the tile set texture, without the .png extension.
         foreign fun loadMap mapName:string tileSetTexture:string
 
-        ## Replaces the callback run after this scene's entities, physics, camera, and due scheduled events.
+        ## Replaces the callback run after this scene's entities, physics, camera updates, and layer ordering.
         ## It runs on Game's host VM in this scene's context, before the frame number increments.
         ## ---
         ## - callback: A parameterless void callback. An empty callback disables this notification.

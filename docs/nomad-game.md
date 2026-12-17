@@ -177,7 +177,7 @@ end
 ```
 
 `onUpdate` runs before entities update. `onPostUpdate` runs after entity updates,
-physics, camera updates, due scheduled events, and layer ordering, before the
+physics, camera updates, and layer ordering, before the
 Scene's frame number increments. Each registration replaces the previous
 callback for that slot. Pass `game.SceneCallback.empty` to disable a slot.
 
@@ -197,7 +197,7 @@ aliases. Use `game.scene` for current-scene access, or keep an explicit Scene
 reference. Unavailable references fault normally; removal releases their stored
 callbacks and captures. The pre-update routing bug is corrected: registering
 only a pre callback now runs it, and post callbacks no longer also run in the
-pre-update slot. Named scheduling is unchanged.
+pre-update slot.
 
 ## Custom events
 
@@ -244,7 +244,8 @@ Use the selection predicate for filtering, or query through `game.select` to
 choose entities across scenes. There is no new event queue or `entities`
 property. The old typed `this.on`, `other.on`, `scene.on`, `game.trigger`,
 `scene.trigger`, `scene.trigger.layer`, `this.trigger`, and `other.trigger` APIs
-are removed without aliases. Named scheduling and engine lifecycle callbacks
+are removed without aliases. The string-named `scene.queue` API is also removed,
+without a replacement. Existing callback timers and engine lifecycle callbacks
 keep their existing contracts.
 
 ## Selecting entities

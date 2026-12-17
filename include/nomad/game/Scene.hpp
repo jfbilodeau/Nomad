@@ -4,7 +4,6 @@
 
 #include <nomad/game/ActionManager.hpp>
 #include <nomad/game/Entity.hpp>
-#include <nomad/game/EventRegistration.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 
 #include <nomad/geometry/Rectangle.hpp>
@@ -151,12 +150,7 @@ public:
     [[nodiscard]] NomadInteger getMaskInRectangle(NomadInteger layer, const RectangleF& rectangle, const Entity* exclude) const;
     [[nodiscard]] NomadInteger getMaskInCircle(NomadInteger layer, const CircleF& circle, const Entity* exclude) const;
 
-    // Scene events
-    void registerUserEvent(const NomadString& eventName, ClosureRef closure);
-    void unregisterUserEvent(const NomadString& eventName);
-    void triggerUserEvent(const NomadString& name);
-    void scheduleEvent(const NomadString &name, NomadInteger frameCount);
-
+    // Scene callbacks
     void setOnUpdate(ClosureRef closure);
     void clearUpdate();
     [[nodiscard]] ClosureRef getOnUpdateCallback() const;
@@ -246,11 +240,6 @@ private: // structs
         std::vector<Event> registrations;
     };
 
-    struct ScheduledEventRegistration {
-        NomadString name;
-        NomadInteger frameNumber;
-    };
-
 private: // methods
     void initializePhysicsLayers();
 
@@ -259,7 +248,6 @@ private: // methods
     void removeEntityFromCollisionTracking(Entity* entity);
     [[nodiscard]] Entity* getEntityByPhysicsBodyId(b2BodyId bodyId) const;
 
-    void updateScheduledEvents();
     void updatePhysics();
     void generateLayerPhysicsBodies(std::array<Scene::Layer, 5>::value_type &layer) const;
     void updateEntityLayers();
@@ -301,9 +289,7 @@ private: // data
 
     // Events
     std::vector<EventRegistrations> m_entityEvents;
-    std::vector<ScheduledEventRegistration> m_scheduledEvents;
 
-    EventRegistrationManager m_events;
     ActionManager m_actionManager;
     std::vector<ActionMapping> m_actionMapping;
 

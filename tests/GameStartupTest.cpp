@@ -796,9 +796,6 @@ end
 fun entityLifecycleStep
     observeScenePhase 2 "entity"
 end
-fun scheduledLifecycleStep
-    observeScenePhase 4 "scheduled"
-end
 fun disablePostLifecycle target:game.Scene
     target.onPostUpdate game.SceneCallback.empty
 end
@@ -825,7 +822,7 @@ end
             BOOST_TEST(game.getCurrentContext()->getScene() == updatedScene);
             BOOST_TEST(game.getCurrentContext()->getThisEntity() == (stage == 2 ? updatedEntity : nullptr));
             BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
-            const auto afterPhysics = stage == 3 || stage == 4;
+            const auto afterPhysics = stage == 3;
             const auto expectedX = static_cast<NomadFloat>(updatedScene->getFrameNumber() + (afterPhysics ? 1 : 0));
             BOOST_TEST(updatedEntity->getX() == expectedX);
             if (afterPhysics) {
@@ -860,13 +857,12 @@ end
     BOOST_TEST(runtime.getNativeFunctionId("scene.onUpdate").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("scene.onPostUpdate").isInvalid());
     for (const auto* name : {
-        "scene.on", "scene.trigger", "scene.trigger.layer", "game.trigger",
+        "scene.on", "scene.queue", "scene.trigger", "scene.trigger.layer", "game.trigger",
         "this.on", "other.on", "this.trigger", "other.trigger"
     }) {
         BOOST_TEST(runtime.getNativeFunctionId(name).isInvalid());
     }
 
-    BOOST_TEST(runtime.getNativeFunctionId("scene.queue").isValid());
     runtime.initializeScripts();
     game.setVirtualMachine(*machine);
     {
@@ -888,11 +884,6 @@ end
             runtime.getScriptFunctionId("entityLifecycleStep")
         ));
         first->cameraStartFollowEntity(1);
-        first->registerUserEvent(
-            "scheduled",
-            machine->createClosure(&runtime, runtime.getScriptFunctionId("scheduledLifecycleStep"))
-        );
-        first->scheduleEvent("scheduled", 0);
         BOOST_TEST(first->getOnUpdateCallback().get() == nullptr);
         BOOST_TEST(first->getOnPostUpdateCallback().get() == nullptr);
         game.getCurrentContext()->reset(&second, nullptr);
@@ -914,10 +905,10 @@ end
         BOOST_TEST(second.getOnPostUpdateCallback().get() == nullptr);
         first->update(&game);
         first->update(&game);
-        BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 4, 3, 1, 2, 3}), boost::test_tools::per_element());
-        BOOST_TEST(frames == std::vector<NomadInteger>({0, 0, 0, 0, 1, 1, 1}), boost::test_tools::per_element());
+        BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 3, 1, 2, 3}), boost::test_tools::per_element());
+        BOOST_TEST(frames == std::vector<NomadInteger>({0, 0, 0, 1, 1, 1}), boost::test_tools::per_element());
         BOOST_TEST(labels == std::vector<NomadString>({
-            "registration snapshot", "entity", "scheduled", "registration snapshot",
+            "registration snapshot", "entity", "registration snapshot",
             "registration snapshot", "entity", "registration snapshot"
         }), boost::test_tools::per_element());
         BOOST_TEST(first->getFrameNumber() == 2);

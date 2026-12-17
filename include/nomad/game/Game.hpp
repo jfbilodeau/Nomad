@@ -288,7 +288,6 @@ private:
     void initOtherEntityBodyFunctions();
     void initOtherEntityFontFunctions();
     void initOtherEntityFunctions();
-    void initSceneFunctions();
     void initThisEntityBodyFunctions();
     void initThisEntityFontFunctions();
     void initThisEntityFunctions();

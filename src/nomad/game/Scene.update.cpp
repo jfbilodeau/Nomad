@@ -46,9 +46,6 @@ void Scene::update(Game* game) {
     // Update camera
     updateCamera();
 
-    // Update scheduled events
-    updateScheduledEvents();
-
     // Make sure entities are in the right layer
     updateEntityLayers();
 
@@ -74,17 +71,6 @@ void Scene::update(Game* game) {
 
     // Increment frame number
     ++m_frameNumber;
-}
-
-void Scene::updateScheduledEvents() {
-    const auto currentFrame = getFrameNumber();
-    auto it = m_scheduledEvents.begin();
-
-    while (it != m_scheduledEvents.end() && it->frameNumber <= currentFrame) {
-        triggerUserEvent(it->name);
-
-        it = m_scheduledEvents.erase(it);
-    }
 }
 
 void Scene::generateLayerPhysicsBodies(Scene::Layer& layer) const {

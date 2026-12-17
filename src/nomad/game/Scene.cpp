@@ -814,14 +814,6 @@ NomadInteger Scene::getMaskInCircle(const NomadInteger layer, const CircleF& cir
     return mask;
 }
 
-void Scene::registerUserEvent(const NomadString &eventName, ClosureRef closure) {
-    m_events.registerUserEvent(eventName, std::move(closure));
-}
-
-void Scene::unregisterUserEvent(const NomadString &eventName) {
-    m_events.unregisterUserEvent(eventName);
-}
-
 void Scene::setOnUpdate(ClosureRef closure) {
     auto& machine = m_game->getVirtualMachine();
     generated::game::game_Scene object(machine, m_sceneObject.get());
@@ -945,18 +937,6 @@ void Scene::triggerUserEvent(const NomadString &name, Entity *entity) const {
     entity->triggerUserEvent(name);
 }
 
-void Scene::triggerUserEvent(const NomadString &name) {
-    const auto closure = m_events.getClosureForUserEvent(name);
-
-    if (closure != nullptr) {
-        m_game->executeFunction(closure.get(), this, nullptr);
-    }
-
-    for (const auto& entity: m_entities) {
-        entity->triggerUserEvent(name);
-    }
-}
-
 void Scene::triggerEventLayer(const NomadString &name, const NomadInteger layer) {
     const auto eventsIt = std::ranges::find_if(m_entityEvents,
          [&name](const auto& event) {
@@ -978,22 +958,6 @@ void Scene::triggerEventLayer(const NomadString &name, const NomadInteger layer)
     } else {
         log::warning("Event '" + name + "' not found");
     }
-}
-
-void Scene::scheduleEvent(const NomadString &name, NomadInteger frameCount) {
-    const auto currentFrame = getFrameNumber();
-
-    m_scheduledEvents.emplace_back(ScheduledEventRegistration{
-        name,
-        currentFrame + frameCount,
-    });
-
-    std::ranges::sort(
-        m_scheduledEvents,
-        [](const ScheduledEventRegistration& a, const ScheduledEventRegistration& b) {
-            return a.frameNumber < b.frameNumber;
-        }
-    );
 }
 
 void Scene::dispatchEvent(const NomadString &name) {

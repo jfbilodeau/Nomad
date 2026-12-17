@@ -87,7 +87,7 @@ _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/point.n
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/pointF.nomad]] "e0af677244986e818d83eb38803bd45a630c70b1")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangle.nomad]] "2abbd38f4f1f3f489a6e0400077376a81b8fe1be")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/rectangleF.nomad]] "1dd3bffa016b0bef047b674b3eae002a41c9ca95")
-_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/scene.nomad]] "7b4692e4a0688fda114b8fc46f7fc41605d1c9cf")
+_nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/scene.nomad]] "66dd4ff4211ed30099d7942b5a2237518aa30cf1")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/sceneCallback.nomad]] "8168408b4bf47d174762aaf83bf2d1b30311c490")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/selectPredicate.nomad]] "1f835b5b2c6ad5bd4ac70d5ffae380c891b36b4e")
 _nomad_check_binding_file("${_nomad_binding_source_directory}" [[scripts/sprite.nomad]] "c272acfbf99ae9de2f19707ee41b83e91fee70ee")

@@ -7758,6 +7758,88 @@ Then agree the general source/generic-member declaration shape before migrating
 registration/dispatch. Named scheduling follows separately. The existing MSVC
 fixture teardown failure also needs its own scoped correction.
 
+##### Completed increment: source-level custom events
+
+This source-level model supersedes the queued typed-event design above:
+
+- game.Scene and game.Entity are open source classes. Ordinary application
+  assignments can introduce typed callback fields on either class, without
+  host-configured object scripts. Constructors remain private.
+- Custom events use ordinary delegate values. Assignment installs or replaces
+  a callback; assigning the delegate's empty value clears it. Source broadcasts
+  use the existing Scene.select or game.select result and ordinary loops,
+  isEmpty, and invoke. No entities property or event-specific closure feature
+  was added.
+- Calls run synchronously on the caller's VM, without implicit game scene/entity
+  context changes. Captures retain their lexical meaning. Copying a callback to
+  a local preserves the active invocation during self-replacement.
+- Removed the native typed this.on, other.on, scene.on, game.trigger,
+  scene.trigger, scene.trigger.layer, this.trigger, and other.trigger APIs,
+  without compatibility aliases. Named scheduling and engine callbacks remain
+  separate and unchanged.
+- Removed DelegateDispatch, its queue entry and native entity registration
+  storage, along with the obsolete callback/dispatch pseudo-parameters and
+  compiler expansion. Delegate metadata, ordinary closures, typed invocation,
+  and value ownership remain shared language facilities.
+- Replaced the old packet/registration tests with a normal source broadcast on
+  actual Scene/Entity instances, covering unbound fields, scoped iteration,
+  callback replacement/clearing, captures after the installing VM is destroyed,
+  unchanged ambient context, Scene fields, and normal teardown of self-captures.
+  Added a regular package-smoke source example that introduces fields on both
+  open classes.
+- Updated the public custom-event examples and generated bindings/editor data.
+  The former project-entry diagnostic now refers to module-owned entry points
+  without hard-coding the game module.
+
+Validation:
+
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, LSP, and the
+  value-cleanup target.
+- Focused runtime tests passed: 14 cases / 302 assertions.
+- Nine selected CTests passed: bindings, language, remaining, tooling, game
+  storage, game startup, value cleanup, compiler exports, and LSP process.
+- The regular Nomad language harness passed 138 cases / 631 expectations in
+  both normal and no-assertions modes.
+- Real package-smoke check passed; normal and no-assertions test runs each
+  passed 10 cases / 594 expectations.
+- Game binding freshness, regenerated editor grammar, strict staged MkDocs,
+  and whitespace checks passed.
+- No manual gameplay validation was performed.
+
+Next: review named scheduling and its source-level replacement separately.
+Further event, scheduling, or language changes require discussion and approval.
+
+##### Completed increment: removal of scene.queue
+
+- Removed the string-named scene.queue API without an alias or replacement.
+  Deleted its registration file, initialization hook, and build-list entry.
+- Removed the dedicated Scene scheduled-event storage, frame-processing phase,
+  and Scene-local named handler registration used only by that scheduler.
+  Existing callback timers and separate entity-targeted named dispatch remain
+  unchanged.
+- Updated the lifecycle regression to preserve pre-update/entity/post-update
+  ordering, physics/camera observations, frame increments, callback capture
+  lifetimes, and host execution. It also checks that scene.queue is absent.
+- Updated observable lifecycle documentation and regenerated retained game
+  bindings and editor API data.
+
+Validation:
+
+- The game-startup CTest baseline passed before source changes or a build.
+- Workspace MSVC builds passed for tests, compiler, CLI, and runtime.
+- Focused runtime tests passed: 12 cases / 173 assertions.
+- Five selected CTests passed: bindings, remaining, game storage, game startup,
+  and compiler exports.
+- Real package-smoke check passed; normal and no-assertions test runs each
+  passed 10 cases / 594 expectations.
+- Game binding freshness, regenerated editor grammar, strict staged MkDocs,
+  scheduler-reference checks, and whitespace checks passed.
+- No manual gameplay validation was performed.
+
+Next: review the remaining this/other.oldon and this/other.oldtrigger APIs and
+their string-named entity-event plumbing. No Nomad script callers were found.
+Discuss removal separately; do not introduce a replacement event bus.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation
