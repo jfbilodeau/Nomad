@@ -1,7 +1,5 @@
 ## Game settings, resource loading, and access to scenes and the window.
 open hub game
-    delegate SceneCallback
-
     ## The packed RGBA clear color of the game window. Only the low 32 bits are used.
     foreign prop clearColor:int set
 

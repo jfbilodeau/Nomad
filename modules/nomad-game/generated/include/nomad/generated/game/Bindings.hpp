@@ -1272,6 +1272,20 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument
     );
+    [[nodiscard]] ::nomad::generated::game::game_SceneCallback getOnPostUpdateCallback(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnPostUpdateCallback(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_SceneCallback& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::game_SceneCallback getOnUpdateCallback(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnUpdateCallback(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_SceneCallback& valueArgument
+    );
     [[nodiscard]] nomad::NomadInteger getTileHeight(
         nomad::VirtualMachine& machine
     ) const;
@@ -1407,6 +1421,14 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& mapNameArgument,
         const nomad::NomadString& tileSetTextureArgument
+    );
+    void invokeOnPostUpdate(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_SceneCallback& callbackArgument
+    );
+    void invokeOnUpdate(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_SceneCallback& callbackArgument
     );
     void invokePauseAll(
         nomad::VirtualMachine& machine

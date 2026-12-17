@@ -7576,6 +7576,85 @@ Stop after this increment for review. Next review the remaining Scene
 event/scheduling APIs. General expression-predicate shorthand and migration of
 the remaining other/entity APIs remain separate design work.
 
+##### Source-owned Scene lifecycle callbacks
+
+The remaining native ambient APIs are scene.on, scene.onUpdate,
+scene.onPostUpdate, scene.queue, scene.trigger, and scene.trigger.layer.
+
+- scene.on stores a Scene user-event callback by delegate name using the
+  existing delegate/callback expansion contract. Non-void results warn when
+  registered and are discarded during notification.
+- scene.trigger and scene.trigger.layer copy a typed delegate payload into the
+  existing Game event queue and route it to matching entities. Native Scene
+  dispatch currently walks entity handlers, separately from Scene's named
+  user-event callback storage.
+- scene.queue schedules a string event name against the Scene frame counter.
+  Due names are triggered during Scene update after physics/camera and before
+  post-update. This named route invokes the Scene user-event handler and legacy
+  entity notifications without a typed payload. Do not silently unify these
+  paths while moving declarations.
+- Equal-frame ordering, re-entrant scheduling, frame-count bounds, typed payload
+  ownership, event routing, and missing-context behavior need their own reviewed
+  contract before migrating those operations.
+
+The clean first increment is the two lifecycle callback slots. The current
+native implementation has a confirmed routing bug: getOnUpdateCallback reads
+SystemEvent::PostUpdate rather than SystemEvent::Update. Consequently a pre-
+update callback is skipped and a post-update callback can run at both stages.
+Existing tests check registration availability but do not cover this ordering.
+
+The user approved the bounded lifecycle increment and routing correction:
+
+- Add source Scene.onUpdate and Scene.onPostUpdate registration methods using
+  the existing zero-argument void game.SceneCallback signature.
+- Store their callback values in ordinary private Nomad fields initialized with
+  the signature's empty value; registration/replacement is ordinary Nomad
+  assignment. Reuse the canonical signature, moving its declaration to a shared
+  source file if needed by selective Scene fixtures.
+- Remove the two native dotted registrations and Scene's duplicate native
+  SystemEvent slots. Native host accessors read/write the same source fields;
+  Scene update still invokes callbacks on Game's host VM in the Scene context
+  with no current entity, through the existing execution path.
+- Correct the pre/post routing as part of this increment: pre-update runs before
+  entity updates, and post-update runs after physics/camera/scheduled events and
+  layer ordering, before incrementing the frame number.
+- Empty callbacks clear/disable the corresponding slot, recognizing both null
+  native references and source empty delegates. Preserve captured values,
+  active-callback retention during replacement, and existing non-restoring Game
+  context rules. Do not retain a caller VM or create a separate lifecycle.
+- Explicit Scene references target their own receiver without selecting it at
+  registration. Missing current Scene and removed-reference errors follow the
+  existing receiver APIs. Remove scene.onUpdate/onPostUpdate without aliases.
+- Verify pre/entity/post order and frame timing, receiver independence,
+  replacement/clearing from callbacks, captures after caller teardown, source-
+  only registration state, and removal/shutdown cleanup through the normal
+  runtime. Keep typed events, named scheduling, and Entity callbacks unchanged.
+
+Validation:
+
+- Existing game-state, game-storage, game-callbacks, and game-startup CTests
+  passed directly before implementation.
+- Regenerated game bindings and built the GCC test, CLI, and runtime consumers.
+  Eleven focused cases passed with 368 assertions, including actual update
+  phases/frame timing, registration on a different receiver/caller VM, captured
+  values after caller teardown, self-replacement/clearing, fault propagation,
+  ordinary source-only callback state, and self-capture cleanup after removal.
+- Nine selected CTests passed: audio, bindings, tooling, game-state,
+  game-storage, game-callbacks, game-startup, compiler exports, and the LSP
+  process.
+- The real package-smoke project check passed. Its nine ordinary Nomad cases
+  passed with 593 expectations, both with assertions enabled and disabled.
+- Game binding freshness, exported grammar regeneration, staged strict MkDocs,
+  and whitespace checks passed. The generated reference publishes both source
+  methods using the existing SceneCallback signature; unrelated Scene event/
+  scheduling registrations remain present.
+
+No manual gameplay validation was performed.
+
+Stop after this increment for review. Next agree the typed Scene event
+registration/dispatch contract, then address string-based scheduled
+notifications separately.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

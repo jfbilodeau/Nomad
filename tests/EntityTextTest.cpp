@@ -156,7 +156,8 @@ BOOST_AUTO_TEST_CASE(font_reference_can_be_released_after_manager_shutdown)
             source.scriptName != "$game.rectangle" && source.scriptName != "$game.rectangleF" &&
             source.scriptName != "$game.font" &&
             source.scriptName != "$game.game" && source.scriptName != "$game.image" &&
-            source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
+            source.scriptName != "$game.scene" && source.scriptName != "$game.sceneCallback" &&
+            source.scriptName != "$game.entityCallback";
     });
     sources.sources.push_back({"fontReference", {"font-reference.nomad",
         "fun loadFontReference\nreturn game.loadFont \"font.ttf\" 13\nend\n"

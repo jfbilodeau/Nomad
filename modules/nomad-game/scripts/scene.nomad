@@ -23,6 +23,8 @@ open hub game
         private cameraFollowEntityId = system.INVALID_ID
         private cameraXValue = 0.0
         private cameraYValue = 0.0
+        private onPostUpdateCallback = game.SceneCallback.empty
+        private onUpdateCallback = game.SceneCallback.empty
         private tileHeight = 0
         private tileWidth = 0
 
@@ -149,6 +151,22 @@ open hub game
         ## - mapName: Name of the map to load, without the .tmj extension.
         ## - tileSetTexture: Name of the tile set texture, without the .png extension.
         foreign fun loadMap mapName:string tileSetTexture:string
+
+        ## Replaces the callback run after this scene's entities, physics, camera, and due scheduled events.
+        ## It runs on Game's host VM in this scene's context, before the frame number increments.
+        ## ---
+        ## - callback: A parameterless void callback. An empty callback disables this notification.
+        fun onPostUpdate callback:game.SceneCallback
+            this.onPostUpdateCallback = callback
+        end
+
+        ## Replaces the callback run before this scene's entities update.
+        ## It runs on Game's host VM in this scene's context, without a current entity.
+        ## ---
+        ## - callback: A parameterless void callback. An empty callback disables this notification.
+        fun onUpdate callback:game.SceneCallback
+            this.onUpdateCallback = callback
+        end
 
         ## Pauses all entities in this scene.
         foreign fun pauseAll

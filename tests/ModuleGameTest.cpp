@@ -1068,7 +1068,8 @@ BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_the
     BOOST_TEST(!first.getEntityById(1)->isPaused());
     BOOST_TEST(runtime.getNativeFunctionId("scene.pauseAll").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("scene.unpauseAll").isInvalid());
-    BOOST_TEST(runtime.getNativeFunctionId("scene.onUpdate").isValid());
+    BOOST_TEST(runtime.getNativeFunctionId("scene.onUpdate").isInvalid());
+    BOOST_TEST(runtime.getNativeFunctionId("scene.onPostUpdate").isInvalid());
     BOOST_TEST(runtime.getDynamicVariableId("scene.camera.x").isInvalid());
     BOOST_TEST(runtime.getDynamicVariableId("scene.camera.y").isInvalid());
 }
@@ -1165,6 +1166,12 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         return NomadStringView(error.what()).find("Stored property receiver has no matching field storage") !=
             NomadStringView::npos;
     };
+    const generated::game::game_SceneCallback emptyLifecycle(*virtualMachine);
+    BOOST_CHECK_EXCEPTION(
+        firstHandle.invokeOnUpdate(*virtualMachine, emptyLifecycle),
+        NomadException,
+        reportsMissingComputedState
+    );
     BOOST_TEST(idSnapshot == firstId);
     BOOST_CHECK_EXCEPTION((void)firstHandle.getId(*virtualMachine), NomadException, reportsMissingStoredState);
     BOOST_CHECK_EXCEPTION((void)firstHandle.getName(*virtualMachine), NomadException, reportsMissingStoredState);
@@ -1187,6 +1194,11 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         reportsRemovedScene
     );
     BOOST_CHECK_EXCEPTION((void)secondHandle.getZ(*virtualMachine), NomadException, reportsMissingStoredState);
+    BOOST_CHECK_EXCEPTION(
+        secondHandle.invokeOnPostUpdate(*virtualMachine, emptyLifecycle),
+        NomadException,
+        reportsMissingComputedState
+    );
     BOOST_CHECK_EXCEPTION((void)secondHandle.getId(*virtualMachine), NomadException, reportsMissingStoredState);
     BOOST_CHECK_EXCEPTION(secondHandle.setCameraY(*virtualMachine, 0.0f), NomadException, reportsMissingComputedState);
     BOOST_CHECK_EXCEPTION(
@@ -1194,6 +1206,154 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsMissingComputedState
     );
+}
+
+BOOST_AUTO_TEST_CASE(native_scene_lifecycle_callbacks_replace_clear_and_propagate_errors) {
+    auto* game = createHubOwnedGame();
+    std::vector<NomadInteger> stages;
+    Scene* firstScene = nullptr;
+    Scene* secondScene = nullptr;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordLifecycleChange",
+        [&](VirtualMachine* active) {
+            const auto stage = active->getIntegerParameter(0);
+            BOOST_TEST(active == virtualMachine.get());
+            BOOST_TEST(game->getCurrentContext()->getScene() == (stage == 9 ? secondScene : firstScene));
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == nullptr);
+            stages.push_back(stage);
+            if (stage == 80) {
+                active->fault("Expected Scene pre-update failure");
+            }
+        },
+        {defParameter("stage", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile("replacingSceneLifecycle", R"nomad(
+fun installReplacingLifecycle target:game.Scene
+    target.onUpdate fun
+        recordLifecycleChange 1
+        target.onUpdate fun
+            recordLifecycleChange 2
+            target.onUpdate game.SceneCallback.empty
+            target.onPostUpdate game.SceneCallback.empty
+        end
+        target.onPostUpdate fun
+            recordLifecycleChange 3
+        end
+    end
+    target.onPostUpdate fun
+        recordLifecycleChange 99
+    end
+end
+fun nativeLifecycleUpdate
+    recordLifecycleChange 9
+end
+fun failingLifecycleUpdate
+    recordLifecycleChange 80
+end
+fun lifecycleAfterFailure
+    recordLifecycleChange 7
+end
+)nomad");
+    runtime.initializeScripts();
+    Scene first(game, 1);
+    Scene second(game, 2);
+    firstScene = &first;
+    secondScene = &second;
+    second.setOnUpdate(virtualMachine->createClosure(
+        &runtime,
+        runtime.getScriptFunctionId("nativeLifecycleUpdate")
+    ));
+    game->getCurrentContext()->reset(&second, nullptr);
+    const generated::game::game_Scene target(*virtualMachine, first.getSceneObject());
+    const auto reference = target.toValue(*virtualMachine);
+    const Interpreter interpreter(*virtualMachine);
+    (void)interpreter.runFunction(runtime.getScriptFunctionId("installReplacingLifecycle"), {&reference, 1});
+    BOOST_TEST(game->getCurrentContext()->getScene() == &second);
+    first.update(game);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 3}), boost::test_tools::per_element());
+    first.update(game);
+    first.update(game);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 3, 2}), boost::test_tools::per_element());
+    BOOST_TEST(first.getOnUpdateCallback().get() == nullptr);
+    BOOST_TEST(first.getOnPostUpdateCallback().get() == nullptr);
+    second.update(game);
+    BOOST_TEST(stages.back() == 9);
+    second.clearUpdate();
+    first.setOnUpdate(virtualMachine->createClosure(
+        &runtime,
+        runtime.getScriptFunctionId("failingLifecycleUpdate")
+    ));
+    first.setOnPostUpdateCallback(
+        virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("lifecycleAfterFailure"))
+    );
+    const auto frameBeforeFailure = first.getFrameNumber();
+    BOOST_CHECK_EXCEPTION(
+        first.update(game),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()).find("Expected Scene pre-update failure") != NomadStringView::npos;
+        }
+    );
+    BOOST_TEST(first.getFrameNumber() == frameBeforeFailure);
+    BOOST_TEST(stages.back() == 80);
+    BOOST_TEST(std::ranges::count(stages, NomadInteger{7}) == 0);
+    first.clearUpdate();
+    first.update(game);
+    BOOST_TEST(stages.back() == 7);
+    first.clearPostUpdateCallback();
+    const auto countAfterClear = stages.size();
+    first.update(game);
+    BOOST_TEST(stages.size() == countAfterClear);
+}
+
+BOOST_AUTO_TEST_CASE(native_scene_lifecycle_callbacks_use_source_storage_and_release_self_captures) {
+    auto game = createGame();
+    compileObjectScript(
+        "game.Scene",
+        "scenes.lifecycleStorage",
+        "class SceneLifecycleCounter\ncount = 0\nend\n"
+        "this.lifecycleCounter = new SceneLifecycleCounter\n"
+        "fun createLifecycleState\n"
+        "target = new game.Scene 73\ncounter = new SceneLifecycleCounter\n"
+        "target.lifecycleCounter = counter\n"
+        "target.onUpdate fun\ncounter.count = counter.count + 1\nend\n"
+        "target.onPostUpdate fun\ncounter.count = counter.count + 10\nend\n"
+        "return target\nend\n"
+        "fun invokeStoredLifecycle\n"
+        "game.SceneCallback.invoke this.onUpdateCallback\n"
+        "game.SceneCallback.invoke this.onPostUpdateCallback\nreturn this.lifecycleCounter.count\nend\n"
+        "fun retainLifecycleOwner\n"
+        "owner = this\ncounter = new SceneLifecycleCounter\nthis.lifecycleCounter = counter\n"
+        "this.onUpdate fun\nassert owner.id > 0\ncounter.count = counter.count + 1\nend\nend"
+    );
+    runtime.initializeScripts();
+    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto create = runtime.resolveMethod(type, "createLifecycleState", {});
+    const auto invoke = runtime.resolveMethod(type, "invokeStoredLifecycle", {});
+    const auto retain = runtime.resolveMethod(type, "retainLifecycleOwner", {});
+    BOOST_REQUIRE(create.isResolved());
+    BOOST_REQUIRE(invoke.isResolved());
+    BOOST_REQUIRE(retain.isResolved());
+    const Interpreter interpreter(*virtualMachine);
+    {
+        const auto value = interpreter.runFunction(create.id, {});
+        BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
+        BOOST_TEST(interpreter.runObjectMethod(value, invoke.id, {}).getValue().getIntegerValue() == 11);
+        BOOST_TEST(interpreter.runObjectMethod(value, invoke.id, {}).getValue().getIntegerValue() == 22);
+    }
+
+    const auto objectsBeforeScene = Runtime::getObjectCount();
+    auto scene = std::make_unique<Scene>(game.get(), 1);
+    const generated::game::game_Scene retained(*virtualMachine, scene->getSceneObject());
+    const auto reference = retained.toValue(*virtualMachine);
+    (void)interpreter.runObjectMethod(reference, retain.id, {});
+    BOOST_TEST(scene->getOnUpdateCallback().get() != nullptr);
+    scene->update(game.get());
+    scene.reset();
+    BOOST_TEST(Runtime::getObjectCount() == objectsBeforeScene + 1);
+    BOOST_CHECK_THROW((void)retained.getOnUpdateCallback(*virtualMachine), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_constructor_with_failure_cleanup) {
@@ -1222,7 +1382,7 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
     );
     auto sources = loadGameEntitySources();
     auto resourceSources = loadGameResourceSources();
-    for (const auto* scriptName : {"$game.color", "$game.scene"}) {
+    for (const auto* scriptName : {"$game.color", "$game.scene", "$game.sceneCallback"}) {
         const auto source = std::ranges::find(resourceSources.sources, scriptName, &ScriptSource::scriptName);
         BOOST_REQUIRE(source != resourceSources.sources.end());
         sources.sources.push_back(std::move(*source));
@@ -3238,7 +3398,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     );
     auto sources = loadGameEntitySources();
     auto sceneSources = loadGameResourceSources();
-    for (const auto* scriptName : {"$game.color", "$game.scene"}) {
+    for (const auto* scriptName : {"$game.color", "$game.scene", "$game.sceneCallback"}) {
         const auto sceneSource = std::ranges::find(sceneSources.sources, scriptName, &ScriptSource::scriptName);
         BOOST_REQUIRE(sceneSource != sceneSources.sources.end());
         sources.sources.push_back(std::move(*sceneSource));

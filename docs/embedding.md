@@ -4235,6 +4235,28 @@ alone do not resize tile arrays. Cell sizes remain private source fields.
 Map loading, tile IDs/masks, animations, texture ownership, and physics retain
 their existing native contracts.
 
+Scene lifecycle callbacks use source `onUpdate(callback:game.SceneCallback)` and
+`onPostUpdate(callback:game.SceneCallback)` methods. They replace ordinary
+private source callback fields; the canonical SceneCallback declaration is
+shared with scene creation. Selective hosts loading Scene declarations must
+include that signature source.
+
+Native hosts can keep using `Scene::setOnUpdate`, `clearUpdate`,
+`getOnUpdateCallback`, `setOnPostUpdateCallback`, `clearPostUpdateCallback`, and
+`getOnPostUpdateCallback`. They use the same source state; empty callbacks are
+disabled and native getters return an empty `ClosureRef`. Generated callers use
+`game_Scene::invokeOnUpdate(machine, callback)` and
+`invokeOnPostUpdate(machine, callback)`.
+
+Registration does not select a Scene or retain its caller VM. Scene updates
+execute callbacks on Game's host VM through the existing context-selection
+path. Pre-update precedes entity updates; post-update follows entities,
+physics, camera, due scheduled notifications, and layer ordering, before the
+frame increment. The former native pre-update getter incorrectly read the
+post-update slot; this is corrected. Active callback references survive
+replacement, and native Scene removal clears stored callbacks/captures.
+See [Scene lifecycle callbacks](nomad-game.md#scene-lifecycle-callbacks).
+
 `game.select` and `game.Scene.select` accept the source
 `game.SelectPredicate(entity:game.Entity) -> bool` signature and return the
 ordinary `game.Entity[]` array type. The former searches all Game-owned scenes;

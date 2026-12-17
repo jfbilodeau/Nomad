@@ -778,6 +778,177 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_does_not_allow_direct_scene_construc
     }));
 }
 
+BOOST_AUTO_TEST_CASE(source_scene_lifecycle_callbacks_preserve_update_phases_and_host_execution) {
+    const TestDirectory directory("nomad_source_scene_lifecycle");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad", R"nomad(
+fun installSceneLifecycle target:game.Scene label:string
+    target.onUpdate fun
+        assert game.scene.id == target.id
+        observeScenePhase 1 label
+    end
+    target.onPostUpdate fun
+        assert game.scene.id == target.id
+        observeScenePhase 3 label
+    end
+    label = "changed after registration"
+end
+fun entityLifecycleStep
+    observeScenePhase 2 "entity"
+end
+fun scheduledLifecycleStep
+    observeScenePhase 4 "scheduled"
+end
+fun disablePostLifecycle target:game.Scene
+    target.onPostUpdate game.SceneCallback.empty
+end
+fun changeCurrentSceneLifecycle
+    game.scene.onUpdate game.SceneCallback.empty
+end
+)nomad");
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    auto* machine = host->getVirtualMachine();
+    auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
+    auto& game = hub.getNative();
+    Scene* updatedScene = nullptr;
+    Entity* updatedEntity = nullptr;
+    std::vector<NomadInteger> stages;
+    std::vector<NomadInteger> frames;
+    std::vector<NomadString> labels;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeScenePhase",
+        [&](VirtualMachine* active) {
+            const auto stage = active->getIntegerParameter(0);
+            BOOST_TEST(active == machine);
+            BOOST_TEST(game.getCurrentContext()->getScene() == updatedScene);
+            BOOST_TEST(game.getCurrentContext()->getThisEntity() == (stage == 2 ? updatedEntity : nullptr));
+            BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
+            const auto afterPhysics = stage == 3 || stage == 4;
+            const auto expectedX = static_cast<NomadFloat>(updatedScene->getFrameNumber() + (afterPhysics ? 1 : 0));
+            BOOST_TEST(updatedEntity->getX() == expectedX);
+            if (afterPhysics) {
+                BOOST_TEST(updatedScene->getCameraX() == updatedEntity->getX());
+            }
+
+            stages.push_back(stage);
+            frames.push_back(updatedScene->getFrameNumber());
+            labels.push_back(active->getStringParameter(1)->getString());
+        },
+        {
+            defParameter("stage", runtime.getIntegerType(), ""),
+            defParameter("label", runtime.getStringType(), "")
+        },
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    for (const auto* name : {"onUpdate", "onPostUpdate"}) {
+        const auto* method = type->getMethod(name);
+        BOOST_REQUIRE(method != nullptr);
+        BOOST_REQUIRE(method->asScriptMethod() != nullptr);
+        BOOST_REQUIRE(method->getParameters().size() == 1U);
+        BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("game.SceneCallback"));
+    }
+
+    BOOST_TEST(runtime.getNativeFunctionId("scene.onUpdate").isInvalid());
+    BOOST_TEST(runtime.getNativeFunctionId("scene.onPostUpdate").isInvalid());
+    for (const auto* name : {"scene.on", "scene.queue", "scene.trigger", "scene.trigger.layer"}) {
+        BOOST_TEST(runtime.getNativeFunctionId(name).isValid());
+    }
+
+    runtime.initializeScripts();
+    game.setVirtualMachine(*machine);
+    {
+        auto first = std::make_unique<Scene>(&game, 1);
+        Scene second(&game, 2);
+        first->addEntity(std::make_unique<Entity>(
+            *first,
+            game.getEntityVariables(),
+            1,
+            0.0f,
+            0.0f,
+            0
+        ));
+        updatedScene = first.get();
+        updatedEntity = first->getEntityById(1);
+        updatedEntity->setVelocity(1.0f, 0.0f);
+        updatedEntity->setOnUpdate(machine->createClosure(
+            &runtime,
+            runtime.getScriptFunctionId("entityLifecycleStep")
+        ));
+        first->cameraStartFollowEntity(1);
+        first->registerUserEvent(
+            "scheduled",
+            machine->createClosure(&runtime, runtime.getScriptFunctionId("scheduledLifecycleStep"))
+        );
+        first->scheduleEvent("scheduled", 0);
+        BOOST_TEST(first->getOnUpdateCallback().get() == nullptr);
+        BOOST_TEST(first->getOnPostUpdateCallback().get() == nullptr);
+        game.getCurrentContext()->reset(&second, nullptr);
+        game.getCurrentContext()->addOtherEntity(updatedEntity);
+        {
+            VirtualMachine caller(&runtime);
+            const generated::game::game_Scene target(caller, first->getSceneObject());
+            const std::array arguments{
+                target.toValue(caller),
+                makeBindingStringValue(*runtime.getStringType(), "registration snapshot")
+            };
+            const Interpreter interpreter(caller);
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("installSceneLifecycle"), arguments);
+        }
+
+        BOOST_TEST(game.getCurrentContext()->getScene() == &second);
+        BOOST_TEST(game.getCurrentContext()->getFirstOtherEntity() == updatedEntity);
+        BOOST_TEST(second.getOnUpdateCallback().get() == nullptr);
+        BOOST_TEST(second.getOnPostUpdateCallback().get() == nullptr);
+        first->update(&game);
+        first->update(&game);
+        BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 4, 3, 1, 2, 3}), boost::test_tools::per_element());
+        BOOST_TEST(frames == std::vector<NomadInteger>({0, 0, 0, 0, 1, 1, 1}), boost::test_tools::per_element());
+        BOOST_TEST(labels == std::vector<NomadString>({
+            "registration snapshot", "entity", "scheduled", "registration snapshot",
+            "registration snapshot", "entity", "registration snapshot"
+        }), boost::test_tools::per_element());
+        BOOST_TEST(first->getFrameNumber() == 2);
+        BOOST_TEST(game.getCurrentContext()->getScene() == first.get());
+        BOOST_TEST(game.getCurrentContext()->getThisEntity() == nullptr);
+        BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
+        first->clearUpdate();
+        generated::game::game_Scene target(*machine, first->getSceneObject());
+        const auto reference = target.toValue(*machine);
+        const Interpreter interpreter(*machine);
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("disablePostLifecycle"), {&reference, 1});
+        BOOST_TEST(first->getOnUpdateCallback().get() == nullptr);
+        BOOST_TEST(first->getOnPostUpdateCallback().get() == nullptr);
+        stages.clear();
+        first->update(&game);
+        BOOST_TEST(stages == std::vector<NomadInteger>({2}), boost::test_tools::per_element());
+        game.getCurrentContext()->reset(nullptr, nullptr);
+        BOOST_CHECK_EXCEPTION(
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("changeCurrentSceneLifecycle"), {}),
+            NomadException,
+            [](const NomadException& error) {
+                return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
+            }
+        );
+        first.reset();
+        const generated::game::game_SceneCallback empty(*machine);
+        BOOST_CHECK_THROW(target.invokeOnUpdate(*machine, empty), NomadException);
+        BOOST_CHECK_THROW(target.invokeOnPostUpdate(*machine, empty), NomadException);
+    }
+
+    host->requestExit();
+    BOOST_TEST(host->pollExit());
+    hub.shutdown();
+}
+
 BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_execution) {
     const TestDirectory directory("nomad_source_scene_creation");
     writeTextCatalogue(directory);

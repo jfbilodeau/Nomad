@@ -14,6 +14,7 @@
 #include <nomad/script/Runtime.hpp>
 
 #include <algorithm>
+#include <utility>
 
 namespace nomad {
 
@@ -822,27 +823,51 @@ void Scene::unregisterUserEvent(const NomadString &eventName) {
 }
 
 void Scene::setOnUpdate(ClosureRef closure) {
-    m_events.registerSystemEvent(SystemEvent::Update, std::move(closure));
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.invokeOnUpdate(
+        machine,
+        generated::game::game_SceneCallback(machine, std::move(closure))
+    );
 }
 
 void Scene::clearUpdate() {
-    m_events.unregisterSystemEvent(SystemEvent::Update);
+    setOnUpdate({});
 }
 
 ClosureRef Scene::getOnUpdateCallback() const {
-    return m_events.getClosureForSystemEvent(SystemEvent::PostUpdate);
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const auto callback = object.getOnUpdateCallback(machine).getClosure();
+    if (callback != nullptr && callback->isEmpty()) {
+        return {};
+    }
+
+    return callback;
 }
 
 void Scene::setOnPostUpdateCallback(ClosureRef closure) {
-    m_events.registerSystemEvent(SystemEvent::PostUpdate, std::move(closure));
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::game_Scene object(machine, m_sceneObject.get());
+    object.invokeOnPostUpdate(
+        machine,
+        generated::game::game_SceneCallback(machine, std::move(closure))
+    );
 }
 
 void Scene::clearPostUpdateCallback() {
-    m_events.unregisterSystemEvent(SystemEvent::PostUpdate);
+    setOnPostUpdateCallback({});
 }
 
 ClosureRef Scene::getOnPostUpdateCallback() const {
-    return m_events.getClosureForSystemEvent(SystemEvent::PostUpdate);
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const auto callback = object.getOnPostUpdateCallback(machine).getClosure();
+    if (callback != nullptr && callback->isEmpty()) {
+        return {};
+    }
+
+    return callback;
 }
 
 void Scene::registerEntityEvent(const NomadString &name, NomadId entityId, ClosureRef closure) {

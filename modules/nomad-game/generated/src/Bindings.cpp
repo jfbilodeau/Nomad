@@ -4020,6 +4020,8 @@ const nomad::BindingType& typeContract14() {
             {"cameraYValue", "float"},
             {"id", "int"},
             {"name", "string"},
+            {"onPostUpdateCallback", "game.SceneCallback"},
+            {"onUpdateCallback", "game.SceneCallback"},
             {"tileHeight", "int"},
             {"tileMapHeight", "int"},
             {"tileMapWidth", "int"},
@@ -4045,6 +4047,8 @@ const nomad::BindingType& typeContract14() {
             {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.EntityCallback"}, "void"},
             {"loadInputMapping", {"string"}, "void"},
             {"loadMap", {"string", "string"}, "void"},
+            {"onPostUpdate", {"game.SceneCallback"}, "void"},
+            {"onUpdate", {"game.SceneCallback"}, "void"},
             {"pauseAll", {}, "void"},
             {"removeSelf", {}, "void"},
             {"select", {"game.SelectPredicate"}, "Array1<game.Entity>"},
@@ -4182,10 +4186,50 @@ void game_Scene::setName(
     nomad::ObjectTypeWrapper::setVariableValue(adapter, 4, value);
 }
 
-nomad::NomadInteger game_Scene::getTileHeight(
+::nomad::generated::game::game_SceneCallback game_Scene::getOnPostUpdateCallback(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 5);
+
+    return ::nomad::generated::game::game_SceneCallback(
+        machine,
+        value
+    );
+}
+
+void game_Scene::setOnPostUpdateCallback(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SceneCallback& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = valueArgument.nomad::CallbackTypeWrapper::getValue();
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 5, value);
+}
+
+::nomad::generated::game::game_SceneCallback game_Scene::getOnUpdateCallback(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 6);
+
+    return ::nomad::generated::game::game_SceneCallback(
+        machine,
+        value
+    );
+}
+
+void game_Scene::setOnUpdateCallback(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SceneCallback& valueArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const auto value = valueArgument.nomad::CallbackTypeWrapper::getValue();
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 6, value);
+}
+
+nomad::NomadInteger game_Scene::getTileHeight(
+    nomad::VirtualMachine& machine
+) const {
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 7);
 
     return value.getValue().getIntegerValue();
 }
@@ -4195,14 +4239,14 @@ void game_Scene::setTileHeight(
     nomad::NomadInteger valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(5).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 5, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(7).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 7, value);
 }
 
 nomad::NomadInteger game_Scene::getTileMapHeight(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 6);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 8);
 
     return value.getValue().getIntegerValue();
 }
@@ -4212,14 +4256,14 @@ void game_Scene::setTileMapHeight(
     nomad::NomadInteger valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(6).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 6, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(8).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 8, value);
 }
 
 nomad::NomadInteger game_Scene::getTileMapWidth(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 7);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 9);
 
     return value.getValue().getIntegerValue();
 }
@@ -4229,14 +4273,14 @@ void game_Scene::setTileMapWidth(
     nomad::NomadInteger valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(7).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 7, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(9).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 9, value);
 }
 
 nomad::NomadInteger game_Scene::getTileWidth(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 8);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 10);
 
     return value.getValue().getIntegerValue();
 }
@@ -4246,14 +4290,14 @@ void game_Scene::setTileWidth(
     nomad::NomadInteger valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(8).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 8, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(10).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 10, value);
 }
 
 ::nomad::generated::game::Color game_Scene::getTint(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 9);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 11);
 
     return ::nomad::generated::game::Color(
         machine,
@@ -4267,13 +4311,13 @@ void game_Scene::setTint(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.toValue(machine);
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 9, value);
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 11, value);
 }
 
 nomad::NomadInteger game_Scene::getZ(
     nomad::VirtualMachine& machine
 ) const {
-    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 10);
+    const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 12);
 
     return value.getValue().getIntegerValue();
 }
@@ -4283,8 +4327,8 @@ void game_Scene::setZ(
     nomad::NomadInteger valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
-    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(10).valueType, nomad::RuntimeValue{valueArgument});
-    nomad::ObjectTypeWrapper::setVariableValue(adapter, 10, value);
+    const auto value = nomad::InterpreterValue(adapter.getVariableBinding(12).valueType, nomad::RuntimeValue{valueArgument});
+    nomad::ObjectTypeWrapper::setVariableValue(adapter, 12, value);
 }
 
 nomad::NomadFloat game_Scene::getCameraX(
@@ -4621,6 +4665,40 @@ void game_Scene::invokeLoadMap(
     );
 }
 
+void game_Scene::invokeOnPostUpdate(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SceneCallback& callbackArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        callbackArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        11,
+        arguments
+    );
+}
+
+void game_Scene::invokeOnUpdate(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_SceneCallback& callbackArgument
+) {
+    const auto& adapter = bind(*machine.getRuntime());
+    const nomad::Interpreter interpreter(machine);
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        callbackArgument.nomad::CallbackTypeWrapper::getValue()
+    };
+    (void)nomad::ObjectTypeWrapper::callMethod(
+        adapter,
+        interpreter,
+        12,
+        arguments
+    );
+}
+
 void game_Scene::invokePauseAll(
     nomad::VirtualMachine& machine
 ) {
@@ -4629,7 +4707,7 @@ void game_Scene::invokePauseAll(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        11,
+        13,
         {}
     );
 }
@@ -4642,7 +4720,7 @@ void game_Scene::invokeRemoveSelf(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        12,
+        14,
         {}
     );
 }
@@ -4659,7 +4737,7 @@ nomad::Array1dObjectRef game_Scene::invokeSelect(
     const auto result = nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        13,
+        15,
         arguments
     );
 
@@ -4673,7 +4751,7 @@ void game_Scene::invokeSetCameraPosition(
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
-    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(14).id);
+    const auto* callable = adapter.getRuntime().getCallable(adapter.getMethodBinding(16).id);
     const std::array<nomad::InterpreterValue, 2> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{xArgument}),
         nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{yArgument})
@@ -4681,7 +4759,7 @@ void game_Scene::invokeSetCameraPosition(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        14,
+        16,
         arguments
     );
 }
@@ -4694,7 +4772,7 @@ void game_Scene::invokeUnpauseAll(
     (void)nomad::ObjectTypeWrapper::callMethod(
         adapter,
         interpreter,
-        15,
+        17,
         {}
     );
 }

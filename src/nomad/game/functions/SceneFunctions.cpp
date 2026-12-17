@@ -51,46 +51,6 @@ void Game::initSceneFunctions() {
     );
 
     m_runtime->registerNativeFunction(
-        "scene.onPostUpdate",
-        [this](const VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot set onPostUpdate outside of a scene")
-
-            const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
-
-            scene->setOnPostUpdateCallback(closure);
-        },
-        {
-            defParameter(
-                "function",
-                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("Function to execute after each update of the scene")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Sets the onPostUpdate callback for this scene. The callback function is called after updating the entities in the scene.")
-    );
-
-    m_runtime->registerNativeFunction(
-        "scene.onUpdate",
-        [this](const VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot set onUpdate outside of a scene")
-
-            const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
-
-            scene->setOnUpdate(closure);
-        },
-        {
-            defParameter(
-                "function",
-                m_runtime->getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("Function to execute on each update of the scene")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Sets the onUpdate callback for this scene. The callback function is called before updating the entities in the scene.")
-    );
-
-    m_runtime->registerNativeFunction(
         "scene.queue",
         [this](const VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot trigger event outside of a scene")

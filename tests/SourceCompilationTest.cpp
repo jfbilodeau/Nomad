@@ -1410,7 +1410,8 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
             source.scriptName != "$game.rectangle" && source.scriptName != "$game.rectangleF" &&
             source.scriptName != "$game.font" &&
             source.scriptName != "$game.game" && source.scriptName != "$game.image" &&
-            source.scriptName != "$game.scene" && source.scriptName != "$game.entityCallback";
+            source.scriptName != "$game.scene" && source.scriptName != "$game.sceneCallback" &&
+            source.scriptName != "$game.entityCallback";
     });
     auto declarationCompiler = runtime->createCompiler();
     configureSystemCompiler(*declarationCompiler);

@@ -161,6 +161,44 @@ These root names are reserved by the selected game module; use another name or
 a hub-qualified type for project-defined geometry. The types do not yet change
 entity properties or automatically write geometry values back to engine objects.
 
+## Scene lifecycle callbacks
+
+Register parameterless `game.SceneCallback` functions on an explicit Scene
+reference:
+
+```nomad
+game.scene.onUpdate fun
+    print "Before entity updates"
+end
+
+game.scene.onPostUpdate fun
+    print "After the scene update"
+end
+```
+
+`onUpdate` runs before entities update. `onPostUpdate` runs after entity updates,
+physics, camera updates, due scheduled events, and layer ordering, before the
+Scene's frame number increments. Each registration replaces the previous
+callback for that slot. Pass `game.SceneCallback.empty` to disable a slot.
+
+Registration targets its receiver without changing the current scene/entity
+context. Captures remain available after the registration call returns.
+Callbacks run later on Game's host VM in the Scene's context, without a current
+entity. Existing non-restoring Game execution-context rules still apply.
+
+Replacing a running callback is safe: the active invocation completes using its
+original callback. A pre-update callback can replace or disable the post-update
+callback for the same frame; a replacement pre-update callback starts next time.
+Callback failures propagate; an update that faults does not reach later phases
+or increment its frame number, and prior side effects are not rolled back.
+
+The old `scene.onUpdate` and `scene.onPostUpdate` globals are removed without
+aliases. Use `game.scene` for current-scene access, or keep an explicit Scene
+reference. Unavailable references fault normally; removal releases their stored
+callbacks and captures. The pre-update routing bug is corrected: registering
+only a pre callback now runs it, and post callbacks no longer also run in the
+pre-update slot. Typed events and named scheduling are unchanged.
+
 ## Selecting entities
 
 `game.select` searches all scenes. `scene.select` on a `game.Scene` reference
