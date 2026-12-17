@@ -7655,6 +7655,109 @@ Stop after this increment for review. Next agree the typed Scene event
 registration/dispatch contract, then address string-based scheduled
 notifications separately.
 
+##### Typed Scene event review: payload prerequisite and routing decision
+
+The typed event review confirmed that a receiver migration is not merely a
+source declaration move:
+
+- scene.on stores a Scene user-event handler by delegate name. The typed
+  Scene::dispatchEvent path used by scene.trigger/trigger.layer only traverses
+  entity handlers; it does not invoke that Scene handler. Named triggering and
+  scene.queue use a separate path. Decide whether future Scene triggering is
+  local, broadcasts to entities, or does both before changing delivery.
+- DelegateDispatch currently stores vector<RuntimeValue> arguments without
+  type-aware ownership. Producers copy each declared parameter into one local
+  RuntimeValue and enqueue those slots. RuntimeValue has a trivial destructor;
+  neither the payload nor queued-dispatch completion performs type-driven
+  release. This is not an adequate ownership/layout contract for reference-
+  carrying or multi-slot struct payloads.
+- Existing InterpreterValue storage already demonstrates complete, typed,
+  owned snapshots with exception-safe cleanup. Reuse the current typed-value/
+  storage mechanisms rather than inventing another lifetime system or retaining
+  a producer VM. Determine the appropriate shared event representation during
+  the approved payload increment.
+- Ordinary foreign function templates currently support free/hub functions,
+  not methods. A generic receiver declaration such as
+  on(signature:delegate<T>, handler:T) would require general member-template
+  support or another explicitly approved source/binding shape. Do not introduce
+  a Scene-specific compiler rule or new opcode as part of this review.
+- Return-valued notification handlers currently warn when registered and discard
+  results normally. Preserve that existing contract while deciding routing;
+  do not restrict signatures to void simply to simplify native storage.
+
+Approved first prerequisite (user chose payload-first):
+
+- Make queued typed arguments own complete value snapshots, including strings,
+  references, nested structs, and empty structs.
+- Preserve existing script syntax, queue-frame/FIFO behavior, recipient
+  filtering, signature identity, host-VM delivery, and handler result/error
+  semantics. Keep Scene handler routing and named scheduling unchanged.
+- Update all producers of the shared typed dispatch payload so broadcast/copies
+  have correct independent ownership and source temporaries may disappear before
+  delivery. Release values on normal dispatch, failure, cancellation, no-handler
+  delivery, and queue/Game shutdown.
+- Reuse existing storage and callable ABI paths, with focused normal-runtime
+  regressions for multi-slot/captured/reference values, delayed invocation,
+  broadcast, handler failures, and cleanup. No new language syntax or separate
+  event runtime.
+
+The review itself changed no runtime code. The approved implementation and
+validation follow below. Public Scene registration/dispatch routing and the
+source/generic-member declaration strategy still require agreement. Named
+scheduling remains a separate increment.
+
+##### Completed increment: owned queued typed-event payloads
+
+- DelegateDispatch arguments now contain one owning InterpreterValue per logical
+  parameter, preserving complete nested/multi-slot and zero-sized struct values.
+  Copies retain independent value storage; moves transfer it. Reference fields,
+  arrays, strings, and callback captures retain ordinary shared-reference
+  semantics, without retaining a producer VM.
+- All five trigger routes use one shared physical-parameter capture path.
+  Delivery uses the existing InterpreterCallFrame on Game's host VM, including
+  captured handlers and discarded scalar/reference/struct results. No new
+  instruction, language syntax, event runtime, or receiver routing was added.
+- Corrected two directly coupled producer defects: the layer number follows
+  the expanded delegate payload, and other.trigger must preserve arguments
+  for every selected recipient rather than moving them away after the first.
+- Native Game::dispatchEvent takes a dispatch by value and rejects argument
+  count/type mismatches explicitly. Queue entries release their values after
+  delivery, failure, no-handler delivery, deferral/cancellation, or Game shutdown.
+- Added focused queue ownership/copy/move/deferral/failure coverage, source
+  nested/empty-struct and retained-reference regressions across all five routes,
+  producer-VM teardown/host-VM delivery, per-handler value-copy isolation,
+  missing handlers, shutdown, and invalid native arguments. Source behavior runs
+  through the regular compiler, Game, and VM; no separate test runtime was added.
+- Updated the public game and embedding contracts. Source module declarations
+  and retained bindings did not change.
+
+Validation:
+
+- Baseline CTest ran directly against the existing GCC build, before any build:
+  value cleanup, remaining, and game callbacks all passed.
+- Workspace CMake Tools selected its MSVC windows-debug build. The compiler,
+  runtime, CLI, LSP, tests, and value-cleanup target built successfully after a
+  missing String.hpp include was corrected.
+- Focused runtime tests passed: 12 cases / 223 assertions. The new hub-owned
+  Game test explicitly shuts down before the fixture's borrowed VM is destroyed.
+- Six affected MSVC CTest groups passed: bindings, remaining, game state, game
+  storage, game startup, and value cleanup.
+- The MSVC game-callbacks group did not pass: the unchanged
+  scene_creation_methods_preserve_queue_targets_and_callback_captures case
+  crashes in fixture teardown. Its body matches HEAD and does not dispatch
+  typed events. The fixture destroys its VM before the Runtime-owned Game;
+  that unrelated existing case/fixture was left unchanged.
+- Real package-smoke project check passed; its normal and no-assertions test
+  runs each passed 9 cases / 593 expectations.
+- Game binding freshness and regenerated, strict MkDocs validation passed.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: agree whether a typed Scene trigger invokes a Scene-local handler,
+broadcasts to entities, or does both, including ordering and layer behavior.
+Then agree the general source/generic-member declaration shape before migrating
+registration/dispatch. Named scheduling follows separately. The existing MSVC
+fixture teardown failure also needs its own scoped correction.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

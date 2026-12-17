@@ -1592,7 +1592,7 @@ void Entity::dispatchEvent(const DelegateDispatch& dispatch) {
         return;
     }
 
-    m_scene->getGame()->executeFunction(closure.get(), m_scene, this, {}, dispatch.arguments);
+    m_scene->getGame()->executeFunction(*closure, m_scene, this, dispatch.arguments);
 }
 
 ClosureRef Entity::getOnUpdate() const {

@@ -4,6 +4,8 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/interpreter/InterpreterValue.hpp>
+
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/DelegateSignatureObject.hpp>
 #include <nomad/script/RuntimeValue.hpp>
@@ -16,6 +18,7 @@ namespace nomad {
 class FunctionType;
 class DelegateType;
 class Type;
+class VirtualMachine;
 
 DeclareId(DelegateId);
 
@@ -67,7 +70,13 @@ struct DelegateDispatch {
     NomadId layerId;
     NomadId entityId;
     NomadInteger mask;
-    std::vector<RuntimeValue> arguments;
+    std::vector<InterpreterValue> arguments;
 };
+
+[[nodiscard]] std::vector<InterpreterValue> copyDelegateArguments(
+    const VirtualMachine& machine,
+    const DelegateDefinition& definition,
+    NomadIndex parameterOffset
+);
 
 }

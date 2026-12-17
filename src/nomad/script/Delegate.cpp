@@ -4,6 +4,9 @@
 
 #include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
+
+#include <nomad/system/String.hpp>
 
 namespace nomad {
 
@@ -126,6 +129,27 @@ const NomadString& DelegateType::getDelegateName() const {
 
 const DelegateDefinition* DelegateType::getDeclaration() const {
     return m_delegate;
+}
+
+std::vector<InterpreterValue> copyDelegateArguments(
+    const VirtualMachine& machine,
+    const DelegateDefinition& definition,
+    NomadIndex parameterOffset
+) {
+    std::vector<InterpreterValue> arguments;
+    arguments.reserve(definition.parameters.size());
+    for (const auto& parameter : definition.parameters) {
+        const auto type = machine.getRuntime()->getType(parameter.typeId);
+        if (!type) {
+            machine.fault("Invalid type id for event parameter: " + toString(parameter.typeId.id));
+        }
+
+        const auto size = (*type)->getSize();
+        arguments.emplace_back(*type, machine.getParameterStorage(parameterOffset, size));
+        parameterOffset += size;
+    }
+
+    return arguments;
 }
 
 } // namespace nomad

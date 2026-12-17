@@ -33,8 +33,6 @@ void Game::initGameFunctions() {
         [this](VirtualMachine* interpreter) {
             const auto eventId = DelegateId{interpreter->getIdParameter(0)};
 
-            std::vector<RuntimeValue> args;
-
             const auto* event = m_runtime->getDelegateDefinition(eventId);
 
             if (!event) {
@@ -42,21 +40,7 @@ void Game::initGameFunctions() {
                 return;
             }
 
-            for (std::size_t i = 0; i < event->parameters.size(); ++i) {
-                const auto& parameter = event->parameters[i];
-
-                const auto type = m_runtime->getType(parameter.typeId);
-
-                RuntimeValue value;
-
-                if (type) {
-                    (*type)->copyValue(&interpreter->peekStack(static_cast<NomadIndex>(i) + 1), &value);
-                } else {
-                    log::error("Invalid type id for event parameter: " + toString(parameter.typeId.id));
-                }
-
-                args.emplace_back(value);
-            }
+            auto arguments = copyDelegateArguments(*interpreter, *event, 1);
 
             dispatchEvent(DelegateDispatch {
                 eventId,
@@ -64,7 +48,7 @@ void Game::initGameFunctions() {
                 NOMAD_INVALID_ID,
                 NOMAD_INVALID_ID,
                 0,
-                std::move(args),
+                std::move(arguments),
             });
         }, {
             defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),

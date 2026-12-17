@@ -21,6 +21,7 @@
 #include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
+#include <nomad/interpreter/InterpreterCallFrame.hpp>
 
 #include <nomad/modules/ScriptBindings.hpp>
 
@@ -831,6 +832,26 @@ void Game::executeFunction(
 }
 
 void Game::executeFunction(
+    const Closure& closure,
+    Scene* scene,
+    Entity* entity,
+    const std::span<const InterpreterValue> arguments
+) {
+    m_currentContext.reset(scene, entity);
+    auto& machine = getVirtualMachine();
+    const auto* function = closure.getFunction();
+    InterpreterCallFrame frame(
+        machine,
+        *function,
+        arguments,
+        function->getReturnType(),
+        nullptr,
+        &closure
+    );
+    machine.executeClosure(closure);
+}
+
+void Game::executeFunction(
     const Closure* closure,
     Scene* scene,
     Entity* entity,
@@ -1044,18 +1065,40 @@ void Game::removeEntityFromScene(const NomadId sceneId, const NomadId entityId) 
     });
 }
 
-void Game::dispatchEvent(const DelegateDispatch& dispatch) {
+void Game::dispatchEvent(DelegateDispatch dispatch) {
     if (dispatch.delegateId == DelegateId::INVALID) {
         log::error("Cannot dispatch event: invalid event id");
         return;
     }
 
-    if (!m_runtime->getDelegateDefinition(dispatch.delegateId)) {
+    const auto* definition = m_runtime->getDelegateDefinition(dispatch.delegateId);
+    if (definition == nullptr) {
         log::error("Cannot dispatch event: event id " + toString(dispatch.delegateId.id) + " not found");
         return;
     }
 
-    m_eventQueue.push(GameEventDispatch{dispatch});
+    if (dispatch.arguments.size() != definition->parameters.size()) {
+        raiseError("Cannot dispatch event '" + definition->name + "': incorrect argument count");
+    }
+
+    for (auto index = NomadIndex{0}; index < dispatch.arguments.size(); ++index) {
+        const auto& parameter = definition->parameters[index];
+        const auto type = m_runtime->getType(parameter.typeId);
+        const auto* argumentType = dispatch.arguments[index].getType();
+        if (
+            !type ||
+            argumentType == nullptr ||
+            argumentType->getRuntime() != m_runtime ||
+            !(*type)->acceptsArgument(argumentType)
+        ) {
+            raiseError(
+                "Cannot dispatch event '" + definition->name +
+                "': argument type mismatch for parameter '" + parameter.name + "'"
+            );
+        }
+    }
+
+    m_eventQueue.push(GameEventDispatch{std::move(dispatch)});
 }
 
 void Game::triggerEvent(const NomadString &eventName) {

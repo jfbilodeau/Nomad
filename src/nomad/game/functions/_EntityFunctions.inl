@@ -609,8 +609,6 @@ BEGIN_ENTITY_FUNCTION(trigger)
 
         auto scene = getCurrentContext()->getScene();
 
-        std::vector<RuntimeValue> args;
-
         auto event = m_runtime->getDelegateDefinition(eventId);
 
         if (!event) {
@@ -619,22 +617,7 @@ BEGIN_ENTITY_FUNCTION(trigger)
             return;
         }
 
-        for (NomadIndex i = 0; i < event->parameters.size(); ++i) {
-            auto& parameter = event->parameters[i];
-
-            auto type = m_runtime->getType(parameter.typeId);
-
-            RuntimeValue value;
-
-            if (type) {
-                (*type)->copyValue(&interpreter->peekStack(i+1), &value); // i+1 to skip the event id
-            } else {
-                log::error("Invalid type id for event parameter: " + toString(parameter.typeId.id));
-                // Should never happen. Leaving default value (0)
-            }
-
-            args.emplace_back(value);
-        }
+        const auto arguments = copyDelegateArguments(*interpreter, *event, 1);
 
         BEGIN_ENTITY_BLOCK()
 
@@ -644,7 +627,7 @@ BEGIN_ENTITY_FUNCTION(trigger)
             NOMAD_INVALID_ID,
             entity->getId(),
             0,
-            std::move(args),
+            arguments,
         });
 
         END_ENTITY_BLOCK()

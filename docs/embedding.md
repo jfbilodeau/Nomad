@@ -3983,6 +3983,19 @@ closure. The game context targets the created scene/entity while lexical
 captures remain intact. Initializer failures propagate without invoking the
 post-create closure. Release queued game state before destroying the Runtime.
 
+`DelegateDispatch::arguments` contains one owning `InterpreterValue` per declared
+delegate parameter, in signature order. Supply complete typed storage for
+structs, including an empty view for a zero-sized struct. Types must belong to
+Game's Runtime and match the registered signature. `Game::dispatchEvent` takes
+the dispatch by value: copying retains independent argument storage; moving
+transfers it. Invalid argument counts or types raise `GameException`.
+
+Queued arguments do not retain the producer VM. Delivery uses Game's attached
+host VM and the receiving entity's context, and discards handler results without
+copying them. Values are released on delivery, failure, or queue cancellation.
+Release queued state before destroying the Runtime and its type metadata.
+Named triggering and scheduling keep their separate existing contracts.
+
 `EventRegistrationManager` registration methods accept `ClosureRef` handles.
 `getClosureForSystemEvent`, `getClosureForUserEvent`, and
 `getClosureForMaskEvent` return a retained reference, or an empty reference when

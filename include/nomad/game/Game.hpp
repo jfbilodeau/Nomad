@@ -26,6 +26,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <span>
 
 namespace nomad {
 
@@ -186,6 +187,12 @@ public:
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args);
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
     void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others = {}, const std::vector<RuntimeValue>& args = {});
+    void executeFunction(
+        const Closure& closure,
+        Scene* scene,
+        Entity* entity,
+        std::span<const InterpreterValue> arguments
+    );
     // The caller owns the copy placed in `returnValue` and must free it through the function's return type.
     void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
 
@@ -227,7 +234,7 @@ public:
     );
     void removeEntityFromScene(NomadId sceneId, NomadId entityId);
 
-    void dispatchEvent(const DelegateDispatch& dispatch);
+    void dispatchEvent(DelegateDispatch dispatch);
     void triggerEvent(const NomadString& eventName);
     void triggerSceneEvent(NomadId sceneId, const NomadString& eventName);
     void triggerSceneLayerEvent(NomadId sceneId, NomadInteger layerNumber, const NomadString& eventName);

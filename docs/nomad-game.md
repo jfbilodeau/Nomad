@@ -199,6 +199,37 @@ callbacks and captures. The pre-update routing bug is corrected: registering
 only a pre callback now runs it, and post callbacks no longer also run in the
 pre-update slot. Typed events and named scheduling are unchanged.
 
+## Typed event payloads
+
+`game.trigger`, `scene.trigger`, `scene.trigger.layer`, `this.trigger`, and
+`other.trigger` queue arguments according to the named delegate's signature.
+Struct arguments, including nested and empty structs, are value snapshots.
+Each handler receives its own struct copy. Strings, objects, arrays, and
+callbacks remain retained references, including when stored inside a struct;
+referenced objects and arrays are not deep-cloned.
+
+Changing the producer's struct fields after queuing does not change the queued
+value. Changes to a shared object or array are still visible. Arguments and
+callback captures remain valid after the producer returns or its VM is destroyed.
+Handlers run on Game's host VM in the receiving entity's context.
+
+For a layer trigger, the layer number follows all delegate arguments:
+
+```nomad
+delegate LabelChanged label:string
+scene.trigger.layer LabelChanged "ready" 2
+```
+
+Typed triggers deliver to matching Entity handlers. Scene handlers registered
+through `scene.on` belong to the separate named-triggering path. Named scheduling
+is unchanged.
+
+A queue-processing pass handles the events present when that pass begins, in
+queue order. Events queued by a handler wait for a later pass. Arguments are
+released after delivery, when no handler matches, when delivery fails, or when
+pending game state is released. Handler failures propagate without rolling back
+earlier side effects.
+
 ## Selecting entities
 
 `game.select` searches all scenes. `scene.select` on a `game.Scene` reference
