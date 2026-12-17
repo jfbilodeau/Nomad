@@ -251,7 +251,10 @@ NomadProject loadNomadProject(const NomadPath& projectFile) {
     configuration.project.identifier = requiredString(project, "project", "identifier");
     configuration.project.version = requiredString(project, "project", "version");
     if (project.contains("entry")) {
-        throw NomadConfigurationException("Configuration field 'project.entry' has moved to 'game.entry'");
+        throw NomadConfigurationException(
+            "Configuration field 'project.entry' is no longer supported; "
+            "entry points are configured by the selected module"
+        );
     }
     const auto nomadVersion = requiredString(nomad, "nomad", "version");
 

@@ -258,14 +258,6 @@ ParameterShape TypeManager::getParameterShape(const Type* type) const {
         return ParameterShape::SourceLine;
     }
 
-    if (type == getTypeByName(DELEGATE_DISPATCH_TYPE_NAME)) {
-        return ParameterShape::EventDispatch;
-    }
-
-    if (type == getTypeByName(DELEGATE_CALLBACK_TYPE_NAME)) {
-        return ParameterShape::EventCallback;
-    }
-
     if (type->asCallback() != nullptr) {
         return ParameterShape::Callback;
     }

@@ -1,5 +1,5 @@
 open hub game
-    class Entity
+    open class Entity
         animationDuration = 1
         animationRepeat = true
         animationReverse = false

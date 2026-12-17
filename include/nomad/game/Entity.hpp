@@ -2,8 +2,6 @@
 
 #pragma once
 
-#include "nomad/script/Delegate.hpp"
-
 #include <nomad/Nomad.hpp>
 
 #include <nomad/game/Alignment.hpp>
@@ -310,9 +308,6 @@ public:
     void registerUserEvent(const NomadString& name, ClosureRef closure);
     void unregisterUserEvent(const NomadString& name);
     void triggerUserEvent(const NomadString& name);
-    void registerEvent(DelegateId eventId, ClosureRef closure);
-    void unregisterEvent(DelegateId eventId);
-    void dispatchEvent(const DelegateDispatch& dispatch);
 
     [[nodiscard]] ClosureRef getOnUpdate() const;
     void setOnUpdate(ClosureRef closure);
@@ -380,12 +375,6 @@ private: // Data members
     // Variable / Function
     VariableList m_variables;
     EventRegistrationManager m_oldEvents;
-
-    struct NewEventRegistration {
-        DelegateId eventId;
-        ClosureRef closure;
-    };
-    std::vector<NewEventRegistration> m_eventRegistrations;
 
     // Systems
     struct SystemRegistration {

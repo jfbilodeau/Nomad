@@ -23,34 +23,6 @@ void Game::initSceneFunctions() {
     log::debug("Initializing scene functions");
 
     m_runtime->registerNativeFunction(
-        "scene.on",
-        [this](const VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot set onEvent outside of a scene")
-
-            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
-            const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
-
-            const auto* event = m_runtime->getDelegateDefinition(eventId);
-
-            if (!event) {
-                log::error(NomadString("Invalid event id for scene.on: ") + toString(eventId.id));
-                return;
-            }
-
-            scene->registerUserEvent(event->name, closure);
-        },
-        {
-            defParameter(
-                "event",
-                m_runtime->getDelegateCallbackType(),
-                NomadParamDoc("The event to set the callback for")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Registers a delegate callback for this scene. Non-void results are discarded, with one warning when registered.")
-    );
-
-    m_runtime->registerNativeFunction(
         "scene.queue",
         [this](const VirtualMachine* interpreter) {
             CHECK_SCENE_NOT_NULL("Cannot trigger event outside of a scene")
@@ -66,73 +38,6 @@ void Game::initSceneFunctions() {
         },
         m_runtime->getVoidType(),
         NomadDoc("Trigger an event after a specified number of frames.")
-    );
-
-    m_runtime->registerNativeFunction(
-        "scene.trigger",
-        [this](VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot trigger event outside of a scene")
-
-            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
-
-            const auto* event = m_runtime->getDelegateDefinition(eventId);
-
-            if (!event) {
-                log::error(NomadString("Invalid event id for scene.trigger: ") + toString(eventId.id));
-                return;
-            }
-
-            auto arguments = copyDelegateArguments(*interpreter, *event, 1);
-
-            scene->getGame()->dispatchEvent(DelegateDispatch {
-                eventId,
-                scene->getId(),
-                NOMAD_INVALID_ID,
-                NOMAD_INVALID_ID,
-                0,
-                std::move(arguments),
-            });
-        }, {
-            defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger)."))
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Trigger an event for all entities on this scene.")
-    );
-
-    m_runtime->registerNativeFunction(
-        "scene.trigger.layer",
-        [this](VirtualMachine* interpreter) {
-            CHECK_SCENE_NOT_NULL("Cannot trigger event outside of a scene")
-
-            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
-            const auto* event = m_runtime->getDelegateDefinition(eventId);
-
-            if (!event) {
-                log::error(NomadString("Invalid event id for scene.trigger.layer: ") + toString(eventId.id));
-                return;
-            }
-
-            auto arguments = copyDelegateArguments(*interpreter, *event, 1);
-            auto layerOffset = NomadIndex{1};
-            for (const auto& argument : arguments) {
-                layerOffset += argument.getStorage().size();
-            }
-
-            const auto layerId = interpreter->getIntegerParameter(layerOffset);
-            scene->getGame()->dispatchEvent(DelegateDispatch {
-                eventId,
-                scene->getId(),
-                static_cast<NomadId>(layerId),
-                NOMAD_INVALID_ID,
-                0,
-                std::move(arguments),
-            });
-        }, {
-            defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
-            defParameter("layerId", m_runtime->getIntegerType(), NomadParamDoc("Layer ID to trigger the event on."))
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Trigger an event for all entities on the specified layer.")
     );
 
 }

@@ -4,12 +4,10 @@
 
 #include <nomad/compiler/SyntaxTree.hpp>
 
-#include <nomad/script/Delegate.hpp>
 #include <nomad/script/FunctionResolution.hpp>
 
 namespace nomad {
 
-struct DelegateDefinition;
 class FunctionType;
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -67,14 +65,6 @@ std::unique_ptr<Argument> createExpressionArgument(
 );
 std::unique_ptr<Argument> createPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
 std::unique_ptr<Argument> createCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-std::unique_ptr<Argument> createDelegateCallbackArgument(
-    NomadIndex line,
-    NomadIndex column,
-    const Type* type,
-    DelegateId delegateId,
-    std::unique_ptr<Argument> callback
-);
-std::unique_ptr<Argument> createDelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
 std::unique_ptr<Argument> createFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
 std::unique_ptr<Argument> createFunctionNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString functionName);
 std::unique_ptr<Argument> createLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);

@@ -197,38 +197,55 @@ aliases. Use `game.scene` for current-scene access, or keep an explicit Scene
 reference. Unavailable references fault normally; removal releases their stored
 callbacks and captures. The pre-update routing bug is corrected: registering
 only a pre callback now runs it, and post callbacks no longer also run in the
-pre-update slot. Typed events and named scheduling are unchanged.
+pre-update slot. Named scheduling is unchanged.
 
-## Typed event payloads
+## Custom events
 
-`game.trigger`, `scene.trigger`, `scene.trigger.layer`, `this.trigger`, and
-`other.trigger` queue arguments according to the named delegate's signature.
-Struct arguments, including nested and empty structs, are value snapshots.
-Each handler receives its own struct copy. Strings, objects, arrays, and
-callbacks remain retained references, including when stored inside a struct;
-referenced objects and arrays are not deep-cloned.
+`game.Scene` and `game.Entity` are open classes. Ordinary application code can
+introduce typed fields through assignments; the fields then exist on every
+instance of the corresponding type. Their private constructors and native
+lifetime rules are unchanged.
 
-Changing the producer's struct fields after queuing does not change the queued
-value. Changes to a shared object or array are still visible. Arguments and
-callback captures remain valid after the producer returns or its VM is destroyed.
-Handlers run on Game's host VM in the receiving entity's context.
-
-For a layer trigger, the layer number follows all delegate arguments:
+Use delegate-valued fields for custom events and ordinary Nomad functions for
+broadcasts:
 
 ```nomad
-delegate LabelChanged label:string
-scene.trigger.layer LabelChanged "ready" 2
+delegate CustomEvent value:float
+
+fun setCustomEvent target:game.Entity callback:CustomEvent
+    target.customEvent = callback
+end
+
+fun broadcastCustomEvent target:game.Scene value:float
+    entities = target.select fun entity
+        return true
+    end
+
+    for entity in entities
+        callback = entity.customEvent
+        if !CustomEvent.isEmpty callback
+            CustomEvent.invoke value callback
+        end
+    end
+end
 ```
 
-Typed triggers deliver to matching Entity handlers. Scene handlers registered
-through `scene.on` belong to the separate named-triggering path. Named scheduling
-is unchanged.
+Pass an inline or named callback to `setCustomEvent`. Pass `CustomEvent.empty`
+to clear it. A newly introduced callback field is unbound until assigned;
+`isEmpty` handles that state too. Scene callback fields work the same way.
 
-A queue-processing pass handles the events present when that pass begins, in
-queue order. Events queued by a handler wait for a later pass. Arguments are
-released after delivery, when no handler matches, when delivery fails, or when
-pending game state is released. Handler failures propagate without rolling back
-earlier side effects.
+This broadcast runs synchronously on the calling VM, in the query's snapshot
+order. It does not implicitly change the current game scene/entity context.
+Closures keep their lexical captures. Snapshotting the callback in a local
+allows safe replacement during invocation. Errors propagate, stopping the loop
+without rolling back callbacks that already ran.
+
+Use the selection predicate for filtering, or query through `game.select` to
+choose entities across scenes. There is no new event queue or `entities`
+property. The old typed `this.on`, `other.on`, `scene.on`, `game.trigger`,
+`scene.trigger`, `scene.trigger.layer`, `this.trigger`, and `other.trigger` APIs
+are removed without aliases. Named scheduling and engine lifecycle callbacks
+keep their existing contracts.
 
 ## Selecting entities
 

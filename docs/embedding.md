@@ -1242,8 +1242,8 @@ All Runtime convenience type getters, including `getStringType()`, return
 borrowed `const Type*` views. Use the type-category queries above when accessing
 class-specific metadata.
 
-The getters for void, scalar, hidden source-location, and event callback/dispatch
-types are available immediately after construction. They preserve descriptor
+The getters for void, scalar, and hidden source-location types are available
+immediately after construction. They preserve descriptor
 identity through later registrations and remain valid until the owning runtime
 is destroyed.
 
@@ -1622,10 +1622,9 @@ Do not retain those views or use the descriptor past that Runtime.
 
 `getFirstDelegateId` and `getNextDelegateId` enumerate declarations in registration
 order, ending at `DelegateId::INVALID`. IDs belong to the runtime that issued them
-and remain stable as more events are registered. Event definitions, hub event
-members, and dispatch requests use `DelegateId`; scene, layer, and entity IDs are
-separate identities. Event IDs do not implicitly convert to integers or other ID
-categories.
+and remain stable as more delegates are registered. Delegate definitions and hub
+delegate members use `DelegateId`. IDs do not implicitly convert to integers or
+other ID categories.
 
 ### Delegate signature descriptors
 
@@ -1658,18 +1657,11 @@ receive the original descriptor object. Descriptors do not contain
 captures or provide invoke/empty members. Unbound property access raises the
 existing missing-instance error. Descriptor references must not outlive Runtime.
 
-The native delegate-callback registration pseudo-parameter is available through
-`Runtime::getDelegateCallbackType()`, under the internal `$DelegateCallback` name.
-It retains its delegate-ID-plus-callback argument behavior. Bare source `delegate`
-now means signature metadata, not that expanded native argument shape.
-Typed callback namespace invocation and empty-value APIs are unchanged.
-
-Delegate registration and dispatch receive the delegate identity in the
-first slot: construct `DelegateId{machine->getIdParameter(0)}` before lookup or
-dispatch. A registration parameter additionally supplies a borrowed `Closure*`
-in slot 1. Retain it with
-`ClosureRef(machine->getParameter(1).asObject<Closure>())` when storing a handler.
-The delegate ID remains distinct from the callback reference.
+Callback parameters use their declared delegate type and supply an ordinary
+closure value. Retain it with `ClosureRef(machine->getParameter(offset).asObject<Closure>())`
+when storing a callback. Bare source `delegate` supplies signature metadata,
+not an executable closure. The former expanded delegate-callback and `dispatch`
+pseudo-parameters are removed.
 
 ### Keyword IDs
 
@@ -2036,9 +2028,8 @@ scalar/void results need no return pointer. Ordinary object receivers and saved
 call-frame slots are not included.
 
 The overload `getCallStorageLayout(argumentSlotCount)` accepts a compiler-resolved
-physical call-site width, including specialized event-dispatch arguments.
-Without it, the query uses ordinary signature layout and retains its
-call-site-dependent-width errors. Signature queries require resolved parameter
+physical call-site width. Without it, the query uses the signature layout.
+Signature queries require resolved parameter
 sizes; both overloads require resolved return/receiver sizes and reject total
 slot overflow with `NomadException`. These queries do not change VM call paths
 or save metadata values on the stack.
@@ -3240,28 +3231,17 @@ VM parameter access, or the calling convention.
 
 `Type::getParameterStackValueCount()` returns a `NomadIndex` for the fixed
 contribution of one parameter value. Its default uses the live `getSize()`;
-zero means no slots. Canonical event callbacks contribute two slots.
-Event dispatch contributes one event-ID slot; the call site counts its expanded
-payload arguments separately. Unpublished event-callback instances, including
-copies with colliding IDs, retain their ordinary value width.
+zero means no slots. Callback references occupy one slot.
 Rebuild C++ descriptors and consumers after updating this virtual interface.
 
-`Parameter::getStackValueCount()` is a signature-only width query. Event callbacks
-occupy two slots even though their type's value size
-is one. Compiler-supplied source parameters occupy their usual
-single slot. Event dispatch includes an event-specific payload, so its complete
-width is call-site-dependent: querying that width, a callable's total size
-containing it, or a later parameter's offset throws `NomadException`. The offset
-of the dispatch parameter itself remains computable if all preceding widths are
-known. This does not restrict dispatch calls; their arguments are still expanded
-at the call site.
+`Parameter::getStackValueCount()` is a signature-only width query.
+Compiler-supplied source parameters occupy their usual single slot.
 
-Use `Callable::getCallStorageLayout(argumentSlotCount)` with the actual expanded
+Use `Callable::getCallStorageLayout(argumentSlotCount)` with the actual
 argument-slot total to place hidden receiver/result pointers. Compiler argument
 lists count concrete argument nodes; InterpreterCallFrame counts supplied
 argument storage and capture spans. Call-site totals are checked for overflow.
-Raw VM host calls still require complete scalar/reference arguments; they reject
-unexpanded event dispatch and event-callback pairs before executing the body.
+Raw VM host calls still require complete scalar/reference arguments.
 
 Missing/deferred parameter sizes, slot-count overflow, and invalid or out-of-range
 parameter positions also produce `NomadException`. Offset queries require only
@@ -3983,17 +3963,9 @@ closure. The game context targets the created scene/entity while lexical
 captures remain intact. Initializer failures propagate without invoking the
 post-create closure. Release queued game state before destroying the Runtime.
 
-`DelegateDispatch::arguments` contains one owning `InterpreterValue` per declared
-delegate parameter, in signature order. Supply complete typed storage for
-structs, including an empty view for a zero-sized struct. Types must belong to
-Game's Runtime and match the registered signature. `Game::dispatchEvent` takes
-the dispatch by value: copying retains independent argument storage; moving
-transfers it. Invalid argument counts or types raise `GameException`.
-
-Queued arguments do not retain the producer VM. Delivery uses Game's attached
-host VM and the receiving entity's context, and discards handler results without
-copying them. Values are released on delivery, failure, or queue cancellation.
-Release queued state before destroying the Runtime and its type metadata.
+Custom game events use ordinary source delegate fields and invocation.
+There is no typed game dispatch packet or native typed-event registration API.
+Source broadcasts run on their calling VM without implicit game-context changes.
 Named triggering and scheduling keep their separate existing contracts.
 
 `EventRegistrationManager` registration methods accept `ClosureRef` handles.
@@ -4164,7 +4136,7 @@ or automatically initialize objects. Native receivers need the existing
 [stored-field storage contract](#script-object-storage) when their scripts add
 fields.
 
-`game.Scene` is an ordinary closed class declared in the game module sources.
+`game.Scene` is an ordinary open class declared in the game module sources.
 Its private constructor prevents direct scene creation from scripts. The
 existing native Scene reference still represents the engine-owned scene and
 becomes unavailable when that scene is removed; it does not keep the scene alive.
@@ -5753,12 +5725,11 @@ The raw-result overload remains limited to scalar/reference/void results.
 Both overloads retain scalar/reference explicit arguments. Use typed interpreter
 calls for aggregate explicit arguments or for retrieving struct results.
 
-Game callback registration uses the declared delegate's full signature.
-`Entity::registerEvent` and named user-event registration warn once per
-registration/replacement when a handler returns a non-void value. Dispatch still
-executes the handler, discards the result through its type, and does not repeat
-the warning or aggregate values. Handler exceptions propagate. Dispatch retains
-the executing closure so the handler can unregister or replace itself.
+Named user-event registration warns once per registration/replacement when a
+handler returns a non-void value. Named dispatch executes the handler and
+discards its result through its type. Custom delegate fields instead follow
+ordinary assignment and invocation rules; they do not issue registration
+warnings or implicitly aggregate results.
 
 `VirtualMachine::run(closure, rawArgumentSpan)` provides the raw closure-call
 contract on a caller-owned VM. It borrows the explicit arguments and the closure's

@@ -1947,15 +1947,14 @@ same-named public functions or functions private to another file.
 
 ## Callbacks and Events
 
-Nomad supports named delegate signatures and callback registration and dispatch.
-A delegate name identifies a signature and provides the identity used to register
-or trigger matching callbacks. Callbacks retain their captured state; foreign
-functions and the embedding engine decide when registered handlers run.
+Nomad supports named delegate signatures and executable callback values.
+Store callbacks in ordinary fields, pass them to functions, and invoke them
+through their delegate namespace. Custom events can be ordinary callback fields
+and source functions that call them; no separate event-registration mechanism
+is required.
 
 The `delegate` declaration replaces `event`, with no compatibility alias.
-Registering and dispatching callbacks use foreign functions supplied
-by the embedding engine; `on` and `trigger` are not standalone Nomad statements.
-For example, the game engine provides `this.on` and `this.trigger`.
+`on` and `trigger` are not standalone Nomad statements.
 
 ### Declaring a delegate
 
@@ -1976,8 +1975,8 @@ later or in another source file.
 
 Compatible callbacks have the same parameter types/order and return type.
 Parameter names document the signature and need not match the implementation.
-Each delegate retains a distinct identity for registration and dispatch, even
-when two delegate signatures are compatible.
+Each delegate retains distinct declaration metadata, even when two delegate
+signatures are compatible.
 
 ### Signature descriptors
 
@@ -2159,52 +2158,37 @@ callback argument. Use it at the root of a script or function body, not directly
 inside an `if` or loop. An explicit `fun ... end` inside a block establishes a
 new function body and may use `then` at its own root.
 
-### Delegate handler return values
+### Custom events as callback fields
 
 ```nomad
-delegate bespokeEvent x:int y:float z:string
-```
+delegate Changed value:float
 
-Delegates may declare a return type. In the game engine, `this.on` still
-executes return-valued handlers normally, but ignores their results and warns
-once each time a handler is registered or replaced. Dispatch does not repeat the
-warning. Results are not collected or combined, and handler errors propagate.
+class EventSource
+    changed = Changed.empty
 
-The handler must match the complete delegate signature, including
-its return type. Void, scalar, reference, struct, and empty-struct results are
-released normally after handler execution. Invoking a callback through its
-delegate namespace still returns the result.
+    fun listen callback:Changed
+        this.changed = callback
+    end
 
-### Registering an entity callback handler
-
-```nomad
-this.on bespokeEvent fun x y z
-    print $"x: {x}, y: {y}, z: {z}"
+    fun notify value:float
+        callback = this.changed
+        if !Changed.isEmpty callback
+            Changed.invoke value callback
+        end
+    end
 end
 ```
 
-Named callback functions may also be passed to foreign functions that accept a compatible callback:
+Assignment replaces a handler; assigning `Changed.empty` clears it. Copying the
+handler to a local keeps the active callback alive if it replaces itself.
+Notifications run immediately on the calling VM. A loop over event sources can
+broadcast using the same ordinary calls, with filtering and ordering chosen by
+the application.
 
-```nomad
-fun handleBespokeEvent x:int y:float z:string
-    print $"x: {x}, y: {y}, z: {z}"
-end
-
-this.on bespokeEvent handleBespokeEvent
-```
-
-### Triggering an entity event
-
-```nomad
-this.trigger bespokeEvent 10 20.0 "message"
-```
-
-Notes:
-
-- Delegate names follow script and hub naming rules. Multiple handlers can register for the same delegate and the engine defines the dispatch order and lifetime semantics.
-- Event callback and dispatch foreign functions use the delegate declaration to determine their parameter types.
-- Foreign function names are host-defined. Other contexts may expose different event registration and dispatch foreign functions.
-- The embedding engine decides callback invocation context and lifetime.
+Callbacks must match the complete signature, including its return type.
+Value-returning callbacks can be used in expressions; an invocation statement
+discards its result normally. Callback errors propagate and do not roll back
+earlier side effects.
 
 ---
 

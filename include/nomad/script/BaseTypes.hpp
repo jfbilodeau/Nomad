@@ -172,26 +172,4 @@ private:
     const Type* m_returnType;
 };
 
-const NomadString DELEGATE_CALLBACK_TYPE_NAME = "$DelegateCallback";
-class DelegateCallbackType final : public ValueType {
-public:
-    using ValueType::ValueType;
-    void initValue(RuntimeValue* value) const override;
-    [[nodiscard]] NomadString getTypeName() const override;
-    [[nodiscard]] NomadIndex getParameterStackValueCount() const override;
-    void emitFreeStackValue(OpCodeEmitter& emitter, NomadIndex offset) const override;
-    void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
-    void toString(const RuntimeValue* value, NomadString& string) const override;
-};
-
-const NomadString DELEGATE_DISPATCH_TYPE_NAME = "dispatch";
-class DelegateDispatchType final : public ValueType {
-public:
-    using ValueType::ValueType;
-    void initValue(RuntimeValue* value) const override;
-    [[nodiscard]] NomadString getTypeName() const override;
-    void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
-    void toString(const RuntimeValue* value, NomadString& string) const override;
-};
-
 } // nomad

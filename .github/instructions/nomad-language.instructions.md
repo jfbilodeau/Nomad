@@ -76,9 +76,10 @@ Use the [language guide](../../docs/language.md) for detailed semantics and the
 - `then` consumes the rest of the current function body as its final callback;
   it does not introduce another closing `end`. Use explicit inline callbacks
   when the surrounding function must continue afterward.
-- Registration and dispatch are host APIs such as `this.on` and `this.trigger`,
-  not standalone `on` or `trigger` statements. Do not use the removed `event`
-  declaration.
+- Custom events use ordinary delegate-valued fields and source broadcasts.
+  Assign `<Delegate>.empty` to clear a field, test it with
+  `<Delegate>.isEmpty`, and invoke through the delegate namespace. The old typed
+  `this.on`/`this.trigger` engine APIs and the `event` declaration are removed.
 - Foreign function and property declarations have no body or closing `end`.
   Use existing declarations as signature and setter-visibility references.
 

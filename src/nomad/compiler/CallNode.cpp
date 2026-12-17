@@ -122,25 +122,6 @@ void ArgumentList::addCallbackArgument(NomadIndex line, NomadIndex column, const
     add(createCallbackArgument(line, column, type, functionId));
 }
 
-void ArgumentList::addDelegateCallbackArgument(
-    NomadIndex line,
-    NomadIndex column,
-    const Type* type,
-    DelegateId delegateId,
-    std::unique_ptr<Argument> callback
-) {
-    add(createDelegateCallbackArgument(line, column, type, delegateId, std::move(callback)));
-}
-
-void ArgumentList::addDelegateDispatchArgument(
-    NomadIndex line,
-    NomadIndex column,
-    const Type* type,
-    const DelegateDefinition& delegateDefinition
-) {
-    add(createDelegateDispatchArgument(line, column, type, delegateDefinition));
-}
-
 void ArgumentList::addFileNameArgument(
     NomadIndex line,
     NomadIndex column,
@@ -160,12 +141,6 @@ void ArgumentList::addLineNumberArgument(
 
 void ArgumentList::add(std::unique_ptr<Argument>&& argument) {
     m_arguments.push_back(std::move(argument));
-}
-
-void ArgumentList::addAll(std::vector<std::unique_ptr<Argument>>&& arguments) {
-    for (auto& argument : arguments) {
-        add(std::move(argument));
-    }
 }
 
 NomadBoolean ArgumentList::resolve(CompilerContext* context, ScriptCallableBase* function) const {
@@ -422,12 +397,7 @@ const Function* resolveFunctionCallArguments(
             return nullptr;
         }
 
-        const auto hasExpandedArguments = std::ranges::any_of(selected->getParameters(), [runtime](const auto& parameter) {
-            const auto shape = runtime->getParameterShape(parameter.type);
-
-            return shape == ParameterShape::EventDispatch || shape == ParameterShape::EventCallback;
-        });
-        if (!hasExpandedArguments && arguments->getArguments().size() != selected->getParameterCount()) {
+        if (arguments->getArguments().size() != selected->getParameterCount()) {
             const auto errorCount = context->getErrorCount();
             const auto resolution = arguments->resolveOverload(context, function, {selected->getId()});
             if (context->getErrorCount() != errorCount) {

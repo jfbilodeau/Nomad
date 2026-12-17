@@ -599,30 +599,13 @@ BOOST_AUTO_TEST_CASE(parameter_stack_widths_preserve_existing_argument_shapes)
     const auto singleSlotTypes = std::vector<const Type*>{
         runtime.getIntegerType(), runtime.getFloatType(), runtime.getBooleanType(),
         runtime.getStringType(), callbackType, runtime.getFileNameType(),
-        runtime.getFunctionNameType(), runtime.getLineNumberType(),
-        runtime.getDelegateDispatchType()
+        runtime.getFunctionNameType(), runtime.getLineNumberType()
     };
     for (const auto* type : singleSlotTypes) {
         BOOST_TEST(type->getSize() == 1U);
         const auto parameter = defParameter("value", type, "");
-        if (type == runtime.getDelegateDispatchType()) {
-            BOOST_TEST(type->getParameterStackValueCount() == 1U);
-            BOOST_CHECK_EXCEPTION(
-                static_cast<void>(parameter.getStackValueCount()),
-                NomadException,
-                [](const auto& error) {
-
-                    return NomadString{error.what()} ==
-                        "Parameter 'value' has a call-site-dependent delegate-dispatch layout";
-                }
-            );
-        } else {
-            BOOST_TEST(parameter.getStackValueCount() == 1U);
-        }
+        BOOST_TEST(parameter.getStackValueCount() == 1U);
     }
-    const auto eventCallback = defParameter("handler", runtime.getDelegateCallbackType(), "");
-    BOOST_TEST(eventCallback.type->getSize() == 1U);
-    BOOST_TEST(eventCallback.getStackValueCount() == 2U);
     const auto unresolved = defParameter("unresolved", nullptr, "");
     BOOST_CHECK_EXCEPTION(
         static_cast<void>(unresolved.getStackValueCount()),
@@ -633,43 +616,6 @@ BOOST_AUTO_TEST_CASE(parameter_stack_widths_preserve_existing_argument_shapes)
                 "Cannot calculate parameter layout: type of 'unresolved' is unresolved";
         }
     );
-}
-
-BOOST_AUTO_TEST_CASE(event_parameter_widths_require_exact_registration_in_the_owning_runtime) {
-    const auto runtimeOwner = Runtime::create();
-    auto& runtime = *runtimeOwner;
-    const auto otherOwner = Runtime::create();
-    auto& other = *otherOwner;
-    for (auto* owner : {&runtime, &other}) {
-        const auto* callback = owner->getDelegateCallbackType();
-        const auto* dispatch = owner->getDelegateDispatchType();
-        BOOST_TEST(callback->getParameterStackValueCount() == 2U);
-        BOOST_TEST(dispatch->getParameterStackValueCount() == 1U);
-        BOOST_TEST(defParameter("handler", callback, "").getStackValueCount() == 2U);
-        const auto hole = owner->getTypeManager().reserveTypeId();
-        for (const auto id : {callback->getId(), dispatch->getId(), hole, TypeId::INVALID}) {
-            const DelegateCallbackType unpublishedCallback(owner, id);
-            const DelegateDispatchType unpublishedDispatch(owner, id);
-            for (const auto* type : std::vector<const Type*>{&unpublishedCallback, &unpublishedDispatch}) {
-                BOOST_TEST(type->getParameterStackValueCount() == 1U);
-                BOOST_TEST(defParameter("copy", type, "").getStackValueCount() == 1U);
-            }
-        }
-    }
-
-    TypeManager separateCatalog(runtime);
-    const auto callbackId = separateCatalog.registerType(
-        std::make_unique<DelegateCallbackType>(&runtime, separateCatalog.reserveTypeId())
-    );
-    const auto dispatchId = separateCatalog.registerType(
-        std::make_unique<DelegateDispatchType>(&runtime, separateCatalog.reserveTypeId())
-    );
-    BOOST_REQUIRE(callbackId.isValid());
-    BOOST_REQUIRE(dispatchId.isValid());
-    for (const auto id : {callbackId, dispatchId}) {
-        const auto* type = separateCatalog.getType(id).value();
-        BOOST_TEST(defParameter("separate", type, "").getStackValueCount() == 1U);
-    }
 }
 
 BOOST_AUTO_TEST_CASE(parameter_layout_preserves_logical_positions_across_callable_categories)
@@ -688,9 +634,9 @@ BOOST_AUTO_TEST_CASE(parameter_layout_preserves_logical_positions_across_callabl
         defParameter("empty", emptyType, ""),
         defParameter("point", pointType, ""),
         defParameter("text", runtime.getStringType(), ""),
-        defParameter("handler", runtime.getDelegateCallbackType(), ""),
         defParameter("lastEmpty", emptyType, ""),
-        defParameter("number", runtime.getIntegerType(), "")
+        defParameter("number", runtime.getIntegerType(), ""),
+        defParameter("handler", runtime.getTypeManager().getCallbackType({}, runtime.getVoidType()), "")
     };
     const auto nativeId = registerVoidNativeFunction(runtime, "layout", parameters);
     BOOST_REQUIRE(nativeId.isValid());
@@ -706,14 +652,14 @@ BOOST_AUTO_TEST_CASE(parameter_layout_preserves_logical_positions_across_callabl
             BOOST_TEST(callable->getParameterOffset(1) == 0U);
             BOOST_TEST(callable->getParameterOffset(2) == 3U);
             BOOST_TEST(callable->getParameterOffset(3) == 4U);
-            BOOST_TEST(callable->getParameterOffset(4) == 6U);
-            BOOST_TEST(callable->getParameterOffset(5) == 6U);
-            BOOST_TEST(callable->getParameterStorageSize() == 7U);
+            BOOST_TEST(callable->getParameterOffset(4) == 4U);
+            BOOST_TEST(callable->getParameterOffset(5) == 5U);
+            BOOST_TEST(callable->getParameterStorageSize() == 6U);
             if (const auto* script = callable->asScriptCallable()) {
                 for (auto index = NomadId{0}; index < 6; ++index) {
                     BOOST_TEST(script->getParameterOffset(index) == callable->getParameterOffset(index));
                 }
-                BOOST_TEST(script->getParameterStorageSize() == 7U);
+                BOOST_TEST(script->getParameterStorageSize() == 6U);
             }
         }
     }
@@ -732,31 +678,31 @@ BOOST_AUTO_TEST_CASE(hidden_call_layout_excludes_descriptors_from_explicit_param
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
     const std::vector<Parameter> parameters{
         defParameter("point", point, ""),
-        defParameter("handler", runtime.getDelegateCallbackType(), ""),
         defParameter("empty", empty, ""),
-        defParameter("number", runtime.getIntegerType(), "")
+        defParameter("number", runtime.getIntegerType(), ""),
+        defParameter("handler", runtime.getTypeManager().getCallbackType({}, runtime.getVoidType()), "")
     };
     ScriptMethod method(CallableId{}, "layout", point, parameters, point, "layout.nomad", "");
     const auto layout = method.getCallStorageLayout();
-    BOOST_TEST(layout.argumentSlotCount == 5U);
+    BOOST_TEST(layout.argumentSlotCount == 4U);
     BOOST_REQUIRE(layout.receiverOffset.has_value());
     BOOST_REQUIRE(layout.returnOffset.has_value());
-    BOOST_TEST(*layout.receiverOffset == 5U);
-    BOOST_TEST(*layout.returnOffset == 6U);
-    BOOST_TEST(layout.stackSlotCount == 7U);
+    BOOST_TEST(*layout.receiverOffset == 4U);
+    BOOST_TEST(*layout.returnOffset == 5U);
+    BOOST_TEST(layout.stackSlotCount == 6U);
     BOOST_TEST(method.getParameterCount() == 4U);
-    BOOST_TEST(method.getParameterStorageSize() == 5U);
+    BOOST_TEST(method.getParameterStorageSize() == 4U);
     BOOST_TEST(method.getParameterOffset(1) == 2U);
-    BOOST_TEST(method.getParameterOffset(3) == 4U);
+    BOOST_TEST(method.getParameterOffset(3) == 3U);
     const ScriptCallableBase& script = method;
-    BOOST_TEST(*script.getCallStorageLayout().returnOffset == 6U);
+    BOOST_TEST(*script.getCallStorageLayout().returnOffset == 5U);
     const auto nativeId = runtime.registerNativeFunction("pointResult", [](VirtualMachine*) {},
         parameters, point, "");
     BOOST_REQUIRE(nativeId.isValid());
     const auto nativeLayout = runtime.getCallable(nativeId)->getCallStorageLayout();
     BOOST_TEST(!nativeLayout.receiverOffset.has_value());
-    BOOST_TEST(*nativeLayout.returnOffset == 5U);
-    BOOST_TEST(nativeLayout.stackSlotCount == 6U);
+    BOOST_TEST(*nativeLayout.returnOffset == 4U);
+    BOOST_TEST(nativeLayout.stackSlotCount == 5U);
     ScriptMethod emptyMethod(CallableId{}, "empty", empty, {}, empty, "layout.nomad", "");
     const auto emptyLayout = emptyMethod.getCallStorageLayout();
     BOOST_TEST(!emptyLayout.receiverOffset.has_value());
@@ -769,45 +715,6 @@ BOOST_AUTO_TEST_CASE(hidden_call_layout_excludes_descriptors_from_explicit_param
     BOOST_CHECK_THROW((void)method.getCallStorageLayout(maximum - 1), NomadException);
     BOOST_CHECK_THROW((void)runtime.getCallable(nativeId)->getCallStorageLayout(maximum), NomadException);
     BOOST_TEST(emptyMethod.getCallStorageLayout(maximum).stackSlotCount == maximum);
-    const auto dispatchId = runtime.registerNativeFunction("dispatchResult", [](VirtualMachine*) {},
-        {defParameter("dispatch", runtime.getDelegateDispatchType(), "")}, point, "");
-    BOOST_REQUIRE(dispatchId.isValid());
-    BOOST_CHECK_THROW((void)runtime.getCallable(dispatchId)->getCallStorageLayout(), NomadException);
-    BOOST_TEST(*runtime.getCallable(dispatchId)->getCallStorageLayout(17).returnOffset == 17U);
-    const auto eventId = runtime.registerDelegate("layoutPayload", {
-        {"point", point->getId(), point->getTypeName()},
-        {"empty", empty->getId(), empty->getTypeName()},
-        {"number", runtime.getIntegerType()->getId(), "int"}
-    });
-    BOOST_REQUIRE(eventId.isValid());
-    const auto* event = runtime.getDelegateDefinition(eventId);
-    BOOST_REQUIRE(event != nullptr);
-    ArgumentList arguments;
-    arguments.addDelegateDispatchArgument(1, 0, runtime.getDelegateDispatchType(), *event);
-    arguments.addExpressionArgument(
-        1,
-        1,
-        point,
-        std::make_unique<ConstructorExpression>(nullptr, 1, 1, "HiddenPoint", point, ArgumentList{})
-    );
-    arguments.addExpressionArgument(
-        1,
-        2,
-        empty,
-        std::make_unique<ConstructorExpression>(nullptr, 1, 2, "HiddenEmpty", empty, ArgumentList{})
-    );
-    arguments.addExpressionArgument(
-        1,
-        3,
-        runtime.getIntegerType(),
-        std::make_unique<IntegerLiteral>(nullptr, 1, 3, 7)
-    );
-    BOOST_TEST(runtime.getDelegateDispatchType()->getParameterStackValueCount() == 1U);
-    BOOST_TEST(arguments.getArgumentCount() == 4U);
-    const auto expandedLayout = runtime.getCallable(dispatchId)->getCallStorageLayout(arguments.getArgumentCount());
-    BOOST_REQUIRE(expandedLayout.returnOffset.has_value());
-    BOOST_TEST(*expandedLayout.returnOffset == 4U);
-    BOOST_TEST(expandedLayout.stackSlotCount == 5U);
 }
 
 BOOST_AUTO_TEST_CASE(call_site_stack_counts_reject_overflow_before_layout_is_built) {
@@ -907,27 +814,6 @@ BOOST_AUTO_TEST_CASE(parameter_layout_reports_deferred_sizes)
     BOOST_TEST(function.getParameterOffset(deferred) == 0U);
     BOOST_CHECK_THROW((void)function.getParameterOffset(following), NomadException);
     BOOST_CHECK_THROW((void)function.getParameterStorageSize(), NomadException);
-}
-
-BOOST_AUTO_TEST_CASE(event_dispatch_layout_is_indeterminate_without_changing_the_signature)
-{
-    const auto runtimeOwner = Runtime::create();
-    auto& runtime = *runtimeOwner;
-    const auto id = registerVoidNativeFunction(runtime, "dispatchLayout", {
-        defParameter("value", runtime.getIntegerType(), ""),
-        defParameter("handler", runtime.getDelegateCallbackType(), ""),
-        defParameter("event", runtime.getDelegateDispatchType(), ""),
-        defParameter("following", runtime.getIntegerType(), "")
-    });
-    BOOST_REQUIRE(id.isValid());
-    const auto* callable = runtime.getCallable(id);
-    BOOST_TEST(callable->getParameterCount() == 4U);
-    BOOST_TEST(callable->getParameterOffset(0) == 0U);
-    BOOST_TEST(callable->getParameterOffset(1) == 1U);
-    BOOST_TEST(callable->getParameterOffset(2) == 3U);
-    BOOST_CHECK_THROW((void)callable->getParameterOffset(3), NomadException);
-    BOOST_CHECK_THROW((void)callable->getParameterStorageSize(), NomadException);
-    BOOST_TEST(callable->getParameterCount() == 4U);
 }
 
 BOOST_AUTO_TEST_CASE(parameter_layout_checks_overflow_and_supports_zero_width_signatures)

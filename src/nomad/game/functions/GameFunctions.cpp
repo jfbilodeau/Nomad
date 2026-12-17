@@ -23,46 +23,6 @@
 
 namespace nomad {
 
-void Game::initGameFunctions() {
-    log::debug("Initializing game functions");
-
-    const auto hubId = m_runtime->getHubId("game");
-    const auto triggerId = m_runtime->registerHubNativeFunction(
-        hubId,
-        "trigger",
-        [this](VirtualMachine* interpreter) {
-            const auto eventId = DelegateId{interpreter->getIdParameter(0)};
-
-            const auto* event = m_runtime->getDelegateDefinition(eventId);
-
-            if (!event) {
-                log::error(NomadString("Invalid event id for game.trigger: ") + toString(eventId.id));
-                return;
-            }
-
-            auto arguments = copyDelegateArguments(*interpreter, *event, 1);
-
-            dispatchEvent(DelegateDispatch {
-                eventId,
-                NOMAD_INVALID_ID,
-                NOMAD_INVALID_ID,
-                NOMAD_INVALID_ID,
-                0,
-                std::move(arguments),
-            });
-        }, {
-            defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger).")),
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Trigger a global event.")
-    );
-
-    if (triggerId.isInvalid()) {
-        raiseError("Failed to register game hub functions");
-    }
-
-}
-
 NomadInteger Game::createSceneByNameThen(
     VirtualMachine& machine,
     const NomadString& functionName,

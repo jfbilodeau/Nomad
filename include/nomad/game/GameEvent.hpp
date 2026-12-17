@@ -6,7 +6,6 @@
 
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/Closure.hpp>
-#include <nomad/script/Delegate.hpp>
 
 #include <memory>
 #include <variant>
@@ -43,10 +42,6 @@ struct GameEventCreateEntity {
 struct GameEventRemoveEntity {
     NomadId entityId;
     NomadId sceneId;
-};
-
-struct GameEventDispatch {
-    DelegateDispatch dispatch;
 };
 
 struct GameEventTriggerEvent {
@@ -87,7 +82,6 @@ using GameEvent = std::variant<
     GameEventRemoveScene,
     GameEventCreateEntity,
     GameEventRemoveEntity,
-    GameEventDispatch,
     GameEventTriggerEvent,
     GameEventTriggerSceneEvent,
     GameEventTriggerSceneLayerEvent,

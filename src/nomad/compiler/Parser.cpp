@@ -1170,15 +1170,6 @@ bool parseAdditionalArguments(
     Tokenizer* tokens,
     ArgumentList& arguments
 ) {
-    const auto* runtime = context->getRuntime();
-    if (std::ranges::any_of(arguments.getArguments(), [runtime](const auto& argument) {
-        const auto shape = runtime->getParameterShape(argument->getType());
-
-        return shape == ParameterShape::EventDispatch || shape == ParameterShape::EventCallback;
-    })) {
-        return true;
-    }
-
     while (
         isArgumentStart(tokens) &&
         !(context->currentBodyEndsAtEnd() && tokens->is("end")) &&
@@ -2288,66 +2279,6 @@ std::unique_ptr<Expression> parseFunctionCallExpression(
     return finishExpression(std::move(expression), *tokens, tokens->getCursor());
 }
 
-// Returns false on error.
-bool parseEventDispatch(
-    CompilerContext* context,
-    ScriptCallableBase* function,
-    Tokenizer* tokens,
-    std::vector<std::unique_ptr<Argument>>& arguments
-) {
-    NomadString eventName;
-
-    if (!tokens->nextIdentifier(eventName)) {
-        return false;
-    }
-
-    const auto eventId = context->getRuntime()->getDelegateId(eventName);
-
-    if (eventId.isInvalid()) {
-        context->addError("Unknown event name '" + eventName + "'", tokens);
-
-        return false;
-    }
-
-    const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
-
-    if (!event) {
-        context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
-    }
-
-    auto eventArgument = createDelegateDispatchArgument(
-        tokens->getLineIndex(),
-        tokens->getColumnIndex(),
-        context->getRuntime()->getDelegateDispatchType(),
-        *event
-    );
-
-    arguments.push_back(std::move(eventArgument));
-
-    for (auto& eventParameter: event->parameters) {
-        const auto eventParameterType = context->getRuntime()->getType(eventParameter.typeId);
-
-        if (!eventParameterType) {
-            context->getCompiler()->reportInternalError("Invalid type id in event: " + toString(eventParameter.typeId.id) + " (" + eventParameter.typeName + ")");
-        }
-
-        auto expression = parseLogicalAndExpression(context, function, tokens, nullptr);
-
-        if (expression == nullptr) {
-            return false;
-        }
-
-        arguments.push_back(createExpressionArgument(
-            tokens->getLineIndex(),
-            tokens->getColumnIndex(),
-            *eventParameterType,
-            std::move(expression)
-        ));
-    }
-
-    return true;
-}
-
 } // namespace
 
 bool parseCallableArguments(
@@ -2555,48 +2486,6 @@ bool parseArgumentSyntax(
                 parameter.type,
                 *function
             ));
-        } else if (parameterShape == ParameterShape::EventDispatch) {
-            std::vector<std::unique_ptr<Argument>> eventArguments;
-            if (!parseEventDispatch(context, function, tokens, eventArguments)) {
-                return false;
-            }
-
-            arguments->addAll(std::move(eventArguments));
-        } else if (parameterShape == ParameterShape::EventCallback) {
-            NomadString eventName;
-
-            if (!tokens->nextIdentifier(eventName)) {
-                return false;
-            }
-
-            const auto eventId = context->getRuntime()->getDelegateId(eventName);
-
-            if (eventId.isInvalid()) {
-                context->addError("Unknown event name '" + eventName + "'", tokens);
-
-                return false;
-            }
-
-            const auto* event = context->getRuntime()->getDelegateDefinition(eventId);
-
-            if (!event) {
-                context->getCompiler()->reportInternalError("Unknown event declaration '" + eventName + "'");
-            }
-
-            auto callback = parseCallbackArgument(context, function, tokens, event->callbackType);
-
-            if (callback == nullptr) {
-                return false;
-            }
-
-            arguments->add(createDelegateCallbackArgument(
-                tokens->getLineIndex(),
-                tokens->getColumnIndex(),
-                context->getRuntime()->getDelegateCallbackType(),
-                eventId,
-                std::move(callback)
-            ));
-
         } else if (argumentType == context->getRuntime()->getTypeManager().getPredicateType()) {
             auto argument = parsePredicateArgument(context, function, tokens);
 

@@ -58,8 +58,6 @@ enum class ParameterShape {
     SourceFile,     // Caller filename; supplied without consuming tokens.
     SourceFunction, // Hidden `$function`; supplied by the compiler and consumes no tokens.
     SourceLine,     // Caller line number; supplied without consuming tokens.
-    EventDispatch,
-    EventCallback,
     // Also covers predicates: the predicate type is a callback type, and the parser treats it as one.
     Callback,
 };

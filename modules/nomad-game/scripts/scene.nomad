@@ -1,7 +1,7 @@
 open hub game
     ## A reference to an existing scene.
     ## References become unavailable when the scene is removed.
-    class Scene
+    open class Scene
         ## The ID assigned to this scene when it was created.
         present id = system.INVALID_ID
 

@@ -134,7 +134,10 @@ struct ModuleGameFixture {
         auto compiler = runtime.createCompiler();
         CompilerContext context(compiler.get());
         compiler->registerSources(&context, {{{name, {name + ".nomad", source}}}, {}});
-        BOOST_REQUIRE(compiler->compileFunctions(&context));
+        const auto compiled = compiler->compileFunctions(&context);
+        const auto error = context.getFirstError();
+        BOOST_REQUIRE_MESSAGE(compiled, (error ? formatDiagnostic(*error) : "Game source compilation failed"));
+
         return runtime.getScriptFunctionId(name);
     }
 
@@ -620,428 +623,153 @@ BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
 
-BOOST_AUTO_TEST_CASE(notification_results_execute_are_discarded_and_warn_only_when_registered) {
+BOOST_AUTO_TEST_CASE(source_custom_events_use_open_members_and_synchronous_nomad_broadcasts) {
     NomadStringObject::createEmpty()->releaseRef();
 
     auto game = createGame();
     std::vector<NomadInteger> observed;
+    VirtualMachine* expectedCaller = nullptr;
+    Scene* expectedScene = nullptr;
+    Entity* expectedEntity = nullptr;
     BOOST_REQUIRE(runtime.registerNativeFunction(
-        "observeNotification",
-        [&observed](VirtualMachine* active) {
-            observed.push_back(active->getIntegerParameter(0));
-        },
-        {defParameter("value", runtime.getIntegerType(), "")},
-        runtime.getVoidType(),
-        ""
-    ).isValid());
-    const auto install = compile(
-        "installResultNotifications",
-        "class NotificationObject\ntext = \"\"\ninit value:int\nthis.text = $\"object {value}\"\nend\nend\n"
-        "struct NotificationValue\ntext = \"\"\nobject = new NotificationObject 0\n"
-        "init value:int\nthis.text = $\"value {value}\"\nthis.object = new NotificationObject value\nend\nend\n"
-        "struct NotificationEmpty\nend\n"
-        "delegate NumberNotice value:int return int\n"
-        "delegate TextNotice value:int return string\n"
-        "delegate ObjectNotice value:int return NotificationObject\n"
-        "delegate StructNotice value:int return NotificationValue\n"
-        "delegate EmptyNotice value:int return NotificationEmpty\n"
-        "delegate VoidNotice value:int\n"
-        "delegate SceneNotice return NotificationValue\n"
-        "offset = 3\n"
-        "this.on NumberNotice fun value\nobserveNotification (value + offset)\nreturn value + offset\nend\n"
-        "this.on TextNotice fun value\nobserveNotification (value + offset)\nreturn $\"text {value}\"\nend\n"
-        "this.on ObjectNotice fun value\nobserveNotification (value + offset)\nreturn new NotificationObject value\nend\n"
-        "this.on StructNotice fun value\nobserveNotification (value + offset)\nreturn new NotificationValue value\nend\n"
-        "this.on EmptyNotice fun value\nobserveNotification (value + offset)\nreturn new NotificationEmpty\nend\n"
-        "this.on VoidNotice fun value\nobserveNotification (value + offset)\nend\n"
-        "scene.on SceneNotice fun\nobserveNotification 99\nreturn new NotificationValue 99\nend"
-    );
-    runtime.initializeScripts();
-    Scene scene(game.get(), 1);
-    Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
-    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
-    auto& logger = log::getLogger();
-    logger.flush();
-    const auto previousLevel = logger.getLogLevel();
-    const auto sinkId = logger.createMemorySink();
-    BOOST_SCOPE_EXIT_ALL(&) {
-        logger.removeSink(sinkId);
-        logger.setLogLevel(previousLevel);
-    };
-
-    logger.setLogLevel(LogLevel::Warning);
-    auto* sink = static_cast<MemorySink*>(logger.getSink(sinkId));
-    BOOST_REQUIRE(sink != nullptr);
-    const auto warningCount = [&]() {
-        logger.flush();
-
-        return std::ranges::count_if(sink->getEntries(), [](const LogEntry& entry) {
-            return entry.level == LogLevel::Warning &&
-                entry.message.find("result will be ignored") != NomadString::npos;
-        });
-    };
-    game->executeFunction(install, &scene, &first);
-    game->executeFunction(install, &scene, &second);
-    BOOST_TEST(warningCount() == 12);
-    const auto objectsBefore = Runtime::getObjectCount();
-    for (auto iteration = 0; iteration < 3; ++iteration) {
-        for (const auto* name : {
-            "NumberNotice", "TextNotice", "ObjectNotice", "StructNotice", "EmptyNotice", "VoidNotice"
-        }) {
-            const DelegateDispatch dispatch{
-                runtime.getDelegateId(name), scene.getId(), NOMAD_INVALID_ID, NOMAD_INVALID_ID,
-                0, {InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{10}})}
-            };
-            first.dispatchEvent(dispatch);
-            second.dispatchEvent(dispatch);
-        }
-
-        scene.triggerUserEvent("SceneNotice");
-        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-        BOOST_TEST(warningCount() == 12);
-    }
-
-    BOOST_TEST(observed.size() == 39U);
-    BOOST_TEST(std::ranges::count(observed, NomadInteger{13}) == 36);
-    BOOST_TEST(std::ranges::count(observed, NomadInteger{99}) == 3);
-    game->executeFunction(install, &scene, &first);
-    BOOST_TEST(warningCount() == 18);
-    const auto observedBeforeTargetedDispatch = observed.size();
-    const DelegateDispatch targetedDispatch{
-        runtime.getDelegateId("StructNotice"), scene.getId(), NOMAD_INVALID_ID, first.getId(),
-        0, {InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{10}})}
-    };
-    first.dispatchEvent(targetedDispatch);
-    second.dispatchEvent(targetedDispatch);
-    BOOST_TEST(observed.size() == observedBeforeTargetedDispatch + 1U);
-    BOOST_TEST(observed.back() == 13);
-    BOOST_TEST(warningCount() == 18);
-}
-
-BOOST_AUTO_TEST_CASE(notification_errors_propagate_and_returning_handlers_can_replace_themselves) {
-    NomadStringObject::createEmpty()->releaseRef();
-
-    auto game = createGame();
-    std::vector<NomadInteger> observed;
-    BOOST_REQUIRE(runtime.registerNativeFunction(
-        "recordReturningNotification",
-        [&observed](VirtualMachine* active) {
-            observed.push_back(active->getIntegerParameter(0));
-        },
-        {defParameter("value", runtime.getIntegerType(), "")},
-        runtime.getVoidType(),
-        ""
-    ).isValid());
-    BOOST_REQUIRE(runtime.registerNativeFunction(
-        "failReturningNotification",
-        [](VirtualMachine*) {
-            throw NomadException("Expected notification failure");
-        },
-        {},
-        runtime.getStringType(),
-        ""
-    ).isValid());
-    const auto install = compile(
-        "installReplacingNotification",
-        "delegate ReplacingNotice value:int return string\n"
-        "delegate FailingNotice value:int return string\n"
-        "offset = 7\nthis.on ReplacingNotice fun value\n"
-        "this.on ReplacingNotice fun next\nrecordReturningNotification (next + offset)\n"
-        "return $\"replacement {next}\"\nend\n"
-        "recordReturningNotification (value + offset)\nreturn $\"original {value}\"\nend\n"
-        "this.on FailingNotice fun value\nrecordReturningNotification value\nreturn failReturningNotification\nend"
-    );
-    runtime.initializeScripts();
-    Scene scene(game.get(), 1);
-    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
-    game->executeFunction(install, &scene, &entity);
-    const DelegateDispatch replacement{
-        runtime.getDelegateId("ReplacingNotice"), scene.getId(), NOMAD_INVALID_ID, entity.getId(),
-        0, {InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{10}})}
-    };
-    entity.dispatchEvent(replacement);
-    entity.dispatchEvent(replacement);
-    BOOST_TEST(observed == std::vector<NomadInteger>({17, 17}));
-    const auto objectsBefore = Runtime::getObjectCount();
-    for (auto attempt = 0; attempt < 3; ++attempt) {
-        BOOST_CHECK_EXCEPTION(
-            entity.dispatchEvent({
-                runtime.getDelegateId("FailingNotice"), scene.getId(), NOMAD_INVALID_ID, entity.getId(),
-                0, {InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{11}})}
-            }),
-            NomadException,
-            [](const NomadException& exception) {
-                return NomadString{exception.what()} == "Expected notification failure";
-            }
-        );
-        BOOST_TEST(observed.back() == 11);
-        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-    }
-
-    entity.dispatchEvent(replacement);
-    BOOST_TEST(observed.back() == 17);
-}
-
-BOOST_AUTO_TEST_CASE(typed_event_payloads_preserve_struct_snapshots_and_all_trigger_routes) {
-    NomadStringObject::createEmpty()->releaseRef();
-
-    auto* game = createHubOwnedGame();
-    BOOST_SCOPE_EXIT_ALL(&) {
-        generated::game::GameHubInstance<Game>::getInstance(runtime).shutdown();
-    };
-
-    std::vector<NomadInteger> observed;
-    BOOST_REQUIRE(runtime.registerNativeFunction(
-        "observeTypedPayload",
+        "observeCustomEvent",
         [&](VirtualMachine* active) {
-            BOOST_TEST(active == virtualMachine.get());
+            BOOST_TEST(active == expectedCaller);
             const auto* context = game->getCurrentContext();
-            BOOST_REQUIRE(context->getScene() != nullptr);
-            BOOST_REQUIRE(context->getThisEntity() != nullptr);
-            BOOST_TEST(context->getOtherEntities().empty());
-            observed.push_back(context->getScene()->getId() * 10 + context->getThisEntity()->getId());
+            BOOST_TEST(context->getScene() == expectedScene);
+            BOOST_TEST(context->getThisEntity() == expectedEntity);
+            BOOST_TEST(active->getFloatParameter(1) == 2.5f);
+            observed.push_back(active->getIntegerParameter(0));
         },
-        {},
+        {
+            defParameter("marker", runtime.getIntegerType(), ""),
+            defParameter("value", runtime.getFloatType(), "")
+        },
         runtime.getVoidType(),
         ""
     ).isValid());
-    BOOST_REQUIRE(runtime.registerNativeFunction(
-        "failTypedPayload",
-        [](VirtualMachine*) {
-            throw NomadException("Expected typed payload failure");
-        },
-        {},
-        runtime.getVoidType(),
-        ""
-    ).isValid());
-    compile("typedPayloadSources", R"nomad(
-delegate QueuedTransform value:int return int
-class QueuedReference
-    value = 0
-    init value:int
-        this.value = value
+    compile("customEventSources", R"nomad(
+delegate CustomEvent value:float
+fun assignCustomEvent target:game.Entity callback:CustomEvent
+    target.customEvent = callback
+end
+fun assignSceneCustomEvent target:game.Scene callback:CustomEvent
+    target.customEvent = callback
+end
+fun installCustomEvents first:game.Entity last:game.Entity target:game.Scene
+    captured = "retained after installation"
+    assignCustomEvent first fun value
+        assert captured == "retained after installation"
+        assignCustomEvent first fun nextValue
+            observeCustomEvent 11 nextValue
+        end
+        observeCustomEvent 1 value
+    end
+    assignCustomEvent last fun value
+        assert captured == "retained after installation"
+        observeCustomEvent 3 value
+    end
+    assignSceneCustomEvent target fun value
+        assert captured == "retained after installation"
+        observeCustomEvent 100 value
+    end
+    captured = "changed after registration"
+end
+fun broadcastCustomEvent target:game.Scene value:float
+    entities = target.select fun entity
+        return true
+    end
+    for entity in entities
+        callback = entity.customEvent
+        if !CustomEvent.isEmpty callback
+            CustomEvent.invoke value callback
+        end
     end
 end
-struct QueuedInner
-    text = ""
-    count = 0
-end
-struct QueuedPayload
-    inner = new QueuedInner
-    reference = new QueuedReference 0
-    items = new int[1]
-    operation = QueuedTransform.empty
-    init reference:QueuedReference items:int[] operation:QueuedTransform
-        this.inner.text = "snapshot"
-        this.inner.count = 17
-        this.reference = reference
-        this.items = items
-        this.operation = operation
+fun invokeSceneCustomEvent target:game.Scene value:float
+    callback = target.customEvent
+    if !CustomEvent.isEmpty callback
+        CustomEvent.invoke value callback
     end
 end
-struct QueuedEmpty
+fun clearCustomEvent target:game.Entity
+    target.customEvent = CustomEvent.empty
 end
-delegate QueuedNotice first:int payload:QueuedPayload empty:QueuedEmpty last:string return QueuedPayload
-delegate QueuedEmptyNotice first:QueuedEmpty second:QueuedEmpty
-fun installTypedPayloadHandlers
-    saved = 23
-    this.on QueuedNotice fun first payload empty last
-        assert saved == 23
-        assert first == 5
-        assert payload.inner.text == "snapshot"
-        assert payload.inner.count == 17
-        assert payload.reference.value == 29
-        assert payload.items[0] == 31
-        assert (QueuedTransform.invoke 3 payload.operation) == 35
-        assert last == "tail snapshot"
-        observeTypedPayload
-        payload.inner.count = 99
-        payload.inner.text = "changed by handler"
-        return payload
+fun installSelfCapturingCustomEvent target:game.Entity
+    assignCustomEvent target fun value
+        assert target.id > 0
     end
-    this.on QueuedEmptyNotice fun first second
-        observeTypedPayload
-    end
-end
-fun installFailingPayloadHandler
-    this.on QueuedNotice fun first payload empty last
-        assert payload.inner.text == "snapshot"
-        failTypedPayload
-        return payload
-    end
-end
-fun enqueueTypedPayload route:int
-    shared = new QueuedReference 7
-    items = new int[1]
-    captured = 32
-    payload = new QueuedPayload shared items fun value
-        return value + captured
-    end
-    tail = $"tail {payload.inner.text}"
-    if route == 1
-        game.trigger QueuedNotice 5 payload (new QueuedEmpty) tail
-    else if route == 2
-        scene.trigger QueuedNotice 5 payload (new QueuedEmpty) tail
-    else if route == 3
-        scene.trigger.layer QueuedNotice 5 payload (new QueuedEmpty) tail 2
-    else if route == 4
-        this.trigger QueuedNotice 5 payload (new QueuedEmpty) tail
-    else
-        other.trigger QueuedNotice 5 payload (new QueuedEmpty) tail
-    end
-    payload.inner.count = 41
-    payload.inner.text = "changed by producer"
-    shared.value = 29
-    items[0] = 31
-    captured = 100
-end
-fun enqueueEmptyPayload
-    scene.trigger.layer QueuedEmptyNotice (new QueuedEmpty) (new QueuedEmpty) 2
 end
 )nomad");
-    const auto initializer = compile("initializeTypedPayloadScene", "game.scene.z = 0");
     runtime.initializeScripts();
-    const auto firstId = game->createScene("first", virtualMachine->createClosure(&runtime, initializer));
-    const auto secondId = game->createScene("second", virtualMachine->createClosure(&runtime, initializer));
-    game->setExitHandler({}, [&, polls = 0]() mutable {
-        return ++polls > 16 ||
-            (game->getSceneById(firstId) != nullptr && game->getSceneById(secondId) != nullptr);
-    });
-    game->run();
-    auto* first = game->getSceneById(firstId);
-    auto* second = game->getSceneById(secondId);
-    BOOST_REQUIRE(first != nullptr);
-    BOOST_REQUIRE(second != nullptr);
-    first->setZ(1);
-    second->setZ(2);
-    for (auto index = NomadId{1}; index <= 3; ++index) {
-        first->addEntity(std::make_unique<Entity>(
-            *first,
-            game->getEntityVariables(),
-            index,
-            0.0f,
-            0.0f,
-            index == 1 ? 1 : 2
-        ));
-    }
-
-    second->addEntity(std::make_unique<Entity>(
-        *second,
-        game->getEntityVariables(),
-        1,
-        0.0f,
-        0.0f,
-        2
-    ));
-    first->update(game);
-    second->update(game);
-    const auto install = runtime.getScriptFunctionId("installTypedPayloadHandlers");
-    first->forEachEntities([&](Entity* entity) {
-        game->executeFunction(install, first, entity);
-    });
-    second->forEachEntities([&](Entity* entity) {
-        game->executeFunction(install, second, entity);
-    });
-    const auto processNextFrame = [&] {
-        const auto frame = first->getFrameNumber();
-        game->setExitHandler({}, [&, frame, polls = 0]() mutable {
-            return ++polls > 16 || first->getFrameNumber() > frame;
-        });
-        game->run();
-        BOOST_REQUIRE(first->getFrameNumber() > frame);
-    };
-    const auto enqueue = [&](const NomadInteger route) {
-        game->getCurrentContext()->reset(first, first->getEntityById(1));
-        game->getCurrentContext()->addOtherEntity(first->getEntityById(2));
-        game->getCurrentContext()->addOtherEntity(first->getEntityById(3));
-        VirtualMachine producer(&runtime);
-        producer.executeFunction(runtime.getScriptFunctionId("enqueueTypedPayload"), {RuntimeValue{route}});
-    };
-    const auto firstKey = static_cast<NomadInteger>(firstId) * 10;
-    const auto secondKey = static_cast<NomadInteger>(secondId) * 10;
-    const std::vector<std::vector<NomadInteger>> expected{
-        {firstKey + 1, firstKey + 2, firstKey + 3, secondKey + 1},
-        {firstKey + 1, firstKey + 2, firstKey + 3},
-        {firstKey + 2, firstKey + 3},
-        {firstKey + 1},
-        {firstKey + 2, firstKey + 3}
-    };
-    for (auto index = NomadIndex{0}; index < expected.size(); ++index) {
-        observed.clear();
-        const auto objectsBefore = Runtime::getObjectCount();
-        enqueue(static_cast<NomadInteger>(index + 1));
-        BOOST_TEST(observed.empty());
-        BOOST_TEST(Runtime::getObjectCount() > objectsBefore);
-        processNextFrame();
-        BOOST_TEST(observed == expected[index], boost::test_tools::per_element());
-        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
-    }
-
-    observed.clear();
-    game->getCurrentContext()->reset(first, first->getEntityById(1));
+    const auto objectsBeforeScenes = Runtime::getObjectCount();
     {
-        VirtualMachine producer(&runtime);
-        producer.executeFunction(runtime.getScriptFunctionId("enqueueEmptyPayload"));
+        Scene first(game.get(), 1);
+        Scene second(game.get(), 2);
+        for (auto index = NomadId{1}; index <= 3; ++index) {
+            first.addEntity(std::make_unique<Entity>(
+                first,
+                game->getEntityVariables(),
+                index,
+                0.0f,
+                0.0f,
+                index == 1 ? 1 : 2
+            ));
+        }
+
+        second.addEntity(std::make_unique<Entity>(
+            second,
+            game->getEntityVariables(),
+            1,
+            0.0f,
+            0.0f,
+            2
+        ));
+        expectedScene = &second;
+        expectedEntity = second.getEntityById(1);
+        game->getCurrentContext()->reset(expectedScene, expectedEntity);
+        VirtualMachine caller(&runtime);
+        expectedCaller = &caller;
+        const Interpreter interpreter(caller);
+        const auto scene = generated::game::game_Scene(caller, first.getSceneObject()).toValue(caller);
+        const auto firstEntity = generated::game::game_Entity(
+            caller, first.getEntityById(1)->getEntityObject()
+        ).toValue(caller);
+        const auto lastEntity = generated::game::game_Entity(
+            caller, first.getEntityById(3)->getEntityObject()
+        ).toValue(caller);
+        const std::array broadcastArguments{
+            scene, InterpreterValue(runtime.getFloatType(), RuntimeValue{NomadFloat{2.5f}})
+        };
+        const auto broadcast = [&] {
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("broadcastCustomEvent"), broadcastArguments);
+        };
+        broadcast();
+        BOOST_TEST(observed.empty());
+        {
+            VirtualMachine producer(&runtime);
+            const Interpreter installer(producer);
+            const std::array arguments{firstEntity, lastEntity, scene};
+            (void)installer.runFunction(runtime.getScriptFunctionId("installCustomEvents"), arguments);
+        }
+
+        broadcast();
+        BOOST_TEST(observed == std::vector<NomadInteger>({1, 3}), boost::test_tools::per_element());
+        observed.clear();
+        broadcast();
+        BOOST_TEST(observed == std::vector<NomadInteger>({11, 3}), boost::test_tools::per_element());
+        observed.clear();
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("invokeSceneCustomEvent"), broadcastArguments);
+        BOOST_TEST(observed == std::vector<NomadInteger>({100}), boost::test_tools::per_element());
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("clearCustomEvent"), {&lastEntity, 1});
+        observed.clear();
+        broadcast();
+        BOOST_TEST(observed == std::vector<NomadInteger>({11}), boost::test_tools::per_element());
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("installSelfCapturingCustomEvent"), {&firstEntity, 1});
     }
 
-    processNextFrame();
-    BOOST_TEST(observed == expected[2], boost::test_tools::per_element());
-    game->executeFunction(
-        runtime.getScriptFunctionId("installFailingPayloadHandler"),
-        first,
-        first->getEntityById(1)
-    );
-    const auto objectsBeforeFailure = Runtime::getObjectCount();
-    enqueue(4);
-    BOOST_CHECK_EXCEPTION(
-        processNextFrame(),
-        NomadException,
-        [](const NomadException& error) {
-            return NomadString{error.what()} == "Expected typed payload failure";
-        }
-    );
-    BOOST_TEST(Runtime::getObjectCount() == objectsBeforeFailure);
-    game->quit();
-    first->getEntityById(1)->unregisterEvent(runtime.getDelegateId("QueuedNotice"));
-    const auto objectsBeforeMissingHandler = Runtime::getObjectCount();
-    observed.clear();
-    enqueue(4);
-    processNextFrame();
-    BOOST_TEST(observed.empty());
-    BOOST_TEST(Runtime::getObjectCount() == objectsBeforeMissingHandler);
-}
-
-BOOST_AUTO_TEST_CASE(typed_event_payloads_release_on_game_shutdown_and_reject_invalid_native_arguments) {
-    auto game = createGame();
-    compile("queuedTextSignature", "delegate QueuedText value:string");
-    runtime.initializeScripts();
-    auto source = RuntimeValue{NomadString{"shutdown payload"}};
-    const RuntimeValueGuard sourceOwner(*runtime.getStringType(), &source);
-    const auto eventId = runtime.getDelegateId("QueuedText");
-    BOOST_CHECK_EXCEPTION(
-        game->dispatchEvent({eventId, NOMAD_INVALID_ID, NOMAD_INVALID_ID, NOMAD_INVALID_ID, 0, {}}),
-        GameException,
-        [](const GameException& error) {
-            return NomadString{error.what()}.find("incorrect argument count") != NomadString::npos;
-        }
-    );
-    BOOST_CHECK_EXCEPTION(
-        game->dispatchEvent({
-            eventId, NOMAD_INVALID_ID, NOMAD_INVALID_ID, NOMAD_INVALID_ID, 0,
-            {InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{7}})}
-        }),
-        GameException,
-        [](const GameException& error) {
-            return NomadString{error.what()}.find("argument type mismatch") != NomadString::npos;
-        }
-    );
-    game->dispatchEvent({
-        eventId, NOMAD_INVALID_ID, NOMAD_INVALID_ID, NOMAD_INVALID_ID, 0,
-        {InterpreterValue(runtime.getStringType(), source)}
-    });
-    BOOST_TEST(source.getStringObject()->getReferenceCount() == 2U);
-    game->releaseScriptState();
-    BOOST_TEST(source.getStringObject()->getReferenceCount() == 1U);
+    game->getCurrentContext()->reset(nullptr, nullptr);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBeforeScenes);
 }
 
 BOOST_AUTO_TEST_CASE(sound_effect_controls_require_source_declarations) {

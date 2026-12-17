@@ -3,9 +3,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include "nomad/game/GameEventQueue.hpp"
-#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
-#include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include "nomad/script/Type.hpp"
 
@@ -134,88 +132,6 @@ BOOST_AUTO_TEST_CASE(game_event_queue_requeues_unprocessed_events)
 
     BOOST_TEST(processingAttempts == 2);
     BOOST_TEST(queue.empty());
-}
-
-BOOST_AUTO_TEST_CASE(game_event_queue_preserves_typed_event_dispatch_when_deferred)
-{
-    const auto runtime = Runtime::create();
-    GameEventQueue queue;
-    const auto eventId = DelegateId{42};
-    queue.push(GameEventDispatch{DelegateDispatch{
-        eventId, 3, 2, 7, 5,
-        {InterpreterValue(runtime->getIntegerType(), RuntimeValue{NomadInteger{19}})}
-    }});
-
-    auto attempts = 0;
-    const auto process = [&](const GameEvent& event) {
-        const auto* payload = std::get_if<GameEventDispatch>(&event);
-        BOOST_REQUIRE(payload != nullptr);
-        const auto& dispatch = payload->dispatch;
-        BOOST_TEST(dispatch.delegateId == eventId);
-        BOOST_TEST(dispatch.sceneId == 3);
-        BOOST_TEST(dispatch.layerId == 2);
-        BOOST_TEST(dispatch.entityId == 7);
-        BOOST_TEST(dispatch.mask == 5);
-        BOOST_REQUIRE(dispatch.arguments.size() == 1U);
-        BOOST_TEST(dispatch.arguments.front().getValue().getIntegerValue() == 19);
-        return ++attempts == 2;
-    };
-    queue.processFrame(process);
-    BOOST_TEST(queue.size() == 1U);
-    queue.processFrame(process);
-    BOOST_TEST(attempts == 2);
-    BOOST_TEST(queue.empty());
-}
-
-BOOST_AUTO_TEST_CASE(game_event_queue_owns_typed_payloads_until_completion_failure_or_cancellation) {
-    const auto runtime = Runtime::create();
-    const auto* type = runtime->getStringType();
-    for (auto outcome = 0; outcome < 3; ++outcome) {
-        auto source = RuntimeValue{NomadString{"queued payload"}};
-        const RuntimeValueGuard sourceOwner(*type, &source);
-        auto* text = source.getStringObject();
-        {
-            GameEventQueue queue;
-            {
-                DelegateDispatch dispatch{
-                    DelegateId{42}, 3, 2, 7, 0, {InterpreterValue(type, source)}
-                };
-                queue.push(GameEventDispatch{dispatch});
-                queue.push(GameEventDispatch{std::move(dispatch)});
-            }
-
-            BOOST_TEST(text->getReferenceCount() == 3U);
-            queue.processFrame([&](const GameEvent& event) {
-                const auto& arguments = std::get<GameEventDispatch>(event).dispatch.arguments;
-                BOOST_REQUIRE(arguments.size() == 1U);
-                BOOST_TEST(arguments.front().getValue().getStringObject()->getString() == "queued payload");
-
-                return false;
-            });
-            BOOST_TEST(text->getReferenceCount() == 3U);
-            if (outcome == 1) {
-                queue.processFrame([](const GameEvent&) {
-                    return true;
-                });
-                BOOST_TEST(queue.empty());
-                BOOST_TEST(text->getReferenceCount() == 1U);
-            } else if (outcome == 2) {
-                BOOST_CHECK_EXCEPTION(
-                    queue.processFrame([](const GameEvent&) -> bool {
-                        throw NomadException("Expected queued payload failure");
-                    }),
-                    NomadException,
-                    [](const NomadException& error) {
-                        return NomadString{error.what()} == "Expected queued payload failure";
-                    }
-                );
-                BOOST_TEST(queue.size() == 1U);
-                BOOST_TEST(text->getReferenceCount() == 2U);
-            }
-        }
-
-        BOOST_TEST(text->getReferenceCount() == 1U);
-    }
 }
 
 BOOST_AUTO_TEST_CASE(game_event_queue_preserves_fifo_order)

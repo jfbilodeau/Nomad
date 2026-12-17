@@ -74,13 +74,6 @@ NomadIndex Parameter::getStackValueCount() const {
         throw NomadException("Cannot calculate parameter layout: type of '" + name + "' is unresolved");
     }
 
-    if (
-        dynamic_cast<const DelegateDispatchType*>(type) != nullptr &&
-        type->getRuntime()->getType(type->getId()) == type
-    ) {
-        throw NomadException("Parameter '" + name + "' has a call-site-dependent delegate-dispatch layout");
-    }
-
     return type->getParameterStackValueCount();
 }
 

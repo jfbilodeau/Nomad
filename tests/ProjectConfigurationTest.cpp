@@ -643,7 +643,7 @@ BOOST_AUTO_TEST_CASE(rejects_the_former_project_entry_field_with_a_migration_mes
     configuration.setString("project.entry", "start");
     const auto file = directory.write(NOMAD_PROJECT_FILE_NAME, configuration.serialize());
     BOOST_CHECK_EXCEPTION((void)loadNomadProject(file), NomadConfigurationException, [](const auto& error) {
-        return NomadString(error.what()).find("has moved to 'game.entry'") != NomadString::npos;
+        return NomadString(error.what()).find("entry points are configured by the selected module") != NomadString::npos;
     });
 }
 

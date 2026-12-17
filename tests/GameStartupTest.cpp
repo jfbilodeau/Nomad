@@ -859,10 +859,14 @@ end
 
     BOOST_TEST(runtime.getNativeFunctionId("scene.onUpdate").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("scene.onPostUpdate").isInvalid());
-    for (const auto* name : {"scene.on", "scene.queue", "scene.trigger", "scene.trigger.layer"}) {
-        BOOST_TEST(runtime.getNativeFunctionId(name).isValid());
+    for (const auto* name : {
+        "scene.on", "scene.trigger", "scene.trigger.layer", "game.trigger",
+        "this.on", "other.on", "this.trigger", "other.trigger"
+    }) {
+        BOOST_TEST(runtime.getNativeFunctionId(name).isInvalid());
     }
 
+    BOOST_TEST(runtime.getNativeFunctionId("scene.queue").isValid());
     runtime.initializeScripts();
     game.setVirtualMachine(*machine);
     {

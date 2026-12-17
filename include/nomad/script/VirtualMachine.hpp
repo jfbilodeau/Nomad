@@ -49,6 +49,7 @@ public:
     };
 
     // Raw execution state borrows storage and receiver references; it does not own call values.
+    // Restoring registers after a fault does not unwind bytecode-owned locals, arguments, or temporaries.
     [[nodiscard]] ExecutionState captureExecutionState() const noexcept;
     void restoreExecutionState(const ExecutionState& state) noexcept;
     // Arguments are already on the stack; their owner releases them after restoring execution state.

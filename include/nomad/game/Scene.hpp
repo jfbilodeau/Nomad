@@ -25,7 +25,6 @@ constexpr NomadInteger SCENE_LAYER_COUNT = 5;
 
 // Forward declarations
 class Canvas;
-struct DelegateDispatch;
 class Game;
 class SceneObject;
 
@@ -175,7 +174,6 @@ public:
     void unregisterEntityFromAllEvents(NomadId entityId);
     void triggerUserEvent(const NomadString& name, Entity* entity) const;
 
-    void dispatchEvent(const DelegateDispatch& dispatch);
     void dispatchEvent(const NomadString& name);
     void dispatchEventForEntity(const NomadString& name, Entity* entity);
 

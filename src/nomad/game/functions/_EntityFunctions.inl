@@ -151,23 +151,6 @@ BEGIN_ENTITY_FUNCTION(oldtrigger)
     NomadDoc("Trigger an event for this entity.")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(on)
-    [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        const auto eventId = DelegateId{interpreter->getIdParameter(0)};
-        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->registerEvent(eventId, closure);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("event", m_runtime->getDelegateCallbackType(), NomadParamDoc("The event to register for.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Registers a delegate callback for this entity. Non-void results are discarded, with one warning when registered.")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(onBeginCollision)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
@@ -601,41 +584,6 @@ BEGIN_ENTITY_FUNCTION(systems.beforeUpdate)
     },
     m_runtime->getVoidType(),
     NomadDoc("Assign a function to be executed before updating this entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(trigger)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        const auto eventId = DelegateId{interpreter->getIdParameter(0)};
-
-        auto scene = getCurrentContext()->getScene();
-
-        auto event = m_runtime->getDelegateDefinition(eventId);
-
-        if (!event) {
-            log::error(NomadString("Invalid event id for ") + ENTITY_FUNCTION_NAME + ": " + toString(eventId.id));
-
-            return;
-        }
-
-        const auto arguments = copyDelegateArguments(*interpreter, *event, 1);
-
-        BEGIN_ENTITY_BLOCK()
-
-        scene->getGame()->dispatchEvent(DelegateDispatch {
-            eventId,
-            scene->getId(),
-            NOMAD_INVALID_ID,
-            entity->getId(),
-            0,
-            arguments,
-        });
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("event", m_runtime->getDelegateDispatchType(), NomadParamDoc("The event to dispatch (trigger)")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Trigger an event for this entity.")
 END_ENTITY_FUNCTION()
 
 BEGIN_ENTITY_FUNCTION(velocity.clear)

@@ -172,46 +172,6 @@ private:
 };
 
 ///////////////////////////////////////////////////////////////////////////////
-// DelegateCallbackArgument
-///////////////////////////////////////////////////////////////////////////////
-class DelegateCallbackArgument : public Argument {
-public:
-    DelegateCallbackArgument(
-        NomadIndex line,
-        NomadIndex column,
-        const Type* type,
-        DelegateId delegateId,
-        std::unique_ptr<Argument> callback
-    );
-
-    [[nodiscard]]
-    NomadIndex getStackValueCount() const override { return 2; }
-    [[nodiscard]] bool usesReceiver() const override { return m_callback->usesReceiver(); }
-
-protected:
-    void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
-    void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
-
-private:
-    DelegateId m_delegateId;
-    std::unique_ptr<Argument> m_callback;
-};
-
-///////////////////////////////////////////////////////////////////////////////
-// DelegateDispatchArgument
-///////////////////////////////////////////////////////////////////////////////
-class DelegateDispatchArgument : public Argument {
-public:
-    DelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
-
-protected:
-    void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
-
-private:
-    const DelegateDefinition m_delegateDefinition;
-};
-
-///////////////////////////////////////////////////////////////////////////////
 // FileNameArgument
 ///////////////////////////////////////////////////////////////////////////////
 class FileNameArgument: public Argument {
@@ -464,51 +424,6 @@ InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// DelegateCallbackArgument
-///////////////////////////////////////////////////////////////////////////////
-DelegateCallbackArgument::DelegateCallbackArgument(
-    NomadIndex line,
-    NomadIndex column,
-    const Type* type,
-    DelegateId delegateId,
-    std::unique_ptr<Argument> callback
-):
-    Argument(line, column, type),
-    m_delegateId(delegateId),
-    m_callback(std::move(callback))
-{
-}
-
-void DelegateCallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
-    static_cast<void>(m_callback->resolve(context, function));
-}
-
-void DelegateCallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* function) {
-    m_callback->generateCode(compiler, function);
-    compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_delegateId.id));
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// DelegateDispatchArgument
-///////////////////////////////////////////////////////////////////////////////
-DelegateDispatchArgument::DelegateDispatchArgument(
-    const NomadIndex line,
-    const NomadIndex column,
-    const Type* type,
-    const DelegateDefinition& delegateDefinition
-):
-    Argument(line, column, type),
-    m_delegateDefinition(delegateDefinition)
-{
-}
-
-void DelegateDispatchArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
-    compiler->addOpCode(OpCodes::op_id_push_v);
-    compiler->addIndex(toNomadIndex(m_delegateDefinition.id.id));
-}
-
-///////////////////////////////////////////////////////////////////////////////
 // FileNameArgument
 ///////////////////////////////////////////////////////////////////////////////
 FileNameArgument::FileNameArgument(
@@ -607,25 +522,6 @@ std::unique_ptr<Argument> createCallbackArgument(
     CallableId functionId
 ) {
     return std::make_unique<CallbackArgument>(line, column, type, functionId);
-}
-
-std::unique_ptr<Argument> createDelegateCallbackArgument(
-    NomadIndex line,
-    NomadIndex column,
-    const Type* type,
-    DelegateId delegateId,
-    std::unique_ptr<Argument> callback
-) {
-    return std::make_unique<DelegateCallbackArgument>(line, column, type, delegateId, std::move(callback));
-}
-
-std::unique_ptr<Argument> createDelegateDispatchArgument(
-    NomadIndex line,
-    NomadIndex column,
-    const Type* type,
-    const DelegateDefinition& delegateDefinition
-) {
-    return std::make_unique<DelegateDispatchArgument>(line, column, type, delegateDefinition);
 }
 
 std::unique_ptr<Argument> createFileNameArgument(

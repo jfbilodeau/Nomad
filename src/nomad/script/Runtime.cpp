@@ -90,8 +90,6 @@ Runtime::Runtime():
         registerType(std::make_unique<FileNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionNameType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<FunctionLineNumberType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<DelegateCallbackType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
-        registerType(std::make_unique<DelegateDispatchType>(this, m_typeManager.reserveTypeId())).isInvalid() ||
         registerType(std::make_unique<DelegateType>(this, m_typeManager.reserveTypeId())).isInvalid()
     ) {
         throw NomadException("Failed to register built-in types");
@@ -102,8 +100,6 @@ Runtime::Runtime():
     m_integerType = getTypeByName(INTEGER_TYPE_NAME);
     m_floatType = getTypeByName(FLOAT_TYPE_NAME);
     m_stringType = getTypeByName(STRING_TYPE_NAME);
-    m_delegateCallbackType = getTypeByName(DELEGATE_CALLBACK_TYPE_NAME);
-    m_delegateDispatchType = getTypeByName(DELEGATE_DISPATCH_TYPE_NAME);
     m_fileNameType = getTypeByName(FILE_NAME_TYPE_NAME);
     m_functionNameType = getTypeByName(FUNCTION_NAME_TYPE_NAME);
     m_lineNumberType = getTypeByName(FUNCTION_LINE_NUMBER_TYPE_NAME);
@@ -114,8 +110,6 @@ Runtime::Runtime():
         m_booleanType == nullptr ||
         m_integerType == nullptr ||
         m_floatType == nullptr ||
-        m_delegateCallbackType == nullptr ||
-        m_delegateDispatchType == nullptr ||
         m_fileNameType == nullptr ||
         m_functionNameType == nullptr ||
         m_lineNumberType == nullptr ||
@@ -3330,14 +3324,6 @@ const Type* Runtime::getStringType() const {
 
 const Type* Runtime::getFunctionType() const {
     return getTypeByName(FUNCTION_TYPE_NAME);
-}
-
-const Type* Runtime::getDelegateCallbackType() const {
-    return m_delegateCallbackType;
-}
-
-const Type* Runtime::getDelegateDispatchType() const {
-    return m_delegateDispatchType;
 }
 
 const Type* Runtime::getFileNameType() const {

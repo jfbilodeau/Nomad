@@ -26,7 +26,6 @@
 #include <array>
 #include <functional>
 #include <memory>
-#include <span>
 
 namespace nomad {
 
@@ -187,12 +186,6 @@ public:
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args);
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
     void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others = {}, const std::vector<RuntimeValue>& args = {});
-    void executeFunction(
-        const Closure& closure,
-        Scene* scene,
-        Entity* entity,
-        std::span<const InterpreterValue> arguments
-    );
     // The caller owns the copy placed in `returnValue` and must free it through the function's return type.
     void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
 
@@ -234,17 +227,10 @@ public:
     );
     void removeEntityFromScene(NomadId sceneId, NomadId entityId);
 
-    void dispatchEvent(DelegateDispatch dispatch);
     void triggerEvent(const NomadString& eventName);
     void triggerSceneEvent(NomadId sceneId, const NomadString& eventName);
     void triggerSceneLayerEvent(NomadId sceneId, NomadInteger layerNumber, const NomadString& eventName);
     void triggerEntityEvent(NomadId sceneId, NomadId entityId, const NomadString& eventName, std::vector<RuntimeValue> args = {});
-    void triggerEntityEvent(
-        DelegateId eventId,
-        NomadId sceneId,
-        NomadId entityId,
-        std::vector<RuntimeValue> args
-    );
     void scheduleEntityEvent(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, const NomadString& eventName);
     void scheduleEntityCallback(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, ClosureRef callback);
 
@@ -297,7 +283,6 @@ private:
     void initConstants() const;
 
     void initFunctions();
-    void initGameFunctions();
     void initGameFontFunctions();
     void initInputFunctions();
     void initOtherEntityBodyFunctions();
@@ -347,8 +332,6 @@ private:
     bool processGameEventRemoveScene(const GameEventRemoveScene& event);
     [[nodiscard]]
     bool processGameEventCreateEntity(const GameEventCreateEntity& event);
-    [[nodiscard]]
-    bool processGameDispatchEvent(const GameEventDispatch& event) const;
     [[nodiscard]]
     bool processGameEventTriggerEvent(const GameEventTriggerEvent& event) const;
     [[nodiscard]]

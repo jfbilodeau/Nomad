@@ -499,8 +499,6 @@ public:
     [[nodiscard]] const Type* getFloatType() const;
     [[nodiscard]] const Type* getStringType() const;
     [[nodiscard]] const Type* getFunctionType() const;
-    [[nodiscard]] const Type* getDelegateCallbackType() const;
-    [[nodiscard]] const Type* getDelegateDispatchType() const;
     [[nodiscard]] const Type* getFileNameType() const;
     [[nodiscard]] const Type* getFunctionNameType() const;
     [[nodiscard]] const Type* getLineNumberType() const;
@@ -1011,8 +1009,6 @@ private:
     const Type* m_integerType = nullptr;
     const Type* m_floatType = nullptr;
     const Type* m_stringType = nullptr;
-    const Type* m_delegateCallbackType = nullptr;
-    const Type* m_delegateDispatchType = nullptr;
     const Type* m_fileNameType = nullptr;
     const Type* m_functionNameType = nullptr;
     const Type* m_lineNumberType = nullptr;

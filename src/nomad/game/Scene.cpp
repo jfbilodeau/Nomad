@@ -945,24 +945,6 @@ void Scene::triggerUserEvent(const NomadString &name, Entity *entity) const {
     entity->triggerUserEvent(name);
 }
 
-void Scene::dispatchEvent(const DelegateDispatch& dispatch) {
-    if (dispatch.delegateId == DelegateId::INVALID) {
-        return;
-    }
-
-    if (dispatch.sceneId == getId() || dispatch.sceneId == NOMAD_INVALID_ID) {
-        for (const auto& layer : m_layers) {
-            if (dispatch.layerId == layer.number || dispatch.layerId == NOMAD_INVALID_ID)     {
-                for (const auto& entity : layer.entities) {
-                    if (dispatch.entityId == entity->getId() || dispatch.entityId == NOMAD_INVALID_ID) {
-                        entity->dispatchEvent(dispatch);
-                    }
-                }
-            }
-        }
-    }
-}
-
 void Scene::triggerUserEvent(const NomadString &name) {
     const auto closure = m_events.getClosureForUserEvent(name);
 

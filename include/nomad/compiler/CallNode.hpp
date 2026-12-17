@@ -5,13 +5,11 @@
 #include <nomad/compiler/SyntaxTree.hpp>
 
 #include <nomad/script/Callable.hpp>
-#include <nomad/script/Delegate.hpp>
 #include <nomad/script/FunctionResolution.hpp>
 
 namespace nomad {
 
 class InterpreterValue;
-struct DelegateDefinition;
 
 ///////////////////////////////////////////////////////////////////////////////
 /// ArgumentList
@@ -23,19 +21,10 @@ public:
     void addExpressionArgument(NomadIndex line, NomadIndex column, const Type* type, std::unique_ptr<Expression> expression);
     void addPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
     void addCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
-    void addDelegateCallbackArgument(
-        NomadIndex line,
-        NomadIndex column,
-        const Type* type,
-        DelegateId delegateId,
-        std::unique_ptr<Argument> callback
-    );
-    void addDelegateDispatchArgument(NomadIndex line, NomadIndex column, const Type* type, const DelegateDefinition& delegateDefinition);
     void addFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
     void addLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);
 
     void add(std::unique_ptr<Argument>&& argument);
-    void addAll(std::vector<std::unique_ptr<Argument>>&& arguments);
 
     [[nodiscard]] NomadBoolean resolve(CompilerContext* context, ScriptCallableBase* function) const;
     [[nodiscard]] ResolveResult resolveOverload(
