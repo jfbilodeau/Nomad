@@ -16,7 +16,7 @@ class Expression;
 class InterpreterContext;
 class InterpreterReceiver;
 class InterpreterValue;
-class Property;
+class Variable;
 class ScriptCallableBase;
 
 class StorageLocation {
@@ -24,11 +24,11 @@ public:
     explicit StorageLocation(IdentifierDefinition root);
     explicit StorageLocation(Expression* value);
     StorageLocation(Expression* value, VariableId variable);
-    explicit StorageLocation(const Property* property);
-    StorageLocation(Expression* owner, const Property* property);
+    explicit StorageLocation(const Variable* property);
+    StorageLocation(Expression* owner, const Variable* property);
 
     [[nodiscard]] const Type* getType() const;
-    [[nodiscard]] StorageLocation getProperty(const Property& property) const;
+    [[nodiscard]] StorageLocation getVariable(const Variable& property) const;
     // Owners/temporaries precede preparation; context storage is rebound afterward.
     [[nodiscard]] InterpreterValue withReceiver(
         InterpreterContext& context,
@@ -73,10 +73,10 @@ private:
 
     IdentifierDefinition m_root;
     const Type* m_type;
-    std::vector<const Property*> m_properties;
+    std::vector<const Variable*> m_variables;
     Expression* m_owner = nullptr;
     Expression* m_temporary = nullptr;
-    const Property* m_objectProperty = nullptr;
+    const Variable* m_objectProperty = nullptr;
 };
 
 } // namespace nomad

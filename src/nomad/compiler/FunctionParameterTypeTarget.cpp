@@ -26,7 +26,7 @@ const TypeReference& FunctionParameterTypeTarget::getDeferredType() const {
 
 NomadString FunctionParameterTypeTarget::getDescription() const {
     const auto* function = m_runtime->getNativeFunction(m_id);
-    return "native function '" + function->getName() + "' parameter '" +
+    return "native function '" + function->getQualifiedName() + "' parameter '" +
         function->getParameters()[m_index].name + "'";
 }
 

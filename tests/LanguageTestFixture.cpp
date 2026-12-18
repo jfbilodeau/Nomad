@@ -1,23 +1,27 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
 #include <LanguageTestFixture.hpp>
+#include <TestSystemFunctions.hpp>
 
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
-#include <nomad/system/SystemFunctions.hpp>
-
 namespace nomad::test {
 
-LanguageTestFixture::LanguageTestFixture() :
+LanguageTestFixture::LanguageTestFixture(const CompilerOptions& options) :
     m_virtualMachine(m_runtime.createVirtualMachine()),
     m_compiler(m_runtime.createCompiler()),
-    m_context(std::make_unique<CompilerContext>(m_compiler.get())) {
-    registerSystemFunctions(&m_runtime);
+    m_context(std::make_unique<CompilerContext>(m_compiler.get(), options)) {
+    registerSystemPrimitives(&m_runtime);
 }
 
 LanguageTestFixture::~LanguageTestFixture() = default;
+
+SystemLanguageTestFixture::SystemLanguageTestFixture(const CompilerOptions& options) :
+    LanguageTestFixture(options) {
+    configureSystemSources(getCompiler());
+}
 
 Runtime& LanguageTestFixture::getRuntime() {
     return m_runtime;
@@ -101,14 +105,11 @@ FunctionOutcome LanguageTestFixture::execute(const NomadString& functionName, co
     }
 
     RuntimeValue result;
-    const auto liveStringsBefore = RuntimeValue::getLiveStringCount();
-
     try {
         m_runtime.initializeScripts();
         m_virtualMachine->executeFunction(functionId, arguments, result);
-    } catch (const VirtualMachineException& exception) {
+    } catch (const NomadException& exception) {
         outcome.fault = exception.what();
-
         return outcome;
     }
 
@@ -116,8 +117,6 @@ FunctionOutcome LanguageTestFixture::execute(const NomadString& functionName, co
 
     if (returnType == nullptr || returnType->isVoid()) {
         outcome.returnTypeName = m_runtime.getVoidType()->getTypeName();
-        outcome.leakedStrings = RuntimeValue::getLiveStringCount() - liveStringsBefore;
-
         return outcome;
     }
 
@@ -133,8 +132,6 @@ FunctionOutcome LanguageTestFixture::execute(const NomadString& functionName, co
     }
 
     returnType->freeValue(&result);
-    outcome.leakedStrings = RuntimeValue::getLiveStringCount() - liveStringsBefore;
-
     return outcome;
 }
 

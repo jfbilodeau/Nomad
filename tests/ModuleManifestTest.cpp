@@ -7,6 +7,8 @@
 #include <boost/predef/os.h>
 #include <boost/test/unit_test.hpp>
 
+#include <array>
+
 using namespace nomad;
 using namespace nomad::test;
 
@@ -72,6 +74,26 @@ BOOST_AUTO_TEST_CASE(resolves_transitive_dependencies_and_explicit_roots_without
     BOOST_TEST(modules[2].name == "game");
 }
 
+BOOST_AUTO_TEST_CASE(explicit_module_targets_replace_sdk_copies_through_transitive_dependencies) {
+    TestDirectory directory("nomad_module_override");
+    directory.write("sdk/system/module.toml", "schema = 1\n[module]\nname = 'system'\n");
+    directory.write("sdk/test/module.toml",
+        "schema = 1\n[module]\nname = 'test'\n[nomad]\nmodules = ['system']\n");
+    directory.write("selected/module.toml", "schema = 1\n[module]\nname = 'system'\n");
+    const auto selected = loadModuleManifest(directory.getPath() / "selected");
+    const std::array overrides{selected};
+    const auto modules = resolveModules(directory.getPath() / "sdk", {"system", "test"}, overrides);
+    BOOST_REQUIRE(modules.size() == 2U);
+    BOOST_TEST(modules[0].name == "system");
+    BOOST_TEST(modules[0].directory == selected.directory);
+    BOOST_TEST(modules[1].name == "test");
+    const std::array duplicates{selected, selected};
+    BOOST_CHECK_THROW(
+        (void)resolveModules(directory.getPath() / "sdk", {"system"}, duplicates),
+        ModuleException
+    );
+}
+
 BOOST_AUTO_TEST_CASE(rejects_invalid_missing_and_mismatched_modules) {
     TestDirectory directory("nomad_module_invalid");
     BOOST_CHECK_THROW(resolveModules(directory.getPath(), {"../outside"}), ModuleException);
@@ -104,6 +126,25 @@ BOOST_AUTO_TEST_CASE(module_manifests_do_not_require_a_scripts_directory) {
     BOOST_TEST(loadModuleManifest(directory.getPath()).name == "example");
     std::filesystem::create_directories(directory.getPath() / "scripts");
     BOOST_TEST(loadModuleManifest(directory.getPath()).name == "example");
+}
+
+BOOST_AUTO_TEST_CASE(test_directory_settings_are_validated_without_requiring_tests_for_normal_loading) {
+    TestDirectory directory("nomad_module_test_directory");
+    directory.write("module.toml",
+        "schema = 1\n[module]\nname = 'example'\n[tests]\ndirectories = ['specifications']\n");
+    const auto module = loadModuleManifest(directory.getPath());
+    BOOST_REQUIRE(module.testDirectories.has_value());
+    BOOST_REQUIRE(module.testDirectories->size() == 1U);
+    BOOST_TEST(module.testDirectories->front() == NomadPath{"specifications"});
+    for (const auto* setting : {
+        "tests = false\n",
+        "[tests]\ndirectories = 'tests'\n",
+        "[tests]\ndirectories = ['../outside']\n",
+        "[tests]\ndirectories = ['tests', 'tests/nested']\n"
+    }) {
+        directory.write("module.toml", NomadString{"schema = 1\n"} + setting + "[module]\nname = 'example'\n");
+        BOOST_CHECK_THROW((void)loadModuleManifest(directory.getPath()), ModuleException);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(legacy_module_script_settings_report_a_migration_error) {

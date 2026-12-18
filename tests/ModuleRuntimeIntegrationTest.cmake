@@ -24,6 +24,18 @@ nomadRunTestCommand("Reject running an API-only application" EXPECT_FAILURE
     COMMAND "${NOMAD_CLI}" run "${PROJECT}")
 get_filename_component(SDK_DIRECTORY "${NOMAD_CLI}" DIRECTORY)
 set(RUNTIME "${SDK_DIRECTORY}/nomad-runtime${NOMAD_RUNTIME_SUFFIX}")
+nomadRunTestCommand("Runtime help requires no project"
+    COMMAND "${RUNTIME}" --help WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" OUTPUT_MATCH "project-path")
+nomadRunTestCommand("Runtime short help tolerates module-owned options"
+    COMMAND "${RUNTIME}" --module-option "module value" -h
+    WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" OUTPUT_MATCH "no-assertions")
+nomadRunTestCommand("Reject an empty project path" EXPECT_FAILURE
+    COMMAND "${RUNTIME}" --project-path=
+    WORKING_DIRECTORY "${NOMAD_TEST_ROOT}"
+    OUTPUT_VARIABLE EMPTY_PATH_OUTPUT ERROR_VARIABLE EMPTY_PATH_ERROR)
+if(NOT "${EMPTY_PATH_OUTPUT}${EMPTY_PATH_ERROR}" MATCHES "argument for option '--project-path'")
+    message(FATAL_ERROR "Empty project path did not report a value error: ${EMPTY_PATH_OUTPUT}${EMPTY_PATH_ERROR}")
+endif()
 nomadRunTestCommand("Select project directory from outside project"
     COMMAND "${RUNTIME}" --project-path "${PROJECT}"
     WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" EXPECT_FAILURE)
@@ -36,7 +48,7 @@ nomadRunTestCommand("Reject missing project path argument"
 nomadRunTestCommand("Reject option in place of project path"
     EXPECT_FAILURE COMMAND "${RUNTIME}" --project-path --debug
     WORKING_DIRECTORY "${NOMAD_TEST_ROOT}")
-nomadRunTestCommand("Package system-only application" COMMAND "${NOMAD_CLI}" package "${PROJECT}")
+nomadRunTestCommand("Package system-only application" TIMEOUT 120 COMMAND "${NOMAD_CLI}" package "${PROJECT}")
 file(GLOB ARCHIVES "${PROJECT}/dist/*.zip")
 list(LENGTH ARCHIVES COUNT)
 if(NOT COUNT EQUAL 1)
@@ -45,7 +57,9 @@ endif()
 list(GET ARCHIVES 0 ARCHIVE)
 set(EXTRACTED "${NOMAD_TEST_ROOT}/extracted")
 file(ARCHIVE_EXTRACT INPUT "${ARCHIVE}" DESTINATION "${EXTRACTED}")
-if(NOT EXISTS "${EXTRACTED}/modules/system/${NOMAD_SYSTEM_LIBRARY}" OR EXISTS "${EXTRACTED}/modules/game"
+if(NOT EXISTS "${EXTRACTED}/modules/system/${NOMAD_SYSTEM_LIBRARY}"
+    OR EXISTS "${EXTRACTED}/modules/collections"
+    OR EXISTS "${EXTRACTED}/modules/game"
     OR EXISTS "${EXTRACTED}/modules/log" OR EXISTS "${EXTRACTED}/${NOMAD_SYSTEM_LIBRARY}")
     message(FATAL_ERROR "System application did not include exactly the required Nomad modules")
 endif()
@@ -71,7 +85,8 @@ file(WRITE "${PROJECT}/nomad.toml" "${CONFIGURATION}")
 nomadRunTestCommand("Check application with collections module" COMMAND "${NOMAD_CLI}" check "${PROJECT}")
 nomadRunTestCommand("Reject running API-only collections modules" COMMAND "${NOMAD_CLI}" run "${PROJECT}"
     EXPECT_FAILURE)
-nomadRunTestCommand("Package application with collections module" COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force)
+nomadRunTestCommand("Package application with collections module" TIMEOUT 120
+    COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force)
 file(GLOB ARCHIVES "${PROJECT}/dist/*.zip")
 list(LENGTH ARCHIVES COUNT)
 if(NOT COUNT EQUAL 1)
@@ -92,6 +107,339 @@ string(REPLACE "modules = [\"system\", \"collections\"]"
 set(ENV{SDL_VIDEODRIVER} "dummy")
 set(ENV{SDL_AUDIODRIVER} "dummy")
 file(WRITE "${PROJECT}/nomad.toml" "${CONFIGURATION}")
+file(MAKE_DIRECTORY "${PROJECT}/tests")
+file(WRITE "${PROJECT}/res/scripts/main.nomad"
+    "fun applicationAnswer\nreturn 42\nend\nprint \"APPLICATION_ENTRY_MUST_NOT_RUN\"\nsystem.exit\n")
+file(WRITE "${PROJECT}/tests/checks.nomad" [=[
+it "uses application and game APIs without launching the application" fun
+    expect (applicationAnswer) == 42
+    point = new PointF 2.0 3.0
+    expect point.x == 2.0
+end
+]=])
+nomadRunTestCommand("Run selected application tests without the game entry or loop"
+    COMMAND "${NOMAD_CLI}" test "${PROJECT}"
+    OUTPUT_VARIABLE TEST_OUTPUT OUTPUT_MATCH "Tests: 1; passed: 1; failed: 0; expectations: 2; failed expectations: 0")
+if(TEST_OUTPUT MATCHES "APPLICATION_ENTRY_MUST_NOT_RUN")
+    message(FATAL_ERROR "Test mode executed the application entry")
+endif()
+nomadRunTestCommand("Select tests directly through the regular runtime"
+    COMMAND "${RUNTIME}" --test --project-path "${PROJECT}/nomad.toml"
+    OUTPUT_MATCH "PASS uses application and game APIs")
+file(WRITE "${PROJECT}/tests/checks.nomad"
+    "it \"continues after expectations fail\" fun\nexpect false \"failure\"\nprint \"AFTER_TEST_FAILURE\"\nend\n")
+nomadRunTestCommand("Test command preserves nonfatal failures and nonzero process status"
+    EXPECT_FAILURE COMMAND "${NOMAD_CLI}" test "${PROJECT}" --no-assertions
+    OUTPUT_MATCH "AFTER_TEST_FAILURE")
+file(REMOVE "${PROJECT}/tests/checks.nomad")
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+class CollisionProcessState
+    count = 0
+end
+fun isDynamic type:body
+    return type == body.dynamic
+end
+fun retainedPhysicsBody
+    ownWorld = new PhysicsWorld 0.0 0.0
+    return new PhysicsBody ownWorld body.kinematic
+end
+assert (math.hypotenuse 3.0 4.0) == 5.0
+assert (math.absolute (-7)) == 7
+assert (math.clamp 8 1 4) == 4
+assert (math.absolute ((math.atan2 1.0 0.0) - math.PI / 2.0)) < 0.000001
+assert (math.logarithm10 100.0) == 2.0
+assert (isDynamic body.dynamic)
+assert (isDynamic body.static) == false
+assert (isDynamic body.kinematic) == false
+open hub physicsFixture
+    world = new PhysicsWorld 0.0 0.0
+    resource = new PhysicsBody physicsFixture.world body.dynamic
+end
+world = physicsFixture.world
+alias = world
+resource = physicsFixture.resource
+resourceAlias = resource
+assert world.valid
+assert resource.valid
+resourceShape = resource.addCircle (new PointF) 1.0 1 3 false
+resource.setContactEvents resourceShape true
+resource.setContactEvents resourceShape false
+resource.addRectangle (new RectangleF 0.0 0.0 2.0 2.0) 2 3 true
+resource.setTransform 3.0 4.0 0.25
+initialAngle = resource.angle
+assert initialAngle > 0.24
+assert initialAngle < 0.26
+resource.setVelocity 2.0 0.0
+world.step 0.5
+assert resource.x > 3.99
+assert resource.x < 4.01
+assert resource.y > 3.99
+assert resource.y < 4.01
+assert resource.angle > initialAngle - 0.0001
+assert resource.angle < initialAngle + 0.0001
+world.step 0.0
+resource.destroy
+assert resourceAlias.valid == false
+resourceAlias.destroy
+retained = retainedPhysicsBody
+assert retained.valid
+retained.destroy
+remaining = new PhysicsBody world body.static
+sensor = new PhysicsBody world body.kinematic
+visitor = new PhysicsBody world body.dynamic
+sensorShape = sensor.addCircle (new PointF) 2.0 1 2 true
+visitorShape = visitor.addCircle (new PointF) 1.0 2 1 false
+notifications = new CollisionProcessState
+world.step (1.0 / 60.0)
+world.forEachCollision fun collision
+    assert collision.kind == PhysicsCollisionKind.SensorBegin
+    assert collision.firstShape == sensorShape
+    assert collision.secondShape == visitorShape
+    notifications.count = notifications.count + 1
+end
+assert notifications.count == 1
+world.destroy
+assert alias.valid == false
+assert remaining.valid == false
+remaining.destroy
+alias.destroy
+print "PHYSICS_WORLD_COMPLETE"
+system.exit
+]=])
+nomadRunTestCommand("Check native physics world declarations"
+    COMMAND "${NOMAD_CLI}" check "${PROJECT}")
+nomadRunTestCommand("Construct physics worlds before entry and share resource lifetimes"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "PHYSICS_WORLD_COMPLETE")
+file(WRITE "${PROJECT}/res/scripts/main.nomad"
+    "world = new PhysicsWorld 0.0 0.0\nworld.destroy\nworld.step 0.0\n")
+nomadRunTestCommand("Reject stepping a destroyed physics world"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" EXPECT_FAILURE
+    OUTPUT_VARIABLE PHYSICS_OUTPUT ERROR_VARIABLE PHYSICS_ERROR)
+if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsWorld has been destroyed")
+    message(FATAL_ERROR "Expected a destroyed-world diagnostic: ${PHYSICS_OUTPUT}${PHYSICS_ERROR}")
+endif()
+file(WRITE "${PROJECT}/res/scripts/main.nomad"
+    "world = new PhysicsWorld 0.0 0.0\n"
+    "resource = new PhysicsBody world body.dynamic\n"
+    "world.destroy\nresource.setVelocity 0.0 0.0\n")
+nomadRunTestCommand("Reject using a physics body after its world is destroyed"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" EXPECT_FAILURE
+    OUTPUT_VARIABLE PHYSICS_OUTPUT ERROR_VARIABLE PHYSICS_ERROR)
+if(NOT "${PHYSICS_OUTPUT}${PHYSICS_ERROR}" MATCHES "PhysicsBody has been destroyed")
+    message(FATAL_ERROR "Expected a destroyed-body diagnostic: ${PHYSICS_OUTPUT}${PHYSICS_ERROR}")
+endif()
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+delegate Query value:int return int
+hub metadataProbe
+    calls = 0
+end
+fun increment value:int
+    metadataProbe.calls = metadataProbe.calls + 1
+    return value + 1
+end
+fun selectSignature signature:delegate<Query>
+    return signature
+end
+fun eraseSignature signature:delegate
+    return signature
+end
+signature = eraseSignature (selectSignature Query)
+assert Query.name == "Query"
+assert signature.name == "Query"
+assert signature.parameterCount == 1
+assert signature.returnTypeName == "int"
+assert metadataProbe.calls == 0
+assert (Query.invoke 41 increment) == 42
+assert metadataProbe.calls == 1
+class DiscoveryValue
+    number = 0
+    init number:int
+        this.number = number
+    end
+end
+delegate DiscoveryQuery value:DiscoveryValue return int
+fun firstDiscovery value:DiscoveryValue
+    metadataProbe.calls = metadataProbe.calls + 1
+    return value.number + 1
+end
+hub discovery
+    fun second value:DiscoveryValue
+        metadataProbe.calls = metadataProbe.calls + 1
+        return value.number + 2
+    end
+end
+callbacks = system.getFunctions DiscoveryQuery
+assert callbacks.count == 2
+assert metadataProbe.calls == 1
+total = 0
+for callback in callbacks
+    assert callback.module == ""
+    assert callback.fileName == "main.nomad"
+    assert callback.sourcePath == "main.nomad"
+    assert callback.isScriptEntry == false
+    total = total + (DiscoveryQuery.invoke (new DiscoveryValue 7) callback)
+end
+assert total == 17
+assert metadataProbe.calls == 3
+fun sumArray values:int[*]
+    total = 0
+    for value in values
+        total = total + value
+    end
+    return total
+end
+values = new int[3]
+values[1] = 42
+assert (sumArray values) == 42
+grid = new string[2 3]
+grid[1 2] = "array"
+assert grid[1 2] == "array"
+assert grid.count == 6
+dimensions = grid.shape
+assert dimensions.count == 2
+assert dimensions[0] == 2
+assert dimensions[1] == 3
+dimensions[0] = 0
+assert grid.shape[0] == 2
+empty = new int[2 0 3]
+assert empty.count == 0
+emptySnapshot = empty.toReadOnly
+assert emptySnapshot.shape[0] == 2
+assert emptySnapshot.shape[1] == 0
+assert emptySnapshot.shape[2] == 3
+fun callerLocation file:filename line:linenumber
+    assert file == "main.nomad"
+    assert line > 0
+    return file.length + line
+end
+assert (callerLocation) > 10
+print "DELEGATE_SIGNATURE_COMPLETE"
+system.exit
+]=])
+nomadRunTestCommand("Inspect signatures without invoking callbacks on the regular runtime"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "DELEGATE_SIGNATURE_COMPLETE")
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+fun initializeEntity
+    assert this.animation.name == ""
+    assert this.animation.variant == "idle"
+    assert this.animation.direction == "south"
+    assert this.animation.speed == 1
+    assert this.animation.repeat
+    assert this.animation.reverse == false
+    assert this.name == "initializeEntity"
+    assert this.mask == 0
+    assert this.collisionMask == 0
+    assert this.sensorMask == 0
+    assert this.body.shape == 1
+    assert this.body.width == 0.0
+    assert this.body.height == 0.0
+    assert this.radius == 0.0
+    assert this.sprite.x == 0.0
+    assert this.sprite.y == 0.0
+    assert this.visible
+    assert this.opacity == 1.0
+    assert this.z == 0.0
+    assert this.paused == false
+    assert this.speed == 0.0
+    assert this.x == 1.0
+    assert this.y == 2.0
+    assert this.width == 0.0
+    assert this.height == 0.0
+    this.name = "runtime-source-name"
+    select.byName "runtime-source-name"
+    assert select.count == 1
+    assert other.name == "runtime-source-name"
+    this.animation.name = "runtime-animation"
+    this.animation.variant = "walk"
+    this.animation.direction = "north"
+    assert other.animation.name == "runtime-animation"
+    assert other.animation.variant == "walk"
+    assert other.animation.direction == "north"
+    this.animation.speed = -2
+    this.animation.repeat = false
+    this.animation.reverse = true
+    assert other.animation.speed == -2
+    assert other.animation.repeat == false
+    assert other.animation.reverse
+    this.mask = 1
+    this.collisionMask = 2
+    this.sensorMask = 4
+    assert other.mask == 1
+    assert other.collisionMask == 2
+    assert other.sensorMask == 4
+    this.body.circle body.dynamic 3.0
+    assert this.body.shape == 3
+    assert this.radius == 3.0
+    this.body.rectangle body.kinematic 4.0 5.0
+    assert this.body.shape == 2
+    assert this.body.width == 4.0
+    assert this.body.height == 5.0
+    assert this.radius == 3.0
+    this.body.none
+    assert this.body.shape == 1
+    this.setSpriteAnchor 12.0 8.0
+    assert other.sprite.x == 12.0
+    assert other.sprite.y == 8.0
+    assert this.x == 1.0
+    assert this.y == 2.0
+    this.visible = false
+    this.opacity = 0.25
+    this.z = 3.5
+    this.x = 7.0
+    this.y = -9.0
+    this.width = -3.0
+    this.height = 0.0
+    assert this.visible == false
+    assert this.opacity == 0.25
+    assert this.z == 3.5
+    assert this.x == 7.0
+    assert this.y == -9.0
+    assert this.width == -3.0
+    assert this.height == 0.0
+    this.paused = true
+    this.speed = -2.5
+    assert this.paused
+    assert this.speed == -2.5
+    this.paused = false
+    this.velocity.set 3.0 (-4.0)
+    assert this.velocity.x == 3.0
+    assert this.velocity.y == -4.0
+    this.velocity.x = 5.0
+    assert this.velocity.x == 5.0
+    this.velocity.clear
+    assert this.velocity.x == 0.0
+    assert this.velocity.y == 0.0
+    print "ENTITY_SOURCE_STATE_COMPLETE"
+    system.exit
+end
+fun initializeScene
+    current = game.scene
+    current.createEntity 1.0 2.0 0 initializeEntity
+end
+game.createScene initializeScene
+]=])
+nomadRunTestCommand("Construct source Entity state before queued initialization"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STATE_COMPLETE")
+file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
+fun steeringArrival
+    assert this.x == 4.0
+    assert this.y == 6.0
+    assert this.velocity.x == 0.0
+    assert this.velocity.y == 0.0
+    print "ENTITY_SOURCE_STEERING_COMPLETE"
+    system.exit
+end
+fun initializeMovingEntity
+    this.moveToThen 4.0 6.0 150.0 steeringArrival
+end
+fun initializeMovingScene
+    current = game.scene
+    current.createEntity 1.0 2.0 0 initializeMovingEntity
+end
+game.createScene initializeMovingScene
+]=])
+nomadRunTestCommand("Steer through source Entity code and invoke the native arrival callback"
+    COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STEERING_COMPLETE")
 file(WRITE "${PROJECT}/res/scripts/main.nomad"
     "assert os.argv.count == 0\nprint \"OS_EMPTY_ARGUMENTS_COMPLETE\"\nsystem.exit\n")
 nomadRunTestCommand("Run OS application without separator"
@@ -124,8 +472,8 @@ nomadRunTestCommand("Forward application arguments through project manager"
 nomadRunTestCommand("Direct runtime arguments stop at separator"
     COMMAND "${RUNTIME}" --project-path "${PROJECT}" -- ${APPLICATION_ARGUMENTS}
     WORKING_DIRECTORY "${NOMAD_TEST_ROOT}" OUTPUT_MATCH "OS_MODULE_COMPLETE")
-nomadRunTestCommand("Package OS application"
-    COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force)
+nomadRunTestCommand("Package OS application" TIMEOUT 120
+    COMMAND "${NOMAD_CLI}" package "${PROJECT}" --force --assertions)
 file(GLOB ARCHIVES "${PROJECT}/dist/*.zip")
 list(GET ARCHIVES 0 ARCHIVE)
 set(OS_EXTRACTED "${NOMAD_TEST_ROOT}/os-extracted")
@@ -172,7 +520,7 @@ file(WRITE "${LOG_PROJECT}/res/scripts/main.nomad"
 nomadRunTestCommand("Check independent log module" COMMAND "${NOMAD_CLI}" check "${LOG_PROJECT}")
 nomadRunTestCommand("Preview independent log package"
     COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}" --dry-run)
-nomadRunTestCommand("Package independent log module" COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}")
+nomadRunTestCommand("Package independent log module" TIMEOUT 120 COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}")
 if(EXISTS "${LOG_PROJECT}/runtime-logs")
     message(FATAL_ERROR "Log checking or packaging activated file sinks")
 endif()
@@ -202,7 +550,7 @@ file(READ "${LOG_PROJECT}/runtime-logs/integration.log" LOG_OUTPUT)
 if(NOT LOG_OUTPUT MATCHES "\\[DEBUG\\] debug" OR NOT LOG_OUTPUT MATCHES "\\[CRITICAL\\] critical")
     message(FATAL_ERROR "Development launch did not write configured log output: ${LOG_OUTPUT}")
 endif()
-nomadRunTestCommand("Package game with configured logging"
+nomadRunTestCommand("Package game with configured logging" TIMEOUT 120
     COMMAND "${NOMAD_CLI}" package "${LOG_PROJECT}" --force)
 set(LOG_GAME_EXTRACTED "${NOMAD_TEST_ROOT}/log-game-extracted")
 file(ARCHIVE_EXTRACT INPUT "${LOG_ARCHIVE}" DESTINATION "${LOG_GAME_EXTRACTED}")
@@ -285,14 +633,92 @@ assert name.length > 0
 print "MODULE_SCRIPTS_COMPLETE"
 system.exit
 ]=])
+set(ASSERTION_PROJECT "${NOMAD_TEST_ROOT}/assertion application")
+file(MAKE_DIRECTORY "${ASSERTION_PROJECT}/res/scripts")
+set(ASSERTION_CONFIGURATION "${SCRIPT_CONFIGURATION}\n[fixture]\nentry = 'main'\n")
+set(ASSERTION_SOURCE "assert false\nprint \"ASSERTION_OMITTED\"\nsystem.exit\n")
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}")
+file(WRITE "${ASSERTION_PROJECT}/res/scripts/main.nomad" "${ASSERTION_SOURCE}")
+set(ASSERTION_CLI "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}")
+set(ASSERTION_RUNTIME "${SCRIPT_SDK}/nomad-runtime${NOMAD_RUNTIME_SUFFIX}")
+file(WRITE "${ASSERTION_PROJECT}/res/scripts/main.nomad"
+    "if fixture.argumentCount == 9\nprint \"RUNTIME_ARGUMENTS_PRESERVED\"\nend\nsystem.exit\n")
+nomadRunTestCommand("Runtime preserves host, module, and application argument tokens"
+    COMMAND "${ASSERTION_RUNTIME}" --module-option "module value"
+        "--project-path=${ASSERTION_PROJECT}" --no-assertions "loose value"
+        -- --help --project-path elsewhere
+    OUTPUT_MATCH "RUNTIME_ARGUMENTS_PRESERVED")
+file(WRITE "${ASSERTION_PROJECT}/res/scripts/main.nomad" "${ASSERTION_SOURCE}")
+function(nomadExpectAssertionFailure DESCRIPTION)
+    nomadRunTestCommand("${DESCRIPTION}" ${ARGN} EXPECT_FAILURE
+        OUTPUT_VARIABLE ASSERTION_OUTPUT ERROR_VARIABLE ASSERTION_ERROR)
+    if(NOT "${ASSERTION_OUTPUT}${ASSERTION_ERROR}" MATCHES "Assertion failed")
+        message(FATAL_ERROR "${DESCRIPTION} did not fail an assertion: ${ASSERTION_OUTPUT}${ASSERTION_ERROR}")
+    endif()
+endfunction()
+nomadExpectAssertionFailure("Development runs include assertions by default"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}")
+nomadRunTestCommand("Run forwards disabled assertions"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" --no-assertions
+    OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadRunTestCommand("Runtime accepts disabled assertions"
+    COMMAND "${ASSERTION_RUNTIME}" --project-path "${ASSERTION_PROJECT}" --no-assertions
+    OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadRunTestCommand("Check forwards assertion options"
+    COMMAND "${ASSERTION_CLI}" check "${ASSERTION_PROJECT}" --no-assertions)
+nomadRunTestCommand("Reject conflicting run assertion flags" EXPECT_FAILURE
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" --assertions --no-assertions)
+nomadRunTestCommand("Reject conflicting runtime assertion flags" EXPECT_FAILURE
+    COMMAND "${ASSERTION_RUNTIME}" --project-path "${ASSERTION_PROJECT}" --assertions --no-assertions)
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}\n[compiler]\nassertions = false\n")
+nomadRunTestCommand("TOML disables assertions during development"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadExpectAssertionFailure("Run assertion option overrides TOML"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" --assertions)
+nomadRunTestCommand("Assertion-looking application arguments remain opaque"
+    COMMAND "${ASSERTION_CLI}" run "${ASSERTION_PROJECT}" -- --assertions --no-assertions
+    OUTPUT_MATCH "ASSERTION_OMITTED")
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}")
+nomadRunTestCommand("Package with default assertion settings" TIMEOUT 120
+    COMMAND "${ASSERTION_CLI}" package "${ASSERTION_PROJECT}")
+file(GLOB ASSERTION_ARCHIVES "${ASSERTION_PROJECT}/dist/*.zip")
+list(GET ASSERTION_ARCHIVES 0 ASSERTION_ARCHIVE)
+set(ASSERTION_EXTRACTED "${NOMAD_TEST_ROOT}/assertion-extracted")
+file(ARCHIVE_EXTRACT INPUT "${ASSERTION_ARCHIVE}" DESTINATION "${ASSERTION_EXTRACTED}")
+nomadRunTestCommand("Packaged assertions default to disabled"
+    COMMAND "${ASSERTION_EXTRACTED}/${SCRIPT_EXECUTABLE}"
+    WORKING_DIRECTORY "${ASSERTION_EXTRACTED}" OUTPUT_MATCH "ASSERTION_OMITTED")
+nomadExpectAssertionFailure("Packaged assertion override enables checks"
+    COMMAND "${ASSERTION_EXTRACTED}/${SCRIPT_EXECUTABLE}" --assertions
+    WORKING_DIRECTORY "${ASSERTION_EXTRACTED}")
+file(SHA256 "${ASSERTION_PROJECT}/res/scripts/main.nomad" ASSERTION_SOURCE_HASH)
+file(SHA256 "${ASSERTION_EXTRACTED}/res/scripts/main.nomad" ASSERTION_PACKAGED_HASH)
+file(SHA256 "${SCRIPT_SDK}/modules/system/scripts/math.nomad" ASSERTION_MATH_HASH)
+file(SHA256 "${ASSERTION_EXTRACTED}/modules/system/scripts/math.nomad" ASSERTION_PACKAGED_MATH_HASH)
+if(NOT ASSERTION_SOURCE_HASH STREQUAL ASSERTION_PACKAGED_HASH
+    OR NOT ASSERTION_MATH_HASH STREQUAL ASSERTION_PACKAGED_MATH_HASH)
+    message(FATAL_ERROR "Packaging changed application or module source text")
+endif()
+file(WRITE "${ASSERTION_PROJECT}/nomad.toml" "${ASSERTION_CONFIGURATION}\n[compiler]\nassertions = false\n")
+nomadRunTestCommand("Package assertion override enables checks" TIMEOUT 120
+    COMMAND "${ASSERTION_CLI}" package "${ASSERTION_PROJECT}" --assertions --force)
+set(ASSERTION_ENABLED_EXTRACTED "${NOMAD_TEST_ROOT}/assertion-enabled-extracted")
+file(ARCHIVE_EXTRACT INPUT "${ASSERTION_ARCHIVE}" DESTINATION "${ASSERTION_ENABLED_EXTRACTED}")
+nomadExpectAssertionFailure("Packaged assertion setting persists"
+    COMMAND "${ASSERTION_ENABLED_EXTRACTED}/${SCRIPT_EXECUTABLE}"
+    WORKING_DIRECTORY "${ASSERTION_ENABLED_EXTRACTED}")
+nomadRunTestCommand("Packaged runtime option overrides enabled checks"
+    COMMAND "${ASSERTION_ENABLED_EXTRACTED}/${SCRIPT_EXECUTABLE}" --no-assertions
+    WORKING_DIRECTORY "${ASSERTION_ENABLED_EXTRACTED}" OUTPUT_MATCH "ASSERTION_OMITTED")
+
 nomadRunTestCommand("Preview module-script package"
-    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}" --dry-run
+    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}" --dry-run --assertions
     OUTPUT_VARIABLE SCRIPT_PREVIEW)
 if(EXISTS "${SCRIPT_PROJECT}/dist" OR SCRIPT_PREVIEW MATCHES "MODULE_DEFAULT_INITIALIZED|MODULE_FILE_BODY_EXECUTED")
     message(FATAL_ERROR "Module-script dry run wrote output or executed module code")
 endif()
-nomadRunTestCommand("Package module-script application"
-    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}"
+nomadRunTestCommand("Package module-script application" TIMEOUT 120
+    COMMAND "${SCRIPT_SDK}/nomad${NOMAD_RUNTIME_SUFFIX}" package "${SCRIPT_PROJECT}" --assertions
     OUTPUT_VARIABLE SCRIPT_PACKAGE_OUTPUT)
 if(SCRIPT_PACKAGE_OUTPUT MATCHES "MODULE_DEFAULT_INITIALIZED|MODULE_FILE_BODY_EXECUTED")
     message(FATAL_ERROR "Module packaging executed script code")

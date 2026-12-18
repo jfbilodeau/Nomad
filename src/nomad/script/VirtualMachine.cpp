@@ -10,6 +10,7 @@
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
 #include <nomad/script/ScriptCallable.hpp>
@@ -72,8 +73,19 @@ const ScriptFunction* VirtualMachine::runClosure(
 }
 
 void VirtualMachine::executeFunction(const Closure* closure, const std::vector<RuntimeValue>& args) {
-    if (const auto* function = runClosure(closure, args)) {
-        discardFunctionResult(*function);
+    if (closure == nullptr) {
+        log::error("Invalid function in closure");
+
+        return;
+    }
+
+    validateClosureArguments(*closure, args);
+    const auto* returnType = closure->getFunction()->getReturnType();
+    InterpreterCallFrame frame(*this, *closure, args);
+    executeClosure(*closure);
+    if (!returnType->isStruct()) {
+        auto result = frame.releaseResult();
+        returnType->freeValue(&result);
     }
 }
 
@@ -297,10 +309,10 @@ void VirtualMachine::run(
     executeScript();
 }
 
-void VirtualMachine::run(
+void VirtualMachine::validateClosureArguments(
     const Closure& closure,
     const std::span<const RuntimeValue> arguments
-) {
+) const {
     const auto* function = closure.getFunction();
     if (
         m_runtime->getScriptFunction(function->getId()) != function ||
@@ -317,8 +329,8 @@ void VirtualMachine::run(
     }
 
     const auto* returnType = function->getReturnType();
-    if (returnType == nullptr || returnType->isStruct()) {
-        throw std::invalid_argument("Raw closure calls require a scalar, reference, or void result");
+    if (returnType == nullptr) {
+        throw std::invalid_argument("Closure has an unresolved return type");
     }
 
     for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
@@ -344,6 +356,16 @@ void VirtualMachine::run(
             throw std::invalid_argument("Closure capture storage does not match the callable");
         }
 
+    }
+}
+
+void VirtualMachine::run(
+    const Closure& closure,
+    const std::span<const RuntimeValue> arguments
+) {
+    validateClosureArguments(closure, arguments);
+    if (closure.getFunction()->getReturnType()->isStruct()) {
+        throw std::invalid_argument("Raw closure calls require a scalar, reference, or void result");
     }
 
     RuntimeValue result;
@@ -439,13 +461,13 @@ void VirtualMachine::executeCreationBody(const ScriptCallableBase* callable, con
 
 NomadObject* VirtualMachine::createScriptObject(const CallableId constructorId) {
     const auto* constructor = m_runtime->getConstructor(constructorId)->asScriptConstructor();
-    const auto release = [](ScriptObject* object) { object->releaseRef(); };
-    std::unique_ptr<ScriptObject, decltype(release)> object(
-        new ScriptObject(constructor->getClassType()->asClassType()), release);
+    const auto* type = constructor->getClassType()->asClassType();
+    auto object = ScriptObjectRef::adopt(new ScriptObject(type));
     RuntimeValue receiver;
     receiver.setObjectValue(object.get());
     executeCreationBody(constructor, receiver);
-    return object.release();
+
+    return object.detach();
 }
 
 void VirtualMachine::initializeStructStorage(RuntimeValue* destination, const Type* type) {
@@ -535,8 +557,8 @@ void VirtualMachine::callScriptMethod(
 }
 
 void VirtualMachine::allocateScriptObject(const TypeId typeId) {
-    const auto* classType = m_runtime->getType(typeId).value()->asClassType();
-    m_this.setObjectValue(new ScriptObject(classType));
+    const auto* type = m_runtime->getType(typeId).value()->asClassType();
+    m_this.setObjectValue(new ScriptObject(type));
 }
 
 void VirtualMachine::pushScriptFrame(const CallableId callableId, const NomadIndex reservedStackSlots) {
@@ -591,7 +613,7 @@ NomadObject* VirtualMachine::createNativeObject(const CallableId constructorId) 
     RuntimeValueGuard resultGuard(*constructor.getReturnType(), &m_result);
     constructor.getFn()(this);
     if (m_result.getObjectValue() == nullptr) {
-        fault("Native constructor for '" + constructor.getName() + "' returned null");
+        fault("Native constructor for '" + constructor.getClassType()->getTypeName() + "' returned null");
     }
 
     auto* object = m_result.getObjectValue();
@@ -622,7 +644,11 @@ void VirtualMachine::callNativeMethod(const CallableId methodId) {
 }
 
 NomadObject* VirtualMachine::getScriptReceiver() const {
-    return m_stack[m_variableIndex - 1].getObjectValue();
+    const auto* callable = getCurrentCallable();
+    const auto* receiverType = callable != nullptr ? callable->getReceiverType() : nullptr;
+
+    return receiverType != nullptr && receiverType->isClass() ?
+        m_stack[m_variableIndex - 1].getObjectValue() : nullptr;
 }
 
 NomadObject* VirtualMachine::getThis() const {
@@ -652,7 +678,7 @@ void VirtualMachine::getNativeProperty(
     const auto* property = m_runtime->getNativeProperty(propertyId);
     if (
         property != nullptr &&
-        (property->getGetterMethodId().isValid() || property->getSetterMethodId().isValid())
+        (property->hasGetterMethod() || property->hasSetterMethod())
     ) {
         fault("Method-backed native properties require typed interpreter access");
     }
@@ -664,18 +690,14 @@ void VirtualMachine::getNativeProperty(
     invokeNativeMember([&](VirtualMachine* machine) { property->getValue(machine, result); }, receiver);
 }
 
-void VirtualMachine::getProperty(
-    const PropertyId propertyId,
+void VirtualMachine::getVariable(
+    const MemberVariableId propertyId,
     const RuntimeValue& receiver,
     RuntimeValue& result
 ) {
-    const auto* property = m_runtime->getProperty(propertyId);
+    const auto* property = m_runtime->getVariable(propertyId);
     if (property == nullptr) {
         fault("Invalid property getter");
-    }
-    if (property->asNativeProperty() != nullptr) {
-        getNativeProperty(propertyId, receiver, result);
-        return;
     }
     auto* instance = receiver.getObjectValue();
     auto* object = instance != nullptr ? instance->asScriptObject() : nullptr;
@@ -686,18 +708,14 @@ void VirtualMachine::getProperty(
     property->getValueType()->copyValue(&object->getField(index), &result);
 }
 
-void VirtualMachine::setProperty(
-    const PropertyId propertyId,
+void VirtualMachine::setVariable(
+    const MemberVariableId propertyId,
     const RuntimeValue& receiver,
     const RuntimeValue& value
 ) {
-    const auto* property = m_runtime->getProperty(propertyId);
+    const auto* property = m_runtime->getVariable(propertyId);
     if (property == nullptr) {
         fault("Invalid property setter");
-    }
-    if (property->asNativeProperty() != nullptr) {
-        setNativeProperty(propertyId, receiver, value);
-        return;
     }
     auto* instance = receiver.getObjectValue();
     auto* object = instance != nullptr ? instance->asScriptObject() : nullptr;
@@ -735,7 +753,7 @@ void VirtualMachine::setNativeProperty(
     const auto* property = m_runtime->getNativeProperty(propertyId);
     if (
         property != nullptr &&
-        (property->getGetterMethodId().isValid() || property->getSetterMethodId().isValid())
+        (property->hasGetterMethod() || property->hasSetterMethod())
     ) {
         fault("Method-backed native properties require typed interpreter access");
     }
@@ -831,7 +849,7 @@ void VirtualMachine::runNativeIndexer(
     callNativeIndexer(indexerId, receiver, write);
 }
 
-std::unique_ptr<Closure> VirtualMachine::createClosure(
+ClosureRef VirtualMachine::createClosure(
     const Runtime* runtime,
     const CallableId functionId
 ) const {
@@ -935,7 +953,7 @@ std::unique_ptr<Closure> VirtualMachine::createClosure(
             offset += size;
         }
 
-        return std::make_unique<Closure>(function, std::move(storage));
+        return ClosureRef::adopt(new Closure(function, std::move(storage)));
     } catch (...) {
         auto offset = NomadIndex{0};
         for (const auto& capture : captures) {

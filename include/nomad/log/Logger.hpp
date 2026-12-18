@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/Location.hpp>
+
 #include <nomad/log/ConsoleSink.hpp>
 #include <nomad/log/FileSink.hpp>
 #include <nomad/log/LogSink.hpp>
@@ -11,7 +13,6 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
-#include <source_location>
 #include <string>
 #include <vector>
 
@@ -20,27 +21,6 @@ namespace nomad {
 enum class LogDeliveryMode : NomadInteger {
     Buffered = 1,
     Synchronous,
-};
-
-struct Location {
-    explicit Location(const std::source_location& location = std::source_location::current()) {
-        function = location.function_name();
-        file = location.file_name();
-        line = location.line();
-        column = location.column();
-    }
-
-    Location(const NomadChar* function, const NomadChar* file, NomadInteger line, NomadInteger column):
-        function(function),
-        file(file),
-        line(line),
-        column(column)
-    {}
-
-    const NomadChar* function = "";
-    const NomadChar* file = "";
-    NomadInteger line = 0;
-    NomadInteger column = 0;
 };
 
 class Logger {

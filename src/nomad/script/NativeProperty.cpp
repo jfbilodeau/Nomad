@@ -34,6 +34,7 @@ const NativeProperty* NativeProperty::asNativeProperty() const {
     return this;
 }
 
+
 NativePropertyInfo NativeProperty::getInfo() const {
     if (m_typeResolved) {
         return {

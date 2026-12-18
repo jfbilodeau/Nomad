@@ -10,6 +10,7 @@
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <string>
@@ -26,7 +27,8 @@ static_assert(static_cast<int>(ExpressionTarget::Intermediate) == 1);
 static_assert(static_cast<int>(ExpressionTarget::Stack) == 2);
 
 BOOST_AUTO_TEST_CASE(type_load_emission_preserves_every_target_and_operand) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const std::array<const Type*, 2> types{runtime.getIntegerType(), runtime.getStringType()};
@@ -83,7 +85,8 @@ BOOST_AUTO_TEST_CASE(type_load_emission_preserves_every_target_and_operand) {
 }
 
 BOOST_AUTO_TEST_CASE(integer_load_reports_an_integer_target_error) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
 
@@ -97,7 +100,8 @@ BOOST_AUTO_TEST_CASE(integer_load_reports_an_integer_target_error) {
 }
 
 BOOST_AUTO_TEST_CASE(local_operands_preserve_full_width_offsets) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const auto offset = toNomadIndex(NOMAD_ID_MAX) + 1;
@@ -114,7 +118,8 @@ BOOST_AUTO_TEST_CASE(local_operands_preserve_full_width_offsets) {
 }
 
 BOOST_AUTO_TEST_CASE(parameter_operands_preserve_full_width_offsets) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const auto offset = toNomadIndex(NOMAD_ID_MAX) + 1;
@@ -131,7 +136,8 @@ BOOST_AUTO_TEST_CASE(parameter_operands_preserve_full_width_offsets) {
 }
 
 BOOST_AUTO_TEST_CASE(type_register_emission_preserves_copy_and_move_ownership_instructions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const std::array<const Type*, 2> types{runtime.getIntegerType(), runtime.getStringType()};
@@ -167,7 +173,8 @@ BOOST_AUTO_TEST_CASE(type_register_emission_preserves_copy_and_move_ownership_in
 }
 
 BOOST_AUTO_TEST_CASE(type_store_emission_preserves_existing_instruction_and_id_encoding) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const std::array<const Type*, 2> types{runtime.getIntegerType(), runtime.getStringType()};
@@ -196,7 +203,8 @@ BOOST_AUTO_TEST_CASE(type_store_emission_preserves_existing_instruction_and_id_e
 }
 
 BOOST_AUTO_TEST_CASE(type_initialization_emission_preserves_empty_and_reference_defaults) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const auto firstInstruction = compiler.getOpCodeSize();
@@ -228,7 +236,8 @@ BOOST_AUTO_TEST_CASE(type_initialization_emission_preserves_empty_and_reference_
 }
 
 BOOST_AUTO_TEST_CASE(constant_loads_use_the_shared_script_target_dispatch) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const std::array<ExpressionTarget, 3> targets{
@@ -280,7 +289,8 @@ BOOST_AUTO_TEST_CASE(compiler_uses_type_overrides_for_load_copy_move_and_paramet
             return emitter.addOpCode(instruction);
         }
     };
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     EmissionType type(&runtime, TypeId::INVALID, "Emission", ClassMode::Closed);
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
@@ -302,7 +312,8 @@ BOOST_AUTO_TEST_CASE(compiler_uses_type_overrides_for_load_copy_move_and_paramet
 }
 
 BOOST_AUTO_TEST_CASE(opcode_emitter_writes_directly_through_compiler) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     BOOST_REQUIRE(instructions.size() == 1U);
@@ -324,13 +335,14 @@ BOOST_AUTO_TEST_CASE(opcode_emitter_writes_directly_through_compiler) {
 }
 
 BOOST_AUTO_TEST_CASE(value_and_void_types_emit_no_cleanup_instructions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     const auto initialSize = compiler.getOpCodeSize();
     OpCodeEmitter& emitter = compiler;
     for (const auto* type : {runtime.getIntegerType(), runtime.getFloatType(), runtime.getBooleanType(),
-        runtime.getVoidType(), runtime.getTypeManager().getCallbackType({}, runtime.getVoidType())}) {
+        runtime.getVoidType()}) {
         type->emitFreeResult(emitter);
         type->emitFreeIntermediate(emitter);
         type->emitFreeStackValue(emitter, 5);
@@ -341,7 +353,8 @@ BOOST_AUTO_TEST_CASE(value_and_void_types_emit_no_cleanup_instructions) {
 }
 
 BOOST_AUTO_TEST_CASE(class_types_emit_existing_cleanup_instructions_and_operands) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<Instruction> instructions;
     Compiler compiler(&runtime, instructions);
     OpCodeEmitter& emitter = compiler;
@@ -385,7 +398,8 @@ BOOST_AUTO_TEST_CASE(parameter_cleanup_is_delegated_to_the_type) {
             emitter.addOpCode(instruction);
         }
     };
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     ParameterEmissionType type(&runtime, TypeId::INVALID, "ParameterEmission", ClassMode::Closed);
     BOOST_TEST(type.needsFree());
     std::vector<Instruction> instructions;
@@ -402,7 +416,8 @@ BOOST_AUTO_TEST_CASE(parameter_cleanup_is_delegated_to_the_type) {
 
 BOOST_AUTO_TEST_CASE(script_registration_reports_collisions_immediately)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"answer", {"first.nomad", "return 1"}}}, {}});
@@ -418,7 +433,8 @@ BOOST_AUTO_TEST_CASE(script_registration_reports_collisions_immediately)
 
 BOOST_AUTO_TEST_CASE(source_registration_reports_loading_diagnostics_immediately)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     const SourceBatch batch{
@@ -440,7 +456,8 @@ BOOST_AUTO_TEST_CASE(source_registration_reports_loading_diagnostics_immediately
 
 BOOST_AUTO_TEST_CASE(compilation_does_not_ignore_preexisting_context_errors)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"broken", {"broken.nomad", "return missing"}}}, {}});
@@ -453,7 +470,8 @@ BOOST_AUTO_TEST_CASE(compilation_does_not_ignore_preexisting_context_errors)
 
 BOOST_AUTO_TEST_CASE(script_registration_and_compilation_require_matching_contexts)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     auto otherCompiler = runtime.createCompiler();
     CompilerContext otherContext(otherCompiler.get());
@@ -473,7 +491,8 @@ BOOST_AUTO_TEST_CASE(script_registration_and_compilation_require_matching_contex
 
 BOOST_AUTO_TEST_CASE(statement_parsers_register_without_interpreter_metadata)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
 
     compiler->registerParseStatementFn("console.test", StatementAvailability::Compiler, nullptr);
@@ -483,7 +502,8 @@ BOOST_AUTO_TEST_CASE(statement_parsers_register_without_interpreter_metadata)
 
 BOOST_AUTO_TEST_CASE(duplicate_statement_registrations_are_rejected)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     compiler->registerParseStatementFn("custom", StatementAvailability::Compiler, nullptr);
 
@@ -501,7 +521,8 @@ BOOST_AUTO_TEST_CASE(duplicate_statement_registrations_are_rejected)
 
 BOOST_AUTO_TEST_CASE(registered_source_batches_are_owned_by_the_compiler)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
@@ -519,7 +540,8 @@ BOOST_AUTO_TEST_CASE(registered_source_batches_are_owned_by_the_compiler)
 
 BOOST_AUTO_TEST_CASE(context_variables_compile_and_execute_with_global_ids)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
@@ -536,7 +558,8 @@ BOOST_AUTO_TEST_CASE(context_variables_compile_and_execute_with_global_ids)
 
 BOOST_AUTO_TEST_CASE(context_variables_in_format_strings_use_global_ids)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
@@ -555,7 +578,8 @@ BOOST_AUTO_TEST_CASE(context_variables_in_format_strings_use_global_ids)
 
 BOOST_AUTO_TEST_CASE(functions_keep_their_script_identity_across_registration_and_sorting)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
@@ -604,7 +628,8 @@ BOOST_AUTO_TEST_CASE(functions_keep_their_script_identity_across_registration_an
 
 BOOST_AUTO_TEST_CASE(script_lookup_rejects_invalid_and_out_of_range_ids)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"answer", {"answer.nomad", "return 42"}}}, {}});
@@ -620,21 +645,28 @@ BOOST_AUTO_TEST_CASE(script_lookup_rejects_invalid_and_out_of_range_ids)
     BOOST_TEST(!context.hasError());
 }
 
-BOOST_AUTO_TEST_CASE(function_creation_reports_collisions_against_its_own_script)
+BOOST_AUTO_TEST_CASE(function_creation_checks_empty_parameter_signatures_during_compilation)
 {
-    Runtime runtime;
-    auto compiler = runtime.createCompiler();
-    CompilerContext context(compiler.get());
-    compiler->registerSources(&context, {{
-        {"first", {"untitled:first", "return 1"}},
-        {"second", {"untitled:second", "return 2"}}
-    }, {}});
-    const auto scriptId = compiler->getScriptId(runtime.getScriptFunctionId("second"));
-    const auto functionId = compiler->createFunction(&context, scriptId, "first");
+    for (const auto explicitParameters : {false, true}) {
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
+        auto compiler = runtime.createCompiler();
+        CompilerContext context(compiler.get());
+        compiler->registerSources(&context, {{
+            {"first", {"untitled:first", "return 1"}},
+            {"second", {"untitled:second", "return 2"}}
+        }, {}});
+        const auto scriptId = compiler->getScriptId(runtime.getScriptFunctionId("second"));
+        const auto functionId = explicitParameters ?
+            compiler->createFunction(&context, scriptId, "first", CompilationCallableTarget::Function, {}) :
+            compiler->createFunction(&context, scriptId, "first");
 
-    BOOST_TEST(functionId.isInvalid());
-    BOOST_REQUIRE(context.getErrorCount() == 1U);
-    BOOST_TEST(context.getFirstError()->sourceName == "untitled:second");
-    BOOST_TEST(context.getFirstError()->message.find("untitled:first") != NomadString::npos);
-    BOOST_TEST(!compiler->compileFunctions(&context));
+        BOOST_REQUIRE(functionId.isValid());
+        BOOST_TEST(!context.hasError());
+        BOOST_TEST(!compiler->compileFunctions(&context));
+        BOOST_TEST(std::ranges::any_of(context.getDiagnostics(), [](const auto& diagnostic) {
+            return diagnostic.sourceName == "untitled:second" &&
+                diagnostic.message.find("same parameter types") != NomadString::npos;
+        }));
+    }
 }

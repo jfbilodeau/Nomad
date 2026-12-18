@@ -20,6 +20,7 @@
 #include <nomad/script/CompositeType.hpp>
 #include <nomad/script/ExecutionStateGuard.hpp>
 #include <nomad/script/NativeFunction.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/StructType.hpp>
@@ -45,7 +46,8 @@ void validateCallArgument(
 ) {
     if (parameter.type == nullptr) {
         throw std::invalid_argument(
-            "Callable '" + callable.getName() + "' has an unresolved parameter type"
+            "Callable '" + (callable.getType() == CallableType::Method ?
+                callable.getShortName() : callable.getQualifiedName()) + "' has an unresolved parameter type"
         );
     }
 
@@ -70,10 +72,12 @@ void validateCallArguments(
     const std::span<const InterpreterValue> arguments
 ) {
     if (callable.getReturnType() == nullptr) {
-        throw std::invalid_argument("Callable '" + callable.getName() + "' has an unresolved return type");
+        throw std::invalid_argument("Callable '" + (callable.getType() == CallableType::Method ?
+            callable.getShortName() : callable.getQualifiedName()) + "' has an unresolved return type");
     }
     if (arguments.size() != callable.getParameterCount()) {
-        throw std::invalid_argument("Incorrect argument count for callable '" + callable.getName() + "'");
+        throw std::invalid_argument("Incorrect argument count for callable '" + (callable.getType() == CallableType::Method ?
+            callable.getShortName() : callable.getQualifiedName()) + "'");
     }
     for (auto index = NomadIndex{0}; index < arguments.size(); ++index) {
         validateCallArgument(
@@ -116,7 +120,7 @@ const Method& resolveMethod(
 void validateMethodImplementation(const Method& method) {
     const auto* script = method.asScriptMethod();
     if (script != nullptr && !script->isCompiled()) {
-        throw std::invalid_argument("Method '" + method.getName() + "' is not compiled");
+        throw std::invalid_argument("Method '" + method.getShortName() + "' is not compiled");
     }
 
     if (script == nullptr && method.asNativeMethod() == nullptr) {
@@ -164,15 +168,15 @@ struct StoredPropertySelection {
 
 StoredPropertySelection resolveStoredProperty(
     const Type* type,
-    const PropertyId propertyId
+    const MemberVariableId propertyId
 ) {
     if (type == nullptr || !type->isStruct()) {
         throw std::invalid_argument("Stored property paths require struct owners");
     }
 
     const auto* owner = type->asCompositeType();
-    const auto* property = owner->getProperty(propertyId);
-    if (property == nullptr || property->asNativeProperty() != nullptr) {
+    const auto* property = owner->getVariable(propertyId);
+    if (property == nullptr) {
         throw std::invalid_argument("Stored property path does not match the struct type");
     }
 
@@ -193,8 +197,8 @@ StoredPropertySelection resolveStoredPropertyPath(const Type* type, const NomadS
             throw std::invalid_argument("Stored property paths require struct owners");
         }
         const auto* owner = type->asCompositeType();
-        const auto* property = owner->getProperty(name);
-        if (property == nullptr || property->asNativeProperty() != nullptr) {
+        const auto* property = owner->getVariable(name);
+        if (property == nullptr) {
             throw std::invalid_argument("Unknown stored property '" + NomadString{name} +
                 "' on type '" + type->getTypeName() + "'");
         }
@@ -277,31 +281,47 @@ InterpreterValue Interpreter::runFunction(
     const std::span<const InterpreterValue> arguments
 ) const {
     auto& machine = m_virtualMachine;
-    const auto* function = machine.getRuntime()->getFunction(functionId);
-    if (function == nullptr) {
+    const auto* callable = machine.getRuntime()->getCallable(functionId);
+
+    if (callable == nullptr) {
         throw std::invalid_argument("Unknown function id");
     }
-    const auto* native = function->asNativeFunction();
-    if (native != nullptr && !native->isSignatureResolved()) {
-        throw std::invalid_argument("Function '" + function->getName() + "' has an unresolved signature");
+
+    if (callable->getReceiverType() != nullptr) {
+        throw std::invalid_argument("Function invocation requires a callable without a receiver");
     }
-    validateCallArguments(*machine.getRuntime(), *function, arguments);
-    const auto* type = function->getReturnType();
+
+    if (machine.getRuntime()->getNativeFunctionTemplate(functionId) != nullptr) {
+        throw std::invalid_argument("Foreign function template '" + callable->getQualifiedName() +
+            "' requires inferred type arguments before invocation");
+    }
+
+    const auto* native = machine.getRuntime()->getNativeFunction(functionId);
+    if (native != nullptr && !native->isSignatureResolved()) {
+        throw std::invalid_argument("Function '" + callable->getQualifiedName() + "' has an unresolved signature");
+    }
+
+    validateCallArguments(*machine.getRuntime(), *callable, arguments);
+    const auto* type = callable->getReturnType();
+
     if (native != nullptr) {
-        InterpreterCallFrame frame(machine, *function, arguments, type);
+        InterpreterCallFrame frame(machine, *callable, arguments, type);
         runNativeCallable(native->getFn());
         return frame.getResultValue();
     }
 
-    const auto* script = function->asScriptFunction();
+    const auto* script = callable->asScriptCallable();
+
     if (script == nullptr || !script->isCompiled()) {
-        throw std::invalid_argument("Function '" + function->getName() + "' is not compiled");
+        throw std::invalid_argument("Function '" + callable->getQualifiedName() + "' is not compiled");
     }
+
     if (script->getCaptureCount() != 0) {
         throw std::invalid_argument("Captured functions require closure arguments");
     }
-    InterpreterCallFrame frame(machine, *function, arguments, type);
-    machine.executeFunction(*script);
+    
+    InterpreterCallFrame frame(machine, *callable, arguments, type);
+    runScriptCallable(*script);
 
     return frame.getResultValue();
 }
@@ -420,7 +440,7 @@ InterpreterValue Interpreter::runObjectMethod(
     const InterpreterValue receiver(&receiverType, value);
     InterpreterCallFrame frame(m_virtualMachine, method, arguments, method.getReturnType());
     if (const auto* script = method.asScriptMethod()) {
-        runScriptCallable(*script, receiver.getValue());
+        runScriptCallable(*script, method.getReceiverType() != nullptr ? receiver.getValue() : RuntimeValue{});
     } else {
         runNativeCallable(method.asNativeMethod()->getFn(), receiver.getValue());
     }
@@ -474,7 +494,7 @@ InterpreterValue Interpreter::construct(
     }
     if (const auto* script = constructor->asScriptConstructor()) {
         if (!script->isCompiled()) {
-            throw std::invalid_argument("Constructor '" + constructor->getName() + "' is not compiled");
+            throw std::invalid_argument("Constructor '" + constructor->getClassType()->getTypeName() + "' is not compiled");
         }
     }
     InterpreterCallFrame frame(machine, *constructor, arguments, type);
@@ -489,31 +509,30 @@ InterpreterValue Interpreter::construct(
     auto* created = constructor->asNativeConstructor() != nullptr
         ? machine.createNativeObject(constructorId)
         : machine.createScriptObject(constructorId);
-    const auto release = [](NomadObject* object) { object->releaseRef(); };
-    const std::unique_ptr<NomadObject, decltype(release)> object(created, release);
+    const auto object = NomadObjectRef::adopt(created);
     RuntimeValue value;
     value.setObjectValue(object.get());
     return InterpreterValue(type, value);
 }
 
-InterpreterValue Interpreter::getProperty(
+InterpreterValue Interpreter::getVariable(
     const InterpreterValue& receiver,
-    const PropertyId propertyId
+    const MemberVariableId propertyId
 ) const {
     return getStoredProperty(receiver, resolveStoredProperty(receiver.getType(), propertyId));
 }
 
-InterpreterValue Interpreter::getProperty(
+InterpreterValue Interpreter::getVariable(
     const InterpreterValue& receiver,
     const NomadStringView propertyPath
 ) const {
     return getStoredProperty(receiver, resolveStoredPropertyPath(receiver.getType(), propertyPath));
 }
 
-void Interpreter::setProperty(
+void Interpreter::setVariable(
     const StructType& type,
     const std::span<RuntimeValue> receiverStorage,
-    const PropertyId propertyId,
+    const MemberVariableId propertyId,
     const InterpreterValue& value
 ) const {
     if (receiverStorage.size() != type.getSize()) {
@@ -525,7 +544,7 @@ void Interpreter::setProperty(
     assignStoredProperty(receiverStorage, property, value);
 }
 
-void Interpreter::setProperty(
+void Interpreter::setVariable(
     const StructType& type,
     const std::span<RuntimeValue> receiverStorage,
     const NomadStringView propertyPath,
@@ -547,7 +566,7 @@ std::optional<InterpreterValue> Interpreter::evaluateFormatExpression(
 ) const {
     auto* function = evaluation.getCallable();
     auto compiler = evaluation.getRuntime()->createCompiler();
-    CompilerContext context(compiler.get(), CompilerMode::Interpreter, &evaluation);
+    CompilerContext context(compiler.get(), {}, CompilerMode::Interpreter, &evaluation);
     if (sourceLine == 0 || sourceLine == NOMAD_INVALID_INDEX) {
         sourceLine = 1;
     }
@@ -671,7 +690,8 @@ NomadBoolean Interpreter::execute(const SourceText& source, InterpreterContext& 
         auto* callable = evaluation.getCallable();
         auto* runtime = evaluation.getRuntime();
         auto compiler = runtime->createCompiler();
-        CompilerContext compilerContext(compiler.get(), CompilerMode::Interpreter, &evaluation);
+        CompilerContext compilerContext(compiler.get(), {}, CompilerMode::Interpreter, &evaluation);
+        compilerContext.setSource(callable->getPath(), callable->getPath());
         Tokenizer tokenizer(&compilerContext, source.sourceName, source.text);
         if (compilerContext.hasError()) {
             evaluation.copyCompilerDiagnostic(compilerContext.getDiagnostics(), source.sourceName);
@@ -687,18 +707,10 @@ NomadBoolean Interpreter::execute(const SourceText& source, InterpreterContext& 
         const auto isAssignment = parser::hasAssignmentOperator(&tokenizer);
         const auto isStatement = firstToken.type == TokenType::Identifier &&
             compiler->isStatement(firstToken.textValue);
-        const auto functionId = firstToken.type == TokenType::Identifier ?
-            runtime->getFunctionId(firstToken.textValue) : CallableId{};
-        const auto* function = runtime->getFunction(functionId);
-        const auto isValueReturningCall =
-            function != nullptr &&
-            function->getReturnType() != nullptr &&
-            !function->getReturnType()->isVoid();
         const auto parseAsExpression =
             tokenizer.getLineCount() == 1 &&
             !isAssignment &&
-            !isStatement &&
-            (isValueReturningCall || function == nullptr);
+            !isStatement;
         StatementList statements;
         if (parseAsExpression) {
             const auto line = tokenizer.getLineIndex();

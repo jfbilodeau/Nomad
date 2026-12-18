@@ -35,7 +35,15 @@ public:
     virtual ~ScriptCallableBase();
 
     [[nodiscard]] virtual CallableId getId() const = 0;
-    [[nodiscard]] virtual const NomadString& getName() const = 0;
+    [[nodiscard]] virtual const NomadString& getShortName() const = 0;
+    [[nodiscard]] virtual const NomadString& getQualifiedName() const = 0;
+    [[nodiscard]] virtual const NomadString& getFullName() const = 0;
+    [[nodiscard]] virtual const NomadString& getSourceIdentity() const = 0;
+    virtual void setDeclarationSource(
+        const NomadString& sourceName,
+        const NomadString& sourceIdentity,
+        const NomadString& qualifiedName = {}
+    ) = 0;
     [[nodiscard]] virtual const std::vector<Parameter>& getParameters() const = 0;
     [[nodiscard]] virtual NomadIndex getParameterCount() const = 0;
     [[nodiscard]] virtual NomadIndex getParameterOffset(NomadId parameterId) const = 0;
@@ -44,11 +52,19 @@ public:
     [[nodiscard]] virtual CallStorageLayout getCallStorageLayout(NomadIndex argumentSlotCount) const = 0;
     [[nodiscard]] virtual const Type* getReturnType() const = 0;
     [[nodiscard]] virtual const Type* getClassType() const = 0;
+    [[nodiscard]] virtual const Type* getReceiverType() const = 0;
+    [[nodiscard]] virtual MemberVisibility getVisibility() const = 0;
+    virtual void setVisibility(MemberVisibility visibility) = 0;
     virtual void setReturnType(const Type* returnType) = 0;
 
-    [[nodiscard]] const NomadString& getPath() const { return m_path; }
-    [[nodiscard]] const NomadString& getSourceCode() const { return m_source; }
-    [[nodiscard]] const NomadString& getHub() const { return m_hub; }
+    [[nodiscard]] const NomadString& getPath() const;
+    [[nodiscard]] const NomadString& getSourceCode() const;
+    [[nodiscard]] const NomadString& getSourceModule() const;
+    [[nodiscard]] const NomadString& getRelativeSourcePath() const;
+    void setSourceProvenance(NomadString module, NomadString relativePath);
+    [[nodiscard]] bool isScriptEntry() const { return m_scriptEntry; }
+    void setScriptEntry(const bool scriptEntry) { m_scriptEntry = scriptEntry; }
+    [[nodiscard]] const NomadString& getHub() const;
     void setHub(NomadString hub) { m_hub = std::move(hub); }
 
     void setSourceLineRange(const NomadIndex startLine, const NomadIndex endLine) {
@@ -56,8 +72,8 @@ public:
         m_sourceEndLine = endLine;
     }
 
-    [[nodiscard]] NomadIndex getSourceStartLine() const { return m_sourceStartLine; }
-    [[nodiscard]] NomadIndex getSourceEndLine() const { return m_sourceEndLine; }
+    [[nodiscard]] NomadIndex getSourceStartLine() const;
+    [[nodiscard]] NomadIndex getSourceEndLine() const;
 
     NomadId addParameter(
         const NomadString& parameterName,
@@ -85,23 +101,9 @@ public:
         return parameterId;
     }
 
-    [[nodiscard]] NomadId getParameterId(const NomadString& parameterName) const {
-        const auto& parameters = this->getParameters();
-        for (NomadIndex index = 0; index < parameters.size(); ++index) {
-            if (parameters[index].name == parameterName) {
-                return toNomadId(index);
-            }
-        }
-        return NOMAD_INVALID_ID;
-    }
-
-    [[nodiscard]] const NomadString& getParameterName(const NomadId parameterId) const {
-        return this->getParameters()[toNomadIndex(parameterId)].name;
-    }
-
-    [[nodiscard]] const Type* getParameterType(const NomadId parameterId) const {
-        return this->getParameters()[toNomadIndex(parameterId)].type;
-    }
+    [[nodiscard]] NomadId getParameterId(const NomadString& parameterName) const;
+    [[nodiscard]] const NomadString& getParameterName(NomadId parameterId) const;
+    [[nodiscard]] const Type* getParameterType(NomadId parameterId) const;
 
     NomadId createCapture(
         const VariableId variableId,
@@ -152,27 +154,9 @@ public:
         return createCapture(variableId, variableName, variableType);
     }
 
-    [[nodiscard]] NomadId getCaptureId(const NomadString& name) const {
-        for (NomadIndex index = 0; index < m_captures.size(); ++index) {
-            if (m_captures[index].name == name) {
-                return toNomadId(index);
-            }
-        }
-        return NOMAD_INVALID_ID;
-    }
-
-    [[nodiscard]] NomadId getCaptureParameterId(const NomadId captureId) const {
-        const auto parameterCount = toNomadId(this->getParameterCount());
-        if (captureId < 0 || captureId >= parameterCount) {
-            return NOMAD_INVALID_ID;
-        }
-        return parameterCount + captureId;
-    }
-
-    [[nodiscard]] const Type* getCaptureType(const NomadId captureId) const {
-        const auto index = toNomadIndex(captureId);
-        return index < m_captures.size() ? m_captures[index].type : nullptr;
-    }
+    [[nodiscard]] NomadId getCaptureId(const NomadString& name) const;
+    [[nodiscard]] NomadId getCaptureParameterId(NomadId captureId) const;
+    [[nodiscard]] const Type* getCaptureType(NomadId captureId) const;
 
     [[nodiscard]] bool isCaptured(const VariableId variableId) const {
         for (const auto& capture : m_captures) {
@@ -192,11 +176,11 @@ public:
         return false;
     }
 
-    [[nodiscard]] NomadIndex getCaptureCount() const { return m_captures.size(); }
-    [[nodiscard]] const std::vector<Capture>& getCaptures() const { return m_captures; }
+    [[nodiscard]] NomadIndex getCaptureCount() const;
+    [[nodiscard]] const std::vector<Capture>& getCaptures() const;
 
     void setParentId(const CallableId parentId) { m_parentId = parentId; }
-    [[nodiscard]] CallableId getParentId() const { return m_parentId; }
+    [[nodiscard]] CallableId getParentId() const;
     [[nodiscard]] NomadIndex isNested() const { return m_parentId != CallableId{}; }
 
     VariableId registerVariable(const NomadString& variableName, const Type* type) {
@@ -213,23 +197,16 @@ public:
         return m_variables.registerVariable(variableName, type);
     }
 
-    [[nodiscard]] VariableId getVariableId(const NomadString& variableName) const {
-        return m_variables.getVariableId(variableName);
-    }
-
-    [[nodiscard]] const NomadString& getVariableName(const VariableId variableId) const {
-        return m_variables.getVariableName(variableId);
-    }
+    [[nodiscard]] VariableId getVariableId(const NomadString& variableName) const;
+    [[nodiscard]] const NomadString& getVariableName(VariableId variableId) const;
 
     void setVariableType(const VariableId variableId, const Type* type) {
         m_variables.setVariableType(variableId, type);
     }
 
-    [[nodiscard]] const Type* getVariableType(const VariableId variableId) const {
-        return m_variables.getVariableType(variableId);
-    }
+    [[nodiscard]] const Type* getVariableType(VariableId variableId) const;
 
-    [[nodiscard]] NomadIndex getVariableCount() const { return m_variables.getVariableCount(); }
+    [[nodiscard]] NomadIndex getVariableCount() const;
     [[nodiscard]] NomadIndex getVariableOffset(VariableId variableId) const;
     [[nodiscard]] NomadIndex getVariableStorageSize() const;
     [[nodiscard]] bool isVariableStoredLocally(VariableId variableId) const;
@@ -241,20 +218,16 @@ public:
         VariableId returnStaging
     );
 
-    [[nodiscard]] NomadString getVisibleVariableName(VariableId variableId) const {
-        const auto& storageName = getVariableName(variableId);
-        return storageName.find('@') == NomadString::npos && !storageName.starts_with("$") ?
-            storageName : NomadString{};
-    }
+    [[nodiscard]] NomadString getVisibleVariableName(VariableId variableId) const;
 
     void setFunctionStart(const NomadIndex functionStartIndex) { m_functionStartIndex = functionStartIndex; }
-    [[nodiscard]] NomadIndex getFunctionStart() const { return m_functionStartIndex; }
+    [[nodiscard]] NomadIndex getFunctionStart() const;
     void setFunctionEnd(const NomadIndex functionEndIndex) { m_functionEndIndex = functionEndIndex; }
-    [[nodiscard]] NomadIndex getFunctionEnd() const { return m_functionEndIndex; }
+    [[nodiscard]] NomadIndex getFunctionEnd() const;
     [[nodiscard]] bool isCompiled() const noexcept;
-    [[nodiscard]] NomadIndex getFunctionLength() const { return m_functionEndIndex - m_functionStartIndex; }
+    [[nodiscard]] NomadIndex getFunctionLength() const;
     void setReservedStackSlots(const NomadIndex slots) { m_reservedStackSlots = slots; }
-    [[nodiscard]] NomadIndex getReservedStackSlots() const { return m_reservedStackSlots; }
+    [[nodiscard]] NomadIndex getReservedStackSlots() const;
 
 protected:
     ScriptCallableBase(
@@ -303,6 +276,9 @@ private:
 
     NomadString m_path;
     NomadString m_source;
+    NomadString m_sourceModule;
+    NomadString m_relativeSourcePath;
+    bool m_scriptEntry = false;
     NomadString m_hub;
     NomadIndex m_sourceStartLine = NOMAD_INVALID_INDEX;
     NomadIndex m_sourceEndLine = NOMAD_INVALID_INDEX;

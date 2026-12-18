@@ -3,10 +3,15 @@
 #pragma once
 
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
+[[nodiscard]] NomadString getArraySourceTypeName(NomadStringView elementTypeName, NomadIndex dimensionCount);
+
 class ArrayObject;
+
+using ArrayObjectRef = Reference<ArrayObject>;
 
 class ArrayType : public ClassType {
 public:
@@ -15,6 +20,7 @@ public:
     ~ArrayType() override;
 
     void initValue(RuntimeValue* value) const override;
+    [[nodiscard]] NomadString getSourceTypeName() const override;
     [[nodiscard]] const Type* getElementType() const;
     [[nodiscard]] NomadIndex getDimensionCount() const;
 
@@ -32,7 +38,7 @@ protected:
 
 private:
     NomadIndex m_dimensionCount;
-    mutable ArrayObject* m_emptyArray = nullptr;
+    mutable ArrayObjectRef m_emptyArray;
 };
 
 } // namespace nomad

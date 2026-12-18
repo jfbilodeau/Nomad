@@ -2,6 +2,9 @@
 
 #include <nomad/project/ProjectConfiguration.hpp>
 
+#include <nomad/compiler/SourceLoader.hpp>
+
+#include <nomad/system/CompilerConfiguration.hpp>
 #include <nomad/system/ModuleManifest.hpp>
 #include <nomad/system/Path.hpp>
 
@@ -237,6 +240,8 @@ NomadProject loadNomadProject(const NomadPath& projectFile) {
     std::ostringstream retainedDocument;
     retainedDocument << toml::toml_formatter{document};
     result.document = NomadConfiguration::parse(retainedDocument.str());
+    (void)readCompilerOptions(result.document);
+    (void)getTestPaths(result.document);
     auto& configuration = result.configuration;
     configuration.schema = *schema;
     configuration.type = hasExecutable
@@ -246,7 +251,10 @@ NomadProject loadNomadProject(const NomadPath& projectFile) {
     configuration.project.identifier = requiredString(project, "project", "identifier");
     configuration.project.version = requiredString(project, "project", "version");
     if (project.contains("entry")) {
-        throw NomadConfigurationException("Configuration field 'project.entry' has moved to 'game.entry'");
+        throw NomadConfigurationException(
+            "Configuration field 'project.entry' is no longer supported; "
+            "entry points are configured by the selected module"
+        );
     }
     const auto nomadVersion = requiredString(nomad, "nomad", "version");
 
@@ -318,7 +326,10 @@ NomadProject discoverNomadProject(const NomadPath& startPath) {
     return loadNomadProject(*root / NOMAD_PROJECT_FILE_NAME);
 }
 
-NomadString serializeReleaseProject(const NomadProject& project) {
+NomadString serializeReleaseProject(
+    const NomadProject& project,
+    const std::optional<CompilerOptions> compilerOptions
+) {
     const auto& configuration = project.configuration;
 
     const auto typedConfiguration =
@@ -335,8 +346,18 @@ NomadString serializeReleaseProject(const NomadProject& project) {
     auto document = project.document;
     document.erase("project.executable");
     document.erase("package");
+    document.setStringArray("tests.directories", {});
     document.merge(NomadConfiguration::parse(typedConfiguration));
     document.setStringArray("nomad.modules", configuration.sdk.modules);
+    CompilerOptions defaults;
+    defaults.setAssertionsEnabled(false);
+    auto options = readCompilerOptions(project.document, {}, defaults);
+    if (compilerOptions) {
+        options = *compilerOptions;
+    }
+
+    document.setBoolean("compiler.assertions", options.getAssertionsEnabled());
+
     return document.serialize();
 }
 

@@ -23,6 +23,7 @@ public:
     explicit ReturnStatementNode(NomadIndex line, NomadIndex column, std::unique_ptr<Expression> expression);
 
     [[nodiscard]] NomadBoolean alwaysReturns() const override;
+    [[nodiscard]] bool usesReceiver() const override;
     [[nodiscard]] const Expression* getExpression() const;
     [[nodiscard]] VariableId getStagingVariable() const;
 

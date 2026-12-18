@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -23,5 +24,7 @@ private:
     NomadInteger m_stop;
     NomadInteger m_step;
 };
+
+using RangeObjectRef = Reference<RangeObject>;
 
 } // namespace nomad

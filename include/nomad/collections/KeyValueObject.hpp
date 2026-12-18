@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
 namespace nomad {
@@ -29,5 +30,7 @@ private:
     RuntimeValue m_key;
     RuntimeValue m_value;
 };
+
+using KeyValueObjectRef = Reference<KeyValueObject>;
 
 } // namespace nomad

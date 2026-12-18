@@ -31,6 +31,12 @@ bool Game::isDebugConsoleVisible() const {
     return m_debugConsoleVisible;
 }
 
+bool Game::getDebugConsoleVisible(VirtualMachine&) {
+    ensureDebugSettingsLoaded();
+
+    return isDebugConsoleVisible();
+}
+
 void Game::setDebugConsoleScale(const NomadFloat scale) {
     if (!std::isfinite(scale)) {
         log::warning("Ignoring invalid debug console scale: " + std::to_string(scale));
@@ -53,6 +59,12 @@ NomadFloat Game::getDebugConsoleScale() const {
     return m_debugConsoleScale;
 }
 
+NomadFloat Game::getDebugConsoleScale(VirtualMachine&) {
+    ensureDebugSettingsLoaded();
+
+    return getDebugConsoleScale();
+}
+
 void Game::setDebugDrawVisible(const bool visible) {
     ensureDebugSettingsLoaded();
 
@@ -67,6 +79,12 @@ void Game::setDebugDrawVisible(const bool visible) {
 
 bool Game::isDebugDrawVisible() const {
     return m_debugDrawVisible;
+}
+
+bool Game::getDebugDrawVisible(VirtualMachine&) {
+    ensureDebugSettingsLoaded();
+
+    return isDebugDrawVisible();
 }
 
 NomadString Game::getDebugSettingsFilePath() const {

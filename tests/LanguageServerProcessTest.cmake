@@ -108,7 +108,7 @@ endif()
 
 get_filename_component(SDK_DIRECTORY "${NOMAD_LSP}" DIRECTORY)
 get_filename_component(LSP_FILENAME "${NOMAD_LSP}" NAME)
-set(ISOLATED_SDK "${NOMAD_TEST_ROOT}/isolated-sdk")
+nomadCreateProjectlessTestDirectory(ISOLATED_SDK)
 file(MAKE_DIRECTORY "${ISOLATED_SDK}/modules")
 set(NOMAD_RUNTIME "${NOMAD_LSP}")
 set(NOMAD_RUNTIME_DESTINATION "${ISOLATED_SDK}")
@@ -193,3 +193,4 @@ if(NOT MODULE_DISK_TEXT STREQUAL "fun moduleAnswer\nreturn 41\nend\nassert false
     message(FATAL_ERROR "LSP modified the backing module script")
 endif()
 file(REMOVE_RECURSE "${NOMAD_TEST_ROOT}")
+file(REMOVE_RECURSE "${ISOLATED_SDK}")

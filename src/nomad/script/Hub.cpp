@@ -14,12 +14,39 @@ Hub::Hub(NomadString name, const HubMode mode):
     m_variables(std::make_shared<SimpleVariableContext>())
 {}
 
+Hub::~Hub() = default;
+
+void Hub::shutdown() noexcept {}
+
 const NomadString& Hub::getName() const {
     return m_name;
 }
 
 HubMode Hub::getMode() const {
     return m_mode;
+}
+
+const NomadString& Hub::getDocumentation() const {
+    return m_documentation;
+}
+
+bool Hub::setSourceDocumentation(
+    NomadString documentation,
+    const NomadString& sourceIdentity,
+    const NomadIndex declarationLine
+) {
+    if (
+        m_documentationDeclarationLine != NOMAD_INVALID_INDEX &&
+        (m_documentationSourceIdentity != sourceIdentity || m_documentationDeclarationLine != declarationLine)
+    ) {
+        return false;
+    }
+
+    m_documentation = std::move(documentation);
+    m_documentationSourceIdentity = sourceIdentity;
+    m_documentationDeclarationLine = declarationLine;
+
+    return true;
 }
 
 const HubMember* Hub::getMember(const NomadString& name) const {

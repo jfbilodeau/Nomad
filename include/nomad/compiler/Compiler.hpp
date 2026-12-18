@@ -44,7 +44,9 @@ enum class CompilationCallableTarget {
     Function = 1,
     Constructor,
     HubInitializer,
-    PropertyInitializer
+    VariableInitializer,
+    PropertyGetter,
+    PropertySetter
 };
 
 class Compiler : public OpCodeEmitter {
@@ -54,6 +56,11 @@ public:
     ~Compiler() override;
 
     [[nodiscard]] Runtime* getRuntime() const;
+    [[nodiscard]] NomadString getDeclarationName(CompilerContext* context, const NomadString& name) const;
+    [[nodiscard]] NomadString resolveDeclarationName(
+        const NomadString& name,
+        const ScriptCallableBase* function
+    ) const;
 
     // Error reporting
     [[noreturn]]
@@ -113,7 +120,16 @@ public:
     IdentifierType getIdentifierType(const NomadString& name, const ScriptCallableBase* function) const;
     // Definition resolution identifies exact members; unknown context members remain Unknown.
     void getIdentifierDefinition(const NomadString& name, const ScriptCallableBase* function, IdentifierDefinition& definition) const;
-    [[nodiscard]] const Property* resolveClassField(
+    [[nodiscard]] bool checkMemberAccess(
+        CompilerContext* context,
+        const ScriptCallableBase* function,
+        const MemberReference& member,
+        const NomadString& name,
+        NomadIndex line,
+        NomadIndex column,
+        bool assignment = false
+    ) const;
+    [[nodiscard]] const Variable* resolveClassField(
         CompilerContext* context,
         ScriptCallableBase* function,
         const NomadString& name,
@@ -122,7 +138,7 @@ public:
         NomadIndex line,
         NomadIndex column
     );
-    [[nodiscard]] const Property* resolveObjectField(
+    [[nodiscard]] const Variable* resolveObjectField(
         CompilerContext* context,
         ScriptCallableBase* function,
         const ClassType* owner,
@@ -132,7 +148,7 @@ public:
         NomadIndex line,
         NomadIndex column
     );
-    [[nodiscard]] const Property* resolveStructField(
+    [[nodiscard]] const Variable* resolveStructField(
         CompilerContext* context,
         ScriptCallableBase* function,
         const NomadString& name,
@@ -141,7 +157,7 @@ public:
         NomadIndex line,
         NomadIndex column
     );
-    void recordFieldRead(PropertyId id);
+    void recordFieldRead(MemberVariableId id);
     [[nodiscard]] bool getNativeMemberConflict(const NomadString& identifier, const Type* type,
                                                   const ScriptCallableBase* function,
                                                   NomadString& conflictingIdentifier) const;
@@ -157,6 +173,8 @@ public:
     [[nodiscard]] static NomadIndex computeReservedStackSlots(const Runtime& runtime, const ScriptCallableBase& callable);
     void addLoadReceiver(ScriptCallableBase* function, ExpressionTarget target);
     void addStoreParameter(NomadIndex offset, const Type* type);
+    void addLoadVariable(MemberVariableId id);
+    void addStoreVariable(MemberVariableId id);
     void addLoadProperty(PropertyId id);
     void addStoreProperty(PropertyId id);
     NomadIndex addId(NomadId id) override;
@@ -239,6 +257,13 @@ public:
         Expression& value,
         VariableId stagingId = VariableId::INVALID
     );
+    void addStructSetterCall(
+        CallableId methodId,
+        ScriptCallableBase* function,
+        const StorageLocation& receiver,
+        Expression& value,
+        VariableId stagingId = VariableId::INVALID
+    );
     NomadIndex addScriptMethodCall(CallableId memberId, ScriptCallableBase* function, const ArgumentList* arguments);
     NomadIndex addScriptObjectCreation(
         CallableId constructorId,
@@ -269,15 +294,17 @@ public:
 
     // Configure additional roots before registering snapshots. Snapshots override their backing files.
     void registerSourceRoots(std::span<const SourceRoot> roots);
+    void registerObjectScriptRoots(std::span<const ObjectScriptRoot> roots);
     // Copies snapshots and immediately reports loading and registration diagnostics.
     void registerSources(CompilerContext* context, const SourceBatch& batch);
     // Parser interface: creates a function belonging to an already registered script.
-    // Returns NOMAD_INVALID_ID and reports to context if the function name is already used.
+    // Signature conflicts are reported during compilation.
     [[nodiscard]] CallableId createFunction(
         CompilerContext* context,
         NomadId scriptId,
         const NomadString& functionName,
-        CompilationCallableTarget kind = CompilationCallableTarget::Function
+        CompilationCallableTarget kind = CompilationCallableTarget::Function,
+        std::vector<Parameter> parameters = {}
     );
     [[nodiscard]] NomadId getScriptId(CallableId functionId) const;
     [[nodiscard]] const ScriptSource& getScript(NomadId scriptId) const;
@@ -291,7 +318,16 @@ public:
         CompilationCallableTarget kind
     );
     [[nodiscard]] const Type* getReceiverType(const ScriptCallableBase* function) const;
+    [[nodiscard]] const Type* getDeclaringType(const ScriptCallableBase* function) const;
+    [[nodiscard]] const Type* getTypeQualifier(
+        const NomadString& name,
+        const ScriptCallableBase* function
+    ) const;
+    [[nodiscard]] const ClassType* getObjectScriptClass(const ScriptCallableBase* function) const;
+    [[nodiscard]] bool isObjectScriptInitializer(const ScriptCallableBase* function) const;
+    [[nodiscard]] bool isPropertySetter(const ScriptCallableBase* function) const;
     [[nodiscard]] bool isFieldInitializer(const ScriptCallableBase* function) const;
+    [[nodiscard]] CallableId ensureScriptInitializer(CompilerContext* context, NomadId scriptId);
     void registerScriptInitializer(
         CompilerContext* context,
         NomadId scriptId,
@@ -343,7 +379,7 @@ public:
 
 private:
     [[nodiscard]] IdentifierType getReservedIdentifierType(const NomadString& name) const;
-    void addPropertyAccess(PropertyId id, bool write);
+    void addVariableAccess(MemberVariableId id, bool write);
     std::vector<std::unique_ptr<DeferredType>> m_deferredTypes;
     std::vector<std::unique_ptr<DeferredTypeTarget>> m_deferredTypeTargets;
 
@@ -373,19 +409,23 @@ private:
     void prepareScriptInitialization(CompilerContext* context);
     void installScriptInitialValues();
     void registerScript(CompilerContext* context, const ScriptSource& script);
+    void registerObjectScript(CompilerContext* context, NomadId scriptId);
     void preParseFunction(CompilerContext* context, ScriptCompilation& script, bool hubsOnly = false);
     void parseFunction(CompilerContext* context, ScriptCompilation& script);
     [[nodiscard]] bool resolveFunction(CompilerContext* context, const FunctionCompilation& function);
     // Reports functions returning a value that can reach their end without a `return`.
     void checkReturnPaths(CompilerContext* context, const FunctionCompilation& function) const;
     void inferTypes(CompilerContext* context);
+    void validateFunctionOverloads(CompilerContext* context) const;
+    void determineReceiverRequirements();
     void reportFieldDiagnostics(CompilerContext* context) const;
+    void checkPublicTypeExposure(CompilerContext* context) const;
     [[nodiscard]] std::vector<const Type*> collectInferredTypes() const;
     void compileFunction(const FunctionCompilation& function);
     void prepareNamedReturn(const FunctionCompilation& function);
-    void compilePropertyInitializer(const FunctionCompilation& initializer);
+    void compileVariableInitializer(const FunctionCompilation& initializer);
     void compileConstructor(const FunctionCompilation& constructor);
-    void addFunctionCallInstruction(const Function* function);
+    void addReceiverlessCallInstruction(const Callable* callable);
     void addMethodCallInstruction(const Method* method);
 
     Runtime* m_runtime;
@@ -413,19 +453,20 @@ private:
     std::vector<OpCodeRegistration> m_opCodeRegistrations;
     std::deque<std::function<void(CompilerContext*, CompilationPhase)>> m_phaseHooks;
     std::vector<SourceRoot> m_sourceRoots;
+    std::vector<ObjectScriptRoot> m_objectScriptRoots;
     bool m_sourceRootsLoaded = false;
     std::vector<ScriptCompilation> m_scripts;
     std::vector<FunctionCompilation> m_functions;
     std::vector<PendingFormatString> m_pendingFormatStrings;
     struct ExternalFieldDeclaration {
-        PropertyId id;
+        MemberVariableId id;
         NomadString sourceName;
         NomadIndex line;
         NomadIndex column;
     };
     std::vector<ExternalFieldDeclaration> m_externalFields;
-    std::unordered_set<PropertyId, IdHash> m_internalFields;
-    std::unordered_set<PropertyId, IdHash> m_readFields;
+    std::unordered_set<MemberVariableId, IdHash> m_internalFields;
+    std::unordered_set<MemberVariableId, IdHash> m_readFields;
     std::vector<HubInitializerStatement*> m_scriptInitializers;
     std::unordered_set<NomadString> m_hubVariableDeclarations;
     bool m_allowInitialValueLookup = false;

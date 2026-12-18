@@ -2,6 +2,8 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
+
 #include <nomad/script/NativeMember.hpp>
 #include <nomad/script/NativeProperty.hpp>
 #include <nomad/script/Runtime.hpp>
@@ -21,6 +23,8 @@ static_assert(std::is_same_v<decltype(NativeIndexerInfo{}.id), IndexerId>);
 static_assert(!std::is_convertible_v<NomadId, IndexerId>);
 static_assert(!std::is_convertible_v<IndexerId, NomadId>);
 static_assert(!std::is_convertible_v<IndexerId, PropertyId>);
+static_assert(!std::is_convertible_v<MemberVariableId, PropertyId>);
+static_assert(!std::is_convertible_v<PropertyId, MemberVariableId>);
 static_assert(!std::is_convertible_v<IndexerId, CallableId>);
 static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getNativeIndexers()),
     const std::vector<const NativeIndexerInfo*>&>);
@@ -38,6 +42,7 @@ static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getNativePr
     std::optional<NativePropertyInfo>>);
 static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getNativeIndexerInfo(IndexerId{})),
     const NativeIndexerInfo*>);
+static_assert(std::is_same_v<decltype(std::declval<const Runtime&>().getStringType()), const Type*>);
 static_assert(std::is_same_v<
     decltype(std::declval<const Runtime&>().getNativeMemberId(nullptr, NomadString{})),
     std::optional<MemberReference>
@@ -87,7 +92,8 @@ const ClassType* registerTestType(Runtime& runtime) {
 BOOST_AUTO_TEST_SUITE(native_members)
 
 BOOST_AUTO_TEST_CASE(add_method_resolves_ids_and_owns_registered_metadata_and_callback) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass("MethodOwner", ClassMode::Closed);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value()->asClassType();
@@ -110,7 +116,7 @@ BOOST_AUTO_TEST_CASE(add_method_resolves_ids_and_owns_registered_metadata_and_ca
     BOOST_REQUIRE(method != nullptr);
     BOOST_TEST(method->getId() == id);
     BOOST_TEST(method->getClassType() == type);
-    BOOST_TEST(method->getName() == "answer");
+    BOOST_TEST(method->getShortName() == "answer");
     BOOST_TEST(method->getDoc() == "Returns an answer.");
     BOOST_TEST(method->getReturnType() == runtime.getBooleanType());
     BOOST_REQUIRE(method->getParameters().size() == 1u);
@@ -140,7 +146,8 @@ BOOST_AUTO_TEST_CASE(add_method_resolves_ids_and_owns_registered_metadata_and_ca
 }
 
 BOOST_AUTO_TEST_CASE(add_method_rejects_invalid_definitions_without_partial_registration) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass("MethodOwner", ClassMode::Opened);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value()->asClassType();
@@ -159,7 +166,7 @@ BOOST_AUTO_TEST_CASE(add_method_rejects_invalid_definitions_without_partial_regi
         BOOST_TEST(runtime.registerNativeClassMethod(ownerId, definition).isInvalid());
     }
     for (const auto returnTypeId : {
-        TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getFileNameType()->getId()
+        TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getFunctionNameType()->getId()
     }) {
         auto invalidDefinition = definition;
         invalidDefinition.returnTypeId = returnTypeId;
@@ -186,7 +193,8 @@ BOOST_AUTO_TEST_CASE(add_method_rejects_invalid_definitions_without_partial_regi
 }
 
 BOOST_AUTO_TEST_CASE(add_method_rejects_conflicts_and_preserves_compatible_receiver_overloads) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto firstId = runtime.registerClass("FirstMethodOwner", ClassMode::Closed);
     const auto secondId = runtime.registerClass("SecondMethodOwner", ClassMode::Opened);
     BOOST_REQUIRE(firstId.isValid());
@@ -212,7 +220,7 @@ BOOST_AUTO_TEST_CASE(add_method_rejects_conflicts_and_preserves_compatible_recei
     BOOST_REQUIRE(secondMethodId.isValid());
     BOOST_TEST(runtime.registerNativeClassMethod(secondId, definition).isInvalid());
     definition.name = "stored";
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(first->getId(), "stored", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(first->getId(), "stored", runtime.getIntegerType()).isValid());
     BOOST_TEST(runtime.registerNativeClassMethod(firstId, definition).isInvalid());
     definition.name = "native";
     BOOST_REQUIRE(runtime.registerNativeClassProperty(firstId, {
@@ -233,7 +241,8 @@ BOOST_AUTO_TEST_CASE(add_method_rejects_conflicts_and_preserves_compatible_recei
 }
 
 BOOST_AUTO_TEST_CASE(add_property_owns_its_definition_and_exposes_registered_callbacks_and_metadata) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass("PropertyOwner", ClassMode::Closed);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = static_cast<const ClassType*>(runtime.getType(typeId).value());
@@ -297,7 +306,8 @@ BOOST_AUTO_TEST_CASE(add_property_owns_its_definition_and_exposes_registered_cal
 }
 
 BOOST_AUTO_TEST_CASE(add_property_accepts_read_only_and_write_only_properties_on_open_and_closed_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     for (const auto mode : {ClassMode::Opened, ClassMode::Closed}) {
         const auto typeId = runtime.registerClass(
             mode == ClassMode::Opened ? "OpenedProperties" : "ClosedProperties", mode
@@ -331,11 +341,12 @@ BOOST_AUTO_TEST_CASE(add_property_accepts_read_only_and_write_only_properties_on
 }
 
 BOOST_AUTO_TEST_CASE(runtime_native_properties_preserve_catalog_identity_and_frozen_layouts) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto ownerId = runtime.registerClass("ManagedProperties", ClassMode::Closed);
     const auto* owner = manager.getTypeByName("ManagedProperties")->asClassType();
-    const auto storedId = manager.registerScriptClassProperty(ownerId, "stored", runtime.getIntegerType());
+    const auto storedId = manager.registerScriptClassVariable(ownerId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(storedId.isValid());
     manager.finalizeCompositeFieldLayout(ownerId);
     auto getterCalls = 0;
@@ -373,11 +384,9 @@ BOOST_AUTO_TEST_CASE(runtime_native_properties_preserve_catalog_identity_and_fro
     BOOST_TEST(setterCalls == 0);
     BOOST_TEST(owner->isFieldLayoutFinalized());
     BOOST_TEST(owner->getFieldStorageSize() == 1U);
-    BOOST_TEST(owner->getFieldIndex(id) == NOMAD_INVALID_INDEX);
-    BOOST_CHECK_THROW((void)owner->getFieldOffset(id), NomadException);
+    BOOST_TEST(owner->getVariable("managed") == nullptr);
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
     BOOST_CHECK_THROW(runtime.catalogNativeProperty(id), NomadException);
-    BOOST_CHECK_THROW(runtime.catalogNativeProperty(storedId), NomadException);
     BOOST_CHECK_THROW(runtime.catalogNativeProperty(PropertyId::INVALID), NomadException);
     BOOST_TEST(runtime.getNativeMemberOverloadCount("managed") == 1U);
     const auto info = property->getInfo();
@@ -391,7 +400,8 @@ BOOST_AUTO_TEST_CASE(runtime_native_properties_preserve_catalog_identity_and_fro
 }
 
 BOOST_AUTO_TEST_CASE(runtime_native_property_rejections_do_not_publish_members) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto ownerId = runtime.registerClass("PropertyRegistration", ClassMode::Closed);
     const auto structId = runtime.registerStruct("NotAClass");
@@ -412,7 +422,7 @@ BOOST_AUTO_TEST_CASE(runtime_native_property_rejections_do_not_publish_members) 
         .documentation = ""
     }).isValid());
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
-    BOOST_TEST(owner->getProperties().empty());
+    BOOST_TEST(owner->getVariables().empty());
     BOOST_TEST(!runtime.getNativeMemberId(owner, "candidate").has_value());
     BOOST_TEST(runtime.getNativeMemberOverloadCount("candidate") == 1U);
     definition.name = "noAccessors";
@@ -420,16 +430,17 @@ BOOST_AUTO_TEST_CASE(runtime_native_property_rejections_do_not_publish_members) 
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
     definition.name = "stored";
     definition.getter = propertyGetter();
-    const auto storedId = manager.registerScriptClassProperty(ownerId, "stored", runtime.getIntegerType());
+    const auto storedId = manager.registerScriptClassVariable(ownerId, "stored", runtime.getIntegerType());
     BOOST_REQUIRE(storedId.isValid());
     BOOST_TEST(runtime.registerNativeClassProperty(ownerId, definition).isInvalid());
-    BOOST_TEST(runtime.getNativeProperty(storedId) == nullptr);
+    BOOST_TEST(owner->getProperty("stored") == nullptr);
     BOOST_TEST(runtime.getNativeMemberOverloadCount("stored") == 0U);
-    BOOST_TEST(owner->getPropertyCount() == 1U);
+    BOOST_TEST(owner->getVariableCount() == 1U);
 }
 
 BOOST_AUTO_TEST_CASE(native_catalog_duplicate_checks_preserve_typed_ids_and_same_name_order) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto firstOwnerId = runtime.registerClass("CatalogFirst", ClassMode::Closed);
     const auto methodOwnerId = runtime.registerClass("CatalogMethod", ClassMode::Closed);
@@ -442,10 +453,13 @@ BOOST_AUTO_TEST_CASE(native_catalog_duplicate_checks_preserve_typed_ids_and_same
     const auto* lastOwner = runtime.getType(lastOwnerId).value()->asClassType();
     const auto callableId = runtime.getNextCallableId();
     while (manager.getNextPropertyId().id < callableId.id) {
-        BOOST_REQUIRE(manager.registerScriptClassProperty(
+        BOOST_REQUIRE(runtime.registerNativeClassProperty(
             firstOwnerId,
-            "padding" + std::to_string(manager.getNextPropertyId().id),
-            runtime.getIntegerType()
+            {
+                .valueType = runtime.getIntegerType(),
+                .name = "padding" + std::to_string(manager.getNextPropertyId().id),
+                .getter = propertyGetter()
+            }
         ).isValid());
     }
 
@@ -488,7 +502,8 @@ BOOST_AUTO_TEST_CASE(native_catalog_duplicate_checks_preserve_typed_ids_and_same
 }
 
 BOOST_AUTO_TEST_CASE(add_property_rejects_invalid_definitions_without_partial_registration) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass("PropertyOwner", ClassMode::Closed);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = static_cast<const ClassType*>(runtime.getType(typeId).value());
@@ -510,10 +525,11 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_invalid_definitions_without_partial_re
     }) {
         BOOST_TEST(runtime.registerNativeClassProperty(invalidOwner, definition).isInvalid());
     }
-    Runtime otherRuntime;
+    const auto otherRuntimeOwner = Runtime::create();
+    auto& otherRuntime = *otherRuntimeOwner;
     for (const auto* invalidValueType : {
         static_cast<const Type*>(nullptr), runtime.getVoidType(),
-        runtime.getFileNameType(), otherRuntime.getIntegerType()
+        runtime.getFunctionNameType(), otherRuntime.getIntegerType()
     }) {
         auto invalidDefinition = definition;
         invalidDefinition.valueType = invalidValueType;
@@ -540,7 +556,8 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_invalid_definitions_without_partial_re
 }
 
 BOOST_AUTO_TEST_CASE(add_property_rejects_duplicate_and_conflicting_members) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass("PropertyOwner", ClassMode::Closed);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = static_cast<const ClassType*>(runtime.getType(typeId).value());
@@ -557,7 +574,7 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_duplicate_and_conflicting_members) {
     readOnlyDefinition.name = "readOnly";
     readOnlyDefinition.setter = {};
     BOOST_REQUIRE(runtime.registerNativeClassProperty(typeId, std::move(readOnlyDefinition)).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassProperty(type->getId(), "stored", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptClassVariable(type->getId(), "stored", runtime.getIntegerType()).isValid());
     BOOST_REQUIRE(runtime.registerNativeClassMethod(type->getId(), {
         .name = "method",
         .parameters = {},
@@ -585,14 +602,16 @@ BOOST_AUTO_TEST_CASE(add_property_rejects_duplicate_and_conflicting_members) {
     BOOST_TEST(original->doc == "Original documentation.");
     BOOST_TEST(static_cast<bool>(original->getFn));
     BOOST_TEST(static_cast<bool>(original->setFn));
-    BOOST_TEST(type->getProperties().size() == 3u);
+    BOOST_TEST(type->getVariables().size() == 1u);
+    BOOST_TEST(type->getProperties().size() == 2u);
     std::vector<MemberReference> membersAfter;
     runtime.getNativeMembers(membersAfter);
     BOOST_TEST(membersAfter == membersBefore);
 }
 
 BOOST_AUTO_TEST_CASE(native_creation_definitions_own_their_inputs_without_registering_members) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto integerId = runtime.getTypeId("int");
     BOOST_REQUIRE(integerId.isValid());
     const auto originalIndexerCount = runtime.getNativeIndexers().size();
@@ -669,13 +688,14 @@ BOOST_AUTO_TEST_CASE(native_creation_definitions_own_their_inputs_without_regist
 }
 
 BOOST_AUTO_TEST_CASE(method_backed_properties_validate_accessor_signatures_and_preserve_metadata_and_layout) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("MethodPropertyOwner", ClassMode::Closed);
     const auto otherOwnerId = runtime.registerClass("OtherMethodPropertyOwner", ClassMode::Closed);
     const auto* owner = runtime.getTypeByName("MethodPropertyOwner")->asClassType();
     const auto valueId = runtime.registerStruct("MethodPropertyValue");
     const auto* valueType = runtime.getTypeByName("MethodPropertyValue");
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(valueId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(valueId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(valueId);
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     auto calls = 0;
@@ -736,10 +756,10 @@ BOOST_AUTO_TEST_CASE(method_backed_properties_validate_accessor_signatures_and_p
     definition.getterMethodId = CallableId::INVALID;
     BOOST_TEST(runtime.getNativePropertyInfo(id)->getterMethodId == getter);
     BOOST_TEST(owner->getFieldStorageSize() == 0U);
-    BOOST_TEST(owner->getFieldIndex(id) == NOMAD_INVALID_INDEX);
+    BOOST_TEST(owner->getVariables().empty());
     BOOST_TEST(owner->isFieldLayoutFinalized());
-    BOOST_TEST(runtime.getNativePropertyInfo(readOnlyId)->setterMethodId.isInvalid());
-    BOOST_TEST(runtime.getNativePropertyInfo(writeOnlyId)->getterMethodId.isInvalid());
+    BOOST_TEST(!runtime.getProperty(readOnlyId)->hasSetterMethod());
+    BOOST_TEST(!runtime.getProperty(writeOnlyId)->hasGetterMethod());
     std::ostringstream documentation;
     generateMemberDocumentation(&runtime, documentation);
     BOOST_TEST(documentation.str().find("#### `methodValue` (*read/write property*)") != NomadString::npos);
@@ -773,7 +793,8 @@ BOOST_AUTO_TEST_CASE(method_backed_properties_validate_accessor_signatures_and_p
 }
 
 BOOST_AUTO_TEST_CASE(native_property_info_is_a_snapshot_of_registered_metadata) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     const auto id = runtime.registerNativeClassProperty(type->getId(), {
         .valueType = runtime.getIntegerType(),
@@ -823,7 +844,8 @@ BOOST_AUTO_TEST_CASE(native_property_info_is_a_snapshot_of_registered_metadata) 
 }
 
 BOOST_AUTO_TEST_CASE(member_templates_register_without_specializing_and_validate_shared_shapes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto specializations = NomadIndex{0};
     for (const auto* family : {"Family", "Other"}) {
         BOOST_REQUIRE(runtime.registerParameterizedType(
@@ -935,7 +957,8 @@ BOOST_AUTO_TEST_CASE(member_templates_register_without_specializing_and_validate
 }
 
 BOOST_AUTO_TEST_CASE(member_templates_validate_against_existing_concrete_members) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_REQUIRE(runtime.registerParameterizedType("Family", 1, [](Runtime* owningRuntime, TypeId id, const std::vector<const Type*>& arguments) {
         return std::make_unique<ClassType>(owningRuntime, id, "Family<" + arguments[0]->getTypeName() + ">", ClassMode::Closed, arguments
         );
@@ -948,6 +971,24 @@ BOOST_AUTO_TEST_CASE(member_templates_validate_against_existing_concrete_members
         .function = methodFunction(),
         .documentation = ""
     }).isValid());
+    const auto& catalog = std::as_const(runtime);
+    NomadString error;
+    BOOST_TEST(!canRegisterMemberSignature(catalog, "existingMethod", MemberType::Property, {}, error));
+    BOOST_TEST(!canRegisterMemberSignature(
+        catalog,
+        "existingMethod",
+        MemberType::Method,
+        {defParameter("value", runtime.getLineNumberType(), "")},
+        error
+    ));
+    BOOST_TEST(canRegisterMemberSignature(
+        catalog,
+        "existingMethod",
+        MemberType::Method,
+        {defParameter("value", nullptr, "")},
+        error
+    ));
+    BOOST_TEST(!runtime.getTypeManager().getMemberTemplateSignature("Family", "existingMethod").has_value());
     BOOST_TEST(!runtime.registerMemberTemplate("Family", "existingMethod", MemberType::Property));
     BOOST_TEST(!runtime.registerMemberTemplate("Family", "existingMethod", MemberType::Method));
     BOOST_TEST(!runtime.registerMemberTemplate("Family", "existingMethod", MemberType::Method, {
@@ -966,23 +1007,17 @@ BOOST_AUTO_TEST_CASE(member_templates_validate_against_existing_concrete_members
     BOOST_REQUIRE(runtime.registerMemberTemplate("Family", "zeroArguments", MemberType::Property));
 }
 
-BOOST_AUTO_TEST_CASE(string_type_getter_returns_catalog_type_view) {
-    static_assert(std::is_same_v<
-        decltype(std::declval<const Runtime&>().getStringType()),
-        const Type*
-    >);
-
-    Runtime runtime;
-    const auto* stringType = runtime.getStringType();
-
-    BOOST_REQUIRE(stringType != nullptr);
-    BOOST_TEST(stringType == runtime.getTypeByName(STRING_TYPE_NAME));
-}
-
 BOOST_AUTO_TEST_CASE(registers_read_only_write_only_and_read_write_properties) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
-    const auto readOnlyId = runtime.getNativeMemberId(runtime.getStringType(), "length");
+    const auto readOnlyId = runtime.registerNativeClassProperty(runtime.getTypeId("string"), {
+        .valueType = runtime.getIntegerType(),
+        .name = "readOnly",
+        .getter = propertyGetter(),
+        .setter = {},
+        .documentation = NomadDoc("Read-only value")
+    });
     const auto writeOnlyId = runtime.registerNativeClassProperty(runtime.getTypeId("string"), {
         .valueType = runtime.getIntegerType(),
         .name = "sink",
@@ -998,16 +1033,16 @@ BOOST_AUTO_TEST_CASE(registers_read_only_write_only_and_read_write_properties) {
         .documentation = NomadDoc("Read/write value")
     });
 
-    BOOST_REQUIRE(readOnlyId.has_value());
-    BOOST_REQUIRE((runtime.getMemberType(*readOnlyId) == MemberType::Property));
+    BOOST_REQUIRE(readOnlyId.isValid());
+    BOOST_REQUIRE((runtime.getMemberType(readOnlyId) == MemberType::Property));
     BOOST_REQUIRE(writeOnlyId.isValid());
     BOOST_REQUIRE(readWriteId.isValid());
 
-    const auto readOnlyInfo = runtime.getNativePropertyInfo(*readOnlyId);
+    const auto readOnlyInfo = runtime.getNativePropertyInfo(readOnlyId);
     BOOST_REQUIRE(readOnlyInfo.has_value());
-    BOOST_TEST(readOnlyInfo->id == std::get<PropertyId>(*readOnlyId));
+    BOOST_TEST(readOnlyInfo->id == readOnlyId);
     BOOST_TEST(readOnlyInfo->classType == runtime.getStringType());
-    BOOST_TEST(readOnlyInfo->name == "length");
+    BOOST_TEST(readOnlyInfo->name == "readOnly");
     BOOST_TEST(readOnlyInfo->valueType == runtime.getIntegerType());
     BOOST_TEST(static_cast<bool>(readOnlyInfo->getFn));
     BOOST_TEST(!readOnlyInfo->setFn);
@@ -1024,7 +1059,8 @@ BOOST_AUTO_TEST_CASE(registers_read_only_write_only_and_read_write_properties) {
 }
 
 BOOST_AUTO_TEST_CASE(registers_method_metadata) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     const auto methodId =
         runtime.registerNativeClassMethod(runtime.getTypeId("string"), {
@@ -1045,13 +1081,14 @@ BOOST_AUTO_TEST_CASE(registers_method_metadata) {
     BOOST_REQUIRE(method != nullptr);
     BOOST_TEST(runtime.getMethod(method->getId()) == static_cast<const Method*>(method));
     BOOST_TEST(method->getClassType() == runtime.getStringType());
-    BOOST_TEST(method->getName() == "replace");
+    BOOST_TEST(method->getShortName() == "replace");
     BOOST_TEST(method->getParameters().size() == NomadIndex{2});
     BOOST_TEST(method->getReturnType() == runtime.getStringType());
 }
 
 BOOST_AUTO_TEST_CASE(rejects_duplicate_member_name_on_same_type) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     BOOST_REQUIRE(runtime.registerNativeClassProperty(runtime.getTypeId("string"), {
         .valueType = runtime.getIntegerType(),
@@ -1071,7 +1108,8 @@ BOOST_AUTO_TEST_CASE(rejects_duplicate_member_name_on_same_type) {
 }
 
 BOOST_AUTO_TEST_CASE(allows_compatible_member_names_on_different_types) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
 
     const auto stringId =
@@ -1102,7 +1140,8 @@ BOOST_AUTO_TEST_CASE(allows_compatible_member_names_on_different_types) {
 }
 
 BOOST_AUTO_TEST_CASE(rejects_incompatible_member_shapes) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
 
     BOOST_REQUIRE(runtime.registerNativeClassMethod(runtime.getTypeId("string"), {
@@ -1126,7 +1165,8 @@ BOOST_AUTO_TEST_CASE(rejects_incompatible_member_shapes) {
 }
 
 BOOST_AUTO_TEST_CASE(rejects_invalid_member_definitions) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.registerNativeClassMethod(runtime.getTypeId("string"), {
         .name = "convert",
         .parameters = {},
@@ -1144,7 +1184,8 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_member_definitions) {
 }
 
 BOOST_AUTO_TEST_CASE(iterates_members_by_type_and_globally) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     std::vector<MemberReference> builtInMembers;
     runtime.getNativeMembers(builtInMembers);
     const auto* type = registerTestType(runtime);
@@ -1184,7 +1225,8 @@ BOOST_AUTO_TEST_CASE(iterates_members_by_type_and_globally) {
 }
 
 BOOST_AUTO_TEST_CASE(native_metadata_queries_resolve_members_and_borrow_indexers) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     const auto propertyId = runtime.registerNativeClassProperty(type->getId(), {
         .valueType = runtime.getIntegerType(),
@@ -1223,7 +1265,8 @@ BOOST_AUTO_TEST_CASE(native_metadata_queries_resolve_members_and_borrow_indexers
 }
 
 BOOST_AUTO_TEST_CASE(add_indexer_resolves_ids_and_owns_metadata_and_callbacks) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     auto getterCalls = 0;
     auto setterCalls = 0;
@@ -1268,7 +1311,8 @@ BOOST_AUTO_TEST_CASE(add_indexer_resolves_ids_and_owns_metadata_and_callbacks) {
 }
 
 BOOST_AUTO_TEST_CASE(add_indexer_preserves_access_modes_and_shared_index_count_rules) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     const auto integerId = runtime.getIntegerType()->getId();
     const auto getter = methodFunction();
@@ -1319,7 +1363,8 @@ BOOST_AUTO_TEST_CASE(add_indexer_preserves_access_modes_and_shared_index_count_r
 }
 
 BOOST_AUTO_TEST_CASE(add_indexer_rejects_invalid_definitions_without_partial_publication) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     const auto integerId = runtime.getIntegerType()->getId();
     const auto getter = methodFunction();
@@ -1330,7 +1375,7 @@ BOOST_AUTO_TEST_CASE(add_indexer_rejects_invalid_definitions_without_partial_pub
     }
     for (const auto invalid : {
         TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getVoidType()->getId(),
-        runtime.getFileNameType()->getId()
+        runtime.getFunctionNameType()->getId()
     }) {
         BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), {
             invalid, {integerId}, getter, {}, ""
@@ -1355,8 +1400,35 @@ BOOST_AUTO_TEST_CASE(add_indexer_rejects_invalid_definitions_without_partial_pub
     BOOST_REQUIRE(runtime.registerNativeClassIndexer(type->getId(), definition).isValid());
 }
 
+BOOST_AUTO_TEST_CASE(indexer_getter_methods_validate_native_signatures) {
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto* type = registerTestType(runtime);
+    const auto integerId = runtime.getIntegerType()->getId();
+    const auto getterId = runtime.declareNativeMethod(type->getId(), {
+        "$indexer$get", {{integerId, "index", ""}}, integerId, {}, ""
+    });
+    BOOST_REQUIRE(getterId.isValid());
+    const auto originalCount = runtime.getNativeIndexers().size();
+    auto definition = NativeIndexerDefinition{integerId, {integerId}, {}, {}, "", getterId};
+    definition.getter = methodFunction();
+    BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), definition).isInvalid());
+    definition.getter = {};
+    definition.indexTypes = {runtime.getStringType()->getId()};
+    BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), definition).isInvalid());
+    definition.indexTypes = {integerId};
+    definition.valueTypeId = runtime.getStringType()->getId();
+    BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), definition).isInvalid());
+    BOOST_TEST(runtime.getNativeIndexers().size() == originalCount);
+    definition.valueTypeId = integerId;
+    const auto id = runtime.registerNativeClassIndexer(type->getId(), definition);
+    BOOST_REQUIRE(id.isValid());
+    BOOST_TEST(runtime.getNativeIndexerInfo(id)->getterMethodId == getterId);
+}
+
 BOOST_AUTO_TEST_CASE(indexer_registration_validates_types_and_accessors) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     const NativeFunctionFn getter = [](VirtualMachine*) {};
     const NativeFunctionFn setter = [](VirtualMachine*) {};
@@ -1404,7 +1476,7 @@ BOOST_AUTO_TEST_CASE(indexer_registration_validates_types_and_accessors) {
     }).isInvalid());
     BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), {
         .valueTypeId = runtime.getIntegerType()->getId(),
-        .indexTypes = {runtime.getFileNameType()->getId()},
+        .indexTypes = {runtime.getFunctionNameType()->getId()},
         .getter = getter,
         .setter = {},
         .documentation = ""
@@ -1445,7 +1517,8 @@ BOOST_AUTO_TEST_CASE(indexer_registration_validates_types_and_accessors) {
 }
 
 BOOST_AUTO_TEST_CASE(two_dimensional_indexers_validate_metadata_and_coexist_with_one_dimension) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     const NativeFunctionFn getter = [](VirtualMachine*) {};
     const NativeFunctionFn setter = [](VirtualMachine*) {};
@@ -1468,7 +1541,7 @@ BOOST_AUTO_TEST_CASE(two_dimensional_indexers_validate_metadata_and_coexist_with
     }).isInvalid());
     for (const auto invalid : {
         TypeId::INVALID, runtime.getVoidType()->getId(),
-        runtime.getFileNameType()->getId(), TypeId{NOMAD_ID_MAX}
+        runtime.getFunctionNameType()->getId(), TypeId{NOMAD_ID_MAX}
     }) {
         BOOST_TEST(runtime.registerNativeClassIndexer(type->getId(), {
             .valueTypeId = integer->getId(),
@@ -1552,7 +1625,8 @@ BOOST_AUTO_TEST_CASE(two_dimensional_indexers_validate_metadata_and_coexist_with
 }
 
 BOOST_AUTO_TEST_CASE(indexer_ids_remain_stable_as_the_catalog_grows) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* type = registerTestType(runtime);
     const NativeFunctionFn getter = [](VirtualMachine*) {};
     const auto id = runtime.registerNativeClassIndexer(type->getId(), {
@@ -1613,8 +1687,10 @@ BOOST_AUTO_TEST_CASE(indexer_ids_remain_stable_as_the_catalog_grows) {
 }
 
 BOOST_AUTO_TEST_CASE(type_owned_indexers_validate_direct_registration_and_catalog_membership) {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto descriptorId = runtime.registerClass("DirectIndexer", ClassMode::Closed);
     BOOST_REQUIRE(descriptorId.isValid());
     auto* type = const_cast<ClassType*>(runtime.getType(descriptorId).value()->asClassType());
@@ -1641,7 +1717,7 @@ BOOST_AUTO_TEST_CASE(type_owned_indexers_validate_direct_registration_and_catalo
     auto unregisteredInfo = info;
     unregisteredInfo.classType = &unregistered;
     BOOST_TEST(unregistered.registerNativeIndexer(runtime, std::move(unregisteredInfo)).isInvalid());
-    for (const auto* invalidType : {other.getIntegerType(), runtime.getVoidType(), runtime.getFileNameType()}) {
+    for (const auto* invalidType : {other.getIntegerType(), runtime.getVoidType(), runtime.getFunctionNameType()}) {
         auto invalidValue = info;
         invalidValue.valueType = invalidType;
         BOOST_TEST(type->registerNativeIndexer(runtime, std::move(invalidValue)).isInvalid());
@@ -1685,7 +1761,8 @@ BOOST_AUTO_TEST_CASE(type_owned_indexer_callbacks_are_released_once_at_runtime_d
     auto destructions = 0;
     std::weak_ptr<int> lifetime;
     {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         const auto* type = registerTestType(runtime);
         auto callbackState = std::shared_ptr<int>(new int{42}, [&destructions](int* value) {
             ++destructions;
@@ -1713,12 +1790,13 @@ BOOST_AUTO_TEST_CASE(type_owned_indexer_callbacks_are_released_once_at_runtime_d
 }
 
 BOOST_AUTO_TEST_CASE(string_indexer_is_read_only_and_documented) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* info = runtime.getNativeIndexerInfo(runtime.getNativeIndexerId(runtime.getStringType(), 1));
     BOOST_REQUIRE(info != nullptr);
     BOOST_TEST(static_cast<bool>(info->getFn));
     BOOST_TEST(!info->setFn);
-    BOOST_TEST(info->valueType == runtime.getStringType());
+    BOOST_TEST(info->valueType == runtime.getIntegerType());
     std::ostringstream documentation;
     generateNativeMemberDocumentation(&runtime, documentation);
     BOOST_TEST(documentation.str().find("string[index]") != NomadString::npos);

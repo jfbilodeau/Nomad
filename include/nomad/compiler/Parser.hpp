@@ -48,10 +48,19 @@ using StatementBlockFn = bool (*)(const Tokenizer*);
 namespace parser {
 
 [[nodiscard]] const Type* parseType(CompilerContext* context, Tokenizer* tokens);
+[[nodiscard]] const Type* parseTypeBase(CompilerContext* context, Tokenizer* tokens, NomadString name = {});
+[[nodiscard]] bool parseTypePattern(
+    CompilerContext* context,
+    Tokenizer* tokens,
+    TypePattern& pattern,
+    std::vector<NomadString>& typeParameters,
+    bool introduceParameters
+);
 [[nodiscard]] bool parseParameters(
     CompilerContext* context,
     Tokenizer* tokens,
-    std::vector<Parameter>& parameters
+    std::vector<Parameter>& parameters,
+    const NomadString& endToken = {}
 );
 // Counts end-delimited blocks opened on a line, including inline fun callbacks but not then continuations.
 [[nodiscard]] NomadIndex countBlockOpenings(const Compiler* compiler, const Tokenizer* tokens);
@@ -63,6 +72,7 @@ namespace parser {
     NomadIndex statementLine = NOMAD_INVALID_INDEX
 );
 [[nodiscard]] bool hasAssignmentOperator(const Tokenizer* tokens);
+[[nodiscard]] bool isPropertySetterHeader(const Tokenizer* tokens);
 
 IdentifierType getIdentifierType(const Compiler* compiler, const NomadString& name, const ScriptCallableBase* function = nullptr);
 [[nodiscard]] bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase* function,
@@ -89,20 +99,7 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
 std::unique_ptr<Statement> parseStatement(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokenizer);
 void parseFunctionParameter(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Parameter& parameter);
 std::unique_ptr<Statement> parseFunctionCall(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const NomadString& functionName);
-std::unique_ptr<Expression> parseLogicalAndExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseLogicalOrExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseRelationalExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseBitwiseAndExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseBitwiseXorExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseBitwiseOrExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseTermExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseProductExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseParenthesesExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseUnaryOperatorExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parsePostfixExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
 std::unique_ptr<Expression> parseNewExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parsePrimaryExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent);
-std::unique_ptr<Expression> parseFunctionCallExpression(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const Expression* parent, const NomadString& functionName);
 [[nodiscard]] bool parseCallableArguments(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -116,6 +113,14 @@ std::unique_ptr<Expression> parseFunctionCallExpression(CompilerContext* context
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const Callable& callable,
+    ArgumentList* arguments,
+    bool allowOmittedArguments = false
+);
+[[nodiscard]] bool parseCallableArguments(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const std::vector<const Callable*>& candidates,
     ArgumentList* arguments,
     bool allowOmittedArguments = false
 );

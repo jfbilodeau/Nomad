@@ -70,9 +70,6 @@ public:
 
     void freeObjectValue() noexcept;
 
-    // Number of non-empty string objects currently alive. Only tracked in debug builds; always 0 otherwise.
-    [[nodiscard]] static NomadInteger getLiveStringCount();
-
 private:
     union {
         NomadInteger m_integerValue;

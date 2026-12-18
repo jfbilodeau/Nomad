@@ -156,6 +156,16 @@
       }
     },
     {
+      "name": "unit-base",
+      "hidden": true,
+      "inherits": "base",
+      "filter": {
+        "include": {
+          "label": "^unit$"
+        }
+      }
+    },
+    {
       "name": "windows-debug",
       "inherits": "base",
       "configurePreset": "windows-debug",
@@ -186,6 +196,30 @@
       "name": "linux-sanitizers",
       "inherits": "base",
       "configurePreset": "linux-sanitizers"
+    },
+    {
+      "name": "windows-debug-unit",
+      "inherits": ["windows-debug", "unit-base"]
+    },
+    {
+      "name": "windows-release-unit",
+      "inherits": ["windows-release", "unit-base"]
+    },
+    {
+      "name": "ci-unit",
+      "inherits": ["ci", "unit-base"]
+    },
+    {
+      "name": "linux-debug-unit",
+      "inherits": ["linux-debug", "unit-base"]
+    },
+    {
+      "name": "linux-release-unit",
+      "inherits": ["linux-release", "unit-base"]
+    },
+    {
+      "name": "linux-sanitizers-unit",
+      "inherits": ["linux-sanitizers", "unit-base"]
     }
   ]
 }

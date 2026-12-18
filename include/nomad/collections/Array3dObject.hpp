@@ -29,4 +29,6 @@ private:
     NomadIndex m_size3 = 0;
 };
 
+using Array3dObjectRef = Reference<Array3dObject>;
+
 } // namespace nomad

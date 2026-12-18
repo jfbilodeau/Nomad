@@ -1,7 +1,6 @@
 # Collections module
 
-Select `collections` in `nomad.toml` to use typed lists, fixed-size
-arrays, maps, and key/value pairs:
+Select `collections` in `nomad.toml` to use typed lists, maps, and key/value pairs:
 
 ```toml
 [nomad]
@@ -11,6 +10,10 @@ modules = ["collections"]
 Add other modules to the same list when needed; for example, use
 `["game", "collections"]` in a game. See [Runtime modules](modules.md) for setup
 and [C++ embedding](embedding.md) for host integration.
+
+Fixed-size arrays and read-only array snapshots are part of the fundamental
+language runtime and need no module. Their APIs are documented below alongside
+the other containers.
 
 ## Read-only collections
 
@@ -43,6 +46,8 @@ one-dimensional arrays support iteration. Read-only maps retain `contains`,
 `keys`, `values`, and `entries`; the latter three return independent, writable
 array snapshots just as they do on mutable maps. Object values in those arrays
 still share references.
+Read-only arrays also retain `shape`, which returns a fresh, mutable dimension
+snapshot.
 
 Indexed writes and mutating methods are unavailable. There are no script
 constructors for read-only collections and no implicit conversion between
@@ -198,22 +203,52 @@ entries releases the map's references without invalidating values held elsewhere
 
 ## Fixed-size arrays
 
+Arrays are available even when `nomad.modules` is empty.
+
 Construct arrays with one `int` size per dimension. The result type is
-`Array1<T>`, `Array2<T>`, or `Array3<T>`, according to the number of sizes:
+`T[]`, `T[* *]`, or `T[* * *]`, according to the number of sizes:
 
 ```nomad
-line = new Array<int> 10
-grid = new Array<string> 3 4
-volume = new Array<float> 2 3 4
+line = new int[10]
+grid = new string[3 4]
+volume = new float[2 3 4]
 total = grid.count # 12
+dimensions = volume.shape # [2 3 4]
 ```
 
-Every explicit dimension must be positive. Zero, negative dimensions, and
-element-count overflow produce runtime errors, not compile-time errors.
+In annotations, `T[*]` is equivalent to `T[]`. Stars mark rank, not dimension
+sizes. The existing `Array1<T>`, `Array2<T>`, and `Array3<T>` spellings remain
+supported. See
+[Arrays](language.md#arrays) for parameter annotations.
+
+Every explicit dimension must be non-negative. A zero dimension makes the array
+empty without discarding any dimensions. Negative or unsupported dimension
+sizes and nonzero element-count overflow produce runtime errors, not
+compile-time errors.
 Elements start with their type's default value: zero, `false`, empty strings,
 distinct empty lists, or shared empty arrays. Internal empty-array defaults have
-zero in every dimension; they cannot be explicitly constructed with `new`.
-The read-only `count` property gives the total element count. One-, two-, and
+zero in every dimension.
+The read-only `count` property gives the total element count, equal to the
+product of all dimensions.
+The read-only `shape` property creates a new mutable `int[]` containing all
+dimension sizes. Editing it changes neither the array nor subsequent snapshots.
+These properties are also available on read-only arrays.
+
+```nomad
+empty = new int[2 0 3]
+assert empty.count == 0
+dimensions = empty.shape # [2 0 3]
+dimensions[0] = 99
+assert empty.shape[0] == 2
+snapshot = empty.toReadOnly
+assert snapshot.shape[0] == 2
+```
+
+Empty one-dimensional arrays iterate zero times. All indexed accesses on empty
+arrays are out-of-bounds. Read-only copies retain every dimension even when
+there are no elements.
+
+One-, two-, and
 three-dimensional arrays support reading and replacing elements with zero-based
 `int` indices:
 

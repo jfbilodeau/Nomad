@@ -5,6 +5,7 @@
 #include <nomad/log/LogSink.hpp>
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -25,5 +26,7 @@ private:
     Logger& m_logger;
     LogSinkId m_sinkId;
 };
+
+using LogSinkObjectRef = Reference<LogSinkObject>;
 
 } // namespace nomad

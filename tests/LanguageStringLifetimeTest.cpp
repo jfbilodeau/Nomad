@@ -4,10 +4,12 @@
 
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/NativeFunction.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 #include <nomad/script/Type.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <memory>
@@ -61,6 +63,12 @@ void registerLifetimeNativeFunctions(Runtime& runtime, std::vector<NomadString>&
 }
 
 FunctionOutcome runWithNativeFunctions(const NomadString& source, std::vector<NomadString>& consumed) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    };
+
     LanguageTestFixture fixture;
     registerLifetimeNativeFunctions(fixture.getRuntime(), consumed);
     fixture.addFunction("main", source);
@@ -89,7 +97,6 @@ void checkCases(const std::vector<LifetimeCase>& cases) {
             BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
             BOOST_TEST(!outcome.fault.has_value());
             BOOST_TEST(outcome.text == expectedText);
-            BOOST_TEST(outcome.leakedStrings == 0);
         }
     }
 }
@@ -97,20 +104,6 @@ void checkCases(const std::vector<LifetimeCase>& cases) {
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(language_string_lifetime)
-
-#ifdef NOMAD_DEBUG
-BOOST_AUTO_TEST_CASE(live_string_counter_tracks_allocations)
-{
-    const auto before = RuntimeValue::getLiveStringCount();
-
-    RuntimeValue value;
-    value.setStringValue("abc");
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == before + 1);
-
-    value.freeObjectValue();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == before);
-}
-#endif
 
 BOOST_AUTO_TEST_CASE(moving_string_values_transfers_ownership)
 {
@@ -220,15 +213,17 @@ BOOST_AUTO_TEST_CASE(null_string_converts_to_empty_text)
 
 BOOST_AUTO_TEST_CASE(discarded_closure_string_result_is_freed)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
 
     runtime.registerNativeFunction(
         "test.storeText",
         [&runtime, &closure](VirtualMachine* virtualMachine) {
-            closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), NomadParamDoc("Callback to store")),
@@ -240,15 +235,21 @@ BOOST_AUTO_TEST_CASE(discarded_closure_string_result_is_freed)
     fixture.addFunction("main", "test.storeText fun\n    return \"text\"\nend");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     BOOST_REQUIRE(!fixture.execute("main").fault.has_value());
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
 
-    const auto before = RuntimeValue::getLiveStringCount();
+    const auto before = Runtime::getObjectCount();
     virtualMachine->executeFunction(closure.get(), {});
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(hidden_source_arguments_are_passed_as_strings)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     NomadString fileName;
@@ -263,9 +264,9 @@ BOOST_AUTO_TEST_CASE(hidden_source_arguments_are_passed_as_strings)
             lineNumber = virtualMachine->getIntegerParameter(2);
         },
         {
-            defParameter("$file", runtime.getFileNameType(), NomadParamDoc("Calling file")),
+            defParameter("file", runtime.getFileNameType(), NomadParamDoc("Calling file")),
             defParameter("$function", runtime.getFunctionNameType(), NomadParamDoc("Calling function")),
-            defParameter("$line", runtime.getLineNumberType(), NomadParamDoc("Calling line")),
+            defParameter("line", runtime.getLineNumberType(), NomadParamDoc("Calling line")),
         },
         runtime.getVoidType(),
         NomadDoc("Record the hidden source arguments")
@@ -280,11 +281,16 @@ BOOST_AUTO_TEST_CASE(hidden_source_arguments_are_passed_as_strings)
     BOOST_TEST(fileName == "main.nomad");
     BOOST_TEST(functionName == "main");
     BOOST_TEST(lineNumber == 2);
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(function_parameters_keep_their_value_when_context_variables_change)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     std::vector<NomadString> consumed;
     const auto outcome = runWithNativeFunctions(
         "global.x = \"A\"\n"
@@ -301,17 +307,18 @@ BOOST_AUTO_TEST_CASE(function_parameters_keep_their_value_when_context_variables
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.text == "B");
-#ifdef NOMAD_DEBUG
-    // `global.x` holds the literal "B", which is owned by the string table; nothing else is live.
-    BOOST_TEST(outcome.leakedStrings == 0);
-#endif
-
     const std::vector<NomadString> expected{"A", "A"};
     BOOST_TEST(consumed == expected, boost::test_tools::per_element());
 }
 
 BOOST_AUTO_TEST_CASE(context_variables_passed_to_functions_are_shared)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const std::vector<LifetimeCase> cases = {
         {"global.text = \"g\"\nfun id a:string\n    return a\nend\nreturn id global.text", "g"},
         {"fun f a:string\n    global.text = a\nend\nf \"x\"\nreturn global.text", "x"},
@@ -325,27 +332,25 @@ BOOST_AUTO_TEST_CASE(context_variables_passed_to_functions_are_shared)
             BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
             BOOST_TEST(!outcome.fault.has_value());
             BOOST_TEST(outcome.text == expectedText);
-#ifdef NOMAD_DEBUG
-            // `global.text` may still own a string created at run time; nothing else is live.
-            BOOST_TEST(outcome.leakedStrings <= 1);
-#endif
         }
     }
 }
 
 BOOST_AUTO_TEST_CASE(closures_keep_captured_parameters_alive)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> closure;
+    ClosureRef closure;
     std::vector<NomadString> consumed;
 
     registerLifetimeNativeFunctions(runtime, consumed);
     runtime.registerNativeFunction(
         "test.storeText",
         [&runtime, &closure](VirtualMachine* virtualMachine) {
-            closure = virtualMachine->createClosure(&runtime, CallableId{virtualMachine->getIdParameter(0)});
+            closure = ClosureRef(virtualMachine->getParameter(0).asObject<Closure>());
         },
         {
             defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), NomadParamDoc("Callback to store")),
@@ -368,13 +373,13 @@ BOOST_AUTO_TEST_CASE(closures_keep_captured_parameters_alive)
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
 
 #ifdef NOMAD_DEBUG
-    const auto before = RuntimeValue::getLiveStringCount();
+    const auto before = Runtime::getObjectCount();
 #endif
     BOOST_REQUIRE(!fixture.execute("main").fault.has_value());
-    BOOST_REQUIRE(closure != nullptr);
+    BOOST_REQUIRE(closure.get() != nullptr);
 #ifdef NOMAD_DEBUG
-    // Only the captured string is live.
-    BOOST_TEST(RuntimeValue::getLiveStringCount() - before == 1);
+    // The closure and its runtime-created captured string remain alive.
+    BOOST_TEST(Runtime::getObjectCount() - before == 2);
 #endif
 
     RuntimeValue result;
@@ -384,18 +389,23 @@ BOOST_AUTO_TEST_CASE(closures_keep_captured_parameters_alive)
 
     closure.reset();
 #ifdef NOMAD_DEBUG
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 #endif
 }
 
 BOOST_AUTO_TEST_CASE(function_parameters_are_mutable_owned_local_bindings)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "fun change text:string\ntext = text.toUpper\ntext = $\"{text}!\"\nreturn text\nend\n"
         "original = \"hello\"\nchanged = change original\nreturn $\"{original}{changed}\"");
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.text == "helloHELLO!");
-    BOOST_TEST(outcome.leakedStrings == 0);
     const auto integer = runSource("fun change value:int\nvalue = 2\nreturn value\nend\nreturn change 1");
     BOOST_REQUIRE_MESSAGE(integer.compiled, integer.diagnostics);
     BOOST_TEST(integer.integerValue == 2);

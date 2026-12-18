@@ -4,9 +4,12 @@
 
 #include <nomad/game/ActionManager.hpp>
 #include <nomad/game/Entity.hpp>
-#include <nomad/game/EventRegistration.hpp>
+#include <nomad/game/PhysicsWorld.hpp>
 
 #include <nomad/geometry/Rectangle.hpp>
+
+#include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 #include <box2d/box2d.h>
 
@@ -21,8 +24,10 @@ constexpr NomadInteger SCENE_LAYER_COUNT = 5;
 
 // Forward declarations
 class Canvas;
-struct EventDispatch;
 class Game;
+class SceneObject;
+
+using SceneObjectRef = Reference<SceneObject>;
 
 struct TileInformation {
     NomadInteger x;
@@ -45,12 +50,11 @@ struct AnimatedTileDefinition {
 class Scene {
 public:
     explicit Scene(Game* game, NomadId sceneId);
-    // Creates a scene with explicit variables for tests and tools that do not initialize Game.
-    Scene(NomadId sceneId, const VariableMap* variableMap);
     Scene(const Scene& other) = delete;
     ~Scene();
 
     [[nodiscard]] Game* getGame() const;
+    [[nodiscard]] SceneObject* getSceneObject() const;
 
     [[nodiscard]] NomadId getId() const;
 
@@ -93,8 +97,8 @@ public:
     void saveActionMapping(const NomadString& mappingName);
     void resetActionMapping(const NomadString& mappingName);
 
-    void addActionPressed(const NomadString& actionName, CallableId callableId, NomadId entityId = NOMAD_INVALID_ID);
-    void addActionReleased(const NomadString& actionName, CallableId callableId, NomadId entityId = NOMAD_INVALID_ID);
+    void addActionPressed(const NomadString& actionName, ClosureRef closure, NomadId entityId = NOMAD_INVALID_ID);
+    void addActionReleased(const NomadString& actionName, ClosureRef closure, NomadId entityId = NOMAD_INVALID_ID);
 
     void removeActionPressed(const NomadString& actionName, NomadId entityId = NOMAD_INVALID_ID);
     void removeActionReleased(const NomadString& actionName, NomadId entityId = NOMAD_INVALID_ID);
@@ -130,7 +134,7 @@ public:
     void setCameraPosition(NomadFloat x, NomadFloat y);
     void setCameraX(NomadFloat x);
     void setCameraY(NomadFloat y);
-    void cameraStartFollowEntity(NomadId entity_id);
+    void cameraStartFollowEntity(NomadId entityId);
     void cameraStopFollowEntity();
 
     [[nodiscard]] PointF getCameraPosition() const;
@@ -146,32 +150,13 @@ public:
     [[nodiscard]] NomadInteger getMaskInRectangle(NomadInteger layer, const RectangleF& rectangle, const Entity* exclude) const;
     [[nodiscard]] NomadInteger getMaskInCircle(NomadInteger layer, const CircleF& circle, const Entity* exclude) const;
 
-    // Scene events
-    void registerUserEvent(const NomadString& eventName, CallableId callableId);
-    void unregisterUserEvent(const NomadString& eventName);
-    void triggerUserEvent(const NomadString& name);
-    void scheduleEvent(const NomadString &name, NomadInteger frameCount);
-
-    void setOnUpdate(CallableId callableId);
+    // Scene callbacks
+    void setOnUpdate(ClosureRef closure);
     void clearUpdate();
-    [[nodiscard]] CallableId getOnUpdateCallback() const;
-    void setOnPostUpdateCallback(CallableId callableId);
+    [[nodiscard]] ClosureRef getOnUpdateCallback() const;
+    void setOnPostUpdateCallback(ClosureRef closure);
     void clearPostUpdateCallback();
-    [[nodiscard]] CallableId getOnPostUpdateCallback() const;
-
-    // Layer events
-    void triggerEventLayer(const NomadString& name, NomadInteger layer);
-
-    // Entity events
-    void registerEntityEvent(const NomadString& name, NomadId entityId, CallableId callableId);
-    void registerEntityEvent(EventId eventId, NomadId entityId, CallableId callableId);
-    void unregisterEntityEvent(const NomadString& name, NomadId entityId);
-    void unregisterEntityFromAllEvents(NomadId entityId);
-    void triggerUserEvent(const NomadString& name, Entity* entity) const;
-
-    void dispatchEvent(const EventDispatch& dispatch);
-    void dispatchEvent(const NomadString& name);
-    void dispatchEventForEntity(const NomadString& name, Entity* entity);
+    [[nodiscard]] ClosureRef getOnPostUpdateCallback() const;
 
     // Entity iteration
     void forEachEntities(const std::function<void(Entity*)>& callback) const;
@@ -179,7 +164,7 @@ public:
 
     // Presentation / FXs
     void setTint(const Color& color);
-    [[nodiscard]] const Color& getTint() const;
+    [[nodiscard]] Color getTint() const;
 
 private: // structs
     struct TileDefinition {
@@ -209,14 +194,14 @@ private: // structs
         std::vector<b2BodyId> bodies;
         NomadBoolean bodiesInvalidated = true;
 
-        b2WorldId worldId = {};  // Initialized by Scene
+        PhysicsWorldRef physicsWorld;
         std::vector<SensorCollisionPair> activeSensorCollisions;
     };
 
     struct ActionMapping {
         NomadString name;
         InputAction action = InputAction::Unknown;
-        CallableId callableId;
+        ClosureRef closure;
         NomadId entityId = NOMAD_INVALID_ID;
         NomadBoolean pressed = false;
         NomadBoolean released = false;
@@ -231,43 +216,32 @@ private: // structs
         NomadString textId;
     };
 
-    struct Event {
-        NomadId entityId;
-        CallableId callableId;
-    };
-
-    struct EventRegistrations {
-        // Event name
-        NomadString name;
-        std::vector<Event> registrations;
-    };
-
-    struct ScheduledEventRegistration {
-        NomadString name;
-        NomadInteger frameNumber;
-    };
-
 private: // methods
     void initializePhysicsLayers();
 
     ActionMapping* getActionMapping(const NomadString& name, InputAction type, NomadId entityId = NOMAD_INVALID_ID);
 
     void removeEntityFromCollisionTracking(Entity* entity);
+    [[nodiscard]] Entity* getEntityByPhysicsBodyId(b2BodyId bodyId) const;
 
-    void updateScheduledEvents();
     void updatePhysics();
     void generateLayerPhysicsBodies(std::array<Scene::Layer, 5>::value_type &layer) const;
     void updateEntityLayers();
     void updateCamera();
 
     void renderTileMap(const Canvas* canvas, const Layer& layer) const;
-    void renderTile(const Canvas* canvas, Coord y, Coord x, NomadIndex tileIndex) const;
+    void renderTile(
+        const Canvas* canvas,
+        Coord y,
+        Coord x,
+        NomadIndex tileIndex,
+        Coord tileWidth,
+        Coord tileHeight
+    ) const;
 
 private: // data
     Game* m_game;
-    NomadId m_id = NOMAD_INVALID_ID;
-    NomadString m_name;
-    NomadInteger m_z = 0;
+    SceneObjectRef m_sceneObject;
     NomadInteger m_frameNumber = 0;
 
     VariableList m_variables;
@@ -286,25 +260,12 @@ private: // data
     // Tile map
     const Texture* m_tileTexture = nullptr;
     NomadInteger m_tileCount = 0;
-    NomadInteger m_tileWidth = 0, m_tileHeight = 0;
-    NomadInteger m_tileMapWidth = 0, m_tileMapHeight = 0;
     std::vector<TileDefinition> m_tiles;
     std::vector<AnimatedTileDefinition> m_animatedTiles;
 
-    // Camera
-    PointF m_cameraPosition;
-    NomadId m_cameraFollowEntityId = NOMAD_INVALID_ID;
-
-    // Events
-    std::vector<EventRegistrations> m_entityEvents;
-    std::vector<ScheduledEventRegistration> m_scheduledEvents;
-
-    EventRegistrationManager m_events;
     ActionManager m_actionManager;
     std::vector<ActionMapping> m_actionMapping;
 
-    // SFX
-    Color m_tint = Colors::Transparent;
 };
 
 } // nomad

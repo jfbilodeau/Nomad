@@ -43,8 +43,18 @@ The Nomad game engine is a 2D game engine written in C++ using modern C++20 feat
   );
   ```
 - Format long control-flow conditions similarly: leave `(` with the control-flow keyword, put each condition on its own line indented by four spaces, and align the closing `)` with the keyword.
+- Do not insert a blank line immediately after an opening block brace (`{`), including when the first statement is `return`:
+  ```cpp
+  void myFunction() {
+      return;
+  }
+
+  if (condition) {
+      myFunction();
+  }
+  ```
 - Always include a blank line after a closing block (`}`) unless followed by another closing block.
-- Always include a blank line before a `return` statement. When this follows a closing block, one blank line satisfies both rules:
+- Include a blank line before a `return` statement unless it is the first statement in its block. When this follows a closing block, one blank line satisfies both rules:
   ```cpp
   if (
       script != nullptr &&
@@ -74,6 +84,7 @@ The Nomad game engine is a 2D game engine written in C++ using modern C++20 feat
 - Use meaningful names for identifier names, variables, functions, and classes. Avoid single-letter names except for loop indices.
 - Avoid names like `temp`, `util`, or `helper` for identifiers. Use descriptive names that convey purpose.
 - Use smart pointers (`std::shared_ptr`, `std::unique_ptr`) for resource management; avoid raw pointers unless necessary for performance or API compatibility.
+- For each `NomadObject`-derived C++ type, declare a `<TypeName>Ref` alias for `Reference<TypeName>` alongside the type and prefer that alias for strong references. Keep borrowed pointers and `RuntimeValue` slots raw.
 - Use `[[nodiscard]]` for functions returning important values to prevent accidental discards.
 - Avoid copyable classes for core engine systems unless explicitly required; use `delete` for copy constructors/assignment where appropriate.
 - Use `#pragma once` for header guards.

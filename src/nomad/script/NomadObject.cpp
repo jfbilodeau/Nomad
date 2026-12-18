@@ -2,27 +2,19 @@
 
 #include <nomad/script/NomadObject.hpp>
 
+#include <nomad/script/Runtime.hpp>
+
 #include <atomic>
 #include <exception>
 
 namespace nomad {
 
-namespace {
-
-std::atomic<NomadIndex> liveObjectCount{0};
-
-} // namespace
-
 NomadObject::NomadObject() noexcept {
-    liveObjectCount.fetch_add(1, std::memory_order_relaxed);
+    Runtime::increaseObjectCount();
 }
 
 NomadObject::~NomadObject() {
-    liveObjectCount.fetch_sub(1, std::memory_order_relaxed);
-}
-
-NomadIndex NomadObject::getLiveObjectCount() noexcept {
-    return liveObjectCount.load(std::memory_order_relaxed);
+    Runtime::decreaseObjectCount();
 }
 
 void NomadObject::addRef() noexcept {

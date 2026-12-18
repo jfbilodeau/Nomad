@@ -15,7 +15,8 @@ using namespace nomad;
 BOOST_AUTO_TEST_SUITE(native_member_conflicts)
 
 BOOST_AUTO_TEST_CASE(compiled_function_rejects_existing_qualified_identifier) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
 
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
@@ -32,7 +33,8 @@ BOOST_AUTO_TEST_CASE(compiled_function_rejects_existing_qualified_identifier) {
 }
 
 BOOST_AUTO_TEST_CASE(interpreter_rejects_creating_unknown_qualified_identifier) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);
@@ -48,7 +50,8 @@ BOOST_AUTO_TEST_CASE(interpreter_rejects_creating_unknown_qualified_identifier) 
 }
 
 BOOST_AUTO_TEST_CASE(unrelated_qualified_identifier_does_not_conflict) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
 
     auto compiler = runtime.createCompiler();

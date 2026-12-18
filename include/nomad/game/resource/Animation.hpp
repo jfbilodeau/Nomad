@@ -2,13 +2,15 @@
 
 #pragma once
 
-#include <nomad/Nomad.hpp>
+#include <nomad/game/resource/Sprite.hpp>
 
+#include <memory>
+#include <optional>
 #include <vector>
 
 namespace nomad {
 
-class Sprite;
+class Game;
 class ResourceManager;
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -17,6 +19,7 @@ class ResourceManager;
 class Animation final {
 public:
     Animation(
+        Game& game,
         const NomadString& name,
         const NomadString& variant,
         const NomadString& direction,
@@ -25,18 +28,17 @@ public:
     Animation(const Animation& other) = delete;
 
     [[nodiscard]] bool nameIs(const NomadString& name, const NomadString& variant, const NomadString& direction) const;
-    [[nodiscard]] const NomadString& getName() const;
-    [[nodiscard]] const NomadString& getVariant() const;
-    [[nodiscard]] const NomadString& getDirection() const;
+    [[nodiscard]] NomadString getName() const;
+    [[nodiscard]] NomadString getVariant() const;
+    [[nodiscard]] NomadString getDirection() const;
     [[nodiscard]] NomadIndex getFrameCount() const;
-    [[nodiscard]] const Sprite* getFrame(NomadIndex index) const;
-    [[nodiscard]] const Sprite* getLastFrame() const;
+    [[nodiscard]] std::optional<Sprite> getFrame(NomadIndex index) const;
+    [[nodiscard]] std::optional<Sprite> getLastFrame() const;
+    [[nodiscard]] const generated::game::Animation& getDescriptor() const;
 
 private:
-    NomadString m_name;
-    NomadString m_variant;
-    NomadString m_direction;
-    std::vector<Sprite*> m_frames;
+    Game& m_game;
+    generated::game::Animation m_descriptor;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -56,6 +58,7 @@ public:
         const std::vector<Sprite*>& frames
     );
     [[nodiscard]] const Animation* getAnimation(const NomadString& name, const NomadString& variant, const NomadString& direction);
+    void clearAnimations() noexcept;
 
 private:
     ResourceManager* m_resources;

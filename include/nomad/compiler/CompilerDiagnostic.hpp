@@ -8,6 +8,8 @@
 
 namespace nomad {
 
+struct ResolveResult;
+
 enum class CompilerDiagnosticSeverity {
     Warning = 1,
     Error,
@@ -32,5 +34,8 @@ struct CompilerDiagnostic {
 // Formats as `source:line:column: error: message`, omitting unknown location parts.
 void formatDiagnostic(const CompilerDiagnostic& diagnostic, std::ostream& stream);
 [[nodiscard]] NomadString formatDiagnostic(const CompilerDiagnostic& diagnostic);
+
+// Describes why `result` is not resolved, e.g. "No overload of 'add' accepts arguments (string)".
+[[nodiscard]] NomadString describeResolveFailure(const NomadString& name, const ResolveResult& result);
 
 } // namespace nomad

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
 #include <span>
@@ -52,5 +53,7 @@ private:
     std::vector<StoredField> m_fields;
     std::vector<RuntimeValue> m_values;
 };
+
+using ScriptObjectRef = Reference<ScriptObject>;
 
 } // namespace nomad

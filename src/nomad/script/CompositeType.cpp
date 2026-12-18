@@ -23,7 +23,7 @@ CompositeType::CompositeType(
 ):
     Type(runtime, id, std::move(documentation)),
     m_name(std::move(name)),
-    m_initializerName(m_name + "$init"),
+    m_initializerName("$init"),
     m_mode(mode)
 {}
 
@@ -88,7 +88,8 @@ CallableId CompositeType::registerMethod(
         method->getClassType() != this ||
         method->getId().isInvalid() ||
         !manager.ownsType(this) ||
-        getProperty(method->getName()) != nullptr
+        getVariable(method->getShortName()) != nullptr ||
+        getProperty(method->getShortName()) != nullptr
     ) {
         log::error("Cannot register method: invalid owner or unassigned callable identity");
         return CallableId::INVALID;
@@ -106,7 +107,7 @@ const Method* CompositeType::getMethod(const NomadStringView name) const {
         m_methods.end(),
         [name](const auto& candidate) {
 
-            return candidate->getName() == name;
+            return candidate->getShortName() == name;
         }
     );
 
@@ -122,6 +123,35 @@ std::vector<const Method*> CompositeType::getMethods() const {
     return methods;
 }
 
+MemberVariableId CompositeType::registerVariable(
+    const TypeManager& manager,
+    std::unique_ptr<Variable> variable
+) {
+    const auto* valueType = variable != nullptr ? variable->getValueType() : nullptr;
+    if (
+        variable == nullptr ||
+        variable->getOwnerType() != this ||
+        variable->getId().isInvalid() ||
+        !manager.ownsType(this) ||
+        !manager.ownsType(valueType) ||
+        valueType->isVoid() ||
+        valueType->isInternal() ||
+        getVariable(variable->getName()) != nullptr ||
+        getProperty(variable->getName()) != nullptr ||
+        getMethod(variable->getName()) != nullptr ||
+        m_fieldLayoutState != FieldLayoutState::Unresolved
+    ) {
+        log::error("Cannot register variable: invalid owner, value type, duplicate definition, or finalized layout");
+
+        return MemberVariableId::INVALID;
+    }
+
+    const auto id = variable->getId();
+    m_variables.push_back(std::move(variable));
+
+    return id;
+}
+
 PropertyId CompositeType::registerProperty(
     const TypeManager& manager,
     std::unique_ptr<Property> property
@@ -130,28 +160,27 @@ PropertyId CompositeType::registerProperty(
     const auto* native = property == nullptr ? nullptr : property->asNativeProperty();
     const auto deferred = native != nullptr && !native->isTypeResolved() &&
         valueType != nullptr && valueType->getRuntime() == getRuntime();
+    const auto inferredAccessor = property != nullptr && native == nullptr &&
+        property->hasGetterMethod();
     if (
         property == nullptr ||
+        (native == nullptr && !inferredAccessor) ||
          property->getOwnerType() != this ||
         property->getId().isInvalid() ||
         !manager.ownsType(this) ||
-        valueType == nullptr ||
+        (valueType == nullptr && !inferredAccessor) ||
         (
-            !deferred && (
+            valueType != nullptr && !deferred && (
                 valueType->isVoid() ||
                 valueType->isInternal() ||
                 !manager.ownsType(valueType)
             )
         ) ||
+        getVariable(property->getName()) != nullptr ||
         getProperty(property->getName()) != nullptr ||
         getMethod(property->getName()) != nullptr
     ) {
         log::error("Cannot register property: invalid owner, value type, or duplicate definition");
-        return PropertyId::INVALID;
-    }
-    if (native == nullptr && m_fieldLayoutState != FieldLayoutState::Unresolved) {
-        log::error("Cannot register stored property '" + property->getName() + "': field layout of '" +
-            getTypeName() + "' is being finalized or already finalized");
         return PropertyId::INVALID;
     }
     const auto id = property->getId();
@@ -160,47 +189,78 @@ PropertyId CompositeType::registerProperty(
     return id;
 }
 
+const Variable* CompositeType::getVariable(const NomadStringView name) const {
+    const auto variable = std::ranges::find_if(m_variables, [name](const auto& candidate) {
+
+        return candidate->getName() == name;
+    });
+
+    return variable != m_variables.end() ? variable->get() : nullptr;
+}
+
+const Variable* CompositeType::getVariable(const MemberVariableId id) const {
+    const auto variable = std::ranges::find_if(m_variables, [id](const auto& candidate) {
+
+        return candidate->getId() == id;
+    });
+
+    return variable != m_variables.end() ? variable->get() : nullptr;
+}
+
+const Variable* CompositeType::getVariableAt(const NomadIndex index) const {
+
+    return m_variables.at(index).get();
+}
+
+std::vector<const Variable*> CompositeType::getVariables() const {
+    std::vector<const Variable*> variables;
+    for (const auto& variable : m_variables) {
+        variables.push_back(variable.get());
+    }
+
+    return variables;
+}
+
 const Property* CompositeType::getProperty(const NomadStringView name) const {
-    const auto property = std::find_if(
-        m_properties.begin(),
-        m_properties.end(),
-        [&](const auto& candidate) {
-            return candidate->getName() == name;
-        }
-    );
-    return property == m_properties.end() ? nullptr : property->get();
+    const auto property = std::ranges::find_if(m_properties, [name](const auto& candidate) {
+
+        return candidate->getName() == name;
+    });
+
+    return property != m_properties.end() ? property->get() : nullptr;
 }
 
 const Property* CompositeType::getProperty(const PropertyId id) const {
-    const auto property = std::find_if(m_properties.begin(), m_properties.end(), [id](const auto& candidate) {
+    const auto property = std::ranges::find_if(m_properties, [id](const auto& candidate) {
+
         return candidate->getId() == id;
     });
-    return property == m_properties.end() ? nullptr : property->get();
+
+    return property != m_properties.end() ? property->get() : nullptr;
 }
 
 std::vector<const Property*> CompositeType::getProperties() const {
     std::vector<const Property*> properties;
-    properties.reserve(m_properties.size());
     for (const auto& property : m_properties) {
         properties.push_back(property.get());
     }
+
     return properties;
 }
 
-const Property* CompositeType::getPropertyAt(const NomadIndex index) const {
-    return m_properties.at(index).get();
+NomadIndex CompositeType::getVariableCount() const {
+
+    return static_cast<NomadIndex>(m_variables.size());
 }
 
 NomadIndex CompositeType::getPropertyCount() const {
+
     return static_cast<NomadIndex>(m_properties.size());
 }
 
-NomadIndex CompositeType::getFieldIndex(const PropertyId id) const {
+NomadIndex CompositeType::getFieldIndex(const MemberVariableId id) const {
     auto index = NomadIndex{0};
-    for (const auto& property : m_properties) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto& property : m_variables) {
         if (property->getId() == id) {
             return index;
         }
@@ -209,20 +269,17 @@ NomadIndex CompositeType::getFieldIndex(const PropertyId id) const {
     return NOMAD_INVALID_INDEX;
 }
 
-NomadIndex CompositeType::getFieldOffset(const PropertyId id) const {
-    const auto* field = getProperty(id);
-    if (field == nullptr || field->asNativeProperty() != nullptr) {
+NomadIndex CompositeType::getFieldOffset(const MemberVariableId id) const {
+    const auto* field = getVariable(id);
+    if (field == nullptr) {
         throw NomadException("Cannot calculate field offset: property ID does not identify a stored field of '" +
             getTypeName() + "'");
     }
 
     auto offset = NomadIndex{0};
-    for (const auto& property : m_properties) {
+    for (const auto& property : m_variables) {
         if (property.get() == field) {
             break;
-        }
-        if (property->asNativeProperty() != nullptr) {
-            continue;
         }
         const auto size = property->getValueType()->getSize();
         if (size > std::numeric_limits<NomadIndex>::max() - offset) {
@@ -239,10 +296,7 @@ NomadIndex CompositeType::getFieldStorageSize() const {
     }
 
     auto size = NomadIndex{0};
-    for (const auto& property : m_properties) {
-        if (property->asNativeProperty() != nullptr) {
-            continue;
-        }
+    for (const auto& property : m_variables) {
         const auto fieldSize = property->getValueType()->getSize();
         if (fieldSize > std::numeric_limits<NomadIndex>::max() - size) {
             throw NomadException("Field storage size exceeds the maximum slot count at '" + property->getName() + "'");
@@ -282,11 +336,8 @@ void CompositeType::finalizeFieldLayout() {
     try {
         auto size = NomadIndex{0};
         std::vector<StoredFieldLayout> fields;
-        fields.reserve(m_properties.size());
-        for (const auto& property : m_properties) {
-            if (property->asNativeProperty() != nullptr) {
-                continue;
-            }
+        fields.reserve(m_variables.size());
+        for (const auto& property : m_variables) {
 
             const auto* type = property->getValueType();
             if (type->getStorage() == TypeStorage::Struct) {

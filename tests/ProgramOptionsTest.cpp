@@ -32,6 +32,12 @@ struct RunParameters {
     std::vector<std::string> applicationArguments;
 };
 
+struct RootParameters {
+    std::optional<std::string> projectPath;
+    std::optional<bool> assertions;
+    std::vector<std::string> applicationArguments;
+};
+
 int runArguments(const ProgramOptions& program, std::initializer_list<std::string> arguments, std::ostream& output) {
     const std::vector<std::string> tokens(arguments);
     return program.run(tokens, output);
@@ -40,6 +46,84 @@ int runArguments(const ProgramOptions& program, std::initializer_list<std::strin
 } // namespace
 
 BOOST_AUTO_TEST_SUITE(program_options)
+
+BOOST_AUTO_TEST_CASE(root_commands_bind_options_reset_state_and_generate_help_without_a_verb)
+{
+    std::ostringstream output;
+    ProgramOptions program("nomad-runtime", "Run a project");
+    RootParameters captured;
+    auto calls = 0;
+    program.addRoot<RootParameters>([&](RootParameters& parameters) {
+        captured = parameters;
+        ++calls;
+
+        return 7;
+    })
+        .addOption("project-path", "", &RootParameters::projectPath, "Project directory")
+        .addFlag("assertions", "", &RootParameters::assertions,
+            std::optional<bool>{true}, std::optional<bool>{}, "Include assertions")
+        .addFlag("no-assertions", "", &RootParameters::assertions,
+            std::optional<bool>{false}, std::optional<bool>{}, "Omit assertions")
+        .addApplicationArguments(&RootParameters::applicationArguments);
+
+    BOOST_TEST(runArguments(program, {}, output) == 7);
+    BOOST_TEST(!captured.projectPath.has_value());
+    BOOST_TEST(runArguments(program,
+        {"--project-path", "Game 日本語", "--no-assertions", "--", "", "--help", "--project-path", "elsewhere"},
+        output) == 7);
+    BOOST_REQUIRE(captured.projectPath.has_value());
+    BOOST_TEST(*captured.projectPath == "Game 日本語");
+    BOOST_REQUIRE(captured.assertions.has_value());
+    BOOST_TEST(!*captured.assertions);
+    const std::vector<std::string> application{"", "--help", "--project-path", "elsewhere"};
+    BOOST_TEST(captured.applicationArguments == application, boost::test_tools::per_element());
+    BOOST_TEST(runArguments(program, {}, output) == 7);
+    BOOST_TEST(!captured.projectPath.has_value());
+    BOOST_TEST(!captured.assertions.has_value());
+    BOOST_TEST(captured.applicationArguments.empty());
+    BOOST_TEST(runArguments(program, {"--help"}, output) == EXIT_SUCCESS);
+    BOOST_TEST(runArguments(program, {"-h"}, output) == EXIT_SUCCESS);
+    BOOST_TEST(calls == 3);
+    BOOST_TEST(output.str().starts_with("Usage: nomad-runtime [options]"));
+    BOOST_TEST(output.str().find("<verb>") == std::string::npos);
+    BOOST_TEST(output.str().find("--project-path") != std::string::npos);
+    BOOST_TEST(output.str().find("--no-assertions") != std::string::npos);
+    BOOST_CHECK_THROW(runArguments(program, {"--project-path"}, output), boost::program_options::error);
+    BOOST_CHECK_THROW(runArguments(program, {"--unknown"}, output), boost::program_options::error);
+    BOOST_CHECK_THROW(runArguments(program, {"--assertions", "--no-assertions"}, output),
+        boost::program_options::error);
+}
+
+BOOST_AUTO_TEST_CASE(unregistered_options_are_opt_in_and_do_not_hide_invalid_registered_options)
+{
+    std::ostringstream output;
+    ProgramOptions program("nomad-runtime", "Run a project");
+    RootParameters captured;
+    program.addRoot<RootParameters>([&](RootParameters& parameters) {
+        captured = parameters;
+
+        return EXIT_SUCCESS;
+    })
+        .allowUnregisteredOptions()
+        .addOption("project-path", "", &RootParameters::projectPath, "Project directory")
+        .addApplicationArguments(&RootParameters::applicationArguments);
+
+    BOOST_TEST(runArguments(program, {
+        "--module-option", "module value", "--debug", "--project-path=Game 日本語", "loose value",
+        "--", "--help", "--project-path", "--module-option"
+    }, output) == EXIT_SUCCESS);
+    BOOST_REQUIRE(captured.projectPath.has_value());
+    BOOST_TEST(*captured.projectPath == "Game 日本語");
+    const std::vector<std::string> application{"--help", "--project-path", "--module-option"};
+    BOOST_TEST(captured.applicationArguments == application, boost::test_tools::per_element());
+    BOOST_TEST(runArguments(program, {"--project-pa", "not a project option"}, output) == EXIT_SUCCESS);
+    BOOST_TEST(!captured.projectPath.has_value());
+    BOOST_TEST(captured.applicationArguments.empty());
+    BOOST_CHECK_THROW(runArguments(program, {"--module-option", "value", "--project-path"}, output),
+        boost::program_options::error);
+    BOOST_CHECK_THROW(runArguments(program, {"--project-path", "first", "--project-path", "second"}, output),
+        boost::program_options::error);
+}
 
 BOOST_AUTO_TEST_CASE(binds_members_and_resets_parameters_between_invocations)
 {
@@ -92,6 +176,11 @@ BOOST_AUTO_TEST_CASE(global_actions_stand_alone_and_do_not_leak_into_verbs)
     BOOST_CHECK_THROW(runArguments(program, {"run", "--force"}, output), boost::program_options::error);
     BOOST_CHECK_THROW(runArguments(program, {"missing"}, output), boost::program_options::error);
     BOOST_TEST(calls == 3);
+    program.addRoot<EmptyParameters>([](EmptyParameters&) { return 9; });
+    BOOST_TEST(runArguments(program, {}, output) == 9);
+    BOOST_TEST(runArguments(program, {"run"}, output) == EXIT_SUCCESS);
+    BOOST_TEST(runArguments(program, {"--version"}, output) == EXIT_SUCCESS);
+    BOOST_TEST(calls == 4);
 }
 
 BOOST_AUTO_TEST_CASE(binds_mutually_exclusive_enum_flags)
@@ -237,6 +326,9 @@ BOOST_AUTO_TEST_CASE(rejects_duplicate_and_reserved_registrations)
     BOOST_CHECK_THROW(program.addVerb<PackageParameters>("package", handler, "Duplicate"), std::invalid_argument);
     program.addGlobal("version", "v", [] { return 0; }, "Show version");
     BOOST_CHECK_THROW(program.addGlobal("verbose", "v", [] { return 0; }, "Verbose"), std::invalid_argument);
+    const auto root = [](EmptyParameters&) { return EXIT_SUCCESS; };
+    program.addRoot<EmptyParameters>(root);
+    BOOST_CHECK_THROW(program.addRoot<EmptyParameters>(root), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
 #include <vector>
@@ -36,5 +37,7 @@ private:
     std::vector<RuntimeValue> m_values;
     std::uint64_t m_structuralVersion = 0;
 };
+
+using ListObjectRef = Reference<ListObject>;
 
 } // namespace nomad

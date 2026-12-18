@@ -25,4 +25,6 @@ private:
     bool m_exhausted = false;
 };
 
+using RangeIteratorRef = Reference<RangeIterator>;
+
 } // namespace nomad

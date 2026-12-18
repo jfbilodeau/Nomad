@@ -40,12 +40,21 @@
       "type": "cmake",
       "label": "CMake: run tests",
       "command": "test",
+      "group": "test",
+      "problemMatcher": [],
+      "detail": "Run the full test set using the active CMake test preset"
+    },
+    {
+      "type": "cmake",
+      "label": "CMake: run unit tests",
+      "command": "test",
+      "preset": "${command:cmake.activeConfigurePresetName}-unit",
       "group": {
         "kind": "test",
         "isDefault": true
       },
       "problemMatcher": [],
-      "detail": "Run CTest using the active CMake test preset"
+      "detail": "Run all unit-test shards together using the matching unit-only preset"
     },
     {
       "type": "cmake",
