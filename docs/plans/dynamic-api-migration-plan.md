@@ -7840,6 +7840,41 @@ Next: review the remaining this/other.oldon and this/other.oldtrigger APIs and
 their string-named entity-event plumbing. No Nomad script callers were found.
 Discuss removal separately; do not introduce a replacement event bus.
 
+##### Completed increment: removal of oldon and oldtrigger
+
+- Removed this.oldon, other.oldon, this.oldtrigger, and other.oldtrigger without
+  compatibility aliases. Source custom events continue to use ordinary
+  delegate fields and invocation.
+- Removed their unused name-based Scene/Entity registration and dispatch
+  adapters, entity-removal registration cleanup, Game named-event queue
+  producers/handlers, and four named-event queue variants.
+- Removed the obsolete user-event category, name storage, and user-event
+  methods from EventRegistrationManager. System and mask registrations retain
+  their existing behavior, including collision enumeration.
+- Preserved callback timers and their retained closures. Queue FIFO,
+  start-of-frame deferral, requeue, and capture-lifetime tests now use live
+  scene-removal events instead of the deleted named-event variant.
+- Updated the module's removed-API assertions and public game/embedding
+  contracts, and regenerated the editor API grammar. Module source declarations
+  and retained bindings did not change.
+
+Validation:
+
+- The remaining-unit CTest baseline passed before source changes or a build.
+- Workspace MSVC builds passed for tests, compiler, CLI, and runtime.
+- Focused runtime tests passed: 13 cases / 226 assertions, including source
+  custom events, collision callbacks, system/mask registrations, queue
+  ownership/order, and Scene lifecycle behavior.
+- Three selected CTests passed: remaining, game startup, and compiler exports.
+- Real package-smoke check passed; normal and no-assertions test runs each
+  passed 10 cases / 594 expectations.
+- Game binding freshness, regenerated editor grammar, strict staged MkDocs,
+  obsolete-name checks, and whitespace checks passed.
+- No manual gameplay validation was performed.
+
+Next: agree the next Entity callback or remaining dynamic-API increment before
+implementation. This removal does not migrate system/mask callbacks or timers.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

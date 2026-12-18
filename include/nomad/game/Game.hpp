@@ -227,11 +227,6 @@ public:
     );
     void removeEntityFromScene(NomadId sceneId, NomadId entityId);
 
-    void triggerEvent(const NomadString& eventName);
-    void triggerSceneEvent(NomadId sceneId, const NomadString& eventName);
-    void triggerSceneLayerEvent(NomadId sceneId, NomadInteger layerNumber, const NomadString& eventName);
-    void triggerEntityEvent(NomadId sceneId, NomadId entityId, const NomadString& eventName, std::vector<RuntimeValue> args = {});
-    void scheduleEntityEvent(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, const NomadString& eventName);
     void scheduleEntityCallback(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, ClosureRef callback);
 
     [[nodiscard]] bool running() const;
@@ -332,15 +327,7 @@ private:
     [[nodiscard]]
     bool processGameEventCreateEntity(const GameEventCreateEntity& event);
     [[nodiscard]]
-    bool processGameEventTriggerEvent(const GameEventTriggerEvent& event) const;
-    [[nodiscard]]
     bool processGameEventRemoveEntity(const GameEventRemoveEntity& event) const;
-    [[nodiscard]]
-    bool processGameEventTriggerSceneEvent(const GameEventTriggerSceneEvent& event) const;
-    [[nodiscard]]
-    bool processGameEventTriggerSceneLayerEvent(const GameEventTriggerSceneLayerEvent& event) const;
-    [[nodiscard]]
-    bool processGameEventTriggerEntityEvent(const GameEventTriggerEntityEvent& event) const;
     [[nodiscard]]
     bool processGameEventTriggerEntityCallback(const GameEventTriggerEntityCallback& event);
 

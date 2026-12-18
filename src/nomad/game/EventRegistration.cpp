@@ -2,10 +2,6 @@
 
 #include <nomad/game/EventRegistration.hpp>
 
-#include <nomad/log/Logger.hpp>
-
-#include <nomad/script/ScriptCallable.hpp>
-
 #include <utility>
 
 namespace nomad {
@@ -13,7 +9,7 @@ namespace nomad {
 void EventRegistrationManager::registerSystemEvent(SystemEvent event, ClosureRef closure) {
     unregisterSystemEvent(event);
 
-    m_registrations.emplace_back(event, std::move(closure));
+    m_registrations.emplace_back(event, std::move(closure), 0);
 }
 
 void EventRegistrationManager::unregisterSystemEvent(SystemEvent event) {
@@ -25,41 +21,9 @@ void EventRegistrationManager::unregisterSystemEvent(SystemEvent event) {
     );
 }
 
-void EventRegistrationManager::registerUserEvent(const NomadString &name, ClosureRef closure) {
-    const auto* returnType = closure != nullptr ? closure->getFunction()->getReturnType() : nullptr;
-    unregisterUserEvent(name);
-
-    m_registrations.emplace_back(SystemEvent::User, std::move(closure), name);
-    if (returnType != nullptr && !returnType->isVoid()) {
-        log::warning(
-            "Delegate callback for '" + name + "' returns '" +
-            returnType->getTypeName() + "'; its result will be ignored"
-        );
-    }
-}
-
-void EventRegistrationManager::unregisterUserEvent(const NomadString &name) {
-    std::erase_if(
-        m_registrations,
-        [name](const EventRegistration& registration) {
-            return registration.eventId == SystemEvent::User && registration.name == name;
-        }
-    );
-}
-
 ClosureRef EventRegistrationManager::getClosureForSystemEvent(const SystemEvent event) const {
     for (const auto& registration : m_registrations) {
         if (registration.eventId == event && registration.mask == 0) {
-            return registration.closure;
-        }
-    }
-
-    return {};
-}
-
-ClosureRef EventRegistrationManager::getClosureForUserEvent(const NomadString &name) const {
-    for (const auto& registration : m_registrations) {
-        if (registration.eventId == SystemEvent::User && registration.name == name) {
             return registration.closure;
         }
     }
@@ -80,7 +44,7 @@ ClosureRef EventRegistrationManager::getClosureForMaskEvent(SystemEvent event, N
 void EventRegistrationManager::registerMaskEvent(SystemEvent event, ClosureRef closure, NomadInteger mask) {
     unregisterMaskEvent(event, mask);
 
-    m_registrations.emplace_back(event, std::move(closure), NOMAD_EMPTY_STRING, mask);
+    m_registrations.emplace_back(event, std::move(closure), mask);
 }
 
 void EventRegistrationManager::unregisterMaskEvent(SystemEvent event, NomadInteger mask) {

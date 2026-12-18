@@ -3966,10 +3966,11 @@ post-create closure. Release queued game state before destroying the Runtime.
 Custom game events use ordinary source delegate fields and invocation.
 There is no typed game dispatch packet or native typed-event registration API.
 Source broadcasts run on their calling VM without implicit game-context changes.
-Named triggering and scheduling keep their separate existing contracts.
+The legacy string-named event registration, triggering, and scheduling APIs
+are removed. Callback timers retain their existing contract.
 
-`EventRegistrationManager` registration methods accept `ClosureRef` handles.
-`getClosureForSystemEvent`, `getClosureForUserEvent`, and
+`EventRegistrationManager` manages system and mask callbacks through `ClosureRef`
+handles. `getClosureForSystemEvent` and
 `getClosureForMaskEvent` return a retained reference, or an empty reference when
 no handler is registered. Scene/entity updates, input actions, systems, and
 timers likewise retain closures rather than callable IDs.
@@ -5725,11 +5726,8 @@ The raw-result overload remains limited to scalar/reference/void results.
 Both overloads retain scalar/reference explicit arguments. Use typed interpreter
 calls for aggregate explicit arguments or for retrieving struct results.
 
-Named user-event registration warns once per registration/replacement when a
-handler returns a non-void value. Named dispatch executes the handler and
-discards its result through its type. Custom delegate fields instead follow
-ordinary assignment and invocation rules; they do not issue registration
-warnings or implicitly aggregate results.
+Custom delegate fields follow ordinary assignment and invocation rules; they
+do not issue registration warnings or implicitly aggregate results.
 
 `VirtualMachine::run(closure, rawArgumentSpan)` provides the raw closure-call
 contract on a caller-owned VM. It borrows the explicit arguments and the closure's

@@ -2,11 +2,11 @@
 
 #pragma once
 
+#include <nomad/Nomad.hpp>
+
 #include <nomad/script/Closure.hpp>
 
 #include <functional>
-#include <nomad/Nomad.hpp>
-
 #include <vector>
 
 namespace nomad {
@@ -22,13 +22,11 @@ enum class SystemEvent
     EndCollisionWith,
     EnterCamera,
     ExitCamera,
-    User = 1000,
 };
 
 struct EventRegistration {
     SystemEvent eventId;
     ClosureRef closure;
-    NomadString name;
     NomadInteger mask;
 };
 
@@ -40,15 +38,11 @@ public:
 
     void registerSystemEvent(SystemEvent event, ClosureRef closure);
     void unregisterSystemEvent(SystemEvent event);
-    void registerUserEvent(const NomadString& name, ClosureRef closure);
     void unregisterMaskEvent(SystemEvent event, NomadInteger mask);
     void registerMaskEvent(SystemEvent event, ClosureRef closure, NomadInteger mask);
-    void unregisterUserEvent(const NomadString& name);
 
     [[nodiscard]]
     ClosureRef getClosureForSystemEvent(SystemEvent event) const;
-    [[nodiscard]]
-    ClosureRef getClosureForUserEvent(const NomadString& name) const;
     [[nodiscard]]
     ClosureRef getClosureForMaskEvent(SystemEvent event, NomadInteger mask) const;
 

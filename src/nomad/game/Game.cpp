@@ -1044,58 +1044,6 @@ void Game::removeEntityFromScene(const NomadId sceneId, const NomadId entityId) 
     });
 }
 
-void Game::triggerEvent(const NomadString &eventName) {
-    m_eventQueue.push(GameEventTriggerEvent{
-        eventName
-    });
-}
-
-void Game::triggerSceneEvent(const NomadId sceneId, const NomadString &eventName) {
-    m_eventQueue.push(GameEventTriggerSceneEvent {
-        sceneId,
-        eventName
-    });
-}
-
-void Game::triggerSceneLayerEvent(const NomadId sceneId, NomadInteger layerNumber, const NomadString &eventName) {
-    m_eventQueue.push(GameEventTriggerSceneLayerEvent {
-        sceneId,
-        layerNumber,
-        eventName
-    });
-}
-
-void Game::triggerEntityEvent(const NomadId sceneId, const NomadId entityId, const NomadString &eventName, std::vector<RuntimeValue> args) {
-    m_eventQueue.push(GameEventTriggerEntityEvent {
-        sceneId,
-        entityId,
-        m_currentFrame,
-        false,
-        eventName,
-        std::move(args)
-    });
-}
-
-void Game::scheduleEntityEvent(
-    const NomadId sceneId,
-    const NomadId entityId,
-    const NomadInteger frameCount,
-    const NomadBoolean repeat,
-    const NomadString& eventName
-) {
-    m_eventQueue.push(
-        GameEventTriggerEntityEvent {
-            sceneId,
-            entityId,
-            m_currentFrame + frameCount,
-            repeat,
-            eventName,
-            {},
-        }
-    );
-}
-
-
 void Game::scheduleEntityCallback(
     const NomadId sceneId,
     const NomadId entityId,
@@ -1662,10 +1610,6 @@ void Game::processGameEvents() {
         [this](const GameEventRemoveScene& e) -> bool { return processGameEventRemoveScene(e); },
         [this](const GameEventCreateEntity& e) -> bool { return processGameEventCreateEntity(e); },
         [this](const GameEventRemoveEntity& e) -> bool { return processGameEventRemoveEntity(e); },
-        [this](const GameEventTriggerEvent& e) -> bool { return processGameEventTriggerEvent(e); },
-        [this](const GameEventTriggerSceneEvent& e) -> bool { return processGameEventTriggerSceneEvent(e); },
-        [this](const GameEventTriggerSceneLayerEvent& e) -> bool { return processGameEventTriggerSceneLayerEvent(e); },
-        [this](const GameEventTriggerEntityEvent& e) -> bool { return processGameEventTriggerEntityEvent(e); },
         [this](const GameEventTriggerEntityCallback& e) -> bool { return processGameEventTriggerEntityCallback(e); }
     };
 
@@ -1764,14 +1708,6 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
     return true;
 }
 
-bool Game::processGameEventTriggerEvent(const GameEventTriggerEvent &event) const {
-    for (const auto& scene : m_scenes) {
-        scene->dispatchEvent(event.eventName);
-    }
-
-    return true;
-}
-
 bool Game::processGameEventRemoveEntity(const GameEventRemoveEntity &event) const {
     const auto scene = getSceneById(event.sceneId);
 
@@ -1787,59 +1723,6 @@ bool Game::processGameEventRemoveEntity(const GameEventRemoveEntity &event) cons
             scene->removeEntity(entity);
         }
     }
-
-    return true;
-}
-
-bool Game::processGameEventTriggerSceneEvent(const GameEventTriggerSceneEvent &event) const {
-    const auto scene = getSceneById(event.sceneId);
-
-    if (scene == nullptr) {
-        log::error("Failed to find scene with id " + toString(event.sceneId));
-    } else {
-        scene->dispatchEvent(event.eventName);
-    }
-
-    return true;
-}
-
-bool Game::processGameEventTriggerSceneLayerEvent(const GameEventTriggerSceneLayerEvent &event) const {
-    const auto scene = getSceneById(event.sceneId);
-
-    if (scene == nullptr) {
-        log::error("Failed to find scene with id " + toString(event.sceneId));
-
-        return true;
-    }
-
-    scene->triggerEventLayer(event.eventName, event.layer);
-
-    return true;
-}
-
-bool Game::processGameEventTriggerEntityEvent(const GameEventTriggerEntityEvent &event) const {
-    const auto scene = getSceneById(event.sceneId);
-
-    if (scene == nullptr) {
-        log::error("Failed to find scene with id " + toString(event.sceneId));
-
-        return true;
-    }
-
-    const auto entity = scene->getEntityById(event.entityId);
-
-    if (entity == nullptr) {
-        log::error("Failed to find entity with id " + toString(event.entityId) + " in scene " + toString(event.sceneId));
-
-        return true;
-    }
-
-    if (event.triggerAtFrame > m_currentFrame) {
-        // Not yet ready to trigger. Re-queue
-        return false;
-    }
-
-    scene->dispatchEventForEntity(event.eventName, entity);
 
     return true;
 }

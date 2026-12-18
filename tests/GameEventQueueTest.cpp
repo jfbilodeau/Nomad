@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Jean-François Bilodeau (@jfbilodeau).
 
-#include <boost/test/unit_test.hpp>
+#include <nomad/game/GameEventQueue.hpp>
 
-#include "nomad/game/GameEventQueue.hpp"
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
-#include "nomad/script/Type.hpp"
+#include <nomad/script/Type.hpp>
+
+#include <boost/test/unit_test.hpp>
 
 #include <memory>
 #include <utility>
@@ -15,8 +16,8 @@ using namespace nomad;
 
 namespace {
 
-const NomadString& getEventName(const GameEvent& event) {
-    return std::get<GameEventTriggerEvent>(event).eventName;
+NomadId getRemovedSceneId(const GameEvent& event) {
+    return std::get<GameEventRemoveScene>(event).sceneId;
 }
 
 class TrackingType final : public ValueType {
@@ -89,24 +90,26 @@ BOOST_AUTO_TEST_CASE(game_event_queue_releases_only_its_reference_to_retained_cl
 BOOST_AUTO_TEST_CASE(game_event_queue_processes_only_start_of_frame_events)
 {
     GameEventQueue queue;
-    std::vector<NomadString> processedNames;
+    std::vector<NomadId> processedSceneIds;
 
-    queue.push(GameEventTriggerEvent{"first"});
-    queue.processFrame([&queue, &processedNames](const GameEvent& event) {
-        processedNames.push_back(getEventName(event));
-        queue.push(GameEventTriggerEvent{"second"});
+    queue.push(GameEventRemoveScene{1});
+    queue.processFrame([&queue, &processedSceneIds](const GameEvent& event) {
+        processedSceneIds.push_back(getRemovedSceneId(event));
+        queue.push(GameEventRemoveScene{2});
+
         return true;
     });
 
-    BOOST_TEST(processedNames == std::vector<NomadString>{"first"});
+    BOOST_TEST(processedSceneIds == std::vector<NomadId>{1});
     BOOST_TEST(queue.size() == 1U);
 
-    queue.processFrame([&processedNames](const GameEvent& event) {
-        processedNames.push_back(getEventName(event));
+    queue.processFrame([&processedSceneIds](const GameEvent& event) {
+        processedSceneIds.push_back(getRemovedSceneId(event));
+
         return true;
     });
 
-    BOOST_TEST(processedNames == std::vector<NomadString>({"first", "second"}));
+    BOOST_TEST(processedSceneIds == std::vector<NomadId>({1, 2}));
     BOOST_TEST(queue.empty());
 }
 
@@ -115,7 +118,7 @@ BOOST_AUTO_TEST_CASE(game_event_queue_requeues_unprocessed_events)
     GameEventQueue queue;
     auto processingAttempts = 0;
 
-    queue.push(GameEventTriggerEvent{"deferred"});
+    queue.push(GameEventRemoveScene{1});
     queue.processFrame([&processingAttempts](const GameEvent& /*event*/) {
         ++processingAttempts;
         return false;
@@ -126,7 +129,8 @@ BOOST_AUTO_TEST_CASE(game_event_queue_requeues_unprocessed_events)
 
     queue.processFrame([&processingAttempts](const GameEvent& event) {
         ++processingAttempts;
-        BOOST_TEST(getEventName(event) == "deferred");
+        BOOST_TEST(getRemovedSceneId(event) == 1);
+
         return true;
     });
 
@@ -137,18 +141,19 @@ BOOST_AUTO_TEST_CASE(game_event_queue_requeues_unprocessed_events)
 BOOST_AUTO_TEST_CASE(game_event_queue_preserves_fifo_order)
 {
     GameEventQueue queue;
-    std::vector<NomadString> processedNames;
+    std::vector<NomadId> processedSceneIds;
 
-    queue.push(GameEventTriggerEvent{"first"});
-    queue.push(GameEventTriggerEvent{"second"});
-    queue.push(GameEventTriggerEvent{"third"});
+    queue.push(GameEventRemoveScene{1});
+    queue.push(GameEventRemoveScene{2});
+    queue.push(GameEventRemoveScene{3});
 
-    queue.processFrame([&processedNames](const GameEvent& event) {
-        processedNames.push_back(getEventName(event));
+    queue.processFrame([&processedSceneIds](const GameEvent& event) {
+        processedSceneIds.push_back(getRemovedSceneId(event));
+
         return true;
     });
 
-    BOOST_TEST(processedNames == std::vector<NomadString>({"first", "second", "third"}));
+    BOOST_TEST(processedSceneIds == std::vector<NomadId>({1, 2, 3}));
     BOOST_TEST(queue.empty());
 }
 

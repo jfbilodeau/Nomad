@@ -244,8 +244,9 @@ Use the selection predicate for filtering, or query through `game.select` to
 choose entities across scenes. There is no new event queue or `entities`
 property. The old typed `this.on`, `other.on`, `scene.on`, `game.trigger`,
 `scene.trigger`, `scene.trigger.layer`, `this.trigger`, and `other.trigger` APIs
-are removed without aliases. The string-named `scene.queue` API is also removed,
-without a replacement. Existing callback timers and engine lifecycle callbacks
+are removed without aliases. The string-named `scene.queue`, `this.oldon`,
+`other.oldon`, `this.oldtrigger`, and `other.oldtrigger` APIs are also removed,
+without replacements. Existing callback timers and engine lifecycle callbacks
 keep their existing contracts.
 
 ## Selecting entities
@@ -291,8 +292,8 @@ removed by earlier predicate code encounters the ordinary invalidation error.
 The old `select`, `select.all`, `select.byName`, `select.this`, `select.count`,
 and `others.count` registrations are removed without aliases. Replace ambient
 selection/broadcast sequences with a query and a loop; use the result array's
-`count` for the number of matches. Other legacy `other` APIs are unchanged, but
-the new queries do not populate their context.
+`count` for the number of matches. Remaining legacy `other` APIs use the
+host-provided context; the new queries do not populate that context.
 
 ## Scene tile-map dimensions
 

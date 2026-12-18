@@ -4,18 +4,11 @@
 
 #include <nomad/Nomad.hpp>
 
-#include <nomad/script/Callable.hpp>
 #include <nomad/script/Closure.hpp>
 
-#include <memory>
 #include <variant>
-#include <vector>
 
 namespace nomad {
-
-// Forward declarations
-class Game;
-class RuntimeValue;
 
 struct GameEventCreateScene {
     NomadId sceneId;
@@ -44,30 +37,6 @@ struct GameEventRemoveEntity {
     NomadId sceneId;
 };
 
-struct GameEventTriggerEvent {
-    NomadString eventName;
-};
-
-struct GameEventTriggerSceneEvent {
-    NomadId sceneId;
-    NomadString eventName;
-};
-
-struct GameEventTriggerSceneLayerEvent {
-    NomadId sceneId;
-    NomadInteger layer;
-    NomadString eventName;
-};
-
-struct GameEventTriggerEntityEvent {
-    NomadId sceneId;
-    NomadId entityId;
-    NomadInteger triggerAtFrame;
-    NomadBoolean repeat;
-    NomadString eventName;
-    std::vector<RuntimeValue> arguments;
-};
-
 struct GameEventTriggerEntityCallback {
     NomadId  sceneId;
     NomadId entityId;
@@ -82,10 +51,6 @@ using GameEvent = std::variant<
     GameEventRemoveScene,
     GameEventCreateEntity,
     GameEventRemoveEntity,
-    GameEventTriggerEvent,
-    GameEventTriggerSceneEvent,
-    GameEventTriggerSceneLayerEvent,
-    GameEventTriggerEntityEvent,
     GameEventTriggerEntityCallback
 >;
 

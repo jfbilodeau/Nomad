@@ -305,10 +305,6 @@ public:
     void setVariableValue(VariableId variableId, const RuntimeValue& value);
     void getVariableValue(VariableId variableId, RuntimeValue& value) const;
 
-    void registerUserEvent(const NomadString& name, ClosureRef closure);
-    void unregisterUserEvent(const NomadString& name);
-    void triggerUserEvent(const NomadString& name);
-
     [[nodiscard]] ClosureRef getOnUpdate() const;
     void setOnUpdate(ClosureRef closure);
 

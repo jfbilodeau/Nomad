@@ -1508,22 +1508,6 @@ void Entity::getVariableValue(const VariableId variableId, RuntimeValue& value) 
     }
 }
 
-void Entity::registerUserEvent(const NomadString& name, ClosureRef closure) {
-    m_oldEvents.registerUserEvent(name, std::move(closure));
-}
-
-void Entity::unregisterUserEvent(const NomadString& name) {
-    m_oldEvents.unregisterUserEvent(name);
-}
-
-void Entity::triggerUserEvent(const NomadString &name) {
-    const auto closure = m_oldEvents.getClosureForUserEvent(name);
-
-    if (closure != nullptr) {
-        m_scene->getGame()->executeFunction(closure.get(), m_scene, this);
-    }
-}
-
 ClosureRef Entity::getOnUpdate() const {
     return m_oldEvents.getClosureForSystemEvent(SystemEvent::Update);
 }

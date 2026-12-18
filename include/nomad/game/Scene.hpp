@@ -158,19 +158,6 @@ public:
     void clearPostUpdateCallback();
     [[nodiscard]] ClosureRef getOnPostUpdateCallback() const;
 
-    // Layer events
-    void triggerEventLayer(const NomadString& name, NomadInteger layer);
-
-    // Entity events
-    void registerEntityEvent(const NomadString& name, NomadId entityId, ClosureRef closure);
-    void registerEntityEvent(DelegateId eventId, NomadId entityId, ClosureRef closure);
-    void unregisterEntityEvent(const NomadString& name, NomadId entityId);
-    void unregisterEntityFromAllEvents(NomadId entityId);
-    void triggerUserEvent(const NomadString& name, Entity* entity) const;
-
-    void dispatchEvent(const NomadString& name);
-    void dispatchEventForEntity(const NomadString& name, Entity* entity);
-
     // Entity iteration
     void forEachEntities(const std::function<void(Entity*)>& callback) const;
     void forEachEntityByLayer(NomadInteger layerIndex, const std::function<void(Entity*)>& callback) const;
@@ -229,17 +216,6 @@ private: // structs
         NomadString textId;
     };
 
-    struct Event {
-        NomadId entityId;
-        ClosureRef closure;
-    };
-
-    struct EventRegistrations {
-        // Event name
-        NomadString name;
-        std::vector<Event> registrations;
-    };
-
 private: // methods
     void initializePhysicsLayers();
 
@@ -286,9 +262,6 @@ private: // data
     NomadInteger m_tileCount = 0;
     std::vector<TileDefinition> m_tiles;
     std::vector<AnimatedTileDefinition> m_animatedTiles;
-
-    // Events
-    std::vector<EventRegistrations> m_entityEvents;
 
     ActionManager m_actionManager;
     std::vector<ActionMapping> m_actionMapping;

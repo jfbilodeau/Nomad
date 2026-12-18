@@ -858,7 +858,8 @@ end
     BOOST_TEST(runtime.getNativeFunctionId("scene.onPostUpdate").isInvalid());
     for (const auto* name : {
         "scene.on", "scene.queue", "scene.trigger", "scene.trigger.layer", "game.trigger",
-        "this.on", "other.on", "this.trigger", "other.trigger"
+        "this.on", "other.on", "this.trigger", "other.trigger",
+        "this.oldon", "other.oldon", "this.oldtrigger", "other.oldtrigger"
     }) {
         BOOST_TEST(runtime.getNativeFunctionId(name).isInvalid());
     }

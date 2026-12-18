@@ -105,52 +105,6 @@ BEGIN_ENTITY_FUNCTION(moveToThen)
     NomadDoc("Move the entity to a specified location then execute a function when destination is reached.")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(oldon)
-    [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        NomadString eventName = interpreter->getParameter(0).getStringValue();
-        const auto closure = ClosureRef(interpreter->getParameter(1).asObject<Closure>());
-        auto scene = getCurrentContext()->getScene();
-
-        BEGIN_ENTITY_BLOCK()
-
-        if (closure == nullptr) {
-            log::error("Function or function for event '" + eventName + "' not found");
-            return;
-        }
-
-        scene->registerEntityEvent(eventName, entity->getId(), closure);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("eventName", m_runtime->getStringType(), NomadParamDoc("Name of the event to listen to.")),
-        defParameter("callback", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()), NomadParamDoc("Callback function or function."))
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Assign a function or function to an event for this entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(oldtrigger)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        const auto& eventName = interpreter->getStringParameter(0)->getString();
-
-        auto scene = getCurrentContext()->getScene();
-
-        BEGIN_ENTITY_BLOCK()
-
-        scene->getGame()->triggerEntityEvent(
-            scene->getId(),
-            entity->getId(),
-            eventName
-        );
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("eventName", m_runtime->getStringType(), NomadParamDoc("Name of the event to trigger.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Trigger an event for this entity.")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(onBeginCollision)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
