@@ -34,6 +34,7 @@ open hub game
         private movingToDestination = false
         private onAnimationEnd = game.EntityCallback.empty
         private onArriveAtDestination = game.EntityCallback.empty
+        private onUpdateCallback = game.EntityCallback.empty
         private positionInvalidated = true
         private velocityInvalidated = true
 
@@ -111,6 +112,14 @@ open hub game
 
         fun moveToThen destination:PointF speed:float onArriveAtDestination:game.EntityCallback
             this.moveToThen destination.x destination.y speed onArriveAtDestination
+        end
+
+        ## Replaces the callback run between this entity's before-update and after-update systems.
+        ## It runs on Game's host VM in this entity's scene and entity context.
+        ## ---
+        ## - callback: A parameterless void callback. An empty callback disables this notification.
+        fun onUpdate callback:game.EntityCallback
+            this.onUpdateCallback = callback
         end
 
         private fun advanceAnimationCountdown

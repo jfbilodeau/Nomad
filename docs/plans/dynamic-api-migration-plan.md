@@ -7875,6 +7875,53 @@ Validation:
 Next: agree the next Entity callback or remaining dynamic-API increment before
 implementation. This removal does not migrate system/mask callbacks or timers.
 
+##### Completed increment: source-owned Entity update callbacks
+
+- Added the source-declared game.entity accessor, returning the current Entity
+  reference without selecting or changing game context. It raises a runtime
+  error when there is no current entity, including in Scene-only callbacks.
+- Added Entity.onUpdate(callback:game.EntityCallback), backed by an ordinary
+  private source field. It replaces that Entity's update callback; an empty
+  callback disables it. The existing native getOnUpdate/setOnUpdate adapters
+  share the same source state.
+- Removed this.onUpdate and other.onUpdate without compatibility aliases, and
+  removed the obsolete native Update event category. The real package-smoke
+  entity initializer now uses game.entity.onUpdate.
+- Preserved update ordering: before-update systems, active callback, then
+  after-update systems, movement, and animation. Scene updates still skip
+  paused entities. A before-update system may replace the callback for that
+  update; a callback's own replacement is used by a later update.
+- Registration leaves the current scene/entity/other context unchanged and does
+  not retain its caller VM. Delivery uses Game's host VM and the receiving
+  Entity's scene/entity context. The active closure survives replacement or
+  clearing, and removal releases stored callbacks and captures.
+- Added focused source-only storage, replacement/clearing, before-system
+  replacement, host/caller VM, context, pausing, native adapter, current-reference,
+  failure propagation, invalidation, and self-capture lifetime regressions.
+  Camera, collision, and timer callbacks are unchanged.
+- Updated observable game/embedding contracts and regenerated retained game
+  bindings and editor API data. No new delegate signature, compiler rule,
+  opcode, or event runtime was introduced.
+
+Validation:
+
+- Game storage and game startup CTest baselines passed before editing or
+  rebuilding.
+- Workspace MSVC builds passed for tests, compiler, CLI, and runtime after
+  correcting compilation errors in the new startup test.
+- Focused runtime tests passed: 9 cases / 296 assertions.
+- Six selected CTests passed: bindings, remaining, game state, game storage,
+  game startup, and compiler exports.
+- Real package-smoke check passed; normal and no-assertions test runs each
+  passed 10 cases / 594 expectations.
+- Game binding freshness, regenerated editor grammar, strict staged MkDocs,
+  obsolete-registration checks, and whitespace checks passed.
+- No manual gameplay validation was performed.
+
+Next: review the remaining native camera-entry/exit and collision callback
+slots. Confirm live usage and agree their receiver/signature contracts before
+migrating them. Callback timers remain a separate increment.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

@@ -16,14 +16,14 @@ BOOST_AUTO_TEST_CASE(event_registration_replaces_and_removes_system_events)
     const auto secondClosure = ClosureRef::adopt(new Closure(&second));
     EventRegistrationManager manager;
 
-    manager.registerSystemEvent(SystemEvent::Update, firstClosure);
-    BOOST_TEST(manager.getClosureForSystemEvent(SystemEvent::Update).get() == firstClosure.get());
+    manager.registerSystemEvent(SystemEvent::EnterCamera, firstClosure);
+    BOOST_TEST(manager.getClosureForSystemEvent(SystemEvent::EnterCamera).get() == firstClosure.get());
 
-    manager.registerSystemEvent(SystemEvent::Update, secondClosure);
-    BOOST_TEST(manager.getClosureForSystemEvent(SystemEvent::Update).get() == secondClosure.get());
+    manager.registerSystemEvent(SystemEvent::EnterCamera, secondClosure);
+    BOOST_TEST(manager.getClosureForSystemEvent(SystemEvent::EnterCamera).get() == secondClosure.get());
 
-    manager.unregisterSystemEvent(SystemEvent::Update);
-    BOOST_TEST(manager.getClosureForSystemEvent(SystemEvent::Update).get() == nullptr);
+    manager.unregisterSystemEvent(SystemEvent::EnterCamera);
+    BOOST_TEST(manager.getClosureForSystemEvent(SystemEvent::EnterCamera).get() == nullptr);
 }
 
 BOOST_AUTO_TEST_CASE(event_registration_removes_only_the_requested_mask_event)

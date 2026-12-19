@@ -49,6 +49,10 @@ open hub game
     ## The allocated scene ID. Creation and both callbacks are queued.
     foreign fun createSceneThen function:game.SceneCallback postCreateFunction:game.SceneCallback return int
 
+    ## Returns the current entity.
+    ## Raises a runtime error outside an entity context.
+    foreign fun entity return game.Entity
+
     ## Returns true if this function is executing in a scene.
     foreign fun isInScene return bool
 

@@ -4237,11 +4237,33 @@ disabled and native getters return an empty `ClosureRef`. Generated callers use
 Registration does not select a Scene or retain its caller VM. Scene updates
 execute callbacks on Game's host VM through the existing context-selection
 path. Pre-update precedes entity updates; post-update follows entities,
-physics, camera, due scheduled notifications, and layer ordering, before the
+physics, camera, and layer ordering, before the
 frame increment. The former native pre-update getter incorrectly read the
 post-update slot; this is corrected. Active callback references survive
 replacement, and native Scene removal clears stored callbacks/captures.
 See [Scene lifecycle callbacks](nomad-game.md#scene-lifecycle-callbacks).
+
+Entity update registration uses the source
+`onUpdate(callback:game.EntityCallback)` method. Native hosts can keep using
+`Entity::setOnUpdate` and `getOnUpdate`; they share the callback selected by
+source registration. Empty callbacks disable the notification, and the native
+getter returns an empty `ClosureRef`. Generated callers use
+`game_Entity::invokeOnUpdate(machine, callback)`.
+
+The source `game.entity` function returns the current Entity reference and raises
+`There is no current entity` when no entity is selected. Native hosts can use
+`Game::entity(machine)`, and generated callers use
+`gameHub::invokeEntity(machine)`. Like `game.scene`, the accessor does not select
+or change execution context and requires the source declarations and an active
+native Game hub.
+
+Registration does not retain its caller VM. Entity updates invoke the active
+callback on the host VM between before-update and after-update systems, in the
+receiving Entity's scene/entity context. Paused entities are skipped by Scene
+updates. Callback replacement affects later updates; replacement by a
+before-update system affects that same update. Active callbacks remain retained
+through self-replacement, and Entity removal releases stored captures.
+See [Entity update callbacks](nomad-game.md#entity-update-callbacks).
 
 `game.select` and `game.Scene.select` accept the source
 `game.SelectPredicate(entity:game.Entity) -> bool` signature and return the

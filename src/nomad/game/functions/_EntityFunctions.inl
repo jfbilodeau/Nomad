@@ -269,27 +269,6 @@ BEGIN_ENTITY_FUNCTION(onTimer)
     NomadDoc("Assign a function or function to be called after a timer expires.")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(onUpdate)
-    [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());
-
-        BEGIN_ENTITY_BLOCK()
-
-        if (closure == nullptr) {
-            log::error("Function for update event not found");
-            return;
-        }
-
-        entity->setOnUpdate(closure);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("callback", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()), NomadParamDoc("Callback function or function."))
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Assign a function to the update event for this entity. Called every frame (update).")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(playAnimation)
     [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
         const auto& variant = interpreter->getStringParameter(0)->getString();

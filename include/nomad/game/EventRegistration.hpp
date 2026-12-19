@@ -13,8 +13,7 @@ namespace nomad {
 
 enum class SystemEvent
 {
-    Update = 1,
-    PostUpdate,
+    PostUpdate = 1,
     Render,
     BeginCollision,
     EndCollision,

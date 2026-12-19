@@ -199,6 +199,40 @@ callbacks and captures. The pre-update routing bug is corrected: registering
 only a pre callback now runs it, and post callbacks no longer also run in the
 pre-update slot.
 
+## Entity update callbacks
+
+Use `game.entity` to obtain the current Entity, or keep an explicit Entity
+reference. Repeated reads in the same entity context return the same reference.
+Reading `game.entity` outside an entity context raises a runtime error, including
+inside a Scene callback that has no current entity.
+
+```nomad
+game.entity.onUpdate fun
+    game.entity.x = game.entity.x + 1.0
+end
+```
+
+`onUpdate` accepts a parameterless `game.EntityCallback` and replaces that
+Entity's previous update callback. Pass `game.EntityCallback.empty` to disable
+it. Registration does not change the current scene/entity context, and captures
+remain available after the registration call returns.
+
+The callback runs on Game's host VM in the receiving Entity's scene/entity
+context, between its before-update and after-update systems, before movement and
+animation updates. Scene updates skip paused entities. Existing non-restoring
+Game execution-context rules still apply.
+
+The active callback completes even if it replaces or clears itself. A replacement
+is used on the next Entity update; a callback installed by a before-update system
+can run in the same update. Failures propagate and prevent the remaining Entity
+and Scene update phases from running; prior side effects are not rolled back.
+Entity removal releases the stored callback and its captures.
+
+The old `this.onUpdate` and `other.onUpdate` globals are removed without aliases.
+Use `game.entity.onUpdate` for the current Entity. For multiple entities, query
+with `game.select` or `scene.select` and register through each explicit receiver.
+Camera, collision, and timer callbacks are unchanged.
+
 ## Custom events
 
 `game.Scene` and `game.Entity` are open classes. Ordinary application code can

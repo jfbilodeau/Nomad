@@ -7,6 +7,7 @@
 #include <nomad/game/Canvas.hpp>
 #include <nomad/game/Color.hpp>
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
@@ -778,6 +779,167 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_does_not_allow_direct_scene_construc
     }));
 }
 
+BOOST_AUTO_TEST_CASE(source_entity_update_callbacks_preserve_update_phases_and_host_execution) {
+    const TestDirectory directory("nomad_source_entity_update");
+    writeTextCatalogue(directory);
+    directory.write("scripts/main.nomad", R"nomad(
+fun installEntityUpdate target:game.Entity label:string
+    target.onUpdate fun
+        assert game.entity.id == target.id
+        observeEntityPhase 2 label
+    end
+    label = "changed after registration"
+end
+fun beforeEntityUpdate
+    observeEntityPhase 1 "before"
+end
+fun afterEntityUpdate
+    observeEntityPhase 3 "after"
+end
+fun currentEntityReference
+    return game.entity
+end
+fun clearCurrentEntityUpdate
+    game.entity.onUpdate game.EntityCallback.empty
+end
+)nomad");
+    selectDummyDrivers();
+    const auto host = createGameHost(directory);
+    auto& runtime = *host->getRuntime();
+    auto* machine = host->getVirtualMachine();
+    auto& game = generated::game::GameHubInstance<Game>::getInstance(runtime).getNative();
+    Scene* updatedScene = nullptr;
+    Entity* updatedEntity = nullptr;
+    auto expectedX = NomadFloat{0.0f};
+    std::vector<NomadInteger> stages;
+    std::vector<NomadInteger> frames;
+    std::vector<NomadString> labels;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "observeEntityPhase",
+        [&](VirtualMachine* active) {
+            BOOST_TEST(active == machine);
+            BOOST_TEST(game.getCurrentContext()->getScene() == updatedScene);
+            BOOST_TEST(game.getCurrentContext()->getThisEntity() == updatedEntity);
+            BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
+            BOOST_TEST(updatedEntity->getX() == expectedX);
+            stages.push_back(active->getIntegerParameter(0));
+            frames.push_back(updatedScene->getFrameNumber());
+            labels.push_back(active->getStringParameter(1)->getString());
+        },
+        {
+            defParameter("stage", runtime.getIntegerType(), ""),
+            defParameter("label", runtime.getStringType(), "")
+        },
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    const auto compilation = host->compileProject();
+    BOOST_REQUIRE_MESSAGE(
+        compilation.succeeded(),
+        (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
+    );
+    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* method = type->getMethod("onUpdate");
+    BOOST_REQUIRE(method != nullptr);
+    BOOST_REQUIRE(method->asScriptMethod() != nullptr);
+    BOOST_REQUIRE(method->getParameters().size() == 1U);
+    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("game.EntityCallback"));
+    BOOST_TEST(runtime.getNativeFunctionId("this.onUpdate").isInvalid());
+    BOOST_TEST(runtime.getNativeFunctionId("other.onUpdate").isInvalid());
+    runtime.initializeScripts();
+    game.setVirtualMachine(*machine);
+    {
+        auto first = std::make_unique<Scene>(&game, 1);
+        Scene second(&game, 2);
+        first->addEntity(std::make_unique<Entity>(
+            *first,
+            game.getEntityVariables(),
+            7,
+            0.0f,
+            0.0f,
+            0
+        ));
+        Entity secondEntity(second, game.getEntityVariables(), 7, 0.0f, 0.0f, 0);
+        updatedScene = first.get();
+        updatedEntity = first->getEntityById(7);
+        updatedEntity->setVelocity(1.0f, 0.0f);
+        updatedEntity->addSystemBeforeUpdate(
+            "before",
+            machine->createClosure(&runtime, runtime.getScriptFunctionId("beforeEntityUpdate"))
+        );
+        updatedEntity->addSystemAfterUpdate(
+            "after",
+            machine->createClosure(&runtime, runtime.getScriptFunctionId("afterEntityUpdate"))
+        );
+        BOOST_TEST(updatedEntity->getOnUpdate().get() == nullptr);
+        game.getCurrentContext()->reset(&second, &secondEntity);
+        game.getCurrentContext()->addOtherEntity(updatedEntity);
+        {
+            VirtualMachine caller(&runtime);
+            const Interpreter interpreter(caller);
+            const auto current = interpreter.runFunction(
+                runtime.getScriptFunctionId("currentEntityReference"),
+                {}
+            );
+            const auto alias = interpreter.runFunction(
+                runtime.getScriptFunctionId("currentEntityReference"),
+                {}
+            );
+            BOOST_TEST(current.getValue().getObjectValue() == secondEntity.getEntityObject());
+            BOOST_TEST(alias.getValue().getObjectValue() == current.getValue().getObjectValue());
+            const generated::game::game_Entity target(caller, updatedEntity->getEntityObject());
+            const std::array arguments{
+                target.toValue(caller),
+                makeBindingStringValue(*runtime.getStringType(), "registration snapshot")
+            };
+            (void)interpreter.runFunction(runtime.getScriptFunctionId("installEntityUpdate"), arguments);
+        }
+
+        BOOST_TEST(game.getCurrentContext()->getScene() == &second);
+        BOOST_TEST(game.getCurrentContext()->getThisEntity() == &secondEntity);
+        BOOST_TEST(game.getCurrentContext()->getFirstOtherEntity() == updatedEntity);
+        BOOST_TEST(secondEntity.getOnUpdate().get() == nullptr);
+        first->update(&game);
+        BOOST_TEST(updatedEntity->getX() == 1.0f);
+        expectedX = 1.0f;
+        first->update(&game);
+        BOOST_TEST(updatedEntity->getX() == 2.0f);
+        BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 3, 1, 2, 3}), boost::test_tools::per_element());
+        BOOST_TEST(frames == std::vector<NomadInteger>({0, 0, 0, 1, 1, 1}), boost::test_tools::per_element());
+        BOOST_TEST(labels == std::vector<NomadString>({
+            "before", "registration snapshot", "after", "before", "registration snapshot", "after"
+        }), boost::test_tools::per_element());
+        stages.clear();
+        updatedEntity->pause();
+        first->update(&game);
+        BOOST_TEST(stages.empty());
+        updatedEntity->unpause();
+        generated::game::game_Entity retained(*machine, updatedEntity->getEntityObject());
+        const Interpreter interpreter(*machine);
+        (void)interpreter.runFunction(runtime.getScriptFunctionId("clearCurrentEntityUpdate"), {});
+        BOOST_TEST(updatedEntity->getOnUpdate().get() == nullptr);
+        expectedX = updatedEntity->getX();
+        first->update(&game);
+        BOOST_TEST(stages == std::vector<NomadInteger>({1, 3}), boost::test_tools::per_element());
+        for (auto* contextScene : {static_cast<Scene*>(nullptr), &second}) {
+            game.getCurrentContext()->reset(contextScene, nullptr);
+            BOOST_CHECK_EXCEPTION(
+                (void)interpreter.runFunction(runtime.getScriptFunctionId("currentEntityReference"), {}),
+                NomadException,
+                [](const NomadException& error) {
+                    return NomadStringView(error.what()).find("There is no current entity") != NomadStringView::npos;
+                }
+            );
+        }
+
+        first.reset();
+        const generated::game::game_EntityCallback empty(*machine);
+        BOOST_CHECK_THROW(retained.invokeOnUpdate(*machine, empty), NomadException);
+    }
+
+    game.getCurrentContext()->reset(nullptr, nullptr);
+}
+
 BOOST_AUTO_TEST_CASE(source_scene_lifecycle_callbacks_preserve_update_phases_and_host_execution) {
     const TestDirectory directory("nomad_source_scene_lifecycle");
     writeTextCatalogue(directory);
@@ -858,7 +1020,7 @@ end
     BOOST_TEST(runtime.getNativeFunctionId("scene.onPostUpdate").isInvalid());
     for (const auto* name : {
         "scene.on", "scene.queue", "scene.trigger", "scene.trigger.layer", "game.trigger",
-        "this.on", "other.on", "this.trigger", "other.trigger",
+        "this.on", "other.on", "this.trigger", "other.trigger", "this.onUpdate", "other.onUpdate",
         "this.oldon", "other.oldon", "this.oldtrigger", "other.oldtrigger"
     }) {
         BOOST_TEST(runtime.getNativeFunctionId(name).isInvalid());

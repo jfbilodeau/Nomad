@@ -1198,6 +1198,174 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     );
 }
 
+BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_replace_clear_and_propagate_errors) {
+    auto game = createGame();
+    std::vector<NomadInteger> stages;
+    Entity* firstEntity = nullptr;
+    Entity* secondEntity = nullptr;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "recordEntityUpdate",
+        [&](VirtualMachine* active) {
+            const auto stage = active->getIntegerParameter(0);
+            const auto* expected = stage == 9 ? secondEntity : firstEntity;
+            BOOST_TEST(active == virtualMachine.get());
+            BOOST_TEST(game->getCurrentContext()->getScene() == expected->getScene());
+            BOOST_TEST(game->getCurrentContext()->getThisEntity() == expected);
+            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
+            stages.push_back(stage);
+            if (stage == 80) {
+                active->fault("Expected Entity update failure");
+            }
+        },
+        {defParameter("stage", runtime.getIntegerType(), "")},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile("replacingEntityUpdate", R"nomad(
+fun installReplacingEntityUpdate target:game.Entity
+    target.onUpdate fun
+        recordEntityUpdate 1
+        target.onUpdate fun
+            recordEntityUpdate 2
+            target.onUpdate game.EntityCallback.empty
+            recordEntityUpdate 3
+        end
+        recordEntityUpdate 4
+    end
+end
+fun keepEntityUpdate callback:game.EntityCallback
+    return callback
+end
+fun beforeReplacingEntityUpdate target:game.Entity
+    return keepEntityUpdate fun
+        recordEntityUpdate 6
+        target.onUpdate fun
+            recordEntityUpdate 5
+        end
+    end
+end
+fun nativeEntityUpdate
+    recordEntityUpdate 9
+end
+fun failingEntityUpdate
+    recordEntityUpdate 80
+end
+fun afterEntityFailure
+    recordEntityUpdate 7
+end
+)nomad");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    auto first = std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    firstEntity = first.get();
+    secondEntity = &second;
+    scene.addEntity(std::move(first));
+    const generated::game::game_Entity target(*virtualMachine, firstEntity->getEntityObject());
+    const auto reference = target.toValue(*virtualMachine);
+    const Interpreter interpreter(*virtualMachine);
+    (void)interpreter.runFunction(
+        runtime.getScriptFunctionId("installReplacingEntityUpdate"),
+        {&reference, 1}
+    );
+    firstEntity->update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 4}), boost::test_tools::per_element());
+    firstEntity->update(&scene);
+    firstEntity->update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 4, 2, 3}), boost::test_tools::per_element());
+    BOOST_TEST(firstEntity->getOnUpdate().get() == nullptr);
+    const auto before = interpreter.runFunction(
+        runtime.getScriptFunctionId("beforeReplacingEntityUpdate"),
+        {&reference, 1}
+    );
+    firstEntity->addSystemBeforeUpdate("replace", ClosureRef(before.getValue().asObject<Closure>()));
+    firstEntity->update(&scene);
+    BOOST_TEST(stages == std::vector<NomadInteger>({1, 4, 2, 3, 6, 5}), boost::test_tools::per_element());
+    firstEntity->removeSystem("replace");
+    firstEntity->setOnUpdate({});
+    second.setOnUpdate(virtualMachine->createClosure(
+        &runtime,
+        runtime.getScriptFunctionId("nativeEntityUpdate")
+    ));
+    second.update(&scene);
+    BOOST_TEST(stages.back() == 9);
+    second.setOnUpdate({});
+    second.update(&scene);
+    BOOST_TEST(stages.back() == 9);
+    firstEntity->setOnUpdate(virtualMachine->createClosure(
+        &runtime,
+        runtime.getScriptFunctionId("failingEntityUpdate")
+    ));
+    firstEntity->addSystemAfterUpdate(
+        "after",
+        virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("afterEntityFailure"))
+    );
+    const auto frame = scene.getFrameNumber();
+    BOOST_CHECK_EXCEPTION(
+        scene.update(game.get()),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadStringView(error.what()).find("Expected Entity update failure") != NomadStringView::npos;
+        }
+    );
+    BOOST_TEST(scene.getFrameNumber() == frame);
+    BOOST_TEST(stages.back() == 80);
+    BOOST_TEST(std::ranges::count(stages, NomadInteger{7}) == 0);
+    game->getCurrentContext()->reset(nullptr, nullptr);
+}
+
+BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_use_source_storage_and_release_self_captures) {
+    auto game = createGame();
+    compileObjectScript(
+        "game.Entity",
+        "entities.updateStorage",
+        "class EntityUpdateCounter\ncount = 0\nend\n"
+        "this.updateCounter = new EntityUpdateCounter\n"
+        "fun createUpdateState\n"
+        "target = new game.Entity 73 0.0 0.0\ncounter = new EntityUpdateCounter\n"
+        "target.updateCounter = counter\n"
+        "target.onUpdate fun\ncounter.count = counter.count + 1\nend\n"
+        "return target\nend\n"
+        "fun invokeStoredUpdate\n"
+        "game.EntityCallback.invoke this.onUpdateCallback\nreturn this.updateCounter.count\nend\n"
+        "fun retainUpdateOwner\n"
+        "owner = this\ncounter = new EntityUpdateCounter\nthis.updateCounter = counter\n"
+        "this.onUpdate fun\nassert owner.id > 0\ncounter.count = counter.count + 1\nend\nend"
+    );
+    runtime.initializeScripts();
+    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto create = runtime.resolveMethod(type, "createUpdateState", {});
+    const auto invoke = runtime.resolveMethod(type, "invokeStoredUpdate", {});
+    const auto retain = runtime.resolveMethod(type, "retainUpdateOwner", {});
+    BOOST_REQUIRE(create.isResolved());
+    BOOST_REQUIRE(invoke.isResolved());
+    BOOST_REQUIRE(retain.isResolved());
+    const Interpreter interpreter(*virtualMachine);
+    {
+        const auto value = interpreter.runFunction(create.id, {});
+        BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
+        BOOST_TEST(interpreter.runObjectMethod(value, invoke.id, {}).getValue().getIntegerValue() == 1);
+        BOOST_TEST(interpreter.runObjectMethod(value, invoke.id, {}).getValue().getIntegerValue() == 2);
+    }
+
+    Scene scene(game.get(), 1);
+    const auto objectsBeforeEntity = Runtime::getObjectCount();
+    {
+        auto entity = std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+        const generated::game::game_Entity retained(*virtualMachine, entity->getEntityObject());
+        const auto reference = retained.toValue(*virtualMachine);
+        (void)interpreter.runObjectMethod(reference, retain.id, {});
+        BOOST_TEST(entity->getOnUpdate().get() != nullptr);
+        entity->update(&scene);
+        entity.reset();
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeEntity + 1);
+        BOOST_CHECK_THROW((void)retained.getOnUpdateCallback(*virtualMachine), NomadException);
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBeforeEntity);
+    game->getCurrentContext()->reset(nullptr, nullptr);
+}
+
 BOOST_AUTO_TEST_CASE(native_scene_lifecycle_callbacks_replace_clear_and_propagate_errors) {
     auto* game = createHubOwnedGame();
     std::vector<NomadInteger> stages;

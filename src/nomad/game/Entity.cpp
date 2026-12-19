@@ -63,7 +63,7 @@ void Entity::update(const Scene* scene) {
     // Run system functions
     executeSystemsBeforeUpdate();
 
-    const auto updateClosure = m_oldEvents.getClosureForSystemEvent(SystemEvent::Update);
+    const auto updateClosure = getOnUpdate();
 
     if (updateClosure != nullptr) {
         game->executeFunction(updateClosure.get(), m_scene, this);
@@ -1509,11 +1509,23 @@ void Entity::getVariableValue(const VariableId variableId, RuntimeValue& value) 
 }
 
 ClosureRef Entity::getOnUpdate() const {
-    return m_oldEvents.getClosureForSystemEvent(SystemEvent::Update);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::game_Entity object(machine, m_entityObject.get());
+    const auto callback = object.getOnUpdateCallback(machine).getClosure();
+    if (callback != nullptr && callback->isEmpty()) {
+        return {};
+    }
+
+    return callback;
 }
 
 void Entity::setOnUpdate(ClosureRef closure) {
-    m_oldEvents.registerSystemEvent(SystemEvent::Update, std::move(closure));
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::game_Entity object(machine, m_entityObject.get());
+    object.invokeOnUpdate(
+        machine,
+        generated::game::game_EntityCallback(machine, std::move(closure))
+    );
 }
 
 void Entity::setOnBeginCollision(ClosureRef closure) {

@@ -3,6 +3,7 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/EntityObject.hpp>
 #include <nomad/game/EntitySelection.hpp>
 #include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
@@ -54,6 +55,15 @@ NomadInteger Game::createSceneThen(
     const auto& functionName = initClosure->getFunction()->getQualifiedName();
 
     return createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
+}
+
+generated::game::game_Entity Game::entity(VirtualMachine& machine) {
+    auto* currentEntity = getCurrentContext()->getThisEntity();
+    if (currentEntity == nullptr) {
+        machine.fault("There is no current entity");
+    }
+
+    return generated::game::game_Entity(machine, currentEntity->getEntityObject());
 }
 
 generated::game::game_Scene Game::scene(VirtualMachine& machine) {
