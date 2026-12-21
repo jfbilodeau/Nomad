@@ -124,7 +124,13 @@ std::unique_ptr<Expression> parseNewExpression(CompilerContext* context, ScriptC
     ArgumentList* arguments,
     bool allowOmittedArguments = false
 );
-[[nodiscard]] CallableId parseCallbackParameter(CompilerContext* context, ScriptCallableBase* function, Tokenizer* tokens, const FunctionType* callbackType);
+[[nodiscard]] CallableId parseCallbackParameter(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const FunctionType* callbackType,
+    VariableId boundReceiver = VariableId::INVALID
+);
 std::unique_ptr<Argument> parseExpressionArgument(
     CompilerContext* context,
     const Type* argumentType,

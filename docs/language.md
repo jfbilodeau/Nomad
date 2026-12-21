@@ -2132,6 +2132,59 @@ The free-function and hub-function overload restrictions above are unchanged.
 Foreign and native constructor overloads follow the same callback-tail rule.
 Native methods retain their existing overload restrictions.
 
+### Binding a callback receiver
+
+Use `bind receiver callback` in a callback argument position to retain an
+explicit receiver for a named method, inline `fun`, or `then` continuation:
+
+```nomad
+delegate Measure value:int return int
+
+class Counter
+    number = 40
+
+    fun add value:int
+        return this.number + value
+    end
+end
+
+fun keep callback:Measure
+    return callback
+end
+
+counter = new Counter
+callback = keep bind counter add
+inline = keep bind counter fun value
+    return this.number + value
+end
+
+assert (Measure.invoke 2 callback) == 42
+assert (Measure.invoke 3 inline) == 43
+```
+
+The entire binding is one callback argument. The receiver is evaluated once
+when the callback is created; binding does not execute the method or callback
+body. The method name is unqualified and is selected using the expected
+delegate's parameter types. Its return type must also match. Use parentheses
+around a compound receiver expression, such as `bind (makeCounter 40) add`.
+
+`bind this add` retains the enclosing method's lexical receiver. With an inline
+body, `this` refers to the explicitly bound receiver; other surrounding locals
+and parameters retain their normal capture semantics. Ordinary callbacks
+without `bind` keep their existing lexical receiver behavior and access rights.
+Binding a receiver does not grant access to its private members.
+
+Class receivers remain shared references. Struct receivers are captured value
+snapshots, with reference-valued fields still shared. Nested callbacks may
+capture the bound `this` normally. Later invocation supplies only the delegate's
+ordinary arguments, followed by the callback value.
+
+`bind receiver then value` retains the existing continuation behavior: `then`
+consumes the remaining function body and must be the last callback argument.
+`bind` is contextual in callback positions, not an implicit member on objects
+or functions. Creating these callbacks requires compiled source; existing
+callback values can still be passed and invoked through the interpreter.
+
 ```nomad
 fun afterCreateScene
     print "scene created!"

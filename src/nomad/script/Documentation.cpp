@@ -989,6 +989,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     std::vector<NomadString> statements;
     compiler->getRegisteredStatements(statements);
     controlWords.insert(controlWords.end(), statements.begin(), statements.end());
+    controlWords.push_back("bind");
     repository["keywords"] = createPatternRepositoryEntry(
         createMatchPattern("keyword.control.nomad", createWordPattern(controlWords))
     );

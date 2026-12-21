@@ -7918,9 +7918,216 @@ Validation:
   obsolete-registration checks, and whitespace checks passed.
 - No manual gameplay validation was performed.
 
-Next: review the remaining native camera-entry/exit and collision callback
-slots. Confirm live usage and agree their receiver/signature contracts before
-migrating them. Callback timers remain a separate increment.
+Further camera-entry/exit and collision callback migration is paused while
+settling the receiver-delegate and entity-initialization design below. Those
+callbacks and timers remain separate increments.
+
+##### Approved direction: class-owned receiver delegates (not implemented)
+
+The next design removes the need for an ambient current Entity. Ordinary
+methods use their lexical this receiver, and callbacks retain their receivers
+through the existing closure/capture wiring. The recently added game.entity
+accessor is a bridge for legacy scripts, not the intended final model.
+
+A receiver-aware delegate is declared in the context of its owning class:
+
+```nomad
+class MyClass
+    delegate MyDelegate p:string return int
+end
+```
+
+Its qualified name is MyClass.MyDelegate, and its required receiver type is
+implicitly MyClass. This replaces the earlier proposal to declare an explicit
+this:Type parameter in a global delegate signature.
+
+An equivalent external declaration is permitted only when the owning class
+is open:
+
+```nomad
+open class MyClass
+end
+
+delegate MyClass.MyDelegate p:string return int
+```
+
+These are alternative declaration forms, not repeated declarations of the same
+class or delegate. The owning class must exist, and normal declaration/name
+conflict rules continue to apply.
+
+Agreed declaration and binding rules:
+
+- Class-owned delegates imply the owner's receiver type. Declarations inside
+  either open or closed classes are allowed; external declarations require an
+  open class. Global and hub delegates remain receiverless.
+- A delegate declaration creates signature metadata, not an instance or an
+  event field. A stored callback remains an ordinary field, for example
+  myEvent = MyClass.MyDelegate.empty.
+- Instance methods match the delegate's ordinary parameters and return type;
+  their this receiver is implicit rather than a formal method parameter.
+  The illustrative b1 method must accept a string and return an int.
+- Method binding uses the explicit expression bind receiver callback.
+  register bind this b1 uses lexical this; register bind instance b1 resolves b1
+  on the supplied instance. The whole binding expression produces one bound
+  callback argument, not separate arguments passed to register.
+- bind receiver fun and bind receiver then use ordinary inline callback bodies,
+  with the supplied receiver as their this. Other lexical captures retain their
+  existing behavior. Ordinary callbacks without bind retain their current
+  lexical receiver rules.
+- then still consumes the remainder of its enclosing function body and becomes
+  its own callback. The registration examples are alternatives, not sequential
+  code after a then continuation.
+- Implicit receivers come from lexical this, never from Game's current-entity
+  selection. Receiver typing or delegate ownership must not grant additional
+  private-member access to callback code declared elsewhere.
+
+Approved binding syntax:
+
+```nomad
+register bind this b1
+register bind instance b1
+
+register bind instance fun value
+    return this.b1 value
+end
+
+register bind instance then value
+return this.b1 value
+```
+
+The receiver is evaluated once and retained through existing closure captures.
+Binding does not execute the method or callback body. The expected delegate
+signature selects and checks the method's ordinary parameters and return type.
+Later bound invocation supplies those ordinary arguments, not the receiver
+again.
+
+This syntax supersedes the unmarked register instance b1 and qualified
+fun instance.b1 proposals. It requires neither a new operator nor synthetic
+bind members on objects or functions. bind is a binding expression, not a
+bound-type modifier. It does not resolve the separate static type notation for
+bound and unbound values.
+
+Bound and unbound forms remain distinct:
+
+- An unbound callback requires a receiver at invocation, with the shape
+  (receiver, p) -> int.
+- A bound callback retains its receiver when formed, with the shape
+  (p) -> int.
+- The owning class identifies the receiver type, not the receiver instance.
+  Declaring a class-owned delegate does not bind an object automatically.
+- Both forms reuse Closure, existing capture propagation and typed ownership,
+  and ordinary argument/call paths. A bound receiver is an existing retained
+  capture; an unbound receiver is an invocation argument. Do not introduce a
+  parallel callable object, capture store, execution runtime, game-specific
+  compiler rule, or specialized VM instruction.
+- Where method adaptation is necessary, use ordinary generated callable
+  adapters and existing method invocation rather than a second binding
+  lifecycle.
+
+Remaining decisions before implementation:
+
+- Choose the static type spelling for bound and unbound values, including which
+  form a parameter annotated MyClass.MyDelegate accepts.
+- Complete the method-binding contract for unbound references and any
+  compound receiver expressions. Bound method binding uses the approved bind
+  expression and expected delegate signature. Preserve existing auto-static
+  method behavior unless a change is separately agreed.
+- Settle invocation spelling: retain the existing namespace invoke API or
+  approve the proposed instance trigger form, and define any implicit receiver
+  use for unbound invocation without introducing ambient state.
+- Settle entity initialization and post-create callbacks. The new Entity does
+  not exist when a queued request is made, so an initializer cannot already
+  capture it. Agree when an unbound initializer is bound or invoked with the
+  newly allocated Entity, and what an Entity-valued return would mean. Do not
+  silently replace the created object or rebind an ordinary captured receiver.
+
+Reviewable implementation sequence:
+
+1. Agree the remaining type/invocation contract, then add generic class-owned
+   delegate declarations and owner/signature metadata. Verify both declaration
+   forms, closed-class external rejection, name conflicts, ordinary delegate
+   compatibility, and unchanged access rules; stop for review.
+2. Add bind receiver callback for named methods and inline fun/then callbacks,
+   using existing closures and captures. Verify one-time receiver evaluation,
+   no method execution during binding, fun/then behavior, overloads, retained
+   captures, unchanged ordinary callbacks, and the agreed distinct bound/unbound
+   invocation; stop for review. The binding expression is implemented for
+   existing delegate signatures in the independent increment below; class-owned
+   and unbound type forms remain to be agreed and implemented.
+3. Migrate Entity creation and initialization onto the validated mechanism,
+   preserving the agreed creation timing and lifetime contracts. Migrate
+   remaining ambient this/other consumers before removing game.entity and
+   current-entity execution state; stop for review.
+
+Use the regular Nomad compiler/runtime for behavioral tests, focused host tests
+for declaration/ownership contracts, and existing build and generated-binding
+checks where affected. No separate test runtime or duplicate event bus is
+approved. This plan update records the agreed direction only; it does not
+authorize autonomous execution of the full sequence.
+
+##### Completed independent increment: bind receiver callback
+
+Implemented the approved binding expression with existing ordinary delegate
+signatures, independently of the unresolved bound/unbound type notation:
+
+```nomad
+register bind this b1
+register bind instance b1
+register bind instance fun value
+    return this.b1 value
+end
+```
+
+- Named methods, inline fun callbacks, and then continuations form one callback
+  argument. Binding evaluates the receiver once and retains it, without executing
+  the method or callback body.
+- Named methods are selected through ordinary method resolution using the
+  expected delegate's parameters; the return type must also match. Bound
+  invocation uses the existing namespace invoke API with only the delegate's
+  ordinary arguments and the callback last.
+- Inline bodies use the explicitly bound receiver as this. Other captures keep
+  their lexical meaning; callbacks without bind retain their existing receiver
+  behavior. Normal private-member access rules are unchanged.
+- Class receivers remain shared references; struct receivers are captured
+  snapshots. Nested callbacks use the existing capture propagation.
+- The compiler uses ordinary generated callback functions, existing
+  InlineCallbackArgument/method-call paths, and existing Closure/CaptureSource
+  storage. No new executable representation, capture store, VM instruction,
+  game-specific state, or synthetic object/function bind member was introduced.
+- Receiver capture types may be unresolved during parsing and are completed
+  during inference. Existing non-null capture identity/type invariants remain.
+- bind is contextual in compiled callback positions. Compound receiver
+  expressions use parentheses. then retains its existing body-consumption and
+  final-callback rules.
+- Added normal Nomad cases for one-time binding, independent loop receivers,
+  inline/then/nested captures, and unchanged lexical callbacks. Focused host
+  regressions cover deferred invocation after creator return, overloads,
+  native methods, complete and empty struct arguments/results, struct receiver
+  snapshots, ownership, invalid receivers/signatures, and private access.
+- Updated the language guide, scoped language instructions, and generated
+  editor syntax highlighting.
+
+Validation:
+
+- The language CTest baseline passed before editing or an explicit build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Focused binding regressions passed: 4 cases / 21 host assertions, with
+  additional source assertions exercised through the regular VM.
+- The regular Nomad harness passed 141 cases / 644 expectations in both normal
+  and no-assertions modes.
+- Six selected CTests passed: language, remaining, bindings, tooling, compiler
+  exports, and LSP process. Remaining/compiler-export checks also passed after
+  refreshing syntax highlighting.
+- Real package-smoke check passed; normal and no-assertions test runs each
+  passed 10 cases / 594 expectations.
+- Retained game binding freshness and regenerated, strict staged MkDocs passed.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: complete the class-owned declaration/signature increment after settling
+the remaining bound/unbound type and invocation contract. Reuse this implemented
+binding expression rather than adding another binding path. Entity creation,
+its initializer ABI, and removal of ambient current-entity state remain separate
+reviewable steps.
 
 ##### Pending migration follow-ups
 

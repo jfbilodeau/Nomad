@@ -134,6 +134,212 @@ FunctionOutcome invokeStoredClosure(
 
 BOOST_AUTO_TEST_SUITE(language_callbacks)
 
+BOOST_AUTO_TEST_CASE(bind_method_references_evaluate_receivers_once_and_retain_them_after_return) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+    };
+
+    LanguageTestFixture fixture;
+    auto& runtime = fixture.getRuntime();
+    CallbackStore store;
+    fixture.getCompiler().registerPhaseHook([&](CompilerContext*, const CompilationPhase phase) {
+        if (phase == CompilationPhase::Completed) {
+            runtime.bindNativeFunction(runtime.getFunctionId("storeBound"), [&store](VirtualMachine* machine) {
+                store.closure = ClosureRef(machine->getParameter(0).asObject<Closure>());
+            });
+        }
+    });
+    fixture.addFunction("main", R"nomad(
+delegate Measure amount:int return int
+hub probe
+    receivers = 0
+    calls = 0
+end
+class Receiver
+    number = 0
+    init number:int
+        this.number = number
+    end
+    fun calculate amount:int
+        probe.calls = probe.calls + 1
+        return this.number + amount
+    end
+    fun calculate amount:string
+        return -1
+    end
+    fun keepOwnCallback
+        return keep bind this calculate
+    end
+end
+fun keep operation:Measure
+    return operation
+end
+foreign fun storeBound operation:Measure
+fun createReceiver
+    probe.receivers = probe.receivers + 1
+    return new Receiver 40
+end
+operation = keep bind (createReceiver) calculate
+assert probe.receivers == 1
+assert probe.calls == 0
+alias = operation
+replacement = new Receiver 100
+operation = keep bind replacement calculate
+assert (Measure.invoke 2 alias) == 42
+assert (Measure.invoke 2 operation) == 102
+assert (Measure.invoke 3 (replacement.keepOwnCallback)) == 103
+assert probe.receivers == 1
+assert probe.calls == 3
+storeBound alias
+return 0
+)nomad");
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    const auto invoked = invokeStoredClosure(
+        runtime,
+        fixture.getVirtualMachine(),
+        store,
+        {RuntimeValue{NomadInteger{5}}}
+    );
+    BOOST_REQUIRE_MESSAGE(!invoked.fault, invoked.fault.value_or(""));
+    BOOST_TEST(invoked.integerValue == 45);
+}
+
+BOOST_AUTO_TEST_CASE(bind_inline_and_then_callbacks_use_the_selected_receiver_and_ordinary_captures) {
+    const auto outcome = runSource(R"nomad(
+delegate Measure amount:int return int
+fun keep operation:Measure
+    return operation
+end
+class Receiver
+    number = 40
+end
+class Creator
+    number = 1000
+    fun make target:Receiver offset:int
+        return keep bind target fun amount
+            nested = keep fun extra
+                return this.number + extra + offset
+            end
+            return Measure.invoke amount nested
+        end
+    end
+end
+fun makeThen target:Receiver offset:int
+    return keep bind target then amount
+    return this.number + amount + offset
+end
+struct Counter
+    number = 7
+    fun add amount:int
+        this.number = this.number + amount
+        return this.number
+    end
+end
+creator = new Creator
+target = new Receiver
+operation = creator.make target 1
+continuation = makeThen target 2
+assert (Measure.invoke 1 operation) == 42
+assert (Measure.invoke 2 continuation) == 44
+assert creator.number == 1000
+target.number = 50
+assert (Measure.invoke 1 operation) == 52
+counter = new Counter
+snapshot = keep bind counter add
+counter.number = 100
+assert (Measure.invoke 2 snapshot) == 9
+assert (Measure.invoke 2 snapshot) == 9
+assert counter.number == 100
+return 0
+)nomad");
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 0);
+}
+
+BOOST_AUTO_TEST_CASE(bind_supports_native_methods_and_complete_value_arguments_and_results) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    const auto outcome = runSource(R"nomad(
+struct BindingPayload
+    text = "value"
+    number = 7
+end
+struct BindingEmpty
+end
+delegate Clean return string
+delegate Check text:string return bool
+delegate Transform value:BindingPayload empty:BindingEmpty return BindingPayload
+fun keepClean callback:Clean
+    return callback
+end
+fun keepCheck callback:Check
+    return callback
+end
+fun keepTransform callback:Transform
+    return callback
+end
+class Processor
+    prefix = "bound:"
+    fun transform value:BindingPayload empty:BindingEmpty
+        value.text = $"{this.prefix}{value.text}"
+        value.number = value.number + 2
+        return value
+    end
+end
+text = " AbC "
+clean = keepClean bind text trim
+check = keepCheck bind text contains
+assert (Clean.invoke clean) == "AbC"
+assert Check.invoke "bC" check
+processor = new Processor
+transform = keepTransform bind processor transform
+source = new BindingPayload
+result = Transform.invoke source (new BindingEmpty) transform
+assert result.text == "bound:value"
+assert result.number == 9
+assert source.text == "value"
+assert source.number == 7
+return 0
+)nomad");
+    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 0);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(bind_rejects_invalid_receivers_methods_and_callback_signatures) {
+    const NomadString prefix =
+        "delegate Measure amount:int return int\n"
+        "fun keep operation:Measure\nreturn operation\nend\n";
+    for (const auto* source : {
+        "class Receiver\nfun calculate amount:int\nreturn amount\nend\nend\n"
+            "keep bind 1 calculate",
+        "class Receiver\nend\nkeep bind (new Receiver) missing",
+        "class Receiver\nfun calculate amount:string\nreturn 1\nend\nend\n"
+            "keep bind (new Receiver) calculate",
+        "class Receiver\nfun calculate amount:int\nreturn \"wrong\"\nend\nend\n"
+            "keep bind (new Receiver) calculate",
+        "class Receiver\nprivate fun calculate amount:int\nreturn amount\nend\nend\n"
+            "keep bind (new Receiver) calculate",
+        "class Receiver\nprivate number = 1\nend\n"
+            "keep bind (new Receiver) fun value\nreturn this.number + value\nend",
+        "class Receiver\nend\nkeep bind (new Receiver) fun\nreturn 1\nend",
+        "class Receiver\nend\nkeep bind (new Receiver) fun this\nreturn 1\nend",
+        "class Receiver\nend\nfun two first:Measure second:Measure\nend\n"
+            "two bind (new Receiver) then value\nreturn value"
+    }) {
+        BOOST_TEST_CONTEXT(source) {
+            BOOST_TEST(!compileErrors(prefix + source).empty());
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(delegate_values_forward_return_and_remain_callable_after_the_creator_returns) {
     NomadStringObject::createEmpty()->releaseRef();
     const auto objectsBefore = Runtime::getObjectCount();

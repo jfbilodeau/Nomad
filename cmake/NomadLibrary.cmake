@@ -37,6 +37,7 @@ add_library(nomad-language SHARED
 
     ${NOMAD_SOURCE_DIR}/nomad/compiler/AccessPolicy.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/Argument.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/compiler/BoundCallbackArgument.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CallNode.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CallableDocumentation.cpp
     ${NOMAD_SOURCE_DIR}/nomad/compiler/CallableValidation.cpp

@@ -3,6 +3,7 @@
 #include <nomad/compiler/Parser.hpp>
 
 #include <nomad/compiler/Argument.hpp>
+#include <nomad/compiler/BoundCallbackArgument.hpp>
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -1008,8 +1009,9 @@ CallableId parseCallbackParameter(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const FunctionType* callbackType)
-{
+    const FunctionType* callbackType,
+    const VariableId boundReceiver
+) {
     const auto isFun = tokens->is("fun");
 
     if (isFun || tokens->is("then")) {
@@ -1051,6 +1053,14 @@ CallableId parseCallbackParameter(
 
         const auto declarationLine = tokens->getLineIndex();
         auto parametersParsed = parseCallbackFunParameters(context, callbackFunction, tokens, callbackType);
+        if (parametersParsed && boundReceiver.isValid()) {
+            if (callbackFunction->getParameterId("this") != NOMAD_INVALID_ID) {
+                context->addError("bind supplies 'this'; it cannot also be a callback parameter", tokens);
+                parametersParsed = false;
+            } else {
+                callbackFunction->createCapture(boundReceiver, "this", function->getVariableType(boundReceiver));
+            }
+        }
 
         if (parametersParsed) {
             parametersParsed = tokens->expectEndOfLine();
@@ -1127,10 +1137,82 @@ std::unique_ptr<Argument> parseCallbackArgument(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const FunctionType* callbackType
+    const FunctionType* callbackType,
+    const bool callbackMayEndCall = true
 ) {
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
+    if (tokens->is("bind")) {
+        if (context->getMode() != CompilerMode::Script) {
+            context->addError("Creating bound callbacks requires compiled source", tokens);
+
+            return nullptr;
+        }
+
+        tokens->next();
+        auto receiver = parsePostfixExpression(context, function, tokens, nullptr);
+        if (receiver == nullptr) {
+            return nullptr;
+        }
+
+        const auto receiverVariable = function->registerVariable(
+            "$boundReceiver" + std::to_string(function->getVariableCount()),
+            nullptr
+        );
+        auto functionId = CallableId::INVALID;
+        NomadString methodName;
+        if (tokens->is("fun") || tokens->is("then")) {
+            if (tokens->is("then") && !callbackMayEndCall) {
+                context->addError("`then` callback must be the last argument", tokens);
+
+                return nullptr;
+            }
+
+            functionId = parseCallbackParameter(context, function, tokens, callbackType, receiverVariable);
+        } else {
+            if (!tokens->nextIdentifier(methodName)) {
+                return nullptr;
+            }
+
+            if (methodName.find('.') != NomadString::npos) {
+                context->addError("bind requires an unqualified method name after its receiver", tokens);
+
+                return nullptr;
+            }
+
+            auto* compiler = context->getCompiler();
+            functionId = compiler->createFunction(
+                context,
+                compiler->getScriptId(function->getId()),
+                compiler->generateFunctionName("bind", function, line)
+            );
+            if (functionId.isValid()) {
+                const auto parentId = context->isHubInitializer() && function->getParentId().isInvalid()
+                    ? compiler->ensureScriptInitializer(context, compiler->getScriptId(function->getId()))
+                    : function->getId();
+                context->getRuntime()->getScriptFunction(functionId)->setParentId(parentId);
+                compiler->setFunctionBody(functionId, std::make_unique<FunctionNode>(line, column));
+            }
+        }
+
+        if (functionId.isInvalid()) {
+            return nullptr;
+        }
+
+        auto argument = std::make_unique<BoundCallbackArgument>(
+            line,
+            column,
+            std::move(receiver),
+            receiverVariable,
+            functionId,
+            std::move(methodName)
+        );
+        argument->setType(callbackType);
+        argument->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
+
+        return argument;
+    }
+
     if (!tokens->is("fun") && !tokens->is("then") && isCallbackValue(context, function, tokens)) {
         auto expression = parsePostfixExpression(context, function, tokens, nullptr);
         if (expression == nullptr) {
@@ -1175,7 +1257,8 @@ bool parseAdditionalArguments(
         !(context->currentBodyEndsAtEnd() && tokens->is("end")) &&
         !(context->currentBodyEndsAtSet() && isPropertySetterHeader(tokens))
     ) {
-        auto argument = tokens->is("fun") || tokens->is("then") || !isCallbackValue(context, function, tokens)
+        auto argument = tokens->is("bind") || tokens->is("fun") || tokens->is("then") ||
+            !isCallbackValue(context, function, tokens)
             ? parseCallbackArgument(context, function, tokens, nullptr)
             : parseExpressionArgument(context, nullptr, function, tokens);
         if (argument == nullptr) {
@@ -2455,12 +2538,13 @@ bool parseArgumentSyntax(
         const auto argumentType = parameter.type;
 
         const auto genericCallback = parsing.genericValue &&
-            (tokens->is("fun") || tokens->is("then") || !isCallbackValue(context, function, tokens));
+            (tokens->is("bind") || tokens->is("fun") || tokens->is("then") ||
+                !isCallbackValue(context, function, tokens));
         if (
             genericCallback ||
             (
                 parsing.contextualCallback &&
-                (!parsing.valueAlternative || tokens->is("fun") || tokens->is("then") ||
+                (!parsing.valueAlternative || tokens->is("bind") || tokens->is("fun") || tokens->is("then") ||
                     tokens->is("(") || !isCallbackValue(context, function, tokens) ||
                     (tokens->is(TokenType::Identifier) && tokens->currentToken().textValue.find('.') != NomadString::npos))
             )
@@ -2472,7 +2556,11 @@ bool parseArgumentSyntax(
             }
 
             auto argument = parseCallbackArgument(
-                context, function, tokens, argumentType != nullptr ? argumentType->asCallback() : nullptr
+                context,
+                function,
+                tokens,
+                argumentType != nullptr ? argumentType->asCallback() : nullptr,
+                parsing.callbackMayEndCall
             );
             if (argument == nullptr) {
                 return false;

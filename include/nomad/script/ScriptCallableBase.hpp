@@ -248,7 +248,7 @@ private:
         const auto& name = capture.name;
         const auto existingCaptureId = getCaptureId(name);
         if (existingCaptureId != NOMAD_INVALID_ID) {
-            const auto& existing = m_captures[toNomadIndex(existingCaptureId)];
+            auto& existing = m_captures[toNomadIndex(existingCaptureId)];
             if (existing.source != capture.source) {
                 throw NomadBug("Internal error: Capture '" + name + "' has a different source than expected");
             }
@@ -258,7 +258,11 @@ private:
             if (!sameId) {
                 throw NomadBug("Internal error: Capture '" + name + "' has a different id than expected");
             }
-            if (existing.type != capture.type) {
+            if (existing.type == nullptr && capture.type != nullptr) {
+                // Binding can discover a parsed receiver capture's type during inference.
+                existing.type = capture.type;
+                addParameter(name, capture.type, "");
+            } else if (existing.type != capture.type) {
                 throw NomadBug("Internal error: Capture '" + name + "' has a different type than expected");
             }
             return existingCaptureId;

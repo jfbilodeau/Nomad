@@ -2658,6 +2658,11 @@ void Compiler::registerMemberCompilation(
 const Type* Compiler::getReceiverType(const ScriptCallableBase* function) const {
     while (function != nullptr) {
         if (function->getReceiverType() != nullptr) return function->getReceiverType();
+        const auto receiverCapture = function->getCaptureId("this");
+        if (receiverCapture != NOMAD_INVALID_ID) {
+            return function->getCaptureType(receiverCapture);
+        }
+
         function = m_runtime->getScriptCallable(function->getParentId());
     }
     return nullptr;

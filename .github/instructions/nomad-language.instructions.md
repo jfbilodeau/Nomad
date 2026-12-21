@@ -70,6 +70,10 @@ Use the [language guide](../../docs/language.md) for detailed semantics and the
 - Callback arguments can be named functions, compatible callback values, or
   inline `fun ... end` expressions. Inline parameter types come from the
   expected signature.
+- Use `bind receiver methodName` or `bind receiver fun ... end` in callback
+  positions for explicit receiver binding. The receiver is evaluated once and
+  retained; binding does not invoke the method. Compound receivers use
+  parentheses. `bind receiver then ...` keeps normal continuation rules.
 - Invoke callbacks through the declared delegate's ordinary API, with the
   target callback last: `Measure.invoke 25 operation`. Do not emit
   `operation.invoke`.
