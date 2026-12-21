@@ -3,7 +3,6 @@
 #include <nomad/compiler/Parser.hpp>
 
 #include <nomad/compiler/Argument.hpp>
-#include <nomad/compiler/BoundCallbackArgument.hpp>
 #include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
@@ -1199,15 +1198,15 @@ std::unique_ptr<Argument> parseCallbackArgument(
             return nullptr;
         }
 
-        auto argument = std::make_unique<BoundCallbackArgument>(
+        auto argument = createCallbackArgument(
             line,
             column,
+            callbackType,
+            functionId,
             std::move(receiver),
             receiverVariable,
-            functionId,
             std::move(methodName)
         );
-        argument->setType(callbackType);
         argument->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
 
         return argument;

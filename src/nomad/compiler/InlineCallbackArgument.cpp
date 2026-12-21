@@ -2,7 +2,6 @@
 
 #include <nomad/compiler/InlineCallbackArgument.hpp>
 
-#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 
 #include <nomad/script/Runtime.hpp>
@@ -36,38 +35,15 @@ bool InlineCallbackArgument::bindParameter(
     ScriptCallableBase* function,
     const Type* type
 ) {
-    const auto* expected = type != nullptr ? type->asCallback() : nullptr;
-    auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
-    if (
-        expected == nullptr ||
-        expected->getParameterCount() != callback->getParameterCount() - callback->getCaptureCount()
-    ) {
-        reportError(context, function, "Inline callback does not match the selected parameter");
-
-        return false;
-    }
-
-    for (auto index = NomadIndex{0}; index < expected->getParameterCount(); ++index) {
-        callback->addParameter(
-            callback->getParameterName(toNomadId(index)),
-            expected->getParameterType(toNomadId(index)),
-            ""
-        );
-    }
-
-    NomadString error;
-    if (!validateCallbackParameterOrder(
-        std::span<const Parameter>{callback->getParameters()}.first(expected->getParameterCount()), error
-    )) {
-        reportError(context, function, error);
-
-        return false;
-    }
-
-    if (getType() != type) {
-        setType(type);
+    if (m_bound == nullptr || getType() != type) {
         m_bound = createCallbackArgument(getLine(), getColumn(), type, m_functionId);
     }
+
+    if (!m_bound->bindParameter(context, function, type)) {
+        return false;
+    }
+
+    setType(type);
 
     return true;
 }

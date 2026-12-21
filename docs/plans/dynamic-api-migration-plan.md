@@ -8129,6 +8129,32 @@ binding expression rather than adding another binding path. Entity creation,
 its initializer ABI, and removal of ambient current-entity state remain separate
 reviewable steps.
 
+##### Completed refactor: shared callback argument path
+
+- Moved optional receiver-binding preparation and staging into CallbackArgument,
+  sharing its existing closure-construction path with ordinary callbacks.
+- InlineCallbackArgument delegates contextual parameter binding to that same
+  implementation instead of duplicating signature preparation.
+- Removed BoundCallbackArgument and its header, source, build entry, and parser
+  dependency. Named-method adapter generation remains ordinary compiler work.
+- Binding syntax, receiver evaluation, capture ownership, access rules, and
+  runtime behavior are unchanged. No public API documentation changes or
+  additional test runtime were needed for this internal consolidation.
+
+Validation:
+
+- The language CTest baseline passed before source changes or a build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Existing callback and overload regressions passed: 47 cases / 876 assertions.
+- The regular Nomad harness passed 141 cases / 644 expectations in both normal
+  and no-assertions modes.
+- Real package-smoke check and compiler-export/LSP-process CTests passed.
+- Removed-type reference and whitespace checks passed.
+- No manual gameplay validation, commit, or push was performed.
+
+Class-owned delegate declarations, bound/unbound type notation, and Entity
+initialization remain the separately reviewed steps described above.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

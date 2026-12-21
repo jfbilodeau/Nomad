@@ -65,6 +65,15 @@ std::unique_ptr<Argument> createExpressionArgument(
 );
 std::unique_ptr<Argument> createPredicateArgument(NomadIndex line, NomadIndex column, CallableId predicateFunctionId);
 std::unique_ptr<Argument> createCallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
+std::unique_ptr<Argument> createCallbackArgument(
+    NomadIndex line,
+    NomadIndex column,
+    const Type* type,
+    CallableId functionId,
+    std::unique_ptr<Expression> receiver,
+    VariableId receiverVariable,
+    NomadString methodName
+);
 std::unique_ptr<Argument> createFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
 std::unique_ptr<Argument> createFunctionNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString functionName);
 std::unique_ptr<Argument> createLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);

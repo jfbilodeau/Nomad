@@ -2,9 +2,13 @@
 
 #include <nomad/compiler/Argument.hpp>
 
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/CompilerDiagnostic.hpp>
+#include <nomad/compiler/Expression.hpp>
+
+#include <nomad/compiler/statements/ReturnStatement.hpp>
 
 #include <nomad/interpreter/Interpreter.hpp>
 
@@ -14,6 +18,10 @@
 
 #include <nomad/system/Path.hpp>
 #include <nomad/system/String.hpp>
+
+#include <optional>
+#include <span>
+#include <utility>
 
 namespace nomad {
 
@@ -158,9 +166,28 @@ private:
 class CallbackArgument : public Argument {
 public:
     CallbackArgument(NomadIndex line, NomadIndex column, const Type* type, CallableId functionId);
+    CallbackArgument(
+        NomadIndex line,
+        NomadIndex column,
+        const Type* type,
+        CallableId functionId,
+        std::unique_ptr<Expression> receiver,
+        VariableId receiverVariable,
+        NomadString methodName
+    );
 
     [[nodiscard]]
     CallableId getFunctionId() const;
+    [[nodiscard]] bool usesReceiver() const override;
+    [[nodiscard]] OverloadArgument getOverloadArgument(
+        CompilerContext* context,
+        ScriptCallableBase* function
+    ) override;
+    [[nodiscard]] bool bindParameter(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        const Type* type
+    ) override;
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
@@ -168,7 +195,18 @@ protected:
     [[nodiscard]] InterpreterValue onEvaluate(InterpreterContext& context) const override;
 
 private:
+    struct ReceiverBinding {
+        std::unique_ptr<Expression> receiver;
+        VariableId variable;
+        NomadString methodName;
+        bool methodBodyCreated = false;
+    };
+
+    [[nodiscard]] bool resolveReceiver(CompilerContext* context, ScriptCallableBase* function);
+    void createMethodBody(CompilerContext* context, const FunctionType& type);
+
     CallableId m_functionId;
+    std::optional<ReceiverBinding> m_receiverBinding;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -332,7 +370,7 @@ void PredicateArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*func
 }
 
 ///////////////////////////////////////////////////////////////////////////////
-// FunCallbackArgument
+// CallbackArgument
 ///////////////////////////////////////////////////////////////////////////////
 CallbackArgument::CallbackArgument(NomadIndex line, NomadIndex column, const Type* type, const CallableId functionId):
     Argument(line, column, type),
@@ -341,11 +379,197 @@ CallbackArgument::CallbackArgument(NomadIndex line, NomadIndex column, const Typ
 
 }
 
+CallbackArgument::CallbackArgument(
+    const NomadIndex line,
+    const NomadIndex column,
+    const Type* type,
+    const CallableId functionId,
+    std::unique_ptr<Expression> receiver,
+    const VariableId receiverVariable,
+    NomadString methodName
+):
+    CallbackArgument(line, column, type, functionId)
+{
+    m_receiverBinding.emplace(ReceiverBinding{
+        std::move(receiver),
+        receiverVariable,
+        std::move(methodName)
+    });
+}
+
 CallableId CallbackArgument::getFunctionId() const {
     return m_functionId;
 }
 
+bool CallbackArgument::usesReceiver() const {
+    return m_receiverBinding.has_value() && m_receiverBinding->receiver->usesReceiver();
+}
+
+bool CallbackArgument::resolveReceiver(CompilerContext* context, ScriptCallableBase* function) {
+    auto& binding = *m_receiverBinding;
+    if (!binding.receiver->resolve(context, function)) {
+        return false;
+    }
+
+    const auto* type = binding.receiver->getType();
+    if (type == nullptr) {
+        reportError(context, function, "Cannot determine bind receiver type");
+
+        return false;
+    }
+
+    if (!type->isClass() && !type->isStruct()) {
+        reportError(context, function, "bind requires a class or struct receiver");
+
+        return false;
+    }
+
+    function->setVariableType(binding.variable, type);
+
+    return true;
+}
+
+OverloadArgument CallbackArgument::getOverloadArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function
+) {
+    if (!m_receiverBinding.has_value()) {
+        return Argument::getOverloadArgument(context, function);
+    }
+
+    OverloadArgument argument;
+    argument.type = getType();
+    const auto& binding = *m_receiverBinding;
+    if (binding.methodName.empty() || binding.methodBodyCreated) {
+        const auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
+        argument.callbackParameterCount = callback->getParameterCount() - callback->getCaptureCount();
+    } else {
+        argument.pending = true;
+    }
+
+    return argument;
+}
+
+void CallbackArgument::createMethodBody(CompilerContext* context, const FunctionType& type) {
+    auto& binding = *m_receiverBinding;
+    auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
+    ArgumentList arguments;
+    for (auto index = NomadIndex{0}; index < type.getParameterCount(); ++index) {
+        const auto name = "boundArgument" + std::to_string(index);
+        const auto* parameterType = type.getParameterType(index);
+        callback->addParameter(name, parameterType, "");
+        arguments.addExpressionArgument(
+            getLine(),
+            getColumn(),
+            parameterType,
+            std::make_unique<IdentifierExpression>(nullptr, getLine(), getColumn(), name)
+        );
+    }
+
+    auto call = std::make_unique<NativeMemberExpression>(
+        nullptr,
+        getLine(),
+        getColumn(),
+        "this." + binding.methodName,
+        binding.methodName,
+        std::make_unique<IdentifierExpression>(nullptr, getLine(), getColumn(), "this"),
+        std::move(arguments)
+    );
+    auto body = std::make_unique<FunctionNode>(getLine(), getColumn());
+    body->setEndSpan(getEndLine(), getEndColumn());
+    if (type.getReturnType()->isVoid()) {
+        call->setAllowVoid(true);
+        body->addStatement(std::make_unique<ExpressionStatement>(
+            getLine(),
+            getColumn(),
+            std::move(call)
+        ));
+    } else {
+        body->addStatement(std::make_unique<ReturnStatementNode>(
+            getLine(),
+            getColumn(),
+            std::move(call)
+        ));
+    }
+
+    context->getCompiler()->setFunctionBody(m_functionId, std::move(body));
+    binding.methodBodyCreated = true;
+}
+
+bool CallbackArgument::bindParameter(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const Type* type
+) {
+    const auto* expected = type != nullptr ? type->asCallback() : nullptr;
+    if (expected == nullptr) {
+        reportError(
+            context,
+            function,
+            m_receiverBinding.has_value() ? "bind requires an expected callback signature" :
+                "Inline callback does not match the selected parameter"
+        );
+
+        return false;
+    }
+
+    auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
+    if (m_receiverBinding.has_value()) {
+        if (!resolveReceiver(context, function)) {
+            return false;
+        }
+
+        auto& binding = *m_receiverBinding;
+        if (!binding.methodName.empty()) {
+            const auto* owner = binding.receiver->getType()->asCompositeType();
+            if (owner == nullptr || owner->getMethod(binding.methodName) == nullptr) {
+                reportError(context, function, "Unknown bind method '" + binding.methodName + "'");
+
+                return false;
+            }
+
+            if (!binding.methodBodyCreated) {
+                createMethodBody(context, *expected);
+            }
+        }
+
+        callback->createCapture(binding.variable, "this", binding.receiver->getType());
+    }
+
+    if (expected->getParameterCount() != callback->getParameterCount() - callback->getCaptureCount()) {
+        reportError(context, function, "Inline callback does not match the selected parameter");
+
+        return false;
+    }
+
+    for (auto index = NomadIndex{0}; index < expected->getParameterCount(); ++index) {
+        callback->addParameter(
+            callback->getParameterName(toNomadId(index)),
+            expected->getParameterType(toNomadId(index)),
+            ""
+        );
+    }
+
+    NomadString error;
+    if (!validateCallbackParameterOrder(
+        std::span<const Parameter>{callback->getParameters()}.first(expected->getParameterCount()),
+        error
+    )) {
+        reportError(context, function, error);
+
+        return false;
+    }
+
+    setType(type);
+
+    return true;
+}
+
 void CallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
+    if (m_receiverBinding.has_value() && !bindParameter(context, function, getType())) {
+        return;
+    }
+
     const auto* callbackType = getType() == nullptr ? nullptr : getType()->asCallback();
     const auto* callbackFunction = context->getRuntime()->getScriptCallable(m_functionId);
 
@@ -371,7 +595,11 @@ void CallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* f
     }
 }
 
-void CallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*function*/) {
+void CallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* function) {
+    if (m_receiverBinding.has_value()) {
+        m_receiverBinding->receiver->compileIntoLocal(compiler, function, m_receiverBinding->variable);
+    }
+
     const auto* constructor = compiler->getRuntime()->getCallbackConstructor(getType()->asCallback());
     compiler->addOpCode(OpCodes::op_push_this);
     compiler->addOpCode(OpCodes::op_id_push_v);
@@ -381,9 +609,19 @@ void CallbackArgument::onCompile(Compiler* compiler, ScriptCallableBase* /*funct
     compiler->addOpCode(OpCodes::op_pop_1);
     compiler->addOpCode(OpCodes::op_pop_this);
     getType()->emitMoveResultToStack(*compiler);
+    if (m_receiverBinding.has_value()) {
+        m_receiverBinding->receiver->getType()->emitFreeFunctionVariable(
+            *compiler,
+            function->getVariableOffset(m_receiverBinding->variable)
+        );
+    }
 }
 
 InterpreterValue CallbackArgument::onEvaluate(InterpreterContext& context) const {
+    if (m_receiverBinding.has_value()) {
+        raiseException("Creating bound callbacks requires compiled source");
+    }
+
     const auto* runtime = context.getRuntime();
     const auto* function = runtime->getScriptCallable(m_functionId);
     const auto* callbackType = getType() == nullptr ? nullptr : getType()->asCallback();
@@ -522,6 +760,26 @@ std::unique_ptr<Argument> createCallbackArgument(
     CallableId functionId
 ) {
     return std::make_unique<CallbackArgument>(line, column, type, functionId);
+}
+
+std::unique_ptr<Argument> createCallbackArgument(
+    const NomadIndex line,
+    const NomadIndex column,
+    const Type* type,
+    const CallableId functionId,
+    std::unique_ptr<Expression> receiver,
+    const VariableId receiverVariable,
+    NomadString methodName
+) {
+    return std::make_unique<CallbackArgument>(
+        line,
+        column,
+        type,
+        functionId,
+        std::move(receiver),
+        receiverVariable,
+        std::move(methodName)
+    );
 }
 
 std::unique_ptr<Argument> createFileNameArgument(
