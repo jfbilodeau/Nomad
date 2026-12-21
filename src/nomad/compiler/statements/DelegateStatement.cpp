@@ -8,11 +8,14 @@
 
 namespace nomad {
 
-bool preParseDelegateStatement(
+namespace {
+
+bool preParseDelegateDeclaration(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
-    const PreParsePhase phase
+    const PreParsePhase phase,
+    const NomadString& ownerName
 ) {
     NomadString name;
     if (!tokens->nextIdentifier(name)) {
@@ -25,7 +28,13 @@ bool preParseDelegateStatement(
         return false;
     }
 
-    name = context->qualifyDeclaration(name);
+    if (!ownerName.empty() && name.find('.') != NomadString::npos) {
+        context->addError("Class delegate names must be unqualified", tokens);
+
+        return false;
+    }
+
+    name = ownerName.empty() ? context->qualifyDeclaration(name) : ownerName + "." + name;
     auto* runtime = context->getRuntime();
     if (phase == PreParsePhase::Declarations) {
         if (runtime->getDelegateId(name).isValid()) {
@@ -41,6 +50,40 @@ bool preParseDelegateStatement(
         }
 
         return true;
+    }
+
+    const ClassType* receiverType = nullptr;
+    const auto separator = name.rfind('.');
+    const auto* owner = separator != NomadString::npos ?
+        runtime->getTypeByName(name.substr(0, separator)) : nullptr;
+    if (owner != nullptr) {
+        if (
+            !owner->isClass() ||
+            owner->asCallback() != nullptr ||
+            owner->asDelegate() != nullptr
+        ) {
+            context->addError("A receiver delegate must belong to a class", tokens);
+
+            return false;
+        }
+
+        receiverType = owner->asClassType();
+        if (ownerName.empty() && !receiverType->isOpen()) {
+            context->addError("External delegate declarations require an open class", tokens);
+
+            return false;
+        }
+
+        const auto memberName = name.substr(separator + 1);
+        if (
+            receiverType->getMethod(memberName) != nullptr ||
+            receiverType->getProperty(memberName) != nullptr ||
+            receiverType->getVariable(memberName) != nullptr
+        ) {
+            context->addError("Delegate '" + name + "' conflicts with an existing class member", tokens);
+
+            return false;
+        }
     }
 
     std::vector<Parameter> parameters;
@@ -100,13 +143,39 @@ bool preParseDelegateStatement(
         definitions.push_back({parameter.name, parameter.type->getId(), parameter.type->getSourceTypeName()});
     }
 
-    if (!runtime->resolveDelegateSignature(runtime->getDelegateId(name), definitions, returnType)) {
+    if (!runtime->resolveDelegateSignature(
+        runtime->getDelegateId(name),
+        definitions,
+        returnType,
+        receiverType
+    )) {
         context->addError("Cannot resolve delegate '" + name + "'", tokens);
 
         return false;
     }
 
     return true;
+}
+
+} // namespace
+
+bool preParseDelegateStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const PreParsePhase phase
+) {
+    return preParseDelegateDeclaration(context, function, tokens, phase, {});
+}
+
+bool preParseClassDelegateStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    const PreParsePhase phase,
+    const NomadString& ownerName
+) {
+    return preParseDelegateDeclaration(context, function, tokens, phase, ownerName);
 }
 
 } // namespace nomad

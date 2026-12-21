@@ -536,6 +536,30 @@ bool CallbackArgument::bindParameter(
         callback->createCapture(binding.variable, "this", binding.receiver->getType());
     }
 
+    if (const auto* receiverType = expected->getReceiverType()) {
+        const auto* actualReceiver = m_receiverBinding.has_value() ?
+            m_receiverBinding->receiver->getType() : context->getCompiler()->getReceiverType(function);
+        if (actualReceiver != receiverType) {
+            reportError(
+                context,
+                function,
+                "Callback requires a bound receiver of type '" + receiverType->getSourceTypeName() + "'"
+            );
+
+            return false;
+        }
+
+        IdentifierDefinition receiver;
+        if (
+            !resolveIdentifier("this", context->getCompiler(), callback, receiver) ||
+            receiver.valueType != receiverType
+        ) {
+            reportError(context, function, "Callback cannot capture its required receiver");
+
+            return false;
+        }
+    }
+
     if (expected->getParameterCount() != callback->getParameterCount() - callback->getCaptureCount()) {
         reportError(context, function, "Inline callback does not match the selected parameter");
 
@@ -566,11 +590,14 @@ bool CallbackArgument::bindParameter(
 }
 
 void CallbackArgument::onResolve(CompilerContext* context, ScriptCallableBase* function) {
-    if (m_receiverBinding.has_value() && !bindParameter(context, function, getType())) {
+    const auto* callbackType = getType() == nullptr ? nullptr : getType()->asCallback();
+    if (
+        (m_receiverBinding.has_value() || (callbackType != nullptr && callbackType->getReceiverType() != nullptr)) &&
+        !bindParameter(context, function, getType())
+    ) {
         return;
     }
 
-    const auto* callbackType = getType() == nullptr ? nullptr : getType()->asCallback();
     const auto* callbackFunction = context->getRuntime()->getScriptCallable(m_functionId);
 
     if (callbackType == nullptr || callbackFunction == nullptr) {

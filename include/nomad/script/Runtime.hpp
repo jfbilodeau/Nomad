@@ -720,13 +720,15 @@ public:
     DelegateId registerDelegate(
         const NomadString& name,
         const std::vector<DelegateParameter>& parameterTypes,
-        const Type* returnType = nullptr
+        const Type* returnType = nullptr,
+        const ClassType* receiverType = nullptr
     );
     [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
     bool resolveDelegateSignature(
         DelegateId id,
         const std::vector<DelegateParameter>& parameters,
-        const Type* returnType
+        const Type* returnType,
+        const ClassType* receiverType = nullptr
     );
     [[nodiscard]] DelegateId getDelegateId(const NomadString& name) const;
     // Borrows read-only metadata until Runtime destruction, including across delegate registration.

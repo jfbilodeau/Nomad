@@ -67,6 +67,10 @@ Use the [language guide](../../docs/language.md) for detailed semantics and the
 - A named `delegate` declares a signature, without a body or closing `end`.
   A closure is executable; a delegate name used as a value selects a signature.
   `delegate<T>` selects a compatible signature, not a closure.
+- Class-owned delegates implicitly require a receiver of the owning class.
+  Their values are already bound: invoke with ordinary arguments and the
+  callback last, without another receiver argument. External declarations
+  such as `delegate Owner.Signal` require an open owning class.
 - Callback arguments can be named functions, compatible callback values, or
   inline `fun ... end` expressions. Inline parameter types come from the
   expected signature.

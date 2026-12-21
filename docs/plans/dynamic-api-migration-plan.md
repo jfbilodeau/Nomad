@@ -7922,7 +7922,7 @@ Further camera-entry/exit and collision callback migration is paused while
 settling the receiver-delegate and entity-initialization design below. Those
 callbacks and timers remain separate increments.
 
-##### Approved direction: class-owned receiver delegates (not implemented)
+##### Approved direction: class-owned receiver delegates (bound values implemented)
 
 The next design removes the need for an ambient current Entity. Ordinary
 methods use their lexical this receiver, and callbacks retain their receivers
@@ -8007,7 +8007,12 @@ bind members on objects or functions. bind is a binding expression, not a
 bound-type modifier. It does not resolve the separate static type notation for
 bound and unbound values.
 
-Bound and unbound forms remain distinct:
+The approved first implementation treats MyClass.MyDelegate as an already-bound
+callback type. Its existing namespace invoke API receives only the ordinary
+arguments and the callback, without supplying a receiver again. Unbound notation
+and receiver-supplying invocation remain separately gated.
+
+Bound and unbound forms remain conceptually distinct:
 
 - An unbound callback requires a receiver at invocation, with the shape
   (receiver, p) -> int.
@@ -8024,17 +8029,17 @@ Bound and unbound forms remain distinct:
   adapters and existing method invocation rather than a second binding
   lifecycle.
 
-Remaining decisions before implementation:
+Remaining decisions for unbound callbacks and Entity migration:
 
-- Choose the static type spelling for bound and unbound values, including which
-  form a parameter annotated MyClass.MyDelegate accepts.
-- Complete the method-binding contract for unbound references and any
-  compound receiver expressions. Bound method binding uses the approved bind
-  expression and expected delegate signature. Preserve existing auto-static
-  method behavior unless a change is separately agreed.
-- Settle invocation spelling: retain the existing namespace invoke API or
-  approve the proposed instance trigger form, and define any implicit receiver
-  use for unbound invocation without introducing ambient state.
+- Choose the static type spelling for unbound values. MyClass.MyDelegate already
+  denotes the bound form.
+- Complete the method-binding contract for unbound references. Bound method
+  binding uses the approved bind expression and expected delegate signature;
+  compound receivers use parentheses. Preserve existing auto-static method
+  behavior unless a change is separately agreed.
+- Define receiver-supplying invocation for unbound callbacks without ambient
+  state. Bound values retain namespace invoke. An alternative instance trigger
+  API has not been approved.
 - Settle entity initialization and post-create callbacks. The new Entity does
   not exist when a queued request is made, so an initializer cannot already
   capture it. Agree when an unbound initializer is bound or invoked with the
@@ -8043,21 +8048,20 @@ Remaining decisions before implementation:
 
 Reviewable implementation sequence:
 
-1. Agree the remaining type/invocation contract, then add generic class-owned
-   delegate declarations and owner/signature metadata. Verify both declaration
-   forms, closed-class external rejection, name conflicts, ordinary delegate
-   compatibility, and unchanged access rules; stop for review.
-2. Add bind receiver callback for named methods and inline fun/then callbacks,
-   using existing closures and captures. Verify one-time receiver evaluation,
-   no method execution during binding, fun/then behavior, overloads, retained
-   captures, unchanged ordinary callbacks, and the agreed distinct bound/unbound
-   invocation; stop for review. The binding expression is implemented for
-   existing delegate signatures in the independent increment below; class-owned
-   and unbound type forms remain to be agreed and implemented.
-3. Migrate Entity creation and initialization onto the validated mechanism,
-   preserving the agreed creation timing and lifetime contracts. Migrate
-   remaining ambient this/other consumers before removing game.entity and
-   current-entity execution state; stop for review.
+1. Completed below: generic class-owned declarations and owner/signature
+   metadata, using the approved bound-values-first contract. Both declaration
+   forms, closed-class external rejection, name conflicts, callback
+   compatibility, and unchanged private access are covered; stop for review.
+2. Completed below: bind receiver callback for named methods and inline
+   fun/then callbacks, using existing closures and captures. Receiver evaluation,
+   deferred execution, overloads, retained captures, ordinary lexical callbacks,
+   and bound invocation are covered. Class-owned signatures reuse this path;
+   no separate binding implementation was added.
+3. Separately agree the unbound type/invocation and Entity-initialization
+   contracts before implementing them. Then migrate Entity creation while
+   preserving the agreed timing and lifetime contracts. Migrate remaining
+   ambient this/other consumers before removing game.entity and current-entity
+   execution state; stop after each approved increment.
 
 Use the regular Nomad compiler/runtime for behavioral tests, focused host tests
 for declaration/ownership contracts, and existing build and generated-binding
@@ -8123,11 +8127,9 @@ Validation:
 - Retained game binding freshness and regenerated, strict staged MkDocs passed.
 - No manual gameplay validation, commit, or push was performed.
 
-Next: complete the class-owned declaration/signature increment after settling
-the remaining bound/unbound type and invocation contract. Reuse this implemented
-binding expression rather than adding another binding path. Entity creation,
-its initializer ABI, and removal of ambient current-entity state remain separate
-reviewable steps.
+The class-owned declaration/signature follow-up is completed below using this
+same binding expression. Unbound callbacks, Entity creation, its initializer ABI,
+and removal of ambient current-entity state remain separate reviewable steps.
 
 ##### Completed refactor: shared callback argument path
 
@@ -8152,8 +8154,59 @@ Validation:
 - Removed-type reference and whitespace checks passed.
 - No manual gameplay validation, commit, or push was performed.
 
-Class-owned delegate declarations, bound/unbound type notation, and Entity
-initialization remain the separately reviewed steps described above.
+The class-owned bound-delegate follow-up is completed below. Unbound type
+notation and Entity initialization remain separately reviewed work.
+
+##### Completed increment: class-owned bound delegates
+
+The user selected bound-values-first: MyClass.MyDelegate denotes an already-bound
+callback, and MyClass.MyDelegate.invoke receives the ordinary arguments and
+callback without another receiver.
+
+- Added delegate declarations inside open or closed classes and qualified
+  external declarations for open classes, including forward owner declarations
+  and hub-qualified owners. Struct owners, closed external owners, duplicates,
+  and member-name conflicts are rejected.
+- Required receiver type is signature metadata. Equivalent signatures owned by
+  the same class are compatible; different owners and receiverless signatures
+  remain distinct even when their ordinary parameters and return types match.
+- Existing CallbackArgument checks an explicit bind receiver or captures
+  compatible lexical this through the existing closure path, including
+  callbacks that do not otherwise reference this. Binding does not grant
+  private access to code declared outside the owning class.
+- Callback fields, empty values, isEmpty, and namespace invoke use their existing
+  behavior. Declaring a signature does not add an instance field or event bus.
+- Host callback adapters verify the captured receiver for nonempty class-owned
+  values. Generated module wrappers use the existing CallbackTypeWrapper path
+  and ordinary invocation arguments. Receiver types participate in recursive
+  type-dependency visibility checks.
+- Added regular Nomad regressions for explicit and lexical binding, fun/then
+  captures, stored/default/cleared values, and external declarations. Focused
+  host tests cover metadata, rejection cases, adapter invocation, and generated
+  wrapper freshness.
+- Updated the language guide, embedding contracts, and scoped language
+  instructions. No new Closure representation, capture store, VM instruction,
+  unbound notation, instance trigger API, or Entity factory behavior was added.
+
+Validation:
+
+- Language and remaining CTest baselines passed before edits or a build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Focused class-owned/bind/generator regressions passed: 8 cases / 52 assertions.
+- The regular Nomad harness passed 144 cases / 653 expectations in both normal
+  and no-assertions modes.
+- Six selected CTests passed: language, remaining, bindings, tooling, compiler
+  exports, and LSP process.
+- Real package-smoke check passed; normal and no-assertions test runs each
+  passed 10 cases / 594 expectations.
+- Retained game bindings were current; regenerated editor grammar was
+  unchanged. Regenerated documentation staging and strict MkDocs passed.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this bound-value increment, then settle the unbound
+receiver/initializer contract needed to supply a newly created Entity.
+Entity creation timing, initializer results, and removal of ambient
+current-entity state remain unchanged pending that discussion and approval.
 
 ##### Pending migration follow-ups
 

@@ -722,6 +722,27 @@ BOOST_AUTO_TEST_CASE(foreign_hub_only_members_are_discoverable_without_declaring
     BOOST_TEST(outputs[0].content.find("bindSetCurrent") != NomadString::npos);
 }
 
+BOOST_AUTO_TEST_CASE(class_owned_delegates_generate_bound_callback_wrappers) {
+    const BindingTestFixture fixture;
+    fixture.setScript(
+        "class Owner\n"
+        "delegate Measure value:int return int\n"
+        "number = 40\n"
+        "fun calculate value:int\nreturn this.number + value\nend\nend\n"
+    );
+    const auto model = analyzeModuleBindings(fixture.getOptions());
+    BOOST_REQUIRE(model.delegates.size() == 1U);
+    BOOST_TEST(model.delegates.front().name == "Owner.Measure");
+    BOOST_TEST(model.delegates.front().parameters.size() == 1U);
+    const auto outputs = renderModuleBindings(model);
+    BOOST_TEST(outputs[0].content.find("class Owner_Measure final : public nomad::CallbackTypeWrapper") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("nomad::CallbackTypeWrapper::invoke(machine, arguments)") != NomadString::npos);
+    BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
+    auto options = fixture.getOptions();
+    options.check = true;
+    BOOST_TEST(generateModuleBindings(options).fresh);
+}
+
 BOOST_AUTO_TEST_CASE(named_and_recursive_delegate_only_modules_generate_typed_wrappers) {
     const BindingTestFixture fixture;
     fixture.setScript(

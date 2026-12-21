@@ -204,6 +204,10 @@ std::vector<const Type*> TypeManager::getTypeArguments(const Type* type) const {
 
     if (const auto* callback = type->asCallback()) {
         std::vector<const Type*> arguments;
+        if (callback->getReceiverType() != nullptr) {
+            arguments.push_back(callback->getReceiverType());
+        }
+
         for (auto index = NomadIndex{0}; index < callback->getParameterCount(); ++index) {
             arguments.push_back(callback->getParameterType(index));
         }
@@ -917,13 +921,24 @@ TypeId TypeManager::createEnum(
 DelegateId TypeManager::createDelegate(
     const NomadString& name,
     const std::vector<DelegateParameter>& parameters,
-    const Type* returnType
+    const Type* returnType,
+    const ClassType* receiverType
 ) {
     if (returnType == nullptr) {
         returnType = getTypeByName(VOID_TYPE_NAME);
     }
 
-    if (!ownsType(returnType)) {
+    if (
+        !ownsType(returnType) ||
+        (
+            receiverType != nullptr &&
+            (
+                !ownsType(receiverType) ||
+                receiverType->asCallback() != nullptr ||
+                receiverType->asDelegate() != nullptr
+            )
+        )
+    ) {
         return DelegateId::INVALID;
     }
 
@@ -934,7 +949,7 @@ DelegateId TypeManager::createDelegate(
         }
     }
 
-    return createDelegateEntry(name, parameters, returnType);
+    return createDelegateEntry(name, parameters, returnType, receiverType);
 }
 
 DelegateId TypeManager::declareDelegate(const NomadString& name) {
@@ -944,7 +959,8 @@ DelegateId TypeManager::declareDelegate(const NomadString& name) {
 DelegateId TypeManager::createDelegateEntry(
     const NomadString& name,
     const std::vector<DelegateParameter>& parameters,
-    const Type* returnType
+    const Type* returnType,
+    const ClassType* receiverType
 ) {
     if (getDelegateId(name).isValid() || getTypeId(name).isValid()) {
         return DelegateId::INVALID;
@@ -961,7 +977,14 @@ DelegateId TypeManager::createDelegateEntry(
         parameterTypes.push_back(getType(parameter.typeId).value());
     }
 
-    auto signature = std::make_unique<FunctionType>(&m_runtime, signatureId, parameterTypes, returnType, name);
+    auto signature = std::make_unique<FunctionType>(
+        &m_runtime,
+        signatureId,
+        parameterTypes,
+        returnType,
+        name,
+        receiverType
+    );
     const auto* callbackType = signature.get();
     const auto id = DelegateId{toNomadId(m_delegates.size())};
     auto declaration = std::make_unique<DelegateDefinition>(id, name, parameters);
@@ -996,7 +1019,8 @@ DelegateId TypeManager::createDelegateEntry(
 bool TypeManager::resolveDelegateSignature(
     const DelegateId id,
     const std::vector<DelegateParameter>& parameters,
-    const Type* returnType
+    const Type* returnType,
+    const ClassType* receiverType
 ) {
     const auto* declaration = getDelegateDefinition(id);
 
@@ -1004,7 +1028,15 @@ bool TypeManager::resolveDelegateSignature(
         declaration == nullptr ||
         declaration->callbackType == nullptr ||
         declaration->callbackType->isSignatureResolved() ||
-        !ownsType(returnType)
+        !ownsType(returnType) ||
+        (
+            receiverType != nullptr &&
+            (
+                !ownsType(receiverType) ||
+                receiverType->asCallback() != nullptr ||
+                receiverType->asDelegate() != nullptr
+            )
+        )
     ) {
         return false;
     }
@@ -1022,7 +1054,7 @@ bool TypeManager::resolveDelegateSignature(
 
     auto definitions = parameters;
     auto* callback = static_cast<FunctionType*>(m_types[toNomadIndex(declaration->callbackType->getId().id)].get());
-    callback->resolveSignature(std::move(types), returnType);
+    callback->resolveSignature(std::move(types), returnType, receiverType);
     m_delegates[toNomadIndex(id.id)]->parameters = std::move(definitions);
 
     return true;

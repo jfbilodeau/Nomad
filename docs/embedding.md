@@ -1565,8 +1565,8 @@ other ID categories.
 
 ### Delegate IDs
 
-Include `<nomad/script/Delegate.hpp>` for `DelegateId`, `DelegateDefinition`, and
-`DelegateDispatch`. `Runtime::registerDelegate(name, parameters, returnType)` returns a `DelegateId`,
+Include `<nomad/script/Delegate.hpp>` for `DelegateId` and `DelegateDefinition`.
+`Runtime::registerDelegate(name, parameters, returnType, receiverType)` returns a `DelegateId`,
 or `DelegateId::INVALID` when registration fails. Duplicate names are logged and
 rejected without replacing the original definition. `getDelegateId(name)` returns
 `DelegateId::INVALID` when absent; `getDelegateDefinition(id)` borrows a
@@ -1578,10 +1578,10 @@ Omitting `returnType` declares a void signature. `DelegateDefinition::callbackTy
 borrows the named `FunctionType` signature; `getReturnType()` exposes its result.
 `Runtime::getTypeByName(name)` resolves that callback signature for parameter
 annotations. Signature compatibility compares parameter types/order and return
-type; the declaration's separate DelegateId keeps registration and dispatch
-identities distinct.
+type, plus any required receiver type. The declaration retains its own
+DelegateId even when two signatures are compatible.
 
-`TypeManager::createDelegate(name, parameters, returnType)` creates a catalog-only
+`TypeManager::createDelegate(name, parameters, returnType, receiverType)` creates a catalog-only
 delegate declaration, named callback signature, and DelegateType without publishing hub
 members. Names are opaque strings;
 duplicate names return `DelegateId::INVALID` without logging. Use
@@ -1600,6 +1600,18 @@ provides corresponding catalog-only operations. `FunctionType::isSignatureResolv
 distinguishes an incomplete declaration; do not invoke callbacks or retain
 parameter-slot addresses before resolution completes. `FunctionType::resolveSignature`
 completes a signature once; a repeated or null-result-type resolution throws.
+
+`receiverType` is optional and defaults to `nullptr` for receiverless delegates.
+For a class-owned delegate, supply the owning Runtime's ordinary `ClassType`.
+`FunctionType::getReceiverType()` exposes that required receiver type; the
+ordinary parameter count excludes it. `resolveDelegateSignature` and
+`FunctionType::resolveSignature` accept the same optional receiver argument.
+
+Class-owned callback values already contain their receiver capture. Their
+namespace `invoke` API and generated wrappers take only ordinary arguments;
+they do not require another receiver parameter. Callback wrappers reject a
+nonempty closure that lacks a compatible captured receiver. Keep the existing
+Runtime and type metadata alive while using these values.
 
 After signature resolution, borrowed definitions and their metadata remain read-only and address-stable
 through subsequent event registrations, including reentrant registration from

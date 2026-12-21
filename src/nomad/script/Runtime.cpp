@@ -3813,7 +3813,8 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
 DelegateId Runtime::registerDelegate(
     const NomadString& name,
     const std::vector<DelegateParameter>& parameterTypes,
-    const Type* returnType
+    const Type* returnType,
+    const ClassType* receiverType
 ) {
     if (!canRegisterHubMember(name)) {
         log::error("Cannot register delegate '" + name + "': name is reserved by a hub");
@@ -3829,7 +3830,7 @@ DelegateId Runtime::registerDelegate(
 
     // Reserve publication bookkeeping before mutating the declaration catalog.
     m_hubDelegates.reserve(m_hubDelegates.size() + 1);
-    const auto id = m_typeManager.createDelegate(name, parameterTypes, returnType);
+    const auto id = m_typeManager.createDelegate(name, parameterTypes, returnType, receiverType);
     if (id.isInvalid()) {
         log::error("Cannot register delegate '" + name + "': delegate type registration failed");
 
@@ -3890,9 +3891,10 @@ DelegateSignatureObjectRef Runtime::getDelegateSignature(const DelegateId id) co
 bool Runtime::resolveDelegateSignature(
     const DelegateId id,
     const std::vector<DelegateParameter>& parameters,
-    const Type* returnType
+    const Type* returnType,
+    const ClassType* receiverType
 ) {
-    if (!m_typeManager.resolveDelegateSignature(id, parameters, returnType)) {
+    if (!m_typeManager.resolveDelegateSignature(id, parameters, returnType, receiverType)) {
         log::error("Cannot resolve delegate signature: invalid declaration, signature, or state");
 
         return false;

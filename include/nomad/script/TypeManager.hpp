@@ -77,13 +77,15 @@ public:
     [[nodiscard]] DelegateId createDelegate(
         const NomadString& name,
         const std::vector<DelegateParameter>& parameters,
-        const Type* returnType = nullptr
+        const Type* returnType = nullptr,
+        const ClassType* receiverType = nullptr
     );
     [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
     bool resolveDelegateSignature(
         DelegateId id,
         const std::vector<DelegateParameter>& parameters,
-        const Type* returnType
+        const Type* returnType,
+        const ClassType* receiverType = nullptr
     );
     [[nodiscard]] DelegateId getDelegateId(const NomadString& name) const;
     // Borrows stable read-only metadata until catalog destruction; invalid or missing IDs return nullptr.
@@ -212,7 +214,8 @@ private:
     [[nodiscard]] DelegateId createDelegateEntry(
         const NomadString& name,
         const std::vector<DelegateParameter>& parameters,
-        const Type* returnType
+        const Type* returnType,
+        const ClassType* receiverType = nullptr
     );
     [[nodiscard]] TypeId registerClassDescriptor(
         TypeId id,

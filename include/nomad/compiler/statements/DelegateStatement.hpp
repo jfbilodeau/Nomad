@@ -38,4 +38,12 @@ bool preParseDelegateStatement(
     PreParsePhase phase
 );
 
+bool preParseClassDelegateStatement(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    Tokenizer* tokens,
+    PreParsePhase phase,
+    const NomadString& ownerName
+);
+
 } // namespace nomad

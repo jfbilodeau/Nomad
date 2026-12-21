@@ -306,8 +306,8 @@ hubs.
 
 ## Class declarations
 
-Classes are closed by default. Use `open class` to allow external field
-declarations during compilation.
+Classes are closed by default. Use `open class` to allow external field and
+class-owned delegate declarations during compilation.
 
 Classes may be declared at script level or inside a hub, where their declaration
 names receive the hub prefix. References to these types must use their fully
@@ -1968,8 +1968,8 @@ end
 ```
 
 Declarations have no body or terminating `end`. Omitting `return Type` means
-`void`; `return void` is also allowed. Declare delegates at script or hub scope;
-hub-qualified names follow the normal naming rules. Names are collected before
+`void`; `return void` is also allowed. Declare delegates at script, hub, or class
+scope; qualified names follow the normal naming rules. Names are collected before
 signatures are resolved, so parameter annotations can refer to delegates declared
 later or in another source file.
 
@@ -1977,6 +1977,59 @@ Compatible callbacks have the same parameter types/order and return type.
 Parameter names document the signature and need not match the implementation.
 Each delegate retains distinct declaration metadata, even when two delegate
 signatures are compatible.
+
+### Class-owned delegates
+
+A delegate declared inside a class requires a bound receiver of that class:
+
+```nomad
+class Counter
+    delegate Measure value:int return int
+    number = 40
+
+    fun add value:int
+        return this.number + value
+    end
+end
+
+fun keep callback:Counter.Measure
+    return callback
+end
+
+counter = new Counter
+callback = keep bind counter add
+assert (Counter.Measure.invoke 2 callback) == 42
+```
+
+The receiver is captured when the callback is formed, not passed again to
+`invoke`. `Counter.Measure.empty` and `isEmpty` work as for other delegates.
+The declaration creates a signature, not an event field; callback fields must
+still be declared or introduced by assignments.
+
+An inline `fun` or `then` in a compatible instance method can capture its lexical
+`this` implicitly. Use `bind receiver fun ... end`, `bind receiver then ...`,
+or `bind receiver methodName` to select an instance explicitly. Receiver binding
+does not grant private-member access to code declared outside the owning class.
+
+Both open and closed classes may contain delegate declarations. An external
+declaration requires an open owning class:
+
+```nomad
+open class Counter
+end
+
+delegate Counter.Measure value:int return int
+```
+
+These are alternative declaration examples, not duplicate declarations.
+Class-owned callback compatibility includes the receiver type in addition to
+the ordinary parameter types and return type. Equivalent signatures owned by
+the same class are compatible. A callback owned by another class or a
+receiverless delegate is not interchangeable merely because its ordinary
+parameters match. Global and hub delegates remain receiverless.
+
+Class-owned values are the bound form only. Unbound callback types and a new
+instance invocation syntax are not provided by this feature.
 
 ### Signature descriptors
 

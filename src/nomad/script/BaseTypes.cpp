@@ -240,12 +240,14 @@ FunctionType::FunctionType(
     TypeId id,
     const std::vector<const Type*>& parameterTypes,
     const Type* returnType,
-    NomadString name
+    NomadString name,
+    const ClassType* receiverType
 ):
     ClassType(runtime, id, name, ClassMode::Closed),
     m_name(std::move(name)),
     m_parameterTypes(parameterTypes),
-    m_returnType(returnType)
+    m_returnType(returnType),
+    m_receiverType(receiverType)
 {}
 
 NomadString FunctionType::getTypeName() const {
@@ -277,17 +279,23 @@ const Type* FunctionType::getReturnType() const {
     return m_returnType;
 }
 
+const ClassType* FunctionType::getReceiverType() const {
+    return m_receiverType;
+}
+
 bool FunctionType::isSignatureResolved() const {
     return m_returnType != nullptr;
 }
 
 bool FunctionType::matchesSignature(
     const std::span<const Type* const> parameterTypes,
-    const Type* returnType
+    const Type* returnType,
+    const ClassType* receiverType
 ) const {
     if (
         !isSignatureResolved() ||
         returnType == nullptr ||
+        receiverType != m_receiverType ||
         parameterTypes.size() != m_parameterTypes.size() ||
         !m_returnType->sameType(returnType)
     ) {
@@ -305,7 +313,8 @@ bool FunctionType::matchesSignature(
 
 void FunctionType::resolveSignature(
     std::vector<const Type*> parameterTypes,
-    const Type* returnType
+    const Type* returnType,
+    const ClassType* receiverType
 ) {
     if (isSignatureResolved() || returnType == nullptr) {
         throw NomadException("Cannot resolve callback signature '" + m_name + "': invalid type or state");
@@ -313,6 +322,7 @@ void FunctionType::resolveSignature(
 
     m_parameterTypes = std::move(parameterTypes);
     m_returnType = returnType;
+    m_receiverType = receiverType;
 }
 
 bool FunctionType::sameType(const Type* other) const {
@@ -335,6 +345,7 @@ bool FunctionType::sameType(const Type* other) const {
         if (
             !firstCallback->isSignatureResolved() ||
             !secondCallback->isSignatureResolved() ||
+            firstCallback->getReceiverType() != secondCallback->getReceiverType() ||
             firstCallback->getParameterCount() != secondCallback->getParameterCount()
         ) {
             return false;

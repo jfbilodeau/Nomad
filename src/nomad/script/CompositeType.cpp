@@ -89,7 +89,8 @@ CallableId CompositeType::registerMethod(
         method->getId().isInvalid() ||
         !manager.ownsType(this) ||
         getVariable(method->getShortName()) != nullptr ||
-        getProperty(method->getShortName()) != nullptr
+        getProperty(method->getShortName()) != nullptr ||
+        manager.getDelegateId(getTypeName() + "." + method->getShortName()).isValid()
     ) {
         log::error("Cannot register method: invalid owner or unassigned callable identity");
         return CallableId::INVALID;
@@ -139,6 +140,7 @@ MemberVariableId CompositeType::registerVariable(
         getVariable(variable->getName()) != nullptr ||
         getProperty(variable->getName()) != nullptr ||
         getMethod(variable->getName()) != nullptr ||
+        manager.getDelegateId(getTypeName() + "." + variable->getName()).isValid() ||
         m_fieldLayoutState != FieldLayoutState::Unresolved
     ) {
         log::error("Cannot register variable: invalid owner, value type, duplicate definition, or finalized layout");
@@ -178,7 +180,8 @@ PropertyId CompositeType::registerProperty(
         ) ||
         getVariable(property->getName()) != nullptr ||
         getProperty(property->getName()) != nullptr ||
-        getMethod(property->getName()) != nullptr
+        getMethod(property->getName()) != nullptr ||
+        manager.getDelegateId(getTypeName() + "." + property->getName()).isValid()
     ) {
         log::error("Cannot register property: invalid owner, value type, or duplicate definition");
         return PropertyId::INVALID;

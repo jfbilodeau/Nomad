@@ -10,10 +10,13 @@
 #include <nomad/compiler/NativeDeclaration.hpp>
 #include <nomad/compiler/Parser.hpp>
 
+#include <nomad/compiler/statements/DelegateStatement.hpp>
+
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Runtime.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace nomad {
@@ -27,7 +30,8 @@ bool parseClassDefinition(
     NomadString& name,
     std::vector<std::unique_ptr<CompositeMemberDeclaration>>& members,
     const bool resolveParameters,
-    const bool foreign = false
+    const bool foreign = false,
+    const std::optional<PreParsePhase> delegatePhase = std::nullopt
 ) {
     if (!tokens->nextIdentifier(name)) {
 
@@ -54,6 +58,21 @@ bool parseClassDefinition(
         }
 
         if (tokens->endOfLine()) {
+            continue;
+        }
+
+        if (tokens->is("delegate")) {
+            tokens->next();
+            if (delegatePhase.has_value()) {
+                if (!preParseClassDelegateStatement(context, function, tokens, *delegatePhase, name)) {
+                    return false;
+                }
+            } else {
+                while (!tokens->endOfLine()) {
+                    tokens->next();
+                }
+            }
+
             continue;
         }
 
@@ -98,7 +117,16 @@ bool preDeclareClass(
 ) {
     NomadString name;
     std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
-    if (!parseClassDefinition(context, function, tokens, name, members, false, foreign)) {
+    if (!parseClassDefinition(
+        context,
+        function,
+        tokens,
+        name,
+        members,
+        false,
+        foreign,
+        PreParsePhase::Declarations
+    )) {
 
         return false;
     }
@@ -129,7 +157,16 @@ bool registerClassMemberSignatures(
     const auto declarationLine = tokens->getLineIndex();
     NomadString name;
     std::vector<std::unique_ptr<CompositeMemberDeclaration>> members;
-    if (!parseClassDefinition(context, function, tokens, name, members, true, foreign)) {
+    if (!parseClassDefinition(
+        context,
+        function,
+        tokens,
+        name,
+        members,
+        true,
+        foreign,
+        PreParsePhase::Signatures
+    )) {
 
         return false;
     }
@@ -152,6 +189,15 @@ bool registerClassMemberSignatures(
     const auto& initializerName = type->getInitializerName();
     auto initializerRegistered = type->getInitializer() != nullptr;
     for (const auto& member : members) {
+        if (runtime->getDelegateId(name + "." + member->getName()).isValid()) {
+            context->addError(
+                "Class member '" + member->getName() + "' conflicts with a delegate",
+                tokens->getSourceName(), member->getLine(), member->getColumn()
+            );
+
+            return false;
+        }
+
         if (member->isNative()) {
             if (!registerNativeMember(context, type, *member, member->getName(), tokens)) {
                 return false;

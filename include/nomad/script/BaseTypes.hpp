@@ -142,7 +142,8 @@ public:
         TypeId id,
         const std::vector<const Type*>& parameterTypes,
         const Type* returnType,
-        NomadString name = FUNCTION_TYPE_NAME
+        NomadString name = FUNCTION_TYPE_NAME,
+        const ClassType* receiverType = nullptr
     );
 
     [[nodiscard]] NomadString getTypeName() const override;
@@ -152,14 +153,17 @@ public:
     [[nodiscard]] NomadIndex getParameterCount() const;
     [[nodiscard]] const Type* getParameterType(NomadIndex index) const;
     [[nodiscard]] const Type* getReturnType() const;
+    [[nodiscard]] const ClassType* getReceiverType() const;
     [[nodiscard]] bool isSignatureResolved() const;
     [[nodiscard]] bool matchesSignature(
         std::span<const Type* const> parameterTypes,
-        const Type* returnType
+        const Type* returnType,
+        const ClassType* receiverType = nullptr
     ) const;
     void resolveSignature(
         std::vector<const Type*> parameterTypes,
-        const Type* returnType
+        const Type* returnType,
+        const ClassType* receiverType = nullptr
     );
 
     [[nodiscard]] const ClassType* asClassType() const override;
@@ -170,6 +174,7 @@ private:
     NomadString m_name;
     std::vector<const Type*> m_parameterTypes;
     const Type* m_returnType;
+    const ClassType* m_receiverType;
 };
 
 } // nomad
