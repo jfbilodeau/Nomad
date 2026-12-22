@@ -1939,11 +1939,14 @@ void Compiler::parseFunction(CompilerContext* context, ScriptCompilation& file) 
 }
 
 bool Compiler::resolveFunction(CompilerContext* context, const FunctionCompilation& source) {
-    if (source.kind == CompilationCallableTarget::PropertySetter) {
+    const auto kind = source.kind;
+    auto* function = source.function;
+    auto* ast = source.ast.get();
+    if (kind == CompilationCallableTarget::PropertySetter) {
         const auto properties = m_runtime->getTypeManager().getProperties();
-        const auto property = std::ranges::find_if(properties, [&source](const auto* candidate) {
+        const auto property = std::ranges::find_if(properties, [function](const auto* candidate) {
 
-            return candidate->getSetterCallableId() == source.function->getId();
+            return candidate->getSetterCallableId() == function->getId();
         });
         if (property == properties.end()) {
             reportInternalError("Property setter has no property declaration");
@@ -1953,24 +1956,24 @@ bool Compiler::resolveFunction(CompilerContext* context, const FunctionCompilati
         if (type == nullptr || type->isVoid()) {
             context->addError(
                 "Cannot determine the type of property '" + (*property)->getName() + "'",
-                source.function->getPath(), source.ast->getLine(), source.ast->getColumn()
+                function->getPath(), ast->getLine(), ast->getColumn()
             );
 
             return false;
         }
 
-        source.function->addParameter("value", type, "");
-        source.function->setReturnType(m_runtime->getVoidType());
+        function->addParameter("value", type, "");
+        function->setReturnType(m_runtime->getVoidType());
     }
 
-    if (source.kind == CompilationCallableTarget::HubInitializer) {
+    if (kind == CompilationCallableTarget::HubInitializer) {
         CompilerContext initializerContext(this, context->getOptions(), context->getMode(), nullptr, true);
-        initializerContext.setHub(source.function->getHub());
-        const auto resolved = source.ast->resolve(&initializerContext, source.function);
+        initializerContext.setHub(function->getHub());
+        const auto resolved = ast->resolve(&initializerContext, function);
         context->addDiagnostics(initializerContext.getDiagnostics());
         return resolved;
     }
-    return source.ast->resolve(context, source.function);
+    return ast->resolve(context, function);
 }
 
 void Compiler::checkReturnPaths(CompilerContext* context, const FunctionCompilation& source) const {
@@ -2006,18 +2009,21 @@ void Compiler::inferTypes(CompilerContext* context) {
     // resolve pass reports errors once, when every type that can be inferred is known.
     auto inferredTypes = collectInferredTypes();
 
-    // Each pass that changes a type settles at least one more dependency layer, so converging takes at most one pass per
-    // inferred type plus one confirming pass.
+    // Each changing pass settles a type dependency or a callable receiver requirement.
     for (auto pass = std::size_t{1};; ++pass) {
-        if (pass > inferredTypes.size() + 1) {
+        if (pass > inferredTypes.size() + m_functions.size() + 1) {
             reportError("Type inference did not converge");
         }
 
         CompilerContext inferenceContext(this, context->getOptions(), context->getMode());
+        const auto pendingCallbacks = std::ranges::any_of(m_functions, [](const auto& source) {
+            return source.function->isCallbackSignaturePending();
+        });
 
-        for (const auto& source: m_functions) {
+        // Contextual method references may append ordinary callback adapters.
+        for (auto index = NomadIndex{0}; index < m_functions.size(); ++index) {
             try {
-                (void)resolveFunction(&inferenceContext, source);
+                (void)resolveFunction(&inferenceContext, m_functions[index]);
             } catch (const NomadBug&) {
                 throw;
             } catch (const NomadException&) {
@@ -2027,7 +2033,8 @@ void Compiler::inferTypes(CompilerContext* context) {
 
         auto updatedTypes = collectInferredTypes();
 
-        if (updatedTypes == inferredTypes) {
+        const auto receiversChanged = pendingCallbacks && determineReceiverRequirements();
+        if (updatedTypes == inferredTypes && !receiversChanged) {
             break;
         }
 
@@ -2042,7 +2049,7 @@ void Compiler::inferTypes(CompilerContext* context) {
     }
 }
 
-void Compiler::determineReceiverRequirements() {
+bool Compiler::determineReceiverRequirements() {
     std::unordered_set<CallableId, IdHash> receiverUses;
     for (const auto& source : m_functions) {
         if (!source.ast->usesReceiver()) {
@@ -2052,16 +2059,24 @@ void Compiler::determineReceiverRequirements() {
         for (const auto* scope = source.function; scope != nullptr;
             scope = m_runtime->getScriptCallable(scope->getParentId())) {
             receiverUses.insert(scope->getId());
+            if (scope->getCallbackReceiverType() != nullptr) {
+                break;
+            }
         }
     }
 
+    auto changed = false;
     for (const auto& source : m_functions) {
         auto* method = dynamic_cast<ScriptMethod*>(source.function);
         if (method != nullptr && source.kind == CompilationCallableTarget::Function &&
             !isObjectScriptInitializer(method)) {
-            method->setReceiverRequired(receiverUses.contains(method->getId()));
+            const auto required = receiverUses.contains(method->getId());
+            changed = changed || (method->getReceiverType() != nullptr) != required;
+            method->setReceiverRequired(required);
         }
     }
+
+    return changed;
 }
 
 void Compiler::checkPublicTypeExposure(CompilerContext* context) const {
@@ -2657,7 +2672,9 @@ void Compiler::registerMemberCompilation(
 
 const Type* Compiler::getReceiverType(const ScriptCallableBase* function) const {
     while (function != nullptr) {
+        if (function->isCallbackSignaturePending()) return nullptr;
         if (function->getReceiverType() != nullptr) return function->getReceiverType();
+        if (function->getCallbackReceiverType() != nullptr) return function->getCallbackReceiverType();
         const auto receiverCapture = function->getCaptureId("this");
         if (receiverCapture != NOMAD_INVALID_ID) {
             return function->getCaptureType(receiverCapture);

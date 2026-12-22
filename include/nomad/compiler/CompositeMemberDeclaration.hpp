@@ -64,6 +64,7 @@ public:
     [[nodiscard]] NomadIndex getGetterEndLine() const;
     [[nodiscard]] bool isNative() const;
     [[nodiscard]] const Type* getDeclaredType() const;
+    void setDeclaredType(const Type* type) { m_declaredType = type; }
     void setNative(const Type* declaredType);
     [[nodiscard]] const NativeFunctionTemplateSignature* getFunctionTemplateSignature() const;
     void setFunctionTemplateSignature(NativeFunctionTemplateSignature signature);

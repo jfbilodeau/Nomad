@@ -339,17 +339,45 @@ NomadString Runtime::getDeclarationName(const NomadString& registeredName) const
     return registeredName;
 }
 
-bool Runtime::canAccessDeclaration(const NomadString& registeredName, const NomadString& sourceName) const {
+bool Runtime::canAccessDeclaration(
+    const NomadString& registeredName,
+    const NomadString& sourceName,
+    const Type* declaringType
+) const {
     for (const auto& declaration : m_privateDeclarationNames) {
         if (declaration.registeredName == registeredName) {
             return declaration.sourceName == sourceName;
         }
     }
 
+    auto name = registeredName;
+    while (!name.empty()) {
+        const auto* type = getTypeByName(name);
+        const auto* callback = type != nullptr ? type->asCallback() : nullptr;
+        if (
+            callback != nullptr &&
+            callback->getVisibility() == MemberVisibility::Private &&
+            callback->getReceiverType() != declaringType
+        ) {
+            return false;
+        }
+
+        const auto separator = name.rfind('.');
+        if (separator == NomadString::npos) {
+            break;
+        }
+
+        name.resize(separator);
+    }
+
     return true;
 }
 
-const Type* Runtime::getInaccessibleType(const Type* type, const NomadString& sourceName) const {
+const Type* Runtime::getInaccessibleType(
+    const Type* type,
+    const NomadString& sourceName,
+    const Type* declaringType
+) const {
     std::vector<const Type*> visited;
     const auto findInaccessible = [&](auto&& findInaccessible, const Type* candidate) -> const Type* {
         if (candidate == nullptr || std::ranges::find(visited, candidate) != visited.end()) {
@@ -357,7 +385,7 @@ const Type* Runtime::getInaccessibleType(const Type* type, const NomadString& so
         }
 
         visited.push_back(candidate);
-        if (!canAccessDeclaration(candidate->getTypeName(), sourceName)) {
+        if (!canAccessDeclaration(candidate->getTypeName(), sourceName, declaringType)) {
             return candidate;
         }
 
@@ -3758,27 +3786,33 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
         }
 
         std::vector<Parameter> parameters;
-        for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
-            const auto* parameterType = type->getParameterType(index);
+        for (auto index = NomadIndex{0}; index < type->getInvocationParameterCount(); ++index) {
+            const auto* parameterType = type->getInvocationParameterType(index);
             parameters.push_back(defParameter("argument" + toString(index + 1), parameterType, ""));
         }
 
-        parameters.push_back(defParameter("callback", type, ""));
-
-        const auto* returnType = type->getReturnType();
-        auto invocation = [type, returnType](VirtualMachine* machine) {
-            auto argumentSlots = NomadIndex{0};
-            for (auto index = NomadIndex{0}; index < type->getParameterCount(); ++index) {
-                argumentSlots += type->getParameterType(index)->getParameterStackValueCount();
+        // Struct layouts may still be unresolved while signatures are registered.
+        const auto getArgumentSlots = [type] {
+            auto slots = NomadIndex{0};
+            for (auto index = NomadIndex{0}; index < type->getInvocationParameterCount(); ++index) {
+                slots += type->getInvocationParameterType(index)->getParameterStackValueCount();
             }
 
-            const auto* closure = machine->getParameter(argumentSlots).asObject<Closure>();
+            return slots;
+        };
+        const auto* returnType = type->getReturnType();
+        const auto invocation = [type, returnType](
+            VirtualMachine* machine,
+            const Closure* closure,
+            const NomadIndex resultSlot
+        ) {
             if (closure == nullptr || closure->isEmpty()) {
-                machine->fault("Cannot invoke an empty delegate");
+                machine->fault(type->getReceiverType() != nullptr ?
+                    "Cannot invoke an empty message" : "Cannot invoke an empty delegate");
             }
 
             auto* destination = returnType->isStruct() && returnType->getSize() != 0
-                ? machine->getParameter(argumentSlots + 1).getStorageAddress() : nullptr;
+                ? machine->getParameter(resultSlot).getStorageAddress() : nullptr;
             RuntimeValue result;
             {
                 InterpreterCallFrame frame(*machine, *closure, 0);
@@ -3794,14 +3828,41 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
                 machine->setResult(result);
             }
         };
-        const auto invokeId = registerHubNativeFunction(
-            hubId,
-            "invoke",
-            std::move(invocation),
-            parameters,
-            returnType,
-            "Invokes a delegate with its captured values. Empty delegates raise an error."
-        );
+        auto invokeId = CallableId::INVALID;
+        if (type->getReceiverType() != nullptr) {
+            invokeId = registerMethod(
+                m_typeManager.getMutableClassType(type),
+                std::make_unique<NativeMethod>(
+                    getNextCallableId(),
+                    "invoke",
+                    type,
+                    [invocation, getArgumentSlots](VirtualMachine* machine) {
+                        invocation(machine, machine->getThisAs<Closure>(), getArgumentSlots());
+                    },
+                    std::move(parameters),
+                    returnType,
+                    "Invokes a message on the supplied instance with its captured values."
+                )
+            );
+        } else {
+            parameters.push_back(defParameter("callback", type, ""));
+            invokeId = registerHubNativeFunction(
+                hubId,
+                "invoke",
+                [invocation, getArgumentSlots](VirtualMachine* machine) {
+                    const auto argumentSlots = getArgumentSlots();
+                    invocation(
+                        machine,
+                        machine->getParameter(argumentSlots).asObject<Closure>(),
+                        argumentSlots + 1
+                    );
+                },
+                parameters,
+                returnType,
+                "Invokes a delegate with its captured values. Empty delegates raise an error."
+            );
+        }
+
         if (invokeId.isInvalid()) {
             throw NomadException("Failed to register callback invocation");
         }
@@ -3844,7 +3905,7 @@ DelegateId Runtime::registerDelegate(
     return id;
 }
 
-DelegateId Runtime::declareDelegate(const NomadString& name) {
+DelegateId Runtime::declareDelegate(const NomadString& name, const ClassType* receiverType) {
     if (!canRegisterHubMember(name)) {
         log::error("Cannot declare delegate '" + name + "': name is reserved by a hub");
 
@@ -3852,7 +3913,7 @@ DelegateId Runtime::declareDelegate(const NomadString& name) {
     }
 
     m_hubDelegates.reserve(m_hubDelegates.size() + 1);
-    const auto id = m_typeManager.declareDelegate(name);
+    const auto id = m_typeManager.declareDelegate(name, receiverType);
     
     if (id.isInvalid()) {
         log::error("Cannot declare delegate '" + name + "': name is already declared or invalid");

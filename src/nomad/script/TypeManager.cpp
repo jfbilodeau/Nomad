@@ -952,8 +952,19 @@ DelegateId TypeManager::createDelegate(
     return createDelegateEntry(name, parameters, returnType, receiverType);
 }
 
-DelegateId TypeManager::declareDelegate(const NomadString& name) {
-    return createDelegateEntry(name, {}, nullptr);
+DelegateId TypeManager::declareDelegate(const NomadString& name, const ClassType* receiverType) {
+    if (
+        receiverType != nullptr &&
+        (
+            !ownsType(receiverType) ||
+            receiverType->asCallback() != nullptr ||
+            receiverType->asDelegate() != nullptr
+        )
+    ) {
+        return DelegateId::INVALID;
+    }
+
+    return createDelegateEntry(name, {}, nullptr, receiverType);
 }
 
 DelegateId TypeManager::createDelegateEntry(

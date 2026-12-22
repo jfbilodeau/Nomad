@@ -153,22 +153,19 @@ void requireCallbackValue(const FunctionType& type, const NomadObject* object) {
     if (
         type.getRuntime()->getScriptFunction(function->getId()) != function ||
         !function->isCompiled() ||
-        !closure->acceptsArgumentCount(type.getParameterCount()) ||
+        !closure->acceptsArgumentCount(type.getInvocationParameterCount()) ||
         function->getReturnType() == nullptr ||
         !type.getReturnType()->sameType(function->getReturnType())
     ) {
         adapterError("delegate closure has an incompatible signature or runtime");
     }
 
-    if (const auto* receiverType = type.getReceiverType()) {
-        const auto receiverCapture = function->getCaptureId("this");
-        if (receiverCapture == NOMAD_INVALID_ID || closure->getCaptureType(receiverCapture) != receiverType) {
-            adapterError("delegate closure has an incompatible bound receiver");
-        }
+    if (function->getCallbackReceiverType() != type.getReceiverType()) {
+        adapterError("callback has an incompatible invocation receiver");
     }
 
-    for (auto index = NomadIndex{0}; index < type.getParameterCount(); ++index) {
-        if (!type.getParameterType(index)->sameType(function->getParameterType(toNomadId(index)))) {
+    for (auto index = NomadIndex{0}; index < type.getInvocationParameterCount(); ++index) {
+        if (!type.getInvocationParameterType(index)->sameType(function->getParameterType(toNomadId(index)))) {
             adapterError("delegate parameter type mismatch");
         }
     }

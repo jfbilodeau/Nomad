@@ -15,7 +15,8 @@ bool preParseDelegateDeclaration(
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const PreParsePhase phase,
-    const NomadString& ownerName
+    const NomadString& ownerName,
+    const MemberVisibility visibility
 ) {
     NomadString name;
     if (!tokens->nextIdentifier(name)) {
@@ -29,13 +30,48 @@ bool preParseDelegateDeclaration(
     }
 
     if (!ownerName.empty() && name.find('.') != NomadString::npos) {
-        context->addError("Class delegate names must be unqualified", tokens);
+        context->addError("Message names must be unqualified", tokens);
 
         return false;
     }
 
     name = ownerName.empty() ? context->qualifyDeclaration(name) : ownerName + "." + name;
     auto* runtime = context->getRuntime();
+    const auto separator = name.rfind('.');
+    const auto* owner = separator != NomadString::npos ?
+        runtime->getTypeByName(name.substr(0, separator)) : nullptr;
+    const ClassType* receiverType = nullptr;
+    if (ownerName.empty() && owner != nullptr) {
+        context->addError("Delegates belong at root or hub scope; declare a message inside a class", tokens);
+
+        return false;
+    }
+
+    if (!ownerName.empty()) {
+        receiverType = owner != nullptr ? owner->asClassType() : nullptr;
+        if (
+            receiverType == nullptr ||
+            owner->asCallback() != nullptr ||
+            owner->asDelegate() != nullptr
+        ) {
+            context->addError("Messages may only be declared inside classes", tokens);
+
+            return false;
+        }
+
+        const auto memberName = name.substr(separator + 1);
+        if (
+            memberName == "init" ||
+            receiverType->getMethod(memberName) != nullptr ||
+            receiverType->getProperty(memberName) != nullptr ||
+            receiverType->getVariable(memberName) != nullptr
+        ) {
+            context->addError("Message '" + name + "' conflicts with an existing class member", tokens);
+
+            return false;
+        }
+    }
+
     if (phase == PreParsePhase::Declarations) {
         if (runtime->getDelegateId(name).isValid()) {
             context->addError("Delegate '" + name + "' is already declared", tokens);
@@ -43,47 +79,19 @@ bool preParseDelegateDeclaration(
             return false;
         }
 
-        if (runtime->declareDelegate(name).isInvalid()) {
+        const auto id = runtime->declareDelegate(name, receiverType);
+        if (id.isInvalid()) {
             context->addError("Cannot declare delegate '" + name + "': name is reserved or already declared", tokens);
 
             return false;
         }
 
+        auto* callback = static_cast<FunctionType*>(runtime->getTypeManager().getMutableClassType(
+            runtime->getDelegateDefinition(id)->callbackType
+        ));
+        callback->setVisibility(visibility);
+
         return true;
-    }
-
-    const ClassType* receiverType = nullptr;
-    const auto separator = name.rfind('.');
-    const auto* owner = separator != NomadString::npos ?
-        runtime->getTypeByName(name.substr(0, separator)) : nullptr;
-    if (owner != nullptr) {
-        if (
-            !owner->isClass() ||
-            owner->asCallback() != nullptr ||
-            owner->asDelegate() != nullptr
-        ) {
-            context->addError("A receiver delegate must belong to a class", tokens);
-
-            return false;
-        }
-
-        receiverType = owner->asClassType();
-        if (ownerName.empty() && !receiverType->isOpen()) {
-            context->addError("External delegate declarations require an open class", tokens);
-
-            return false;
-        }
-
-        const auto memberName = name.substr(separator + 1);
-        if (
-            receiverType->getMethod(memberName) != nullptr ||
-            receiverType->getProperty(memberName) != nullptr ||
-            receiverType->getVariable(memberName) != nullptr
-        ) {
-            context->addError("Delegate '" + name + "' conflicts with an existing class member", tokens);
-
-            return false;
-        }
     }
 
     std::vector<Parameter> parameters;
@@ -114,7 +122,13 @@ bool preParseDelegateDeclaration(
     }
 
     const auto checkPublicType = [&](const Type* type) {
-        if (const auto* privateType = runtime->getInaccessibleType(type)) {
+        const auto privateScope = visibility == MemberVisibility::Private ||
+            (owner != nullptr && runtime->getInaccessibleType(owner) != nullptr);
+        if (const auto* privateType = runtime->getInaccessibleType(
+            type,
+            privateScope ? tokens->getSourceName() : NomadString{},
+            privateScope ? owner : nullptr
+        )) {
             context->addError(
                 "Public delegate '" + name + "' exposes private type '" +
                     runtime->getDeclarationName(privateType->getTypeName()) + "'",
@@ -125,7 +139,7 @@ bool preParseDelegateDeclaration(
         }
 
         return true;
-    }; 
+    };
 
     if (!checkPublicType(returnType)) {
         return false;
@@ -165,17 +179,18 @@ bool preParseDelegateStatement(
     Tokenizer* tokens,
     const PreParsePhase phase
 ) {
-    return preParseDelegateDeclaration(context, function, tokens, phase, {});
+    return preParseDelegateDeclaration(context, function, tokens, phase, {}, MemberVisibility::Public);
 }
 
-bool preParseClassDelegateStatement(
+bool preParseClassMessageStatement(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     const PreParsePhase phase,
-    const NomadString& ownerName
+    const NomadString& ownerName,
+    const MemberVisibility visibility
 ) {
-    return preParseDelegateDeclaration(context, function, tokens, phase, ownerName);
+    return preParseDelegateDeclaration(context, function, tokens, phase, ownerName, visibility);
 }
 
 } // namespace nomad

@@ -23,6 +23,12 @@ namespace nomad {
 
 namespace {
 
+struct ClassMessageSource {
+    NomadString source;
+    NomadIndex line;
+    MemberVisibility visibility;
+};
+
 bool parseClassDefinition(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -31,7 +37,8 @@ bool parseClassDefinition(
     std::vector<std::unique_ptr<CompositeMemberDeclaration>>& members,
     const bool resolveParameters,
     const bool foreign = false,
-    const std::optional<PreParsePhase> delegatePhase = std::nullopt
+    const std::optional<PreParsePhase> delegatePhase = std::nullopt,
+    const ClassMode mode = ClassMode::Closed
 ) {
     if (!tokens->nextIdentifier(name)) {
 
@@ -50,21 +57,97 @@ bool parseClassDefinition(
     }
 
     name = context->getCompiler()->getDeclarationName(context, name);
+    auto* runtime = context->getRuntime();
+    std::vector<ClassMessageSource> messages;
+    const CompilerTypeScope typeScope(*context, runtime->getTypeByName(name));
     while (tokens->nextLine()) {
         if (tokens->is(TokenType::Identifier) && tokens->is("end")) {
             tokens->next();
+            if (!parser::expectEndOfLine(context, function, tokens)) {
+                return false;
+            }
 
-            return parser::expectEndOfLine(context, function, tokens);
+            if (delegatePhase == PreParsePhase::Declarations) {
+                // Validate the full class before publishing its owner and message types.
+                if (
+                    context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown ||
+                    (
+                        foreign ? runtime->createNativeClass(
+                            name, context->getCompilationTarget() == CompilationTarget::Analysis
+                        ) : runtime->registerClass(name, mode)
+                    ).isInvalid()
+                ) {
+                    context->addError("Cannot declare class '" + name + (foreign ?
+                        "': identifier is already declared, invalid, or has no native factory" :
+                        "': identifier is already declared or invalid"), tokens);
+
+                    return false;
+                }
+
+                for (const auto& message : messages) {
+                    Tokenizer declaration(context, tokens->getSourceName(), message.source, message.line);
+                    if (!declaration.nextLine()) {
+                        context->addError("Cannot read message declaration", tokens);
+
+                        return false;
+                    }
+
+                    if (message.visibility == MemberVisibility::Private) {
+                        declaration.next();
+                    }
+
+                    if (
+                        !declaration.expect("message") ||
+                        !preParseClassMessageStatement(
+                            context,
+                            function,
+                            &declaration,
+                            PreParsePhase::Declarations,
+                            name,
+                            message.visibility
+                        )
+                    ) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         if (tokens->endOfLine()) {
             continue;
         }
 
-        if (tokens->is("delegate")) {
+        const auto tokenIndex = tokens->getCursor().tokenIndex;
+        const auto privateDeclaration = tokens->is("private") &&
+            tokenIndex + 1 < tokens->getTokenCount();
+        const auto declaration = privateDeclaration ? tokens->getTokenAt(tokenIndex + 1) :
+            tokens->currentToken().textValue;
+        if (declaration == "delegate") {
+            context->addError("Delegates belong at root or hub scope; declare a message inside a class", tokens);
+
+            return false;
+        }
+
+        if (declaration == "message") {
+            const auto visibility = privateDeclaration ? MemberVisibility::Private : MemberVisibility::Public;
+            if (delegatePhase == PreParsePhase::Declarations) {
+                messages.push_back({tokens->getLine(), tokens->getLineIndex(), visibility});
+                while (!tokens->endOfLine()) {
+                    tokens->next();
+                }
+
+                continue;
+            }
+
+            if (privateDeclaration) {
+                tokens->next();
+            }
+
             tokens->next();
             if (delegatePhase.has_value()) {
-                if (!preParseClassDelegateStatement(context, function, tokens, *delegatePhase, name)) {
+                if (!preParseClassMessageStatement(context, function, tokens, *delegatePhase, name, visibility)) {
                     return false;
                 }
             } else {
@@ -125,22 +208,9 @@ bool preDeclareClass(
         members,
         false,
         foreign,
-        PreParsePhase::Declarations
+        PreParsePhase::Declarations,
+        mode
     )) {
-
-        return false;
-    }
-
-    if (
-        context->getCompiler()->getIdentifierType(name, nullptr) != IdentifierType::Unknown ||
-        (foreign ? context->getRuntime()->createNativeClass(
-            name, context->getCompilationTarget() == CompilationTarget::Analysis
-        ) :
-            context->getRuntime()->registerClass(name, mode)).isInvalid()
-    ) {
-        context->addError("Cannot declare class '" + name + (foreign ?
-            "': identifier is already declared, invalid, or has no native factory" :
-            "': identifier is already declared or invalid"), tokens);
 
         return false;
     }
@@ -191,7 +261,7 @@ bool registerClassMemberSignatures(
     for (const auto& member : members) {
         if (runtime->getDelegateId(name + "." + member->getName()).isValid()) {
             context->addError(
-                "Class member '" + member->getName() + "' conflicts with a delegate",
+                "Class member '" + member->getName() + "' conflicts with a message",
                 tokens->getSourceName(), member->getLine(), member->getColumn()
             );
 
@@ -405,6 +475,7 @@ bool parseClassMemberBodies(
     const Tokenizer* source,
     std::vector<std::unique_ptr<CompositeMemberDeclaration>>& members
 ) {
+    const CompilerTypeScope typeScope(*context, type);
     auto initializerBody = std::make_unique<FunctionNode>(source->getLineIndex(), source->getColumnIndex());
     for (auto& member : members) {
         if (!parseCompositeMemberBody(context, type, source, *member, "Class")) {
@@ -412,7 +483,7 @@ bool parseClassMemberBodies(
             return false;
         }
 
-        if (member->getKind() == CompositeMemberKind::Variable) {
+        if (member->getKind() == CompositeMemberKind::Variable && member->getInitializer() != nullptr) {
             initializerBody->addStatement(std::make_unique<ClassFieldInitializerStatement>(member.get()));
         }
     }
@@ -441,21 +512,26 @@ const ClassType* ClassDeclaration::getType() const {
 
 void ClassDeclaration::onResolve(CompilerContext* context, ScriptCallableBase*) {
     for (const auto& member : getMembers()) {
-        if (auto* initializer = member->getInitializer()) {
+        if (
+            !member->isNative() &&
+            member->getKind() == CompositeMemberKind::Variable &&
+            (member->getInitializer() != nullptr || member->getDeclaredType() != nullptr)
+        ) {
+            auto* initializer = member->getInitializer();
             auto* callable = context->getRuntime()->getScriptCallable(member->getCallableId());
-            if (initializer->resolve(context, callable)) {
+            if (initializer == nullptr || initializer->resolve(context, callable)) {
                 const auto* variable = context->getCompiler()->resolveClassField(
                     context,
                     callable,
                     member->getName(),
-                    initializer->getType(),
+                    initializer != nullptr ? initializer->getType() : member->getDeclaredType(),
                     true,
                     member->getLine(),
                     member->getColumn()
                 );
                 if (variable != nullptr) {
                     member->setMemberId(variable->getId());
-                    context->getRuntime()->setVariableHasExplicitInitializer(variable->getId(), true);
+                    context->getRuntime()->setVariableHasExplicitInitializer(variable->getId(), initializer != nullptr);
                     auto* mutableVariable = context->getRuntime()->getTypeManager().getMutableVariable(
                         variable->getId()
                     );

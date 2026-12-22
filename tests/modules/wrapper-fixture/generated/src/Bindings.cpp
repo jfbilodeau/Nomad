@@ -1360,6 +1360,8 @@ const nomad::BindingHub& hubContract0() {
             {"append", {"string"}, "string"},
             {"echoMode", {"adapters.Mode"}, "adapters.Mode"},
             {"makeBundle", {}, "adapters.Bundle"},
+            {"makeOwnerMeasure", {"int"}, "adapters.Owner.Measure"},
+            {"makeOwnerMethod", {}, "adapters.Owner.Measure"},
         },
         {
             {"adapters.Mode", {{"Ready", 1LL}, {"Finished", 2LL}, }},
@@ -1596,6 +1598,33 @@ nomad::NomadString adaptersHub::invokeAppend(
     );
 }
 
+::nomad::generated::wrapper_fixture::adapters_Owner_Measure adaptersHub::invokeMakeOwnerMeasure(
+    nomad::VirtualMachine& machine,
+    nomad::NomadInteger offsetArgument
+) const {
+    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(7));
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{offsetArgument})
+    };
+    const auto result = nomad::HubWrapper::callFunction(machine, 7, arguments);
+
+    return ::nomad::generated::wrapper_fixture::adapters_Owner_Measure(
+        machine,
+        result
+    );
+}
+
+::nomad::generated::wrapper_fixture::adapters_Owner_Measure adaptersHub::invokeMakeOwnerMethod(
+    nomad::VirtualMachine& machine
+) const {
+    const auto result = nomad::HubWrapper::callFunction(machine, 8, {});
+
+    return ::nomad::generated::wrapper_fixture::adapters_Owner_Measure(
+        machine,
+        result
+    );
+}
+
 namespace {
 
 const nomad::BindingHub& hubContract1() {
@@ -1724,6 +1753,73 @@ nomad::NomadInteger adapters_Inspect::invoke(
     return result.getValue().getIntegerValue();
 }
 
+namespace {
+
+const nomad::BindingHub& delegateContract1() {
+    static const nomad::BindingHub contract{
+        "adapters.Owner.Measure",
+        {
+        },
+        {
+            {"empty", "adapters.Owner.Measure"},
+        },
+        {
+        },
+        {
+            {"isEmpty", {"adapters.Owner.Measure"}, "bool"},
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+adapters_Owner_Measure::adapters_Owner_Measure(
+    nomad::VirtualMachine& machine
+):
+    adapters_Owner_Measure(machine, nomad::ClosureRef{})
+{}
+
+adapters_Owner_Measure::adapters_Owner_Measure(
+    nomad::VirtualMachine& machine,
+    nomad::ClosureRef closure
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
+{}
+
+adapters_Owner_Measure::adapters_Owner_Measure(
+    nomad::VirtualMachine& machine,
+    const nomad::InterpreterValue& value
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
+{}
+
+nomad::TypeReference adapters_Owner_Measure::typeReference() {
+    return {"adapters.Owner.Measure"};
+}
+
+const nomad::HubAdapter& adapters_Owner_Measure::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getHubAdapter(delegateContract1());
+}
+
+nomad::NomadInteger adapters_Owner_Measure::invoke(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::wrapper_fixture::adapters_Owner& instanceArgument,
+    nomad::NomadInteger valueArgument
+) const {
+    const auto* callable = &getInvocationCallable();
+    const std::array<nomad::InterpreterValue, 2> arguments{
+        instanceArgument.toValue(machine),
+        nomad::InterpreterValue(callable->getParameters()[1].type, nomad::RuntimeValue{valueArgument})
+    };
+    const auto result = nomad::CallbackTypeWrapper::invoke(machine, arguments);
+
+    return result.getValue().getIntegerValue();
+}
+
 DeferredTypes deferTypes(nomad::Compiler& compiler) {
     return {
         compiler.deferType(adapters_ModeBinding::typeReference()),
@@ -1734,6 +1830,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(adapters_Empty::typeReference()),
         compiler.deferType(adapters_Owner::typeReference()),
         compiler.deferType(adapters_Inspect::typeReference()),
+        compiler.deferType(adapters_Owner_Measure::typeReference()),
     };
 }
 
@@ -1761,6 +1858,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)adaptersHub::bind(runtime);
     (void)adapters_nestedHub::bind(runtime);
     (void)adapters_Inspect::bind(runtime);
+    (void)adapters_Owner_Measure::bind(runtime);
 
 #if !defined(NOMAD_EMBEDDED_BINDINGS)
     s_moduleRuntime = &runtime;

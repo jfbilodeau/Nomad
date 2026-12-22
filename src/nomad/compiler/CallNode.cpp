@@ -385,6 +385,16 @@ const Function* resolveFunctionCallArguments(
 ) {
     const auto* runtime = context->getRuntime();
     const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
+    if (!runtime->canAccessDeclaration(
+        registeredName,
+        function != nullptr ? function->getPath() : context->getSourceName(),
+        context->getCompiler()->getDeclaringType(function)
+    )) {
+        error = "Cannot access private callable '" + name + "'";
+
+        return nullptr;
+    }
+
     const auto* first = runtime->getFunction(runtime->getFunctionId(registeredName));
     if (
         runtime->getFunctionOverloadCount(registeredName) <= 1 &&

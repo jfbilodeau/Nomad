@@ -100,6 +100,15 @@ NomadBoolean Expression::resolve(CompilerContext* context, ScriptCallableBase* f
     const auto errorCount = context->getErrorCount();
 
     onResolve(context, function);
+    if (m_type != nullptr && m_type->isClass()) {
+        if (const auto* inaccessible = context->getRuntime()->getInaccessibleType(
+            m_type,
+            function != nullptr ? function->getPath() : context->getSourceName(),
+            context->getCompiler()->getDeclaringType(function)
+        )) {
+            reportError(context, function, "Cannot access private type '" + inaccessible->getTypeName() + "'");
+        }
+    }
 
     return context->getErrorCount() == errorCount;
 }
@@ -786,6 +795,20 @@ void NativeMemberExpression::setAllowVoid(const bool allowVoid) {
     m_allowVoid = allowVoid;
 }
 
+std::unique_ptr<Argument> NativeMemberExpression::createCallbackArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const FunctionType& type
+) const {
+    if (m_typeQualifier != type.getReceiverType() || !m_arguments.getArguments().empty()) {
+        return nullptr;
+    }
+
+    return createMethodCallbackArgument(
+        context, function, type, getLine(), getColumn(), m_memberName
+    );
+}
+
 bool NativeMemberExpression::resolveMember(
     CompilerContext* context,
     ScriptCallableBase* function,
@@ -800,7 +823,9 @@ bool NativeMemberExpression::resolveMember(
 
     if (m_typeQualifier != nullptr) {
         if (const auto* privateType = context->getRuntime()->getInaccessibleType(
-            m_typeQualifier, function != nullptr ? function->getPath() : context->getSourceName()
+            m_typeQualifier,
+            function != nullptr ? function->getPath() : context->getSourceName(),
+            context->getCompiler()->getDeclaringType(function)
         )) {
             reportError(
                 context, function,
@@ -2655,7 +2680,7 @@ bool getCapture(const NomadString& identifier, const ScriptCallableBase* functio
 // Resolve captures in nested functions.
 // This function assumes the identifier is not already a variable or identifier of the function.
 bool parseCapture(const NomadString& identifier, const Compiler* compiler, ScriptCallableBase* function) {
-    if (function->isNested() == false) {
+    if (function->isNested() == false || function->isCallbackSignaturePending()) {
         return false;
     }
 
@@ -2676,6 +2701,10 @@ bool parseCapture(const NomadString& identifier, const Compiler* compiler, Scrip
 
         if (parentFunction == nullptr) {
             compiler->reportInternalError("Failed to retrieve parent function during capture resolution");
+        }
+
+        if (parentFunction->isCallbackSignaturePending()) {
+            return false;
         }
 
         Capture capture;

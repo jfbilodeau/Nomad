@@ -48,6 +48,7 @@ struct BindingDelegate {
     NomadString name;
     std::vector<BindingField> parameters;
     NomadString returnType;
+    NomadString receiverType{};
 };
 
 struct BindingSourceFile {

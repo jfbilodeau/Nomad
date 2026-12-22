@@ -21,6 +21,7 @@ class LoopStatement;
 class Runtime;
 class ScriptCallableBase;
 class Tokenizer;
+class Type;
 struct SourceText;
 
 // Script: compiled source. Interpreter: AST evaluation without changing compiled function definitions.
@@ -62,6 +63,8 @@ public:
     [[nodiscard]] bool isPrivateDeclaration() const;
     void setPrivateDeclaration(bool privateDeclaration);
     [[nodiscard]] bool consumePrivateDeclaration();
+    [[nodiscard]] const Type* getTypeScope() const { return m_typeScope; }
+    void setTypeScope(const Type* type) { m_typeScope = type; }
 
     void addDiagnostic(const CompilerDiagnostic& diagnostic);
     void addDiagnostics(std::span<const CompilerDiagnostic> diagnostics);
@@ -126,6 +129,7 @@ private:
     NomadString m_sourceName;
     NomadString m_sourceIdentity;
     bool m_privateDeclaration = false;
+    const Type* m_typeScope = nullptr;
 };
 
 class ParserBlockScope {
@@ -145,6 +149,23 @@ public:
 private:
     CompilerContext& m_context;
     bool m_previousHubInitializer;
+};
+
+class CompilerTypeScope {
+public:
+    CompilerTypeScope(CompilerContext& context, const Type* type):
+        m_context(context),
+        m_previous(context.getTypeScope())
+    {
+        m_context.setTypeScope(type);
+    }
+    CompilerTypeScope(const CompilerTypeScope&) = delete;
+    CompilerTypeScope& operator=(const CompilerTypeScope&) = delete;
+    ~CompilerTypeScope() { m_context.setTypeScope(m_previous); }
+
+private:
+    CompilerContext& m_context;
+    const Type* m_previous;
 };
 
 class CompilerHubScope {

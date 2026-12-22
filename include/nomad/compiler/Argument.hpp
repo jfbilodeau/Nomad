@@ -74,6 +74,14 @@ std::unique_ptr<Argument> createCallbackArgument(
     VariableId receiverVariable,
     NomadString methodName
 );
+[[nodiscard]] std::unique_ptr<Argument> createMethodCallbackArgument(
+    CompilerContext* context,
+    ScriptCallableBase* function,
+    const FunctionType& type,
+    NomadIndex line,
+    NomadIndex column,
+    NomadString methodName
+);
 std::unique_ptr<Argument> createFileNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString fileName);
 std::unique_ptr<Argument> createFunctionNameArgument(NomadIndex line, NomadIndex column, const Type* type, NomadString functionName);
 std::unique_ptr<Argument> createLineNumberArgument(NomadIndex line, NomadIndex column, const Type* type);

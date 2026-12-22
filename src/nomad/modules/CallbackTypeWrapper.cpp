@@ -71,6 +71,20 @@ InterpreterValue CallbackTypeWrapper::getValue() const {
     return InterpreterValue(m_adapter->getConstantBinding(0).valueType, value);
 }
 
+const Callable& CallbackTypeWrapper::getInvocationCallable() const {
+    const auto* type = m_adapter->getConstantBinding(0).valueType->asCallback();
+    if (type->getReceiverType() != nullptr) {
+        const auto* method = type->getMethod("invoke");
+        if (method == nullptr) {
+            throw NomadException("Callback wrapper: missing message invocation method");
+        }
+
+        return *method;
+    }
+
+    return *m_adapter->getRuntime().getCallable(m_adapter->getFunctionId(1));
+}
+
 InterpreterValue CallbackTypeWrapper::invoke(
     VirtualMachine& machine,
     const std::span<const InterpreterValue> arguments
@@ -81,6 +95,11 @@ InterpreterValue CallbackTypeWrapper::invoke(
 
     if (m_closure == nullptr || m_closure->isEmpty()) {
         throw NomadException("Callback wrapper: cannot invoke an unbound delegate");
+    }
+
+    const auto* type = m_adapter->getConstantBinding(0).valueType->asCallback();
+    if (type->getReceiverType() != nullptr) {
+        return Interpreter(machine).runObjectMethod(getValue(), getInvocationCallable().getId(), arguments);
     }
 
     std::vector<InterpreterValue> invocationArguments;

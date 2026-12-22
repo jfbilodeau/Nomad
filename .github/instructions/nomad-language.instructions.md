@@ -67,10 +67,16 @@ Use the [language guide](../../docs/language.md) for detailed semantics and the
 - A named `delegate` declares a signature, without a body or closing `end`.
   A closure is executable; a delegate name used as a value selects a signature.
   `delegate<T>` selects a compatible signature, not a closure.
-- Class-owned delegates implicitly require a receiver of the owning class.
-  Their values are already bound: invoke with ordinary arguments and the
-  callback last, without another receiver argument. External declarations
-  such as `delegate Owner.Signal` require an open owning class.
+- Declare `delegate` only at root or hub scope. Its values are ready-to-call
+  closures, including explicitly bound methods.
+- Declare class method-callback types with `message Signal ... return Type`;
+  `private message` uses normal class privacy. Use fully qualified annotations
+  such as `Owner.Signal`, including inside the owner. Message declarations are
+  class-only; external qualified declarations are not supported.
+- In a message argument position, use `Owner.methodName`, `fun ... end`, or
+  `then` to form a handler. Its `this` is supplied at invocation; other locals
+  retain ordinary capture behavior. Delegate bodies retain lexical `this`.
+  Message ownership does not grant extra private-member access.
 - Callback arguments can be named functions, compatible callback values, or
   inline `fun ... end` expressions. Inline parameter types come from the
   expected signature.
@@ -78,16 +84,20 @@ Use the [language guide](../../docs/language.md) for detailed semantics and the
   positions for explicit receiver binding. The receiver is evaluated once and
   retained; binding does not invoke the method. Compound receivers use
   parentheses. `bind receiver then ...` keeps normal continuation rules.
-- Invoke callbacks through the declared delegate's ordinary API, with the
+- Invoke delegate closures through the declared delegate's ordinary API, with the
   target callback last: `Measure.invoke 25 operation`. Do not emit
-  `operation.invoke`.
+  `operation.invoke` for delegates. Messages instead use
+  `handler.invoke instance arguments...`; the instance is always explicit.
+  Do not emit direct `handler instance arguments...` message calls.
 - `then` consumes the rest of the current function body as its final callback;
   it does not introduce another closing `end`. Use explicit inline callbacks
   when the surrounding function must continue afterward.
-- Custom events use ordinary delegate-valued fields and source broadcasts.
-  Assign `<Delegate>.empty` to clear a field, test it with
-  `<Delegate>.isEmpty`, and invoke through the delegate namespace. The old typed
-  `this.on`/`this.trigger` engine APIs and the `event` declaration are removed.
+- Handler fields are separate from delegate/message type declarations.
+  `name:Type` declares a stored field with its ordinary type default;
+  `name = initializer` infers the type. This is not local-variable syntax.
+  Assign `<Type>.empty` to clear a handler and test with `<Type>.isEmpty`.
+  Empty invocation faults. The old typed `this.on`/`this.trigger` engine APIs
+  remain removed; broadcasts use ordinary source loops and calls.
 - Foreign function and property declarations have no body or closing `end`.
   Use existing declarations as signature and setter-visibility references.
 

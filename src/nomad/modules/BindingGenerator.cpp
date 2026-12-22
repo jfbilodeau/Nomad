@@ -612,6 +612,11 @@ void appendDelegate(BindingModel& model, const FunctionType& type) {
     }
 
     BindingDelegate description{type.getTypeName(), {}, type.getReturnType()->getTypeName()};
+    if (const auto* receiverType = type.getReceiverType()) {
+        description.receiverType = receiverType->getTypeName();
+        description.parameters.push_back({"instance", description.receiverType});
+    }
+
     for (auto index = NomadIndex{0}; index < definition->parameters.size(); ++index) {
         description.parameters.push_back({
             definition->parameters[index].name,

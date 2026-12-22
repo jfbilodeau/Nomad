@@ -154,6 +154,10 @@ public:
     [[nodiscard]] const Type* getParameterType(NomadIndex index) const;
     [[nodiscard]] const Type* getReturnType() const;
     [[nodiscard]] const ClassType* getReceiverType() const;
+    [[nodiscard]] NomadIndex getInvocationParameterCount() const;
+    [[nodiscard]] const Type* getInvocationParameterType(NomadIndex index) const;
+    [[nodiscard]] MemberVisibility getVisibility() const;
+    void setVisibility(MemberVisibility visibility);
     [[nodiscard]] bool isSignatureResolved() const;
     [[nodiscard]] bool matchesSignature(
         std::span<const Type* const> parameterTypes,
@@ -175,6 +179,7 @@ private:
     std::vector<const Type*> m_parameterTypes;
     const Type* m_returnType;
     const ClassType* m_receiverType;
+    MemberVisibility m_visibility = MemberVisibility::Public;
 };
 
 } // nomad

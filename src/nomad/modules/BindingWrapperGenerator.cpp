@@ -1059,11 +1059,15 @@ void writeDelegateWrapper(
     const auto contractName = "delegateContract" + std::to_string(index);
     auto invocationParameters = type.parameters;
     invocationParameters.push_back({"callback", type.name});
-    const BindingWrapperHub contract{
+    BindingWrapperHub contract{
         type.name, {}, {{"empty", type.name}}, {},
         {{"isEmpty", {{"callback", type.name}}, BOOLEAN_TYPE_NAME},
          {"invoke", std::move(invocationParameters), type.returnType}}
     };
+    if (!type.receiverType.empty()) {
+        contract.functions.pop_back();
+    }
+
     writeHubContract(model, contract, contractName, source);
     header << "class " << name << " final : public nomad::CallbackTypeWrapper {\npublic:\n";
     const auto emptyParameters = bindingParameters();
@@ -1101,7 +1105,9 @@ void writeDelegateWrapper(
             source,
             model,
             type.parameters,
-            "getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1))"
+            type.receiverType.empty() ?
+                "getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1))" :
+                "&getInvocationCallable()"
         );
     }
 

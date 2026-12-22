@@ -80,7 +80,10 @@ public:
         const Type* returnType = nullptr,
         const ClassType* receiverType = nullptr
     );
-    [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
+    [[nodiscard]] DelegateId declareDelegate(
+        const NomadString& name,
+        const ClassType* receiverType = nullptr
+    );
     bool resolveDelegateSignature(
         DelegateId id,
         const std::vector<DelegateParameter>& parameters,

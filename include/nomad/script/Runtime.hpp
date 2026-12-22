@@ -151,11 +151,13 @@ public:
     [[nodiscard]] NomadString getDeclarationName(const NomadString& registeredName) const;
     [[nodiscard]] bool canAccessDeclaration(
         const NomadString& registeredName,
-        const NomadString& sourceName = {}
+        const NomadString& sourceName = {},
+        const Type* declaringType = nullptr
     ) const;
     [[nodiscard]] const Type* getInaccessibleType(
         const Type* type,
-        const NomadString& sourceName = {}
+        const NomadString& sourceName = {},
+        const Type* declaringType = nullptr
     ) const;
 
     // Instructions
@@ -723,7 +725,10 @@ public:
         const Type* returnType = nullptr,
         const ClassType* receiverType = nullptr
     );
-    [[nodiscard]] DelegateId declareDelegate(const NomadString& name);
+    [[nodiscard]] DelegateId declareDelegate(
+        const NomadString& name,
+        const ClassType* receiverType = nullptr
+    );
     bool resolveDelegateSignature(
         DelegateId id,
         const std::vector<DelegateParameter>& parameters,

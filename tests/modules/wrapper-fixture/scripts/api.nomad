@@ -73,6 +73,8 @@ hub adapters
     end
 
     class Owner
+        message Measure value:int return int
+
         private _v = new adapters.Data
         private hidden = 10
         data = new adapters.Data
@@ -183,6 +185,20 @@ hub adapters
     fun makeBundle
         return new adapters.Bundle fun value
             return value + 7
+        end
+
+        fun makeOwnerMeasure offset:int
+            return adapters.keepOwnerMeasure fun value
+                return this.data.value + value + offset
+            end
+        end
+
+        fun makeOwnerMethod
+            return adapters.keepOwnerMeasure adapters.Owner.add
+        end
+
+        private fun keepOwnerMeasure operation:adapters.Owner.Measure
+            return operation
         end
     end
 end

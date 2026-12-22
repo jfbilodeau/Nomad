@@ -795,7 +795,7 @@ values do not promise allocation-free invocation.
 
 ### Generated delegate wrappers
 
-Each public named delegate produces a copyable C++ wrapper derived from
+Each public named delegate or class message produces a copyable C++ wrapper derived from
 `CallbackTypeWrapper`. For example, `delegate api.Measure value:int return int`
 produces `api_Measure`. It retains the existing `ClosureRef`; copying the wrapper
 preserves closure identity and does not recapture surrounding values.
@@ -814,6 +814,13 @@ supports void results, strings with embedded nulls, enums, object references,
 complete/empty structs, and other named delegates. The VM must belong
 to the wrapper's runtime; unbound invocation fails explicitly. Callback
 exceptions propagate without changing the saved captures.
+
+For a class message such as `message Measure value:int return int` inside `Counter`,
+the generated `Counter_Measure` wrapper instead takes a `Counter` wrapper before
+the ordinary arguments: `operation.invoke(machine, counter, value)`. This matches
+source `operation.invoke counter value`. The selected instance is not retained
+as the callback's receiver between calls; ordinary captured values are retained.
+Message callbacks and ready-to-call delegate closures are not interchangeable.
 
 Low-level host calls to a delegate's `invoke` function also pass its declared
 arguments first and the target delegate last. The generated C++ method signature
@@ -1573,7 +1580,8 @@ rejected without replacing the original definition. `getDelegateId(name)` return
 `const DelegateDefinition*`, or returns `nullptr` for an invalid or unregistered ID
 without logging.
 
-The source spelling is `delegate`.
+The source spelling is `delegate` at root/hub scope, or `message` inside a class
+when the signature requires an invocation-supplied receiver.
 Omitting `returnType` declares a void signature. `DelegateDefinition::callbackType`
 borrows the named `FunctionType` signature; `getReturnType()` exposes its result.
 `Runtime::getTypeByName(name)` resolves that callback signature for parameter
@@ -1594,24 +1602,33 @@ and return the same IDs and definition pointers, including catalog-only
 declarations. TypeManager owns the definitions and allocates their DelegateIds.
 DelegateType borrows its declaration metadata from the catalog.
 
-Source compilation predeclares delegate names with `Runtime::declareDelegate(name)`
+Source compilation predeclares callable names with `Runtime::declareDelegate(name, receiverType)`
 before completing their signatures through `resolveDelegateSignature`. TypeManager
 provides corresponding catalog-only operations. `FunctionType::isSignatureResolved`
 distinguishes an incomplete declaration; do not invoke callbacks or retain
 parameter-slot addresses before resolution completes. `FunctionType::resolveSignature`
 completes a signature once; a repeated or null-result-type resolution throws.
 
-`receiverType` is optional and defaults to `nullptr` for receiverless delegates.
-For a class-owned delegate, supply the owning Runtime's ordinary `ClassType`.
+`receiverType` is optional and defaults to `nullptr` for delegate closures.
+For a class message, supply the owning Runtime's ordinary `ClassType`.
 `FunctionType::getReceiverType()` exposes that required receiver type; the
 ordinary parameter count excludes it. `resolveDelegateSignature` and
 `FunctionType::resolveSignature` accept the same optional receiver argument.
 
-Class-owned callback values already contain their receiver capture. Their
-namespace `invoke` API and generated wrappers take only ordinary arguments;
-they do not require another receiver parameter. Callback wrappers reject a
-nonempty closure that lacks a compatible captured receiver. Keep the existing
-Runtime and type metadata alive while using these values.
+`FunctionType::getInvocationParameterCount()` and
+`getInvocationParameterType(index)` describe the complete call arguments,
+including the leading receiver for messages. Delegate closures retain their
+namespace `invoke` API with the target value last. Messages provide a value
+`invoke` method whose first argument is the selected instance, followed by
+ordinary arguments. Generated wrappers use the same contract with an explicit
+caller VM.
+
+Nonempty message callbacks must have the matching invocation receiver and
+complete parameter/result signature; they do not capture `this` from
+registration. Host adapters reject ordinary closures masquerading as message
+handlers even when a first parameter happens to have the owner type. Message
+handlers may retain other typed captures through the usual lifetime contract.
+Keep the existing Runtime and type metadata alive while using these values.
 
 After signature resolution, borrowed definitions and their metadata remain read-only and address-stable
 through subsequent event registrations, including reentrant registration from

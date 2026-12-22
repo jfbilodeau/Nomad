@@ -37,6 +37,7 @@ class adapters_Data;
 class adapters_Empty;
 class adapters_Owner;
 class adapters_Inspect;
+class adapters_Owner_Measure;
 
 enum class adapters_Mode : nomad::NomadInteger {
     Ready = 1LL,
@@ -451,6 +452,13 @@ public:
     [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Bundle invokeMakeBundle(
         nomad::VirtualMachine& machine
     ) const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Owner_Measure invokeMakeOwnerMeasure(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger offsetArgument
+    ) const;
+    [[nodiscard]] ::nomad::generated::wrapper_fixture::adapters_Owner_Measure invokeMakeOwnerMethod(
+        nomad::VirtualMachine& machine
+    ) const;
 };
 
 class adapters_nestedHub final : public nomad::HubWrapper {
@@ -486,6 +494,28 @@ public:
     [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::NomadInteger invoke(
         nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    ) const;
+};
+
+class adapters_Owner_Measure final : public nomad::CallbackTypeWrapper {
+public:
+    explicit adapters_Owner_Measure(
+        nomad::VirtualMachine& machine
+    );
+    adapters_Owner_Measure(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    adapters_Owner_Measure(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::NomadInteger invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::wrapper_fixture::adapters_Owner& instanceArgument,
         nomad::NomadInteger valueArgument
     ) const;
 };
@@ -621,6 +651,7 @@ struct DeferredTypes {
     const nomad::Type* adaptersEmpty;
     const nomad::Type* adaptersOwner;
     const nomad::Type* adaptersInspect;
+    const nomad::Type* adaptersOwnerMeasure;
 };
 
 [[nodiscard]] DeferredTypes deferTypes(nomad::Compiler& compiler);

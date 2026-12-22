@@ -136,7 +136,7 @@ FunctionOutcome invokeStoredClosure(
 
 BOOST_AUTO_TEST_SUITE(language_callbacks)
 
-BOOST_AUTO_TEST_CASE(class_owned_delegates_bind_the_owner_and_invoke_only_ordinary_arguments) {
+BOOST_AUTO_TEST_CASE(class_messages_invoke_selected_receivers_and_interoperate_with_host_wrappers) {
     NomadStringObject::createEmpty()->releaseRef();
     const auto objectsBefore = Runtime::getObjectCount();
     BOOST_SCOPE_EXIT_ALL(&) {
@@ -146,15 +146,16 @@ BOOST_AUTO_TEST_CASE(class_owned_delegates_bind_the_owner_and_invoke_only_ordina
     LanguageTestFixture fixture;
     fixture.addFunction("main", R"nomad(
 class Receiver
-    delegate Measure amount:int return int
-    delegate Equivalent renamed:int return int
+    message Measure amount:int return int
+    message Equivalent renamed:int return int
+    private message Hidden
     number = 40
-    callback = Receiver.Measure.empty
+    callback:Receiver.Measure
     private fun calculate amount:int
         return this.number + amount
     end
     fun named
-        return keepReceiver bind this calculate
+        return keepReceiver Receiver.calculate
     end
     fun captured offset:int
         return keepReceiver fun amount
@@ -163,12 +164,12 @@ class Receiver
     end
 end
 open class External
+    message Measure amount:int return int
     number = 7
     fun calculate amount:int
         return this.number + amount
     end
 end
-delegate External.Measure amount:int return int
 fun keepReceiver callback:Receiver.Measure
     return callback
 end
@@ -184,15 +185,25 @@ end
 fun unownedCallback amount:int
     return amount
 end
+fun unownedReceiverCallback receiver:Receiver amount:int
+    return receiver.number + amount
+end
+fun makeReceiver
+    return new Receiver
+end
 receiver = new Receiver
 assert Receiver.Measure.isEmpty receiver.callback
 receiver.callback = receiver.named
-assert (Receiver.Measure.invoke 2 receiver.callback) == 42
-assert (Receiver.Equivalent.invoke 3 (equivalent receiver.callback)) == 43
-captured = receiver.captured 1
-assert (Receiver.Measure.invoke 1 captured) == 42
-external = keepExternal bind (new External) calculate
-assert (External.Measure.invoke 2 external) == 9
+selected = new Receiver
+selected.number = 50
+assert (receiver.callback.invoke selected 2) == 52
+compatible = equivalent receiver.callback
+assert (compatible.invoke receiver 3) == 43
+captured = Receiver.captured 1
+assert (captured.invoke receiver 1) == 42
+assert (captured.invoke selected 1) == 52
+external = keepExternal External.calculate
+assert (external.invoke (new External) 2) == 9
 receiver.callback = Receiver.Measure.empty
 assert Receiver.Measure.isEmpty receiver.callback
 return 0
@@ -219,47 +230,71 @@ return 0
     const HubAdapter adapter(runtime, BindingHub{
         .name = "Receiver.Measure",
         .constants = {{"empty", "Receiver.Measure"}},
-        .functions = {
-            {"isEmpty", {"Receiver.Measure"}, "bool"},
-            {"invoke", {"int", "Receiver.Measure"}, "int"}
-        }
+        .functions = {{"isEmpty", {"Receiver.Measure"}, "bool"}}
     });
     const CallbackTypeWrapper callback(adapter, value);
-    const std::array arguments{InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{2}})};
+    const auto receiver = interpreter.runFunction(runtime.getScriptFunctionId("makeReceiver"), {});
+    const std::array arguments{
+        receiver,
+        InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{2}})
+    };
     BOOST_TEST(callback.invoke(machine, arguments).getValue().getIntegerValue() == 42);
+    BOOST_CHECK_THROW(CallbackTypeWrapper(adapter, ClosureRef{}).invoke(machine, arguments), NomadException);
+    RuntimeValue empty;
+    runtime.getConstantValue(runtime.getConstantId("Receiver.Measure.empty"), empty);
+    const InterpreterValue emptyEvent(signature, empty);
+    BOOST_CHECK_EXCEPTION(
+        interpreter.runObjectMethod(
+            emptyEvent,
+            signature->getMethod("invoke")->getId(),
+            arguments
+        ),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()}.find("empty") != NomadString::npos;
+        }
+    );
+    const auto unownedReceiver = machine.createClosure(
+        &runtime, runtime.getScriptFunctionId("unownedReceiverCallback")
+    );
+    BOOST_CHECK_EXCEPTION(
+        CallbackTypeWrapper(adapter, unownedReceiver),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()}.find("invocation receiver") != NomadString::npos;
+        }
+    );
     const auto unowned = machine.createClosure(&runtime, runtime.getScriptFunctionId("unownedCallback"));
     BOOST_CHECK_EXCEPTION(
         CallbackTypeWrapper(adapter, unowned),
         NomadException,
         [](const NomadException& error) {
-            return NomadString{error.what()}.find("incompatible bound receiver") != NomadString::npos;
+            return NomadString{error.what()}.find("incompatible signature") != NomadString::npos;
         }
     );
 }
 
-BOOST_AUTO_TEST_CASE(class_owned_delegate_declarations_preserve_qualification_and_forward_owner_lookup) {
+BOOST_AUTO_TEST_CASE(class_messages_preserve_qualified_types_and_forward_references) {
     const auto outcome = runSource(R"nomad(
-delegate api.Receiver.External amount:int return int
+fun local callback:api.Receiver.Local
+    return callback
+end
 hub api
     open class Receiver
-        delegate Local amount:int return int
+        message Local amount:int return int
         number = 40
         fun calculate amount:int
             return this.number + amount
         end
     end
 end
-fun local callback:api.Receiver.Local
-    return callback
-end
-fun external callback:api.Receiver.External
-    return callback
-end
 receiver = new api.Receiver
-first = local bind receiver calculate
-second = external bind receiver calculate
-assert (api.Receiver.Local.invoke 2 first) == 42
-assert (api.Receiver.External.invoke 3 second) == 43
+first = local api.Receiver.calculate
+assert (first.invoke receiver 2) == 42
+second = local fun amount
+    return this.number + amount
+end
+assert (second.invoke receiver 3) == 43
 return 0
 )nomad");
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
@@ -267,27 +302,44 @@ return 0
     BOOST_TEST(outcome.integerValue == 0);
 }
 
-BOOST_AUTO_TEST_CASE(class_owned_delegates_reject_external_closed_owners_conflicts_and_wrong_receivers) {
+BOOST_AUTO_TEST_CASE(class_messages_reject_invalid_declarations_receivers_captures_and_private_access) {
     for (const auto* source : {
+        "message Notice",
+        "hub api\nmessage Notice\nend",
+        "struct Owner\nmessage Notice\nend",
+        "class Owner\nevent Notice\nend",
+        "class Owner\nprivate event Notice\nend",
         "class Owner\nend\ndelegate Owner.Notice",
         "struct Owner\nend\ndelegate Owner.Notice",
-        "class Owner\ndelegate Notice\ndelegate Notice\nend",
-        "class Owner\ndelegate Notice\nNotice = 1\nend",
-        "class Owner\ndelegate Notice\nfun Notice value:int\nend\nend",
+        "class Owner\ndelegate Notice\nend",
+        "class Owner\nmessage Notice\nmessage Notice\nend",
+        "class Owner\nmessage Notice\nNotice = 1\nend",
+        "class Owner\nmessage Notice\nfun Notice value:int\nend\nend",
         "open class Owner\nNotice = 1\nend\ndelegate Owner.Notice",
-        "open class Owner\ndelegate Notice\nend\nfun extend target:Owner\ntarget.Notice = 1\nend",
-        "class Owner\ndelegate Notice value:int return int\nend\n"
+        "open class Owner\nend\nmessage Owner.Notice",
+        "class Owner\nmessage Notice value:int return int\nend\n"
             "class Other\nfun calculate value:int\nreturn value\nend\nend\n"
-            "fun keep callback:Owner.Notice\nreturn callback\nend\nkeep bind (new Other) calculate",
-        "class Owner\ndelegate Notice value:int return int\nend\n"
+            "fun keep callback:Owner.Notice\nreturn callback\nend\nkeep Other.calculate",
+        "class Owner\nmessage Notice value:int return int\nend\n"
             "fun keep callback:Owner.Notice\nreturn callback\nend\n"
-            "keep fun value\nreturn value\nend",
-        "class Owner\ndelegate Notice value:int return int\nend\n"
+            "fun plain value:int\nreturn value\nend\nkeep plain",
+        "class Owner\nmessage Notice value:int return int\nend\n"
             "delegate Plain value:int return int\nfun keep callback:Owner.Notice\nreturn callback\nend\n"
             "keep Plain.empty",
-        "class Owner\ndelegate Notice value:int return int\nprivate number = 1\nend\n"
+        "class Owner\nmessage Notice value:int return int\nprivate number = 1\nend\n"
             "fun keep callback:Owner.Notice\nreturn callback\nend\n"
-            "keep bind (new Owner) fun value\nreturn this.number + value\nend"
+            "keep fun value\nreturn this.number + value\nend",
+        "class Owner\nmessage Notice value:int return int\nfun calculate value:int\nreturn value\nend\nend\n"
+            "fun keep callback:Owner.Notice\nreturn callback\nend\nkeep bind (new Owner) calculate",
+        "class Owner\nprivate message Hidden\nend\nfun outside callback:Owner.Hidden\nend",
+        "class Owner\nprivate message Hidden\nend\nvalue = Owner.Hidden.empty",
+        "class Owner\nprivate message Hidden\nmessage Public\nend\nOwner.Hidden.isEmpty Owner.Public.empty",
+        "class Owner\nmessage Notice value:int return int\nend\n"
+            "fun keep callback:Owner.Notice\nreturn callback\nend\n"
+            "value = keep fun amount\nreturn amount\nend\nvalue.invoke 2",
+        "class Owner\nfield:void\nend",
+        "class Owner\nmessage Notice value:int return int\nend\n"
+            "fun keep callback:Owner.Notice\nreturn callback\nend\nkeep fun amount\nreturn true\nend"
     }) {
         BOOST_TEST_CONTEXT(source) {
             BOOST_TEST(!compileErrors(source).empty());

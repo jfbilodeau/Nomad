@@ -147,6 +147,11 @@ public:
     [[nodiscard]] NativeMemberExpression* asNativeExpression() override;
     [[nodiscard]] const NativeMemberExpression* asNativeExpression() const override;
     [[nodiscard]] ArgumentList* getArguments() override;
+    [[nodiscard]] std::unique_ptr<Argument> createCallbackArgument(
+        CompilerContext* context,
+        ScriptCallableBase* function,
+        const FunctionType& type
+    ) const;
 
     [[nodiscard]] bool resolveAssignmentTarget(
         CompilerContext* context, ScriptCallableBase* function, const Type* valueType = nullptr

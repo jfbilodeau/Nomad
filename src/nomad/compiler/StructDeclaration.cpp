@@ -344,7 +344,7 @@ bool parseStructMemberBodies(
             return false;
         }
 
-        if (member->getKind() == CompositeMemberKind::Variable) {
+        if (member->getKind() == CompositeMemberKind::Variable && member->getInitializer() != nullptr) {
             initializerBody->addStatement(std::make_unique<StructFieldInitializerStatement>(member.get()));
         }
     }
@@ -373,21 +373,26 @@ const StructType* StructDeclaration::getType() const {
 
 void StructDeclaration::onResolve(CompilerContext* context, ScriptCallableBase*) {
     for (const auto& member : getMembers()) {
-        if (auto* initializer = member->getInitializer()) {
+        if (
+            !member->isNative() &&
+            member->getKind() == CompositeMemberKind::Variable &&
+            (member->getInitializer() != nullptr || member->getDeclaredType() != nullptr)
+        ) {
+            auto* initializer = member->getInitializer();
             auto* callable = context->getRuntime()->getScriptCallable(member->getCallableId());
-            if (initializer->resolve(context, callable)) {
+            if (initializer == nullptr || initializer->resolve(context, callable)) {
                 const auto* variable = context->getCompiler()->resolveStructField(
                     context,
                     callable,
                     member->getName(),
-                    initializer->getType(),
+                    initializer != nullptr ? initializer->getType() : member->getDeclaredType(),
                     true,
                     member->getLine(),
                     member->getColumn()
                 );
                 if (variable != nullptr) {
                     member->setMemberId(variable->getId());
-                    context->getRuntime()->setVariableHasExplicitInitializer(variable->getId(), true);
+                    context->getRuntime()->setVariableHasExplicitInitializer(variable->getId(), initializer != nullptr);
                     auto* mutableVariable = context->getRuntime()->getTypeManager().getMutableVariable(
                         variable->getId()
                     );

@@ -307,6 +307,34 @@ BOOST_AUTO_TEST_CASE(script_objects_own_native_resources_through_existing_foreig
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
+BOOST_AUTO_TEST_CASE(generated_event_bindings_supply_receivers_and_retain_ordinary_captures) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
+        compileWrapperFixture(runtime);
+        VirtualMachine machine(&runtime);
+        runtime.initializeScripts();
+        adaptersHub hub(machine);
+        auto first = adapters_Owner::create(machine, 40);
+        auto second = adapters_Owner::create(machine, 50);
+        auto operation = hub.invokeMakeOwnerMeasure(machine, 1);
+        const auto retained = operation;
+        operation = adapters_Owner_Measure(machine);
+        BOOST_TEST(retained.invoke(machine, first, 1) == 42);
+        BOOST_TEST(retained.invoke(machine, second, 2) == 53);
+        BOOST_CHECK_THROW(operation.invoke(machine, first, 1), NomadException);
+        const auto method = hub.invokeMakeOwnerMethod(machine);
+        BOOST_TEST(method.invoke(machine, first, 2) == 42);
+        BOOST_TEST(method.invoke(machine, second, 3) == 53);
+        auto otherMachine = runtime.createVirtualMachine();
+        BOOST_TEST(retained.invoke(*otherMachine, first, 1) == 44);
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
 BOOST_AUTO_TEST_CASE(generated_delegate_bindings_retain_capture_identity_and_invoke_typed_values) {
     NomadStringObject::createEmpty()->releaseRef();
     const auto objectsBefore = Runtime::getObjectCount();

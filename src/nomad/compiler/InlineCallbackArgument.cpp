@@ -25,7 +25,8 @@ OverloadArgument InlineCallbackArgument::getOverloadArgument(
     const auto* callback = context->getRuntime()->getScriptFunction(m_functionId);
     OverloadArgument argument;
     argument.type = getType();
-    argument.callbackParameterCount = callback->getParameterCount() - callback->getCaptureCount();
+    argument.callbackParameterCount = callback->getParameterCount() - callback->getCaptureCount() -
+        (callback->getCallbackReceiverType() != nullptr ? 1 : 0);
 
     return argument;
 }

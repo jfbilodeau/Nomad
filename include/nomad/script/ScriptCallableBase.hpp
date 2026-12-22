@@ -104,6 +104,22 @@ public:
     [[nodiscard]] NomadId getParameterId(const NomadString& parameterName) const;
     [[nodiscard]] const NomadString& getParameterName(NomadId parameterId) const;
     [[nodiscard]] const Type* getParameterType(NomadId parameterId) const;
+    [[nodiscard]] const Type* getCallbackReceiverType() const { return m_callbackReceiverType; }
+    [[nodiscard]] bool isCallbackSignaturePending() const { return m_callbackSignaturePending; }
+    void setCallbackSignaturePending(const bool pending) { m_callbackSignaturePending = pending; }
+    void setCallbackReceiverType(const Type* type) {
+        if (m_callbackReceiverType == type) {
+            return;
+        }
+
+        if (m_callbackReceiverType != nullptr || getParameterId("this") != NOMAD_INVALID_ID) {
+            throw NomadBug("Cannot replace a callback receiver parameter");
+        }
+
+        auto& parameters = getEditableParameters();
+        parameters.insert(parameters.begin(), defParameter("this", type, ""));
+        m_callbackReceiverType = type;
+    }
 
     NomadId createCapture(
         const VariableId variableId,
@@ -292,6 +308,8 @@ private:
     VariableMap m_variables;
     NamedReturnVariables m_returnVariables;
     std::vector<Capture> m_captures;
+    const Type* m_callbackReceiverType = nullptr;
+    bool m_callbackSignaturePending = false;
     CallableId m_parentId = CallableId{};
 };
 

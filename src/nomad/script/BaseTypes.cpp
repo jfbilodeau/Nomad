@@ -283,6 +283,26 @@ const ClassType* FunctionType::getReceiverType() const {
     return m_receiverType;
 }
 
+NomadIndex FunctionType::getInvocationParameterCount() const {
+    return m_parameterTypes.size() + (m_receiverType != nullptr ? 1 : 0);
+}
+
+const Type* FunctionType::getInvocationParameterType(const NomadIndex index) const {
+    if (m_receiverType != nullptr) {
+        return index == 0 ? m_receiverType : m_parameterTypes[index - 1];
+    }
+
+    return m_parameterTypes[index];
+}
+
+MemberVisibility FunctionType::getVisibility() const {
+    return m_visibility;
+}
+
+void FunctionType::setVisibility(const MemberVisibility visibility) {
+    m_visibility = visibility;
+}
+
 bool FunctionType::isSignatureResolved() const {
     return m_returnType != nullptr;
 }
@@ -374,6 +394,10 @@ bool FunctionType::sameType(const Type* other) const {
 }
 
 const ClassType* FunctionType::asClassType() const {
+    if (m_receiverType != nullptr) {
+        return this;
+    }
+
     const auto* declaration = getRuntime()->getTypeByName(NomadString{CLOSURE_METADATA_TYPE_NAME});
 
     return declaration != nullptr ? declaration->asClassType() : ClassType::asClassType();

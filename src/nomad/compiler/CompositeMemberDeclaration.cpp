@@ -626,41 +626,66 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
     std::vector<Parameter> parameters;
     std::vector<CompositeMemberSourceLine> sourceLines;
     NomadString documentation;
+    const Type* declaredType = nullptr;
     auto setterLine = NOMAD_INVALID_INDEX;
     auto setterVisibility = presentField ? MemberVisibility::Private : visibility;
     if (kind == CompositeMemberKind::Variable) {
         documentation = getDeclarationDocumentation(*tokens, line).value_or("");
-        if (!tokens->expect("=")) {
+        if (tokens->is(":")) {
+            tokens->next();
+            if (resolveParameters) {
+                declaredType = parser::parseType(context, tokens);
+                if (declaredType == nullptr) {
+                    return nullptr;
+                }
 
-            return nullptr;
-        }
+                if (declaredType->isVoid() || declaredType->getActualType() != declaredType) {
+                    context->addError("Stored fields require a concrete non-void value type", tokens);
 
-        if (tokens->endOfLine()) {
-            context->addError(NomadString{ownerDescription} + " field '" + name + "' requires an initializer", tokens);
+                    return nullptr;
+                }
+            } else {
+                while (!tokens->endOfLine()) {
+                    tokens->next();
+                }
+            }
 
-            return nullptr;
-        }
-
-        auto depth = parser::countBlockOpenings(context->getCompiler(), tokens);
-        sourceLines.push_back(takeSourceLine(tokens));
-        while (depth > 0) {
-            if (!tokens->nextLine()) {
-                context->addError(
-                    "Unexpected end of file in " + stringToLowerAscii(ownerDescription) +
-                        " field initializer: expected 'end'",
-                    tokens
-                );
+            if (!parser::expectEndOfLine(context, function, tokens)) {
+                return nullptr;
+            }
+        } else {
+            if (!tokens->expect("=")) {
 
                 return nullptr;
             }
 
-            if (tokens->is(TokenType::Identifier) && tokens->is("end")) {
-                --depth;
-            } else {
-                depth += parser::countBlockOpenings(context->getCompiler(), tokens);
+            if (tokens->endOfLine()) {
+                context->addError(NomadString{ownerDescription} + " field '" + name + "' requires an initializer", tokens);
+
+                return nullptr;
             }
 
+            auto depth = parser::countBlockOpenings(context->getCompiler(), tokens);
             sourceLines.push_back(takeSourceLine(tokens));
+            while (depth > 0) {
+                if (!tokens->nextLine()) {
+                    context->addError(
+                        "Unexpected end of file in " + stringToLowerAscii(ownerDescription) +
+                            " field initializer: expected 'end'",
+                        tokens
+                    );
+
+                    return nullptr;
+                }
+
+                if (tokens->is(TokenType::Identifier) && tokens->is("end")) {
+                    --depth;
+                } else {
+                    depth += parser::countBlockOpenings(context->getCompiler(), tokens);
+                }
+
+                sourceLines.push_back(takeSourceLine(tokens));
+            }
         }
     } else {
         if (kind == CompositeMemberKind::Property) {
@@ -703,6 +728,7 @@ std::unique_ptr<CompositeMemberDeclaration> parseCompositeMember(
         std::move(documentation)
     );
     member->setVisibility(visibility);
+    member->setDeclaredType(declaredType);
     member->setSetterVisibility(setterVisibility);
     member->setSetterLine(setterLine);
     member->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
@@ -745,6 +771,10 @@ bool parseCompositeMemberBody(
 
     member.setCallableId(id);
     if (member.getKind() == CompositeMemberKind::Variable) {
+        if (member.getDeclaredType() != nullptr) {
+            return true;
+        }
+
         Tokenizer tokens(context, source->getSourceName(), source->getSource());
         while (tokens.nextLine() && tokens.getLineIndex() < member.getLine()) {}
         if (tokens.is("private") || tokens.is("present")) {

@@ -990,6 +990,7 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     compiler->getRegisteredStatements(statements);
     controlWords.insert(controlWords.end(), statements.begin(), statements.end());
     controlWords.push_back("bind");
+    controlWords.push_back("message");
     repository["keywords"] = createPatternRepositoryEntry(
         createMatchPattern("keyword.control.nomad", createWordPattern(controlWords))
     );
@@ -1010,10 +1011,11 @@ void generateTextMateGrammar(Runtime* runtime, std::ostream& out) {
     repository["blocks"] = createPatternRepositoryEntry(std::move(block));
 
     object delegate;
-    delegate["begin"] = "^\\s*(delegate)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\b";
+    delegate["begin"] = "^\\s*(?:(private)\\s+)?(delegate|message)\\s+([A-Za-z_][A-Za-z0-9_.]*)\\b";
     delegate["beginCaptures"] = object({
         {"1", object({{"name", "keyword.control.nomad"}})},
-        {"2", object({{"name", "entity.name.type.nomad"}})}
+        {"2", object({{"name", "keyword.control.nomad"}})},
+        {"3", object({{"name", "entity.name.type.nomad"}})}
     });
     delegate["end"] = "$";
     delegate["patterns"] = array({

@@ -19,7 +19,7 @@ bool canAccessMember(
         const auto* variable = runtime.getVariable(*variableId);
         if (
             variable == nullptr ||
-            runtime.getInaccessibleType(variable->getOwnerType(), sourceName) != nullptr
+            runtime.getInaccessibleType(variable->getOwnerType(), sourceName, declaringType) != nullptr
         ) {
             return false;
         }
@@ -39,7 +39,7 @@ bool canAccessMember(
             return runtime.canAccessHubProperty(property->getId(), sourceName, assignment);
         }
 
-        if (runtime.getInaccessibleType(property->getOwnerType(), sourceName) != nullptr) {
+        if (runtime.getInaccessibleType(property->getOwnerType(), sourceName, declaringType) != nullptr) {
             return false;
         }
 
@@ -50,7 +50,8 @@ bool canAccessMember(
 
     const auto* method = runtime.getMethod(std::get<CallableId>(member));
 
-    return method != nullptr && runtime.getInaccessibleType(method->getClassType(), sourceName) == nullptr && (
+    return method != nullptr &&
+        runtime.getInaccessibleType(method->getClassType(), sourceName, declaringType) == nullptr && (
         method->getVisibility() == MemberVisibility::Public ||
         method->getClassType() == declaringType
     );

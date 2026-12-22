@@ -7919,12 +7919,17 @@ Validation:
 - No manual gameplay validation was performed.
 
 Further camera-entry/exit and collision callback migration is paused while
-settling the receiver-delegate and entity-initialization design below. Those
+settling the closure/method-callback and entity-initialization design below. Those
 callbacks and timers remain separate increments.
 
-##### Approved direction: class-owned receiver delegates (bound values implemented)
+##### Earlier direction: class-owned receiver delegates (implemented baseline)
 
-The next design removes the need for an ambient current Entity. Ordinary
+This section records the earlier design and its implemented baseline. The latest
+direction below supersedes class-owned delegates as the migration target; it does
+not claim that the replacement has been implemented. Do not resume the earlier
+unbound-type work without following the latest contract and review gates.
+
+The earlier design aimed to remove the need for an ambient current Entity. Ordinary
 methods use their lexical this receiver, and callbacks retain their receivers
 through the existing closure/capture wiring. The recently added game.entity
 accessor is a bridge for legacy scripts, not the intended final model.
@@ -8029,7 +8034,7 @@ Bound and unbound forms remain conceptually distinct:
   adapters and existing method invocation rather than a second binding
   lifecycle.
 
-Remaining decisions for unbound callbacks and Entity migration:
+Decisions left open at the time, superseded by the latest direction below:
 
 - Choose the static type spelling for unbound values. MyClass.MyDelegate already
   denotes the bound form.
@@ -8046,7 +8051,7 @@ Remaining decisions for unbound callbacks and Entity migration:
   newly allocated Entity, and what an Entity-valued return would mean. Do not
   silently replace the created object or rebind an ordinary captured receiver.
 
-Reviewable implementation sequence:
+Earlier reviewable implementation sequence:
 
 1. Completed below: generic class-owned declarations and owner/signature
    metadata, using the approved bound-values-first contract. Both declaration
@@ -8157,7 +8162,7 @@ Validation:
 The class-owned bound-delegate follow-up is completed below. Unbound type
 notation and Entity initialization remain separately reviewed work.
 
-##### Completed increment: class-owned bound delegates
+##### Completed increment: class-owned bound delegates (preceding baseline)
 
 The user selected bound-values-first: MyClass.MyDelegate denotes an already-bound
 callback, and MyClass.MyDelegate.invoke receives the ordinary arguments and
@@ -8203,10 +8208,247 @@ Validation:
   unchanged. Regenerated documentation staging and strict MkDocs passed.
 - No manual gameplay validation, commit, or push was performed.
 
-Next: review this bound-value increment, then settle the unbound
-receiver/initializer contract needed to supply a newly created Entity.
-Entity creation timing, initializer results, and removal of ambient
-current-entity state remain unchanged pending that discussion and approval.
+This records the preceding implemented baseline. The event foundation below
+replaces its class-owned delegate surface. Entity creation timing, initializer
+results, and removal of ambient current-entity state remain unchanged pending
+their own discussion and approval.
+
+##### Completed foundation: delegate closures and class events (original keyword)
+
+The following implementation record uses the original event spelling. The
+current message keyword and the separately discussed object-model direction
+are recorded in the next section; the rename does not change callable semantics.
+
+The user refined the target into two distinct callable contracts. This section
+supersedes the earlier class-owned delegate target and the proposed .Unbound,
+closure<Signature>, and callback<Signature> spellings. It records the agreed
+direction and remaining decisions, not approval to implement the entire migration.
+
+The user selected event for this increment and approved value.invoke as the sole
+event invocation form. The value is a method callback, not an event bus,
+notification queue, subscription collection, or implicit stored field.
+
+Confirmed semantic direction:
+
+- Delegate declarations belong at root or hub scope, not class scope. Their
+  values are ready-to-call closures: either receiverless or already bound to a
+  receiver. Existing bind expressions remain the mechanism for explicit
+  creation-time receiver binding.
+- A class-scoped method-callback declaration defines a callable type with its
+  owning class as the receiver type. Each invocation supplies a compatible
+  instance followed by the declared ordinary arguments.
+- The declaration defines a type, not a handler body or field. Callback storage
+  is separate, and the same stored callback can be invoked on different
+  compatible instances. The object holding the field is not implicitly its
+  invocation target.
+- The demonstrated method-callback types can be public or private, using normal
+  class-member visibility. Use fully qualified type names such as Example.OnMove
+  in fields and parameters; no implicit class-local type lookup is requested.
+- Event ownership identifies the receiver type, not private-access authority.
+  A handler declared outside the owning class does not gain access to its
+  private members merely because the handler receives an instance of that class.
+- In a method-callback argument position, Example.myOnMove selects a compatible
+  method reference using the expected signature. Registration supplies no
+  invocation arguments and captures no receiver. The method still has its
+  declared parameters and return type. Preserve ordinary overload, visibility,
+  and auto-static behavior rather than introducing unrelated restrictions.
+- In a method-callback argument position, fun and then create anonymous methods.
+  Their this is supplied at invocation, never implicitly captured from the
+  registration context. In a delegate argument position, those forms continue
+  creating closures with their existing lexical receiver behavior.
+- The user explicitly approved ordinary enclosing-local captures for anonymous
+  method callbacks. Captured values use the existing typed capture propagation,
+  ownership, and lifetime rules. Receiving this later does not require handlers
+  to be capture-free or justify a second capture store.
+- Existing closures must not be silently converted into method callbacks by
+  replacing their captured receiver. Any additional explicit conversion or
+  binding of an existing method-callback value needs a separately agreed
+  contract if existing bind behavior does not already cover it.
+- Then retains its existing remainder-of-body and final-callback rules. A
+  handler must return the declared result type on every applicable path.
+  Ordinary call statements may discard that result; a trigger wrapper only
+  propagates it when it explicitly returns the invocation result.
+
+Implemented stored-field syntax:
+
+```nomad
+class Example
+    private event OnCreate
+    event OnMove x:float y:float return bool
+
+    private onMove:Example.OnMove
+end
+```
+
+The typed field declaration requests its type's normal default initialization;
+for this callback type, that is semantically equivalent to an empty handler.
+Use the shared stored-field/type lifecycle rather than event-specific
+initialization. This does not implicitly approve typed declarations for locals
+or other new storage scopes. Preserve explicit runtime failure when invoking an
+empty value rather than silently treating it as a notification with no listeners.
+
+The receiver contract is illustrated by:
+
+```nomad
+instance1.registerOnMove Example.myOnMove
+instance1.triggerOnMoveWith instance2 1.0 2.0
+```
+
+Inside myOnMove, this is instance2, not the instance that stored the callback.
+An anonymous handler may additionally retain ordinary registration-time locals;
+those captures do not change the invocation-selected receiver.
+
+Confirmed first-increment boundaries:
+
+- Event is contextual at class-member declaration position. Ordinary uses of
+  event as an identifier elsewhere remain valid.
+- Events use handler.invoke instance arguments, including an explicit instance
+  for events with no ordinary parameters. Direct handler instance arguments
+  calls and event namespace invoke functions are not provided.
+- Root/hub delegates keep namespace Delegate.invoke arguments handler and the
+  existing bind receiver method/fun/then syntax. Bare value reads and auto-static
+  method calls retain their behavior.
+- Event declarations remain inside classes, whether open or closed. External
+  qualified event declarations are not approved or implemented. Class-owned
+  delegate declarations are rejected rather than retained as compatibility
+  aliases.
+- Bare declaration names and delegate<T> retain signature-selector semantics.
+  The existing host catalog and generated wrapper paths support the receiver
+  distinction without a new executable representation or implicit conversion.
+- Explicit conversion of an existing event value into a bound delegate, or an
+  external extension syntax for event types, remains separately gated if needed.
+- Separately settle Entity initializer and post-create contracts. Allocation
+  remains queued; the new Entity does not exist when the request is registered.
+  Agree how it is supplied to the callback, creation ordering and lifetime,
+  initializer results, and named initializer behavior before changing factories.
+
+Reviewable next steps:
+
+1. Completed: select event and invoke-only, preserving delegate closure and
+   signature-selector behavior.
+2. Completed below: one end-to-end generic-language increment using existing
+   callable, argument, capture, type-lifecycle, and invocation paths. Replaced
+   the class-owned delegate surface without a parallel callable runtime, game
+   IDs, current-entity state, or new VM instructions. Stop for review.
+3. Review the foundation, then agree the Entity initializer/post-create ABI
+   and native/generated module migration scope before changing factories.
+4. Migrate remaining ambient this/other consumers before removing game.entity
+   and current-entity execution state. Creation, lifecycle callbacks, collision
+   callbacks, camera callbacks, and timers remain individually reviewed steps.
+
+Validation for implementation must cover both callable kinds, named and
+anonymous handlers, invocation on different compatible instances, typed empty
+fields, signatures and visibility, local capture retention, lexical private
+access, preserved delegate binding, and rejection of silent receiver rebinding.
+Use regular Nomad runtime cases wherever possible and focused host tests for
+metadata, ownership, adapters, and generated contracts. Regenerate affected
+bindings, editor grammar, and public documentation only when their behavior or
+exported contracts change.
+
+Implementation:
+
+- Class event declarations share signature registration with root/hub delegate
+  declarations and add owner/visibility metadata. Class-only private types use
+  lexical declaring authority; event ownership does not grant private access.
+  Ordinary class/foreign member validation precedes owner/event publication.
+- Named method references and anonymous fun/then handlers share CallbackArgument
+  and existing generated method-call adapters. Event this is an ordinary leading
+  invocation parameter, not a capture of the registering receiver. Ordinary
+  captures and nested delegate closures use the existing typed capture wiring.
+- Callback signature preparation distinguishes pending receiver context, so
+  late-inferred event bodies cannot accidentally capture an enclosing this.
+  Contextual named references reuse the same adapter factory during inference;
+  inference keeps stable callable/AST handles when adapters are appended.
+  Callback arity checks exclude the invocation receiver.
+- Typed default fields reuse the shared class/struct declaration and lifecycle
+  paths; they do not get event-specific initialization or new local syntax.
+- Event value.invoke is an ordinary type-local native method using the existing
+  call-frame/closure bridge. Complete and zero-width arguments/results retain
+  their existing layout and ownership contracts.
+- Host adapters validate invocation receivers rather than captured receivers
+  for events. Generated wrappers receive the selected instance before ordinary
+  arguments and retain no execution context. A retained wrapper-fixture case
+  compiles and executes the generated C++ on different instances and caller VMs.
+- Updated the language/embedding guides, scoped language instructions, retained
+  wrapper-fixture bindings, and generated editor grammar. Existing empty-delegate
+  diagnostics, ordinary contextual identifiers, and failed foreign declaration
+  behavior are preserved.
+
+Validation:
+
+- Language and remaining CTest baselines passed before edits or an explicit build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Focused event/bind/generated-wrapper/editor/compatibility regressions passed:
+  15 cases / 147 assertions.
+- The regular Nomad runtime passed 147 cases / 666 expectations in both normal
+  and no-assertions modes, including instance registration and late-inferred
+  named/anonymous higher-order event handlers.
+- Seven affected CTests passed: language, remaining, bindings, tooling, value
+  cleanup, compiler exports, and LSP process.
+- Real package-smoke check and both runtime modes passed 10 cases / 594
+  expectations each. Retained game and wrapper binding checks, generated editor
+  grammar, and regenerated strict staged MkDocs passed.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this generic language increment, then discuss Entity initialization
+using an invocation-selected newly created Entity. Game factory signatures,
+queued creation timing, initializer results, game.entity, and ambient execution
+state remain unchanged.
+
+##### Current direction: message keyword and class/object representation
+
+The user replaced the class-scoped event keyword with message. The old
+declaration spelling is rejected without an alias. Messages remain method
+callbacks with invocation-selected this and optional ordinary local captures;
+root/hub delegates remain ready-to-call closures. Visibility, qualified type
+names, typed empty fields, and handler.invoke instance arguments are unchanged.
+Message remains contextual in class-member declarations; message and event
+can both be ordinary identifiers elsewhere. This is not a new message queue,
+mailbox, subscription mechanism, or game dispatch system.
+
+The rename covers the parser and diagnostics, coupled compiler helper names,
+positive and negative regressions, retained wrapper-fixture sources/bindings,
+editor grammar, and public language/embedding guidance. Existing engine game
+events and unrelated event-named data are unchanged.
+
+Class/object assessment (discussion only):
+
+- FunctionType already derives from ClassType, and Closure already derives from
+  NomadObject. Callable values therefore use the existing object lifetime and
+  reference storage, not a separate ownership runtime.
+- Closure still stores native function metadata and typed capture slots rather
+  than ordinary ScriptObject fields. CallbackTypeWrapper also has a separate
+  HubAdapter-based contract and selects delegate namespace invocation versus
+  message object-method invocation.
+- A possible next consolidation is to use ordinary class/object member binding
+  for callable values, reusing ObjectTypeWrapper and TypeAdapter where their
+  contracts fit. Keep the existing capture and call-frame machinery rather than
+  building a second environment or execution runtime.
+- Preserve signature compatibility, message receiver typing, empty-value
+  storage/forwarding, capture ownership, runtime identity checks, and the explicit
+  caller VM. Ordinary nominal class identity is not a substitute for the current
+  signature compatibility contract.
+- Fully replacing native Closure storage with plain ScriptObject layouts or
+  source-generated class environments is a larger representation/lowering
+  decision. Agree that scope and any invocation/API consequences before changing
+  it. The user asked for this assessment; the keyword rename does not authorize
+  the architecture change.
+
+Validation:
+
+- The language CTest baseline and MSVC compiler/CLI/runtime/LSP and test builds
+  passed. The compiler was bootstrapped before migrating retained module sources,
+  then fixture bindings were regenerated before the test build.
+- Focused message/bind/generated-wrapper/editor checks passed 10 cases /
+  88 assertions, including rejection of the old declaration spelling.
+- The regular runtime passed 148 cases / 667 expectations in both normal and
+  no-assertions modes, including ordinary message/event identifiers.
+- Binding, compiler-export, and LSP-process CTests passed. Retained game and
+  wrapper-fixture bindings were current, and editor grammar was regenerated.
+- Real package-smoke check and its normal runtime suite passed 10 cases /
+  594 expectations. Regenerated strict staged MkDocs passed.
+- No object-model architecture change, manual gameplay validation, commit,
+  or push was performed. Stop for the representation discussion.
 
 ##### Pending migration follow-ups
 

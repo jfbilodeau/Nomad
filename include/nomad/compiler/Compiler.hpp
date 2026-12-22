@@ -417,7 +417,7 @@ private:
     void checkReturnPaths(CompilerContext* context, const FunctionCompilation& function) const;
     void inferTypes(CompilerContext* context);
     void validateFunctionOverloads(CompilerContext* context) const;
-    void determineReceiverRequirements();
+    bool determineReceiverRequirements();
     void reportFieldDiagnostics(CompilerContext* context) const;
     void checkPublicTypeExposure(CompilerContext* context) const;
     [[nodiscard]] std::vector<const Type*> collectInferredTypes() const;

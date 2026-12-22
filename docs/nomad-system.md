@@ -146,7 +146,7 @@ print $"{signature.name}: {signature.parameterCount} -> {signature.returnTypeNam
 These values describe signatures, not executable callbacks. They do not expose
 `invoke` or `empty` members. `system.DelegateSignature` cannot be directly
 constructed. Reading metadata from an unbound signature raises a runtime error.
-See [Callbacks and Events](language.md#callbacks-and-events) for declarations
+See [Delegates and Messages](language.md#delegates-and-messages) for declarations
 and invocation.
 
 ## Function discovery

@@ -12,6 +12,7 @@
 
 namespace nomad {
 
+class Callable;
 class VirtualMachine;
 
 // Retains the closure, not the Runtime or adapter.
@@ -32,6 +33,9 @@ public:
         VirtualMachine& machine,
         std::span<const InterpreterValue> arguments
     ) const;
+
+protected:
+    [[nodiscard]] const Callable& getInvocationCallable() const;
 
 private:
     const HubAdapter* m_adapter;

@@ -2,9 +2,11 @@
 
 #pragma once
 
-#include "nomad/Nomad.hpp"
+#include <nomad/Nomad.hpp>
 
-#include "nomad/compiler/SyntaxTree.hpp"
+#include <nomad/compiler/SyntaxTree.hpp>
+
+#include <nomad/script/Member.hpp>
 
 #include <memory>
 
@@ -38,12 +40,13 @@ bool preParseDelegateStatement(
     PreParsePhase phase
 );
 
-bool preParseClassDelegateStatement(
+bool preParseClassMessageStatement(
     CompilerContext* context,
     ScriptCallableBase* function,
     Tokenizer* tokens,
     PreParsePhase phase,
-    const NomadString& ownerName
+    const NomadString& ownerName,
+    MemberVisibility visibility
 );
 
 } // namespace nomad

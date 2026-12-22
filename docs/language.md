@@ -29,7 +29,7 @@ the Nomad game engine and embeddable in C++ applications.
 - [Scripts: file layout and compilation model](#scripts-file-layout-and-compilation-model)
 - [Foreign functions](#foreign-functions)
   - [Overloading](#overloading)
-- [Callbacks and Events](#callbacks-and-events)
+- [Delegates and Messages](#delegates-and-messages)
 - [Error handling](#error-handling)
 - [Language rules and reserved words](#language-rules-and-reserved-words)
 
@@ -211,7 +211,7 @@ Notes:
 
 ## Hubs
 
-A hub groups variables, functions, constants, enums, and events in a namespace.
+A hub groups variables, functions, constants, enums, and delegates in a namespace.
 Hubs are optional, are not types, and cannot be instantiated. Hubs are closed by
 default: `hub name ... end` permits one declaration block. Use
 `open hub name ... end` when multiple blocks should contribute members.
@@ -306,8 +306,9 @@ hubs.
 
 ## Class declarations
 
-Classes are closed by default. Use `open class` to allow external field and
-class-owned delegate declarations during compilation.
+Classes are closed by default. Use `open class` to allow external field
+declarations during compilation. Declare method-callback types inside their
+owning class with `message`.
 
 Classes may be declared at script level or inside a hub, where their declaration
 names receive the hub prefix. References to these types must use their fully
@@ -345,7 +346,9 @@ point = new Point
 point.moveTo 3.0 4.0
 ```
 
-Explicit fields use `name = initializer`. Constructors use `init`, optionally
+Stored fields use `name = initializer` to infer their type, or `name:Type` to
+request the type's default value without an initializer. The latter also works
+in structs; it does not call a reference type's constructor. Constructors use `init`, optionally
 followed by typed parameters. Methods use `fun name` and the same typed parameter
 syntax as functions. Member names are unqualified. Parameter types must be fully
 qualified, including inside a hub; class types declared in other files are
@@ -816,7 +819,7 @@ members of a private class or struct may also use private types, because the
 owner itself is not externally accessible. Public API exports omit file-private
 declarations.
 
-Private enum, hub, and event declarations remain unsupported.
+Private enum and hub declarations remain unsupported.
 
 ## Object scripts
 
@@ -988,7 +991,7 @@ source spelling of the internal generic signature-descriptor type.
 ### Parameterized type annotations
 
 Registered parameterized types can be used in script parameters, function parameters,
-and event declarations. Type arguments go between `<` and `>`, separated by spaces,
+and delegate/message declarations. Type arguments go between `<` and `>`, separated by spaces,
 and may themselves be parameterized types:
 
 ```nomad
@@ -1930,7 +1933,7 @@ source declarations are rejected:
   use parentheses to delimit the arguments of the inner call.
 - Only ordinary value parameters distinguish overloads; compiler-supplied
   parameters are filled after selection. A free-function name that takes a
-  callback, a `then` continuation, a predicate or an event cannot be overloaded.
+  callback, a `then` continuation, a predicate or a message cannot be overloaded.
 - Two overloads may not have the same parameter types. Parameter names and return
   types do not distinguish otherwise identical signatures.
 
@@ -1945,16 +1948,16 @@ same-named public functions or functions private to another file.
 
 ---
 
-## Callbacks and Events
+## Delegates and Messages
 
-Nomad supports named delegate signatures and executable callback values.
-Store callbacks in ordinary fields, pass them to functions, and invoke them
-through their delegate namespace. Custom events can be ordinary callback fields
-and source functions that call them; no separate event-registration mechanism
-is required.
+Delegates are ready-to-call closures, with any required receiver already bound.
+Class messages are method callbacks whose receiver is supplied at invocation.
+Both can retain ordinary local captures and be stored in fields, passed to
+functions, and returned. Neither declaration creates a handler field or a
+subscription collection.
 
-The `delegate` declaration replaces `event`, with no compatibility alias.
-`on` and `trigger` are not standalone Nomad statements.
+`on` and `trigger` are not standalone Nomad statements. The class-scoped `message`
+declaration does not restore the former engine event-registration APIs.
 
 ### Declaring a delegate
 
@@ -1968,8 +1971,8 @@ end
 ```
 
 Declarations have no body or terminating `end`. Omitting `return Type` means
-`void`; `return void` is also allowed. Declare delegates at script, hub, or class
-scope; qualified names follow the normal naming rules. Names are collected before
+`void`; `return void` is also allowed. Declare delegates only at script or hub
+scope, not inside or as members of a class. Names are collected before
 signatures are resolved, so parameter annotations can refer to delegates declared
 later or in another source file.
 
@@ -1978,64 +1981,82 @@ Parameter names document the signature and need not match the implementation.
 Each delegate retains distinct declaration metadata, even when two delegate
 signatures are compatible.
 
-### Class-owned delegates
+### Class messages
 
-A delegate declared inside a class requires a bound receiver of that class:
+A message declaration defines a method-callback type with the owning class as
+its receiver type. Store a value separately and supply an instance when invoking:
 
 ```nomad
 class Counter
-    delegate Measure value:int return int
+    message Measure value:int return int
     number = 40
+    private operation:Counter.Measure
 
     fun add value:int
         return this.number + value
     end
-end
 
-fun keep callback:Counter.Measure
-    return callback
+    fun listen handler:Counter.Measure
+        this.operation = handler
+    end
+
+    fun measureOn target:Counter value:int
+        return this.operation.invoke target value
+    end
 end
 
 counter = new Counter
-callback = keep bind counter add
-assert (Counter.Measure.invoke 2 callback) == 42
-```
+selected = new Counter
+selected.number = 50
+counter.listen Counter.add
+assert (counter.measureOn selected 2) == 52
 
-The receiver is captured when the callback is formed, not passed again to
-`invoke`. `Counter.Measure.empty` and `isEmpty` work as for other delegates.
-The declaration creates a signature, not an event field; callback fields must
-still be declared or introduced by assignments.
-
-An inline `fun` or `then` in a compatible instance method can capture its lexical
-`this` implicitly. Use `bind receiver fun ... end`, `bind receiver then ...`,
-or `bind receiver methodName` to select an instance explicitly. Receiver binding
-does not grant private-member access to code declared outside the owning class.
-
-Both open and closed classes may contain delegate declarations. An external
-declaration requires an open owning class:
-
-```nomad
-open class Counter
+offset = 1
+counter.listen fun value
+    return this.number + value + offset
 end
-
-delegate Counter.Measure value:int return int
+assert (counter.measureOn selected 2) == 53
 ```
 
-These are alternative declaration examples, not duplicate declarations.
-Class-owned callback compatibility includes the receiver type in addition to
-the ordinary parameter types and return type. Equivalent signatures owned by
-the same class are compatible. A callback owned by another class or a
-receiverless delegate is not interchangeable merely because its ordinary
-parameters match. Global and hub delegates remain receiverless.
+In a message argument position, `Counter.add` selects a compatible class method
+without calling it or capturing an instance. An inline `fun` or `then` defines
+an anonymous method: its `this` comes from invocation, while ordinary enclosing
+locals are captured normally. In a delegate argument position, those forms keep
+their ordinary lexical `this`. Existing closures are never implicitly rebound
+as message handlers; `bind` creates delegate closures, not message callbacks.
 
-Class-owned values are the bound form only. Unbound callback types and a new
-instance invocation syntax are not provided by this feature.
+Use `handler.invoke instance arguments...` for messages. The instance is always
+explicit, including for messages with no ordinary parameters. Direct
+`handler instance arguments...` calls and message namespace `invoke` functions
+are not provided.
+
+Messages may be public or private and may appear in open or closed classes.
+`message` is contextual at class-member declaration position; it remains an
+ordinary identifier elsewhere.
+`private message OnCreate` limits the type to its declaring class. Message
+declarations are not allowed outside a class, including external qualified
+declarations. Use fully qualified annotations such as `Counter.Measure`, even
+inside `Counter`.
+The former `event` declaration spelling is rejected, without a compatibility alias.
+
+The selected instance need not be the object holding the callback field.
+Message ownership supplies a receiver type, not additional private access:
+handlers declared outside `Counter` cannot access its private members.
+
+Message compatibility includes the owning class, ordinary parameter types/order,
+and return type. Equivalent signatures on the same class are compatible;
+different owners and delegate closures remain distinct.
+
+`Counter.Measure.empty` clears a value, and `Counter.Measure.isEmpty handler`
+tests it. A typed default field such as `operation:Counter.Measure` starts empty.
+Invoking an empty value raises a runtime error. Assignment replaces one handler;
+it does not add a subscription.
 
 ### Signature descriptors
 
-A delegate describes a signature; a closure is an executable object containing
-a function and its captures. A callback is a role a closure can serve. Using a
-declared delegate name as a value selects its signature, not a closure to invoke:
+A delegate or message declaration describes a callable signature. Its executable
+values are closures or method callbacks respectively. Using a declaration name
+as a value selects its signature, not an executable value to invoke:
 
 ```nomad
 delegate Measure value:int return float

@@ -173,7 +173,9 @@ bool parseTypePatternBase(
         context->addError("Internal type '" + name + "' cannot be used for parameter", tokens);
 
         return false;
-    } else if (const auto* inaccessible = runtime->getInaccessibleType(type, sourceName)) {
+    } else if (const auto* inaccessible = runtime->getInaccessibleType(
+        type, sourceName, context->getTypeScope()
+    )) {
         context->addError("Cannot access private type '" + runtime->getDeclarationName(inaccessible->getTypeName()) + "'", tokens);
 
         return false;
@@ -1049,6 +1051,10 @@ CallableId parseCallbackParameter(
         }
 
         callbackFunction->setParentId(parentId);
+        callbackFunction->setCallbackSignaturePending(callbackType == nullptr && boundReceiver.isInvalid());
+        if (callbackType != nullptr && callbackType->getReceiverType() != nullptr) {
+            callbackFunction->setCallbackReceiverType(callbackType->getReceiverType());
+        }
 
         const auto declarationLine = tokens->getLineIndex();
         auto parametersParsed = parseCallbackFunParameters(context, callbackFunction, tokens, callbackType);
@@ -1142,6 +1148,12 @@ std::unique_ptr<Argument> parseCallbackArgument(
     const auto line = tokens->getLineIndex();
     const auto column = tokens->getColumnIndex();
     if (tokens->is("bind")) {
+        if (callbackType != nullptr && callbackType->getReceiverType() != nullptr) {
+            context->addError("bind creates a delegate closure, not a message callback", tokens);
+
+            return nullptr;
+        }
+
         if (context->getMode() != CompilerMode::Script) {
             context->addError("Creating bound callbacks requires compiled source", tokens);
 
@@ -1210,6 +1222,40 @@ std::unique_ptr<Argument> parseCallbackArgument(
         argument->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
 
         return argument;
+    }
+
+    if (
+        callbackType != nullptr &&
+        callbackType->getReceiverType() != nullptr &&
+        tokens->is(TokenType::Identifier) &&
+        !tokens->is("fun") &&
+        !tokens->is("then")
+    ) {
+        const auto name = tokens->currentToken().textValue;
+        const auto separator = name.rfind('.');
+        const auto* owner = separator != NomadString::npos ?
+            context->getRuntime()->getTypeByName(context->getCompiler()->resolveDeclarationName(
+                name.substr(0, separator), function
+            )) : nullptr;
+        if (owner != nullptr && owner->asCallback() == nullptr && owner->asCompositeType() != nullptr) {
+            if (owner != callbackType->getReceiverType()) {
+                context->addError("Message method reference has an incompatible receiver type", tokens);
+
+                return nullptr;
+            }
+
+            tokens->next();
+            auto argument = createMethodCallbackArgument(
+                context, function, *callbackType, line, column, name.substr(separator + 1)
+            );
+            if (argument == nullptr) {
+                return nullptr;
+            }
+
+            argument->setEndSpan(tokens->getLineIndex(), tokens->getColumnIndex());
+
+            return argument;
+        }
     }
 
     if (!tokens->is("fun") && !tokens->is("then") && isCallbackValue(context, function, tokens)) {
