@@ -9,6 +9,8 @@
 
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/InstructionDump.hpp>
+#include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/ObjectFieldStorage.hpp>
 #include <nomad/script/Reference.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptObject.hpp>
@@ -20,9 +22,11 @@
 #include <array>
 #include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 using namespace nomad;
 
@@ -140,6 +144,87 @@ BOOST_AUTO_TEST_CASE(fields_use_owner_local_slots_and_zeroed_raw_storage) {
     BOOST_TEST(!object.getField(type->getFieldIndex(booleanId)).getBooleanValue());
     BOOST_TEST(object.getField(type->getFieldIndex(stringId)).getObjectValue() == nullptr);
     BOOST_TEST(object.getField(type->getFieldIndex(referenceId)).getObjectValue() == nullptr);
+}
+
+BOOST_AUTO_TEST_CASE(shared_field_storage_adopts_complete_owned_slots_without_another_object) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto& manager = runtime.getTypeManager();
+    const auto emptyId = manager.registerStruct("FieldStorageEmpty");
+    const auto payloadId = manager.registerStruct("FieldStoragePayload");
+    const auto* empty = manager.getTypeByName("FieldStorageEmpty");
+    const auto* payload = manager.getTypeByName("FieldStoragePayload");
+    const auto* reference = createTestType(runtime, "FieldStorageReference");
+    BOOST_REQUIRE(manager.registerScriptStructVariable(payloadId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(manager.registerScriptStructVariable(payloadId, "text", runtime.getStringType()).isValid());
+    manager.finalizeCompositeFieldLayout(emptyId);
+    manager.finalizeCompositeFieldLayout(payloadId);
+    auto destroyed = NomadIndex{0};
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        std::vector<RuntimeValue> values{
+            RuntimeValue{NomadInteger{17}},
+            RuntimeValue{NomadString{"adopted"}},
+            RuntimeValue{}
+        };
+        values[2].setObjectValue(new CountingObject(destroyed));
+        const auto* address = values.data();
+        const auto objectsWithValues = Runtime::getObjectCount();
+        ObjectFieldStorage fields(
+            {{empty, 0, 0}, {payload, 0, 2}, {reference, 2, 1}},
+            std::move(values)
+        );
+        BOOST_TEST(Runtime::getObjectCount() == objectsWithValues);
+        BOOST_TEST(values.empty());
+        BOOST_TEST(fields.getFieldCount() == 3U);
+        BOOST_TEST(fields.getFieldStorage(0).empty());
+        BOOST_TEST(fields.getFieldStorage(1).data() == address);
+        BOOST_TEST(fields.getFieldStorage(1)[1].getStringValue() == "adopted");
+        fields.setField(2, RuntimeValue{});
+        BOOST_TEST(destroyed == 1U);
+    }
+
+    BOOST_TEST(destroyed == 1U);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(shared_field_storage_rejects_invalid_layouts_without_adopting_values) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const std::vector<std::vector<CompositeType::StoredFieldLayout>> layouts{
+        {},
+        {{nullptr, 0, 1}},
+        {{runtime.getVoidType(), 0, 0}},
+        {{runtime.getStringType(), 1, 1}},
+        {{runtime.getStringType(), 0, 0}},
+        {{runtime.getStringType(), 0, 2}},
+        {{runtime.getStringType(), 0, 1}, {runtime.getIntegerType(), 1, 1}}
+    };
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        std::vector<RuntimeValue> values{RuntimeValue{NomadString{"caller owned"}}};
+        const auto* address = values.data();
+        for (const auto& layout : layouts) {
+            BOOST_CHECK_THROW(
+                static_cast<void>(ObjectFieldStorage(layout, std::move(values))),
+                std::invalid_argument
+            );
+            BOOST_REQUIRE(values.size() == 1U);
+            BOOST_TEST(values.data() == address);
+            BOOST_TEST(values[0].getStringValue() == "caller owned");
+        }
+
+        const ObjectFieldStorage accepted(
+            {{runtime.getStringType(), 0, 1}},
+            std::move(values)
+        );
+        BOOST_TEST(values.empty());
+        BOOST_TEST(accepted.getFieldStorage(0).data() == address);
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(inline_struct_fields_use_physical_storage_and_copy_owned_values) {

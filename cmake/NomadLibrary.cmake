@@ -131,6 +131,7 @@ add_library(nomad-language SHARED
     ${NOMAD_SOURCE_DIR}/nomad/script/NativeProperty.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/NomadObject.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/NomadStringObject.cpp
+    ${NOMAD_SOURCE_DIR}/nomad/script/ObjectFieldStorage.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/OpCode.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/Property.cpp
     ${NOMAD_SOURCE_DIR}/nomad/script/RangeIterator.cpp

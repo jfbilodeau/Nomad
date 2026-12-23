@@ -5,6 +5,7 @@
 #include <nomad/Nomad.hpp>
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/ObjectFieldStorage.hpp>
 #include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
@@ -62,8 +63,7 @@ public:
 private:
     const ScriptFunction* m_function = nullptr;
     const FunctionType* m_emptyType = nullptr;
-    NomadIndex m_captureCount = 0;
-    std::vector<RuntimeValue> m_captureStorage;
+    ObjectFieldStorage m_fields;
 };
 
 using ClosureRef = Reference<Closure>;

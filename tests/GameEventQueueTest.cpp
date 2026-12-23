@@ -2,8 +2,10 @@
 
 #include <nomad/game/GameEventQueue.hpp>
 
+#include <nomad/script/ObjectFieldStorage.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
+#include <nomad/script/ScriptObject.hpp>
 #include <nomad/script/Type.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -52,6 +54,34 @@ private:
 };
 
 } // namespace
+
+BOOST_AUTO_TEST_CASE(shared_field_storage_preserves_raw_field_and_adopted_value_release_hooks) {
+    auto valueFreed = false;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto& manager = runtime.getTypeManager();
+    const auto typeId = manager.reserveTypeId();
+    auto tracking = std::make_unique<TrackingType>(&runtime, typeId, valueFreed);
+    const auto* type = tracking.get();
+    BOOST_REQUIRE(manager.registerType(std::move(tracking)).isValid());
+    const auto ownerId = runtime.registerClass("TrackingFieldOwner", ClassMode::Closed);
+    BOOST_REQUIRE(manager.registerScriptClassVariable(ownerId, "value", type).isValid());
+    {
+        const ScriptObject object(runtime.getTypeByName("TrackingFieldOwner")->asClassType());
+        BOOST_TEST(object.getField(0).getIntegerValue() == 0);
+    }
+
+    BOOST_TEST(!valueFreed);
+    {
+        const ObjectFieldStorage adopted(
+            {{type, 0, 1}},
+            std::vector<RuntimeValue>{RuntimeValue{NomadInteger{7}}}
+        );
+        BOOST_TEST(!valueFreed);
+    }
+
+    BOOST_TEST(valueFreed);
+}
 
 BOOST_AUTO_TEST_CASE(game_event_queue_releases_only_its_reference_to_retained_closures) {
     for (const auto entity : {false, true}) {

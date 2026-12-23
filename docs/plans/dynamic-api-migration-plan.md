@@ -8506,12 +8506,67 @@ Validation:
   passes. No obsolete API was restored or unrelated integration fixture changed.
 - No manual gameplay validation, commit, or push was performed.
 
-Next: review this binding consolidation, then agree the callable representation
-boundary before further architecture work. Moving native function/capture
-storage into compiler-generated Nomad class fields remains a separate decision;
-the existing capture and VM execution machinery must not be duplicated.
-Entity initializer/post-create contracts, queued creation, and ambient context
-removal remain separately gated and unchanged.
+The approved storage-only follow-up is completed below. Full generated-class
+and method lowering remains separate; the existing capture and VM execution
+machinery must not be duplicated. Entity initializer/post-create contracts,
+queued creation, and ambient context removal remain separately gated.
+
+##### Completed increment: shared ordinary field storage for captures
+
+The user selected ordinary-fields-storage-only: reuse ordinary typed object
+fields while preserving the existing invocation and capture-copy semantics.
+This is a storage consolidation, not full lowering into generated Nomad classes.
+
+- Extracted ObjectFieldStorage from ScriptObject's existing field storage.
+  ScriptObject and Closure now share typed field layouts, owned slots, field
+  access, and cleanup rather than maintaining separate storage implementations.
+- Each callable's existing capture metadata supplies its private layout
+  snapshot, using the same stored-field layout records as ordinary objects.
+  No new source-visible class, runtime type registration, environment object, or second
+  capture store is introduced.
+- Closure adopts its complete owned input slots without copying or changing
+  their address. Rejected construction leaves the caller's slots untouched.
+  Direct host construction, logical zero-width fields, complete struct values,
+  scalar-versus-struct access checks, and existing capture index errors remain.
+- Ordinary object layouts remain per-instance snapshots, including for objects
+  created before a class receives additional fields. Raw field allocation still
+  clears storage without running type or script initializers.
+- Preserved both existing cleanup contracts: raw object fields retain
+  needsFree filtering; adopted capture values run every nonempty type's release
+  hook, even for non-resource value types. A new cross-owner regression covers
+  this distinction; existing queue ownership expectations were not changed.
+- Capture discovery, receiver binding, lexical private access, and invocation
+  are unchanged. Captured values are still copied into each call's arguments;
+  assigning those arguments does not write back into stored capture fields.
+  Referenced objects retain their usual shared-reference behavior.
+- No source syntax, wrapper API, BindingGenerator contract, VM instruction,
+  function-body lowering, or Entity factory change was made. Public language and
+  embedding documentation is unchanged because observable contracts did not
+  change; this requested plan records the internal work.
+
+Validation:
+
+- The value-cleanup CTest baseline passed on the clean starting revision before
+  edits or an explicit build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Final focused storage/capture/queue/wrapper regressions passed 46 cases /
+  1,014 assertions, including preservation of release hooks without needsFree.
+- All five affected CTests passed on the final code: language, bindings,
+  remaining, value cleanup, and game storage.
+- The regular Nomad runtime passed 148 cases / 667 expectations in both normal
+  and no-assertions modes.
+- Real package-smoke check and both runtime modes passed 10 cases /
+  594 expectations each. Retained game, foreign-fixture, and wrapper-fixture
+  binding freshness checks passed without regenerated output changes.
+- The previously documented obsolete-selector module integration fixture was
+  not changed or used to justify restoring removed APIs.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this storage-only increment, then settle the Entity initializer and
+post-create receiver contract using the validated message mechanism. Full
+compiler-generated callable classes/methods remain an optional, separately
+approved architecture discussion, not a prerequisite silently added to Entity
+migration. Queued creation, game.entity, and ambient execution state are unchanged.
 
 ##### Pending migration follow-ups
 
