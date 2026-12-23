@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include <nomad/modules/HubAdapter.hpp>
+#include <nomad/modules/ObjectTypeWrapper.hpp>
 
 #include <nomad/interpreter/InterpreterValue.hpp>
 
@@ -16,18 +16,19 @@ class Callable;
 class VirtualMachine;
 
 // Retains the closure, not the Runtime or adapter.
-class CallbackTypeWrapper {
+class CallbackTypeWrapper : public ObjectTypeWrapper {
 public:
-    CallbackTypeWrapper(const HubAdapter& adapter, ClosureRef closure);
-    CallbackTypeWrapper(const HubAdapter& adapter, const InterpreterValue& value);
+    CallbackTypeWrapper(const TypeAdapter& adapter, ClosureRef closure);
+    CallbackTypeWrapper(const TypeAdapter& adapter, const InterpreterValue& value);
     CallbackTypeWrapper(const CallbackTypeWrapper&) = default;
     CallbackTypeWrapper(CallbackTypeWrapper&&) noexcept = default;
     CallbackTypeWrapper& operator=(const CallbackTypeWrapper&) = default;
     CallbackTypeWrapper& operator=(CallbackTypeWrapper&&) noexcept = default;
     virtual ~CallbackTypeWrapper();
 
-    [[nodiscard]] const HubAdapter& getAdapter() const;
-    [[nodiscard]] const ClosureRef& getClosure() const;
+    [[nodiscard]] const TypeAdapter& getAdapter() const;
+    [[nodiscard]] NomadObject* getObject() const;
+    [[nodiscard]] ClosureRef getClosure() const;
     [[nodiscard]] InterpreterValue getValue() const;
     [[nodiscard]] InterpreterValue invoke(
         VirtualMachine& machine,
@@ -38,8 +39,7 @@ protected:
     [[nodiscard]] const Callable& getInvocationCallable() const;
 
 private:
-    const HubAdapter* m_adapter;
-    ClosureRef m_closure;
+    const TypeAdapter* m_adapter;
 };
 
 } // namespace nomad

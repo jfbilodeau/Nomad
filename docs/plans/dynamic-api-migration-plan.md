@@ -8411,7 +8411,7 @@ positive and negative regressions, retained wrapper-fixture sources/bindings,
 editor grammar, and public language/embedding guidance. Existing engine game
 events and unrelated event-named data are unchanged.
 
-Class/object assessment (discussion only):
+Initial class/object assessment (before the binding increment below):
 
 - FunctionType already derives from ClassType, and Closure already derives from
   NomadObject. Callable values therefore use the existing object lifetime and
@@ -8449,6 +8449,69 @@ Validation:
   594 expectations. Regenerated strict staged MkDocs passed.
 - No object-model architecture change, manual gameplay validation, commit,
   or push was performed. Stop for the representation discussion.
+
+##### Completed increment: ordinary callable object bindings
+
+After discussing the C++ contract, the user requested the next increment.
+Delegate and message wrappers now use the ordinary type/object binding path
+while preserving source syntax and the existing native callable/capture storage.
+
+- CallbackTypeWrapper now derives from ObjectTypeWrapper and retains only a
+  borrowed TypeAdapter in addition to the base object's owning reference.
+  There is no second retained closure field, wrapper object, or capture store.
+- Generated bind(runtime) and getAdapter() return TypeAdapter instead of
+  HubAdapter. Invocation uses method slot zero through ObjectTypeWrapper,
+  without a separate delegate function/message method dispatch branch.
+- Named delegates receive a private object invocation method for host bindings.
+  Their public source namespace invoke API remains unchanged; no source instance
+  invoke or direct-call shorthand was added. Message values retain their public
+  invoke method and explicit selected-instance argument.
+- Type adapters bind the callable signature class itself instead of its shared
+  source-facing metadata view. Direct descriptor method resolution reuses the
+  existing overload selection engine. Source closure metadata remains available,
+  and callback compatibility remains signature-based rather than nominal.
+- Shared object validation retains runtime, signature, receiver, and empty-value
+  contracts. getClosure() now returns an owning ClosureRef by value;
+  getObject() borrows a nullable pointer. Retaining a returned closure therefore
+  survives wrapper replacement or destruction without retaining a VM or Runtime.
+  Runtime-owned callable metadata must still outlive its values.
+- Added host/generated-wrapper regressions for shared object-method invocation,
+  retained closure ownership after replacement, moved-from and empty values,
+  structural compatibility, invalid object rejection, and callable bindings with
+  system closure metadata loaded. Existing full-width/empty struct, failure,
+  capture, recursive-signature, and cross-runtime regressions remain.
+- Bootstrapped the generator before switching the generated C++ adapter contract.
+  Regenerated retained game, foreign-fixture, and wrapper-fixture bindings;
+  core, system, and log outputs were unchanged. Updated public C++ embedding
+  contracts without changing Nomad language syntax or game factory APIs.
+
+Validation:
+
+- The bindings CTest baseline passed on the clean starting revision before edits
+  or an explicit build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Final focused callable/generated-wrapper/metadata/current-query regressions
+  passed 14 cases / 336 assertions.
+- The regular Nomad runtime passed 148 cases / 667 expectations in both normal
+  and no-assertions modes.
+- Seven affected CTests passed: bindings, language, remaining, tooling, compiler
+  exports, LSP process, and the external foreign C++ binding-build contract.
+- Real package-smoke check and tests passed in both runtime modes, each with
+  10 cases / 594 expectations. Retained binding freshness, unchanged regenerated
+  editor grammar, and regenerated strict staged MkDocs passed.
+- Broader module-runtime integration remains blocked by its pre-existing
+  select.byName call at tests/ModuleRuntimeIntegrationTest.cmake:349. The starting
+  revision has no such runtime registration, and tests/ModuleGameTest.cpp
+  explicitly checks that it is absent. The current nonempty entity-query test
+  passes. No obsolete API was restored or unrelated integration fixture changed.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this binding consolidation, then agree the callable representation
+boundary before further architecture work. Moving native function/capture
+storage into compiler-generated Nomad class fields remains a separate decision;
+the existing capture and VM execution machinery must not be duplicated.
+Entity initializer/post-create contracts, queued creation, and ambient context
+removal remain separately gated and unchanged.
 
 ##### Pending migration follow-ups
 

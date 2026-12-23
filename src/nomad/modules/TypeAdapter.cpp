@@ -49,7 +49,9 @@ Array1dObject* requireArrayValue(const Type& type, NomadObject* object) {
 
 const CompositeType* resolveAdapterType(Runtime& runtime, const BindingType& contract) {
     const auto* type = runtime.getTypeByName(contract.name);
-    const auto* composite = type != nullptr ? type->asCompositeType() : nullptr;
+    const auto* callback = type != nullptr ? type->asCallback() : nullptr;
+    const auto* composite = callback != nullptr ? callback :
+        (type != nullptr ? type->asCompositeType() : nullptr);
     if (composite == nullptr) {
         adapterError("missing class or struct '" + contract.name + "'");
     }
@@ -254,7 +256,7 @@ TypeAdapter::TypeAdapter(Runtime& runtime, BindingType contract):
 
     for (const auto& expected : m_contract.methods) {
         const auto parameters = adapter::resolveParameters(runtime, expected.parameters);
-        const auto method = runtime.resolveMethod(m_type, expected.name, parameters);
+        const auto method = runtime.resolveMethod(*m_type, expected.name, parameters);
         if (!method.isResolved()) {
             adapterError(describeResolveFailure(m_contract.name + "." + expected.name, method));
         }

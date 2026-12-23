@@ -752,6 +752,9 @@ properties and methods also take an interpreter. It supports stored fields, scri
 native callback properties, and methods through the existing interpreter APIs.
 A native object must match its registered C++/Nomad pairing; objects without
 script storage do not expose a runtime type tag for the wrapper to verify.
+Callable adapters additionally validate the object's signature, runtime, and
+message receiver contract. They accept typed empty values for storage and
+forwarding; those values cannot be invoked.
 
 `StructTypeWrapper` either borrows an `InterpreterStorage&` or owns a copy of an
 `InterpreterValue`. Stored fields use cached offsets; properties and methods
@@ -797,8 +800,17 @@ values do not promise allocation-free invocation.
 
 Each public named delegate or class message produces a copyable C++ wrapper derived from
 `CallbackTypeWrapper`. For example, `delegate api.Measure value:int return int`
-produces `api_Measure`. It retains the existing `ClosureRef`; copying the wrapper
+produces `api_Measure`. It retains the existing callable object; copying the wrapper
 preserves closure identity and does not recapture surrounding values.
+
+`CallbackTypeWrapper` uses `ObjectTypeWrapper` ownership and a runtime-cached
+`TypeAdapter`, like ordinary object bindings. Generated `bind(runtime)` and
+`getAdapter()` return `const TypeAdapter&`, not `HubAdapter`.
+Handwritten callable contracts use `BindingType` with the invocation method in
+method slot zero: the private `$invoke` method for a delegate, or `invoke` for
+a message. Message method parameters start with the selected instance type.
+`CallbackTypeWrapper(adapter, closureRef)` and `(adapter, interpreterValue)` take
+that type adapter. Existing hub bindings remain independent.
 
 Construct a wrapper from `(machine, closureRef)` or
 `(machine, interpreterValue)`. The value must have a compatible delegate
@@ -809,7 +821,7 @@ can be stored, passed, and returned without becoming valid call targets.
 
 Call `operation.invoke(machine, arguments...)` for typed arguments and a
 typed result. Nomad source uses `MyDelegate.invoke arguments... operation`;
-the C++ wrapper uses the same type-level callable on the supplied VM and
+the C++ wrapper invokes the callable object on the supplied VM and
 supports void results, strings with embedded nulls, enums, object references,
 complete/empty structs, and other named delegates. The VM must belong
 to the wrapper's runtime; unbound invocation fails explicitly. Callback
@@ -831,7 +843,10 @@ Delegate wrappers do not retain an interpreter or VM. Their runtime-owned
 metadata must outlive the delegate wrapper. Object/struct results retain no
 execution context, so the supplied VM only needs to live through the
 call. `getClosure()`
-borrows the retained `ClosureRef`; copy it to retain a separate reference.
+returns an owning `ClosureRef` by value, so the returned reference remains valid
+when the originating wrapper is replaced or destroyed. `getObject()` borrows
+the object pointer and returns `nullptr` for an unbound or moved-from callable
+wrapper; it does not retain the object.
 `getValue()` returns an owned typed `InterpreterValue`.
 
 Generated foreign helpers accept/return the corresponding typed delegate
@@ -3316,6 +3331,9 @@ Use `resolveFunction(name, argumentTypes)`, `resolveMethod(receiverType, name,
 argumentTypes)`, or `resolveConstructor(ownerType, argumentTypes)` to select an
 overload. Inspect the `ResolveResult` before retrieving the selected callable.
 Method and constructor resolution accept class or struct owners.
+The `resolveMethod(const CompositeType&, name, argumentTypes)` overload resolves
+the descriptor's own members directly. The `const Type*` overload uses its
+source-facing composite view, which may be shared metadata for callable values.
 Only declarations published in that Runtime's callable table are candidates;
 owner-local unpublished declarations and descriptors from other runtimes are
 excluded, even when their numeric IDs collide.

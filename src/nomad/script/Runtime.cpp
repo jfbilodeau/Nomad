@@ -2465,18 +2465,28 @@ ResolveResult Runtime::resolveMethod(
     const NomadString& name,
     const std::vector<const Type*>& argumentTypes
 ) const {
-    std::vector<CallableId> candidates;
     const auto* owner = classType != nullptr ? classType->asCompositeType() : nullptr;
-    if (owner != nullptr) {
-        for (const auto* method : owner->getMethods()) {
-            // Owner-local declarations need not be published in this runtime's callable table.
-            if (
-                method->getShortName() == name &&
-                method->getClassType() == owner &&
-                getMethod(method->getId()) == method
-            ) {
-                candidates.push_back(method->getId());
-            }
+    if (owner == nullptr) {
+        return resolveAmong({}, argumentTypes);
+    }
+
+    return resolveMethod(*owner, name, argumentTypes);
+}
+
+ResolveResult Runtime::resolveMethod(
+    const CompositeType& owner,
+    const NomadString& name,
+    const std::vector<const Type*>& argumentTypes
+) const {
+    std::vector<CallableId> candidates;
+    for (const auto* method : owner.getMethods()) {
+        // Owner-local declarations need not be published in this runtime's callable table.
+        if (
+            method->getShortName() == name &&
+            method->getClassType() == &owner &&
+            getMethod(method->getId()) == method
+        ) {
+            candidates.push_back(method->getId());
         }
     }
 
@@ -3828,25 +3838,28 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
                 machine->setResult(result);
             }
         };
-        auto invokeId = CallableId::INVALID;
-        if (type->getReceiverType() != nullptr) {
-            invokeId = registerMethod(
-                m_typeManager.getMutableClassType(type),
-                std::make_unique<NativeMethod>(
-                    getNextCallableId(),
-                    "invoke",
-                    type,
-                    [invocation, getArgumentSlots](VirtualMachine* machine) {
-                        invocation(machine, machine->getThisAs<Closure>(), getArgumentSlots());
-                    },
-                    std::move(parameters),
-                    returnType,
-                    "Invokes a message on the supplied instance with its captured values."
-                )
-            );
-        } else {
+        const auto methodId = registerMethod(
+            m_typeManager.getMutableClassType(type),
+            std::make_unique<NativeMethod>(
+                getNextCallableId(),
+                type->getReceiverType() != nullptr ? "invoke" : "$invoke",
+                type,
+                [invocation, getArgumentSlots](VirtualMachine* machine) {
+                    invocation(machine, machine->getThisAs<Closure>(), getArgumentSlots());
+                },
+                parameters,
+                returnType,
+                "Invokes a callable object with its captured values."
+            )
+        );
+        if (methodId.isInvalid()) {
+            throw NomadException("Failed to register callback invocation");
+        }
+
+        if (type->getReceiverType() == nullptr) {
+            setCallableVisibility(methodId, MemberVisibility::Private);
             parameters.push_back(defParameter("callback", type, ""));
-            invokeId = registerHubNativeFunction(
+            const auto invokeId = registerHubNativeFunction(
                 hubId,
                 "invoke",
                 [invocation, getArgumentSlots](VirtualMachine* machine) {
@@ -3861,10 +3874,10 @@ const Constructor* Runtime::getCallbackConstructor(const FunctionType* type) {
                 returnType,
                 "Invokes a delegate with its captured values. Empty delegates raise an error."
             );
-        }
 
-        if (invokeId.isInvalid()) {
-            throw NomadException("Failed to register callback invocation");
+            if (invokeId.isInvalid()) {
+                throw NomadException("Failed to register callback invocation");
+            }
         }
     }
 

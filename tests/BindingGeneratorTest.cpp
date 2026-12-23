@@ -739,6 +739,8 @@ BOOST_AUTO_TEST_CASE(class_messages_generate_receiver_taking_callback_wrappers) 
     BOOST_TEST(outputs[0].content.find("class Owner_Measure final : public nomad::CallbackTypeWrapper") != NomadString::npos);
     BOOST_TEST(outputs[1].content.find("nomad::CallbackTypeWrapper::invoke(machine, arguments)") != NomadString::npos);
     BOOST_TEST(outputs[1].content.find("&getInvocationCallable()") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("const nomad::BindingType& delegateContract0()") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("getTypeAdapter(delegateContract0())") != NomadString::npos);
     BOOST_TEST(!generateModuleBindings(fixture.getOptions()).fresh);
     auto options = fixture.getOptions();
     options.check = true;
@@ -761,6 +763,9 @@ BOOST_AUTO_TEST_CASE(named_and_recursive_delegate_only_modules_generate_typed_wr
     BOOST_TEST(outputs[0].content.find("class Recursive final") != NomadString::npos);
     BOOST_TEST(outputs[1].content.find("nomad::CallbackTypeWrapper::invoke(machine, arguments)") != NomadString::npos);
     BOOST_TEST(outputs[1].content.find("compiler.deferType(Measure::typeReference())") != NomadString::npos);
+    BOOST_TEST(outputs[0].content.find("const nomad::TypeAdapter& bind(nomad::Runtime& runtime)") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("{\"$invoke\",") != NomadString::npos);
+    BOOST_TEST(outputs[1].content.find("getFunctionId(1)") == NomadString::npos);
     const auto written = generateModuleBindings(fixture.getOptions());
     BOOST_TEST(!written.fresh);
     auto options = fixture.getOptions();

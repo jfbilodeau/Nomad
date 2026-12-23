@@ -52,6 +52,9 @@ public:
         std::span<const InterpreterValue> arguments = {}
     ) const;
 
+protected:
+    [[nodiscard]] NomadObject* getObjectOrNull() const;
+
 private:
     void validateType(const TypeAdapter& adapter) const;
     NomadObjectRef m_object;

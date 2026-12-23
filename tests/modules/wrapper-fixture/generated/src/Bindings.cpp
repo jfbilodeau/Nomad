@@ -1689,19 +1689,18 @@ nomad::NomadString adapters_nestedHub::invokeEcho(
 
 namespace {
 
-const nomad::BindingHub& delegateContract0() {
-    static const nomad::BindingHub contract{
+const nomad::BindingType& delegateContract0() {
+    static const nomad::BindingType contract{
         "adapters.Inspect",
+        nomad::BindingTypeKind::Class,
         {
         },
         {
-            {"empty", "adapters.Inspect"},
         },
         {
+            {"$invoke", {"int"}, "int"},
         },
         {
-            {"isEmpty", {"adapters.Inspect"}, "bool"},
-            {"invoke", {"int", "adapters.Inspect"}, "int"},
         },
         {
         }
@@ -1736,15 +1735,15 @@ nomad::TypeReference adapters_Inspect::typeReference() {
     return {"adapters.Inspect"};
 }
 
-const nomad::HubAdapter& adapters_Inspect::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract0());
+const nomad::TypeAdapter& adapters_Inspect::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract0());
 }
 
 nomad::NomadInteger adapters_Inspect::invoke(
     nomad::VirtualMachine& machine,
     nomad::NomadInteger valueArgument
 ) const {
-    const auto* callable = getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1));
+    const auto* callable = &getInvocationCallable();
     const std::array<nomad::InterpreterValue, 1> arguments{
         nomad::InterpreterValue(callable->getParameters()[0].type, nomad::RuntimeValue{valueArgument})
     };
@@ -1755,18 +1754,18 @@ nomad::NomadInteger adapters_Inspect::invoke(
 
 namespace {
 
-const nomad::BindingHub& delegateContract1() {
-    static const nomad::BindingHub contract{
+const nomad::BindingType& delegateContract1() {
+    static const nomad::BindingType contract{
         "adapters.Owner.Measure",
+        nomad::BindingTypeKind::Class,
         {
         },
         {
-            {"empty", "adapters.Owner.Measure"},
         },
         {
+            {"invoke", {"adapters.Owner", "int"}, "int"},
         },
         {
-            {"isEmpty", {"adapters.Owner.Measure"}, "bool"},
         },
         {
         }
@@ -1801,8 +1800,8 @@ nomad::TypeReference adapters_Owner_Measure::typeReference() {
     return {"adapters.Owner.Measure"};
 }
 
-const nomad::HubAdapter& adapters_Owner_Measure::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract1());
+const nomad::TypeAdapter& adapters_Owner_Measure::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract1());
 }
 
 nomad::NomadInteger adapters_Owner_Measure::invoke(

@@ -2,6 +2,8 @@
 
 #include <nomad/modules/ObjectTypeWrapper.hpp>
 
+#include <nomad/modules/AdapterResolution.hpp>
+
 #include <nomad/interpreter/Interpreter.hpp>
 #include <nomad/interpreter/InterpreterObjectReceiver.hpp>
 
@@ -20,9 +22,15 @@ ObjectTypeWrapper::ObjectTypeWrapper(const TypeAdapter& adapter, NomadObject* ob
 }
 
 void ObjectTypeWrapper::validateType(const TypeAdapter& adapter) const {
-    const auto* type = adapter.getType().asClassType();
+    const auto* type = dynamic_cast<const ClassType*>(&adapter.getType());
     if (type == nullptr) {
         throw NomadException("Type wrapper: object receiver requires a class adapter");
+    }
+
+    if (const auto* callback = type->asCallback()) {
+        adapter::requireCallbackValue(*callback, m_object.get());
+
+        return;
     }
 
     const auto* storage = getObject()->asScriptObject();
@@ -55,10 +63,14 @@ NomadObject* ObjectTypeWrapper::getObject() const {
     return m_object.get();
 }
 
+NomadObject* ObjectTypeWrapper::getObjectOrNull() const {
+    return m_object.get();
+}
+
 InterpreterValue ObjectTypeWrapper::getValue(const TypeAdapter& adapter) const {
     validateType(adapter);
     RuntimeValue value;
-    value.setObjectValue(getObject());
+    value.setObjectValue(m_object.get());
 
     return InterpreterValue(&adapter.getType(), value);
 }
@@ -141,7 +153,7 @@ InterpreterValue ObjectTypeWrapper::callMethod(
         return interpreter.runFunction(method.id, arguments);
     }
 
-    return interpreter.runObjectMethod(*adapter.getType().asClassType(), getObject(), method.id, arguments);
+    return interpreter.runObjectMethod(getValue(adapter), method.id, arguments);
 }
 
 } // namespace nomad

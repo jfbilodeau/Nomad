@@ -32,6 +32,7 @@
 #include <array>
 #include <optional>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace nomad;
@@ -330,6 +331,50 @@ BOOST_AUTO_TEST_CASE(generated_event_bindings_supply_receivers_and_retain_ordina
         BOOST_TEST(method.invoke(machine, second, 3) == 53);
         auto otherMachine = runtime.createVirtualMachine();
         BOOST_TEST(retained.invoke(*otherMachine, first, 1) == 44);
+    }
+
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
+}
+
+BOOST_AUTO_TEST_CASE(generated_callable_bindings_share_object_calls_and_return_owned_closures) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBefore = Runtime::getObjectCount();
+    {
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
+        compileForeignFixture(runtime);
+        VirtualMachine machine(&runtime);
+        auto current = NomadInteger{0};
+        bindForeignFixture(runtime, machine, current);
+        runtime.initializeScripts();
+        foreignApiHub hub(machine);
+        auto operation = hub.invokeMakeMeasure(machine, 17);
+        const auto* original = operation.getObject();
+        const auto& retained = operation.getClosure();
+        operation = foreignApi_Measure(machine);
+        BOOST_TEST(operation.getObject() == nullptr);
+        BOOST_REQUIRE(retained.get() == original);
+        foreignApi_Measure restored(machine, retained);
+        const ObjectTypeWrapper& object = restored;
+        const auto& adapter = restored.getAdapter();
+        const Interpreter interpreter(machine);
+        const std::array arguments{
+            InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{25}})
+        };
+        BOOST_TEST(object.callMethod(adapter, interpreter, 0, arguments).getValue().getIntegerValue() == 42);
+        BOOST_TEST(object.getValue(adapter).getType() == runtime.getTypeByName("foreignApi.Measure"));
+        const foreignApi_Equivalent equivalent(machine, restored.getValue());
+        BOOST_TEST(equivalent.getObject() == original);
+        BOOST_TEST(equivalent.invoke(machine, 26) == 43);
+        auto moved = std::move(restored);
+        BOOST_TEST(restored.getObject() == nullptr);
+        BOOST_TEST(restored.getValue().getValue().getObjectValue() == nullptr);
+        BOOST_TEST(moved.invoke(machine, 27) == 44);
+        BOOST_CHECK_THROW(static_cast<void>(restored.invoke(machine, 1)), NomadException);
+        const ObjectTypeWrapper empty(adapter, nullptr);
+        BOOST_TEST(empty.getValue(adapter).getValue().getObjectValue() == nullptr);
+        const auto unrelated = NomadObjectRef::adopt(new NomadObject);
+        BOOST_CHECK_THROW(static_cast<void>(ObjectTypeWrapper(adapter, unrelated.get())), NomadException);
     }
 
     BOOST_TEST(Runtime::getObjectCount() == objectsBefore);

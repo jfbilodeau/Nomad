@@ -675,6 +675,12 @@ public:
         const NomadString& name,
         const std::vector<const Type*>& argumentTypes
     ) const;
+    // Resolves the descriptor's own members without its source-facing type projection.
+    [[nodiscard]] ResolveResult resolveMethod(
+        const CompositeType& owner,
+        const NomadString& name,
+        const std::vector<const Type*>& argumentTypes
+    ) const;
     // `classType` is the class being constructed.
     [[nodiscard]] ResolveResult resolveConstructor(
         const Type* classType,

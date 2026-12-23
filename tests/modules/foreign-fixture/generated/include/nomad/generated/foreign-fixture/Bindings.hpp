@@ -493,7 +493,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     void invoke(
         nomad::VirtualMachine& machine
     ) const;
@@ -513,7 +513,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::Array1dObjectRef invoke(
         nomad::VirtualMachine& machine,
         const nomad::Array1dObjectRef& valuesArgument
@@ -534,7 +534,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Data invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Data& valueArgument
@@ -555,7 +555,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Empty invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Empty& valueArgument
@@ -576,7 +576,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::NomadInteger invoke(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger renamedArgument
@@ -597,7 +597,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Measure invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Measure& operationArgument
@@ -618,7 +618,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::NomadInteger invoke(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
@@ -639,7 +639,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] ::nomad::generated::foreign_fixture::foreignApi_Recursive invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::foreign_fixture::foreignApi_Recursive& nextArgument
@@ -660,7 +660,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::NomadString invoke(
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument

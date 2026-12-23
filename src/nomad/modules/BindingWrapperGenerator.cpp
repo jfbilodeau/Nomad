@@ -1057,18 +1057,16 @@ void writeDelegateWrapper(
 ) {
     const auto name = typeIdentifier(type.name);
     const auto contractName = "delegateContract" + std::to_string(index);
-    auto invocationParameters = type.parameters;
-    invocationParameters.push_back({"callback", type.name});
-    BindingWrapperHub contract{
-        type.name, {}, {{"empty", type.name}}, {},
-        {{"isEmpty", {{"callback", type.name}}, BOOLEAN_TYPE_NAME},
-         {"invoke", std::move(invocationParameters), type.returnType}}
+    const BindingWrapperType contract{
+        type.name,
+        BindingTypeKind::Class,
+        {},
+        {},
+        {{type.receiverType.empty() ? "$invoke" : "invoke", type.parameters, type.returnType}},
+        {}
     };
-    if (!type.receiverType.empty()) {
-        contract.functions.pop_back();
-    }
 
-    writeHubContract(model, contract, contractName, source);
+    writeTypeContract(model, contract, contractName, source);
     header << "class " << name << " final : public nomad::CallbackTypeWrapper {\npublic:\n";
     const auto emptyParameters = bindingParameters();
     writeSignature(header, "explicit ", name, emptyParameters, ";\n", 4);
@@ -1087,11 +1085,11 @@ void writeDelegateWrapper(
     }
 
     header << "    [[nodiscard]] static nomad::TypeReference typeReference();\n"
-        "    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);\n";
+        "    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);\n";
     source << "nomad::TypeReference " << name << "::typeReference() {\n"
         "    return {\"" << type.name << "\"};\n}\n\n"
-        "const nomad::HubAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
-        "    return runtime.getScriptBindings().getHubAdapter(" << contractName << "());\n}\n\n";
+        "const nomad::TypeAdapter& " << name << "::bind(nomad::Runtime& runtime) {\n"
+        "    return runtime.getScriptBindings().getTypeAdapter(" << contractName << "());\n}\n\n";
     auto parameters = bindingParameters();
     const auto arguments = valueParameters(model, type.parameters);
     parameters.insert(parameters.end(), arguments.begin(), arguments.end());
@@ -1105,9 +1103,7 @@ void writeDelegateWrapper(
             source,
             model,
             type.parameters,
-            type.receiverType.empty() ?
-                "getAdapter().getRuntime().getCallable(getAdapter().getFunctionId(1))" :
-                "&getInvocationCallable()"
+            "&getInvocationCallable()"
         );
     }
 

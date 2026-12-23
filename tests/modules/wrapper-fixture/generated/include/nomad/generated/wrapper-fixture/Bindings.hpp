@@ -491,7 +491,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::NomadInteger invoke(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger valueArgument
@@ -512,7 +512,7 @@ public:
         const nomad::InterpreterValue& value
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::HubAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::NomadInteger invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::wrapper_fixture::adapters_Owner& instanceArgument,

@@ -5794,19 +5794,18 @@ void game_musicHub::invokeStop(
 
 namespace {
 
-const nomad::BindingHub& delegateContract0() {
-    static const nomad::BindingHub contract{
+const nomad::BindingType& delegateContract0() {
+    static const nomad::BindingType contract{
         "AudioCompletion",
+        nomad::BindingTypeKind::Class,
         {
         },
         {
-            {"empty", "AudioCompletion"},
         },
         {
+            {"$invoke", {}, "void"},
         },
         {
-            {"isEmpty", {"AudioCompletion"}, "bool"},
-            {"invoke", {"AudioCompletion"}, "void"},
         },
         {
         }
@@ -5841,8 +5840,8 @@ nomad::TypeReference AudioCompletion::typeReference() {
     return {"AudioCompletion"};
 }
 
-const nomad::HubAdapter& AudioCompletion::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract0());
+const nomad::TypeAdapter& AudioCompletion::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract0());
 }
 
 void AudioCompletion::invoke(
@@ -5853,19 +5852,18 @@ void AudioCompletion::invoke(
 
 namespace {
 
-const nomad::BindingHub& delegateContract1() {
-    static const nomad::BindingHub contract{
+const nomad::BindingType& delegateContract1() {
+    static const nomad::BindingType contract{
         "PhysicsCollisionHandler",
+        nomad::BindingTypeKind::Class,
         {
         },
         {
-            {"empty", "PhysicsCollisionHandler"},
         },
         {
+            {"$invoke", {"PhysicsCollision"}, "void"},
         },
         {
-            {"isEmpty", {"PhysicsCollisionHandler"}, "bool"},
-            {"invoke", {"PhysicsCollision", "PhysicsCollisionHandler"}, "void"},
         },
         {
         }
@@ -5900,8 +5898,8 @@ nomad::TypeReference PhysicsCollisionHandler::typeReference() {
     return {"PhysicsCollisionHandler"};
 }
 
-const nomad::HubAdapter& PhysicsCollisionHandler::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract1());
+const nomad::TypeAdapter& PhysicsCollisionHandler::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract1());
 }
 
 void PhysicsCollisionHandler::invoke(
@@ -5916,19 +5914,18 @@ void PhysicsCollisionHandler::invoke(
 
 namespace {
 
-const nomad::BindingHub& delegateContract2() {
-    static const nomad::BindingHub contract{
+const nomad::BindingType& delegateContract2() {
+    static const nomad::BindingType contract{
         "game.EntityCallback",
+        nomad::BindingTypeKind::Class,
         {
         },
         {
-            {"empty", "game.EntityCallback"},
         },
         {
+            {"$invoke", {}, "void"},
         },
         {
-            {"isEmpty", {"game.EntityCallback"}, "bool"},
-            {"invoke", {"game.EntityCallback"}, "void"},
         },
         {
         }
@@ -5963,8 +5960,8 @@ nomad::TypeReference game_EntityCallback::typeReference() {
     return {"game.EntityCallback"};
 }
 
-const nomad::HubAdapter& game_EntityCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract2());
+const nomad::TypeAdapter& game_EntityCallback::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract2());
 }
 
 void game_EntityCallback::invoke(
@@ -5975,19 +5972,18 @@ void game_EntityCallback::invoke(
 
 namespace {
 
-const nomad::BindingHub& delegateContract3() {
-    static const nomad::BindingHub contract{
+const nomad::BindingType& delegateContract3() {
+    static const nomad::BindingType contract{
         "game.SceneCallback",
+        nomad::BindingTypeKind::Class,
         {
         },
         {
-            {"empty", "game.SceneCallback"},
         },
         {
+            {"$invoke", {}, "void"},
         },
         {
-            {"isEmpty", {"game.SceneCallback"}, "bool"},
-            {"invoke", {"game.SceneCallback"}, "void"},
         },
         {
         }
@@ -6022,8 +6018,8 @@ nomad::TypeReference game_SceneCallback::typeReference() {
     return {"game.SceneCallback"};
 }
 
-const nomad::HubAdapter& game_SceneCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract3());
+const nomad::TypeAdapter& game_SceneCallback::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract3());
 }
 
 void game_SceneCallback::invoke(
@@ -6034,19 +6030,18 @@ void game_SceneCallback::invoke(
 
 namespace {
 
-const nomad::BindingHub& delegateContract4() {
-    static const nomad::BindingHub contract{
+const nomad::BindingType& delegateContract4() {
+    static const nomad::BindingType contract{
         "game.SelectPredicate",
+        nomad::BindingTypeKind::Class,
         {
         },
         {
-            {"empty", "game.SelectPredicate"},
         },
         {
+            {"$invoke", {"game.Entity"}, "bool"},
         },
         {
-            {"isEmpty", {"game.SelectPredicate"}, "bool"},
-            {"invoke", {"game.Entity", "game.SelectPredicate"}, "bool"},
         },
         {
         }
@@ -6081,8 +6076,8 @@ nomad::TypeReference game_SelectPredicate::typeReference() {
     return {"game.SelectPredicate"};
 }
 
-const nomad::HubAdapter& game_SelectPredicate::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getHubAdapter(delegateContract4());
+const nomad::TypeAdapter& game_SelectPredicate::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract4());
 }
 
 nomad::NomadBoolean game_SelectPredicate::invoke(

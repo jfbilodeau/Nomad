@@ -227,10 +227,9 @@ return 0
     auto& machine = fixture.getVirtualMachine();
     const Interpreter interpreter(machine);
     const auto value = interpreter.runFunction(runtime.getScriptFunctionId("makeOwnedCallback"), {});
-    const HubAdapter adapter(runtime, BindingHub{
+    const TypeAdapter adapter(runtime, BindingType{
         .name = "Receiver.Measure",
-        .constants = {{"empty", "Receiver.Measure"}},
-        .functions = {{"isEmpty", {"Receiver.Measure"}, "bool"}}
+        .methods = {{"invoke", {"Receiver", "int"}, "int"}}
     });
     const CallbackTypeWrapper callback(adapter, value);
     const auto receiver = interpreter.runFunction(runtime.getScriptFunctionId("makeReceiver"), {});
@@ -272,6 +271,51 @@ return 0
             return NomadString{error.what()}.find("incompatible signature") != NomadString::npos;
         }
     );
+}
+
+BOOST_AUTO_TEST_CASE(callable_object_bindings_resolve_signatures_without_losing_source_metadata) {
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", R"nomad(
+delegate Measure amount:int return int
+fun keep operation:Measure
+    return operation
+end
+fun make offset:int
+    return keep fun amount
+        return offset + amount
+    end
+end
+operation = make 17
+assert operation.name != ""
+assert (Measure.invoke 25 operation) == 42
+return 0
+)nomad");
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    auto& machine = fixture.getVirtualMachine();
+    const TypeAdapter adapter(runtime, BindingType{
+        .name = "Measure",
+        .methods = {{"$invoke", {"int"}, "int"}}
+    });
+    const auto* signature = runtime.getTypeByName("Measure");
+    BOOST_TEST(&adapter.getType() == signature);
+    const auto* invocation = runtime.getMethod(adapter.getMethodBinding(0).id);
+    BOOST_REQUIRE(invocation != nullptr);
+    BOOST_CHECK(invocation->getVisibility() == MemberVisibility::Private);
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 0);
+    const Interpreter interpreter(machine);
+    const std::array captureArguments{
+        InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{17}})
+    };
+    const auto value = interpreter.runFunction(runtime.getScriptFunctionId("make"), captureArguments);
+    const ObjectTypeWrapper object(adapter, value.getValue().getObjectValue());
+    const std::array arguments{
+        InterpreterValue(runtime.getIntegerType(), RuntimeValue{NomadInteger{25}})
+    };
+    BOOST_TEST(object.callMethod(adapter, interpreter, 0, arguments).getValue().getIntegerValue() == 42);
 }
 
 BOOST_AUTO_TEST_CASE(class_messages_preserve_qualified_types_and_forward_references) {
@@ -598,7 +642,10 @@ BOOST_AUTO_TEST_CASE(delegate_values_forward_return_and_remain_callable_after_th
     BOOST_TEST(result.integerValue == 42);
     const auto* type = fixture.getRuntime().getTypeByName("Measure");
     BOOST_REQUIRE(type != nullptr);
-    BOOST_TEST(type->asClassType()->getMethods().empty());
+    BOOST_TEST(type->asClassType()->getMethod("invoke") == nullptr);
+    const auto* invocation = type->asCallback()->getMethod("$invoke");
+    BOOST_REQUIRE(invocation != nullptr);
+    BOOST_CHECK(invocation->getVisibility() == MemberVisibility::Private);
     RuntimeValue receiver;
     receiver.setObjectValue(store.closure.get());
     const InterpreterValue value(type, receiver);
