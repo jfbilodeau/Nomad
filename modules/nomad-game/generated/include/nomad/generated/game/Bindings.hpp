@@ -51,6 +51,7 @@ class game_Entity;
 class game_Scene;
 class AudioCompletion;
 class PhysicsCollisionHandler;
+class game_Entity_CreationCallback;
 class game_EntityCallback;
 class game_SceneCallback;
 class game_SelectPredicate;
@@ -1374,7 +1375,7 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_EntityCallback& initializerArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
     );
     void invokeCreateEntityByName(
         nomad::VirtualMachine& machine,
@@ -1389,15 +1390,15 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_EntityCallback& functionArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
     );
     void invokeCreateEntityThen(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_EntityCallback& initializerArgument,
-        const ::nomad::generated::game::game_EntityCallback& onCreatedArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument,
+        const ::nomad::generated::game::game_Entity_CreationCallback& onCreatedArgument
     );
     void invokeCreateTextByNameEntity(
         nomad::VirtualMachine& machine,
@@ -1413,7 +1414,7 @@ public:
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_EntityCallback& initializerArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
     );
     void invokeCreateTextEntityAndThen(
         nomad::VirtualMachine& machine,
@@ -1422,7 +1423,7 @@ public:
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_EntityCallback& functionArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
     );
     void invokeLoadInputMapping(
         nomad::VirtualMachine& machine,
@@ -1782,6 +1783,27 @@ public:
     void invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PhysicsCollision& collisionArgument
+    ) const;
+};
+
+class game_Entity_CreationCallback final : public nomad::CallbackTypeWrapper {
+public:
+    explicit game_Entity_CreationCallback(
+        nomad::VirtualMachine& machine
+    );
+    game_Entity_CreationCallback(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    game_Entity_CreationCallback(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_Entity& instanceArgument
     ) const;
 };
 
@@ -2557,7 +2579,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::game_EntityCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::game_Entity_CreationCallback&>
     static void bindCreateEntityByNameThen(
         nomad::Runtime& runtime,
         Function function
@@ -2572,7 +2594,7 @@ public:
             const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto functionArgument = ::nomad::generated::game::game_EntityCallback(
+            auto functionArgument = ::nomad::generated::game::game_Entity_CreationCallback(
                 *machine,
                 functionArgumentValue
             );
@@ -2581,7 +2603,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::game_EntityCallback&, const ::nomad::generated::game::game_EntityCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::game_Entity_CreationCallback&, const ::nomad::generated::game::game_Entity_CreationCallback&>
     static void bindCreateEntityThen(
         nomad::Runtime& runtime,
         Function function
@@ -2595,12 +2617,12 @@ public:
             const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
             const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[3].type, machine->getParameter(callable->getParameterOffset(3)));
-            auto initializerArgument = ::nomad::generated::game::game_EntityCallback(
+            auto initializerArgument = ::nomad::generated::game::game_Entity_CreationCallback(
                 *machine,
                 initializerArgumentValue
             );
             const nomad::InterpreterValue onCreatedArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto onCreatedArgument = ::nomad::generated::game::game_EntityCallback(
+            auto onCreatedArgument = ::nomad::generated::game::game_Entity_CreationCallback(
                 *machine,
                 onCreatedArgumentValue
             );
@@ -2609,7 +2631,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::game_EntityCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::game_Entity_CreationCallback&>
     static void bindCreateTextEntity(
         nomad::Runtime& runtime,
         Function function
@@ -2624,7 +2646,7 @@ public:
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
             const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(3));
             const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto initializerArgument = ::nomad::generated::game::game_EntityCallback(
+            auto initializerArgument = ::nomad::generated::game::game_Entity_CreationCallback(
                 *machine,
                 initializerArgumentValue
             );
@@ -2633,7 +2655,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::game_EntityCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::game_Entity_CreationCallback&>
     static void bindCreateTextEntityAndThen(
         nomad::Runtime& runtime,
         Function function
@@ -2649,7 +2671,7 @@ public:
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
             const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(4));
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[5].type, machine->getParameter(callable->getParameterOffset(5)));
-            auto functionArgument = ::nomad::generated::game::game_EntityCallback(
+            auto functionArgument = ::nomad::generated::game::game_Entity_CreationCallback(
                 *machine,
                 functionArgumentValue
             );
@@ -4495,7 +4517,7 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_EntityCallback& functionArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
     );
     static void invokeCreateEntityThen(
         nomad::VirtualMachine& machine,
@@ -4503,8 +4525,8 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_EntityCallback& initializerArgument,
-        const ::nomad::generated::game::game_EntityCallback& onCreatedArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument,
+        const ::nomad::generated::game::game_Entity_CreationCallback& onCreatedArgument
     );
     static void invokeCreateTextEntity(
         nomad::VirtualMachine& machine,
@@ -4513,7 +4535,7 @@ public:
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_EntityCallback& initializerArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
     );
     static void invokeCreateTextEntityAndThen(
         nomad::VirtualMachine& machine,
@@ -4523,7 +4545,7 @@ public:
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_EntityCallback& functionArgument
+        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
     );
     static void invokeLoadInputMapping(
         nomad::VirtualMachine& machine,
@@ -4751,6 +4773,7 @@ struct DeferredTypes {
     const nomad::Type* scene;
     const nomad::Type* audioCompletion;
     const nomad::Type* physicsCollisionHandler;
+    const nomad::Type* entityCreationCallback;
     const nomad::Type* entityCallback;
     const nomad::Type* sceneCallback;
     const nomad::Type* selectPredicate;

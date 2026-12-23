@@ -79,10 +79,14 @@ void Scene::loadTileMap(const NomadString& fileName, const NomadString& tileSetT
             layer.entities.clear();
 
             for (auto& entity: tileMapLayer.entities) {
-                auto functionId = m_game->getFunctionId(entity.functionName);
+                const auto functionId = m_game->getEntityInitializerId(entity.functionName);
 
                 if (functionId.isInvalid()) {
-                    log::error("Function '" + entity.functionName + "' for entity '" + std::to_string(entity.id) + "' not found");
+                    log::error(
+                        "Entity initializer '" + entity.functionName + "' for entity '" +
+                        std::to_string(entity.id) +
+                        "' must name a void script function taking one game.Entity argument"
+                    );
                     continue;
                 }
 

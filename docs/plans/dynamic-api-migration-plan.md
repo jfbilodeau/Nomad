@@ -8562,11 +8562,83 @@ Validation:
   not changed or used to justify restoring removed APIs.
 - No manual gameplay validation, commit, or push was performed.
 
-Next: review this storage-only increment, then settle the Entity initializer and
-post-create receiver contract using the validated message mechanism. Full
+The approved Entity initializer/post-create follow-up is completed below. Full
 compiler-generated callable classes/methods remain an optional, separately
 approved architecture discussion, not a prerequisite silently added to Entity
-migration. Queued creation, game.entity, and ambient execution state are unchanged.
+migration.
+
+##### Completed increment: Entity creation messages and explicit named arguments
+
+The user selected Entity messages for both initializer and post-create handlers,
+and explicit Entity parameters for named/tile-map initializer functions.
+Factories retain their void source result and queued timing.
+
+- Added the source-declared game.Entity.CreationCallback message and used it for
+  callback-taking Scene creation methods and their source convenience wrappers.
+  CreationCallback avoids the generated deferred-member collision between the
+  proposed game.Entity.Callback and the existing game.EntityCallback delegate.
+  Update, animation, movement, timer, collision, and Scene callbacks are unchanged.
+- Queue processing still constructs and adds the Entity before initialization.
+  It passes the same created Entity reference to the initializer and optional
+  completion through the existing argument/capture call path. The message's this
+  is that Entity, not the registering object's receiver. Ordinary captures keep
+  their existing ownership and snapshot semantics; no receiver rebinding or new
+  compiler/runtime invocation path was introduced.
+- A retained EntityObject reference protects the callback argument lifetime.
+  Completion reacquires the native Entity through its existing weak-reference
+  validity contract, reporting the normal unavailable-Entity error if an
+  initializer removed it immediately rather than dereferencing a stale pointer.
+- Named and tile-map initializers remain ordinary compiled, capture-free void
+  script functions with one explicit game.Entity parameter. Script file entries
+  use params entity:game.Entity. Shared Game::getEntityInitializerId overload and
+  signature lookup rejects missing/incompatible names before queueing; the
+  factory/map caller reports the failure. No object-script project mapping or
+  implicit conversion of ordinary functions into messages was added.
+- Preserved initializer-before-completion ordering, ignored empty completion
+  values, propagation of initializer errors without completion, and cancellation
+  releasing both handlers' captures. Initializer failures do not replace the
+  already created Entity or introduce rollback/fatal-error unwinding changes.
+- Fixed two generic parsing gaps exposed by these calls: consecutive inline
+  callbacks on end fun lines are tracked by class-body and declaration block
+  discovery, and message receivers take precedence over legacy this.* dynamic
+  names through ordinary member resolution. Added a focused compiled regression;
+  no game-specific compiler rule or new opcode was introduced.
+- Updated directly dependent source/native fixtures, named smoke-project entries,
+  observable game/embedding contracts, retained game bindings, and editor grammar.
+  Ordinary legacy functions retain their current context behavior; typed message
+  this does not fall back to legacy dotted members or grant private access.
+
+Validation:
+
+- The full startup CTest baseline timed out before implementation. It is not
+  claimed passing or rerun as a proxy for the focused creation contracts.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Final focused creation, named/tile-map, cancellation, failure/removal,
+  interface, and generic scanner regressions passed 10 cases / 237 assertions.
+- The regular Nomad runtime passed 148 cases / 667 expectations in both normal
+  and no-assertions modes. Real package-smoke check and tests passed in both
+  modes with 10 cases / 594 expectations each.
+- Six affected CTests passed: language, bindings, remaining, compiler exports,
+  LSP process, and packaged automated graphical initialization. The final
+  remaining and packaged smoke reruns passed after the scanner assertion and
+  completion validity guard were completed.
+- Focused existing Entity update/arrival and queue-ownership regressions passed,
+  confirming those delegate contracts are unchanged. Retained game bindings were
+  current and exported editor grammar was regenerated.
+- Strict documentation validation was attempted but is blocked: the Python
+  launcher and installed Python executable cannot be executed under current OS
+  permissions. No alternative interpreter was installed or copied to bypass
+  that restriction. Documentation staging/strict MkDocs is not claimed passing.
+- The broader runtime-integration fixture's obsolete selector calls remain
+  untouched; only its directly dependent creation signatures/calls were migrated.
+  No removed selector API was restored.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this creation increment, then agree the receiver migration for
+Entity.onUpdate and the remaining Entity-owned callbacks. Keep ready-to-call
+delegates where their closure contract is intended. Remove game.entity and
+ambient execution state only after their remaining consumers are migrated.
+Full callable class/method lowering remains separately gated and optional.
 
 ##### Pending migration follow-ups
 

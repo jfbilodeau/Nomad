@@ -136,6 +136,61 @@ FunctionOutcome invokeStoredClosure(
 
 BOOST_AUTO_TEST_SUITE(language_callbacks)
 
+BOOST_AUTO_TEST_CASE(class_messages_shadow_dynamic_properties_and_chain_class_callbacks) {
+    LanguageTestFixture fixture;
+    auto legacyReads = 0;
+    auto legacyWrites = 0;
+    auto& runtime = fixture.getRuntime();
+    BOOST_REQUIRE(runtime.registerDynamicVariable(
+        "this.number",
+        [&](VirtualMachine*, const RuntimeValue&) { ++legacyWrites; },
+        [&](VirtualMachine*, RuntimeValue& value) {
+            ++legacyReads;
+            value.setIntegerValue(-1);
+        },
+        runtime.getIntegerType(),
+        ""
+    ).isValid());
+    fixture.addFunction("main", R"nomad(
+class MessageReceiver
+    message Action
+    value = 40
+    prop number this.value
+    set this.value = value
+end
+class Registration
+    fun create
+        return keepPair fun
+            this.number = 100
+        end fun
+            this.number = this.number + 2
+        end
+    end
+end
+fun keep operation:MessageReceiver.Action
+    return operation
+end
+fun keepPair first:MessageReceiver.Action second:MessageReceiver.Action
+    return second
+end
+receiver = new MessageReceiver
+operation = keep fun
+    this.number = this.number + 2
+end
+operation.invoke receiver
+registered = Registration.create
+registered.invoke receiver
+return receiver.number
+)nomad");
+    const auto compiled = fixture.compile();
+    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault, outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 44);
+    BOOST_TEST(legacyReads == 0);
+    BOOST_TEST(legacyWrites == 0);
+}
+
 BOOST_AUTO_TEST_CASE(class_messages_invoke_selected_receivers_and_interoperate_with_host_wrappers) {
     NomadStringObject::createEmpty()->releaseRef();
     const auto objectsBefore = Runtime::getObjectCount();

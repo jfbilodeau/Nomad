@@ -181,7 +181,8 @@ BOOST_AUTO_TEST_CASE(block_discovery_preserves_builtin_statement_forms) {
     checkBlockCount("end", 0);
     checkBlockCount("end while true", 0);
     checkBlockCount("end until false", 0);
-    checkBlockCount("end fun", 0);
+    checkBlockCount("end fun", 1);
+    checkBlockCount("end fun value", 1);
     checkBlockCount("value = \"fun\"", 0);
     checkBlockCount("value = $\"fun {value} struct if\"", 0);
     checkBlockCount("\"fun\"", 0);

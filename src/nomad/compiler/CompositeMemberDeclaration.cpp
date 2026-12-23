@@ -65,10 +65,9 @@ bool readCallableBody(
 
                 return parser::expectEndOfLine(context, function, tokens);
             }
-        } else {
-            depth += parser::countBlockOpenings(context->getCompiler(), tokens);
         }
 
+        depth += parser::countBlockOpenings(context->getCompiler(), tokens);
         sourceLines.push_back(takeSourceLine(tokens));
     }
 

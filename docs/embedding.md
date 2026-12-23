@@ -3998,17 +3998,27 @@ and retain their existing ownership.
 reference, or move it to transfer that reference. Create closures with
 `VirtualMachine::createClosure(runtime, callableId)` while the defining frame is
 active if captures are needed. Named functions without captures use the same
-API. Closures must belong to the game's Runtime and match the existing
-parameterless initializer contract.
+API. Closures must belong to the game's Runtime. Scene creation retains its
+parameterless initializer/post-create contract.
+
+Entity creation passes one `game.Entity` reference to both initializer and
+post-create handlers. Source callback-taking Scene factories use the
+`game.Entity.CreationCallback` message, whose first invocation argument is its
+selected `this`. Named and tile-map initializers are ordinary void script
+functions taking that explicit Entity argument, not message values.
+`Game::getEntityInitializerId(name)` resolves a compatible compiled, capture-free
+script-function overload or returns `CallableId::INVALID` without logging.
+The factory or tile-map caller reports an invalid name/signature before queuing.
 
 For a callback already received from Nomad, retain its existing closure instead
 of recapturing it with `createClosure`.
 
 The creation queue retains its initializer references until execution or cancellation.
 Construction precedes the initializer, followed by the optional post-create
-closure. The game context targets the created scene/entity while lexical
-captures remain intact. Initializer failures propagate without invoking the
-post-create closure. Release queued game state before destroying the Runtime.
+handler. The game context targets the created scene/entity; Entity message
+receivers are supplied explicitly while other captures remain intact.
+Initializer failures propagate without invoking the post-create handler.
+Release queued game state before destroying the Runtime.
 
 Custom game events use ordinary source delegate fields and invocation.
 There is no typed game dispatch packet or native typed-event registration API.

@@ -182,6 +182,7 @@ public:
     [[nodiscard]] uint64_t getRenderDuration() const;
 
     [[nodiscard]] CallableId getFunctionId(const NomadString& functionName) const;
+    [[nodiscard]] CallableId getEntityInitializerId(const NomadString& functionName) const;
     void executeFunction(CallableId functionId, Scene* scene, Entity* thisEntity, Entity* otherEntity = nullptr);
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args);

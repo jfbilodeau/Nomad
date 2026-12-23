@@ -4077,13 +4077,13 @@ const nomad::BindingType& typeContract14() {
         {
             {"addAnimatedTile", {"string", "int", "int"}, "void"},
             {"cameraFollow", {"int"}, "void"},
-            {"createEntity", {"float", "float", "int", "game.EntityCallback"}, "void"},
+            {"createEntity", {"float", "float", "int", "game.Entity.CreationCallback"}, "void"},
             {"createEntityByName", {"string", "float", "float", "int"}, "void"},
-            {"createEntityByNameThen", {"string", "float", "float", "int", "game.EntityCallback"}, "void"},
-            {"createEntityThen", {"float", "float", "int", "game.EntityCallback", "game.EntityCallback"}, "void"},
+            {"createEntityByNameThen", {"string", "float", "float", "int", "game.Entity.CreationCallback"}, "void"},
+            {"createEntityThen", {"float", "float", "int", "game.Entity.CreationCallback", "game.Entity.CreationCallback"}, "void"},
             {"createTextByNameEntity", {"string", "float", "float", "int", "string"}, "void"},
-            {"createTextEntity", {"float", "float", "int", "string", "game.EntityCallback"}, "void"},
-            {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.EntityCallback"}, "void"},
+            {"createTextEntity", {"float", "float", "int", "string", "game.Entity.CreationCallback"}, "void"},
+            {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.Entity.CreationCallback"}, "void"},
             {"loadInputMapping", {"string"}, "void"},
             {"loadMap", {"string", "string"}, "void"},
             {"onPostUpdate", {"game.SceneCallback"}, "void"},
@@ -4491,7 +4491,7 @@ void game_Scene::invokeCreateEntity(
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument,
     nomad::NomadInteger layerArgument,
-    const ::nomad::generated::game::game_EntityCallback& initializerArgument
+    const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
@@ -4540,7 +4540,7 @@ void game_Scene::invokeCreateEntityByNameThen(
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument,
     nomad::NomadInteger layerArgument,
-    const ::nomad::generated::game::game_EntityCallback& functionArgument
+    const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
@@ -4565,8 +4565,8 @@ void game_Scene::invokeCreateEntityThen(
     nomad::NomadFloat xArgument,
     nomad::NomadFloat yArgument,
     nomad::NomadInteger layerArgument,
-    const ::nomad::generated::game::game_EntityCallback& initializerArgument,
-    const ::nomad::generated::game::game_EntityCallback& onCreatedArgument
+    const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument,
+    const ::nomad::generated::game::game_Entity_CreationCallback& onCreatedArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
@@ -4618,7 +4618,7 @@ void game_Scene::invokeCreateTextEntity(
     nomad::NomadFloat yArgument,
     nomad::NomadInteger layerArgument,
     const nomad::NomadString& textArgument,
-    const ::nomad::generated::game::game_EntityCallback& initializerArgument
+    const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
@@ -4645,7 +4645,7 @@ void game_Scene::invokeCreateTextEntityAndThen(
     nomad::NomadFloat yArgument,
     nomad::NomadInteger layerArgument,
     const nomad::NomadString& textArgument,
-    const ::nomad::generated::game::game_EntityCallback& functionArgument
+    const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
@@ -5916,6 +5916,68 @@ namespace {
 
 const nomad::BindingType& delegateContract2() {
     static const nomad::BindingType contract{
+        "game.Entity.CreationCallback",
+        nomad::BindingTypeKind::Class,
+        {
+        },
+        {
+        },
+        {
+            {"invoke", {"game.Entity"}, "void"},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+game_Entity_CreationCallback::game_Entity_CreationCallback(
+    nomad::VirtualMachine& machine
+):
+    game_Entity_CreationCallback(machine, nomad::ClosureRef{})
+{}
+
+game_Entity_CreationCallback::game_Entity_CreationCallback(
+    nomad::VirtualMachine& machine,
+    nomad::ClosureRef closure
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
+{}
+
+game_Entity_CreationCallback::game_Entity_CreationCallback(
+    nomad::VirtualMachine& machine,
+    const nomad::InterpreterValue& value
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
+{}
+
+nomad::TypeReference game_Entity_CreationCallback::typeReference() {
+    return {"game.Entity.CreationCallback"};
+}
+
+const nomad::TypeAdapter& game_Entity_CreationCallback::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract2());
+}
+
+void game_Entity_CreationCallback::invoke(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::game_Entity& instanceArgument
+) const {
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        instanceArgument.toValue(machine)
+    };
+    (void)nomad::CallbackTypeWrapper::invoke(machine, arguments);
+}
+
+namespace {
+
+const nomad::BindingType& delegateContract3() {
+    static const nomad::BindingType contract{
         "game.EntityCallback",
         nomad::BindingTypeKind::Class,
         {
@@ -5961,7 +6023,7 @@ nomad::TypeReference game_EntityCallback::typeReference() {
 }
 
 const nomad::TypeAdapter& game_EntityCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract2());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract3());
 }
 
 void game_EntityCallback::invoke(
@@ -5972,7 +6034,7 @@ void game_EntityCallback::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract3() {
+const nomad::BindingType& delegateContract4() {
     static const nomad::BindingType contract{
         "game.SceneCallback",
         nomad::BindingTypeKind::Class,
@@ -6019,7 +6081,7 @@ nomad::TypeReference game_SceneCallback::typeReference() {
 }
 
 const nomad::TypeAdapter& game_SceneCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract3());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract4());
 }
 
 void game_SceneCallback::invoke(
@@ -6030,7 +6092,7 @@ void game_SceneCallback::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract4() {
+const nomad::BindingType& delegateContract5() {
     static const nomad::BindingType contract{
         "game.SelectPredicate",
         nomad::BindingTypeKind::Class,
@@ -6077,7 +6139,7 @@ nomad::TypeReference game_SelectPredicate::typeReference() {
 }
 
 const nomad::TypeAdapter& game_SelectPredicate::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract4());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract5());
 }
 
 nomad::NomadBoolean game_SelectPredicate::invoke(
@@ -6270,10 +6332,10 @@ const nomad::BindingType& foreignTypeContract14() {
         },
         {
             {"addAnimatedTile", {"string", "int", "int"}, "void"},
-            {"createEntityByNameThen", {"string", "float", "float", "int", "game.EntityCallback"}, "void"},
-            {"createEntityThen", {"float", "float", "int", "game.EntityCallback", "game.EntityCallback"}, "void"},
-            {"createTextEntity", {"float", "float", "int", "string", "game.EntityCallback"}, "void"},
-            {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.EntityCallback"}, "void"},
+            {"createEntityByNameThen", {"string", "float", "float", "int", "game.Entity.CreationCallback"}, "void"},
+            {"createEntityThen", {"float", "float", "int", "game.Entity.CreationCallback", "game.Entity.CreationCallback"}, "void"},
+            {"createTextEntity", {"float", "float", "int", "string", "game.Entity.CreationCallback"}, "void"},
+            {"createTextEntityAndThen", {"string", "float", "float", "int", "string", "game.Entity.CreationCallback"}, "void"},
             {"loadInputMapping", {"string"}, "void"},
             {"loadMap", {"string", "string"}, "void"},
             {"pauseAll", {}, "void"},
@@ -6480,6 +6542,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(game_Scene::typeReference()),
         compiler.deferType(AudioCompletion::typeReference()),
         compiler.deferType(PhysicsCollisionHandler::typeReference()),
+        compiler.deferType(game_Entity_CreationCallback::typeReference()),
         compiler.deferType(game_EntityCallback::typeReference()),
         compiler.deferType(game_SceneCallback::typeReference()),
         compiler.deferType(game_SelectPredicate::typeReference()),
@@ -6524,6 +6587,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)game_musicHub::bind(runtime);
     (void)AudioCompletion::bind(runtime);
     (void)PhysicsCollisionHandler::bind(runtime);
+    (void)game_Entity_CreationCallback::bind(runtime);
     (void)game_EntityCallback::bind(runtime);
     (void)game_SceneCallback::bind(runtime);
     (void)game_SelectPredicate::bind(runtime);

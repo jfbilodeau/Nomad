@@ -6,6 +6,7 @@
 
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Canvas.hpp>
+#include <nomad/game/EntityObject.hpp>
 #include <nomad/game/EntityVariableContext.hpp>
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
@@ -29,6 +30,7 @@
 #include <nomad/script/EnumType.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/RuntimeValueGuard.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
@@ -779,6 +781,29 @@ Canvas* Game::getCanvas() const {
 
 CallableId Game::getFunctionId(const NomadString& functionName) const {
     return m_runtime->getScriptFunctionId(functionName);
+}
+
+CallableId Game::getEntityInitializerId(const NomadString& functionName) const {
+    const auto* entityType = m_runtime->getTypeByName("game.Entity");
+    if (entityType == nullptr) {
+        return CallableId::INVALID;
+    }
+
+    const auto resolution = m_runtime->resolveFunction(functionName, {entityType});
+    const auto* function = resolution.isResolved() ? m_runtime->getScriptFunction(resolution.id) : nullptr;
+    if (
+        function == nullptr ||
+        !function->isCompiled() ||
+        function->getCaptureCount() != 0 ||
+        function->getCallbackReceiverType() != nullptr ||
+        function->getParameterCount() != 1 ||
+        function->getParameterType(0) != entityType ||
+        function->getReturnType() != m_runtime->getVoidType()
+    ) {
+        return CallableId::INVALID;
+    }
+
+    return function->getId();
 }
 
 void Game::executeFunction(const CallableId functionId, Scene *scene, Entity *thisEntity, Entity *otherEntity) {
@@ -1691,17 +1716,27 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
             return true;
         }
 
+        const EntityObjectRef createdEntity(entityPtr->getEntityObject());
+        RuntimeValue entityValue;
+        entityValue.setObjectValue(createdEntity.get());
+        const std::vector arguments{entityValue};
         if (event.initClosure != nullptr) {
             // Set entity name to be the name of its init function.
             entityPtr->setName(event.initClosure->getFunction()->getQualifiedName());
 
-            executeFunction(event.initClosure.get(), scene, entityPtr);
+            executeFunction(event.initClosure.get(), scene, entityPtr, {}, arguments);
         } else {
             log::error("No init function for entity " + toString(event.entityId) + " in scene " + toString(event.sceneId));
         }
 
         if (event.postCreateClosure != nullptr) {
-            executeFunction(event.postCreateClosure.get(), scene, entityPtr);
+            executeFunction(
+                event.postCreateClosure.get(),
+                scene,
+                &createdEntity->getEntity(),
+                {},
+                arguments
+            );
         }
     }
 

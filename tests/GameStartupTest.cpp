@@ -271,7 +271,7 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
         "A reference to an existing scene.\nReferences become unavailable when the scene is removed.");
     const auto* createEntity = type->getMethod("createEntity");
     BOOST_REQUIRE(createEntity != nullptr);
-    BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("game.EntityCallback"));
+    BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("game.Entity.CreationCallback"));
     const auto* accessor = runtime.getNativeFunction("game.scene");
     BOOST_REQUIRE(accessor != nullptr);
     BOOST_TEST(accessor->getReturnType() == type);

@@ -53,9 +53,12 @@ void bindGameSceneMembers(Runtime& runtime) {
         auto& scene = machine->getThisAs<SceneObject>()->getScene();
         auto* game = scene.getGame();
         const auto& functionName = machine->getStringParameter(0)->getString();
-        const auto functionId = game->getFunctionId(functionName);
+        const auto functionId = game->getEntityInitializerId(functionName);
         if (functionId.isInvalid()) {
-            log::warning("Function '" + functionName + "' not found. Cannot create entity.");
+            log::warning(
+                "Entity initializer '" + functionName +
+                "' must name a void script function taking one game.Entity argument. Cannot create entity."
+            );
 
             return;
         }
@@ -110,9 +113,12 @@ void bindGameSceneMembers(Runtime& runtime) {
         auto& scene = machine->getThisAs<SceneObject>()->getScene();
         auto* game = scene.getGame();
         const auto& functionName = machine->getStringParameter(0)->getString();
-        const auto functionId = game->getFunctionId(functionName);
+        const auto functionId = game->getEntityInitializerId(functionName);
         if (functionId.isInvalid()) {
-            log::warning("Function '" + functionName + "' not found. Cannot create entity.");
+            log::warning(
+                "Entity initializer '" + functionName +
+                "' must name a void script function taking one game.Entity argument. Cannot create entity."
+            );
 
             return;
         }

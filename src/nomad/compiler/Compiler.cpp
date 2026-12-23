@@ -1878,6 +1878,11 @@ void Compiler::preParseFunction(CompilerContext* context, ScriptCompilation& scr
                 context->setHub(std::move(blocks.back().hub));
                 blocks.pop_back();
             }
+
+            for (auto count = parser::countBlockOpenings(this, &tokens); count > 0; --count) {
+                blocks.push_back({context->getHub(), false});
+            }
+
             continue;
         }
         PreParseStatementFn preParseStatementFn;

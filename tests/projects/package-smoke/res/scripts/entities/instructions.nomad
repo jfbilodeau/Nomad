@@ -1,3 +1,5 @@
+params entity:game.Entity
+
 this.text.alignment = alignment.topLeft
 this.text.color = color.rgb 240 240 240
 this.text.font = global.font

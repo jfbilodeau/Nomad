@@ -1,5 +1,8 @@
 open hub game
     open class Entity
+        ## A callback invoked on a selected entity, with that entity as this.
+        message CreationCallback
+
         animationDuration = 1
         animationRepeat = true
         animationReverse = false

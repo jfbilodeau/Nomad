@@ -175,11 +175,7 @@ bool expectOpenStatement(CompilerContext* context, Tokenizer* tokens, NomadStrin
 } // namespace
 
 bool isFunStatementBlock(const Tokenizer* tokens) {
-    if (isNativeDeclaration(tokens)) {
-        return false;
-    }
-
-    return tokens->getTokenTypeAt(0) != TokenType::Identifier || tokens->getTokenAt(0) != "end";
+    return !isNativeDeclaration(tokens);
 }
 
 bool isPropertyStatementBlock(const Tokenizer* tokens) {

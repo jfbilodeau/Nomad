@@ -1130,7 +1130,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
-    const generated::game::game_EntityCallback unboundInitializer(*virtualMachine);
+    const generated::game::game_Entity_CreationCallback unboundInitializer(*virtualMachine);
     BOOST_CHECK_EXCEPTION(
         firstHandle.invokeCreateEntity(*virtualMachine, 0.0f, 0.0f, 0, unboundInitializer),
         NomadException,
@@ -5197,7 +5197,7 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
 }
 
 BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_captures) {
-    auto* game = createHubOwnedGame();
+    auto game = createGame();
     const auto* sceneType = runtime.getTypeByName("game.Scene")->asClassType();
     BOOST_REQUIRE(sceneType != nullptr);
     for (const auto* name : {"createEntity", "createEntityByName", "createTextByNameEntity"}) {
@@ -5210,31 +5210,53 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
         "declareSceneRequests",
         "class SceneRequests\ncompleted = 0\n"
         "fun enqueue target:game.Scene\n"
-        "target.createEntity 1.0 10.0 0 initializeEntity\n"
+        "requester = this\n"
+        "target.createEntity 1.0 10.0 0 fun\nthis.name = \"queued\"\nend\n"
         "target.createEntityByName \"initializeEntity\" 2.0 20.0 0\n"
         "target.createEntityByNameThen \"initializeEntity\" 3.0 30.0 0 fun\n"
-        "this.completed = this.completed + 1\nend\n"
-        "target.createEntityThen 4.0 40.0 0 initializeEntity fun\n"
-        "this.completed = this.completed + 1\nend\n"
+        "assert this.x == 3.0\nrequester.completed = requester.completed + 1\nend\n"
+        "target.createEntityThen 4.0 40.0 0 fun\nthis.name = \"queued\"\nend fun\n"
+        "assert this.x == 4.0\nrequester.completed = requester.completed + 1\nend\n"
         "target.createTextByNameEntity \"initializeEntity\" 5.0 50.0 0 \"named text\"\n"
-        "target.createTextEntity 6.0 60.0 0 \"callable text\" initializeEntity\n"
+        "target.createTextEntity 6.0 60.0 0 \"callable text\" fun\nthis.name = \"queued\"\nend\n"
         "target.createTextEntityAndThen \"initializeEntity\" 7.0 70.0 0 \"captured text\" fun\n"
-        "this.completed = this.completed + 1\nend\nend\nend\n"
-        "fun initializeEntity\nthis.name = \"queued\"\nend\n"
-        "fun initializeRequestScene\n"
+        "assert this.x == 7.0\nrequester.completed = requester.completed + 1\nend\nend\nend\n"
+        "fun initializeEntity entity:game.Entity\nentity.name = \"queued\"\nend\n"
+        "fun wrongInitializer\nend\n"
+        "fun wrongParameter value:int\nend\n"
+        "fun wrongResult entity:game.Entity\nreturn entity\nend\n"
+        "fun overloadedInitializer value:int\nend\n"
+        "fun overloadedInitializer entity:game.Entity\nentity.name = \"overloaded\"\nend\n"
+        "fun initializeRequestScene target:game.Scene\n"
         "requests = new SceneRequests\nglobal.sceneRequests = requests\n"
-        "requests.enqueue game.scene\nend\n"
+        "requests.enqueue target\nend\n"
         "fun initializeEmptyScene\nend"
     );
     BOOST_TEST(declarations.isValid());
     runtime.initializeScripts();
     const auto firstId = game->createScene(
-        "requests", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("initializeRequestScene"))
+        "requests", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("initializeEmptyScene"))
     );
     const auto secondId = game->createScene(
         "empty", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("initializeEmptyScene"))
     );
     auto polls = 0;
+    game->setExitHandler({}, [&] {
+        return ++polls > 16 ||
+            (game->getSceneById(firstId) != nullptr && game->getSceneById(secondId) != nullptr);
+    });
+    game->run();
+    BOOST_REQUIRE(game->getSceneById(firstId) != nullptr);
+    BOOST_REQUIRE(game->getSceneById(secondId) != nullptr);
+    RuntimeValue targetValue;
+    targetValue.setObjectValue(game->getSceneById(firstId)->getSceneObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("initializeRequestScene"), {targetValue});
+    BOOST_TEST(game->getEntityInitializerId("initializeEntity").isValid());
+    BOOST_TEST(game->getEntityInitializerId("overloadedInitializer").isValid());
+    BOOST_TEST(game->getEntityInitializerId("wrongInitializer").isInvalid());
+    BOOST_TEST(game->getEntityInitializerId("wrongParameter").isInvalid());
+    BOOST_TEST(game->getEntityInitializerId("wrongResult").isInvalid());
+    polls = 0;
     game->setExitHandler({}, [&] {
         auto count = NomadIndex{0};
         if (auto* scene = game->getSceneById(firstId)) {
@@ -5287,6 +5309,10 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
     game->getCurrentContext()->reset(second, nullptr);
     target.invokeCreateEntityByName(*virtualMachine, "missing.entity", 8.0f, 80.0f, 0);
     target.invokeCreateTextByNameEntity(*virtualMachine, "missing.entity", 9.0f, 90.0f, 0, "missing text");
+    for (const auto* name : {"wrongInitializer", "wrongParameter", "wrongResult"}) {
+        target.invokeCreateEntityByName(*virtualMachine, name, 10.0f, 100.0f, 0);
+    }
+
     BOOST_TEST(game->getCurrentContext()->getScene() == second);
     polls = 0;
     game->setExitHandler({}, [&polls] { return ++polls > 2; });
@@ -5297,8 +5323,62 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
     logger.flush();
     BOOST_TEST(std::ranges::count_if(sink->getEntries(), [](const LogEntry& entry) {
         return entry.level == LogLevel::Warning &&
-            entry.message.find("Function 'missing.entity' not found. Cannot create entity.") != NomadString::npos;
-    }) == 2);
+            entry.message.find("must name a void script function taking one game.Entity argument") != NomadString::npos;
+    }) == 5);
+}
+
+BOOST_AUTO_TEST_CASE(tile_map_entity_initializers_receive_the_created_entity_and_reject_wrong_signatures) {
+    auto game = createGame();
+    compile(
+        "mapInitializers",
+        "fun createMapScene\nend\n"
+        "fun initializeMapEntity entity:game.Entity\n"
+        "assert entity.x == 3.0\nassert entity.y == 4.0\n"
+        "assert entity.width == 5.0\nassert entity.height == 6.0\n"
+        "entity.name = \"map entity\"\nend\n"
+        "fun wrongMapInitializer\nend\n"
+    );
+    directory.write("entities.tmj", R"json({
+        "width": 1,
+        "height": 1,
+        "tilewidth": 16,
+        "tileheight": 16,
+        "tilesets": [{"firstgid": 1, "tilecount": 1, "tiles": []}],
+        "layers": [{
+            "name": "layer-0-entities",
+            "objects": [
+                {"id": 1, "x": 3.0, "y": 4.0, "width": 5.0, "height": 6.0,
+                 "properties": [{"name": "script", "value": "initializeMapEntity"}]},
+                {"id": 2, "x": 7.0, "y": 8.0, "width": 0.0, "height": 0.0,
+                 "properties": [{"name": "script", "value": "wrongMapInitializer"}]}
+            ]
+        }]
+    })json");
+    runtime.initializeScripts();
+    auto* textures = game->getResources()->getTextures();
+    textures->reserveAdditionalTextures(1);
+    textures->commitPreparedTextures({textures->createTexture("map-tiles", 16, 16)});
+    const auto sceneId = game->createScene(
+        "map", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("createMapScene"))
+    );
+    auto polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16 || game->getSceneById(sceneId) != nullptr; });
+    game->run();
+    auto* scene = game->getSceneById(sceneId);
+    BOOST_REQUIRE(scene != nullptr);
+    scene->loadTileMap("entities.tmj", "map-tiles");
+    BOOST_TEST(scene->getEntityById(1) == nullptr);
+    polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16 || scene->getEntityById(1) != nullptr; });
+    game->run();
+    const auto* entity = scene->getEntityById(1);
+    BOOST_REQUIRE(entity != nullptr);
+    BOOST_TEST(entity->getName() == "map entity");
+    BOOST_TEST(entity->getWidth() == 5.0f);
+    BOOST_TEST(entity->getHeight() == 6.0f);
+    auto count = NomadIndex{0};
+    scene->forEachEntities([&count](Entity*) { ++count; });
+    BOOST_TEST(count == 1U);
 }
 
 BOOST_AUTO_TEST_CASE(queued_scene_initializers_preserve_captures_and_run_before_post_create) {
@@ -5353,7 +5433,7 @@ BOOST_AUTO_TEST_CASE(queued_scene_initializers_preserve_captures_and_run_before_
 }
 
 BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_context) {
-    auto* game = createHubOwnedGame();
+    auto game = createGame();
     const auto enqueue = compile(
         "enqueueCapturedEntities",
         "fun createEmptyScene\nend\n"
@@ -5366,16 +5446,16 @@ BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_con
         "assert this.x == 3.0\nassert this.name == captured\nthis.y = 25.0\nend\n"
         "target.createTextEntity 4.0 40.0 0 \"captured text\" fun\nthis.name = captured\nend\n"
         "captured = \"changed after enqueue\"\nend\n"
-        "global.entityScene = game.createScene createEmptyScene\n"
     );
     runtime.initializeScripts();
-    virtualMachine->executeFunction(enqueue);
-    RuntimeValue sceneId;
-    runtime.getContextVariableValue(runtime.getContextVariableId("global.entityScene"), sceneId);
+    BOOST_TEST(enqueue.isValid());
+    const auto sceneId = game->createScene(
+        "capturedEntities", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("createEmptyScene"))
+    );
     auto polls = 0;
-    game->setExitHandler({}, [&] { return ++polls > 16 || game->getSceneById(sceneId.getIdValue()) != nullptr; });
+    game->setExitHandler({}, [&] { return ++polls > 16 || game->getSceneById(sceneId) != nullptr; });
     game->run();
-    auto* scene = game->getSceneById(sceneId.getIdValue());
+    auto* scene = game->getSceneById(sceneId);
     BOOST_REQUIRE(scene != nullptr);
     RuntimeValue sceneValue;
     sceneValue.setObjectValue(scene->getSceneObject());
@@ -5408,6 +5488,151 @@ BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_con
     BOOST_TEST(entities[1]->getX() == 3.0);
     BOOST_TEST(entities[1]->getY() == 25.0);
     BOOST_TEST(entities[2]->getText() == "captured text");
+}
+
+BOOST_AUTO_TEST_CASE(entity_creation_initializer_failure_prevents_completion_without_replacing_the_entity) {
+    auto game = createGame();
+    auto completed = false;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "failEntityCreation",
+        [](VirtualMachine*) { throw NomadException("Entity initializer failed"); },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "completeEntityCreation",
+        [&](VirtualMachine*) { completed = true; },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile(
+        "failingEntityCreation",
+        "fun createFailureScene\nend\n"
+        "fun enqueueFailure target:game.Scene\n"
+        "target.createEntityThen 1.0 2.0 0 fun\n"
+        "this.name = \"initialized before failure\"\nfailEntityCreation\n"
+        "end fun\ncompleteEntityCreation\nend\nend\n"
+    );
+    runtime.initializeScripts();
+    const auto sceneId = game->createScene(
+        "failure", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("createFailureScene"))
+    );
+    auto polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16 || game->getSceneById(sceneId) != nullptr; });
+    game->run();
+    auto* scene = game->getSceneById(sceneId);
+    BOOST_REQUIRE(scene != nullptr);
+    RuntimeValue target;
+    target.setObjectValue(scene->getSceneObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueueFailure"), {target});
+    BOOST_TEST(scene->getEntityById(1) == nullptr);
+    polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16; });
+    BOOST_CHECK_EXCEPTION(
+        game->run(),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()} == "Entity initializer failed";
+        }
+    );
+    BOOST_TEST(!completed);
+    BOOST_REQUIRE(scene->getEntityById(1) != nullptr);
+    BOOST_TEST(scene->getEntityById(1)->getName() == "initialized before failure");
+}
+
+BOOST_AUTO_TEST_CASE(entity_creation_completion_rejects_an_entity_removed_during_initialization) {
+    auto game = createGame();
+    auto completed = false;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "removeInitializingEntity",
+        [&](VirtualMachine*) {
+            auto* context = game->getCurrentContext();
+            context->getScene()->removeEntity(context->getThisEntity());
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "completeRemovedEntity",
+        [&](VirtualMachine*) { completed = true; },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile(
+        "removedCreationEntity",
+        "fun createRemovalScene\nend\n"
+        "fun enqueueRemoval target:game.Scene\n"
+        "target.createEntityThen 1.0 2.0 0 fun\nremoveInitializingEntity\n"
+        "end fun\ncompleteRemovedEntity\nend\nend\n"
+    );
+    runtime.initializeScripts();
+    const auto sceneId = game->createScene(
+        "removal", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("createRemovalScene"))
+    );
+    auto polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16 || game->getSceneById(sceneId) != nullptr; });
+    game->run();
+    auto* scene = game->getSceneById(sceneId);
+    BOOST_REQUIRE(scene != nullptr);
+    RuntimeValue target;
+    target.setObjectValue(scene->getSceneObject());
+    virtualMachine->executeFunction(runtime.getScriptFunctionId("enqueueRemoval"), {target});
+    polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16; });
+    BOOST_CHECK_EXCEPTION(
+        game->run(),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()}.find("Entity is no longer available") != NomadString::npos;
+        }
+    );
+    BOOST_TEST(!completed);
+    BOOST_TEST(scene->getEntityById(1) == nullptr);
+    game->getCurrentContext()->reset(nullptr, nullptr);
+}
+
+BOOST_AUTO_TEST_CASE(canceling_queued_entity_creation_releases_both_message_captures) {
+    auto game = createGame();
+    compile(
+        "cancelEntityMessages",
+        "fun createCancellationScene\nend\n"
+        "fun enqueueCancelled target:game.Scene label:string\n"
+        "captured = $\"{label}:pending\"\n"
+        "target.createEntityThen 1.0 2.0 0 fun\nthis.name = captured\n"
+        "end fun\nassert this.name == captured\nend\nreturn captured\nend\n"
+    );
+    runtime.initializeScripts();
+    const auto sceneId = game->createScene(
+        "cancellation", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("createCancellationScene"))
+    );
+    auto polls = 0;
+    game->setExitHandler({}, [&] { return ++polls > 16 || game->getSceneById(sceneId) != nullptr; });
+    game->run();
+    auto* scene = game->getSceneById(sceneId);
+    BOOST_REQUIRE(scene != nullptr);
+    RuntimeValue target;
+    target.setObjectValue(scene->getSceneObject());
+    RuntimeValue label;
+    const RuntimeValueGuard labelOwner(*runtime.getStringType(), &label);
+    label.setStringValue("captured");
+    const std::array arguments{
+        InterpreterValue(runtime.getTypeByName("game.Scene"), target),
+        InterpreterValue(runtime.getStringType(), label)
+    };
+    const auto captured = Interpreter(*virtualMachine).runFunction(
+        runtime.getScriptFunctionId("enqueueCancelled"), arguments
+    );
+    auto* retained = captured.getValue().getObjectValue();
+    BOOST_REQUIRE(retained != nullptr);
+    BOOST_TEST(retained->getReferenceCount() > 1);
+    BOOST_TEST(scene->getEntityById(1) == nullptr);
+    game->releaseScriptState();
+    BOOST_TEST(retained->getReferenceCount() == 1);
+    BOOST_TEST(captured.getValue().getStringValue() == "captured:pending");
 }
 
 BOOST_AUTO_TEST_CASE(scene_creation_captures_trailing_callbacks_before_values_and_runs_them_after_queuing) {
@@ -5452,7 +5677,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_captures_trailing_callbacks_before_values_an
     compile("sceneCallbackOrder", R"nomad(
 fun emptyScene
 end
-fun keep operation:game.EntityCallback
+fun keep operation:game.Entity.CreationCallback
     return operation
 end
 fun makeInitializer label:string

@@ -581,8 +581,9 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(
     const NomadIndex column,
     const TokenCursor end
 ) {
-    const auto* declaringType = context->getCompiler()->getDeclaringType(function);
-    if (declaringType != nullptr && name == "this") {
+    const auto hasLexicalReceiver = context->getCompiler()->getDeclaringType(function) != nullptr ||
+        context->getCompiler()->getReceiverType(function) != nullptr;
+    if (hasLexicalReceiver && name == "this") {
 
         return finishExpression(
             std::make_unique<IdentifierExpression>(parent, line, column, name),
@@ -599,7 +600,7 @@ std::unique_ptr<Expression> createQualifiedReceiverExpression(
         );
     }
 
-    if (declaringType == nullptr || !name.starts_with("this.")) {
+    if (!hasLexicalReceiver || !name.starts_with("this.")) {
         const auto registeredName = context->getCompiler()->resolveDeclarationName(name, function);
         const auto functionId = context->getRuntime()->getFunctionId(registeredName);
         if (functionId.isValid()) {
@@ -795,7 +796,10 @@ bool isNativeMemberCandidate(const Compiler* compiler, const ScriptCallableBase*
     }
 
     // A lexical receiver shadows runtime "this." contexts, including in closures.
-    if (compiler->getDeclaringType(function) != nullptr && name.starts_with("this.")) {
+    if (
+        (compiler->getDeclaringType(function) != nullptr || compiler->getReceiverType(function) != nullptr) &&
+        name.starts_with("this.")
+    ) {
         return true;
     }
 

@@ -590,7 +590,7 @@ Read `game.scene` to obtain the scene for the current script invocation:
 ```nomad
 current = game.scene
 current.loadInputMapping "controls"
-current.createEntity 100.0 100.0 0 entities.player
+current.createEntityByName "entities.player" 100.0 100.0 0
 ```
 
 Repeated reads in the same scene return the same reference. A retained reference
@@ -605,8 +605,9 @@ The following former `scene.*` functions are now methods on this reference:
 - `loadInputMapping`, `loadMap`
 - `pauseAll`, `unpauseAll`, `removeSelf`
 
-Callback-taking creation methods put value inputs before their initializer and
-completion callbacks:
+Callback-taking Entity creation methods put value inputs before their initializer
+and completion messages. Both handlers use `game.Entity.CreationCallback`, a
+parameterless void message declared inside `game.Entity`:
 
 | Call | Callbacks |
 | --- | --- |
@@ -615,13 +616,14 @@ completion callbacks:
 | `current.createTextEntity x y layer text initializer` | Initializes the new text entity. |
 
 The former initializer-first order is removed. By-name creation methods keep
-their existing arguments; their optional completion callbacks are already last.
+their value arguments; their final completion handler is also an Entity message.
 Creation and removal remain queued. `removeSelf` does not invalidate the reference until removal is processed;
 using it after removal or game destruction raises a runtime error. Scenes cannot
 be constructed with `new`.
 
-Scene and entity initializer callbacks retain their captured values when creation
-is requested, so they can run after the requesting function has returned:
+Entity initializer and completion messages receive the newly created Entity as
+`this`, not the caller's lexical receiver. They retain other captured values when
+creation is requested, so they can run after the requesting function has returned:
 
 ```nomad
 fun spawn current:game.Scene label:string
@@ -631,15 +633,38 @@ fun spawn current:game.Scene label:string
 end
 ```
 
-The scene/entity is constructed first, then its initializer runs in the new
-game context, followed by any post-create callback. Lexical captures keep their
-normal callback semantics. Named initializers use the same path. Finishing or
-canceling a queued request releases its captured values; an initializer failure
-propagates and prevents the post-create callback.
+The Entity is constructed and added to its target scene first. Its initializer
+then runs, followed by a nonempty post-create message on the same Entity. Both
+handlers return void; creation does not replace the created object or return it
+synchronously. An empty completion message is ignored. Finishing or cancelling
+a queued request releases its captured values; an initializer failure propagates
+and prevents the post-create message.
+If initialization removes the Entity immediately, completion raises the normal
+unavailable-Entity error rather than invoking a handler on a removed object.
+
+Named initializers, including a tile-map object's `script` entry, remain ordinary
+void script functions with one explicit `game.Entity` parameter. A script file
+used by name starts with:
+
+```nomad
+params entity:game.Entity
+entity.name = "player"
+```
+
+A named function instead declares `fun initializeEntity entity:game.Entity`.
+Missing or incompatible names are reported before the request is queued.
+Parameterless initializer functions must be migrated; they are not silently
+wrapped or rebound as messages.
+
+Scene creation callbacks and existing update, timer, movement, animation, and
+collision callbacks keep their current contracts. Ordinary functions can still
+use legacy entity context for APIs not yet migrated. A message's typed `this`
+does not fall back to those legacy dotted names or acquire extra private access.
+This change does not remove `game.entity`.
 
 For `createEntityThen`, `then` may be used only for the final `onCreated`
 callback. Ordinary right-to-left evaluation creates or reads the completion
-closure first, then the initializer, then the value inputs. Neither callback
+message first, then the initializer, then the value inputs. Neither handler
 body runs while the request is queued.
 
 Scene properties, camera and event APIs, and custom `scene.*` variables retain
