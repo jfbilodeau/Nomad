@@ -157,18 +157,16 @@ open class Scene
     ## - tileSetTexture: Name of the tile set texture, without the .png extension.
     foreign fun loadMap mapName:string tileSetTexture:string
 
-    ## Replaces the callback run after this scene's entities, physics, camera updates, and layer ordering.
-    ## It runs on Game's host VM in this scene's context, before the frame number increments.
+    ## Sets the handler called after each scene update.
     ## ---
-    ## - callback: A parameterless void message receiving this scene as this. An empty value disables this notification.
+    ## - callback: Message invoked with this scene as this. An empty value disables the notification.
     fun onPostUpdate callback:Scene.UpdateCallback
         this.onPostUpdateCallback = callback
     end
 
-    ## Replaces the callback run before this scene's entities update.
-    ## It runs on Game's host VM in this scene's context, without a current entity.
+    ## Sets the handler called before each scene update.
     ## ---
-    ## - callback: A parameterless void message receiving this scene as this. An empty value disables this notification.
+    ## - callback: Message invoked with this scene as this. An empty value disables the notification.
     fun onUpdate callback:Scene.UpdateCallback
         this.onUpdateCallback = callback
     end
@@ -181,13 +179,12 @@ open class Scene
 
     ## Finds matching entities in every layer of this scene.
     ## Candidates are snapshotted before predicates run, including the current entity if it matches.
-    ## Predicates run synchronously without implicitly changing the current scene or entity context.
     ## An unavailable scene or unbound predicate raises a runtime error.
     ## ---
     ## - predicate: Tests each candidate entity.
     ##
     ## A snapshot array of matching entity references in entity insertion order.
-    ## The references do not keep native entities or scenes alive.
+    ## References become unavailable when their entity or scene is removed.
     foreign fun select predicate:game.SelectPredicate return Entity[]
 
     ## Sets both camera coordinates and stops following an entity.

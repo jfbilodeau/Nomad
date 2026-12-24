@@ -8762,6 +8762,117 @@ Next: review this naming migration, then return to the separately gated arrival
 and animation-completion receiver discussion. Keep game.entity, game.scene, and
 other ambient context contracts until their remaining consumers are migrated.
 
+##### Completed increment: explicit Scene handlers and retiring ambient accessors
+
+The user approved migrating scene handlers and named initializers to explicit
+receivers, migrating their callers, and removing game.entity/game.scene.
+
+- Added source-declared Scene.CreationMessage and Scene.UpdateCallback,
+  mirroring the Entity creation/update names. Scene pre-update and post-update
+  registration share Scene.UpdateCallback.
+- Scene creation passes the newly created Scene to its initializer and optional
+  completion handler. Named initializers are ordinary compiled, capture-free
+  void functions taking one Scene argument. The dedicated scene initializer
+  resolver selects that signature and reports missing/incompatible names
+  before queuing, following the existing Entity initializer approach.
+- Kept creation queued, initializer-before-completion ordering, existing local
+  captures, host ownership, callback replacement/clearing, and internal game
+  execution context. Lifecycle dispatch retains the active receiver and stops
+  if a handler immediately removes its Scene.
+- Removed the source and native game.entity/game.scene accessors and the
+  unused game.SceneCallback declaration, with no aliases. The remaining
+  game.EntityCallback uses and game.isInScene are unchanged.
+- Updated native/generated signatures, source-loading fixtures, inline script
+  tests, module integration snippets, and the real package-smoke project.
+  Added selected-receiver reuse and immediate-removal regression cases.
+  Existing creation tests now cover explicit Scene arguments, message handlers,
+  overload selection, and early rejection of incompatible named initializers.
+- The game module's legacy scene/other context-name precedence remains
+  unchanged. New explicit parameters and interpreter variables use unambiguous
+  names. A shared compiler lookup fix gives typed message receivers the normal
+  this-member resolution already used by class receivers; queued Scene creation
+  exercises a method call through that receiver.
+- Simplified affected declaration comments and current game/embedding/language
+  documentation to purpose and observable behavior. Removed callback VM/frame
+  plumbing and migration-history descriptions from those API sections.
+- Regenerated retained game bindings and exported editor grammar. Binding
+  freshness checks passed.
+
+Validation:
+
+- Direct baseline CTests passed for bindings, game state, and game callbacks
+  before edits or an explicit build.
+- Workspace builds passed for tests, compiler, CLI, runtime, and LSP.
+- Focused native checks passed 13 cases / 523 assertions. After limiting
+  receiver-scope discovery to this-prefixed names, the targeted follow-up
+  passed 4 cases / 105 assertions.
+- The real package-smoke project check passed. Its behavioral tests passed
+  10 cases / 594 expectations in both normal and no-assertions modes.
+- The regular Nomad runtime passed 149 cases / 668 expectations in both modes.
+- Nine affected CTests passed: bindings, language, game state, game storage,
+  game callbacks, compiler exports, LSP process, module script staging, and
+  packaged graphical smoke.
+- LSP and packaged smoke initially reached their unchanged subprocess timeouts.
+  Their final isolated reruns passed without increasing those limits. The LSP
+  retry required cleaning the fixture directory left by its timed-out attempt.
+- Full startup remains subject to its earlier baseline timeout. Strict MkDocs
+  validation remains blocked by the previously reported sandbox Python denial;
+  neither is claimed passing.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this increment. Arrival and animation-completion receiver changes
+remain separate.
+
+##### Completed increment: Entity arrival message receivers
+
+The user approved Entity.ArrivalMessage with the arriving Entity as this.
+This increment covers movement arrival only; animation completion and other
+callback families retain their existing contracts.
+
+- Use the existing class-message machinery for both moveToThen overloads,
+  ordinary typed default handler storage, and steering's returned notification.
+- Supply the arriving Entity as the explicit receiver through the existing
+  Game dispatcher. Retain the active handler and receiver while it runs, and
+  reject an immediately removed receiver before later Entity update phases.
+- Preserve ordinary captures, one invocation per completed request, movement
+  math, physics effects, timing, cancellation, retained-handler lifetime,
+  rearming, and exception behavior. Ready-to-call delegates/free functions are
+  not implicitly converted to messages.
+- Migrate directly dependent native/generated callers and existing Nomad
+  fixtures. Cover selected receiver versus explicit owner capture, shared
+  handlers across multiple arriving entities, invalid native replacements,
+  and immediate receiver removal.
+- The user retained this.moveToThen and approved removing only other.moveTo
+  and other.moveToThen in this increment, using Entity[] loops instead.
+  Keep both this movement forms and register them in the existing source-type
+  binding phase so the arrival parameter uses Entity.ArrivalMessage. All
+  remaining other APIs retain their current contracts.
+- Regenerate retained game bindings/editor grammar, update purpose/behavior
+  API docs, validate the bounded change, and stop for review.
+
+Validation:
+
+- The direct game-state CTest baseline passed before edits or an explicit build.
+- Workspace builds passed for tests, compiler, CLI, runtime, and LSP.
+- Focused arrival, cancellation, rearming, lifetime, removal, and geometry
+  coverage passed after the approved movement-alias adjustment. Its final
+  targeted this/Entity[] follow-up passed 2 cases / 120 assertions.
+- Five affected CTests passed: game state, game storage, bindings, compiler
+  exports, and packaged graphical smoke. The package check first reached its
+  existing subprocess timeout; an isolated rerun passed without changing limits.
+- The final real package-smoke check passed, and its normal and no-assertions
+  test modes each passed 10 cases / 594 expectations.
+- Retained game bindings are current and exported editor grammar is regenerated.
+- Broader module-runtime integration retains its previously identified obsolete
+  selector fixture; it is not claimed passing. Strict documentation validation
+  remains blocked by the previously reported sandbox Python denial.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review arrival messages, then discuss animation-completion receivers and
+the remaining callable-ID animation overloads before changing that family.
+Retirement of the remaining other APIs is separate from this movement-only
+increment; future multi-entity work should use Entity[] and explicit loops.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

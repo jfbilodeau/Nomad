@@ -61,50 +61,6 @@ BEGIN_ENTITY_FUNCTION(getMaskAt)
     NomadDoc("Get the tile mask for the entity at the specified relative position.")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(moveTo)
-    [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
-        auto x = interpreter->getFloatParameter(0);
-        auto y = interpreter->getFloatParameter(1);
-        auto speed = interpreter->getFloatParameter(2);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->moveTo(x, y, speed);
-
-        END_ENTITY_BLOCK()
-    },
-    {
-        defParameter("x", m_runtime->getFloatType(), NomadParamDoc("X coordinate of the destination.")),
-        defParameter("y", m_runtime->getFloatType(), NomadParamDoc("Y coordinate of the destination.")),
-        defParameter("speed", m_runtime->getFloatType(), NomadParamDoc("Speed in pixels per seconds to move to the destination.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Move the entity to a specified location.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(moveToThen)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto x = interpreter->getFloatParameter(0);
-        auto y = interpreter->getFloatParameter(1);
-        auto speed = interpreter->getFloatParameter(2);
-        const auto closure = ClosureRef(interpreter->getParameter(3).asObject<Closure>());
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->moveTo(x, y, speed, closure);
-
-        END_ENTITY_BLOCK()
-    },
-    {
-        defParameter("x", m_runtime->getFloatType(), NomadParamDoc("X coordinate of the destination.")),
-        defParameter("y", m_runtime->getFloatType(), NomadParamDoc("Y coordinate of the destination.")),
-        defParameter("speed", m_runtime->getFloatType(), NomadParamDoc("Speed in pixels per seconds to move to the destination.")),
-        defParameter("callback", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()), NomadParamDoc("Callback function or function."))
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Move the entity to a specified location then execute a function when destination is reached.")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(onBeginCollision)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
         const auto closure = ClosureRef(interpreter->getParameter(0).asObject<Closure>());

@@ -50,6 +50,7 @@ class RectangleF;
 class Scene;
 class Sprite;
 class AudioCompletion;
+class Entity_ArrivalMessage;
 class Entity_CreationMessage;
 class Entity_UpdateCallback;
 class PhysicsCollisionHandler;
@@ -496,12 +497,12 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::game_EntityCallback& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnArriveAtDestination(
+    [[nodiscard]] ::nomad::generated::game::Entity_ArrivalMessage getOnArriveAtDestination(
         nomad::VirtualMachine& machine
     ) const;
     void setOnArriveAtDestination(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_EntityCallback& valueArgument
+        const ::nomad::generated::game::Entity_ArrivalMessage& valueArgument
     );
     [[nodiscard]] ::nomad::generated::game::Entity_UpdateCallback getOnUpdateCallback(
         nomad::VirtualMachine& machine
@@ -678,7 +679,7 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadInteger frameCountArgument
     );
-    [[nodiscard]] ::nomad::generated::game::game_EntityCallback invokeAdvanceMovement(
+    [[nodiscard]] ::nomad::generated::game::Entity_ArrivalMessage invokeAdvanceMovement(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat framesPerSecondArgument
     );
@@ -706,14 +707,14 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PointF& destinationArgument,
         nomad::NomadFloat speedArgument,
-        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
+        const ::nomad::generated::game::Entity_ArrivalMessage& onArriveAtDestinationArgument
     );
     void invokeMoveToThen(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadFloat speedArgument,
-        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
+        const ::nomad::generated::game::Entity_ArrivalMessage& onArriveAtDestinationArgument
     );
     void invokeOnUpdate(
         nomad::VirtualMachine& machine,
@@ -1758,6 +1759,27 @@ public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     void invoke(
         nomad::VirtualMachine& machine
+    ) const;
+};
+
+class Entity_ArrivalMessage final : public nomad::CallbackTypeWrapper {
+public:
+    explicit Entity_ArrivalMessage(
+        nomad::VirtualMachine& machine
+    );
+    Entity_ArrivalMessage(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    Entity_ArrivalMessage(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity& instanceArgument
     ) const;
 };
 
@@ -4729,6 +4751,7 @@ struct DeferredTypes {
     const nomad::Type* scene;
     const nomad::Type* sprite;
     const nomad::Type* audioCompletion;
+    const nomad::Type* entityArrivalMessage;
     const nomad::Type* entityCreationMessage;
     const nomad::Type* entityUpdateCallback;
     const nomad::Type* physicsCollisionHandler;

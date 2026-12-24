@@ -51,11 +51,13 @@ properties read normalized values. Float writes clamp to 0.0 through 1.0 and
 round to the nearest byte; NaN prints a warning and becomes zero.
 
 ```nomad
-shade = new Color (color.rgba 17 34 51 68)
-shade.red = 255
-shade.alphaFloat = 0.5
-game.scene.tint = shade
-game.scene.tint.blue = 64
+fun tintScene target:Scene
+    shade = new Color (color.rgba 17 34 51 68)
+    shade.red = 255
+    shade.alphaFloat = 0.5
+    target.tint = shade
+    target.tint.blue = 64
+end
 ```
 
 Scene `tint` is a stored Color field, so its component edits persist. Assigning,
@@ -163,60 +165,46 @@ entity properties or automatically write geometry values back to engine objects.
 
 ## Scene lifecycle callbacks
 
-Register parameterless `game.SceneCallback` functions on an explicit Scene
-reference:
+Register `Scene.UpdateCallback` messages on a Scene reference:
 
 ```nomad
-game.scene.onUpdate fun
-    print "Before entity updates"
-end
-
-game.scene.onPostUpdate fun
-    print "After the scene update"
+fun configureScene target:Scene
+    target.onUpdate fun
+        print $"Updating {this.name}"
+    end
+    target.onPostUpdate fun
+        print $"Updated {this.name}"
+    end
 end
 ```
 
-`onUpdate` runs before entities update. `onPostUpdate` runs after entity updates,
-physics, camera updates, and layer ordering, before the
-Scene's frame number increments. Each registration replaces the previous
-callback for that slot. Pass `game.SceneCallback.empty` to disable a slot.
+`onUpdate` runs before the scene updates its entities. `onPostUpdate` runs after
+the scene finishes updating. Both messages receive that Scene as `this`;
+ordinary local captures retain their values from registration.
 
-Registration targets its receiver without changing the current scene/entity
-context. Captures remain available after the registration call returns.
-Callbacks run later on Game's host VM in the Scene's context, without a current
-entity. Existing non-restoring Game execution-context rules still apply.
-
-Replacing a running callback is safe: the active invocation completes using its
-original callback. A pre-update callback can replace or disable the post-update
-callback for the same frame; a replacement pre-update callback starts next time.
-Callback failures propagate; an update that faults does not reach later phases
-or increment its frame number, and prior side effects are not rolled back.
-
-The old `scene.onUpdate` and `scene.onPostUpdate` globals are removed without
-aliases. Use `game.scene` for current-scene access, or keep an explicit Scene
-reference. Unavailable references fault normally; removal releases their stored
-callbacks and captures. The pre-update routing bug is corrected: registering
-only a pre callback now runs it, and post callbacks no longer also run in the
-pre-update slot.
+Each method sets one handler. Pass `Scene.UpdateCallback.empty` to disable it.
+A running handler finishes normally if it changes its own registration; the
+new handler runs next time. A pre-update handler can change the post-update
+handler for the same update. Errors stop the update without rolling back earlier
+side effects. Removing the scene releases its handlers and captures.
 
 ## Entity update callbacks
 
-Use `game.entity` to obtain the current Entity, or keep an explicit Entity
-reference. Repeated reads in the same entity context return the same reference.
-Reading `game.entity` outside an entity context raises a runtime error, including
-inside a Scene callback that has no current entity.
+Register an update message on an Entity reference:
 
 ```nomad
-game.entity.onUpdate fun
-    this.x = this.x + 1.0
+fun moveOnUpdate target:Entity
+    target.onUpdate fun
+        this.x = this.x + 1.0
+    end
 end
 ```
 
-`onUpdate` accepts a parameterless void `Entity.UpdateCallback` message and
-replaces that Entity's previous update handler. Its `this` is the entity being
+`onUpdate` accepts a parameterless void `Entity.UpdateCallback` message. Its
+`this` is the entity being
 updated, not the registering object's lexical receiver. Ordinary captured locals
 remain available after registration returns. Pass `Entity.UpdateCallback.empty`
-to disable it. Registration does not change the current scene/entity context.
+to disable it.
 
 Ready-to-call delegates, including `game.EntityCallback`, are not implicitly
 rebound as update messages. Use a compatible Entity method reference or inline
@@ -224,10 +212,7 @@ rebound as update messages. Use a compatible Entity method reference or inline
 explicitly from that body, passing `this`. Creation messages retain the separate
 `Entity.CreationMessage` name and contract.
 
-The callback runs on Game's host VM in the receiving Entity's scene/entity
-context, between its before-update and after-update systems, before movement and
-animation updates. Scene updates skip paused entities. Existing non-restoring
-Game execution-context rules still apply.
+The handler runs when the Entity updates. Paused entities are skipped.
 
 The active callback completes even if it replaces or clears itself. A replacement
 is used on the next Entity update; a callback installed by a before-update system
@@ -237,10 +222,8 @@ Entity removal releases the stored callback and its captures.
 If a handler removes its native Entity immediately, the update raises the normal
 unavailable-Entity error before continuing to later phases.
 
-The old `this.onUpdate` and `other.onUpdate` globals are removed without aliases.
-Use `game.entity.onUpdate` for the current Entity. For multiple entities, query
-with `game.select` or `scene.select` and register through each explicit receiver.
-Scene, arrival, animation, camera, collision, and timer callbacks are unchanged.
+For multiple entities, query with `game.select` or a Scene's `select` method and
+register through each Entity reference.
 
 ## Custom events
 
@@ -299,24 +282,23 @@ searches only that scene. Both accept `game.SelectPredicate`, a callback taking
 an explicit `entity:Entity` and returning `bool`, and return `Entity[]`.
 
 ```nomad
-entities = game.scene.select fun entity
-    return entity.name == "test"
+fun pauseNamedEntities target:Scene
+    entities = target.select fun entity
+        return entity.name == "test"
+    end
+    for entity in entities
+        entity.pause
+    end
+    print $"Matches: {entities.count}"
 end
-
-for entity in entities
-    entity.pause
-end
-
-print $"Matches: {entities.count}"
 ```
 
 Both queries include every layer and include the current entity if it matches.
 Predicates run synchronously on the calling VM; neither query implicitly changes
 the current Scene, `this`, or the legacy `other` list. Name matching, filtering,
 and actions on the result use ordinary Entity members and loops.
-`game.select` does not require a current scene. `game.scene.select` still faults
-outside a scene context, and selecting through a removed Scene reference faults
-before invoking the predicate. An unbound predicate raises
+Selecting through a removed Scene reference raises a runtime error before
+invoking the predicate. An unbound predicate raises
 `Selection predicate is unbound`, even when there are no candidates.
 
 The candidate references are snapshotted before predicates run. Results preserve
@@ -340,25 +322,21 @@ host-provided context; the new queries do not populate that context.
 
 ## Scene tile-map dimensions
 
-The current scene exposes four dimension queries:
+Scene references expose four dimension queries:
 
 | Member | Meaning |
 | --- | --- |
-| `game.scene.tileMapWidth` | Map width in tiles |
-| `game.scene.tileMapHeight` | Map height in tiles |
-| `game.scene.tileMapWidthInPixels` | Map width in pixels |
-| `game.scene.tileMapHeightInPixels` | Map height in pixels |
+| `tileMapWidth` | Map width in tiles |
+| `tileMapHeight` | Map height in tiles |
+| `tileMapWidthInPixels` | Map width in pixels |
+| `tileMapHeightInPixels` | Map height in pixels |
 
-Use the same members on an explicit `Scene` reference to query another
-scene. Values are integers and start at zero. Map width/height are `present`
+Values are integers and start at zero. Map width/height are `present`
 fields; the pixel dimensions are read-only computed properties.
 `loadMap mapName tileSetTexture` sets these values using the loaded map and its
 tileset cell size. `loadMap` and `addAnimatedTile` keep their existing behavior.
 
-The former `scene.tilemap.width`, `scene.tilemap.height`,
-`scene.tilemap.width.pixel`, and `scene.tilemap.height.pixel` built-ins are
-removed without aliases. Outside a scene context, `game.scene` raises a runtime
-error. Removed scene references cannot read their dimension fields or properties.
+Removed scene references cannot read their dimension fields or properties.
 
 ## Scene identity
 
@@ -367,10 +345,8 @@ callers but assignable only by the declaring type. It is the
 same ID returned when the scene was queued for creation. Reading an explicit
 reference does not select the scene or change the execution context.
 
-Use `game.scene.id` for the current scene. Outside a scene context, `game.scene`
-still raises a runtime error. An integer ID snapshot remains a number after
-removal; accessing `id` through a removed Scene reference raises a runtime error.
-Native allocation and queued ID snapshots are unchanged.
+An integer ID snapshot remains a number after removal; accessing `id` through a
+removed Scene reference raises a runtime error.
 
 ## Entity identity
 
@@ -398,13 +374,15 @@ movement methods:
 | Call | Destination and arrival callback |
 | --- | --- |
 | `entity.moveTo x y speed` | Coordinates, without a callback. |
-| `entity.moveToThen x y speed callback` | Coordinates and a `game.EntityCallback` delegate. |
+| `entity.moveToThen x y speed callback` | Coordinates and an `Entity.ArrivalMessage` handler. |
 | `entity.moveTo destination speed` | A `PointF`, without a callback. |
-| `entity.moveToThen destination speed callback` | A `PointF` and a `game.EntityCallback` delegate. |
+| `entity.moveToThen destination speed callback` | A `PointF` and an `Entity.ArrivalMessage` handler. |
 
-`game.EntityCallback` is a reusable parameterless delegate. It replaces the
-former `game.EntityArrival` name. Callback-taking movement uses `moveToThen`;
-`moveTo` no longer has callback-taking overloads.
+`Entity.ArrivalMessage` is a parameterless void message. Its `this` is the entity
+that reached its destination, while ordinary local captures retain their values
+from registration. Use an inline handler or a compatible Entity method reference.
+Ordinary delegates and functions taking an Entity argument are not implicitly
+converted. Pass `Entity.ArrivalMessage.empty` for no notification.
 
 Coordinates and speed are floats; speed is measured in pixels per second.
 PointF arguments supply a coordinate snapshot: changing the original PointF later
@@ -414,7 +392,7 @@ does not retarget the movement. Zero and negative speeds remain accepted.
 fun travel entity:Entity
     destination = new PointF 100.0 200.0
     entity.moveToThen destination 60.0 fun
-        print "Arrived"
+        print $"Entity {this.id} arrived"
     end
 end
 ```
@@ -426,13 +404,21 @@ the callback may start a new request. The entity retains its callback and captur
 after completion or move/stop cancellation, until replacement or removal.
 Velocity-only setters do not cancel move-to motion.
 
-Legacy context calls retain their coordinate forms: `this.moveTo x y speed`,
-`this.moveToThen x y speed callback`, and their `other` equivalents. `other`
-calls still broadcast: arguments and the callback are evaluated once and shared
-across the selection. An empty selection still evaluates the arguments but
-moves nothing. Bare legacy `this` and `other` values remain integer IDs, not
-typed entity references. Lexical entity `this` uses the ordinary methods above;
-`moveToThen` is an ordinary class method, not a context-call alias.
+The context calls `this.moveTo x y speed` and
+`this.moveToThen x y speed callback` target the current entity. The latter also
+accepts `Entity.ArrivalMessage`.
+
+For multiple entities, iterate an `Entity[]`:
+
+```nomad
+fun moveEntities targets:Entity[] destination:PointF speed:float handler:Entity.ArrivalMessage
+    for entity in targets
+        entity.moveToThen destination speed handler
+    end
+end
+```
+
+Each invocation of the shared handler receives its own arriving Entity as `this`.
 
 ## Body types
 
@@ -596,22 +582,41 @@ methods, and callback signatures are listed in the [Engine API](engine-api.md).
 
 `Scene` and `Entity` are root-level classes provided by the game module, not
 members of the `game` hub. Use annotations such as `target:Scene` and
-`entity:Entity`. The former `game.Scene` and `game.Entity` type names are removed
-without aliases; the `game.scene` and `game.entity` accessors remain unchanged.
-
-Read `game.scene` to obtain the scene for the current script invocation:
+`entity:Entity`. Create a scene with an initializer message:
 
 ```nomad
-current = game.scene
-current.loadInputMapping "controls"
-current.createEntityByName "entities.player" 100.0 100.0 0
+sceneId = game.createScene fun
+    this.name = "Level 1"
+    this.loadInputMapping "controls"
+    this.createEntityByName "entities.player" 100.0 100.0 0
+end
 ```
 
-Repeated reads in the same scene return the same reference. A retained reference
-continues to target that scene when another scene becomes current. Reading
-`game.scene` outside a scene context raises a runtime error.
+`game.createScene` and `game.createSceneThen` take `Scene.CreationMessage`
+handlers. They return an allocated scene ID immediately; creation is queued.
+The initializer receives the created Scene as `this`, followed by the optional
+completion message on the same Scene. Ordinary local captures remain available
+when the handlers run. An empty initializer raises a runtime error; an empty
+completion message is ignored. Initializer failures prevent completion.
 
-The following former `scene.*` functions are now methods on this reference:
+`game.createSceneByName` and `game.createSceneByNameThen` use an ordinary void
+script function taking one explicit Scene argument. A scene script starts with:
+
+```nomad
+params target:Scene
+target.loadInputMapping "controls"
+target.createEntityByName "entities.player" 100.0 100.0 0
+```
+
+Invoke it with `game.createSceneByName "scenes.level1"`. The optional completion
+handler uses `Scene.CreationMessage`. Missing or incompatible initializer names
+raise a runtime error before creation is queued.
+
+Keep a Scene reference in a parameter, local, field, or capture when later code
+needs it. A reference continues to target its own scene regardless of which scene
+is updating.
+
+Scene methods include:
 
 - `addAnimatedTile`
 - `createEntity`, `createEntityByName`, `createEntityByNameThen`, `createEntityThen`
@@ -623,18 +628,15 @@ Callback-taking Entity creation methods put value inputs before their initialize
 and completion messages. Both handlers use `Entity.CreationMessage`, a
 parameterless void message declared inside `Entity`.
 
-`CreationMessage` replaces the former `CreationCallback` name without an alias.
-The update message remains `Entity.UpdateCallback`.
-
 | Call | Callbacks |
 | --- | --- |
 | `current.createEntity x y layer initializer` | Initializes the new entity. |
 | `current.createEntityThen x y layer initializer onCreated` | Initializes the new entity, then runs `onCreated`. |
 | `current.createTextEntity x y layer text initializer` | Initializes the new text entity. |
 
-The former initializer-first order is removed. By-name creation methods keep
-their value arguments; their final completion handler is also an Entity message.
-Creation and removal remain queued. `removeSelf` does not invalidate the reference until removal is processed;
+By-name creation methods take an initializer name and value arguments; their
+final completion handler is an Entity message.
+Creation and removal are queued. `removeSelf` does not invalidate the reference until removal is processed;
 using it after removal or game destruction raises a runtime error. Scenes cannot
 be constructed with `new`.
 
@@ -670,24 +672,13 @@ entity.name = "player"
 
 A named function instead declares `fun initializeEntity entity:Entity`.
 Missing or incompatible names are reported before the request is queued.
-Parameterless initializer functions must be migrated; they are not silently
-wrapped or rebound as messages.
-
-Scene creation, timer, movement, animation, and collision callbacks keep their
-current contracts. Entity updates use `Entity.UpdateCallback` messages.
-Ordinary functions can still
-use legacy entity context for APIs not yet migrated. A message's typed `this`
-does not fall back to those legacy dotted names or acquire extra private access.
-This change does not remove `game.entity`.
+Entity updates use `Entity.UpdateCallback` messages. A message's `this` is its
+invocation receiver; the message does not grant extra private access.
 
 For `createEntityThen`, `then` may be used only for the final `onCreated`
 callback. Ordinary right-to-left evaluation creates or reads the completion
 message first, then the initializer, then the value inputs. Neither handler
 body runs while the request is queued.
-
-Scene properties, camera and event APIs, and custom `scene.*` variables retain
-their existing syntax for now. Keep scene references in locals with another name,
-such as `current`, because the `scene.*` prefix still denotes the legacy context.
 
 ## Entity geometry
 

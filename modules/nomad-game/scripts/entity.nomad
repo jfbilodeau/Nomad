@@ -5,6 +5,9 @@ open class Entity
     ## An update callback invoked with the entity being updated as this.
     message UpdateCallback
 
+    ## An arrival handler invoked with the entity that reached its destination as this.
+    message ArrivalMessage
+
     animationDuration = 1
     animationRepeat = true
     animationReverse = false
@@ -38,7 +41,7 @@ open class Entity
     private bodyWidthValue = 0.0
     private movingToDestination = false
     private onAnimationEnd = game.EntityCallback.empty
-    private onArriveAtDestination = game.EntityCallback.empty
+    private onArriveAtDestination:Entity.ArrivalMessage
     private onUpdateCallback:Entity.UpdateCallback
     private positionInvalidated = true
     private velocityInvalidated = true
@@ -99,10 +102,16 @@ open class Entity
     end
 
     fun moveTo x:float y:float speed:float
-        this.moveToThen x y speed game.EntityCallback.empty
+        this.moveToThen x y speed Entity.ArrivalMessage.empty
     end
 
-    fun moveToThen x:float y:float speed:float onArriveAtDestination:game.EntityCallback
+    ## Moves to a destination and calls a handler on arrival.
+    ## ---
+    ## - x: Destination x coordinate.
+    ## - y: Destination y coordinate.
+    ## - speed: Movement speed in pixels per second.
+    ## - onArriveAtDestination: Message invoked once with this entity as this. An empty value disables the notification.
+    fun moveToThen x:float y:float speed:float onArriveAtDestination:Entity.ArrivalMessage
         this.destination.x = x
         this.destination.y = y
         this.speed = speed
@@ -112,17 +121,21 @@ open class Entity
     end
 
     fun moveTo destination:PointF speed:float
-        this.moveToThen destination.x destination.y speed game.EntityCallback.empty
+        this.moveToThen destination.x destination.y speed Entity.ArrivalMessage.empty
     end
 
-    fun moveToThen destination:PointF speed:float onArriveAtDestination:game.EntityCallback
+    ## Moves to a destination and calls a handler on arrival.
+    ## ---
+    ## - destination: Destination coordinates.
+    ## - speed: Movement speed in pixels per second.
+    ## - onArriveAtDestination: Message invoked once with this entity as this. An empty value disables the notification.
+    fun moveToThen destination:PointF speed:float onArriveAtDestination:Entity.ArrivalMessage
         this.moveToThen destination.x destination.y speed onArriveAtDestination
     end
 
-    ## Replaces the callback run between this entity's before-update and after-update systems.
-    ## It runs on Game's host VM in this entity's scene and entity context.
+    ## Sets the handler called when this entity updates.
     ## ---
-    ## - callback: A parameterless void message receiving this entity as this. An empty value disables the callback.
+    ## - callback: Message invoked with this entity as this. An empty value disables the handler.
     fun onUpdate callback:Entity.UpdateCallback
         this.onUpdateCallback = callback
     end
@@ -162,7 +175,7 @@ open class Entity
 
     private fun advanceMovement framesPerSecond:float
         if !this.movingToDestination
-            return game.EntityCallback.empty
+            return Entity.ArrivalMessage.empty
         end
 
         deltaX = this.destination.x - this.rectangle.x
@@ -173,7 +186,7 @@ open class Entity
         if distance > frameSpeed
             angle = math.atan2 deltaY deltaX
             this.setVelocity ((math.cosine angle) * frameSpeed) ((math.sine angle) * frameSpeed)
-            return game.EntityCallback.empty
+            return Entity.ArrivalMessage.empty
         end
 
         this.rectangle.x = this.destination.x

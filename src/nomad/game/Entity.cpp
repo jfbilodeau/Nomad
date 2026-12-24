@@ -83,7 +83,11 @@ void Entity::update(const Scene* scene) {
         const auto arrival = object.invokeAdvanceMovement(machine, static_cast<NomadFloat>(game->getFps()));
         const auto& callback = arrival.getClosure();
         if (callback != nullptr && !callback->isEmpty()) {
-            game->executeFunction(callback.get(), m_scene, this);
+            const auto arrivalReceiver = m_entityObject;
+            RuntimeValue receiver;
+            receiver.setObjectValue(arrivalReceiver.get());
+            game->executeFunction(callback.get(), m_scene, this, {}, {receiver});
+            (void)arrivalReceiver->getEntity();
         }
     }
 
@@ -572,7 +576,7 @@ void Entity::moveTo(
 ) {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::Entity object(machine, m_entityObject.get());
-    const generated::game::game_EntityCallback arrival(machine, std::move(onArriveAtDestination));
+    const generated::game::Entity_ArrivalMessage arrival(machine, std::move(onArriveAtDestination));
     object.invokeMoveToThen(machine, x, y, speed, arrival);
 }
 

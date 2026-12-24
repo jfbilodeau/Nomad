@@ -9,6 +9,6 @@ game.window.setFps 60
 
 global.font = game.loadFont "fonts/ProggyClean.ttf" 26
 
-game.createScene scenes.smokeScene
+game.createSceneByName "scenes.smokeScene"
 
 print "Nomad Packaging Smoke Test initialized."

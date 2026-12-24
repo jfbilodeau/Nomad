@@ -489,7 +489,7 @@ BOOST_AUTO_TEST_CASE(source_audio_completion_restores_context_and_skips_removed_
             directory.write("audio/hit.wav", makeWaveFile());
             directory.write("text/text.csv", "key,en\ntitle,Test\n");
             directory.write("scripts/main.nomad",
-                "fun emptyScene scene:Scene\nend\n"
+                "fun emptyScene target:Scene\nend\n"
                 "fun loadAudioReference\nreturn game.loadAudio \"audio.hit\"\nend\n"
                 "fun beginAudioCompletion sound:Audio\n"
                 "label = $\"{this.name}\"\n"

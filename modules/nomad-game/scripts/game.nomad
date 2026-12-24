@@ -78,13 +78,12 @@ open hub game
 
     ## Finds matching entities across every scene and layer.
     ## Candidates are snapshotted before predicates run, including the current entity if it matches.
-    ## Predicates run synchronously without implicitly changing the current scene or entity context.
     ## An unbound predicate raises a runtime error.
     ## ---
     ## - predicate: Tests each candidate entity.
     ##
     ## A snapshot array of matching entity references in scene traversal order, then entity insertion order.
-    ## The references do not keep native entities or scenes alive.
+    ## References become unavailable when their entity or scene is removed.
     foreign fun select predicate:game.SelectPredicate return Entity[]
 end
 

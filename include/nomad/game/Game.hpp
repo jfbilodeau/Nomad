@@ -285,6 +285,7 @@ private:
     void initOtherEntityFunctions();
     void initThisEntityBodyFunctions();
     void initThisEntityFontFunctions();
+    void initThisEntityMovementFunctions();
     void initThisEntityFunctions();
     void initWindowFunctions();
     void initWindowProperties();

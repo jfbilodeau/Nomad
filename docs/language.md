@@ -185,6 +185,8 @@ change execution. Stored variable documentation comments are not yet collected.
 
 ## Identifiers and naming rules
 
+For project naming conventions, see [Naming conventions](naming-conventions.md).
+
 Function names (whether compiled from a script or declared with `fun`), foreign function names, and variable names all follow the same identifier rules:
 
 - Allowed characters: letters (A–Z, a–z), numbers (0–9), underscore (`_`) and dot (`.`).
@@ -2260,14 +2262,16 @@ or functions. Creating these callbacks requires compiled source; existing
 callback values can still be passed and invoked through the interpreter.
 
 ```nomad
-fun afterCreateScene
-    print "scene created!"
+fun createSceneWithLogging
+    return game.createSceneByNameThen "test" fun
+        print $"Created scene {this.id}"
+    end
 end
 
-game.createSceneByNameThen "test" afterCreateScene
+sceneId = createSceneWithLogging
 
 game.createSceneByNameThen "test" fun
-    game.scene.z = 100
+    this.z = 100
 end
 ```
 
@@ -2276,7 +2280,7 @@ a closing `end`:
 
 ```nomad
 game.createSceneByNameThen "test" then
-game.scene.z = 100
+this.z = 100
 print "scene created!"
 ```
 

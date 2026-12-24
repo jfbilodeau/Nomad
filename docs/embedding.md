@@ -3998,8 +3998,14 @@ and retain their existing ownership.
 reference, or move it to transfer that reference. Create closures with
 `VirtualMachine::createClosure(runtime, callableId)` while the defining frame is
 active if captures are needed. Named functions without captures use the same
-API. Closures must belong to the game's Runtime. Scene creation retains its
-parameterless initializer/post-create contract.
+API. Closures must belong to the game's Runtime.
+
+Scene creation passes one `Scene` reference to both initializer and post-create
+handlers. Source callback-taking game factories use `Scene.CreationMessage`,
+receiving that reference as `this`. Named scene initializers are ordinary void
+script functions taking one explicit Scene argument.
+`Game::getSceneInitializerId(name)` resolves a compatible compiled, capture-free
+script-function overload or returns `CallableId::INVALID` without logging.
 
 Entity creation passes one `Entity` reference to both initializer and
 post-create handlers. Source callback-taking Scene factories use the
@@ -4014,16 +4020,15 @@ The source `Entity` and `Scene` classes are root types supplied by the game
 module. Their generated C++ handles are `nomad::generated::game::Entity` and
 `nomad::generated::game::Scene`; qualify them when native `nomad::Entity` or
 `nomad::Scene` is also in scope. The creation message wrapper is
-`Entity_CreationMessage`. The `game.entity` and `game.scene` source accessors
-retain their names and return these root types.
+`Entity_CreationMessage` or `Scene_CreationMessage`, respectively.
 
 For a callback already received from Nomad, retain its existing closure instead
 of recapturing it with `createClosure`.
 
 The creation queue retains its initializer references until execution or cancellation.
 Construction precedes the initializer, followed by the optional post-create
-handler. The game context targets the created scene/entity; Entity message
-receivers are supplied explicitly while other captures remain intact.
+handler. Creation messages receive the created scene/entity as their invocation receiver;
+other captures remain intact.
 Initializer failures propagate without invoking the post-create handler.
 Release queued game state before destroying the Runtime.
 
@@ -4201,31 +4206,22 @@ or automatically initialize objects. Native receivers need the existing
 [stored-field storage contract](#script-object-storage) when their scripts add
 fields.
 
-`Scene` is an ordinary open class declared in the game module sources.
-Its private constructor prevents direct scene creation from scripts. The
-existing native Scene reference still represents the engine-owned scene and
-becomes unavailable when that scene is removed; it does not keep the scene alive.
-Its method signatures and documentation come from source, with
-`game.EntityCallback` used for the existing zero-argument, void entity callbacks.
-Native method behavior and queued creation/removal are unchanged.
+`Scene` is an open class with a private constructor. Scripts create scenes
+through the game factories. Retained references become unavailable when their
+scene is removed and do not keep that scene alive.
 
 Compile the game declarations and attach the host VM before creating Game-backed
-scenes. Native hosts can bind the existing methods with
-`bindGameSceneMembers(runtime)`; the shared Game/module binding paths include
-this step. The source `game.scene` function
-returns the current reference through the generated Game adapter and raises
-`There is no current scene` outside a scene context. Generated C++ callers use
-`gameHub::invokeScene(machine)` and the `Scene` handle. Calls through the
-source game hub require its active native Game and fail after hub shutdown.
+scenes. Native hosts bind Scene methods with `bindGameSceneMembers(runtime)`.
+Obtain an explicit reference through a creation handler or
+`Scene::getSceneObject()` and retain it with a generated `Scene` handle.
+Calls through the source game hub require an active native Game.
 
 Scene's `present id:int` field is assigned by its source constructor from
 the host-supplied ID. `Scene::getId()` and the generated
-`Scene::getId(machine)` read that same state. Native allocation, signed
-32-bit IDs, lookup, queued ID snapshots, event targeting, and callback context
-selection are unchanged. Retained references cannot read it after removal.
+`Scene::getId(machine)` read the same ID. Retained references cannot read it
+after removal.
 
-The native `Scene(sceneId, variableMap)` overload is removed. Native hosts must
-use `Scene(game, sceneId)` with a non-null Game, compiled game declarations, and
+Native hosts construct `Scene(game, sceneId)` with a non-null Game, compiled game declarations, and
 an attached host VM. Passing a null Game raises `NomadException`.
 
 The source Scene interface stores writable `name:string`, `z:int`, and
@@ -4236,47 +4232,34 @@ foreign methods, not these fields.
 `Color` is an ordinary Nomad struct with a packed integer `value` and writable
 integer/normalized-float RGBA properties. Its `value` retains the low 32 bits.
 Assign `new Color packed` to Scene tint, or mutate its stored components such as
-`game.scene.tint.red = 128`. Tint copies are independent values; changing a copy
+`target.tint.red = 128` on a Scene reference. Tint copies are independent values; changing a copy
 requires assigning it back to the Scene. Existing palette constants and color
 builders still produce packed integers, and other integer color APIs accept
 the Color's `.value`. See [Color values](nomad-game.md#color-values).
 
-Native `Scene::getTint()` now returns a `Color` snapshot by value rather than a
-borrowed `const Color&`. Generated `Scene::getTint(machine)` returns the
+Native `Scene::getTint()` returns a `Color` snapshot by value.
+Generated `Scene::getTint(machine)` returns the
 source `generated::game::Color` value; generated callers use its component
 properties or `getValue(machine)` and assign the complete tint to write it back.
 
-Use `game.scene.name`, `game.scene.z`, and `game.scene.tint` for the current scene,
-or access them through an explicit Scene reference. A reference always targets
-its own scene, including outside the ambient scene context; removed references
-raise a runtime error. The former built-in dynamic `scene.name`, `scene.z`, and
-`scene.tint` registrations are removed without aliases. Generic custom
-`scene.*` context variables remain supported, but the old names no longer update
-engine state.
+Access `name`, `z`, and `tint` through a Scene reference. A reference always
+targets its own scene; removed references raise a runtime error.
 
 Camera access also uses the Scene receiver: writable `cameraX:float` and
 `cameraY:float` properties, `setCameraPosition(x:float, y:float)`, and
 `cameraFollow(entityId:int)`. For example, use
-`game.scene.setCameraPosition 400.0 240.0` or call the same method on an explicit
-reference. Writing either coordinate preserves the other coordinate and stops
+`target.setCameraPosition 400.0 240.0`. Writing either coordinate preserves the other coordinate and stops
 following; setting both coordinates also stops following. Following updates the
 camera position during scene updates. A missing or removed entity stops
 following without resetting the last position.
 
-The former `scene.camera.x/y` dynamic variables and
-`scene.camera.setPosition/follow` functions are removed without aliases. Camera
-operations target the receiver's Scene. Outside a scene context, `game.scene`
-still faults; removed references raise the ordinary unavailable-field-storage
-error for source-owned Scene fields and camera members. Camera rendering and
-view-entry/view-exit behavior are unchanged.
+Camera operations target the receiver's Scene. Removed references raise a
+runtime error.
 
 Tile-map dimensions use `present tileMapWidth:int` and `tileMapHeight:int`
 fields for counts in tiles, with read-only `tileMapWidthInPixels:int` and
 `tileMapHeightInPixels:int` properties for pixel dimensions. They start at zero
-and target their own Scene independently of ambient context. The former
-`scene.tilemap.width/height` and `scene.tilemap.width.pixel/height.pixel` dynamic
-registrations are removed without aliases; generic custom Scene context remains
-separate.
+and target their own Scene.
 
 Native dimension getters and map loading use the same source state. Native
 hosts resize layer storage through `Scene::setTileMapSize(width, height)` and
@@ -4285,26 +4268,22 @@ alone do not resize tile arrays. Cell sizes remain private source fields.
 Map loading, tile IDs/masks, animations, texture ownership, and physics retain
 their existing native contracts.
 
-Scene lifecycle callbacks use source `onUpdate(callback:game.SceneCallback)` and
-`onPostUpdate(callback:game.SceneCallback)` methods. They replace ordinary
-private source callback fields; the canonical SceneCallback declaration is
-shared with scene creation. Selective hosts loading Scene declarations must
-include that signature source.
+Scene lifecycle handlers use `onUpdate(callback:Scene.UpdateCallback)` and
+`onPostUpdate(callback:Scene.UpdateCallback)`. Each message receives the Scene
+being updated as its invocation receiver.
 
 Native hosts can keep using `Scene::setOnUpdate`, `clearUpdate`,
 `getOnUpdateCallback`, `setOnPostUpdateCallback`, `clearPostUpdateCallback`, and
-`getOnPostUpdateCallback`. They use the same source state; empty callbacks are
-disabled and native getters return an empty `ClosureRef`. Generated callers use
+`getOnPostUpdateCallback`. Empty callbacks disable the notification, and native
+getters return an empty `ClosureRef`. Generated callers use
 `Scene::invokeOnUpdate(machine, callback)` and
-`invokeOnPostUpdate(machine, callback)`.
+`invokeOnPostUpdate(machine, callback)` with `Scene_UpdateCallback` values.
+Nonempty closures must be compatible Scene messages; ordinary delegates and
+free functions are not implicitly converted.
 
-Registration does not select a Scene or retain its caller VM. Scene updates
-execute callbacks on Game's host VM through the existing context-selection
-path. Pre-update precedes entity updates; post-update follows entities,
-physics, camera, and layer ordering, before the
-frame increment. The former native pre-update getter incorrectly read the
-post-update slot; this is corrected. Active callback references survive
-replacement, and native Scene removal clears stored callbacks/captures.
+Pre-update handlers run before the scene's entities update; post-update handlers
+run after the scene finishes updating. Active handlers finish normally when
+their registration changes. Removing the Scene releases its handlers and captures.
 See [Scene lifecycle callbacks](nomad-game.md#scene-lifecycle-callbacks).
 
 Entity update registration uses the source
@@ -4318,22 +4297,11 @@ compatible message values, not ordinary parameterless delegates or free function
 whose first parameter happens to be an Entity. Invalid replacement leaves the
 currently stored handler unchanged.
 
-The source `game.entity` function returns the current Entity reference and raises
-`There is no current entity` when no entity is selected. Native hosts can use
-`Game::entity(machine)`, and generated callers use
-`gameHub::invokeEntity(machine)`. Like `game.scene`, the accessor does not select
-or change execution context and requires the source declarations and an active
-native Game hub.
-
-Registration does not retain its caller VM. Entity updates invoke the active
-message on the host VM with the updated Entity as its explicit invocation
-receiver, between before-update and after-update systems, in the
-receiving Entity's scene/entity context. Paused entities are skipped by Scene
-updates. Callback replacement affects later updates; replacement by a
-before-update system affects that same update. Active callbacks remain retained
-through self-replacement, and Entity removal releases stored captures. If the
-native Entity is removed during its message, the existing reference-validity
-check prevents later update phases from using the removed native receiver.
+Entity update messages receive the updated Entity as their invocation receiver.
+Paused entities are skipped. A running handler finishes normally when it changes
+its own registration; the new handler runs on the next update. Entity removal
+releases stored captures. Removing an Entity during its handler stops that update
+with an unavailable-Entity error.
 See [Entity update callbacks](nomad-game.md#entity-update-callbacks).
 
 `game.select` and `Scene.select` accept the source
@@ -4479,35 +4447,28 @@ These are ordinary Nomad functions and constants: compile the game module
 sources before invoking them. The former native global `rgb` and `rgba`
 functions are removed; use `color.rgb` and `color.rgba`.
 
-`game.createScene` and `game.createSceneThen` are declared in the source `game`
-hub and use `game.SceneCallback`, a zero-argument, void signature shared by the
-initializer and post-create callback. They return the allocated scene ID
-immediately; creation and callback execution remain queued. Both callbacks run
-in the new scene's context on Game's host VM, with the initializer first.
-An empty initializer raises `Scene initializer is unbound`; an empty post-create
-callback is allowed.
+`game.createScene` and `game.createSceneThen` accept `Scene.CreationMessage`
+handlers. They return the allocated scene ID immediately; creation and handler
+execution are queued. The initializer receives the new Scene as `this`, followed
+by the optional completion message on that same Scene.
+An empty initializer raises `Scene initializer is unbound`; an empty completion
+message is allowed.
 
-The existing queue owns the callback closures without retaining the caller VM.
-Native hosts can keep using `Game::createScene(name, initializer, postCreate)`;
-the generated `gameHub::invokeCreateScene(machine, initializer)` invokes the
-source convenience function after compilation. The former native
-`Game::createScene(machine, initializer)` convenience overload is removed.
-The VM-taking callback-capable methods remain available for the Game hub binding.
+Native hosts use `Game::createScene(name, initializer, postCreate)` with compatible
+closure handles. Generated callers pass `Scene_CreationMessage` values to
+`gameHub::invokeCreateScene(machine, initializer)` or
+`invokeCreateSceneThen(machine, initializer, postCreate)`.
 
-`game.createSceneByName` and `game.createSceneByNameThen` are also source-declared.
-They retain exact native script-function lookup, existing overload selection,
-and the supplied name as the scene name. The latter accepts `game.SceneCallback`
-for its optional post-create action; it is queued after initialization in the
-same scene context. These functions do not use signature-filtered discovery.
-Missing exact names log `Function for scene '<name>' not found` and raise a
-runtime error, rather than continuing with an unset result. Compile and bind
-the game declarations before calling them; no additional Game or caller VM is
-retained.
+`game.createSceneByName` and `game.createSceneByNameThen` resolve a void script
+function taking exactly one Scene argument. Overloads are selected by that
+signature. The supplied name becomes the scene's name. Optional completion
+handlers use `Scene.CreationMessage`.
+Missing or incompatible initializer names are logged and raise a runtime error
+before creation is queued.
 
-Generated hosts use `gameHub::invokeCreateSceneByName(machine, name)` for the
-name-based convenience call. The former native
-`Game::createSceneByName(machine, name)` method is removed; the callback-capable
-native entry point remains available.
+Generated hosts use `gameHub::invokeCreateSceneByName(machine, name)` or
+`invokeCreateSceneByNameThen(machine, name, postCreate)` after compiling and
+binding the game declarations.
 
 `game.isInScene` is a parameterless bool function declared in the source `game`
 hub. It uses the existing Game scene context, including when called through
@@ -4770,38 +4731,30 @@ always refresh. Move and stop cancel active move-to motion, while velocity sette
 do not. The destination, speed, and retained arrival callback are not cleared by
 cancellation.
 
-Move-to setup and steering execute Nomad methods through the host VM.
-`Entity::update` keeps the inactive-request gate and runs steering after the
-existing update systems/callbacks. Arrival callbacks are stored as
-`game.EntityCallback` delegates. Completion clears the active movement before
-dispatch but retains the callback and its captures until replacement or entity
-destruction. A callback can start a new movement without the previous completion
-overwriting it.
+Arrival handlers use `Entity.ArrivalMessage`. Each invocation receives the
+arriving Entity as `this`; other captured values remain available.
+Completion stops the active movement before calling the handler, which can
+start another request. The handler and its captures remain retained until
+replacement or Entity removal.
 
-Native `Entity::moveTo` overloads accept an optional `ClosureRef`; the callable-ID
-overloads are removed. Create a closure with `machine.createClosure(runtime, id)`
-when starting from a compiled function ID. The legacy context `moveTo` and
-`moveToThen` entry points retain their coordinate forms. Frame scheduling and dispatch still use
-the arriving entity's game VM, scene/entity context, and cleared `other`
-selection, while preserving the callback's lexical captures. Callback failures
-propagate without automatically retrying the completed request.
+Native `Entity::moveTo` overloads accept an optional `ClosureRef` containing a
+compatible arrival message. An empty handle disables the notification.
+Ordinary delegates and free functions are not implicitly rebound; an invalid
+handler leaves the existing movement request unchanged.
+Callback failures propagate without automatically retrying the completed request.
 
 The generated `invokeMoveTo(machine, ...)` overloads accept coordinates or a
 generated PointF and a speed, without a callback.
 `invokeMoveToThen(machine, ...)` accepts the same destinations and speed followed
-by a `game_EntityCallback` value. The reusable source delegate is named
-`game.EntityCallback`; the former `game.EntityArrival` name is removed.
-The former private `beginMoveTo` method and generated
-`invokeBeginMoveTo` API are removed. Native movement forwarders use the same
-source implementation. See [entity movement](nomad-game.md#entity-movement) for
-typed and legacy context calls.
+by an `Entity_ArrivalMessage` value.
+See [entity movement](nomad-game.md#entity-movement) for typed and legacy context
+calls.
 
 `invokeAdvanceMovement(machine, framesPerSecond)` exposes private steering to
 trusted hosts. Steering
-returns the completed delegate, or an empty delegate when no callback is due;
-it does not invoke the callback. A default-unbound delegate also represents no
-callback. Use the native `Entity::moveTo`/`update` APIs for scene-created entities
-when game-context dispatch is required.
+returns the completed arrival message, or an empty message when no handler is
+due; it does not invoke the handler. Use native `Entity::moveTo`/`update` for
+scene-created entities so arrival notifications run as part of their updates.
 
 The same generated handle exposes stored `paused`/`speed` fields and the Nomad
 `invokePause(machine)`/`invokeUnpause(machine)` methods. Native `Entity::setPause` and generated

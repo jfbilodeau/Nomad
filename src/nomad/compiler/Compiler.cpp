@@ -480,7 +480,10 @@ NomadString Compiler::resolveDeclarationName(const NomadString& name, const Scri
 
 IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const ScriptCallableBase* function) const {
     const auto name = resolveDeclarationName(sourceName, function);
-    if (getDeclaringType(function) != nullptr) {
+    if (
+        (name == "this" || name.starts_with("this.")) &&
+        (getDeclaringType(function) != nullptr || getReceiverType(function) != nullptr)
+    ) {
         if (name == "this") return function->getReceiverType() != nullptr ? IdentifierType::Receiver :
             (function->getParameterId(name) != NOMAD_INVALID_ID ? IdentifierType::Parameter : IdentifierType::Unknown);
         if (name.starts_with("this.")) return IdentifierType::Unknown;
@@ -539,7 +542,10 @@ IdentifierType Compiler::getIdentifierType(const NomadString& sourceName, const 
 
 void Compiler::getIdentifierDefinition(const NomadString& sourceName, const ScriptCallableBase* function, IdentifierDefinition& definition) const {
     const auto name = resolveDeclarationName(sourceName, function);
-    if (getDeclaringType(function) != nullptr) {
+    if (
+        (name == "this" || name.starts_with("this.")) &&
+        (getDeclaringType(function) != nullptr || getReceiverType(function) != nullptr)
+    ) {
         const auto* receiverType = getReceiverType(function);
         if (name == "this") {
             definition.identifierType = function->getReceiverType() != nullptr ? IdentifierType::Receiver :

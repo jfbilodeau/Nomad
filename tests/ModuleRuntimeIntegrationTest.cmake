@@ -419,16 +419,14 @@ end
 nomadRunTestCommand("Construct source Entity state before queued initialization"
     COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STATE_COMPLETE")
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
-fun steeringArrival
+fun initializeMovingEntity entity:Entity
+    entity.moveToThen 4.0 6.0 150.0 then
     assert this.x == 4.0
     assert this.y == 6.0
     assert this.velocity.x == 0.0
     assert this.velocity.y == 0.0
     print "ENTITY_SOURCE_STEERING_COMPLETE"
     system.exit
-end
-fun initializeMovingEntity entity:Entity
-    this.moveToThen 4.0 6.0 150.0 steeringArrival
 end
 game.createScene fun
     this.createEntityByName "initializeMovingEntity" 1.0 2.0 0

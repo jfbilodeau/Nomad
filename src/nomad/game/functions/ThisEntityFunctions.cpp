@@ -54,6 +54,57 @@ void Game::initThisEntityFontFunctions() {
 #include <nomad/game/functions/_EntityFontFunctions.inl>
 }
 
+void Game::initThisEntityMovementFunctions() {
+    const auto* arrivalType = m_runtime->getTypeByName("Entity.ArrivalMessage");
+    if (arrivalType == nullptr) {
+        throw GameException("Entity movement functions require Entity.ArrivalMessage");
+    }
+
+    BEGIN_ENTITY_FUNCTION(moveTo)
+        [this, ENTITY_FUNCTION_NAME](const VirtualMachine* interpreter) {
+            const auto x = interpreter->getFloatParameter(0);
+            const auto y = interpreter->getFloatParameter(1);
+            const auto speed = interpreter->getFloatParameter(2);
+
+            BEGIN_ENTITY_BLOCK()
+
+            entity->moveTo(x, y, speed);
+
+            END_ENTITY_BLOCK()
+        },
+        {
+            defParameter("x", m_runtime->getFloatType(), NomadParamDoc("Destination x coordinate.")),
+            defParameter("y", m_runtime->getFloatType(), NomadParamDoc("Destination y coordinate.")),
+            defParameter("speed", m_runtime->getFloatType(), NomadParamDoc("Movement speed in pixels per second."))
+        },
+        m_runtime->getVoidType(),
+        NomadDoc("Moves this entity to a destination.")
+    END_ENTITY_FUNCTION()
+
+    BEGIN_ENTITY_FUNCTION(moveToThen)
+        [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
+            const auto x = interpreter->getFloatParameter(0);
+            const auto y = interpreter->getFloatParameter(1);
+            const auto speed = interpreter->getFloatParameter(2);
+            const auto closure = ClosureRef(interpreter->getParameter(3).asObject<Closure>());
+
+            BEGIN_ENTITY_BLOCK()
+
+            entity->moveTo(x, y, speed, closure);
+
+            END_ENTITY_BLOCK()
+        },
+        {
+            defParameter("x", m_runtime->getFloatType(), NomadParamDoc("Destination x coordinate.")),
+            defParameter("y", m_runtime->getFloatType(), NomadParamDoc("Destination y coordinate.")),
+            defParameter("speed", m_runtime->getFloatType(), NomadParamDoc("Movement speed in pixels per second.")),
+            defParameter("callback", arrivalType, NomadParamDoc("Message invoked with the arriving entity as this."))
+        },
+        m_runtime->getVoidType(),
+        NomadDoc("Moves this entity to a destination and calls a handler on arrival.")
+    END_ENTITY_FUNCTION()
+}
+
 void Game::initThisEntityFunctions() {
     log::debug("Initializing this entity functions");
 
