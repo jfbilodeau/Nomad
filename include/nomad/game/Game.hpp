@@ -52,9 +52,7 @@ namespace generated::game {
 class Audio;
 class Font;
 class Image;
-class Entity;
-class Scene;
-class game_SceneCallback;
+class Scene_CreationMessage;
 class game_SelectPredicate;
 }
 
@@ -183,6 +181,7 @@ public:
 
     [[nodiscard]] CallableId getFunctionId(const NomadString& functionName) const;
     [[nodiscard]] CallableId getEntityInitializerId(const NomadString& functionName) const;
+    [[nodiscard]] CallableId getSceneInitializerId(const NomadString& functionName) const;
     void executeFunction(CallableId functionId, Scene* scene, Entity* thisEntity, Entity* otherEntity = nullptr);
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args);
@@ -204,12 +203,12 @@ public:
     [[nodiscard]] NomadInteger createSceneByNameThen(
         VirtualMachine& machine,
         const NomadString& functionName,
-        const generated::game::game_SceneCallback& postCreateFunction
+        const generated::game::Scene_CreationMessage& postCreateFunction
     );
     [[nodiscard]] NomadInteger createSceneThen(
         VirtualMachine& machine,
-        const generated::game::game_SceneCallback& function,
-        const generated::game::game_SceneCallback& postCreateFunction
+        const generated::game::Scene_CreationMessage& function,
+        const generated::game::Scene_CreationMessage& postCreateFunction
     );
     void removeScene(const Scene* scene);
     [[nodiscard]] Scene* getSceneById(NomadId id) const;
@@ -246,9 +245,7 @@ public:
 
     [[nodiscard]] GameExecutionContext* getCurrentContext();
     [[nodiscard]] const GameExecutionContext* getCurrentContext() const;
-    [[nodiscard]] generated::game::Entity entity(VirtualMachine& machine);
     [[nodiscard]] bool isInScene(VirtualMachine& machine) const;
-    [[nodiscard]] generated::game::Scene scene(VirtualMachine& machine);
 
     void setLanguage(const NomadString& languageCode);
     [[nodiscard]] const NomadString& getLanguage() const;

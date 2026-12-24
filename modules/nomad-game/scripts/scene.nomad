@@ -1,6 +1,12 @@
 ## A reference to an existing scene.
 ## References become unavailable when the scene is removed.
 open class Scene
+    ## A creation callback invoked with the newly created scene as this.
+    message CreationMessage
+
+    ## An update callback invoked with the scene being updated as this.
+    message UpdateCallback
+
     ## The ID assigned to this scene when it was created.
     present id = system.INVALID_ID
 
@@ -22,8 +28,8 @@ open class Scene
     private cameraFollowEntityId = system.INVALID_ID
     private cameraXValue = 0.0
     private cameraYValue = 0.0
-    private onPostUpdateCallback = game.SceneCallback.empty
-    private onUpdateCallback = game.SceneCallback.empty
+    private onPostUpdateCallback:Scene.UpdateCallback
+    private onUpdateCallback:Scene.UpdateCallback
     private tileHeight = 0
     private tileWidth = 0
 
@@ -154,16 +160,16 @@ open class Scene
     ## Replaces the callback run after this scene's entities, physics, camera updates, and layer ordering.
     ## It runs on Game's host VM in this scene's context, before the frame number increments.
     ## ---
-    ## - callback: A parameterless void callback. An empty callback disables this notification.
-    fun onPostUpdate callback:game.SceneCallback
+    ## - callback: A parameterless void message receiving this scene as this. An empty value disables this notification.
+    fun onPostUpdate callback:Scene.UpdateCallback
         this.onPostUpdateCallback = callback
     end
 
     ## Replaces the callback run before this scene's entities update.
     ## It runs on Game's host VM in this scene's context, without a current entity.
     ## ---
-    ## - callback: A parameterless void callback. An empty callback disables this notification.
-    fun onUpdate callback:game.SceneCallback
+    ## - callback: A parameterless void message receiving this scene as this. An empty value disables this notification.
+    fun onUpdate callback:Scene.UpdateCallback
         this.onUpdateCallback = callback
     end
 

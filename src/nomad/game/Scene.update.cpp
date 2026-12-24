@@ -24,7 +24,11 @@ void Scene::update(Game* game) {
     const auto closure = getOnUpdateCallback();
 
     if (closure != nullptr) {
-        game->executeFunction(closure.get(), this, nullptr);
+        const auto updateReceiver = m_sceneObject;
+        RuntimeValue receiver;
+        receiver.setObjectValue(updateReceiver.get());
+        game->executeFunction(closure.get(), this, nullptr, {}, {receiver});
+        (void)updateReceiver->getScene();
     }
 
     for (const auto& entity : m_entities) {
@@ -66,7 +70,11 @@ void Scene::update(Game* game) {
     const auto postUpdateClosure = getOnPostUpdateCallback();
 
     if (postUpdateClosure != nullptr) {
-        game->executeFunction(postUpdateClosure.get(), this, nullptr);
+        const auto updateReceiver = m_sceneObject;
+        RuntimeValue receiver;
+        receiver.setObjectValue(updateReceiver.get());
+        game->executeFunction(postUpdateClosure.get(), this, nullptr, {}, {receiver});
+        (void)updateReceiver->getScene();
     }
 
     // Increment frame number

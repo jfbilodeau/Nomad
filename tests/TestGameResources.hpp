@@ -82,12 +82,6 @@ inline void compileGameResources(Runtime& runtime) {
         });
     }
 
-    if (runtime.getTypeByName("game.SceneCallback") != nullptr) {
-        std::erase_if(sources.sources, [](const auto& source) {
-            return source.scriptName == "$game.sceneCallback";
-        });
-    }
-
     if (runtime.getTypeByName("Scene") != nullptr) {
         std::erase_if(sources.sources, [](const auto& source) {
             return source.scriptName == "$game.scene";

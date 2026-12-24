@@ -11,6 +11,7 @@
 #include <nomad/game/PhysicsBody.hpp>
 #include <nomad/game/PhysicsWorld.hpp>
 #include <nomad/game/Scene.hpp>
+#include <nomad/game/SceneObject.hpp>
 #include <nomad/game/VariablePersistence.hpp>
 #include <nomad/game/WindowObject.hpp>
 
@@ -798,6 +799,29 @@ CallableId Game::getEntityInitializerId(const NomadString& functionName) const {
         function->getCallbackReceiverType() != nullptr ||
         function->getParameterCount() != 1 ||
         function->getParameterType(0) != entityType ||
+        function->getReturnType() != m_runtime->getVoidType()
+    ) {
+        return CallableId::INVALID;
+    }
+
+    return function->getId();
+}
+
+CallableId Game::getSceneInitializerId(const NomadString& functionName) const {
+    const auto* sceneType = m_runtime->getTypeByName("Scene");
+    if (sceneType == nullptr) {
+        return CallableId::INVALID;
+    }
+
+    const auto resolution = m_runtime->resolveFunction(functionName, {sceneType});
+    const auto* function = resolution.isResolved() ? m_runtime->getScriptFunction(resolution.id) : nullptr;
+    if (
+        function == nullptr ||
+        !function->isCompiled() ||
+        function->getCaptureCount() != 0 ||
+        function->getCallbackReceiverType() != nullptr ||
+        function->getParameterCount() != 1 ||
+        function->getParameterType(0) != sceneType ||
         function->getReturnType() != m_runtime->getVoidType()
     ) {
         return CallableId::INVALID;
@@ -1653,14 +1677,24 @@ bool Game::processGameEventCreateScene(const GameEventCreateScene &event) {
 
     m_scenes.push_back(std::move(scene));
 
+    const SceneObjectRef createdScene(scenePtr->getSceneObject());
+    RuntimeValue sceneValue;
+    sceneValue.setObjectValue(createdScene.get());
+    const std::vector arguments{sceneValue};
     if (event.initClosure != nullptr) {
-        executeFunction(event.initClosure.get(), scenePtr, nullptr);
+        executeFunction(event.initClosure.get(), scenePtr, nullptr, {}, arguments);
     } else {
         log::error("No init function for scene " + toString(event.sceneId));
     }
 
     if (event.postCreateClosure != nullptr) {
-        executeFunction(event.postCreateClosure.get(), scenePtr, nullptr);
+        executeFunction(
+            event.postCreateClosure.get(),
+            &createdScene->getScene(),
+            nullptr,
+            {},
+            arguments
+        );
     }
 
     return true;

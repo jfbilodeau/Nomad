@@ -252,7 +252,7 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
     const TestDirectory directory("nomad_source_scene_interface");
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
-        "fun captureCurrentScene\nreturn game.scene\nend\n"
+        "fun captureScene target:Scene\nreturn target\nend\n"
         "fun pauseScene target:Scene\ntarget.pauseAll\nend\n"
     );
     selectDummyDrivers();
@@ -281,41 +281,37 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
     BOOST_REQUIRE(gameHub != nullptr);
     BOOST_TEST(gameHub->getMember("Scene") == nullptr);
     BOOST_TEST(gameHub->getMember("Entity") == nullptr);
+    BOOST_TEST(gameHub->getMember("entity") == nullptr);
+    BOOST_TEST(gameHub->getMember("scene") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.entity") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("game.scene") == nullptr);
+    BOOST_TEST(runtime.getTypeByName("game.SceneCallback") == nullptr);
     BOOST_TEST(type->getDocumentation() ==
         "A reference to an existing scene.\nReferences become unavailable when the scene is removed.");
     const auto* createEntity = type->getMethod("createEntity");
     BOOST_REQUIRE(createEntity != nullptr);
     BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("Entity.CreationMessage"));
-    const auto* accessor = runtime.getNativeFunction("game.scene");
-    BOOST_REQUIRE(accessor != nullptr);
-    BOOST_TEST(accessor->getReturnType() == type);
     runtime.initializeScripts();
     auto& machine = *host->getVirtualMachine();
     auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
     auto& game = hub.getNative();
     game.setVirtualMachine(machine);
-    const generated::game::gameHub bindings(machine);
     const Interpreter interpreter(machine);
-    const auto capture = runtime.getScriptFunctionId("captureCurrentScene");
-    BOOST_CHECK_EXCEPTION(
-        (void)interpreter.runFunction(capture, {}),
-        NomadException,
-        [](const NomadException& error) {
-            return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
-        }
-    );
+    const auto capture = runtime.getScriptFunctionId("captureScene");
     {
         Scene first(&game, 1);
         Scene second(&game, 2);
         first.addEntity(std::make_unique<Entity>(first, game.getEntityVariables(), 1, 0.0, 0.0, 0));
         second.addEntity(std::make_unique<Entity>(second, game.getEntityVariables(), 1, 0.0, 0.0, 0));
         game.getCurrentContext()->reset(&first, nullptr);
-        const auto reference = interpreter.runFunction(capture, {});
-        auto alias = bindings.invokeScene(machine);
+        const generated::game::Scene firstHandle(machine, first.getSceneObject());
+        const auto argument = firstHandle.toValue(machine);
+        const auto reference = interpreter.runFunction(capture, {&argument, 1});
+        auto alias = firstHandle;
         BOOST_TEST(reference.getValue().getObjectValue() == first.getSceneObject());
         BOOST_TEST(alias.getObject() == reference.getValue().getObjectValue());
         game.getCurrentContext()->reset(&second, nullptr);
-        const auto other = bindings.invokeScene(machine);
+        const generated::game::Scene other(machine, second.getSceneObject());
         BOOST_TEST(other.getObject() == second.getSceneObject());
         BOOST_TEST(other.getObject() != alias.getObject());
         alias.invokePauseAll(machine);
@@ -332,7 +328,6 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
     host->requestExit();
     BOOST_TEST(host->pollExit());
     hub.shutdown();
-    BOOST_CHECK_THROW((void)bindings.invokeScene(machine), NomadException);
 }
 
 BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_target_their_receiver) {
@@ -348,7 +343,7 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         "assert tintSnapshot.value == 0x11223344\nassert target.tint.value == 0x55223344\n"
         "scene.name = \"custom context value\"\n"
         "assert scene.name == \"custom context value\"\nassert target.name == \"compiled scene\"\nend\n"
-        "fun readCurrentSceneOrder\nreturn game.scene.z\nend\n"
+        "fun readSceneOrder target:Scene\nreturn target.z\nend\n"
     );
     selectDummyDrivers();
     const auto host = createGameHost(directory);
@@ -391,6 +386,8 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         first->setTint(Color{Rgba{0x89abcdef}});
         InterpreterContext context(interpreter);
         context.setVariable("target", runtime.getTypeByName("Scene"), reference.getValue());
+        const auto otherReference = generated::game::Scene(machine, second.getSceneObject()).toValue(machine);
+        context.setVariable("other", runtime.getTypeByName("Scene"), otherReference.getValue());
         BOOST_REQUIRE(interpreter.execute("target.name", context));
         BOOST_TEST(context.getResult()->getValue().getStringValue() == "native update");
         BOOST_REQUIRE(interpreter.execute("target.z", context));
@@ -401,12 +398,12 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         BOOST_TEST(first->getTint().rgba == 0x8955cdefU);
         BOOST_REQUIRE(interpreter.execute("target.name = \"\"", context));
         BOOST_TEST(first->getName().empty());
-        BOOST_REQUIRE(interpreter.execute("game.scene.name", context));
+        BOOST_REQUIRE(interpreter.execute("other.name", context));
         BOOST_TEST(context.getResult()->getValue().getStringValue() == "ambient scene");
-        BOOST_REQUIRE(interpreter.execute("game.scene.z = 5", context));
+        BOOST_REQUIRE(interpreter.execute("other.z = 5", context));
         BOOST_TEST(second.getZ() == 5);
         BOOST_TEST(first->getZ() == -23);
-        BOOST_REQUIRE(interpreter.execute("game.scene.tint = new Color (color.rgba 1 2 3 4)", context));
+        BOOST_REQUIRE(interpreter.execute("other.tint = new Color (color.rgba 1 2 3 4)", context));
         BOOST_TEST(second.getTint().rgba == 0x01020304U);
         target.setTint(machine, generated::game::Color::create(machine, -1));
         BOOST_TEST(target.getTint(machine).getValue(machine) == 0xffffffff);
@@ -425,13 +422,10 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         target.setZ(machine, std::numeric_limits<NomadInteger>::max());
         BOOST_TEST(target.getZ(machine) == std::numeric_limits<NomadInteger>::max());
         game.getCurrentContext()->reset(nullptr, nullptr);
-        BOOST_CHECK_EXCEPTION(
-            (void)interpreter.runFunction(runtime.getScriptFunctionId("readCurrentSceneOrder"), {}),
-            NomadException,
-            [](const NomadException& error) {
-                return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
-            }
-        );
+        BOOST_TEST(interpreter.runFunction(
+            runtime.getScriptFunctionId("readSceneOrder"),
+            {&reference, 1}
+        ).getValue().getIntegerValue() == std::numeric_limits<NomadInteger>::max());
         BOOST_TEST(target.getName(machine).empty());
         first.reset();
         BOOST_CHECK_THROW((void)target.getName(machine), NomadException);
@@ -479,7 +473,7 @@ BOOST_AUTO_TEST_CASE(source_scene_tilemap_dimensions_share_loading_storage_and_r
         "assert target.tileMapWidthInPixels == 6\nassert target.tileMapHeightInPixels == 2\n"
         "scene.tilemap.width = 999\nassert scene.tilemap.width == 999\n"
         "assert target.tileMapWidth == 3\nend\n"
-        "fun currentMapPixelWidth\nreturn game.scene.tileMapWidthInPixels\nend\n"
+        "fun mapPixelWidth target:Scene\nreturn target.tileMapWidthInPixels\nend\n"
     );
     selectDummyDrivers();
     const auto host = createGameHost(directory, NomadConfiguration::parse(
@@ -584,22 +578,21 @@ BOOST_AUTO_TEST_CASE(source_scene_tilemap_dimensions_share_loading_storage_and_r
 
         InterpreterContext context(interpreter);
         context.setVariable("target", runtime.getTypeByName("Scene"), reference.getValue());
+        const auto otherReference = generated::game::Scene(machine, second.getSceneObject()).toValue(machine);
+        context.setVariable("other", runtime.getTypeByName("Scene"), otherReference.getValue());
         BOOST_REQUIRE(interpreter.execute("target.tileMapHeightInPixels", context));
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 6);
-        BOOST_REQUIRE(interpreter.execute("game.scene.tileMapWidth", context));
+        BOOST_REQUIRE(interpreter.execute("other.tileMapWidth", context));
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 0);
         BOOST_TEST(!interpreter.execute("target.tileMapWidth = 9", context));
         BOOST_REQUIRE(context.getFirstError().has_value());
         BOOST_TEST(context.getFirstError()->message.find("Cannot assign to present field") != NomadString::npos);
         BOOST_TEST(!interpreter.execute("target.tileMapWidthInPixels = 9", context));
         game.getCurrentContext()->reset(nullptr, nullptr);
-        BOOST_CHECK_EXCEPTION(
-            (void)interpreter.runFunction(runtime.getScriptFunctionId("currentMapPixelWidth"), {}),
-            NomadException,
-            [](const NomadException& error) {
-                return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
-            }
-        );
+        BOOST_TEST(interpreter.runFunction(
+            runtime.getScriptFunctionId("mapPixelWidth"),
+            {&reference, 1}
+        ).getValue().getIntegerValue() == 2);
         BOOST_TEST(target.getTileMapWidth(machine) == 2);
         first.reset();
         BOOST_CHECK_THROW((void)target.getTileMapWidth(machine), NomadException);
@@ -622,7 +615,7 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
         "assert target.cameraX == 12.5\nassert target.cameraY == 13.5\nend\n"
         "fun followSceneCamera target:Scene\ntarget.cameraFollow 17\nend\n"
         "fun stopFollowingSceneCamera target:Scene\ntarget.cameraFollow system.INVALID_ID\nend\n"
-        "fun readCurrentCameraX\nreturn game.scene.cameraX\nend\n"
+        "fun readCameraX target:Scene\nreturn target.cameraX\nend\n"
     );
     selectDummyDrivers();
     const auto host = createGameHost(directory);
@@ -745,19 +738,18 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
         BOOST_TEST(first->getCameraY() == 110.0f);
 
         game.getCurrentContext()->reset(&second, nullptr);
-        BOOST_REQUIRE(interpreter.execute("game.scene.cameraX", context));
+        const auto otherReference = generated::game::Scene(machine, second.getSceneObject()).toValue(machine);
+        context.setVariable("other", runtime.getTypeByName("Scene"), otherReference.getValue());
+        BOOST_REQUIRE(interpreter.execute("other.cameraX", context));
         BOOST_TEST(context.getResult()->getValue().getFloatValue() == 100.0f);
-        BOOST_REQUIRE(interpreter.execute("game.scene.cameraY = -44.5", context));
+        BOOST_REQUIRE(interpreter.execute("other.cameraY = -44.5", context));
         BOOST_TEST(second.getCameraY() == -44.5f);
         BOOST_TEST(first->getCameraY() == 110.0f);
         game.getCurrentContext()->reset(nullptr, nullptr);
-        BOOST_CHECK_EXCEPTION(
-            (void)interpreter.runFunction(runtime.getScriptFunctionId("readCurrentCameraX"), {}),
-            NomadException,
-            [](const NomadException& error) {
-                return NomadStringView(error.what()).find("There is no current scene") != NomadStringView::npos;
-            }
-        );
+        BOOST_TEST(interpreter.runFunction(
+            runtime.getScriptFunctionId("readCameraX"),
+            {&reference, 1}
+        ).getValue().getFloatValue() == 100.0f);
         BOOST_TEST(target.getCameraX(machine) == 100.0f);
         first.reset();
         BOOST_CHECK_THROW((void)target.getCameraX(machine), NomadException);

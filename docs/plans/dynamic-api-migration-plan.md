@@ -8700,6 +8700,68 @@ completion receivers as separate changes. Camera/collision, timers and systems
 also retain their current contracts until reviewed. Do not remove game.entity
 or ambient execution state while their remaining consumers still depend on it.
 
+##### Completed increment: root Entity/Scene and CreationMessage names
+
+The user moved Entity and Scene outside the game hub and renamed only the
+creation message. Earlier implementation records above retain their historical
+qualified names; the current public types are Entity, Scene,
+Entity.CreationMessage, and Entity.UpdateCallback.
+
+- Removed the outer game hub wrappers from both class declarations, preserving
+  their open-class, private-constructor, field, method, and lifetime contracts.
+  The former game.Entity/game.Scene type names and CreationCallback declaration
+  are removed without aliases.
+- Updated module return types and selection predicates, native type lookups,
+  object-script receiver mappings, generated handle references, consuming
+  scripts, and directly dependent fixtures. The game.entity/game.scene accessors
+  still belong to the game hub and return the root types.
+- The game.EntityCallback and game.SceneCallback ready-to-call delegate types
+  remain hub-scoped, and UpdateCallback keeps its existing name. No creation,
+  update, arrival, animation, Scene lifecycle, timer, collision, or context
+  behavior was intentionally changed.
+- Regenerated retained game bindings and editor grammar. Generated C++ handles
+  are now nomad::generated::game::Entity and Scene, with
+  Entity_CreationMessage for the creation signature. Native engine Entity/Scene
+  names are unchanged; dependent code keeps generated handles qualified.
+- Extended the existing startup/interface regression to verify root annotations,
+  selected creation receiver metadata, absent legacy aliases, and absence of
+  Entity/Scene class members from the game hub. Existing receiver, constructor,
+  queue, update, query, and source-only tests exercise the renamed contracts.
+- Updated source-injection fixtures to use the classes' new indentation.
+  Validation also exposed an early auto-static parser check while an overloaded
+  callback's receiver signature was still pending. Deferred that check until
+  the callback signature resolves, preserving ordinary lexical this assignment;
+  added a regular Nomad runtime regression rather than a game-specific rule.
+- Updated public game/embedding documentation and SDK guidance. No compatibility
+  shim, extra type, message runtime, VM instruction, or lifecycle redesign was
+  introduced.
+
+Validation:
+
+- The bindings CTest baseline passed on the clean starting revision before edits
+  or an explicit build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Focused root/alias/message/creation/update/query/source-only checks passed
+  10 cases / 416 assertions. The corrected constructor/storage/pending-receiver
+  rerun passed 6 cases / 239 assertions.
+- The regular Nomad runtime passed 149 cases / 668 expectations in both normal
+  and no-assertions modes, including the new pending receiver regression.
+- Nine affected CTests passed: language, bindings, remaining, game state,
+  game storage, game callbacks, compiler exports, LSP process, and packaged
+  automated graphical initialization.
+- Real package-smoke check and both runtime test modes passed 10 cases /
+  594 expectations each. Retained game bindings were current and exported
+  editor grammar was regenerated.
+- The full startup suite remains subject to its previously reported baseline
+  timeout; focused startup/interface checks passed. Strict documentation
+  validation remains blocked by the previously reported sandbox denial of
+  Python executable access and is not claimed passing.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this naming migration, then return to the separately gated arrival
+and animation-completion receiver discussion. Keep game.entity, game.scene, and
+other ambient context contracts until their remaining consumers are migrated.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

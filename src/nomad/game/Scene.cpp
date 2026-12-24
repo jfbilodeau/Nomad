@@ -57,7 +57,6 @@ Game* Scene::getGame() const {
 }
 
 SceneObject* Scene::getSceneObject() const {
-
     return m_sceneObject.get();
 }
 
@@ -817,7 +816,7 @@ void Scene::setOnUpdate(ClosureRef closure) {
     generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeOnUpdate(
         machine,
-        generated::game::game_SceneCallback(machine, std::move(closure))
+        generated::game::Scene_UpdateCallback(machine, std::move(closure))
     );
 }
 
@@ -841,7 +840,7 @@ void Scene::setOnPostUpdateCallback(ClosureRef closure) {
     generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeOnPostUpdate(
         machine,
-        generated::game::game_SceneCallback(machine, std::move(closure))
+        generated::game::Scene_UpdateCallback(machine, std::move(closure))
     );
 }
 

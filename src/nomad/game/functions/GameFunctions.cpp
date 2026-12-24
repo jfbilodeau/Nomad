@@ -7,7 +7,6 @@
 #include <nomad/game/EntitySelection.hpp>
 #include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
-#include <nomad/game/SceneObject.hpp>
 
 #include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
@@ -27,11 +26,12 @@ namespace nomad {
 NomadInteger Game::createSceneByNameThen(
     VirtualMachine& machine,
     const NomadString& functionName,
-    const generated::game::game_SceneCallback& postCreateFunction
+    const generated::game::Scene_CreationMessage& postCreateFunction
 ) {
-    const auto functionId = getFunctionId(functionName);
+    const auto functionId = getSceneInitializerId(functionName);
     if (functionId.isInvalid()) {
-        const auto message = "Function for scene '" + functionName + "' not found";
+        const auto message = "Scene initializer function '" + functionName +
+            "' not found or incompatible; expected a void function taking one Scene argument";
         log::error(message);
         machine.fault(message);
     }
@@ -43,8 +43,8 @@ NomadInteger Game::createSceneByNameThen(
 
 NomadInteger Game::createSceneThen(
     VirtualMachine& machine,
-    const generated::game::game_SceneCallback& function,
-    const generated::game::game_SceneCallback& postCreateFunction
+    const generated::game::Scene_CreationMessage& function,
+    const generated::game::Scene_CreationMessage& postCreateFunction
 ) {
     auto initClosure = function.getClosure();
     auto postCreateClosure = postCreateFunction.getClosure();
@@ -55,24 +55,6 @@ NomadInteger Game::createSceneThen(
     const auto& functionName = initClosure->getFunction()->getQualifiedName();
 
     return createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
-}
-
-generated::game::Entity Game::entity(VirtualMachine& machine) {
-    auto* currentEntity = getCurrentContext()->getThisEntity();
-    if (currentEntity == nullptr) {
-        machine.fault("There is no current entity");
-    }
-
-    return generated::game::Entity(machine, currentEntity->getEntityObject());
-}
-
-generated::game::Scene Game::scene(VirtualMachine& machine) {
-    auto* currentScene = getCurrentContext()->getScene();
-    if (currentScene == nullptr) {
-        machine.fault("There is no current scene");
-    }
-
-    return generated::game::Scene(machine, currentScene->getSceneObject());
 }
 
 Array1dObjectRef Game::select(

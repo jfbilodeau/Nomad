@@ -35,8 +35,7 @@ inline SourceBatch loadGameEntitySources(const bool includeFont = false, const b
             (!includeFont ||
                 (source.scriptName != "$game.color" &&
                     source.scriptName != "$game.font" && source.scriptName != "$game.game" &&
-                    source.scriptName != "$game.image" && source.scriptName != "$game.scene" &&
-                    source.scriptName != "$game.sceneCallback")) &&
+                    source.scriptName != "$game.image" && source.scriptName != "$game.scene")) &&
             (!includeAudio || source.scriptName != "$game.audio");
     });
 
@@ -69,12 +68,6 @@ inline void compileGameEntity(Runtime& runtime) {
     if (runtime.getTypeByName("game.SelectPredicate") != nullptr) {
         std::erase_if(sources.sources, [](const auto& source) {
             return source.scriptName == "$game.selectPredicate";
-        });
-    }
-
-    if (runtime.getTypeByName("game.SceneCallback") != nullptr) {
-        std::erase_if(sources.sources, [](const auto& source) {
-            return source.scriptName == "$game.sceneCallback";
         });
     }
 

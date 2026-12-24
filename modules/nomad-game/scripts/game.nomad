@@ -15,43 +15,39 @@ open hub game
     ## Creates a new scene.
     ## An unbound initializer raises a runtime error.
     ## ---
-    ## - function: Function that initializes the scene in its scene context.
+    ## - function: Message invoked with the newly created scene as this.
     ##
     ## The allocated scene ID. Creation and initialization are queued.
-    fun createScene function:game.SceneCallback
-        return game.createSceneThen function game.SceneCallback.empty
+    fun createScene function:Scene.CreationMessage
+        return game.createSceneThen function Scene.CreationMessage.empty
     end
 
     ## Creates a new scene using an exact script-function name.
-    ## Missing names are logged and raise a runtime error.
+    ## Missing or incompatible names are logged and raise a runtime error.
     ## ---
-    ## - functionName: Exact name of the function that initializes the scene.
+    ## - functionName: Exact name of a void script function taking one Scene argument.
     ##
     ## The allocated scene ID. Creation and initialization are queued.
     fun createSceneByName functionName:string
-        return game.createSceneByNameThen functionName game.SceneCallback.empty
+        return game.createSceneByNameThen functionName Scene.CreationMessage.empty
     end
 
     ## Creates a scene by name and executes a function after its initializer.
-    ## Missing initializer names are logged and raise a runtime error.
+    ## Missing or incompatible initializer names are logged and raise a runtime error.
     ## ---
-    ## - functionName: Exact name of the function that initializes the scene.
-    ## - postCreateFunction: Function to execute afterward in the same scene context. An empty callback is ignored.
+    ## - functionName: Exact name of a void script function taking one Scene argument.
+    ## - postCreateFunction: Message invoked afterward on the same scene. An empty value is ignored.
     ##
     ## The allocated scene ID. Creation and both callbacks are queued.
-    foreign fun createSceneByNameThen functionName:string postCreateFunction:game.SceneCallback return int
+    foreign fun createSceneByNameThen functionName:string postCreateFunction:Scene.CreationMessage return int
 
     ## Creates a scene and executes a function after its initializer.
     ## ---
-    ## - function: Function that initializes the scene in its scene context.
-    ## - postCreateFunction: Function to execute afterward in the same scene context. An empty callback is ignored.
+    ## - function: Message invoked with the newly created scene as this.
+    ## - postCreateFunction: Message invoked afterward on the same scene. An empty value is ignored.
     ##
     ## The allocated scene ID. Creation and both callbacks are queued.
-    foreign fun createSceneThen function:game.SceneCallback postCreateFunction:game.SceneCallback return int
-
-    ## Returns the current entity.
-    ## Raises a runtime error outside an entity context.
-    foreign fun entity return Entity
+    foreign fun createSceneThen function:Scene.CreationMessage postCreateFunction:Scene.CreationMessage return int
 
     ## Returns true if this function is executing in a scene.
     foreign fun isInScene return bool
@@ -79,10 +75,6 @@ open hub game
     ## An Image object. Each call loads a separate image,
     ## including repeated calls with the same name.
     foreign fun loadImage imageName:string return Image
-
-    ## Returns the current scene.
-    ## Raises a runtime error outside a scene context.
-    foreign fun scene return Scene
 
     ## Finds matching entities across every scene and layer.
     ## Candidates are snapshotted before predicates run, including the current entity if it matches.

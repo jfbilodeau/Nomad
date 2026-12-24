@@ -412,11 +412,9 @@ fun initializeEntity entity:Entity
     print "ENTITY_SOURCE_STATE_COMPLETE"
     system.exit
 end
-fun initializeScene
-    current = game.scene
-    current.createEntityByName "initializeEntity" 1.0 2.0 0
+game.createScene fun
+    this.createEntityByName "initializeEntity" 1.0 2.0 0
 end
-game.createScene initializeScene
 ]=])
 nomadRunTestCommand("Construct source Entity state before queued initialization"
     COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STATE_COMPLETE")
@@ -432,11 +430,9 @@ end
 fun initializeMovingEntity entity:Entity
     this.moveToThen 4.0 6.0 150.0 steeringArrival
 end
-fun initializeMovingScene
-    current = game.scene
-    current.createEntityByName "initializeMovingEntity" 1.0 2.0 0
+game.createScene fun
+    this.createEntityByName "initializeMovingEntity" 1.0 2.0 0
 end
-game.createScene initializeMovingScene
 ]=])
 nomadRunTestCommand("Steer through source Entity code and invoke the native arrival callback"
     COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "ENTITY_SOURCE_STEERING_COMPLETE")
