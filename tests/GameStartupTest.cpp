@@ -785,7 +785,9 @@ BOOST_AUTO_TEST_CASE(source_entity_update_callbacks_preserve_update_phases_and_h
     directory.write("scripts/main.nomad", R"nomad(
 fun installEntityUpdate target:game.Entity label:string
     target.onUpdate fun
-        assert game.entity.id == target.id
+        assert this.id == target.id
+        assert game.entity.id == this.id
+        this.name = label
         observeEntityPhase 2 label
     end
     label = "changed after registration"
@@ -800,7 +802,7 @@ fun currentEntityReference
     return game.entity
 end
 fun clearCurrentEntityUpdate
-    game.entity.onUpdate game.EntityCallback.empty
+    game.entity.onUpdate game.Entity.UpdateCallback.empty
 end
 )nomad");
     selectDummyDrivers();
@@ -843,7 +845,7 @@ end
     BOOST_REQUIRE(method != nullptr);
     BOOST_REQUIRE(method->asScriptMethod() != nullptr);
     BOOST_REQUIRE(method->getParameters().size() == 1U);
-    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("game.EntityCallback"));
+    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("game.Entity.UpdateCallback"));
     BOOST_TEST(runtime.getNativeFunctionId("this.onUpdate").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("other.onUpdate").isInvalid());
     runtime.initializeScripts();
@@ -901,6 +903,8 @@ end
         BOOST_TEST(secondEntity.getOnUpdate().get() == nullptr);
         first->update(&game);
         BOOST_TEST(updatedEntity->getX() == 1.0f);
+        BOOST_TEST(updatedEntity->getName() == "registration snapshot");
+        BOOST_TEST(secondEntity.getName() != "registration snapshot");
         expectedX = 1.0f;
         first->update(&game);
         BOOST_TEST(updatedEntity->getX() == 2.0f);
@@ -933,7 +937,7 @@ end
         }
 
         first.reset();
-        const generated::game::game_EntityCallback empty(*machine);
+        const generated::game::game_Entity_UpdateCallback empty(*machine);
         BOOST_CHECK_THROW(retained.invokeOnUpdate(*machine, empty), NomadException);
     }
 
@@ -956,7 +960,12 @@ fun installSceneLifecycle target:game.Scene label:string
     label = "changed after registration"
 end
 fun entityLifecycleStep
-    observeScenePhase 2 "entity"
+    return retainEntityLifecycleStep fun
+        observeScenePhase 2 "entity"
+    end
+end
+fun retainEntityLifecycleStep callback:game.Entity.UpdateCallback
+    return callback
 end
 fun disablePostLifecycle target:game.Scene
     target.onPostUpdate game.SceneCallback.empty
@@ -1042,10 +1051,10 @@ end
         updatedScene = first.get();
         updatedEntity = first->getEntityById(1);
         updatedEntity->setVelocity(1.0f, 0.0f);
-        updatedEntity->setOnUpdate(machine->createClosure(
-            &runtime,
-            runtime.getScriptFunctionId("entityLifecycleStep")
-        ));
+        const auto entityStep = Interpreter(*machine).runFunction(
+            runtime.getScriptFunctionId("entityLifecycleStep"), {}
+        );
+        updatedEntity->setOnUpdate(ClosureRef(entityStep.getValue().asObject<Closure>()));
         first->cameraStartFollowEntity(1);
         BOOST_TEST(first->getOnUpdateCallback().get() == nullptr);
         BOOST_TEST(first->getOnPostUpdateCallback().get() == nullptr);

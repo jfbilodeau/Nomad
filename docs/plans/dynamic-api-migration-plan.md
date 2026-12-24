@@ -8634,11 +8634,71 @@ Validation:
   No removed selector API was restored.
 - No manual gameplay validation, commit, or push was performed.
 
-Next: review this creation increment, then agree the receiver migration for
-Entity.onUpdate and the remaining Entity-owned callbacks. Keep ready-to-call
+The approved update-only message follow-up is completed below. Keep ready-to-call
 delegates where their closure contract is intended. Remove game.entity and
 ambient execution state only after their remaining consumers are migrated.
 Full callable class/method lowering remains separately gated and optional.
+
+##### Completed increment: selected-receiver Entity update messages
+
+The user selected a dedicated game.Entity.UpdateCallback message rather than
+renaming CreationCallback or changing other Entity callback contracts.
+
+- Added the source message declaration and typed private update-handler field.
+  Entity.onUpdate now accepts this parameterless void message; its this is the
+  entity being updated, not an implicitly captured registering receiver.
+  Ordinary local captures remain available after registration returns.
+- Native getter and setter share the source field through existing generated
+  bindings. Empty values disable only the handler, and the getter normalizes
+  them to an empty ClosureRef. Message validation rejects ordinary delegates or
+  free functions without replacing the existing stored handler; no implicit
+  receiver rebinding or compatibility shim was added.
+- Dispatch retains the selected handler and EntityObject, supplies that Entity
+  through the existing argument/capture call path, and checks native receiver
+  availability before continuing. Immediate removal during a handler raises the
+  normal unavailable-Entity error instead of using a deleted native receiver.
+- Preserved before-system -> update message -> after-system -> movement/animation
+  ordering, Scene pause behavior, caller/host VM ownership, and current context
+  handling. Active handlers finish through self-replacement/clearing; a handler
+  installed by a before-update system can run in that update. Errors still
+  propagate without rollback or running later phases.
+- Added selected-receiver regressions: one message created in a separate
+  registering object's method can update different Entity instances while
+  retaining explicit requester/data captures. Covered invalid native replacement,
+  source/default storage, capture release, immediate receiver removal, update
+  ordering/pause, and unchanged Scene/arrival delegates.
+- Migrated dependent tests and the smoke project's update registration. Its
+  inline message passes this explicitly to the ordinary followMouse function.
+  Regenerated retained game bindings and exported editor grammar; updated the
+  observable game/embedding contracts.
+- CreationCallback, Scene callbacks, arrival, animation, camera, collision, timer,
+  and system callback contracts remain unchanged. No compiler, VM instruction,
+  alternate dispatch runtime, game.entity removal, or ambient-context
+  rearchitecture was included.
+
+Validation:
+
+- The bindings CTest baseline passed on the clean starting revision before edits
+  or an explicit build.
+- Workspace MSVC builds passed for tests, compiler, CLI, runtime, and LSP.
+- Focused update receiver/capture/ownership/order/removal/legacy-rejection and
+  existing lifecycle regressions passed 7 cases / 274 assertions.
+- Seven affected CTests passed: bindings, remaining, game callbacks, game storage,
+  compiler exports, LSP process, and packaged automated graphical initialization.
+- The regular Nomad runtime passed 148 cases / 667 expectations in both normal
+  and no-assertions modes. Real package-smoke check and both runtime test modes
+  passed 10 cases / 594 expectations each.
+- Retained game binding freshness and regenerated exported grammar checks passed.
+- The previously timed-out full startup baseline was not repeated or claimed
+  passing. Strict documentation validation remains blocked by the previously
+  reported sandbox denial of Python executable access; no alternate execution
+  route or interpreter installation was used.
+- No manual gameplay validation, commit, or push was performed.
+
+Next: review this update increment, then discuss Entity arrival and animation
+completion receivers as separate changes. Camera/collision, timers and systems
+also retain their current contracts until reviewed. Do not remove game.entity
+or ambient execution state while their remaining consumers still depend on it.
 
 ##### Pending migration follow-ups
 

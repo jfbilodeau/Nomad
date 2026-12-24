@@ -208,14 +208,21 @@ inside a Scene callback that has no current entity.
 
 ```nomad
 game.entity.onUpdate fun
-    game.entity.x = game.entity.x + 1.0
+    this.x = this.x + 1.0
 end
 ```
 
-`onUpdate` accepts a parameterless `game.EntityCallback` and replaces that
-Entity's previous update callback. Pass `game.EntityCallback.empty` to disable
-it. Registration does not change the current scene/entity context, and captures
-remain available after the registration call returns.
+`onUpdate` accepts a parameterless void `game.Entity.UpdateCallback` message and
+replaces that Entity's previous update handler. Its `this` is the entity being
+updated, not the registering object's lexical receiver. Ordinary captured locals
+remain available after registration returns. Pass `game.Entity.UpdateCallback.empty`
+to disable it. Registration does not change the current scene/entity context.
+
+Ready-to-call delegates, including `game.EntityCallback`, are not implicitly
+rebound as update messages. Use a compatible Entity method reference or inline
+`fun`/`then` body. An existing ordinary function taking an Entity can be called
+explicitly from that body, passing `this`. Creation messages retain the separate
+`game.Entity.CreationCallback` name and contract.
 
 The callback runs on Game's host VM in the receiving Entity's scene/entity
 context, between its before-update and after-update systems, before movement and
@@ -227,11 +234,13 @@ is used on the next Entity update; a callback installed by a before-update syste
 can run in the same update. Failures propagate and prevent the remaining Entity
 and Scene update phases from running; prior side effects are not rolled back.
 Entity removal releases the stored callback and its captures.
+If a handler removes its native Entity immediately, the update raises the normal
+unavailable-Entity error before continuing to later phases.
 
 The old `this.onUpdate` and `other.onUpdate` globals are removed without aliases.
 Use `game.entity.onUpdate` for the current Entity. For multiple entities, query
 with `game.select` or `scene.select` and register through each explicit receiver.
-Camera, collision, and timer callbacks are unchanged.
+Scene, arrival, animation, camera, collision, and timer callbacks are unchanged.
 
 ## Custom events
 
@@ -656,8 +665,9 @@ Missing or incompatible names are reported before the request is queued.
 Parameterless initializer functions must be migrated; they are not silently
 wrapped or rebound as messages.
 
-Scene creation callbacks and existing update, timer, movement, animation, and
-collision callbacks keep their current contracts. Ordinary functions can still
+Scene creation, timer, movement, animation, and collision callbacks keep their
+current contracts. Entity updates use `game.Entity.UpdateCallback` messages.
+Ordinary functions can still
 use legacy entity context for APIs not yet migrated. A message's typed `this`
 does not fall back to those legacy dotted names or acquire extra private access.
 This change does not remove `game.entity`.

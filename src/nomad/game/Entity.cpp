@@ -66,7 +66,11 @@ void Entity::update(const Scene* scene) {
     const auto updateClosure = getOnUpdate();
 
     if (updateClosure != nullptr) {
-        game->executeFunction(updateClosure.get(), m_scene, this);
+        const auto updateReceiver = m_entityObject;
+        RuntimeValue receiver;
+        receiver.setObjectValue(updateReceiver.get());
+        game->executeFunction(updateClosure.get(), m_scene, this, {}, {receiver});
+        (void)updateReceiver->getEntity();
     }
 
     // Run after update systems.
@@ -1524,7 +1528,7 @@ void Entity::setOnUpdate(ClosureRef closure) {
     generated::game::game_Entity object(machine, m_entityObject.get());
     object.invokeOnUpdate(
         machine,
-        generated::game::game_EntityCallback(machine, std::move(closure))
+        generated::game::game_Entity_UpdateCallback(machine, std::move(closure))
     );
 }
 

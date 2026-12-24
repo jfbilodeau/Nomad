@@ -1198,6 +1198,62 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     );
 }
 
+BOOST_AUTO_TEST_CASE(entity_update_messages_use_each_selected_receiver_and_preserve_registration_captures) {
+    auto game = createGame();
+    compile("selectedUpdateReceivers", R"nomad(
+class UpdateRequester
+    name = "requester"
+    value = 17
+    x = 100.0
+    fun install target:game.Entity label:string
+        requester = this
+        target.onUpdate fun
+            this.x = this.x + 1.0
+            this.name = label
+            requester.value = requester.value + 1
+        end
+        label = "changed after registration"
+    end
+end
+fun installRequestedUpdate target:game.Entity label:string
+    requester = new UpdateRequester
+    requester.install target label
+    return requester
+end
+)nomad");
+    runtime.initializeScripts();
+    Scene firstScene(game.get(), 1);
+    Scene secondScene(game.get(), 2);
+    Entity first(firstScene, game->getEntityVariables(), 7, 0.0f, 0.0f, 0);
+    Entity second(secondScene, game->getEntityVariables(), 7, 10.0f, 0.0f, 0);
+    const generated::game::game_Entity target(*virtualMachine, first.getEntityObject());
+    const std::array arguments{
+        target.toValue(*virtualMachine),
+        makeBindingStringValue(*runtime.getStringType(), "captured")
+    };
+    const Interpreter interpreter(*virtualMachine);
+    game->getCurrentContext()->reset(&secondScene, &second);
+    const auto value = interpreter.runFunction(runtime.getScriptFunctionId("installRequestedUpdate"), arguments);
+    BOOST_TEST(game->getCurrentContext()->getScene() == &secondScene);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
+    first.update(&firstScene);
+    BOOST_TEST(first.getX() == 1.0f);
+    BOOST_TEST(first.getName() == "captured");
+    BOOST_TEST(second.getX() == 10.0f);
+    second.setOnUpdate(first.getOnUpdate());
+    second.update(&secondScene);
+    BOOST_TEST(first.getX() == 1.0f);
+    BOOST_TEST(second.getX() == 11.0f);
+    BOOST_TEST(second.getName() == "captured");
+    const auto requester = interpreter.createObjectReceiver(
+        *runtime.getTypeByName("UpdateRequester")->asClassType(), value.getValue().getObjectValue()
+    );
+    BOOST_TEST(requester->getMemberValue("value").getValue().getIntegerValue() == 19);
+    BOOST_TEST(requester->getMemberValue("x").getValue().getFloatValue() == 100.0f);
+    BOOST_TEST(requester->getMemberValue("name").getValue().getStringValue() == "requester");
+    game->getCurrentContext()->reset(nullptr, nullptr);
+}
+
 BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_replace_clear_and_propagate_errors) {
     auto game = createGame();
     std::vector<NomadInteger> stages;
@@ -1227,13 +1283,16 @@ fun installReplacingEntityUpdate target:game.Entity
         recordEntityUpdate 1
         target.onUpdate fun
             recordEntityUpdate 2
-            target.onUpdate game.EntityCallback.empty
+            target.onUpdate game.Entity.UpdateCallback.empty
             recordEntityUpdate 3
         end
         recordEntityUpdate 4
     end
 end
 fun keepEntityUpdate callback:game.EntityCallback
+    return callback
+end
+fun keepEntityUpdateMessage callback:game.Entity.UpdateCallback
     return callback
 end
 fun beforeReplacingEntityUpdate target:game.Entity
@@ -1245,13 +1304,21 @@ fun beforeReplacingEntityUpdate target:game.Entity
     end
 end
 fun nativeEntityUpdate
-    recordEntityUpdate 9
+    return keepEntityUpdateMessage fun
+        recordEntityUpdate 9
+    end
 end
 fun failingEntityUpdate
-    recordEntityUpdate 80
+    return keepEntityUpdateMessage fun
+        recordEntityUpdate 80
+    end
 end
 fun afterEntityFailure
     recordEntityUpdate 7
+end
+fun legacyEntityUpdate
+end
+fun legacyEntityArgument target:game.Entity
 end
 )nomad");
     runtime.initializeScripts();
@@ -1268,6 +1335,15 @@ end
         runtime.getScriptFunctionId("installReplacingEntityUpdate"),
         {&reference, 1}
     );
+    const auto* installed = firstEntity->getOnUpdate().get();
+    for (const auto* name : {"legacyEntityUpdate", "legacyEntityArgument"}) {
+        BOOST_CHECK_THROW(
+            firstEntity->setOnUpdate(virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId(name))),
+            NomadException
+        );
+        BOOST_TEST(firstEntity->getOnUpdate().get() == installed);
+    }
+
     firstEntity->update(&scene);
     BOOST_TEST(stages == std::vector<NomadInteger>({1, 4}), boost::test_tools::per_element());
     firstEntity->update(&scene);
@@ -1283,19 +1359,15 @@ end
     BOOST_TEST(stages == std::vector<NomadInteger>({1, 4, 2, 3, 6, 5}), boost::test_tools::per_element());
     firstEntity->removeSystem("replace");
     firstEntity->setOnUpdate({});
-    second.setOnUpdate(virtualMachine->createClosure(
-        &runtime,
-        runtime.getScriptFunctionId("nativeEntityUpdate")
-    ));
+    const auto nativeUpdate = interpreter.runFunction(runtime.getScriptFunctionId("nativeEntityUpdate"), {});
+    second.setOnUpdate(ClosureRef(nativeUpdate.getValue().asObject<Closure>()));
     second.update(&scene);
     BOOST_TEST(stages.back() == 9);
     second.setOnUpdate({});
     second.update(&scene);
     BOOST_TEST(stages.back() == 9);
-    firstEntity->setOnUpdate(virtualMachine->createClosure(
-        &runtime,
-        runtime.getScriptFunctionId("failingEntityUpdate")
-    ));
+    const auto failingUpdate = interpreter.runFunction(runtime.getScriptFunctionId("failingEntityUpdate"), {});
+    firstEntity->setOnUpdate(ClosureRef(failingUpdate.getValue().asObject<Closure>()));
     firstEntity->addSystemAfterUpdate(
         "after",
         virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("afterEntityFailure"))
@@ -1314,6 +1386,59 @@ end
     game->getCurrentContext()->reset(nullptr, nullptr);
 }
 
+BOOST_AUTO_TEST_CASE(entity_update_messages_reject_receivers_removed_before_later_update_phases) {
+    auto game = createGame();
+    auto afterUpdate = false;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "removeUpdatedEntity",
+        [&](VirtualMachine*) {
+            auto* context = game->getCurrentContext();
+            context->getScene()->removeEntity(context->getThisEntity());
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "markRemovedEntityAfterUpdate",
+        [&](VirtualMachine*) { afterUpdate = true; },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile(
+        "removedUpdateReceiver",
+        "fun installRemovalUpdate target:game.Entity\n"
+        "target.onUpdate fun\nremoveUpdatedEntity\nend\nend\n"
+        "fun afterRemovedEntityUpdate\nmarkRemovedEntityAfterUpdate\nend\n"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    scene.addEntity(std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0));
+    auto* entity = scene.getEntityById(1);
+    BOOST_REQUIRE(entity != nullptr);
+    const generated::game::game_Entity target(*virtualMachine, entity->getEntityObject());
+    const auto value = target.toValue(*virtualMachine);
+    (void)Interpreter(*virtualMachine).runFunction(
+        runtime.getScriptFunctionId("installRemovalUpdate"), {&value, 1}
+    );
+    entity->addSystemAfterUpdate(
+        "after", virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("afterRemovedEntityUpdate"))
+    );
+    const auto frame = scene.getFrameNumber();
+    BOOST_CHECK_EXCEPTION(
+        scene.update(game.get()),
+        NomadException,
+        [](const NomadException& error) {
+            return NomadString{error.what()}.find("Entity is no longer available") != NomadString::npos;
+        }
+    );
+    BOOST_TEST(scene.getEntityById(1) == nullptr);
+    BOOST_TEST(!afterUpdate);
+    BOOST_TEST(scene.getFrameNumber() == frame);
+    game->getCurrentContext()->reset(nullptr, nullptr);
+}
+
 BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_use_source_storage_and_release_self_captures) {
     auto game = createGame();
     compileObjectScript(
@@ -1327,7 +1452,7 @@ BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_use_source_storage_and_relea
         "target.onUpdate fun\ncounter.count = counter.count + 1\nend\n"
         "return target\nend\n"
         "fun invokeStoredUpdate\n"
-        "game.EntityCallback.invoke this.onUpdateCallback\nreturn this.updateCounter.count\nend\n"
+        "this.onUpdateCallback.invoke this\nreturn this.updateCounter.count\nend\n"
         "fun retainUpdateOwner\n"
         "owner = this\ncounter = new EntityUpdateCounter\nthis.updateCounter = counter\n"
         "this.onUpdate fun\nassert owner.id > 0\ncounter.count = counter.count + 1\nend\nend"
@@ -4200,7 +4325,8 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_callback_order_captures_and_own
     compile(
         "steeringCallbacks",
         "fun beforeSteering\nrecordSteeringStage 1\nend\n"
-        "fun updateSteering\nrecordSteeringStage 2\nend\n"
+        "fun retainSteeringUpdate callback:game.Entity.UpdateCallback\nreturn callback\nend\n"
+        "fun makeSteeringUpdate\nreturn retainSteeringUpdate fun\nrecordSteeringStage 2\nend\nend\n"
         "fun afterSteering\nrecordSteeringStage 3\nend\n"
         "delegate SteeringArrival\n"
         "fun retainSteeringArrival operation:SteeringArrival\nreturn operation\nend\n"
@@ -4215,12 +4341,13 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_callback_order_captures_and_own
         "before",
         virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("beforeSteering"))
     );
-    entity.setOnUpdate(virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("updateSteering")));
+    const Interpreter interpreter(*virtualMachine);
+    const auto update = interpreter.runFunction(runtime.getScriptFunctionId("makeSteeringUpdate"), {});
+    entity.setOnUpdate(ClosureRef(update.getValue().asObject<Closure>()));
     entity.addSystemAfterUpdate(
         "after",
         virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("afterSteering"))
     );
-    const Interpreter interpreter(*virtualMachine);
     const InterpreterValue stage(runtime.getIntegerType(), RuntimeValue{NomadInteger{17}});
     const auto value = interpreter.runFunction(runtime.getScriptFunctionId("makeSteeringArrival"), {&stage, 1});
     const ClosureRef callback(value.getValue().asObject<Closure>());

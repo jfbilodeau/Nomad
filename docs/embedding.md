@@ -4301,11 +4301,15 @@ replacement, and native Scene removal clears stored callbacks/captures.
 See [Scene lifecycle callbacks](nomad-game.md#scene-lifecycle-callbacks).
 
 Entity update registration uses the source
-`onUpdate(callback:game.EntityCallback)` method. Native hosts can keep using
+`onUpdate(callback:game.Entity.UpdateCallback)` method. Native hosts can keep using
 `Entity::setOnUpdate` and `getOnUpdate`; they share the callback selected by
 source registration. Empty callbacks disable the notification, and the native
 getter returns an empty `ClosureRef`. Generated callers use
-`game_Entity::invokeOnUpdate(machine, callback)`.
+`game_Entity::invokeOnUpdate(machine, callback)` with the
+`game_Entity_UpdateCallback` message wrapper. Nonempty update closures must be
+compatible message values, not ordinary parameterless delegates or free functions
+whose first parameter happens to be an Entity. Invalid replacement leaves the
+currently stored handler unchanged.
 
 The source `game.entity` function returns the current Entity reference and raises
 `There is no current entity` when no entity is selected. Native hosts can use
@@ -4315,11 +4319,14 @@ or change execution context and requires the source declarations and an active
 native Game hub.
 
 Registration does not retain its caller VM. Entity updates invoke the active
-callback on the host VM between before-update and after-update systems, in the
+message on the host VM with the updated Entity as its explicit invocation
+receiver, between before-update and after-update systems, in the
 receiving Entity's scene/entity context. Paused entities are skipped by Scene
 updates. Callback replacement affects later updates; replacement by a
 before-update system affects that same update. Active callbacks remain retained
-through self-replacement, and Entity removal releases stored captures.
+through self-replacement, and Entity removal releases stored captures. If the
+native Entity is removed during its message, the existing reference-validity
+check prevents later update phases from using the removed native receiver.
 See [Entity update callbacks](nomad-game.md#entity-update-callbacks).
 
 `game.select` and `game.Scene.select` accept the source

@@ -1,1 +1,4 @@
-this.setLocation game.window.mouse.x game.window.mouse.y
+params entity:game.Entity
+
+entity.x = game.window.mouse.x
+entity.y = game.window.mouse.y

@@ -3,6 +3,9 @@ open hub game
         ## A callback invoked on a selected entity, with that entity as this.
         message CreationCallback
 
+        ## An update callback invoked with the entity being updated as this.
+        message UpdateCallback
+
         animationDuration = 1
         animationRepeat = true
         animationReverse = false
@@ -37,7 +40,7 @@ open hub game
         private movingToDestination = false
         private onAnimationEnd = game.EntityCallback.empty
         private onArriveAtDestination = game.EntityCallback.empty
-        private onUpdateCallback = game.EntityCallback.empty
+        private onUpdateCallback:game.Entity.UpdateCallback
         private positionInvalidated = true
         private velocityInvalidated = true
 
@@ -120,8 +123,8 @@ open hub game
         ## Replaces the callback run between this entity's before-update and after-update systems.
         ## It runs on Game's host VM in this entity's scene and entity context.
         ## ---
-        ## - callback: A parameterless void callback. An empty callback disables this notification.
-        fun onUpdate callback:game.EntityCallback
+        ## - callback: A parameterless void message receiving this entity as this. An empty value disables the callback.
+        fun onUpdate callback:game.Entity.UpdateCallback
             this.onUpdateCallback = callback
         end
 

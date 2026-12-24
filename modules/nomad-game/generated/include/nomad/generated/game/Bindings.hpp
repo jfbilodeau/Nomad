@@ -52,6 +52,7 @@ class game_Scene;
 class AudioCompletion;
 class PhysicsCollisionHandler;
 class game_Entity_CreationCallback;
+class game_Entity_UpdateCallback;
 class game_EntityCallback;
 class game_SceneCallback;
 class game_SelectPredicate;
@@ -951,12 +952,12 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::game_EntityCallback& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnUpdateCallback(
+    [[nodiscard]] ::nomad::generated::game::game_Entity_UpdateCallback getOnUpdateCallback(
         nomad::VirtualMachine& machine
     ) const;
     void setOnUpdateCallback(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_EntityCallback& valueArgument
+        const ::nomad::generated::game::game_Entity_UpdateCallback& valueArgument
     );
     [[nodiscard]] nomad::NomadFloat getOpacity(
         nomad::VirtualMachine& machine
@@ -1165,7 +1166,7 @@ public:
     );
     void invokeOnUpdate(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_EntityCallback& callbackArgument
+        const ::nomad::generated::game::game_Entity_UpdateCallback& callbackArgument
     );
     void invokePause(
         nomad::VirtualMachine& machine
@@ -1796,6 +1797,27 @@ public:
         nomad::ClosureRef closure
     );
     game_Entity_CreationCallback(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_Entity& instanceArgument
+    ) const;
+};
+
+class game_Entity_UpdateCallback final : public nomad::CallbackTypeWrapper {
+public:
+    explicit game_Entity_UpdateCallback(
+        nomad::VirtualMachine& machine
+    );
+    game_Entity_UpdateCallback(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    game_Entity_UpdateCallback(
         nomad::VirtualMachine& machine,
         const nomad::InterpreterValue& value
     );
@@ -4774,6 +4796,7 @@ struct DeferredTypes {
     const nomad::Type* audioCompletion;
     const nomad::Type* physicsCollisionHandler;
     const nomad::Type* entityCreationCallback;
+    const nomad::Type* entityUpdateCallback;
     const nomad::Type* entityCallback;
     const nomad::Type* sceneCallback;
     const nomad::Type* selectPredicate;
