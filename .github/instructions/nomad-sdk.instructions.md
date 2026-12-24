@@ -46,6 +46,9 @@ build steps to a script-only application change.
   Animation completion uses `Entity.OnAnimationEnd` with the animated
   Entity as `this`. For multiple entities, iterate `Entity[]`; do not emit
   `other.playAnimation` or `other.playAnimationAndThen`.
+  Movement, playback, body setup, tracked velocity, and sprite-anchor actions
+  use typed Entity members, not ambient `this.*`/`other.*` function names.
+  A typed Entity `this` in class methods and messages uses ordinary member calls.
   Use explicit references, a message's `this`, or captures to access instances.
   Do not emit `game.entity`, `game.scene`, or hub-qualified Entity/Scene types.
 - Game entry functions take no arguments and return `void`; `game.entry`

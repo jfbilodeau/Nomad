@@ -8961,6 +8961,52 @@ Validation:
   validation remain separate limitations; neither is claimed passing here.
   No manual gameplay validation, commit, or push was performed.
 
+##### Completed increment: retire redundant flat Entity action registrations
+
+The user approved proceeding with dotted-identifier retirement. This first
+reviewable slice removes only action registrations already covered by complete
+Entity member APIs; it does not change contexts, dynamic variables, missing
+member APIs, lexer/parser behavior, callback signatures, or native ownership.
+
+- Remove 16 literal dotted native function registrations: both this/other body
+  setup forms, tracked velocity set/clear and sprite-anchor setters, plus the
+  four retained ambient this movement/playback calls.
+- Keep ordinary typed Entity methods, including typed this inside Entity
+  methods/messages. Use explicit Entity[] loops instead of ambient broadcasts.
+- Remove unused registration helpers and the shared body-function include.
+  Preserve the existing source body-enum/native-physics compatibility check
+  and module compiler hook.
+- Migrate directly dependent application snippets and tests to existing Entity
+  methods. Preserve tracked velocity side effects by using setVelocity rather
+  than raw PointF edits; leave raw velocity and cancellation behavior unchanged.
+- Verify absent flat registrations and retained typed member behavior, update
+  purpose/behavior docs, regenerate editor exports and check binding freshness.
+
+Validation:
+
+- The direct compiler-export CTest baseline passed on clean revision becc5313
+  before edits or an explicit build.
+- Workspace builds passed for tests, compiler, CLI, runtime, and LSP.
+- All 12 focused native cases passed, with 430 assertions. Coverage verifies
+  absent flat registrations, typed this and explicit receiver/array calls,
+  source/host metadata, body validation/rebuild timing, tracked versus raw
+  velocity physics effects, and sprite-anchor behavior.
+- The real consumer check passed; both assertion modes passed 10 cases /
+  594 expectations each.
+- Retained bindings are current and exported editor grammar is regenerated.
+- Compiler-export and packaged graphical-smoke CTests passed after the cleanup.
+  The earlier packaged-smoke timeout did not recur in this validation.
+- A live API export confirms 42 remaining literal dotted native function names:
+  21 this names and 21 other names, down from 58. The 86 dotted dynamic-variable
+  registrations are unchanged.
+- Strict documentation validation remains blocked by the previously reported
+  sandbox Python denial. The broader old-selector integration fixture was not
+  changed or claimed passing. No manual gameplay, commit, or push was performed.
+
+Next: review this cleanup, then retire redundant dynamic-variable façades.
+Remaining Entity API gaps, custom contexts, script-entry qualification, and
+dot-token parsing require their own bounded decisions and implementation.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

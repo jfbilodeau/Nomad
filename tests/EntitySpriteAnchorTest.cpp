@@ -57,7 +57,10 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     auto machine = game->getRuntime()->createVirtualMachine();
     const Interpreter interpreterEvaluator(*machine);
     InterpreterContext interpreter(interpreterEvaluator);
-    BOOST_REQUIRE(interpreter.getInterpreter().execute("this.setSpriteAnchor 12.0 8.0", interpreter));
+    RuntimeValue receiver;
+    receiver.setObjectValue(entity.getEntityObject());
+    interpreter.setVariable("target", runtime.getTypeByName("Entity"), receiver);
+    BOOST_REQUIRE(interpreter.getInterpreter().execute("target.setSpriteAnchor 12.0 8.0", interpreter));
 
     BOOST_TEST(entity.getX() == 100.0f);
     BOOST_TEST(entity.getY() == 75.0f);
@@ -72,9 +75,6 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     BOOST_TEST(alias.getSpriteY(*machine) == 3.0f);
     Entity other(scene, game->getEntityVariables(), 2, 20.0f, 30.0f, 1);
     game->getCurrentContext()->reset(nullptr, &other);
-    RuntimeValue receiver;
-    receiver.setObjectValue(entity.getEntityObject());
-    interpreter.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     BOOST_REQUIRE(interpreter.getInterpreter().execute("target.setSpriteAnchor (-7.0) 4.0", interpreter));
     BOOST_TEST(entity.getSpriteX() == -7.0f);
     BOOST_TEST(entity.getSpriteY() == 4.0f);

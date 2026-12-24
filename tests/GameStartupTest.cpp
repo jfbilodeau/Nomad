@@ -297,6 +297,18 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
     BOOST_TEST(runtime.getNativeFunction("game.entity") == nullptr);
     BOOST_TEST(runtime.getNativeFunction("game.scene") == nullptr);
     BOOST_TEST(runtime.getTypeByName("game.SceneCallback") == nullptr);
+    for (const auto* name : {
+        "this.body.circle", "this.body.none", "this.body.rectangle",
+        "other.body.circle", "other.body.none", "other.body.rectangle",
+        "this.velocity.set", "this.velocity.clear",
+        "other.velocity.set", "other.velocity.clear",
+        "this.setSpriteAnchor", "other.setSpriteAnchor",
+        "this.moveTo", "this.moveToThen",
+        "this.playAnimation", "this.playAnimationAndThen"
+    }) {
+        BOOST_TEST(runtime.getFunctionId(name).isInvalid());
+    }
+
     BOOST_TEST(type->getDocumentation() ==
         "A reference to an existing scene.\nReferences become unavailable when the scene is removed.");
     const auto* createEntity = type->getMethod("createEntity");

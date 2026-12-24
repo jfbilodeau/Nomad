@@ -404,9 +404,8 @@ the callback may start a new request. The entity retains its callback and captur
 after completion or move/stop cancellation, until replacement or removal.
 Velocity-only setters do not cancel move-to motion.
 
-The context calls `this.moveTo x y speed` and
-`this.moveToThen x y speed callback` target the current entity. The latter also
-accepts `Entity.OnArrival`.
+These methods also work through a typed Entity `this` in class methods and
+message handlers.
 
 For multiple entities, iterate an `Entity[]`:
 
@@ -422,17 +421,10 @@ Each invocation of the shared handler receives its own arriving Entity as `this`
 
 ## Body types
 
-The module declares the `body` enum in Nomad. Its values remain `body.static`,
-`body.dynamic`, and `body.kinematic`, numbered 1, 2, and 3. Legacy
-`this.body.circle`, `this.body.rectangle`, and their `other` equivalents retain
-their arguments and selection behavior.
-
-Module hosts bind the legacy body functions after script declarations are
-available. Standalone C++ hosts must compile the module's body declaration and
-call `Game::registerBodyFunctions()` before compiling code that calls those
-functions. Load declarations with the game module's source-root ownership, as
-module hosts do. Creating a Game alone no longer declares this enum or these
-functions.
+The `body` enum provides `body.static`, `body.dynamic`, and `body.kinematic`,
+numbered 1, 2, and 3. Configure an Entity through `setCircleBody`,
+`setRectangleBody`, or `setNoBody`. For multiple entities, call these methods in
+an `Entity[]` loop.
 
 ## Physics worlds
 
@@ -815,8 +807,7 @@ Ordinary delegates and functions taking an Entity argument are not implicitly
 converted. If a handler removes its Entity, that update stops with an
 unavailable-Entity error.
 
-The context calls `this.playAnimation` and `this.playAnimationAndThen` operate on
-the current Entity, using the same settings and completion message.
+Class methods and message handlers can use a typed Entity `this` as the receiver.
 For multiple entities, iterate an `Entity[]` and call each Entity's
 `playAnimation` or `playAnimationThen` method.
 
@@ -899,10 +890,11 @@ callback runs. The callback runs once in the arriving entity's game context.
 Normal physics position writeback still applies; reaching a destination does
 not teleport an existing physics body.
 
-Direct `target.velocity` assignments and edits to its `x`/`y` fields remain raw
-data edits, without automatic physics refresh or move-to cancellation. Legacy
-`this.velocity.set` and `this.velocity.clear` use the tracked velocity setter;
-legacy axis assignments use the always-refresh axis setters.
+Direct `target.velocity` assignments and edits to its `x`/`y` fields are raw
+data edits, without automatic physics refresh or move-to cancellation.
+Use `target.setVelocity x y` for tracked writes, or
+`target.setVelocity 0.0 0.0` to clear velocity. Axis setters always request a
+physics refresh.
 
 ## Features and guides
 

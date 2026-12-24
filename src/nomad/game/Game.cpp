@@ -1316,16 +1316,12 @@ void Game::registerBodyFunctions() {
         }
     }
 
-    initThisEntityBodyFunctions();
-    initOtherEntityBodyFunctions();
 }
 
 void Game::registerFontFunctions() {
     initGameFontFunctions();
     initThisEntityFontFunctions();
     initOtherEntityFontFunctions();
-    initThisEntityMovementFunctions();
-    initThisEntityAnimationFunctions();
     initThisFontDynamicVariables();
     initOtherFontDynamicVariables();
 }

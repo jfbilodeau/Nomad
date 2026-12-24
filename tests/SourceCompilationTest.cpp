@@ -10,6 +10,7 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/script/BaseTypes.hpp>
+#include <nomad/script/ClassType.hpp>
 #include <nomad/script/Documentation.hpp>
 #include <nomad/script/EnumType.hpp>
 #include <nomad/script/Hub.hpp>
@@ -1379,7 +1380,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
         "this.text.font = font\n"
         "this.setText font \"Nomad\"\n"
         "this.text.alignment = alignment.topLeft\n"
-        "this.body.circle body.dynamic 1.0\n"
+        "fun configureBody target:Entity\ntarget.setCircleBody body.dynamic 1.0\nend\n"
         "return cardinal.north == cardinal.north\n"
     );
 
@@ -1456,22 +1457,26 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     BOOST_REQUIRE(cardinalType->getValueByName("east", enumValue));
     BOOST_TEST(enumValue == static_cast<NomadInteger>(Cardinal::East));
 
-    const auto* thisCircleBody = runtime->getNativeFunction("this.body.circle");
-    const auto* otherRectangleBody = runtime->getNativeFunction("other.body.rectangle");
+    const auto* entityType = runtime->getTypeByName("Entity")->asClassType();
+    BOOST_REQUIRE(entityType != nullptr);
+    const auto* circleBody = entityType->getMethod("setCircleBody");
+    const auto* rectangleBody = entityType->getMethod("setRectangleBody");
     const auto* thisSetText = runtime->getNativeFunction("this.setText");
     const auto* otherSetText = runtime->getNativeFunction("other.setText");
     const auto* loadFont = runtime->getNativeFunction("game.loadFont");
-    BOOST_REQUIRE(thisCircleBody != nullptr);
-    BOOST_REQUIRE(otherRectangleBody != nullptr);
+    BOOST_TEST(runtime->getNativeFunction("this.body.circle") == nullptr);
+    BOOST_TEST(runtime->getNativeFunction("other.body.rectangle") == nullptr);
+    BOOST_REQUIRE(circleBody != nullptr);
+    BOOST_REQUIRE(rectangleBody != nullptr);
     BOOST_REQUIRE(thisSetText != nullptr);
     BOOST_REQUIRE(otherSetText != nullptr);
     BOOST_REQUIRE(loadFont != nullptr);
-    BOOST_REQUIRE(!thisCircleBody->getParameters().empty());
-    BOOST_REQUIRE(!otherRectangleBody->getParameters().empty());
+    BOOST_REQUIRE(!circleBody->getParameters().empty());
+    BOOST_REQUIRE(!rectangleBody->getParameters().empty());
     BOOST_REQUIRE(!thisSetText->getParameters().empty());
     BOOST_REQUIRE(!otherSetText->getParameters().empty());
-    BOOST_TEST(thisCircleBody->getParameters()[0].type == bodyType);
-    BOOST_TEST(otherRectangleBody->getParameters()[0].type == bodyType);
+    BOOST_TEST(circleBody->getParameters()[0].type == bodyType);
+    BOOST_TEST(rectangleBody->getParameters()[0].type == bodyType);
     BOOST_TEST(thisSetText->getParameters()[0].type == fontType);
     BOOST_TEST(otherSetText->getParameters()[0].type == fontType);
     BOOST_TEST(loadFont->getReturnType() == fontType);

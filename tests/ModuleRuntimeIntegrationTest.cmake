@@ -367,17 +367,17 @@ fun initializeEntity entity:Entity
     assert other.mask == 1
     assert other.collisionMask == 2
     assert other.sensorMask == 4
-    this.body.circle body.dynamic 3.0
+    entity.setCircleBody body.dynamic 3.0
     assert this.body.shape == 3
     assert this.radius == 3.0
-    this.body.rectangle body.kinematic 4.0 5.0
+    entity.setRectangleBody body.kinematic 4.0 5.0
     assert this.body.shape == 2
     assert this.body.width == 4.0
     assert this.body.height == 5.0
     assert this.radius == 3.0
-    this.body.none
+    entity.setNoBody
     assert this.body.shape == 1
-    this.setSpriteAnchor 12.0 8.0
+    entity.setSpriteAnchor 12.0 8.0
     assert other.sprite.x == 12.0
     assert other.sprite.y == 8.0
     assert this.x == 1.0
@@ -401,12 +401,12 @@ fun initializeEntity entity:Entity
     assert this.paused
     assert this.speed == -2.5
     this.paused = false
-    this.velocity.set 3.0 (-4.0)
+    entity.setVelocity 3.0 (-4.0)
     assert this.velocity.x == 3.0
     assert this.velocity.y == -4.0
     this.velocity.x = 5.0
     assert this.velocity.x == 5.0
-    this.velocity.clear
+    entity.setVelocity 0.0 0.0
     assert this.velocity.x == 0.0
     assert this.velocity.y == 0.0
     print "ENTITY_SOURCE_STATE_COMPLETE"

@@ -57,7 +57,6 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/debug/DebugConsole.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/debug/DebugDraw.cpp
 
-    ${NOMAD_SOURCE_DIR}/nomad/game/functions/_EntityBodyFunctions.inl
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/_EntityFontFunctions.inl
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/AudioFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/GameFunctions.cpp

@@ -334,24 +334,6 @@ BEGIN_ENTITY_FUNCTION(setSprite)
     NomadDoc("Set the sprite of the entity.")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(setSpriteAnchor)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto x = interpreter->getFloatParameter(0);
-        auto y = interpreter->getFloatParameter(1);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setSpriteAnchor(x, y);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("x", m_runtime->getFloatType(), NomadParamDoc("X coordinate")),
-        defParameter("y", m_runtime->getFloatType(), NomadParamDoc("Y coordinate")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Set the anchor point of the sprite of the entity.")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(centerSprite)
     [this, ENTITY_FUNCTION_NAME](VirtualMachine* /*interpreter*/) {
         BEGIN_ENTITY_BLOCK()
@@ -416,35 +398,4 @@ BEGIN_ENTITY_FUNCTION(systems.beforeUpdate)
     },
     m_runtime->getVoidType(),
     NomadDoc("Assign a function to be executed before updating this entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(velocity.clear)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* /*interpreter*/) {
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setVelocity(0, 0);
-
-        END_ENTITY_BLOCK()
-    },
-    {},
-    m_runtime->getVoidType(),
-    NomadDoc("Clear the velocity of the entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(velocity.set)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        auto x = interpreter->getFloatParameter(0);
-        auto y = interpreter->getFloatParameter(1);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setVelocity(x, y);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("x", m_runtime->getFloatType(), NomadParamDoc("X velocity")),
-        defParameter("y", m_runtime->getFloatType(), NomadParamDoc("Y velocity")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Set the velocity of the entity.")
 END_ENTITY_FUNCTION()

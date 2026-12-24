@@ -166,7 +166,7 @@ struct ModuleGameFixture {
 
 BOOST_FIXTURE_TEST_SUITE(module_game, ModuleGameFixture)
 
-BOOST_AUTO_TEST_CASE(script_body_enum_preserves_receiver_and_broadcast_body_configuration) {
+BOOST_AUTO_TEST_CASE(script_body_enum_preserves_typed_receiver_and_array_body_configuration) {
     auto game = Game::createForRuntime(&runtime, options, true);
     game->setVirtualMachine(*virtualMachine);
     BOOST_TEST(runtime.getTypeByName("body") == nullptr);
@@ -177,16 +177,34 @@ BOOST_AUTO_TEST_CASE(script_body_enum_preserves_receiver_and_broadcast_body_conf
     game->registerBodyFunctions();
     const auto configure = compile(
         "configureBodies",
-        "this.body.circle body.dynamic 3.0\nother.body.rectangle body.kinematic 4.0 5.0"
+        "params receiver:Entity targets:Entity[]\n"
+        "receiver.setCircleBody body.dynamic 3.0\n"
+        "for target in targets\ntarget.setRectangleBody body.kinematic 4.0 5.0\nend"
     );
-    const auto clear = compile("clearBodies", "this.body.none\nother.body.none");
+    const auto clear = compile(
+        "clearBodies",
+        "params receiver:Entity targets:Entity[]\n"
+        "receiver.setNoBody\nfor target in targets\ntarget.setNoBody\nend"
+    );
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     Entity receiver(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
     Entity firstOther(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
     Entity secondOther(scene, game->getEntityVariables(), 3, 0.0f, 0.0f, 0);
     const std::vector<Entity*> others{&firstOther, &secondOther};
-    game->executeFunction(configure, &scene, &receiver, others, {});
+    const auto targets = Array1dObjectRef::adopt(new Array1dObject(runtime.getTypeByName("Entity"), 2));
+    for (auto index = NomadIndex{0}; index < others.size(); ++index) {
+        RuntimeValue value;
+        value.setObjectValue(others[index]->getEntityObject());
+        targets->setValue(static_cast<NomadInteger>(index), value);
+    }
+
+    RuntimeValue receiverValue;
+    receiverValue.setObjectValue(receiver.getEntityObject());
+    RuntimeValue targetValues;
+    targetValues.setObjectValue(targets.get());
+    const std::vector arguments{receiverValue, targetValues};
+    game->executeFunction(configure, &scene, &receiver, others, arguments);
     BOOST_CHECK(receiver.getBodyShape() == BodyShape::Circle);
     BOOST_CHECK(receiver.getBodyType() == BodyType::Dynamic);
     BOOST_TEST(receiver.getBodyRadius() == 3.0f);
@@ -197,14 +215,14 @@ BOOST_AUTO_TEST_CASE(script_body_enum_preserves_receiver_and_broadcast_body_conf
         BOOST_TEST(entity->getBodyHeight() == 5.0f);
     }
 
-    game->executeFunction(clear, &scene, &receiver, others, {});
+    game->executeFunction(clear, &scene, &receiver, others, arguments);
     BOOST_CHECK(receiver.getBodyShape() == BodyShape::None);
     for (const auto* entity : others) {
         BOOST_CHECK(entity->getBodyShape() == BodyShape::None);
     }
 }
 
-BOOST_AUTO_TEST_CASE(incompatible_body_enum_fails_before_registering_legacy_functions) {
+BOOST_AUTO_TEST_CASE(incompatible_body_enum_is_rejected) {
     auto game = Game::createForRuntime(&runtime, options, true);
     game->setVirtualMachine(*virtualMachine);
     compile("incompatibleBody", "enum body\nstatic\nkinematic\ndynamic\nend");
@@ -3087,8 +3105,8 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
     compile(
         "animationTiming",
         "fun beginAnimation target:Entity\n"
-        "this.playAnimation \"idle\" 2 true false\n"
-        "this.playAnimationAndThen \"idle\" 2 true false fun\n"
+        "target.playAnimation \"idle\" 2 true false\n"
+        "target.playAnimationThen \"idle\" 2 true false fun\n"
         "assert this.id == target.id\n"
         "this.animationDuration = 3\nrecordAnimationCompletion\nend\nend"
     );
@@ -4295,13 +4313,6 @@ end
 assert this.destination.x == 8.0
 assert this.destination.y == 9.0
 )nomad");
-    const auto legacyMovement = compile("legacyThisMovement", R"nomad(
-this.moveTo 2.0 3.0 60.0
-this.moveToThen 12.0 13.0 6000.0 fun
-    this.opacity = 0.75
-    markEntryExecuted
-end
-)nomad");
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     Scene otherScene(game.get(), 2);
@@ -4375,21 +4386,14 @@ end
     BOOST_TEST(entryExecuted);
     BOOST_TEST(target.getOpacity() == 0.5f);
     BOOST_TEST(ambient.getOpacity() == 1.0f);
-    entryExecuted = false;
-    game->executeFunction(legacyMovement, &scene, &target);
-    BOOST_TEST(!entryExecuted);
-    target.update(&scene);
-    BOOST_TEST(entryExecuted);
-    BOOST_TEST(target.getOpacity() == 0.75f);
 }
 
 BOOST_AUTO_TEST_CASE(entity_array_movement_evaluates_arguments_once_and_shares_arrival_messages) {
     auto game = createGame();
     BOOST_TEST(runtime.getFunctionId("other.moveTo").isInvalid());
     BOOST_TEST(runtime.getFunctionId("other.moveToThen").isInvalid());
-    const auto* legacyArrival = runtime.getNativeFunction("this.moveToThen");
-    BOOST_REQUIRE(legacyArrival != nullptr);
-    BOOST_TEST(legacyArrival->getParameterTypeName(3) == "Entity.OnArrival");
+    BOOST_TEST(runtime.getFunctionId("this.moveTo").isInvalid());
+    BOOST_TEST(runtime.getFunctionId("this.moveToThen").isInvalid());
     game->setFps(1);
     std::vector<NomadInteger> evaluations;
     std::vector<NomadInteger> arrivalSerials;
@@ -4723,7 +4727,10 @@ BOOST_AUTO_TEST_CASE(entity_velocity_methods_preserve_tracked_raw_and_axis_physi
     entity.beforeSimulationUpdate(world);
     BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 4.0f);
     BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).y == -6.0f);
-    BOOST_REQUIRE(interpreter.execute("this.velocity.set 9.0 8.0", context));
+    RuntimeValue alternate;
+    alternate.setObjectValue(other.getEntityObject());
+    context.setVariable("alternate", runtime.getTypeByName("Entity"), alternate);
+    BOOST_REQUIRE(interpreter.execute("alternate.setVelocity 9.0 8.0", context));
     BOOST_TEST(other.getVelocity().getX() == 9.0f);
     BOOST_TEST(other.getVelocity().getY() == 8.0f);
     BOOST_TEST(entity.getVelocity().getX() == 4.0f);

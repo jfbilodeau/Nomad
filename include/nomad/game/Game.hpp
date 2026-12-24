@@ -280,13 +280,9 @@ private:
     void initFunctions();
     void initGameFontFunctions();
     void initInputFunctions();
-    void initOtherEntityBodyFunctions();
     void initOtherEntityFontFunctions();
     void initOtherEntityFunctions();
-    void initThisEntityAnimationFunctions();
-    void initThisEntityBodyFunctions();
     void initThisEntityFontFunctions();
-    void initThisEntityMovementFunctions();
     void initThisEntityFunctions();
     void initWindowFunctions();
     void initWindowProperties();
