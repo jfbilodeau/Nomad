@@ -31,10 +31,10 @@ EntityObject::EntityObject(
         return;
     }
 
-    const auto* type = game->getRuntime()->getTypeByName("game.Entity");
+    const auto* type = game->getRuntime()->getTypeByName("Entity");
     const auto* classType = type != nullptr ? type->asClassType() : nullptr;
     if (classType == nullptr) {
-        throw NomadException("Entity field storage requires the registered game.Entity class");
+        throw NomadException("Entity field storage requires the registered Entity class");
     }
 
     const auto* idType = game->getRuntime()->getIntegerType();
@@ -44,7 +44,7 @@ EntityObject::EntityObject(
         {idType, coordinateType, coordinateType}
     );
     if (!constructor.isResolved()) {
-        throw NomadException(describeResolveFailure("game.Entity", constructor));
+        throw NomadException(describeResolveFailure("Entity", constructor));
     }
 
     const std::array arguments{
@@ -55,7 +55,7 @@ EntityObject::EntityObject(
     const auto value = Interpreter(game->getVirtualMachine()).construct(constructor.id, arguments);
     auto* storage = value.getValue().getObjectValue()->asScriptObject();
     if (storage == nullptr || storage->getClassType() != classType) {
-        throw NomadException("Entity constructor requires ordinary game.Entity field storage");
+        throw NomadException("Entity constructor requires ordinary Entity field storage");
     }
 
     m_storage = ScriptObjectRef(storage);

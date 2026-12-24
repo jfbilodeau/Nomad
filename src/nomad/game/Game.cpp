@@ -784,7 +784,7 @@ CallableId Game::getFunctionId(const NomadString& functionName) const {
 }
 
 CallableId Game::getEntityInitializerId(const NomadString& functionName) const {
-    const auto* entityType = m_runtime->getTypeByName("game.Entity");
+    const auto* entityType = m_runtime->getTypeByName("Entity");
     if (entityType == nullptr) {
         return CallableId::INVALID;
     }

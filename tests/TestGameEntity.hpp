@@ -78,7 +78,7 @@ inline void compileGameEntity(Runtime& runtime) {
         });
     }
 
-    if (runtime.getTypeByName("game.Scene") != nullptr) {
+    if (runtime.getTypeByName("Scene") != nullptr) {
         std::erase_if(sources.sources, [](const auto& source) {
             return source.scriptName == "$game.scene";
         });

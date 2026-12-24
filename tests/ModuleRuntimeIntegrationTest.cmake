@@ -319,7 +319,7 @@ system.exit
 nomadRunTestCommand("Inspect signatures without invoking callbacks on the regular runtime"
     COMMAND "${NOMAD_CLI}" run "${PROJECT}" OUTPUT_MATCH "DELEGATE_SIGNATURE_COMPLETE")
 file(WRITE "${PROJECT}/res/scripts/main.nomad" [=[
-fun initializeEntity entity:game.Entity
+fun initializeEntity entity:Entity
     assert this.animation.name == ""
     assert this.animation.variant == "idle"
     assert this.animation.direction == "south"
@@ -429,7 +429,7 @@ fun steeringArrival
     print "ENTITY_SOURCE_STEERING_COMPLETE"
     system.exit
 end
-fun initializeMovingEntity entity:game.Entity
+fun initializeMovingEntity entity:Entity
     this.moveToThen 4.0 6.0 150.0 steeringArrival
 end
 fun initializeMovingScene

@@ -1,4 +1,4 @@
-params entity:game.Entity
+params entity:Entity
 
 entity.x = game.window.mouse.x
 entity.y = game.window.mouse.y

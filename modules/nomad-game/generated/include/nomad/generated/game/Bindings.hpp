@@ -37,6 +37,7 @@ namespace nomad::generated::game {
 class Animation;
 class Audio;
 class Color;
+class Entity;
 class Font;
 class Image;
 class PhysicsBody;
@@ -46,13 +47,12 @@ class Point;
 class PointF;
 class Rectangle;
 class RectangleF;
+class Scene;
 class Sprite;
-class game_Entity;
-class game_Scene;
 class AudioCompletion;
+class Entity_CreationMessage;
+class Entity_UpdateCallback;
 class PhysicsCollisionHandler;
-class game_Entity_CreationCallback;
-class game_Entity_UpdateCallback;
 class game_EntityCallback;
 class game_SceneCallback;
 class game_SelectPredicate;
@@ -310,6 +310,481 @@ public:
 
 private:
     std::array<nomad::RuntimeValue, 1> m_values{};
+};
+
+class Entity final : public nomad::ObjectTypeWrapper {
+public:
+    Entity(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static Entity create(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger idArgument,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getAnimationCountdown(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationCountdown(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationDirectionValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDirectionValue(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getAnimationDirty(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDirty(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getAnimationDuration(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDuration(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getAnimationFrameIndex(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationFrameIndex(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationNameValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationNameValue(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getAnimationRepeat(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationRepeat(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getAnimationReverse(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationReverse(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationVariantValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationVariantValue(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getBodyHeightValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyHeightValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getBodyInvalidated(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyInvalidated(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getBodyRadiusValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyRadiusValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::BodyShape getBodyShapeValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyShapeValue(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::BodyShape valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getBodyShapeValueAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyShapeValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::body getBodyTypeValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyTypeValue(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::body valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getBodyTypeValueAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyTypeValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getBodyWidthValue(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBodyWidthValue(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getCollisionMask(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setCollisionMask(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::PointF getDestination(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setDestination(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getId(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setId(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getMask(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setMask(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getMovingToDestination(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setMovingToDestination(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnAnimationEnd(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnAnimationEnd(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_EntityCallback& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnArriveAtDestination(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnArriveAtDestination(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::game_EntityCallback& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Entity_UpdateCallback getOnUpdateCallback(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnUpdateCallback(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity_UpdateCallback& valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getOpacity(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOpacity(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getPaused(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setPaused(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getPositionInvalidated(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setPositionInvalidated(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::PointF getPreviousPosition(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setPreviousPosition(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::RectangleF getRectangle(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setRectangle(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::RectangleF& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getSensorMask(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSensorMask(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getSpeed(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSpeed(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getSpriteX(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSpriteX(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getSpriteY(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSpriteY(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::PointF getVelocity(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVelocity(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getVelocityInvalidated(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVelocityInvalidated(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean getVisible(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setVisible(
+        nomad::VirtualMachine& machine,
+        nomad::NomadBoolean valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getZ(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setZ(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationDirection(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationDirection(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getAnimationVariant(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setAnimationVariant(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getBodyHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getBodyRadius(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] ::nomad::generated::game::BodyShape getBodyShape(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getBodyShapeAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] ::nomad::generated::game::body getBodyType(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getBodyTypeAsInteger(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getBodyWidth(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadFloat getHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setHeight(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getWidth(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setWidth(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getX(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setX(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getY(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setY(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadBoolean invokeAdvanceAnimationCountdown(
+        nomad::VirtualMachine& machine
+    );
+    [[nodiscard]] nomad::NomadBoolean invokeAdvanceAnimationFrame(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger frameCountArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::game_EntityCallback invokeAdvanceMovement(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat framesPerSecondArgument
+    );
+    void invokeMove(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& velocityArgument
+    );
+    void invokeMove(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
+    void invokeMoveTo(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& destinationArgument,
+        nomad::NomadFloat speedArgument
+    );
+    void invokeMoveTo(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat speedArgument
+    );
+    void invokeMoveToThen(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& destinationArgument,
+        nomad::NomadFloat speedArgument,
+        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
+    );
+    void invokeMoveToThen(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument,
+        nomad::NomadFloat speedArgument,
+        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
+    );
+    void invokeOnUpdate(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity_UpdateCallback& callbackArgument
+    );
+    void invokePause(
+        nomad::VirtualMachine& machine
+    );
+    void invokePlayAnimation(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& variantArgument,
+        nomad::NomadInteger durationArgument,
+        nomad::NomadBoolean repeatArgument,
+        nomad::NomadBoolean reverseArgument
+    );
+    void invokePlayAnimationThen(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& variantArgument,
+        nomad::NomadInteger durationArgument,
+        nomad::NomadBoolean repeatArgument,
+        nomad::NomadBoolean reverseArgument,
+        const ::nomad::generated::game::game_EntityCallback& onAnimationEndArgument
+    );
+    void invokeReloadAnimationCountdown(
+        nomad::VirtualMachine& machine
+    );
+    void invokeSetCircleBody(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::body bodyTypeArgument,
+        nomad::NomadFloat radiusArgument
+    );
+    void invokeSetNoBody(
+        nomad::VirtualMachine& machine
+    );
+    void invokeSetRectangleBody(
+        nomad::VirtualMachine& machine,
+        ::nomad::generated::game::body bodyTypeArgument,
+        nomad::NomadFloat widthArgument,
+        nomad::NomadFloat heightArgument
+    );
+    void invokeSetSpriteAnchor(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& anchorArgument
+    );
+    void invokeSetSpriteAnchor(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
+    void invokeSetVelocity(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::PointF& velocityArgument
+    );
+    void invokeSetVelocity(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument,
+        nomad::NomadFloat yArgument
+    );
+    void invokeSetVelocityX(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat xArgument
+    );
+    void invokeSetVelocityY(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat yArgument
+    );
+    void invokeStopMoving(
+        nomad::VirtualMachine& machine
+    );
+    void invokeUnpause(
+        nomad::VirtualMachine& machine
+    );
 };
 
 class Font final : public nomad::ObjectTypeWrapper {
@@ -710,543 +1185,16 @@ private:
     std::array<nomad::RuntimeValue, 4> m_values{};
 };
 
-class Sprite final : public nomad::ObjectTypeWrapper {
+class Scene final : public nomad::ObjectTypeWrapper {
 public:
-    Sprite(
+    Scene(
         nomad::VirtualMachine& machine,
         nomad::NomadObject* object
     );
     [[nodiscard]] static nomad::TypeReference typeReference();
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
-    [[nodiscard]] static Sprite create(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& nameArgument,
-        const ::nomad::generated::game::Image& textureArgument,
-        const ::nomad::generated::game::Rectangle& sourceArgument,
-        const ::nomad::generated::game::Rectangle& frameArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::Rectangle getFrame(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setFrame(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Rectangle& valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getName(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setName(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::Rectangle getSource(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setSource(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Rectangle& valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::Image getTexture(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setTexture(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::Image& valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getHeight(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadInteger getWidth(
-        nomad::VirtualMachine& machine
-    ) const;
-};
-
-class game_Entity final : public nomad::ObjectTypeWrapper {
-public:
-    game_Entity(
-        nomad::VirtualMachine& machine,
-        nomad::NomadObject* object
-    );
-    [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
-    [[nodiscard]] static game_Entity create(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger idArgument,
-        nomad::NomadFloat xArgument,
-        nomad::NomadFloat yArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getAnimationCountdown(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationCountdown(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getAnimationDirectionValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationDirectionValue(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getAnimationDirty(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationDirty(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getAnimationDuration(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationDuration(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getAnimationFrameIndex(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationFrameIndex(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getAnimationNameValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationNameValue(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getAnimationRepeat(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationRepeat(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getAnimationReverse(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationReverse(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getAnimationVariantValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationVariantValue(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getBodyHeightValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyHeightValue(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getBodyInvalidated(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyInvalidated(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getBodyRadiusValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyRadiusValue(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::BodyShape getBodyShapeValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyShapeValue(
-        nomad::VirtualMachine& machine,
-        ::nomad::generated::game::BodyShape valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getBodyShapeValueAsInteger(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyShapeValue(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::body getBodyTypeValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyTypeValue(
-        nomad::VirtualMachine& machine,
-        ::nomad::generated::game::body valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getBodyTypeValueAsInteger(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyTypeValue(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getBodyWidthValue(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setBodyWidthValue(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getCollisionMask(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setCollisionMask(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::PointF getDestination(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setDestination(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getId(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setId(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getMask(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setMask(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getMovingToDestination(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setMovingToDestination(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getName(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setName(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnAnimationEnd(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setOnAnimationEnd(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_EntityCallback& valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnArriveAtDestination(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setOnArriveAtDestination(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_EntityCallback& valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::game_Entity_UpdateCallback getOnUpdateCallback(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setOnUpdateCallback(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_Entity_UpdateCallback& valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getOpacity(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setOpacity(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getPaused(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setPaused(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getPositionInvalidated(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setPositionInvalidated(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::PointF getPreviousPosition(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setPreviousPosition(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::RectangleF getRectangle(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setRectangle(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::RectangleF& valueArgument
-    );
-    [[nodiscard]] nomad::NomadInteger getSensorMask(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setSensorMask(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getSpeed(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setSpeed(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getSpriteX(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setSpriteX(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getSpriteY(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setSpriteY(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::PointF getVelocity(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setVelocity(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getVelocityInvalidated(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setVelocityInvalidated(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean getVisible(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setVisible(
-        nomad::VirtualMachine& machine,
-        nomad::NomadBoolean valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getZ(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setZ(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getAnimationDirection(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationDirection(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getAnimationName(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationName(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] nomad::NomadString getAnimationVariant(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setAnimationVariant(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getBodyHeight(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadFloat getBodyRadius(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] ::nomad::generated::game::BodyShape getBodyShape(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadInteger getBodyShapeAsInteger(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] ::nomad::generated::game::body getBodyType(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadInteger getBodyTypeAsInteger(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadFloat getBodyWidth(
-        nomad::VirtualMachine& machine
-    ) const;
-    [[nodiscard]] nomad::NomadFloat getHeight(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setHeight(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getWidth(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setWidth(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getX(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setX(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadFloat getY(
-        nomad::VirtualMachine& machine
-    ) const;
-    void setY(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat valueArgument
-    );
-    [[nodiscard]] nomad::NomadBoolean invokeAdvanceAnimationCountdown(
-        nomad::VirtualMachine& machine
-    );
-    [[nodiscard]] nomad::NomadBoolean invokeAdvanceAnimationFrame(
-        nomad::VirtualMachine& machine,
-        nomad::NomadInteger frameCountArgument
-    );
-    [[nodiscard]] ::nomad::generated::game::game_EntityCallback invokeAdvanceMovement(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat framesPerSecondArgument
-    );
-    void invokeMove(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& velocityArgument
-    );
-    void invokeMove(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat xArgument,
-        nomad::NomadFloat yArgument
-    );
-    void invokeMoveTo(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& destinationArgument,
-        nomad::NomadFloat speedArgument
-    );
-    void invokeMoveTo(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat xArgument,
-        nomad::NomadFloat yArgument,
-        nomad::NomadFloat speedArgument
-    );
-    void invokeMoveToThen(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& destinationArgument,
-        nomad::NomadFloat speedArgument,
-        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
-    );
-    void invokeMoveToThen(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat xArgument,
-        nomad::NomadFloat yArgument,
-        nomad::NomadFloat speedArgument,
-        const ::nomad::generated::game::game_EntityCallback& onArriveAtDestinationArgument
-    );
-    void invokeOnUpdate(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_Entity_UpdateCallback& callbackArgument
-    );
-    void invokePause(
-        nomad::VirtualMachine& machine
-    );
-    void invokePlayAnimation(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& variantArgument,
-        nomad::NomadInteger durationArgument,
-        nomad::NomadBoolean repeatArgument,
-        nomad::NomadBoolean reverseArgument
-    );
-    void invokePlayAnimationThen(
-        nomad::VirtualMachine& machine,
-        const nomad::NomadString& variantArgument,
-        nomad::NomadInteger durationArgument,
-        nomad::NomadBoolean repeatArgument,
-        nomad::NomadBoolean reverseArgument,
-        const ::nomad::generated::game::game_EntityCallback& onAnimationEndArgument
-    );
-    void invokeReloadAnimationCountdown(
-        nomad::VirtualMachine& machine
-    );
-    void invokeSetCircleBody(
-        nomad::VirtualMachine& machine,
-        ::nomad::generated::game::body bodyTypeArgument,
-        nomad::NomadFloat radiusArgument
-    );
-    void invokeSetNoBody(
-        nomad::VirtualMachine& machine
-    );
-    void invokeSetRectangleBody(
-        nomad::VirtualMachine& machine,
-        ::nomad::generated::game::body bodyTypeArgument,
-        nomad::NomadFloat widthArgument,
-        nomad::NomadFloat heightArgument
-    );
-    void invokeSetSpriteAnchor(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& anchorArgument
-    );
-    void invokeSetSpriteAnchor(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat xArgument,
-        nomad::NomadFloat yArgument
-    );
-    void invokeSetVelocity(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::PointF& velocityArgument
-    );
-    void invokeSetVelocity(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat xArgument,
-        nomad::NomadFloat yArgument
-    );
-    void invokeSetVelocityX(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat xArgument
-    );
-    void invokeSetVelocityY(
-        nomad::VirtualMachine& machine,
-        nomad::NomadFloat yArgument
-    );
-    void invokeStopMoving(
-        nomad::VirtualMachine& machine
-    );
-    void invokeUnpause(
-        nomad::VirtualMachine& machine
-    );
-};
-
-class game_Scene final : public nomad::ObjectTypeWrapper {
-public:
-    game_Scene(
-        nomad::VirtualMachine& machine,
-        nomad::NomadObject* object
-    );
-    [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
-    [[nodiscard]] static game_Scene create(
+    [[nodiscard]] static Scene create(
         nomad::VirtualMachine& machine,
         nomad::NomadInteger idArgument
     );
@@ -1376,7 +1324,7 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
+        const ::nomad::generated::game::Entity_CreationMessage& initializerArgument
     );
     void invokeCreateEntityByName(
         nomad::VirtualMachine& machine,
@@ -1391,15 +1339,15 @@ public:
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
+        const ::nomad::generated::game::Entity_CreationMessage& functionArgument
     );
     void invokeCreateEntityThen(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& onCreatedArgument
+        const ::nomad::generated::game::Entity_CreationMessage& initializerArgument,
+        const ::nomad::generated::game::Entity_CreationMessage& onCreatedArgument
     );
     void invokeCreateTextByNameEntity(
         nomad::VirtualMachine& machine,
@@ -1415,7 +1363,7 @@ public:
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
+        const ::nomad::generated::game::Entity_CreationMessage& initializerArgument
     );
     void invokeCreateTextEntityAndThen(
         nomad::VirtualMachine& machine,
@@ -1424,7 +1372,7 @@ public:
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
+        const ::nomad::generated::game::Entity_CreationMessage& functionArgument
     );
     void invokeLoadInputMapping(
         nomad::VirtualMachine& machine,
@@ -1461,6 +1409,58 @@ public:
     void invokeUnpauseAll(
         nomad::VirtualMachine& machine
     );
+};
+
+class Sprite final : public nomad::ObjectTypeWrapper {
+public:
+    Sprite(
+        nomad::VirtualMachine& machine,
+        nomad::NomadObject* object
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    [[nodiscard]] nomad::InterpreterValue toValue(nomad::VirtualMachine& machine) const;
+    [[nodiscard]] static Sprite create(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& nameArgument,
+        const ::nomad::generated::game::Image& textureArgument,
+        const ::nomad::generated::game::Rectangle& sourceArgument,
+        const ::nomad::generated::game::Rectangle& frameArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Rectangle getFrame(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setFrame(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Rectangle& valueArgument
+    );
+    [[nodiscard]] nomad::NomadString getName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Rectangle getSource(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSource(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Rectangle& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Image getTexture(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTexture(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Image& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadInteger getWidth(
+        nomad::VirtualMachine& machine
+    ) const;
 };
 
 class colorHub final : public nomad::HubWrapper {
@@ -1597,7 +1597,7 @@ public:
         const ::nomad::generated::game::game_SceneCallback& functionArgument,
         const ::nomad::generated::game::game_SceneCallback& postCreateFunctionArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::game::game_Entity invokeEntity(
+    [[nodiscard]] ::nomad::generated::game::Entity invokeEntity(
         nomad::VirtualMachine& machine
     ) const;
     [[nodiscard]] nomad::NomadBoolean invokeIsInScene(
@@ -1616,7 +1616,7 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& imageNameArgument
     ) const;
-    [[nodiscard]] ::nomad::generated::game::game_Scene invokeScene(
+    [[nodiscard]] ::nomad::generated::game::Scene invokeScene(
         nomad::VirtualMachine& machine
     ) const;
     [[nodiscard]] nomad::Array1dObjectRef invokeSelect(
@@ -1766,6 +1766,48 @@ public:
     ) const;
 };
 
+class Entity_CreationMessage final : public nomad::CallbackTypeWrapper {
+public:
+    explicit Entity_CreationMessage(
+        nomad::VirtualMachine& machine
+    );
+    Entity_CreationMessage(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    Entity_CreationMessage(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity& instanceArgument
+    ) const;
+};
+
+class Entity_UpdateCallback final : public nomad::CallbackTypeWrapper {
+public:
+    explicit Entity_UpdateCallback(
+        nomad::VirtualMachine& machine
+    );
+    Entity_UpdateCallback(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    Entity_UpdateCallback(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity& instanceArgument
+    ) const;
+};
+
 class PhysicsCollisionHandler final : public nomad::CallbackTypeWrapper {
 public:
     explicit PhysicsCollisionHandler(
@@ -1784,48 +1826,6 @@ public:
     void invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PhysicsCollision& collisionArgument
-    ) const;
-};
-
-class game_Entity_CreationCallback final : public nomad::CallbackTypeWrapper {
-public:
-    explicit game_Entity_CreationCallback(
-        nomad::VirtualMachine& machine
-    );
-    game_Entity_CreationCallback(
-        nomad::VirtualMachine& machine,
-        nomad::ClosureRef closure
-    );
-    game_Entity_CreationCallback(
-        nomad::VirtualMachine& machine,
-        const nomad::InterpreterValue& value
-    );
-    [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-    void invoke(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_Entity& instanceArgument
-    ) const;
-};
-
-class game_Entity_UpdateCallback final : public nomad::CallbackTypeWrapper {
-public:
-    explicit game_Entity_UpdateCallback(
-        nomad::VirtualMachine& machine
-    );
-    game_Entity_UpdateCallback(
-        nomad::VirtualMachine& machine,
-        nomad::ClosureRef closure
-    );
-    game_Entity_UpdateCallback(
-        nomad::VirtualMachine& machine,
-        const nomad::InterpreterValue& value
-    );
-    [[nodiscard]] static nomad::TypeReference typeReference();
-    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
-    void invoke(
-        nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_Entity& instanceArgument
     ) const;
 };
 
@@ -1886,7 +1886,7 @@ public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     [[nodiscard]] nomad::NomadBoolean invoke(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_Entity& entityArgument
+        const ::nomad::generated::game::Entity& entityArgument
     ) const;
 };
 
@@ -2578,7 +2578,7 @@ void bindPhysicsWorldMembers(nomad::Runtime& runtime) {
 
 }
 
-class game_SceneForeignBindings final {
+class SceneForeignBindings final {
 public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
 
@@ -2601,7 +2601,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::game_Entity_CreationCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::Entity_CreationMessage&>
     static void bindCreateEntityByNameThen(
         nomad::Runtime& runtime,
         Function function
@@ -2616,7 +2616,7 @@ public:
             const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto functionArgument = ::nomad::generated::game::game_Entity_CreationCallback(
+            auto functionArgument = ::nomad::generated::game::Entity_CreationMessage(
                 *machine,
                 functionArgumentValue
             );
@@ -2625,7 +2625,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::game_Entity_CreationCallback&, const ::nomad::generated::game::game_Entity_CreationCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const ::nomad::generated::game::Entity_CreationMessage&, const ::nomad::generated::game::Entity_CreationMessage&>
     static void bindCreateEntityThen(
         nomad::Runtime& runtime,
         Function function
@@ -2639,12 +2639,12 @@ public:
             const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
             const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[3].type, machine->getParameter(callable->getParameterOffset(3)));
-            auto initializerArgument = ::nomad::generated::game::game_Entity_CreationCallback(
+            auto initializerArgument = ::nomad::generated::game::Entity_CreationMessage(
                 *machine,
                 initializerArgumentValue
             );
             const nomad::InterpreterValue onCreatedArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto onCreatedArgument = ::nomad::generated::game::game_Entity_CreationCallback(
+            auto onCreatedArgument = ::nomad::generated::game::Entity_CreationMessage(
                 *machine,
                 onCreatedArgumentValue
             );
@@ -2653,7 +2653,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::game_Entity_CreationCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::Entity_CreationMessage&>
     static void bindCreateTextEntity(
         nomad::Runtime& runtime,
         Function function
@@ -2668,7 +2668,7 @@ public:
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
             const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(3));
             const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto initializerArgument = ::nomad::generated::game::game_Entity_CreationCallback(
+            auto initializerArgument = ::nomad::generated::game::Entity_CreationMessage(
                 *machine,
                 initializerArgumentValue
             );
@@ -2677,7 +2677,7 @@ public:
     }
 
     template<nomad::binding::ForeignReceiver Receiver, typename Function>
-        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::game_Entity_CreationCallback&>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&, nomad::NomadFloat, nomad::NomadFloat, nomad::NomadInteger, const nomad::NomadString&, const ::nomad::generated::game::Entity_CreationMessage&>
     static void bindCreateTextEntityAndThen(
         nomad::Runtime& runtime,
         Function function
@@ -2693,7 +2693,7 @@ public:
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
             const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(4));
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[5].type, machine->getParameter(callable->getParameterOffset(5)));
-            auto functionArgument = ::nomad::generated::game::game_Entity_CreationCallback(
+            auto functionArgument = ::nomad::generated::game::Entity_CreationMessage(
                 *machine,
                 functionArgumentValue
             );
@@ -3048,7 +3048,7 @@ public:
     }
 
     template<typename Function>
-        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::game_Entity>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::Entity>
     static void bindEntity(
         nomad::Runtime& runtime,
         Function function
@@ -3148,7 +3148,7 @@ public:
     }
 
     template<typename Function>
-        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::game_Scene>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::Scene>
     static void bindScene(
         nomad::Runtime& runtime,
         Function function
@@ -3214,8 +3214,8 @@ concept GameHubImplementation = std::destructible<Native> &&
             requires { static_cast<nomad::NomadInteger (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::game_SceneCallback&, const ::nomad::generated::game::game_SceneCallback&) const>(&Native::createSceneThen); }
         );
         requires (
-            requires { static_cast<::nomad::generated::game::game_Entity (Native::*)(nomad::VirtualMachine&)>(&Native::entity); } ||
-            requires { static_cast<::nomad::generated::game::game_Entity (Native::*)(nomad::VirtualMachine&) const>(&Native::entity); }
+            requires { static_cast<::nomad::generated::game::Entity (Native::*)(nomad::VirtualMachine&)>(&Native::entity); } ||
+            requires { static_cast<::nomad::generated::game::Entity (Native::*)(nomad::VirtualMachine&) const>(&Native::entity); }
         );
         requires (
             requires { static_cast<nomad::NomadBoolean (Native::*)(nomad::VirtualMachine&)>(&Native::isInScene); } ||
@@ -3234,8 +3234,8 @@ concept GameHubImplementation = std::destructible<Native> &&
             requires { static_cast<::nomad::generated::game::Image (Native::*)(nomad::VirtualMachine&, const nomad::NomadString&) const>(&Native::loadImage); }
         );
         requires (
-            requires { static_cast<::nomad::generated::game::game_Scene (Native::*)(nomad::VirtualMachine&)>(&Native::scene); } ||
-            requires { static_cast<::nomad::generated::game::game_Scene (Native::*)(nomad::VirtualMachine&) const>(&Native::scene); }
+            requires { static_cast<::nomad::generated::game::Scene (Native::*)(nomad::VirtualMachine&)>(&Native::scene); } ||
+            requires { static_cast<::nomad::generated::game::Scene (Native::*)(nomad::VirtualMachine&) const>(&Native::scene); }
         );
         requires (
             requires { static_cast<nomad::Array1dObjectRef (Native::*)(nomad::VirtualMachine&, const ::nomad::generated::game::game_SelectPredicate&)>(&Native::select); } ||
@@ -4523,79 +4523,79 @@ void bindGame_musicHubMembers(nomad::Runtime& runtime) {
 
 }
 
-class game_SceneForeignImplementation final {
+class SceneForeignImplementation final {
 public:
     static void invokeAddAnimatedTile(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         const nomad::NomadString& tileNameArgument,
         nomad::NomadInteger countArgument,
         nomad::NomadInteger speedArgument
     );
     static void invokeCreateEntityByNameThen(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         const nomad::NomadString& functionNameArgument,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
+        const ::nomad::generated::game::Entity_CreationMessage& functionArgument
     );
     static void invokeCreateEntityThen(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& onCreatedArgument
+        const ::nomad::generated::game::Entity_CreationMessage& initializerArgument,
+        const ::nomad::generated::game::Entity_CreationMessage& onCreatedArgument
     );
     static void invokeCreateTextEntity(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& initializerArgument
+        const ::nomad::generated::game::Entity_CreationMessage& initializerArgument
     );
     static void invokeCreateTextEntityAndThen(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         const nomad::NomadString& functionNameArgument,
         nomad::NomadFloat xArgument,
         nomad::NomadFloat yArgument,
         nomad::NomadInteger layerArgument,
         const nomad::NomadString& textArgument,
-        const ::nomad::generated::game::game_Entity_CreationCallback& functionArgument
+        const ::nomad::generated::game::Entity_CreationMessage& functionArgument
     );
     static void invokeLoadInputMapping(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         const nomad::NomadString& mappingNameArgument
     );
     static void invokeLoadMap(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         const nomad::NomadString& mapNameArgument,
         const nomad::NomadString& tileSetTextureArgument
     );
     static void invokePauseAll(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver
+        const Scene& receiver
     );
     static void invokeRemoveSelf(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver
+        const Scene& receiver
     );
     static nomad::Array1dObjectRef invokeSelect(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver,
+        const Scene& receiver,
         const ::nomad::generated::game::game_SelectPredicate& predicateArgument
     );
     static void invokeUnpauseAll(
         nomad::VirtualMachine& machine,
-        const game_Scene& receiver
+        const Scene& receiver
     );
 };
 
@@ -4639,7 +4639,7 @@ public:
         const ::nomad::generated::game::game_SceneCallback& functionArgument,
         const ::nomad::generated::game::game_SceneCallback& postCreateFunctionArgument
     );
-    static ::nomad::generated::game::game_Entity invokeEntity(
+    static ::nomad::generated::game::Entity invokeEntity(
         nomad::VirtualMachine& machine
     );
     static nomad::NomadBoolean invokeIsInScene(
@@ -4658,7 +4658,7 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& imageNameArgument
     );
-    static ::nomad::generated::game::game_Scene invokeScene(
+    static ::nomad::generated::game::Scene invokeScene(
         nomad::VirtualMachine& machine
     );
     static nomad::Array1dObjectRef invokeSelect(
@@ -4781,6 +4781,7 @@ struct DeferredTypes {
     const nomad::Type* animation;
     const nomad::Type* audio;
     const nomad::Type* color;
+    const nomad::Type* entity;
     const nomad::Type* font;
     const nomad::Type* image;
     const nomad::Type* physicsBody;
@@ -4790,13 +4791,12 @@ struct DeferredTypes {
     const nomad::Type* pointF;
     const nomad::Type* rectangle;
     const nomad::Type* rectangleF;
-    const nomad::Type* sprite;
-    const nomad::Type* entity;
     const nomad::Type* scene;
+    const nomad::Type* sprite;
     const nomad::Type* audioCompletion;
-    const nomad::Type* physicsCollisionHandler;
-    const nomad::Type* entityCreationCallback;
+    const nomad::Type* entityCreationMessage;
     const nomad::Type* entityUpdateCallback;
+    const nomad::Type* physicsCollisionHandler;
     const nomad::Type* entityCallback;
     const nomad::Type* sceneCallback;
     const nomad::Type* selectPredicate;

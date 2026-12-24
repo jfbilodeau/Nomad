@@ -201,6 +201,32 @@ it "infers nested message receivers without binding the enclosing method" fun
     expect (EventCallbackRouter.createNamed) == 42
 end
 
+delegate DeferredReceiverAction
+
+class DeferredReceiverAssignment
+    number = 40
+
+    fun consume first:int second:int callback:DeferredReceiverAction
+        DeferredReceiverAction.invoke callback
+    end
+
+    fun consume value:int callback:DeferredReceiverAction
+        DeferredReceiverAction.invoke callback
+    end
+
+    fun update
+        this.consume 1 fun
+            this.number = this.number + 2
+        end
+    end
+end
+
+it "preserves lexical this assignments while an overloaded callback signature is pending" fun
+    receiver = new DeferredReceiverAssignment
+    receiver.update
+    expect receiver.number == 42
+end
+
 it "keeps message and event usable as ordinary identifiers outside class declarations" fun
     message = 20
     event = 22

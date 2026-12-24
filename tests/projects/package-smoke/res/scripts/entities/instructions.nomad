@@ -1,4 +1,4 @@
-params entity:game.Entity
+params entity:Entity
 
 this.text.alignment = alignment.topLeft
 this.text.color = color.rgb 240 240 240

@@ -23,16 +23,16 @@ SceneObject::SceneObject(Scene& scene, const NomadId id) : m_scene(&scene) {
         throw NomadException("Cannot create Scene: a Game is required");
     }
 
-    const auto* type = game->getRuntime()->getTypeByName("game.Scene");
+    const auto* type = game->getRuntime()->getTypeByName("Scene");
     const auto* classType = type != nullptr ? type->asClassType() : nullptr;
     if (classType == nullptr) {
-        throw NomadException("Scene field storage requires the registered game.Scene class");
+        throw NomadException("Scene field storage requires the registered Scene class");
     }
 
     const auto* idType = game->getRuntime()->getIntegerType();
     const auto constructor = game->getRuntime()->resolveConstructor(classType, {idType});
     if (!constructor.isResolved()) {
-        throw NomadException(describeResolveFailure("game.Scene", constructor));
+        throw NomadException(describeResolveFailure("Scene", constructor));
     }
 
     const std::array arguments{
@@ -41,7 +41,7 @@ SceneObject::SceneObject(Scene& scene, const NomadId id) : m_scene(&scene) {
     const auto value = Interpreter(game->getVirtualMachine()).construct(constructor.id, arguments);
     auto* storage = value.getValue().getObjectValue()->asScriptObject();
     if (storage == nullptr || storage->getClassType() != classType) {
-        throw NomadException("Scene constructor requires ordinary game.Scene field storage");
+        throw NomadException("Scene constructor requires ordinary Scene field storage");
     }
 
     m_storage = ScriptObjectRef(storage);

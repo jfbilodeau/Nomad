@@ -359,7 +359,7 @@ void Scene::updateEntityLayers() {
 
 void Scene::updateCamera() {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
     const auto cameraFollowEntityId = toNomadId(object.getCameraFollowEntityId(machine));
     if (cameraFollowEntityId != NOMAD_INVALID_ID) {
         const auto entity = getEntityById(cameraFollowEntityId);

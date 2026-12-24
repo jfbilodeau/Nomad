@@ -650,13 +650,13 @@ BOOST_AUTO_TEST_CASE(source_custom_events_use_open_members_and_synchronous_nomad
     ).isValid());
     compile("customEventSources", R"nomad(
 delegate CustomEvent value:float
-fun assignCustomEvent target:game.Entity callback:CustomEvent
+fun assignCustomEvent target:Entity callback:CustomEvent
     target.customEvent = callback
 end
-fun assignSceneCustomEvent target:game.Scene callback:CustomEvent
+fun assignSceneCustomEvent target:Scene callback:CustomEvent
     target.customEvent = callback
 end
-fun installCustomEvents first:game.Entity last:game.Entity target:game.Scene
+fun installCustomEvents first:Entity last:Entity target:Scene
     captured = "retained after installation"
     assignCustomEvent first fun value
         assert captured == "retained after installation"
@@ -675,7 +675,7 @@ fun installCustomEvents first:game.Entity last:game.Entity target:game.Scene
     end
     captured = "changed after registration"
 end
-fun broadcastCustomEvent target:game.Scene value:float
+fun broadcastCustomEvent target:Scene value:float
     entities = target.select fun entity
         return true
     end
@@ -686,16 +686,16 @@ fun broadcastCustomEvent target:game.Scene value:float
         end
     end
 end
-fun invokeSceneCustomEvent target:game.Scene value:float
+fun invokeSceneCustomEvent target:Scene value:float
     callback = target.customEvent
     if !CustomEvent.isEmpty callback
         CustomEvent.invoke value callback
     end
 end
-fun clearCustomEvent target:game.Entity
+fun clearCustomEvent target:Entity
     target.customEvent = CustomEvent.empty
 end
-fun installSelfCapturingCustomEvent target:game.Entity
+fun installSelfCapturingCustomEvent target:Entity
     assignCustomEvent target fun value
         assert target.id > 0
     end
@@ -731,11 +731,11 @@ end
         VirtualMachine caller(&runtime);
         expectedCaller = &caller;
         const Interpreter interpreter(caller);
-        const auto scene = generated::game::game_Scene(caller, first.getSceneObject()).toValue(caller);
-        const auto firstEntity = generated::game::game_Entity(
+        const auto scene = generated::game::Scene(caller, first.getSceneObject()).toValue(caller);
+        const auto firstEntity = generated::game::Entity(
             caller, first.getEntityById(1)->getEntityObject()
         ).toValue(caller);
-        const auto lastEntity = generated::game::game_Entity(
+        const auto lastEntity = generated::game::Entity(
             caller, first.getEntityById(3)->getEntityObject()
         ).toValue(caller);
         const std::array broadcastArguments{
@@ -863,7 +863,7 @@ BOOST_AUTO_TEST_CASE(game_native_api_is_registered_under_hubs)
     BOOST_REQUIRE(createSceneMember != nullptr);
     BOOST_TEST(std::holds_alternative<HubFunctions>(*createSceneMember));
 
-    const auto* sceneType = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* sceneType = runtime.getTypeByName("Scene")->asClassType();
     BOOST_REQUIRE(sceneType != nullptr);
     for (const auto* name : {"cameraX", "cameraY", "name", "tint", "z"}) {
         BOOST_TEST(runtime.getDynamicVariableId("scene." + NomadString(name)).isInvalid());
@@ -1045,7 +1045,7 @@ BOOST_AUTO_TEST_CASE(current_scene_returns_stable_references_and_methods_use_the
     game->getCurrentContext()->reset(&second, nullptr);
     const auto secondReference = interpreter.runFunction(accessorId, {});
     BOOST_TEST(firstReference.getValue().getObjectValue() != secondReference.getValue().getObjectValue());
-    const auto pauseId = compile("pauseSceneReference", "params target:game.Scene\ntarget.pauseAll");
+    const auto pauseId = compile("pauseSceneReference", "params target:Scene\ntarget.pauseAll");
     runtime.initializeScripts();
     virtualMachine->executeFunction(pauseId, {firstReference.getValue()});
     BOOST_TEST(first.getEntityById(1)->isPaused());
@@ -1068,7 +1068,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     auto* game = createHubOwnedGame();
     const auto firstInitializer = compile("initializeFirstScene", "global.firstScene = game.scene");
     const auto secondInitializer = compile("initializeSecondScene", "global.secondScene = game.scene");
-    compile("readSceneIdentity", "fun readSceneId target:game.Scene\nreturn target.id\nend\n");
+    compile("readSceneIdentity", "fun readSceneId target:Scene\nreturn target.id\nend\n");
     runtime.initializeScripts();
     const auto firstId = game->createScene("first", virtualMachine->createClosure(&runtime, firstInitializer));
     const auto secondId = game->createScene("second", virtualMachine->createClosure(&runtime, secondInitializer));
@@ -1086,11 +1086,11 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
     RuntimeValue secondValue;
     runtime.getContextVariableValue(runtime.getContextVariableId("global.firstScene"), firstValue);
     runtime.getContextVariableValue(runtime.getContextVariableId("global.secondScene"), secondValue);
-    const auto* type = runtime.getTypeByName("game.Scene");
+    const auto* type = runtime.getTypeByName("Scene");
     const InterpreterValue firstReference(type, firstValue);
     const InterpreterValue secondReference(type, secondValue);
-    generated::game::game_Scene firstHandle(*virtualMachine, firstValue.getObjectValue());
-    generated::game::game_Scene secondHandle(*virtualMachine, secondValue.getObjectValue());
+    generated::game::Scene firstHandle(*virtualMachine, firstValue.getObjectValue());
+    generated::game::Scene secondHandle(*virtualMachine, secondValue.getObjectValue());
     const Interpreter interpreter(*virtualMachine);
     const auto idSnapshot = firstHandle.getId(*virtualMachine);
     BOOST_TEST(idSnapshot == firstId);
@@ -1130,7 +1130,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
-    const generated::game::game_Entity_CreationCallback unboundInitializer(*virtualMachine);
+    const generated::game::Entity_CreationMessage unboundInitializer(*virtualMachine);
     BOOST_CHECK_EXCEPTION(
         firstHandle.invokeCreateEntity(*virtualMachine, 0.0f, 0.0f, 0, unboundInitializer),
         NomadException,
@@ -1205,7 +1205,7 @@ class UpdateRequester
     name = "requester"
     value = 17
     x = 100.0
-    fun install target:game.Entity label:string
+    fun install target:Entity label:string
         requester = this
         target.onUpdate fun
             this.x = this.x + 1.0
@@ -1215,7 +1215,7 @@ class UpdateRequester
         label = "changed after registration"
     end
 end
-fun installRequestedUpdate target:game.Entity label:string
+fun installRequestedUpdate target:Entity label:string
     requester = new UpdateRequester
     requester.install target label
     return requester
@@ -1226,7 +1226,7 @@ end
     Scene secondScene(game.get(), 2);
     Entity first(firstScene, game->getEntityVariables(), 7, 0.0f, 0.0f, 0);
     Entity second(secondScene, game->getEntityVariables(), 7, 10.0f, 0.0f, 0);
-    const generated::game::game_Entity target(*virtualMachine, first.getEntityObject());
+    const generated::game::Entity target(*virtualMachine, first.getEntityObject());
     const std::array arguments{
         target.toValue(*virtualMachine),
         makeBindingStringValue(*runtime.getStringType(), "captured")
@@ -1278,12 +1278,12 @@ BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_replace_clear_and_propagate_
         ""
     ).isValid());
     compile("replacingEntityUpdate", R"nomad(
-fun installReplacingEntityUpdate target:game.Entity
+fun installReplacingEntityUpdate target:Entity
     target.onUpdate fun
         recordEntityUpdate 1
         target.onUpdate fun
             recordEntityUpdate 2
-            target.onUpdate game.Entity.UpdateCallback.empty
+            target.onUpdate Entity.UpdateCallback.empty
             recordEntityUpdate 3
         end
         recordEntityUpdate 4
@@ -1292,10 +1292,10 @@ end
 fun keepEntityUpdate callback:game.EntityCallback
     return callback
 end
-fun keepEntityUpdateMessage callback:game.Entity.UpdateCallback
+fun keepEntityUpdateMessage callback:Entity.UpdateCallback
     return callback
 end
-fun beforeReplacingEntityUpdate target:game.Entity
+fun beforeReplacingEntityUpdate target:Entity
     return keepEntityUpdate fun
         recordEntityUpdate 6
         target.onUpdate fun
@@ -1318,7 +1318,7 @@ fun afterEntityFailure
 end
 fun legacyEntityUpdate
 end
-fun legacyEntityArgument target:game.Entity
+fun legacyEntityArgument target:Entity
 end
 )nomad");
     runtime.initializeScripts();
@@ -1328,7 +1328,7 @@ end
     firstEntity = first.get();
     secondEntity = &second;
     scene.addEntity(std::move(first));
-    const generated::game::game_Entity target(*virtualMachine, firstEntity->getEntityObject());
+    const generated::game::Entity target(*virtualMachine, firstEntity->getEntityObject());
     const auto reference = target.toValue(*virtualMachine);
     const Interpreter interpreter(*virtualMachine);
     (void)interpreter.runFunction(
@@ -1408,7 +1408,7 @@ BOOST_AUTO_TEST_CASE(entity_update_messages_reject_receivers_removed_before_late
     ).isValid());
     compile(
         "removedUpdateReceiver",
-        "fun installRemovalUpdate target:game.Entity\n"
+        "fun installRemovalUpdate target:Entity\n"
         "target.onUpdate fun\nremoveUpdatedEntity\nend\nend\n"
         "fun afterRemovedEntityUpdate\nmarkRemovedEntityAfterUpdate\nend\n"
     );
@@ -1417,7 +1417,7 @@ BOOST_AUTO_TEST_CASE(entity_update_messages_reject_receivers_removed_before_late
     scene.addEntity(std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0));
     auto* entity = scene.getEntityById(1);
     BOOST_REQUIRE(entity != nullptr);
-    const generated::game::game_Entity target(*virtualMachine, entity->getEntityObject());
+    const generated::game::Entity target(*virtualMachine, entity->getEntityObject());
     const auto value = target.toValue(*virtualMachine);
     (void)Interpreter(*virtualMachine).runFunction(
         runtime.getScriptFunctionId("installRemovalUpdate"), {&value, 1}
@@ -1442,12 +1442,12 @@ BOOST_AUTO_TEST_CASE(entity_update_messages_reject_receivers_removed_before_late
 BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_use_source_storage_and_release_self_captures) {
     auto game = createGame();
     compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.updateStorage",
         "class EntityUpdateCounter\ncount = 0\nend\n"
         "this.updateCounter = new EntityUpdateCounter\n"
         "fun createUpdateState\n"
-        "target = new game.Entity 73 0.0 0.0\ncounter = new EntityUpdateCounter\n"
+        "target = new Entity 73 0.0 0.0\ncounter = new EntityUpdateCounter\n"
         "target.updateCounter = counter\n"
         "target.onUpdate fun\ncounter.count = counter.count + 1\nend\n"
         "return target\nend\n"
@@ -1458,7 +1458,7 @@ BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_use_source_storage_and_relea
         "this.onUpdate fun\nassert owner.id > 0\ncounter.count = counter.count + 1\nend\nend"
     );
     runtime.initializeScripts();
-    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
     const auto create = runtime.resolveMethod(type, "createUpdateState", {});
     const auto invoke = runtime.resolveMethod(type, "invokeStoredUpdate", {});
     const auto retain = runtime.resolveMethod(type, "retainUpdateOwner", {});
@@ -1477,7 +1477,7 @@ BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_use_source_storage_and_relea
     const auto objectsBeforeEntity = Runtime::getObjectCount();
     {
         auto entity = std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
-        const generated::game::game_Entity retained(*virtualMachine, entity->getEntityObject());
+        const generated::game::Entity retained(*virtualMachine, entity->getEntityObject());
         const auto reference = retained.toValue(*virtualMachine);
         (void)interpreter.runObjectMethod(reference, retain.id, {});
         BOOST_TEST(entity->getOnUpdate().get() != nullptr);
@@ -1513,7 +1513,7 @@ BOOST_AUTO_TEST_CASE(native_scene_lifecycle_callbacks_replace_clear_and_propagat
         ""
     ).isValid());
     compile("replacingSceneLifecycle", R"nomad(
-fun installReplacingLifecycle target:game.Scene
+fun installReplacingLifecycle target:Scene
     target.onUpdate fun
         recordLifecycleChange 1
         target.onUpdate fun
@@ -1549,7 +1549,7 @@ end
         runtime.getScriptFunctionId("nativeLifecycleUpdate")
     ));
     game->getCurrentContext()->reset(&second, nullptr);
-    const generated::game::game_Scene target(*virtualMachine, first.getSceneObject());
+    const generated::game::Scene target(*virtualMachine, first.getSceneObject());
     const auto reference = target.toValue(*virtualMachine);
     const Interpreter interpreter(*virtualMachine);
     (void)interpreter.runFunction(runtime.getScriptFunctionId("installReplacingLifecycle"), {&reference, 1});
@@ -1594,12 +1594,12 @@ end
 BOOST_AUTO_TEST_CASE(native_scene_lifecycle_callbacks_use_source_storage_and_release_self_captures) {
     auto game = createGame();
     compileObjectScript(
-        "game.Scene",
+        "Scene",
         "scenes.lifecycleStorage",
         "class SceneLifecycleCounter\ncount = 0\nend\n"
         "this.lifecycleCounter = new SceneLifecycleCounter\n"
         "fun createLifecycleState\n"
-        "target = new game.Scene 73\ncounter = new SceneLifecycleCounter\n"
+        "target = new Scene 73\ncounter = new SceneLifecycleCounter\n"
         "target.lifecycleCounter = counter\n"
         "target.onUpdate fun\ncounter.count = counter.count + 1\nend\n"
         "target.onPostUpdate fun\ncounter.count = counter.count + 10\nend\n"
@@ -1612,7 +1612,7 @@ BOOST_AUTO_TEST_CASE(native_scene_lifecycle_callbacks_use_source_storage_and_rel
         "this.onUpdate fun\nassert owner.id > 0\ncounter.count = counter.count + 1\nend\nend"
     );
     runtime.initializeScripts();
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     const auto create = runtime.resolveMethod(type, "createLifecycleState", {});
     const auto invoke = runtime.resolveMethod(type, "invokeStoredLifecycle", {});
     const auto retain = runtime.resolveMethod(type, "retainLifecycleOwner", {});
@@ -1629,7 +1629,7 @@ BOOST_AUTO_TEST_CASE(native_scene_lifecycle_callbacks_use_source_storage_and_rel
 
     const auto objectsBeforeScene = Runtime::getObjectCount();
     auto scene = std::make_unique<Scene>(game.get(), 1);
-    const generated::game::game_Scene retained(*virtualMachine, scene->getSceneObject());
+    const generated::game::Scene retained(*virtualMachine, scene->getSceneObject());
     const auto reference = retained.toValue(*virtualMachine);
     (void)interpreter.runObjectMethod(reference, retain.id, {});
     BOOST_TEST(scene->getOnUpdateCallback().get() != nullptr);
@@ -1683,14 +1683,14 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
     BOOST_REQUIRE(headerEnd != NomadString::npos);
     source.insert(
         headerEnd + 1,
-        "            assert this.id == system.INVALID_ID\n"
-        "            this.cameraY = this.cameraX + 2.0\n"
-        "            recordSceneConstruction this.cameraX\n"
+        "        assert this.id == system.INVALID_ID\n"
+        "        this.cameraY = this.cameraX + 2.0\n"
+        "        recordSceneConstruction this.cameraX\n"
     );
     source.insert(0, "class ScenePayload\nend\n");
-    const auto fields = source.find("        private cameraFollowEntityId");
+    const auto fields = source.find("    private cameraFollowEntityId");
     BOOST_REQUIRE(fields != NomadString::npos);
-    source.insert(fields, "        private payload = new ScenePayload\n");
+    source.insert(fields, "    private payload = new ScenePayload\n");
     auto compiler = sourceRuntime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, sources);
@@ -1728,10 +1728,10 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
 BOOST_AUTO_TEST_CASE(plain_scene_camera_members_use_nomad_state_without_a_native_scene) {
     auto game = createGame();
     compileObjectScript(
-        "game.Scene",
+        "Scene",
         "scenes.cameraState",
         "fun createCameraState\n"
-        "target = new game.Scene 73\nassert target.id == 73\n"
+        "target = new Scene 73\nassert target.id == 73\n"
         "assert target.cameraFollowEntityId == system.INVALID_ID\n"
         "target.cameraFollow 17\nassert target.cameraFollowEntityId == 17\n"
         "target.cameraX = 4.5\nassert target.cameraY == 0.0\n"
@@ -1748,13 +1748,13 @@ BOOST_AUTO_TEST_CASE(plain_scene_camera_members_use_nomad_state_without_a_native
         "return target\nend"
     );
     runtime.initializeScripts();
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     const auto constructor = runtime.resolveMethod(type, "createCameraState", {});
     BOOST_REQUIRE(constructor.isResolved());
     const Interpreter interpreter(*virtualMachine);
     const auto value = interpreter.runFunction(constructor.id, {});
     BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
-    generated::game::game_Scene object(*virtualMachine, value.getValue().getObjectValue());
+    generated::game::Scene object(*virtualMachine, value.getValue().getObjectValue());
     object.setCameraX(*virtualMachine, -5.0f);
     BOOST_TEST(object.getCameraX(*virtualMachine) == -5.0f);
     BOOST_TEST(object.getCameraY(*virtualMachine) == 13.5f);
@@ -1763,10 +1763,10 @@ BOOST_AUTO_TEST_CASE(plain_scene_camera_members_use_nomad_state_without_a_native
 BOOST_AUTO_TEST_CASE(plain_scene_scalar_state_and_color_components_work_without_a_native_scene) {
     auto game = createGame();
     compileObjectScript(
-        "game.Scene",
+        "Scene",
         "scenes.scalarState",
         "fun createScalarState\n"
-        "first = new game.Scene 1\nsecond = new game.Scene 2\n"
+        "first = new Scene 1\nsecond = new Scene 2\n"
         "first.name = \"source scene\"\nfirst.z = -43\n"
         "first.tint = new Color (color.rgba 1 2 3 4)\n"
         "copied = first.tint\ncopied.alphaFloat = 0.5\n"
@@ -1776,13 +1776,13 @@ BOOST_AUTO_TEST_CASE(plain_scene_scalar_state_and_color_components_work_without_
         "return first\nend"
     );
     runtime.initializeScripts();
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     const auto constructor = runtime.resolveMethod(type, "createScalarState", {});
     BOOST_REQUIRE(constructor.isResolved());
     const Interpreter interpreter(*virtualMachine);
     const auto value = interpreter.runFunction(constructor.id, {});
     BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
-    const generated::game::game_Scene object(*virtualMachine, value.getValue().getObjectValue());
+    const generated::game::Scene object(*virtualMachine, value.getValue().getObjectValue());
     BOOST_TEST(object.getName(*virtualMachine) == "source scene");
     BOOST_TEST(object.getZ(*virtualMachine) == -43);
     BOOST_TEST(object.getTint(*virtualMachine).getValue(*virtualMachine) == 0xFF020304);
@@ -1791,23 +1791,23 @@ BOOST_AUTO_TEST_CASE(plain_scene_scalar_state_and_color_components_work_without_
 BOOST_AUTO_TEST_CASE(plain_scene_tilemap_dimensions_use_integer_source_state_without_a_native_scene) {
     auto game = createGame();
     compileObjectScript(
-        "game.Scene",
+        "Scene",
         "scenes.tileMapDimensions",
         "fun createTileMapState\n"
-        "target = new game.Scene 73\n"
+        "target = new Scene 73\n"
         "target.tileMapWidth = 16777217\ntarget.tileMapHeight = 3\n"
         "target.tileWidth = 17\ntarget.tileHeight = 5\n"
         "assert target.tileMapWidthInPixels == 285212689\n"
         "assert target.tileMapHeightInPixels == 15\nreturn target\nend"
     );
     runtime.initializeScripts();
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     const auto constructor = runtime.resolveMethod(type, "createTileMapState", {});
     BOOST_REQUIRE(constructor.isResolved());
     const Interpreter interpreter(*virtualMachine);
     const auto value = interpreter.runFunction(constructor.id, {});
     BOOST_REQUIRE(value.getValue().getObjectValue()->asScriptObject() != nullptr);
-    const generated::game::game_Scene object(*virtualMachine, value.getValue().getObjectValue());
+    const generated::game::Scene object(*virtualMachine, value.getValue().getObjectValue());
     BOOST_TEST(object.getTileMapWidth(*virtualMachine) == 16777217);
     BOOST_TEST(object.getTileMapWidthInPixels(*virtualMachine) == 285212689);
     BOOST_TEST(object.getTileMapHeightInPixels(*virtualMachine) == 15);
@@ -1816,7 +1816,7 @@ BOOST_AUTO_TEST_CASE(plain_scene_tilemap_dimensions_use_integer_source_state_wit
 BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances_independent) {
     auto game = createGame();
     const auto initializer = compileObjectScript(
-        "game.Scene",
+        "Scene",
         "scenes.storedFields",
         "struct SceneState\nnumber = 0\ntext = \"\"\n"
         "fun add amount:int\nthis.number = this.number + amount\nreturn this.number\nend\nend\n"
@@ -1829,7 +1829,7 @@ BOOST_AUTO_TEST_CASE(native_scene_object_fields_share_storage_and_keep_instances
     runtime.initializeScripts();
     Scene first(game.get(), 1);
     Scene second(game.get(), 2);
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     RuntimeValue firstValue;
     firstValue.setObjectValue(first.getSceneObject());
     RuntimeValue secondValue;
@@ -1875,7 +1875,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
 
     auto game = createGame();
     const auto initializer = compileObjectScript(
-        "game.Scene",
+        "Scene",
         "scenes.ownedFields",
         "class ScenePayload\nend\n"
         "this.payload = new ScenePayload\nthis.self = this\n"
@@ -1884,7 +1884,7 @@ BOOST_AUTO_TEST_CASE(native_scene_removal_releases_owned_fields_even_with_retain
     runtime.initializeScripts();
     const auto objectsBefore = Runtime::getObjectCount();
     auto scene = std::make_unique<Scene>(game.get(), 1);
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     RuntimeValue value;
     value.setObjectValue(scene->getSceneObject());
     const InterpreterValue reference(type, value);
@@ -1914,12 +1914,12 @@ BOOST_AUTO_TEST_CASE(native_scene_field_layouts_do_not_expand_after_creation) {
     auto game = createGame();
     Scene existing(game.get(), 1);
     const auto initializer = compileObjectScript(
-        "game.Scene",
+        "Scene",
         "scenes.newFields", "this.counter = 42\nreturn this.counter"
     );
     runtime.initializeScripts();
     Scene fresh(game.get(), 2);
-    const auto* type = runtime.getTypeByName("game.Scene");
+    const auto* type = runtime.getTypeByName("Scene");
     RuntimeValue existingValue;
     existingValue.setObjectValue(existing.getSceneObject());
     RuntimeValue freshValue;
@@ -1967,7 +1967,7 @@ BOOST_AUTO_TEST_CASE(native_scene_id_is_read_only_source_state_and_preserves_bou
         std::numeric_limits<NomadId>::max()
     }) {
         Scene scene(game.get(), id);
-        const generated::game::game_Scene handle(*virtualMachine, scene.getSceneObject());
+        const generated::game::Scene handle(*virtualMachine, scene.getSceneObject());
         BOOST_TEST(handle.getId(*virtualMachine) == static_cast<NomadInteger>(id));
         BOOST_TEST(scene.getId() == id);
     }
@@ -1976,7 +1976,7 @@ BOOST_AUTO_TEST_CASE(native_scene_id_is_read_only_source_state_and_preserves_bou
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{
         "writeSceneId", {"write-scene-id.nomad",
-            "fun changeSceneId target:game.Scene\ntarget.id = 99\nend\n"
+            "fun changeSceneId target:Scene\ntarget.id = 99\nend\n"
         }
     }}, {}});
     BOOST_TEST(!compiler->compileFunctions(&context));
@@ -1989,7 +1989,7 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
     auto game = createGame();
     compile(
         "readEntityIdentity",
-        "fun readEntityId target:game.Entity\nreturn target.id\nend\n"
+        "fun readEntityId target:Entity\nreturn target.id\nend\n"
         "fun readLegacyEntityId\nreturn this\nend\n"
     );
     runtime.initializeScripts();
@@ -2014,8 +2014,8 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
     auto* second = scene.getEntityById(23);
     BOOST_REQUIRE(first != nullptr);
     BOOST_REQUIRE(second != nullptr);
-    const generated::game::game_Entity firstHandle(*virtualMachine, first->getEntityObject());
-    const generated::game::game_Entity secondHandle(*virtualMachine, second->getEntityObject());
+    const generated::game::Entity firstHandle(*virtualMachine, first->getEntityObject());
+    const generated::game::Entity secondHandle(*virtualMachine, second->getEntityObject());
     const auto reference = firstHandle.toValue(*virtualMachine);
     const Interpreter interpreter(*virtualMachine);
     game->getCurrentContext()->reset(&scene, second);
@@ -2032,7 +2032,7 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
         {}
     ).getValue().getIntegerValue() == 23);
     InterpreterContext inspection(interpreter);
-    inspection.setVariable("target", runtime.getTypeByName("game.Entity"), reference.getValue());
+    inspection.setVariable("target", runtime.getTypeByName("Entity"), reference.getValue());
     BOOST_REQUIRE(interpreter.execute("target.id", inspection));
     BOOST_TEST(inspection.getResult()->getValue().getIntegerValue() == 17);
 
@@ -2041,7 +2041,7 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
         std::numeric_limits<NomadId>::max()
     }) {
         Entity boundary(scene, game->getEntityVariables(), id, 0.0f, 0.0f, 0);
-        const generated::game::game_Entity handle(*virtualMachine, boundary.getEntityObject());
+        const generated::game::Entity handle(*virtualMachine, boundary.getEntityObject());
         BOOST_TEST(handle.getId(*virtualMachine) == static_cast<NomadInteger>(id));
         BOOST_TEST(boundary.getId() == id);
     }
@@ -2064,7 +2064,7 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{
         "writeEntityId", {"write-entity-id.nomad",
-            "fun changeEntityId target:game.Entity\ntarget.id = 99\nend\n"
+            "fun changeEntityId target:Entity\ntarget.id = 99\nend\n"
         }
     }}, {}});
     BOOST_TEST(!compiler->compileFunctions(&context));
@@ -2077,7 +2077,7 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
     auto game = createGame();
     compile(
         "presentation",
-        "fun setPresentation entity:game.Entity\n"
+        "fun setPresentation entity:Entity\n"
         "entity.visible = false\nentity.opacity = -0.25\nentity.z = 7.5\nend"
     );
     runtime.initializeScripts();
@@ -2097,7 +2097,7 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
     BOOST_TEST(second.isVisible());
     BOOST_TEST(second.getOpacity() == 1.0f);
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
-    const generated::game::game_Entity alias(*virtualMachine, first.getEntityObject());
+    const generated::game::Entity alias(*virtualMachine, first.getEntityObject());
     first.show();
     first.setOpacity(0.5f);
     first.setZ(-2.0f);
@@ -2120,7 +2120,7 @@ BOOST_AUTO_TEST_CASE(entity_queries_return_snapshots_on_the_caller_without_chang
     Entity* ambientEntity = nullptr;
     std::vector<Entity*> ambientOthers;
     std::vector<NomadObject*> visited;
-    const auto* entityType = runtime.getTypeByName("game.Entity");
+    const auto* entityType = runtime.getTypeByName("Entity");
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "observeQueryEntity",
         [&](VirtualMachine* active) {
@@ -2138,24 +2138,24 @@ BOOST_AUTO_TEST_CASE(entity_queries_return_snapshots_on_the_caller_without_chang
     compile("entityQueryDeclarations", R"nomad(
 fun emptyQueryScene
 end
-fun includeQueryEntity entity:game.Entity
+fun includeQueryEntity entity:Entity
     observeQueryEntity entity
     return true
 end
-fun namedSceneEntities target:game.Scene name:string
+fun namedSceneEntities target:Scene name:string
     return target.select fun entity
         observeQueryEntity entity
         return entity.name == name
     end
 end
-fun pauseNamedEntities target:game.Scene name:string
+fun pauseNamedEntities target:Scene name:string
     matches = namedSceneEntities target name
     for entity in matches
         entity.pause
     end
     return matches
 end
-fun nestedSceneQuery target:game.Scene
+fun nestedSceneQuery target:Scene
     return target.select fun entity
         matches = target.select includeQueryEntity
         return entity.id > 0 && matches.count > 0
@@ -2216,7 +2216,7 @@ end
         caller.createClosure(&runtime, runtime.getScriptFunctionId("includeQueryEntity"))
     );
     const generated::game::gameHub bindings(caller);
-    generated::game::game_Scene firstHandle(caller, first->getSceneObject());
+    generated::game::Scene firstHandle(caller, first->getSceneObject());
     const auto checkMatches = [entityType](
         const Array1dObjectRef& matches,
         const std::vector<NomadObject*>& expected
@@ -2268,7 +2268,7 @@ end
     const auto visitsBeforeEmpty = visited.size();
     {
         Scene empty(game, 99);
-        generated::game::game_Scene emptyHandle(caller, empty.getSceneObject());
+        generated::game::Scene emptyHandle(caller, empty.getSceneObject());
         checkMatches(emptyHandle.invokeSelect(caller, predicate), {});
         BOOST_TEST(visited.size() == visitsBeforeEmpty);
         const auto reportsUnbound = [](const NomadException& error) {
@@ -2299,7 +2299,7 @@ end
     );
     first->removeEntity(first->getEntityById(1));
     checkMatches(local, {firstObject, secondObject, thirdObject});
-    const generated::game::game_Entity removed(caller, firstObject);
+    const generated::game::Entity removed(caller, firstObject);
     BOOST_CHECK_THROW((void)removed.getId(caller), NomadException);
     for (const auto* name : {"select", "select.all", "select.byName", "select.this"}) {
         BOOST_TEST(runtime.getFunctionId(name).isInvalid());
@@ -2349,12 +2349,12 @@ BOOST_AUTO_TEST_CASE(entity_query_candidates_survive_predicate_mutation_and_fail
 
             active->setBooleanResult(true);
         },
-        {defParameter("entity", runtime.getTypeByName("game.Entity"), "")},
+        {defParameter("entity", runtime.getTypeByName("Entity"), "")},
         runtime.getBooleanType(),
         ""
     ).isValid());
     compile("mutableQueryPredicate",
-        "fun includeMutableCandidate entity:game.Entity\nreturn visitMutableQueryCandidate entity\nend\n"
+        "fun includeMutableCandidate entity:Entity\nreturn visitMutableQueryCandidate entity\nend\n"
     );
     runtime.initializeScripts();
     Scene target(game.get(), 1);
@@ -2379,24 +2379,24 @@ BOOST_AUTO_TEST_CASE(entity_query_candidates_survive_predicate_mutation_and_fail
         caller,
         caller.createClosure(&runtime, runtime.getScriptFunctionId("includeMutableCandidate"))
     );
-    generated::game::game_Scene handle(caller, target.getSceneObject());
+    generated::game::Scene handle(caller, target.getSceneObject());
     auto matches = handle.invokeSelect(caller, predicate);
     BOOST_TEST(visits == 3U);
     BOOST_REQUIRE(matches->getCount() == 3U);
     RuntimeValue removedValue;
-    const RuntimeValueGuard removedOwner(*runtime.getTypeByName("game.Entity"), &removedValue);
+    const RuntimeValueGuard removedOwner(*runtime.getTypeByName("Entity"), &removedValue);
     matches->getValue(1, removedValue);
     BOOST_TEST(removedValue.getObjectValue() == removedObject);
     BOOST_TEST(target.getEntityById(2) == nullptr);
     BOOST_TEST(target.getEntityById(4) != nullptr);
-    const generated::game::game_Entity removed(caller, removedObject);
+    const generated::game::Entity removed(caller, removedObject);
     BOOST_CHECK_THROW((void)removed.getName(caller), NomadException);
     mutateCandidates = false;
     visits = 0;
     const auto updated = handle.invokeSelect(caller, predicate);
     BOOST_TEST(visits == 3U);
     RuntimeValue addedValue;
-    const RuntimeValueGuard addedOwner(*runtime.getTypeByName("game.Entity"), &addedValue);
+    const RuntimeValueGuard addedOwner(*runtime.getTypeByName("Entity"), &addedValue);
     updated->getValue(2, addedValue);
     BOOST_TEST(addedValue.getObjectValue() == target.getEntityById(4)->getEntityObject());
     const auto objectsBeforeFailure = Runtime::getObjectCount();
@@ -2420,9 +2420,9 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     auto game = createGame();
     compile(
         "entityNaming",
-        "fun renameEntity entity:game.Entity\n"
+        "fun renameEntity entity:Entity\n"
         "entity.name = \"source-name\"\nreturn entity.name\nend\n"
-        "fun findGeneratedName target:game.Scene\n"
+        "fun findGeneratedName target:Scene\n"
         "return target.select fun entity\nreturn entity.name == \"generated-name\"\nend\nend"
     );
     runtime.initializeScripts();
@@ -2451,7 +2451,7 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     game->getCurrentContext()->reset(&scene, second);
     RuntimeValue receiver;
     receiver.setObjectValue(first->getEntityObject());
-    const InterpreterValue reference(runtime.getTypeByName("game.Entity"), receiver);
+    const InterpreterValue reference(runtime.getTypeByName("Entity"), receiver);
     const Interpreter interpreter(*virtualMachine);
     const auto renamed = interpreter.runFunction(
         runtime.getScriptFunctionId("renameEntity"),
@@ -2462,7 +2462,7 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     BOOST_TEST(second->getName() == "<entity2>");
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == second);
 
-    generated::game::game_Entity alias(*virtualMachine, first->getEntityObject());
+    generated::game::Entity alias(*virtualMachine, first->getEntityObject());
     const auto nameSnapshot = first->getName();
     first->setName("native-name");
     BOOST_TEST(alias.getName(*virtualMachine) == "native-name");
@@ -2471,7 +2471,7 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     BOOST_TEST(first->getName() == "generated-name");
 
     InterpreterContext context(interpreter);
-    const generated::game::game_Scene sceneHandle(*virtualMachine, scene.getSceneObject());
+    const generated::game::Scene sceneHandle(*virtualMachine, scene.getSceneObject());
     const auto sceneReference = sceneHandle.toValue(*virtualMachine);
     const auto matches = interpreter.runFunction(
         runtime.getScriptFunctionId("findGeneratedName"),
@@ -2502,7 +2502,7 @@ BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_legacy_storage
     auto game = createGame();
     compile(
         "filterStorage",
-        "fun setFilters entity:game.Entity\n"
+        "fun setFilters entity:Entity\n"
         "entity.mask = 1\nentity.collisionMask = 2\nentity.sensorMask = 4\nend"
     );
     runtime.initializeScripts();
@@ -2525,7 +2525,7 @@ BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_legacy_storage
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
 
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, first.getEntityObject());
+    generated::game::Entity alias(caller, first.getEntityObject());
     first.setMask(-1);
     first.setCollisionMask(8);
     first.setSensorMask(16);
@@ -2576,7 +2576,7 @@ BOOST_AUTO_TEST_CASE(entity_filter_changes_wait_for_body_rebuild_and_preserve_sh
         BOOST_TEST(filter.maskBits == (b2Shape_IsSensor(shape) ? 4U : 2U));
     }
 
-    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    generated::game::Entity alias(*virtualMachine, entity.getEntityObject());
     alias.setMask(*virtualMachine, 8);
     entity.setCollisionMask(16);
     alias.setSensorMask(*virtualMachine, 0);
@@ -2619,7 +2619,7 @@ BOOST_AUTO_TEST_CASE(entity_body_configuration_shares_source_native_and_generate
     auto game = createGame();
     compile(
         "bodyConfiguration",
-        "fun configureSourceBody entity:game.Entity\n"
+        "fun configureSourceBody entity:Entity\n"
         "entity.setRectangleBody body.dynamic 4.0 6.0\nend"
     );
     runtime.initializeScripts();
@@ -2641,7 +2641,7 @@ BOOST_AUTO_TEST_CASE(entity_body_configuration_shares_source_native_and_generate
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
 
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, first.getEntityObject());
+    generated::game::Entity alias(caller, first.getEntityObject());
     BOOST_CHECK(alias.getBodyShape(caller) == generated::game::BodyShape::Rectangle);
     alias.invokeSetCircleBody(caller, generated::game::body::kinematic, 3.0f);
     BOOST_CHECK(first.getBodyShape() == BodyShape::Circle);
@@ -2669,7 +2669,7 @@ BOOST_AUTO_TEST_CASE(entity_body_configuration_shares_source_native_and_generate
 
     const Interpreter interpreter(*virtualMachine);
     InterpreterContext context(interpreter);
-    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     BOOST_TEST(!interpreter.execute("target.bodyWidth = 1.0", context));
     BOOST_TEST(context.hasError());
 }
@@ -2680,7 +2680,7 @@ BOOST_AUTO_TEST_CASE(entity_source_body_methods_preserve_rebuild_and_validation_
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
     const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
-    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    generated::game::Entity alias(*virtualMachine, entity.getEntityObject());
     entity.setMask(1);
     entity.setCollisionMask(-1);
     alias.invokeSetRectangleBody(*virtualMachine, generated::game::body::dynamic, 2.0f, 3.0f);
@@ -2729,7 +2729,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_native_and_legacy_st
     auto game = createGame();
     compile(
         "animationControls",
-        "fun setPlaybackControls entity:game.Entity\n"
+        "fun setPlaybackControls entity:Entity\n"
         "entity.animationDuration = 3\n"
         "entity.animationRepeat = false\n"
         "entity.animationReverse = true\nend"
@@ -2754,7 +2754,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_native_and_legacy_st
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
 
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, first.getEntityObject());
+    generated::game::Entity alias(caller, first.getEntityObject());
     first.setAnimationDuration(-2);
     first.setAnimationRepeat(true);
     first.setAnimationReverse(false);
@@ -2788,7 +2788,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_shares_source_native_and_legacy_s
     auto game = createGame();
     compile(
         "animationIdentity",
-        "fun setAnimationIdentity entity:game.Entity\n"
+        "fun setAnimationIdentity entity:Entity\n"
         "entity.animationName = \"typed\"\n"
         "entity.animationVariant = \"walk\"\n"
         "entity.animationDirection = \"east\"\nend"
@@ -2798,7 +2798,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_shares_source_native_and_legacy_s
     Entity first(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
     Entity second(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, first.getEntityObject());
+    generated::game::Entity alias(caller, first.getEntityObject());
     BOOST_TEST(first.getAnimationName().empty());
     BOOST_TEST(first.getAnimationVariant() == "idle");
     BOOST_TEST(first.getAnimationDirection() == "south");
@@ -2891,7 +2891,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_defers_lookup_and_preserves_playb
     const auto* alternate = animations->getAnimation("alternate", "idle", "south");
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
-    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    generated::game::Entity alias(*virtualMachine, entity.getEntityObject());
     entity.setName("hero");
     entity.setAnimationDuration(4);
     entity.update(&scene);
@@ -2977,7 +2977,7 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
     ).isValid());
     compile(
         "animationTiming",
-        "fun beginAnimation target:game.Entity\n"
+        "fun beginAnimation target:Entity\n"
         "this.playAnimationAndThen \"idle\" 2 true false fun\n"
         "target.animationDuration = 3\nrecordAnimationCompletion\nend\nend"
     );
@@ -2998,7 +2998,7 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
     RuntimeValue receiver;
     receiver.setObjectValue(entity.getEntityObject());
     virtualMachine->executeFunction(runtime.getScriptFunctionId("beginAnimation"), {receiver});
-    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    generated::game::Entity alias(*virtualMachine, entity.getEntityObject());
     BOOST_TEST(alias.getAnimationDuration(*virtualMachine) == 2);
     BOOST_TEST(completions == 0);
     entity.update(&scene);
@@ -3089,7 +3089,7 @@ end
     entity.setAnimation(&animation);
     entity.update(&scene);
     checkSprite(entity, second);
-    const generated::game::game_Entity state(*virtualMachine, entity.getEntityObject());
+    const generated::game::Entity state(*virtualMachine, entity.getEntityObject());
     BOOST_TEST(state.getAnimationFrameIndex(*virtualMachine) == 1);
     BOOST_TEST(state.getAnimationCountdown(*virtualMachine) == 4);
     const Interpreter interpreter(*virtualMachine);
@@ -3131,7 +3131,7 @@ end
     reverse.setAnimationRepeat(false);
     reverse.setOnAnimationEnd(completion);
     reverse.setAnimation(&empty);
-    const generated::game::game_Entity reverseState(*virtualMachine, reverse.getEntityObject());
+    const generated::game::Entity reverseState(*virtualMachine, reverse.getEntityObject());
     for (auto index = 0; index < 3; ++index) {
         reverse.update(&scene);
         BOOST_TEST(reverse.getSprite() == nullptr);
@@ -3187,7 +3187,7 @@ BOOST_AUTO_TEST_CASE(entity_completion_can_empty_source_frames_before_countdown_
         ""
     ).isValid());
     compile("emptyFramesAtCompletion", R"nomad(
-fun beginEmptyingAnimation target:game.Entity clip:Animation
+fun beginEmptyingAnimation target:Entity clip:Animation
     target.playAnimationThen "idle" 3 true false fun
         clip.frames = new Sprite[0]
         recordEmptyAnimationCompletion
@@ -3207,7 +3207,7 @@ end
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
     entity.setAnimationName("clip");
-    const generated::game::game_Entity state(*virtualMachine, entity.getEntityObject());
+    const generated::game::Entity state(*virtualMachine, entity.getEntityObject());
     const std::array arguments{state.toValue(*virtualMachine), descriptor.toValue(*virtualMachine)};
     const Interpreter interpreter(*virtualMachine);
     (void)interpreter.runFunction(runtime.getScriptFunctionId("beginEmptyingAnimation"), arguments);
@@ -3239,7 +3239,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_requests_share_source_callbacks_and_valida
     auto game = createGame();
     compile(
         "animationRequests",
-        "fun requestAnimation target:game.Entity\n"
+        "fun requestAnimation target:Entity\n"
         "target.playAnimationThen \"walk\" -2 false true fun\n"
         "target.opacity = 0.25\nend\nend\n"
         "fun namedAnimationCompletion\nreturn\nend\n"
@@ -3258,7 +3258,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_requests_share_source_callbacks_and_valida
         caller.executeFunction(runtime.getScriptFunctionId("requestAnimation"), {receiver});
     }
 
-    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    generated::game::Entity alias(*virtualMachine, entity.getEntityObject());
     const auto sourceCompletion = alias.getOnAnimationEnd(*virtualMachine);
     BOOST_REQUIRE(sourceCompletion.getClosure() != nullptr);
     BOOST_TEST(!sourceCompletion.getClosure()->isEmpty());
@@ -3306,7 +3306,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_callbacks_release_on_replacement_clear_and
     auto game = createGame();
     const auto factoryId = compile(
         "makeRetainedAnimationCompletion",
-        "params target:game.Entity\n"
+        "params target:Entity\n"
         "fun retain operation:game.EntityCallback\nreturn operation\nend\n"
         "return retain fun\ntarget.opacity = 0.25\nend"
     );
@@ -3321,7 +3321,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_callbacks_release_on_replacement_clear_and
         {
             RuntimeValue receiver;
             receiver.setObjectValue(entity.getEntityObject());
-            const InterpreterValue argument(runtime.getTypeByName("game.Entity"), receiver);
+            const InterpreterValue argument(runtime.getTypeByName("Entity"), receiver);
             const auto value = interpreter.runFunction(factoryId, {&argument, 1});
             callback = ClosureRef(value.getValue().asObject<Closure>());
         }
@@ -3369,9 +3369,9 @@ BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context
         "params operation:game.EntityCallback\nreturn operation"
     );
     compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.animationOwner",
-        "fun createAnimationCompletion target:game.Entity\n"
+        "fun createAnimationCompletion target:Entity\n"
         "return retainAnimationCompletion fun\n"
         "this.opacity = 0.25\nrecordAnimationStage 1\n"
         "target.playAnimationThen \"idle\" 1 true false fun\nrecordAnimationStage 2\nend\n"
@@ -3388,7 +3388,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context
     Entity target(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
     animatedEntity = &target;
     target.setName("callback");
-    const auto* type = runtime.getTypeByName("game.Entity");
+    const auto* type = runtime.getTypeByName("Entity");
     const auto factory = runtime.resolveMethod(type, "createAnimationCompletion", {type});
     BOOST_REQUIRE(factory.isResolved());
     {
@@ -3557,12 +3557,12 @@ BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countd
 BOOST_AUTO_TEST_CASE(plain_entity_animation_advancement_runs_in_nomad_without_native_resources) {
     auto game = createGame();
     compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.animationState",
         R"nomad(
 fun verifyAnimationFrameState
-    first = new game.Entity 1 0.0 0.0
-    second = new game.Entity 2 0.0 0.0
+    first = new Entity 1 0.0 0.0
+    second = new Entity 2 0.0 0.0
     assert first.animationFrameIndex == 0
     assert first.animationCountdown == 0
     first.animationCountdown = 2
@@ -3646,7 +3646,7 @@ end
     );
     runtime.initializeScripts();
     const auto verification = runtime.resolveMethod(
-        runtime.getTypeByName("game.Entity"),
+        runtime.getTypeByName("Entity"),
         "verifyAnimationFrameState",
         {}
     );
@@ -3708,12 +3708,12 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     BOOST_REQUIRE(headerEnd != NomadString::npos);
     source.insert(
         headerEnd + 1,
-        "            assert this.id == system.INVALID_ID\n"
-        "            recordEntityConstruction this.opacity\n"
+        "        assert this.id == system.INVALID_ID\n"
+        "        recordEntityConstruction this.opacity\n"
     );
-    const auto fields = source.find("        opacity");
+    const auto fields = source.find("    opacity");
     BOOST_REQUIRE(fields != NomadString::npos);
-    source.insert(fields, "        private payload = new EntityPayload\n");
+    source.insert(fields, "    private payload = new EntityPayload\n");
     source.insert(0, "class EntityPayload\nend\n");
     auto compiler = sourceRuntime.createCompiler();
     CompilerContext context(compiler.get());
@@ -3764,12 +3764,12 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     auto game = createGame();
     const auto arrivalId = compile("plainArrival", "markEntryExecuted");
     compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.internalConstruction",
-        "fun createState\nreturn new game.Entity 73 7.0 9.0\nend"
+        "fun createState\nreturn new Entity 73 7.0 9.0\nend"
     );
     runtime.initializeScripts();
-    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
     const auto constructor = runtime.resolveMethod(type, "createState", {});
     BOOST_REQUIRE(constructor.isResolved());
     const Interpreter interpreter(*virtualMachine);
@@ -3789,7 +3789,7 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(receiver->getMemberValue("destination.x").getValue().getFloatValue() == 2.0f);
     BOOST_TEST(receiver->getMemberValue("y").getValue().getFloatValue() == 9.0f);
     BOOST_TEST(receiver->getMemberValue("previousPosition.x").getValue().getFloatValue() == 7.0f);
-    generated::game::game_Entity object(*virtualMachine, value.getValue().getObjectValue());
+    generated::game::Entity object(*virtualMachine, value.getValue().getObjectValue());
     object.setAnimationDuration(*virtualMachine, -1);
     object.setAnimationRepeat(*virtualMachine, false);
     object.setAnimationReverse(*virtualMachine, true);
@@ -3878,7 +3878,7 @@ BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_stora
     auto game = createGame();
     compile(
         "entityControls",
-        "fun pauseTarget entity:game.Entity\nentity.pause\nentity.speed = -2.5\nend"
+        "fun pauseTarget entity:Entity\nentity.pause\nentity.speed = -2.5\nend"
     );
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
@@ -3895,7 +3895,7 @@ BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_stora
     BOOST_TEST(first.getSpeed() == -2.5f);
     BOOST_TEST(!second.isPaused());
     BOOST_TEST(second.getSpeed() == 0.0f);
-    generated::game::game_Entity alias(caller, first.getEntityObject());
+    generated::game::Entity alias(caller, first.getEntityObject());
     BOOST_TEST(alias.getPaused(caller));
     BOOST_TEST(alias.getSpeed(caller) == -2.5f);
     first.unpause();
@@ -3935,12 +3935,12 @@ BOOST_AUTO_TEST_CASE(entity_source_pause_controls_preserve_physics_velocity_inva
     entity.beforeSimulationUpdate(world);
     const PhysicsBodyRef body(entity.getPhysicsBody());
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    generated::game::Entity alias(caller, entity.getEntityObject());
     const Interpreter interpreter(caller);
     InterpreterContext context(interpreter);
     RuntimeValue receiver;
     receiver.setObjectValue(entity.getEntityObject());
-    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     BOOST_REQUIRE(interpreter.execute("target.paused = true", context));
     entity.beforeSimulationUpdate(world);
     world->step(0.5f);
@@ -3991,7 +3991,7 @@ BOOST_AUTO_TEST_CASE(entity_move_to_consumes_source_speed_changes) {
     const auto framesPerSecond = static_cast<NomadFloat>(game->getFps());
     entity.moveTo(10.0f, 0.0f, 2.0f * framesPerSecond);
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    generated::game::Entity alias(caller, entity.getEntityObject());
     BOOST_TEST(alias.getSpeed(caller) == 2.0f * framesPerSecond);
     alias.setSpeed(caller, 4.0f * framesPerSecond);
     entity.update(&scene);
@@ -4001,7 +4001,7 @@ BOOST_AUTO_TEST_CASE(entity_move_to_consumes_source_speed_changes) {
     InterpreterContext context(interpreter);
     RuntimeValue receiver;
     receiver.setObjectValue(entity.getEntityObject());
-    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     BOOST_REQUIRE(interpreter.execute("target.speed = target.speed / 2.0", context));
     entity.update(&scene);
     entity.afterSimulationUpdate();
@@ -4019,24 +4019,24 @@ BOOST_AUTO_TEST_CASE(entity_public_move_to_overloads_use_typed_and_lexical_recei
     auto game = createGame();
     const auto arrivalId = compile("sourceMoveArrival", "markEntryExecuted");
     compile("sourceMoveToOverloads", R"nomad(
-fun moveCoordinates target:game.Entity
+fun moveCoordinates target:Entity
     target.moveTo 1.0 2.0 60.0
 end
-fun moveCoordinatesWithArrival target:game.Entity operation:game.EntityCallback
+fun moveCoordinatesWithArrival target:Entity operation:game.EntityCallback
     target.moveToThen 3.0 4.0 120.0 operation
 end
-fun movePoint target:game.Entity
+fun movePoint target:Entity
     destination = new PointF 5.0 6.0
     target.moveTo destination 0.0
     destination.x = 50.0
 end
-fun movePointWithArrival target:game.Entity operation:game.EntityCallback
+fun movePointWithArrival target:Entity operation:game.EntityCallback
     destination = new PointF 7.0 8.0
     target.moveToThen destination (-60.0) operation
     destination.y = 80.0
 end
 )nomad");
-    const auto objectMovement = compileObjectScript("game.Entity", "entities.publicMovement", R"nomad(
+    const auto objectMovement = compileObjectScript("Entity", "entities.publicMovement", R"nomad(
 this.moveTo 2.0 3.0 60.0
 assert this.destination.x == 2.0
 assert this.destination.y == 3.0
@@ -4068,7 +4068,7 @@ assert this.destination.y == 9.0
     game->getCurrentContext()->addOtherEntity(&ambient);
     VirtualMachine caller(&runtime);
     const auto callback = virtualMachine->createClosure(&runtime, arrivalId);
-    generated::game::game_Entity alias(caller, target.getEntityObject());
+    generated::game::Entity alias(caller, target.getEntityObject());
     RuntimeValue receiver;
     receiver.setObjectValue(target.getEntityObject());
     RuntimeValue callbackValue;
@@ -4122,7 +4122,7 @@ assert this.destination.y == 9.0
     }
 
     const Interpreter interpreter(caller);
-    const InterpreterValue argument(runtime.getTypeByName("game.Entity"), receiver);
+    const InterpreterValue argument(runtime.getTypeByName("Entity"), receiver);
     (void)interpreter.runObjectMethod(argument, objectMovement, {});
     BOOST_TEST(target.getDestination().getX() == 8.0f);
     BOOST_TEST(target.getDestination().getY() == 9.0f);
@@ -4190,8 +4190,8 @@ other.moveToThen (other.x + (movementArgument 1)) (movementArgument 2) (movement
     BOOST_TEST(evaluations == std::vector<NomadInteger>({3, 2, 1}), boost::test_tools::per_element());
     BOOST_TEST(factories == 1);
     BOOST_TEST(arrivalSerials.empty());
-    const generated::game::game_Entity firstAlias(*virtualMachine, first.getEntityObject());
-    const generated::game::game_Entity secondAlias(*virtualMachine, second.getEntityObject());
+    const generated::game::Entity firstAlias(*virtualMachine, first.getEntityObject());
+    const generated::game::Entity secondAlias(*virtualMachine, second.getEntityObject());
     const auto shared = firstAlias.getOnArriveAtDestination(*virtualMachine);
     BOOST_REQUIRE(shared.getClosure() != nullptr);
     BOOST_TEST(shared.getClosure()->getCaptureCount() == 1U);
@@ -4220,7 +4220,7 @@ other.moveToThen (other.x + (movementArgument 1)) (movementArgument 2) (movement
     for (auto* entity : selected) {
         BOOST_TEST(entity->getDestination().getX() == 10.0f);
         BOOST_TEST(entity->getDestination().getY() == 20.0f);
-        const generated::game::game_Entity alias(*virtualMachine, entity->getEntityObject());
+        const generated::game::Entity alias(*virtualMachine, entity->getEntityObject());
         const auto cleared = alias.getOnArriveAtDestination(*virtualMachine);
         BOOST_CHECK(cleared.getClosure() == nullptr || cleared.getClosure()->isEmpty());
     }
@@ -4235,7 +4235,7 @@ BOOST_AUTO_TEST_CASE(entity_source_steering_preserves_diagonal_arrival_and_unres
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 4.0f, 5.0f, 0);
-    generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    generated::game::Entity alias(*virtualMachine, entity.getEntityObject());
     alias.setPositionInvalidated(*virtualMachine, false);
     entity.moveTo(PointF{10.0f, 13.0f}, 300.0f);
     entity.update(&scene);
@@ -4314,7 +4314,7 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_callback_order_captures_and_own
                 BOOST_TEST(entity->getY() == entity->getDestination().getY());
                 BOOST_TEST(entity->getVelocity().getX() == 0.0f);
                 BOOST_TEST(entity->getVelocity().getY() == 0.0f);
-                const generated::game::game_Entity alias(*active, entity->getEntityObject());
+                const generated::game::Entity alias(*active, entity->getEntityObject());
                 BOOST_TEST(!alias.getMovingToDestination(*active));
             }
         },
@@ -4325,7 +4325,7 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_callback_order_captures_and_own
     compile(
         "steeringCallbacks",
         "fun beforeSteering\nrecordSteeringStage 1\nend\n"
-        "fun retainSteeringUpdate callback:game.Entity.UpdateCallback\nreturn callback\nend\n"
+        "fun retainSteeringUpdate callback:Entity.UpdateCallback\nreturn callback\nend\n"
         "fun makeSteeringUpdate\nreturn retainSteeringUpdate fun\nrecordSteeringStage 2\nend\nend\n"
         "fun afterSteering\nrecordSteeringStage 3\nend\n"
         "delegate SteeringArrival\n"
@@ -4355,7 +4355,7 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_callback_order_captures_and_own
     entity.moveTo(PointF{3.0f, 4.0f}, 5.0f * static_cast<NomadFloat>(game->getFps()), callback);
     BOOST_TEST(callback->getReferenceCount() == references + 1);
     BOOST_TEST(stages.empty());
-    const generated::game::game_Entity alias(*virtualMachine, entity.getEntityObject());
+    const generated::game::Entity alias(*virtualMachine, entity.getEntityObject());
     BOOST_TEST(alias.getOnArriveAtDestination(*virtualMachine).getClosure().get() == callback.get());
     entity.update(&scene);
     BOOST_TEST(stages == std::vector<NomadInteger>({1, 2, 3, 17}), boost::test_tools::per_element());
@@ -4379,7 +4379,7 @@ BOOST_AUTO_TEST_CASE(entity_velocity_methods_preserve_tracked_raw_and_axis_physi
     auto game = createGame();
     compile(
         "entityVelocity",
-        "fun setTrackedVelocity target:game.Entity\n"
+        "fun setTrackedVelocity target:Entity\n"
         "target.setVelocity 2.0 3.0\nend"
     );
     runtime.initializeScripts();
@@ -4392,7 +4392,7 @@ BOOST_AUTO_TEST_CASE(entity_velocity_methods_preserve_tracked_raw_and_axis_physi
     entity.beforeSimulationUpdate(world);
     const PhysicsBodyRef body(entity.getPhysicsBody());
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    generated::game::Entity alias(caller, entity.getEntityObject());
     RuntimeValue receiver;
     receiver.setObjectValue(entity.getEntityObject());
     caller.executeFunction(runtime.getScriptFunctionId("setTrackedVelocity"), {receiver});
@@ -4401,7 +4401,7 @@ BOOST_AUTO_TEST_CASE(entity_velocity_methods_preserve_tracked_raw_and_axis_physi
     BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).y == 3.0f);
     const Interpreter interpreter(caller);
     InterpreterContext context(interpreter);
-    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     BOOST_REQUIRE(interpreter.execute("target.velocity.x = 5.0", context));
     entity.beforeSimulationUpdate(world);
     BOOST_TEST(b2Body_GetLinearVelocity(body->getBodyId()).x == 2.0f);
@@ -4467,12 +4467,12 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
     Scene scene(game.get(), 1);
     Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
     VirtualMachine caller(&runtime);
-    generated::game::game_Entity alias(caller, entity.getEntityObject());
+    generated::game::Entity alias(caller, entity.getEntityObject());
     const Interpreter interpreter(caller);
     InterpreterContext context(interpreter);
     RuntimeValue receiver;
     receiver.setObjectValue(entity.getEntityObject());
-    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     const auto framesPerSecond = static_cast<NomadFloat>(game->getFps());
     entity.moveTo(20.0f, 0.0f, 2.0f * framesPerSecond, onArrival);
     BOOST_REQUIRE(interpreter.execute("target.setVelocity 1.0 3.0", context));
@@ -4539,7 +4539,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_captures_are_released_on_replacement_and_det
     auto game = createGame();
     const auto factoryId = compile(
         "makeRetainedArrival",
-        "params target:game.Entity\n"
+        "params target:Entity\n"
         "fun retain operation:game.EntityCallback\nreturn operation\nend\n"
         "return retain fun\ntarget.opacity = 0.25\nend"
     );
@@ -4554,7 +4554,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_captures_are_released_on_replacement_and_det
         {
             RuntimeValue receiver;
             receiver.setObjectValue(entity.getEntityObject());
-            const InterpreterValue argument(runtime.getTypeByName("game.Entity"), receiver);
+            const InterpreterValue argument(runtime.getTypeByName("Entity"), receiver);
             const auto value = interpreter.runFunction(factoryId, {&argument, 1});
             callback = ClosureRef(value.getValue().asObject<Closure>());
         }
@@ -4592,7 +4592,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_game_context_lexical_rece
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == arrivingEntity);
             BOOST_TEST(game->getCurrentContext()->getScene() == arrivingScene);
             BOOST_TEST(game->getCurrentContext()->getOtherEntityCount() == 0U);
-            const generated::game::game_Entity alias(*active, arrivingEntity->getEntityObject());
+            const generated::game::Entity alias(*active, arrivingEntity->getEntityObject());
             BOOST_TEST(!alias.getMovingToDestination(*active));
             if (stage == 1) {
                 arrivingEntity->moveTo(
@@ -4615,7 +4615,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_game_context_lexical_rece
         "recordRearmedArrival 2"
     );
     compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.arrivalOwner",
         "fun createArrival\n"
         "return retainArrival fun\n"
@@ -4632,12 +4632,12 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_game_context_lexical_rece
     arrivingScene = &scene;
     nextArrival = virtualMachine->createClosure(&runtime, nextArrivalId);
     const Interpreter interpreter(*virtualMachine);
-    const auto factory = runtime.resolveMethod(runtime.getTypeByName("game.Entity"), "createArrival", {});
+    const auto factory = runtime.resolveMethod(runtime.getTypeByName("Entity"), "createArrival", {});
     BOOST_REQUIRE(factory.isResolved());
     {
         RuntimeValue receiver;
         receiver.setObjectValue(owner.getEntityObject());
-        const InterpreterValue argument(runtime.getTypeByName("game.Entity"), receiver);
+        const InterpreterValue argument(runtime.getTypeByName("Entity"), receiver);
         const auto value = interpreter.runObjectMethod(argument, factory.id, {});
         target.moveTo(
             3.0f,
@@ -4653,7 +4653,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_game_context_lexical_rece
     BOOST_TEST(stages == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
     BOOST_TEST(owner.getOpacity() == 0.25f);
     BOOST_TEST(target.getOpacity() == 1.0f);
-    const generated::game::game_Entity alias(*virtualMachine, target.getEntityObject());
+    const generated::game::Entity alias(*virtualMachine, target.getEntityObject());
     BOOST_TEST(alias.getMovingToDestination(*virtualMachine));
     BOOST_TEST(alias.getOnArriveAtDestination(*virtualMachine).getClosure().get() == nextArrival.get());
     BOOST_CHECK_EXCEPTION(
@@ -4675,7 +4675,7 @@ BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_sto
     auto game = createGame();
     compile(
         "geometryState",
-        "fun editGeometry entity:game.Entity\n"
+        "fun editGeometry entity:Entity\n"
         "entity.rectangle.x = 20.0\nentity.rectangle.y = 30.0\n"
         "entity.rectangle.width = 4.0\nentity.rectangle.height = -5.0\n"
         "entity.previousPosition.x = 1.0\nentity.previousPosition.y = 2.0\n"
@@ -4701,7 +4701,7 @@ BOOST_AUTO_TEST_CASE(entity_geometry_fields_share_nomad_native_and_generated_sto
     BOOST_TEST(first.getVelocity().getY() == -4.0f);
     BOOST_TEST(first.getDestination().getX() == 50.0f);
     BOOST_TEST(first.getDestination().getY() == 60.0f);
-    generated::game::game_Entity alias(caller, first.getEntityObject());
+    generated::game::Entity alias(caller, first.getEntityObject());
     auto velocity = alias.getVelocity(caller);
     velocity.setX(9.0f);
     BOOST_TEST(first.getVelocity().getX() == 3.0f);
@@ -4866,7 +4866,7 @@ BOOST_DATA_TEST_CASE_F(
         first.moveTo(first.getPosition(), 0.0f);
         first.update(&scene);
         auto& machine = geometry.getVirtualMachine();
-        generated::game::game_Entity entityState(machine, first.getEntityObject());
+        generated::game::Entity entityState(machine, first.getEntityObject());
         const auto destinationValue = entityState.getDestination(machine);
         const generated::game::game_EntityCallback emptyArrival(machine);
         entityState.invokeMoveTo(machine, 1.0f, 2.0f, 3.0f);
@@ -4935,7 +4935,7 @@ BOOST_AUTO_TEST_CASE(native_entity_rectangle_storage_tracks_physics_without_rese
     InterpreterContext context(interpreter);
     RuntimeValue receiver;
     receiver.setObjectValue(entity.getEntityObject());
-    context.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     BOOST_REQUIRE(interpreter.execute(
         "target.x = 10.0\ntarget.y = -2.0\ntarget.width = -7.0\ntarget.height = 0.0",
         context
@@ -5021,7 +5021,7 @@ BOOST_AUTO_TEST_CASE(native_entity_point_state_preserves_move_to_and_arrival_cal
 BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_preserve_setter_behavior) {
     auto game = createGame();
     const auto initializer = compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.geometry",
         "assert this.x == 7.0\nassert this.y == 9.0\n"
         "assert this.width == 12.0\nassert this.height == 14.0\n"
@@ -5029,7 +5029,7 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_pr
         "return this.x + this.y + this.width + this.height"
     );
     runtime.initializeScripts();
-    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
     BOOST_TEST(type->getVariable("x") == nullptr);
     BOOST_TEST(type->getProperty("x") != nullptr);
     Scene scene(game.get(), 1);
@@ -5106,7 +5106,7 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_pr
 BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instances_independent) {
     auto game = createGame();
     const auto initializer = compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.storedFields",
         "struct EntityState\nnumber = 0\ntext = \"\"\n"
         "fun add amount:int\nthis.number = this.number + amount\nreturn this.number\nend\nend\n"
@@ -5136,7 +5136,7 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     auto* first = scene.getEntityById(1);
     auto* second = scene.getEntityById(2);
     BOOST_REQUIRE(first != nullptr && second != nullptr);
-    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
     RuntimeValue firstValue;
     firstValue.setObjectValue(first->getEntityObject());
     const InterpreterValue firstReference(type, firstValue);
@@ -5174,7 +5174,7 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     BOOST_TEST(second->getX() == 11.0f);
     BOOST_TEST(runtime.getDynamicVariableId("this.x").isValid());
     BOOST_TEST(runtime.getDynamicVariableId("other.x").isValid());
-    BOOST_TEST(!interpreter.execute("new game.Entity 1 0.0 0.0", context));
+    BOOST_TEST(!interpreter.execute("new Entity 1 0.0 0.0", context));
     BOOST_TEST(context.hasError());
 }
 
@@ -5183,7 +5183,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
 
     auto game = createGame();
     const auto initializer = compileObjectScript(
-        "game.Entity",
+        "Entity",
         "entities.ownedFields",
         "class EntityPayload\nend\n"
         "this.payload = new EntityPayload\nthis.self = this\n"
@@ -5212,7 +5212,7 @@ BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_in
     auto* first = scene->getEntityById(1);
     auto* second = scene->getEntityById(2);
     BOOST_REQUIRE(first != nullptr && second != nullptr);
-    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
     RuntimeValue firstValue;
     firstValue.setObjectValue(first->getEntityObject());
     RuntimeValue secondValue;
@@ -5297,7 +5297,7 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
         0
     ));
     const auto initializer = compileObjectScript(
-        "game.Entity", "entities.newFields", "this.counter = 42\nreturn this.counter"
+        "Entity", "entities.newFields", "this.counter = 42\nreturn this.counter"
     );
     runtime.initializeScripts();
     scene.addEntity(std::make_unique<Entity>(
@@ -5308,7 +5308,7 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
         0.0f,
         0
     ));
-    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
     const Interpreter interpreter(*virtualMachine);
     auto existing = interpreter.createObjectReceiver(*type, scene.getEntityById(1)->getEntityObject());
     auto fresh = interpreter.createObjectReceiver(*type, scene.getEntityById(2)->getEntityObject());
@@ -5325,7 +5325,7 @@ BOOST_AUTO_TEST_CASE(native_entity_field_layouts_do_not_expand_after_creation) {
 
 BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_captures) {
     auto game = createGame();
-    const auto* sceneType = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* sceneType = runtime.getTypeByName("Scene")->asClassType();
     BOOST_REQUIRE(sceneType != nullptr);
     for (const auto* name : {"createEntity", "createEntityByName", "createTextByNameEntity"}) {
         const auto* method = sceneType->getMethod(name);
@@ -5336,7 +5336,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
     const auto declarations = compile(
         "declareSceneRequests",
         "class SceneRequests\ncompleted = 0\n"
-        "fun enqueue target:game.Scene\n"
+        "fun enqueue target:Scene\n"
         "requester = this\n"
         "target.createEntity 1.0 10.0 0 fun\nthis.name = \"queued\"\nend\n"
         "target.createEntityByName \"initializeEntity\" 2.0 20.0 0\n"
@@ -5348,13 +5348,13 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
         "target.createTextEntity 6.0 60.0 0 \"callable text\" fun\nthis.name = \"queued\"\nend\n"
         "target.createTextEntityAndThen \"initializeEntity\" 7.0 70.0 0 \"captured text\" fun\n"
         "assert this.x == 7.0\nrequester.completed = requester.completed + 1\nend\nend\nend\n"
-        "fun initializeEntity entity:game.Entity\nentity.name = \"queued\"\nend\n"
+        "fun initializeEntity entity:Entity\nentity.name = \"queued\"\nend\n"
         "fun wrongInitializer\nend\n"
         "fun wrongParameter value:int\nend\n"
-        "fun wrongResult entity:game.Entity\nreturn entity\nend\n"
+        "fun wrongResult entity:Entity\nreturn entity\nend\n"
         "fun overloadedInitializer value:int\nend\n"
-        "fun overloadedInitializer entity:game.Entity\nentity.name = \"overloaded\"\nend\n"
-        "fun initializeRequestScene target:game.Scene\n"
+        "fun overloadedInitializer entity:Entity\nentity.name = \"overloaded\"\nend\n"
+        "fun initializeRequestScene target:Scene\n"
         "requests = new SceneRequests\nglobal.sceneRequests = requests\n"
         "requests.enqueue target\nend\n"
         "fun initializeEmptyScene\nend"
@@ -5432,7 +5432,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
     logger.setLogLevel(LogLevel::Warning);
     auto* sink = static_cast<MemorySink*>(logger.getSink(sinkId));
     BOOST_REQUIRE(sink != nullptr);
-    generated::game::game_Scene target(*virtualMachine, first->getSceneObject());
+    generated::game::Scene target(*virtualMachine, first->getSceneObject());
     game->getCurrentContext()->reset(second, nullptr);
     target.invokeCreateEntityByName(*virtualMachine, "missing.entity", 8.0f, 80.0f, 0);
     target.invokeCreateTextByNameEntity(*virtualMachine, "missing.entity", 9.0f, 90.0f, 0, "missing text");
@@ -5450,7 +5450,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_methods_preserve_queue_targets_and_callback_
     logger.flush();
     BOOST_TEST(std::ranges::count_if(sink->getEntries(), [](const LogEntry& entry) {
         return entry.level == LogLevel::Warning &&
-            entry.message.find("must name a void script function taking one game.Entity argument") != NomadString::npos;
+            entry.message.find("must name a void script function taking one Entity argument") != NomadString::npos;
     }) == 5);
 }
 
@@ -5459,7 +5459,7 @@ BOOST_AUTO_TEST_CASE(tile_map_entity_initializers_receive_the_created_entity_and
     compile(
         "mapInitializers",
         "fun createMapScene\nend\n"
-        "fun initializeMapEntity entity:game.Entity\n"
+        "fun initializeMapEntity entity:Entity\n"
         "assert entity.x == 3.0\nassert entity.y == 4.0\n"
         "assert entity.width == 5.0\nassert entity.height == 6.0\n"
         "entity.name = \"map entity\"\nend\n"
@@ -5564,7 +5564,7 @@ BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_con
     const auto enqueue = compile(
         "enqueueCapturedEntities",
         "fun createEmptyScene\nend\n"
-        "fun enqueue target:game.Scene label:string\n"
+        "fun enqueue target:Scene label:string\n"
         "captured = $\"{label}:entity\"\n"
         "target.createEntity 1.0 10.0 0 fun\nthis.name = captured\nend\n"
         "target.createEntityThen 2.0 20.0 0 fun\n"
@@ -5606,7 +5606,7 @@ BOOST_AUTO_TEST_CASE(queued_entity_initializers_preserve_captures_and_target_con
     BOOST_REQUIRE(entities.size() == 3U);
     for (const auto* entity : entities) {
         BOOST_TEST(entity->getName() == "captured:entity");
-        const generated::game::game_Entity handle(*virtualMachine, entity->getEntityObject());
+        const generated::game::Entity handle(*virtualMachine, entity->getEntityObject());
         BOOST_TEST(handle.getId(*virtualMachine) == entity->getId());
         BOOST_TEST(scene->getEntityById(toNomadId(handle.getId(*virtualMachine))) == entity);
     }
@@ -5637,7 +5637,7 @@ BOOST_AUTO_TEST_CASE(entity_creation_initializer_failure_prevents_completion_wit
     compile(
         "failingEntityCreation",
         "fun createFailureScene\nend\n"
-        "fun enqueueFailure target:game.Scene\n"
+        "fun enqueueFailure target:Scene\n"
         "target.createEntityThen 1.0 2.0 0 fun\n"
         "this.name = \"initialized before failure\"\nfailEntityCreation\n"
         "end fun\ncompleteEntityCreation\nend\nend\n"
@@ -5692,7 +5692,7 @@ BOOST_AUTO_TEST_CASE(entity_creation_completion_rejects_an_entity_removed_during
     compile(
         "removedCreationEntity",
         "fun createRemovalScene\nend\n"
-        "fun enqueueRemoval target:game.Scene\n"
+        "fun enqueueRemoval target:Scene\n"
         "target.createEntityThen 1.0 2.0 0 fun\nremoveInitializingEntity\n"
         "end fun\ncompleteRemovedEntity\nend\nend\n"
     );
@@ -5727,7 +5727,7 @@ BOOST_AUTO_TEST_CASE(canceling_queued_entity_creation_releases_both_message_capt
     compile(
         "cancelEntityMessages",
         "fun createCancellationScene\nend\n"
-        "fun enqueueCancelled target:game.Scene label:string\n"
+        "fun enqueueCancelled target:Scene label:string\n"
         "captured = $\"{label}:pending\"\n"
         "target.createEntityThen 1.0 2.0 0 fun\nthis.name = captured\n"
         "end fun\nassert this.name == captured\nend\nreturn captured\nend\n"
@@ -5747,7 +5747,7 @@ BOOST_AUTO_TEST_CASE(canceling_queued_entity_creation_releases_both_message_capt
     const RuntimeValueGuard labelOwner(*runtime.getStringType(), &label);
     label.setStringValue("captured");
     const std::array arguments{
-        InterpreterValue(runtime.getTypeByName("game.Scene"), target),
+        InterpreterValue(runtime.getTypeByName("Scene"), target),
         InterpreterValue(runtime.getStringType(), label)
     };
     const auto captured = Interpreter(*virtualMachine).runFunction(
@@ -5804,7 +5804,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_captures_trailing_callbacks_before_values_an
     compile("sceneCallbackOrder", R"nomad(
 fun emptyScene
 end
-fun keep operation:game.Entity.CreationCallback
+fun keep operation:Entity.CreationMessage
     return operation
 end
 fun makeInitializer label:string
@@ -5825,15 +5825,15 @@ fun makeCompletion label:string
         recordSceneCreation 7
     end
 end
-fun enqueue target:game.Scene label:string
+fun enqueue target:Scene label:string
     target.createEntityThen requestX requestY requestLayer (makeInitializer label) (makeCompletion label)
     label = "changed after queuing"
 end
-fun enqueueSimple target:game.Scene label:string
+fun enqueueSimple target:Scene label:string
     target.createEntity requestX requestY requestLayer (makeInitializer label)
     label = "changed after queuing"
 end
-fun enqueueThen target:game.Scene label:string
+fun enqueueThen target:Scene label:string
     target.createEntityThen 4.0 8.0 1 fun
         this.name = label
         recordSceneCreation 8

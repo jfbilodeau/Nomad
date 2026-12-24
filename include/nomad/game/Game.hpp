@@ -52,8 +52,8 @@ namespace generated::game {
 class Audio;
 class Font;
 class Image;
-class game_Entity;
-class game_Scene;
+class Entity;
+class Scene;
 class game_SceneCallback;
 class game_SelectPredicate;
 }
@@ -246,9 +246,9 @@ public:
 
     [[nodiscard]] GameExecutionContext* getCurrentContext();
     [[nodiscard]] const GameExecutionContext* getCurrentContext() const;
-    [[nodiscard]] generated::game::game_Entity entity(VirtualMachine& machine);
+    [[nodiscard]] generated::game::Entity entity(VirtualMachine& machine);
     [[nodiscard]] bool isInScene(VirtualMachine& machine) const;
-    [[nodiscard]] generated::game::game_Scene scene(VirtualMachine& machine);
+    [[nodiscard]] generated::game::Scene scene(VirtualMachine& machine);
 
     void setLanguage(const NomadString& languageCode);
     [[nodiscard]] const NomadString& getLanguage() const;

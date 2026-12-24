@@ -20,10 +20,10 @@
 namespace nomad {
 
 void bindGameSceneMembers(Runtime& runtime) {
-    const auto* type = runtime.getTypeByName("game.Scene");
+    const auto* type = runtime.getTypeByName("Scene");
     const auto* classType = type != nullptr ? type->asClassType() : nullptr;
     if (classType == nullptr) {
-        throw GameException("Scene bindings require the script-declared game.Scene class");
+        throw GameException("Scene bindings require the script-declared Scene class");
     }
 
     const auto bindSceneMethod = [&runtime, classType](
@@ -57,7 +57,7 @@ void bindGameSceneMembers(Runtime& runtime) {
         if (functionId.isInvalid()) {
             log::warning(
                 "Entity initializer '" + functionName +
-                "' must name a void script function taking one game.Entity argument. Cannot create entity."
+                "' must name a void script function taking one Entity argument. Cannot create entity."
             );
 
             return;
@@ -117,7 +117,7 @@ void bindGameSceneMembers(Runtime& runtime) {
         if (functionId.isInvalid()) {
             log::warning(
                 "Entity initializer '" + functionName +
-                "' must name a void script function taking one game.Entity argument. Cannot create entity."
+                "' must name a void script function taking one Entity argument. Cannot create entity."
             );
 
             return;

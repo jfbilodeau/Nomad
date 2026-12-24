@@ -57,22 +57,22 @@ NomadInteger Game::createSceneThen(
     return createScene(functionName, std::move(initClosure), std::move(postCreateClosure));
 }
 
-generated::game::game_Entity Game::entity(VirtualMachine& machine) {
+generated::game::Entity Game::entity(VirtualMachine& machine) {
     auto* currentEntity = getCurrentContext()->getThisEntity();
     if (currentEntity == nullptr) {
         machine.fault("There is no current entity");
     }
 
-    return generated::game::game_Entity(machine, currentEntity->getEntityObject());
+    return generated::game::Entity(machine, currentEntity->getEntityObject());
 }
 
-generated::game::game_Scene Game::scene(VirtualMachine& machine) {
+generated::game::Scene Game::scene(VirtualMachine& machine) {
     auto* currentScene = getCurrentContext()->getScene();
     if (currentScene == nullptr) {
         machine.fault("There is no current scene");
     }
 
-    return generated::game::game_Scene(machine, currentScene->getSceneObject());
+    return generated::game::Scene(machine, currentScene->getSceneObject());
 }
 
 Array1dObjectRef Game::select(

@@ -4,5 +4,5 @@ open hub game
     ## - entity: The candidate entity.
     ##
     ## True to include the entity.
-    delegate SelectPredicate entity:game.Entity return bool
+    delegate SelectPredicate entity:Entity return bool
 end

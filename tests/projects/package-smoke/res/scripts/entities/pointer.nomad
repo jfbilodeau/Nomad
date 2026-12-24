@@ -1,4 +1,4 @@
-params entity:game.Entity
+params entity:Entity
 
 this.setSprite "sprites.checker"
 this.sprite.x = 32.0

@@ -253,25 +253,39 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
         "fun captureCurrentScene\nreturn game.scene\nend\n"
-        "fun pauseScene target:game.Scene\ntarget.pauseAll\nend\n"
+        "fun pauseScene target:Scene\ntarget.pauseAll\nend\n"
     );
     selectDummyDrivers();
     const auto host = createGameHost(directory);
     auto& runtime = *host->getRuntime();
-    BOOST_TEST(runtime.getTypeByName("game.Scene") == nullptr);
+    BOOST_TEST(runtime.getTypeByName("Scene") == nullptr);
     BOOST_TEST(runtime.getNativeFunction("game.scene") == nullptr);
     const auto compilation = host->compileProject();
     BOOST_REQUIRE_MESSAGE(
         compilation.succeeded(),
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     BOOST_REQUIRE(type != nullptr);
+    BOOST_TEST(runtime.getTypeByName("game.Scene") == nullptr);
+    BOOST_TEST(runtime.getTypeByName("game.Entity") == nullptr);
+    BOOST_TEST(runtime.getTypeByName("Entity.CreationCallback") == nullptr);
+    BOOST_TEST(runtime.getTypeByName("game.Entity.CreationCallback") == nullptr);
+    const auto* entityType = runtime.getTypeByName("Entity");
+    BOOST_REQUIRE(entityType != nullptr);
+    const auto* creationType = runtime.getTypeByName("Entity.CreationMessage");
+    BOOST_REQUIRE(creationType != nullptr);
+    BOOST_REQUIRE(creationType->asCallback() != nullptr);
+    BOOST_TEST(creationType->asCallback()->getReceiverType() == entityType);
+    const auto* gameHub = runtime.getHub(runtime.getHubId("game"));
+    BOOST_REQUIRE(gameHub != nullptr);
+    BOOST_TEST(gameHub->getMember("Scene") == nullptr);
+    BOOST_TEST(gameHub->getMember("Entity") == nullptr);
     BOOST_TEST(type->getDocumentation() ==
         "A reference to an existing scene.\nReferences become unavailable when the scene is removed.");
     const auto* createEntity = type->getMethod("createEntity");
     BOOST_REQUIRE(createEntity != nullptr);
-    BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("game.Entity.CreationCallback"));
+    BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("Entity.CreationMessage"));
     const auto* accessor = runtime.getNativeFunction("game.scene");
     BOOST_REQUIRE(accessor != nullptr);
     BOOST_TEST(accessor->getReturnType() == type);
@@ -325,7 +339,7 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
     const TestDirectory directory("nomad_source_scene_scalars");
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
-        "fun changeSceneScalars target:game.Scene\n"
+        "fun changeSceneScalars target:Scene\n"
         "snapshot = target.name\ntarget.name = \"compiled scene\"\n"
         "target.z = 17\ntarget.tint = new Color (color.rgba 17 34 51 68)\n"
         "assert snapshot == \"native scene\"\nassert target.name == \"compiled scene\"\n"
@@ -361,7 +375,7 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         second.setName("ambient scene");
         second.setZ(-7);
         game.getCurrentContext()->reset(&second, nullptr);
-        generated::game::game_Scene target(machine, first->getSceneObject());
+        generated::game::Scene target(machine, first->getSceneObject());
         const auto reference = target.toValue(machine);
         (void)interpreter.runFunction(runtime.getScriptFunctionId("changeSceneScalars"), {&reference, 1});
         BOOST_TEST(first->getName() == "compiled scene");
@@ -376,7 +390,7 @@ BOOST_AUTO_TEST_CASE(source_scene_scalar_properties_share_native_state_and_targe
         first->setZ(-23);
         first->setTint(Color{Rgba{0x89abcdef}});
         InterpreterContext context(interpreter);
-        context.setVariable("target", runtime.getTypeByName("game.Scene"), reference.getValue());
+        context.setVariable("target", runtime.getTypeByName("Scene"), reference.getValue());
         BOOST_REQUIRE(interpreter.execute("target.name", context));
         BOOST_TEST(context.getResult()->getValue().getStringValue() == "native update");
         BOOST_REQUIRE(interpreter.execute("target.z", context));
@@ -460,7 +474,7 @@ BOOST_AUTO_TEST_CASE(source_scene_tilemap_dimensions_share_loading_storage_and_r
         R"({"width": 0, "height": 1, "tilewidth": 1, "tileheight": 2})"
     );
     directory.write("scripts/main.nomad",
-        "fun inspectMap target:game.Scene\n"
+        "fun inspectMap target:Scene\n"
         "assert target.tileMapWidth == 3\nassert target.tileMapHeight == 2\n"
         "assert target.tileMapWidthInPixels == 6\nassert target.tileMapHeightInPixels == 2\n"
         "scene.tilemap.width = 999\nassert scene.tilemap.width == 999\n"
@@ -495,7 +509,7 @@ BOOST_AUTO_TEST_CASE(source_scene_tilemap_dimensions_share_loading_storage_and_r
         const auto texture = game.getResources()->getTextures()->registerTexture("tiles.png");
         auto first = std::make_unique<Scene>(&game, 1);
         Scene second(&game, 2);
-        generated::game::game_Scene target(machine, first->getSceneObject());
+        generated::game::Scene target(machine, first->getSceneObject());
         BOOST_TEST(target.getTileMapWidth(machine) == 0);
         BOOST_TEST(target.getTileMapHeight(machine) == 0);
         BOOST_TEST(target.getTileMapWidthInPixels(machine) == 0);
@@ -569,7 +583,7 @@ BOOST_AUTO_TEST_CASE(source_scene_tilemap_dimensions_share_loading_storage_and_r
         }
 
         InterpreterContext context(interpreter);
-        context.setVariable("target", runtime.getTypeByName("game.Scene"), reference.getValue());
+        context.setVariable("target", runtime.getTypeByName("Scene"), reference.getValue());
         BOOST_REQUIRE(interpreter.execute("target.tileMapHeightInPixels", context));
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 6);
         BOOST_REQUIRE(interpreter.execute("game.scene.tileMapWidth", context));
@@ -601,13 +615,13 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
     const TestDirectory directory("nomad_source_scene_camera");
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
-        "fun writeSceneCamera target:game.Scene\n"
+        "fun writeSceneCamera target:Scene\n"
         "target.cameraX = 4.5\nassert target.cameraY == 2.5\n"
         "target.cameraY = -8.25\nassert target.cameraX == 4.5\n"
         "target.setCameraPosition 12.5 13.5\n"
         "assert target.cameraX == 12.5\nassert target.cameraY == 13.5\nend\n"
-        "fun followSceneCamera target:game.Scene\ntarget.cameraFollow 17\nend\n"
-        "fun stopFollowingSceneCamera target:game.Scene\ntarget.cameraFollow system.INVALID_ID\nend\n"
+        "fun followSceneCamera target:Scene\ntarget.cameraFollow 17\nend\n"
+        "fun stopFollowingSceneCamera target:Scene\ntarget.cameraFollow system.INVALID_ID\nend\n"
         "fun readCurrentCameraX\nreturn game.scene.cameraX\nend\n"
     );
     selectDummyDrivers();
@@ -630,7 +644,7 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
         first->setCameraPosition(-1.5f, 2.5f);
         second.setCameraPosition(100.0f, 200.0f);
         game.getCurrentContext()->reset(&second, nullptr);
-        generated::game::game_Scene target(machine, first->getSceneObject());
+        generated::game::Scene target(machine, first->getSceneObject());
         const auto reference = target.toValue(machine);
         (void)interpreter.runFunction(
             runtime.getScriptFunctionId("writeSceneCamera"),
@@ -643,7 +657,7 @@ BOOST_AUTO_TEST_CASE(source_scene_camera_members_preserve_native_state_following
         BOOST_TEST(game.getCurrentContext()->getScene() == &second);
 
         InterpreterContext context(interpreter);
-        context.setVariable("target", runtime.getTypeByName("game.Scene"), reference.getValue());
+        context.setVariable("target", runtime.getTypeByName("Scene"), reference.getValue());
         first->setCameraX(-20.5f);
         BOOST_REQUIRE(interpreter.execute("target.cameraX", context));
         BOOST_TEST(context.getResult()->getValue().getFloatValue() == -20.5f);
@@ -769,13 +783,13 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_does_not_allow_direct_scene_construc
         ModuleMode::Analysis
     );
     const auto compilation = host->compileSources(
-        SourceBatch{{{"constructScene", {"construct-scene.nomad", "return new game.Scene 1\n"}}}, {}},
+        SourceBatch{{{"constructScene", {"construct-scene.nomad", "return new Scene 1\n"}}}, {}},
         CompilationTarget::Analysis
     );
     BOOST_TEST(!compilation.succeeded());
     BOOST_TEST(std::ranges::any_of(compilation.diagnostics, [](const auto& diagnostic) {
         return diagnostic.message.find("private") != NomadString::npos &&
-            diagnostic.message.find("game.Scene") != NomadString::npos;
+            diagnostic.message.find("Scene") != NomadString::npos;
     }));
 }
 
@@ -783,7 +797,7 @@ BOOST_AUTO_TEST_CASE(source_entity_update_callbacks_preserve_update_phases_and_h
     const TestDirectory directory("nomad_source_entity_update");
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad", R"nomad(
-fun installEntityUpdate target:game.Entity label:string
+fun installEntityUpdate target:Entity label:string
     target.onUpdate fun
         assert this.id == target.id
         assert game.entity.id == this.id
@@ -802,7 +816,7 @@ fun currentEntityReference
     return game.entity
 end
 fun clearCurrentEntityUpdate
-    game.entity.onUpdate game.Entity.UpdateCallback.empty
+    game.entity.onUpdate Entity.UpdateCallback.empty
 end
 )nomad");
     selectDummyDrivers();
@@ -840,12 +854,12 @@ end
         compilation.succeeded(),
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
-    const auto* type = runtime.getTypeByName("game.Entity")->asClassType();
+    const auto* type = runtime.getTypeByName("Entity")->asClassType();
     const auto* method = type->getMethod("onUpdate");
     BOOST_REQUIRE(method != nullptr);
     BOOST_REQUIRE(method->asScriptMethod() != nullptr);
     BOOST_REQUIRE(method->getParameters().size() == 1U);
-    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("game.Entity.UpdateCallback"));
+    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("Entity.UpdateCallback"));
     BOOST_TEST(runtime.getNativeFunctionId("this.onUpdate").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("other.onUpdate").isInvalid());
     runtime.initializeScripts();
@@ -889,7 +903,7 @@ end
             );
             BOOST_TEST(current.getValue().getObjectValue() == secondEntity.getEntityObject());
             BOOST_TEST(alias.getValue().getObjectValue() == current.getValue().getObjectValue());
-            const generated::game::game_Entity target(caller, updatedEntity->getEntityObject());
+            const generated::game::Entity target(caller, updatedEntity->getEntityObject());
             const std::array arguments{
                 target.toValue(caller),
                 makeBindingStringValue(*runtime.getStringType(), "registration snapshot")
@@ -918,7 +932,7 @@ end
         first->update(&game);
         BOOST_TEST(stages.empty());
         updatedEntity->unpause();
-        generated::game::game_Entity retained(*machine, updatedEntity->getEntityObject());
+        generated::game::Entity retained(*machine, updatedEntity->getEntityObject());
         const Interpreter interpreter(*machine);
         (void)interpreter.runFunction(runtime.getScriptFunctionId("clearCurrentEntityUpdate"), {});
         BOOST_TEST(updatedEntity->getOnUpdate().get() == nullptr);
@@ -937,7 +951,7 @@ end
         }
 
         first.reset();
-        const generated::game::game_Entity_UpdateCallback empty(*machine);
+        const generated::game::Entity_UpdateCallback empty(*machine);
         BOOST_CHECK_THROW(retained.invokeOnUpdate(*machine, empty), NomadException);
     }
 
@@ -948,7 +962,7 @@ BOOST_AUTO_TEST_CASE(source_scene_lifecycle_callbacks_preserve_update_phases_and
     const TestDirectory directory("nomad_source_scene_lifecycle");
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad", R"nomad(
-fun installSceneLifecycle target:game.Scene label:string
+fun installSceneLifecycle target:Scene label:string
     target.onUpdate fun
         assert game.scene.id == target.id
         observeScenePhase 1 label
@@ -964,10 +978,10 @@ fun entityLifecycleStep
         observeScenePhase 2 "entity"
     end
 end
-fun retainEntityLifecycleStep callback:game.Entity.UpdateCallback
+fun retainEntityLifecycleStep callback:Entity.UpdateCallback
     return callback
 end
-fun disablePostLifecycle target:game.Scene
+fun disablePostLifecycle target:Scene
     target.onPostUpdate game.SceneCallback.empty
 end
 fun changeCurrentSceneLifecycle
@@ -1016,7 +1030,7 @@ end
         compilation.succeeded(),
         (compilation.diagnostics.empty() ? "" : formatDiagnostic(compilation.diagnostics.front()))
     );
-    const auto* type = runtime.getTypeByName("game.Scene")->asClassType();
+    const auto* type = runtime.getTypeByName("Scene")->asClassType();
     for (const auto* name : {"onUpdate", "onPostUpdate"}) {
         const auto* method = type->getMethod(name);
         BOOST_REQUIRE(method != nullptr);
@@ -1062,7 +1076,7 @@ end
         game.getCurrentContext()->addOtherEntity(updatedEntity);
         {
             VirtualMachine caller(&runtime);
-            const generated::game::game_Scene target(caller, first->getSceneObject());
+            const generated::game::Scene target(caller, first->getSceneObject());
             const std::array arguments{
                 target.toValue(caller),
                 makeBindingStringValue(*runtime.getStringType(), "registration snapshot")
@@ -1088,7 +1102,7 @@ end
         BOOST_TEST(game.getCurrentContext()->getThisEntity() == nullptr);
         BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
         first->clearUpdate();
-        generated::game::game_Scene target(*machine, first->getSceneObject());
+        generated::game::Scene target(*machine, first->getSceneObject());
         const auto reference = target.toValue(*machine);
         const Interpreter interpreter(*machine);
         (void)interpreter.runFunction(runtime.getScriptFunctionId("disablePostLifecycle"), {&reference, 1});
@@ -1216,7 +1230,7 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
     BOOST_REQUIRE(game.getSceneById(secondId) != nullptr);
     BOOST_TEST(game.getSceneById(firstId)->getZ() == 17);
     BOOST_TEST(game.getSceneById(secondId)->getZ() == 17);
-    generated::game::game_Scene firstScene(*machine, game.getSceneById(firstId)->getSceneObject());
+    generated::game::Scene firstScene(*machine, game.getSceneById(firstId)->getSceneObject());
     firstScene.setName(*machine, "renamed scene");
     BOOST_TEST(game.getSceneByName("renamed scene") == game.getSceneById(firstId));
     firstScene.setZ(*machine, -17);

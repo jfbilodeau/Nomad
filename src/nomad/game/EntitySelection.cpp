@@ -23,7 +23,7 @@ Array1dObjectRef selectEntities(
 
     std::vector<EntityObject*> matches;
     for (const auto& candidate : candidates) {
-        const generated::game::game_Entity entity(machine, candidate.get());
+        const generated::game::Entity entity(machine, candidate.get());
         if (predicate.invoke(machine, entity)) {
             matches.push_back(candidate.get());
         }
@@ -33,7 +33,7 @@ Array1dObjectRef selectEntities(
         machine.fault("Selection result exceeds the maximum array size");
     }
 
-    const auto& elementType = generated::game::game_Entity::bind(*machine.getRuntime()).getType();
+    const auto& elementType = generated::game::Entity::bind(*machine.getRuntime()).getType();
     auto result = Array1dObjectRef::adopt(new Array1dObject(
         &elementType,
         static_cast<NomadInteger>(matches.size())

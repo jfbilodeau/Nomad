@@ -1953,6 +1953,7 @@ std::unique_ptr<Statement> parseAssignmentStatement(CompilerContext* context, Sc
     const auto begin = tokens->getCursor();
     if (context->getCompiler()->getDeclaringType(function) != nullptr &&
         context->getCompiler()->getReceiverType(function) == nullptr &&
+        !function->isCallbackSignaturePending() &&
         tokens->is(TokenType::Identifier) &&
         (tokens->is("this") || tokens->currentToken().textValue.starts_with("this."))) {
         context->addError("Auto-static methods have no 'this' receiver", tokens);

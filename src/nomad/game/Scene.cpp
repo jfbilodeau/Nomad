@@ -63,33 +63,33 @@ SceneObject* Scene::getSceneObject() const {
 
 NomadId Scene::getId() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return toNomadId(object.getId(machine));
 }
 
 void Scene::setName(const NomadString& name) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setName(machine, name);
 }
 
 NomadString Scene::getName() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getName(machine);
 }
 
 void Scene::setZ(const NomadInteger z) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setZ(machine, z);
 }
 
 NomadInteger Scene::getZ() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getZ(machine);
 }
@@ -409,7 +409,7 @@ void Scene::initTileSet(
     const auto horizontalTileCount = texture->getWidth() / tileWidth;
     const auto verticalTileCount = texture->getHeight() / tileHeight;
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setTileWidth(machine, tileWidth);
     object.setTileHeight(machine, tileHeight);
     m_tileCount = horizontalTileCount * verticalTileCount + firstTileIndex;
@@ -479,35 +479,35 @@ void Scene::setTileMapSize(NomadInteger width, NomadInteger height) {
     }
 
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setTileMapWidth(machine, width);
     object.setTileMapHeight(machine, height);
 }
 
 NomadInteger Scene::getTileWidth() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getTileWidth(machine);
 }
 
 NomadInteger Scene::getTileHeight() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getTileHeight(machine);
 }
 
 NomadInteger Scene::getTileMapWidth() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getTileMapWidth(machine);
 }
 
 NomadInteger Scene::getTileMapHeight() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getTileMapHeight(machine);
 }
@@ -598,32 +598,32 @@ void Scene::processGroundTilesAt(const NomadInteger layer, const Rectangle& rect
 
 void Scene::setCameraPosition(const PointF& position) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setCameraXValue(machine, position.getX());
     object.setCameraYValue(machine, position.getY());
 }
 
 void Scene::setCameraPosition(const NomadFloat x, const NomadFloat y) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeSetCameraPosition(machine, x, y);
 }
 
 void Scene::setCameraX(const NomadFloat x) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setCameraX(machine, x);
 }
 
 void Scene::setCameraY(const NomadFloat y) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setCameraY(machine, y);
 }
 
 void Scene::cameraStartFollowEntity(const NomadId entityId) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeCameraFollow(machine, entityId);
 }
 
@@ -633,21 +633,21 @@ void Scene::cameraStopFollowEntity() {
 
 PointF Scene::getCameraPosition() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return {object.getCameraX(machine), object.getCameraY(machine)};
 }
 
 NomadFloat Scene::getCameraX() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getCameraX(machine);
 }
 
 NomadFloat Scene::getCameraY() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
 
     return object.getCameraY(machine);
 }
@@ -814,7 +814,7 @@ NomadInteger Scene::getMaskInCircle(const NomadInteger layer, const CircleF& cir
 
 void Scene::setOnUpdate(ClosureRef closure) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeOnUpdate(
         machine,
         generated::game::game_SceneCallback(machine, std::move(closure))
@@ -827,7 +827,7 @@ void Scene::clearUpdate() {
 
 ClosureRef Scene::getOnUpdateCallback() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
     const auto callback = object.getOnUpdateCallback(machine).getClosure();
     if (callback != nullptr && callback->isEmpty()) {
         return {};
@@ -838,7 +838,7 @@ ClosureRef Scene::getOnUpdateCallback() const {
 
 void Scene::setOnPostUpdateCallback(ClosureRef closure) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeOnPostUpdate(
         machine,
         generated::game::game_SceneCallback(machine, std::move(closure))
@@ -851,7 +851,7 @@ void Scene::clearPostUpdateCallback() {
 
 ClosureRef Scene::getOnPostUpdateCallback() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
     const auto callback = object.getOnPostUpdateCallback(machine).getClosure();
     if (callback != nullptr && callback->isEmpty()) {
         return {};
@@ -894,13 +894,13 @@ void Scene::removeEntityFromCollisionTracking(Entity* entity) {
 
 void Scene::setTint(const Color& color) {
     auto& machine = m_game->getVirtualMachine();
-    generated::game::game_Scene object(machine, m_sceneObject.get());
+    generated::game::Scene object(machine, m_sceneObject.get());
     object.setTint(machine, generated::game::Color::create(machine, color.rgba));
 }
 
 Color Scene::getTint() const {
     auto& machine = m_game->getVirtualMachine();
-    const generated::game::game_Scene object(machine, m_sceneObject.get());
+    const generated::game::Scene object(machine, m_sceneObject.get());
     auto tint = object.getTint(machine);
 
     return Color{static_cast<Rgba>(tint.getValue(machine))};

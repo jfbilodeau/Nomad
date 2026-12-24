@@ -85,7 +85,7 @@ void Scene::loadTileMap(const NomadString& fileName, const NomadString& tileSetT
                     log::error(
                         "Entity initializer '" + entity.functionName + "' for entity '" +
                         std::to_string(entity.id) +
-                        "' must name a void script function taking one game.Entity argument"
+                        "' must name a void script function taking one Entity argument"
                     );
                     continue;
                 }

@@ -212,17 +212,17 @@ game.entity.onUpdate fun
 end
 ```
 
-`onUpdate` accepts a parameterless void `game.Entity.UpdateCallback` message and
+`onUpdate` accepts a parameterless void `Entity.UpdateCallback` message and
 replaces that Entity's previous update handler. Its `this` is the entity being
 updated, not the registering object's lexical receiver. Ordinary captured locals
-remain available after registration returns. Pass `game.Entity.UpdateCallback.empty`
+remain available after registration returns. Pass `Entity.UpdateCallback.empty`
 to disable it. Registration does not change the current scene/entity context.
 
 Ready-to-call delegates, including `game.EntityCallback`, are not implicitly
 rebound as update messages. Use a compatible Entity method reference or inline
 `fun`/`then` body. An existing ordinary function taking an Entity can be called
 explicitly from that body, passing `this`. Creation messages retain the separate
-`game.Entity.CreationCallback` name and contract.
+`Entity.CreationMessage` name and contract.
 
 The callback runs on Game's host VM in the receiving Entity's scene/entity
 context, between its before-update and after-update systems, before movement and
@@ -244,7 +244,7 @@ Scene, arrival, animation, camera, collision, and timer callbacks are unchanged.
 
 ## Custom events
 
-`game.Scene` and `game.Entity` are open classes. Ordinary application code can
+`Scene` and `Entity` are open classes. Ordinary application code can
 introduce typed fields through assignments; the fields then exist on every
 instance of the corresponding type. Their private constructors and native
 lifetime rules are unchanged.
@@ -255,11 +255,11 @@ broadcasts:
 ```nomad
 delegate CustomEvent value:float
 
-fun setCustomEvent target:game.Entity callback:CustomEvent
+fun setCustomEvent target:Entity callback:CustomEvent
     target.customEvent = callback
 end
 
-fun broadcastCustomEvent target:game.Scene value:float
+fun broadcastCustomEvent target:Scene value:float
     entities = target.select fun entity
         return true
     end
@@ -294,9 +294,9 @@ keep their existing contracts.
 
 ## Selecting entities
 
-`game.select` searches all scenes. `scene.select` on a `game.Scene` reference
+`game.select` searches all scenes. `scene.select` on a `Scene` reference
 searches only that scene. Both accept `game.SelectPredicate`, a callback taking
-an explicit `entity:game.Entity` and returning `bool`, and return `game.Entity[]`.
+an explicit `entity:Entity` and returning `bool`, and return `Entity[]`.
 
 ```nomad
 entities = game.scene.select fun entity
@@ -349,7 +349,7 @@ The current scene exposes four dimension queries:
 | `game.scene.tileMapWidthInPixels` | Map width in pixels |
 | `game.scene.tileMapHeightInPixels` | Map height in pixels |
 
-Use the same members on an explicit `game.Scene` reference to query another
+Use the same members on an explicit `Scene` reference to query another
 scene. Values are integers and start at zero. Map width/height are `present`
 fields; the pixel dimensions are read-only computed properties.
 `loadMap mapName tileSetTexture` sets these values using the loaded map and its
@@ -362,7 +362,7 @@ error. Removed scene references cannot read their dimension fields or properties
 
 ## Scene identity
 
-Typed `game.Scene` references expose a `present id:int` field, readable by
+Typed `Scene` references expose a `present id:int` field, readable by
 callers but assignable only by the declaring type. It is the
 same ID returned when the scene was queued for creation. Reading an explicit
 reference does not select the scene or change the execution context.
@@ -374,13 +374,13 @@ Native allocation and queued ID snapshots are unchanged.
 
 ## Entity identity
 
-Typed `game.Entity` references expose a `present id:int` field, readable by
+Typed `Entity` references expose a `present id:int` field, readable by
 callers but assignable only by the declaring type. The ID is
 assigned when the entity is created and is local to its scene. Reading it does
 not select the entity or change the current execution context.
 
 ```nomad
-fun describeEntity entity:game.Entity
+fun describeEntity entity:Entity
     return $"{entity.id}: {entity.name}"
 end
 ```
@@ -392,7 +392,7 @@ removed Entity reference raises a runtime error, like its other source members.
 
 ## Entity movement
 
-Typed `game.Entity` references and lexical entity `this` receivers expose four
+Typed `Entity` references and lexical entity `this` receivers expose four
 movement methods:
 
 | Call | Destination and arrival callback |
@@ -411,7 +411,7 @@ PointF arguments supply a coordinate snapshot: changing the original PointF late
 does not retarget the movement. Zero and negative speeds remain accepted.
 
 ```nomad
-fun travel entity:game.Entity
+fun travel entity:Entity
     destination = new PointF 100.0 200.0
     entity.moveToThen destination 60.0 fun
         print "Arrived"
@@ -594,6 +594,11 @@ methods, and callback signatures are listed in the [Engine API](engine-api.md).
 
 ## Scenes
 
+`Scene` and `Entity` are root-level classes provided by the game module, not
+members of the `game` hub. Use annotations such as `target:Scene` and
+`entity:Entity`. The former `game.Scene` and `game.Entity` type names are removed
+without aliases; the `game.scene` and `game.entity` accessors remain unchanged.
+
 Read `game.scene` to obtain the scene for the current script invocation:
 
 ```nomad
@@ -615,8 +620,11 @@ The following former `scene.*` functions are now methods on this reference:
 - `pauseAll`, `unpauseAll`, `removeSelf`
 
 Callback-taking Entity creation methods put value inputs before their initializer
-and completion messages. Both handlers use `game.Entity.CreationCallback`, a
-parameterless void message declared inside `game.Entity`:
+and completion messages. Both handlers use `Entity.CreationMessage`, a
+parameterless void message declared inside `Entity`.
+
+`CreationMessage` replaces the former `CreationCallback` name without an alias.
+The update message remains `Entity.UpdateCallback`.
 
 | Call | Callbacks |
 | --- | --- |
@@ -635,7 +643,7 @@ Entity initializer and completion messages receive the newly created Entity as
 creation is requested, so they can run after the requesting function has returned:
 
 ```nomad
-fun spawn current:game.Scene label:string
+fun spawn current:Scene label:string
     current.createEntity 100.0 100.0 0 fun
         this.name = label
     end
@@ -652,21 +660,21 @@ If initialization removes the Entity immediately, completion raises the normal
 unavailable-Entity error rather than invoking a handler on a removed object.
 
 Named initializers, including a tile-map object's `script` entry, remain ordinary
-void script functions with one explicit `game.Entity` parameter. A script file
+void script functions with one explicit `Entity` parameter. A script file
 used by name starts with:
 
 ```nomad
-params entity:game.Entity
+params entity:Entity
 entity.name = "player"
 ```
 
-A named function instead declares `fun initializeEntity entity:game.Entity`.
+A named function instead declares `fun initializeEntity entity:Entity`.
 Missing or incompatible names are reported before the request is queued.
 Parameterless initializer functions must be migrated; they are not silently
 wrapped or rebound as messages.
 
 Scene creation, timer, movement, animation, and collision callbacks keep their
-current contracts. Entity updates use `game.Entity.UpdateCallback` messages.
+current contracts. Entity updates use `Entity.UpdateCallback` messages.
 Ordinary functions can still
 use legacy entity context for APIs not yet migrated. A message's typed `this`
 does not fall back to those legacy dotted names or acquire extra private access.
@@ -683,7 +691,7 @@ such as `current`, because the `scene.*` prefix still denotes the legacy context
 
 ## Entity geometry
 
-`game.Entity` references expose source-defined writable `float` properties `x`,
+`Entity` references expose source-defined writable `float` properties `x`,
 `y`, `width`, and `height`. Host-bound object scripts can use the same properties
 through their typed `this` receiver. Reads and writes target that entity even
 when another entity is current.
@@ -715,7 +723,7 @@ These are the same values used by rendering, native C++ accessors, and the legac
 `this.*`/`other.*` APIs, not independent copies. Aliases share them; separate
 entities do not. Opacity and draw-order assignments retain their existing
 unrestricted values. Public entity construction remains scene-factory-only:
-the `game.Entity` constructor is private.
+the `Entity` constructor is private.
 
 The source constructor first sets the name from the assigned entity ID, such as
 `<entity1>`. Scene factories then assign the initializer's qualified function
@@ -860,7 +868,7 @@ and preserve their integer shape values.
 Use `target.pause` and `target.unpause` to change the entity's paused state and
 schedule its physics velocity to stop or resume at the next synchronization.
 Pausing preserves the stored velocity for resumption. These are ordinary methods
-on the selected `game.Entity`, independent of the current entity.
+on the selected `Entity`, independent of the current entity.
 
 Assigning `target.paused` directly changes the state without scheduling a physics
 velocity refresh, matching the legacy `this.paused`/`other.paused` assignments.
@@ -873,7 +881,7 @@ does not start movement or change a stored velocity by itself.
 
 ### Velocity and movement controls
 
-`game.Entity` provides ordinary source methods for velocity and free movement:
+`Entity` provides ordinary source methods for velocity and free movement:
 
 | Method | Effect |
 | --- | --- |

@@ -1,21 +1,21 @@
 delegate CustomEvent value:float
 
-private fun setEntityCustomEvent target:game.Entity callback:CustomEvent
+private fun setEntityCustomEvent target:Entity callback:CustomEvent
     target.customEvent = callback
 end
 
-private fun setSceneCustomEvent target:game.Scene callback:CustomEvent
+private fun setSceneCustomEvent target:Scene callback:CustomEvent
     target.customEvent = callback
 end
 
-private fun invokeSceneCustomEvent target:game.Scene value:float
+private fun invokeSceneCustomEvent target:Scene value:float
     callback = target.customEvent
     if !CustomEvent.isEmpty callback
         CustomEvent.invoke value callback
     end
 end
 
-private fun broadcastCustomEvent entities:game.Entity[] value:float
+private fun broadcastCustomEvent entities:Entity[] value:float
     invoked = 0
     for entity in entities
         callback = entity.customEvent

@@ -67,14 +67,14 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     entity.setSpriteAnchor(PointF{-5.0f, 3.0f});
     BOOST_TEST(snapshot.getX() == 12.0f);
     BOOST_TEST(snapshot.getY() == 8.0f);
-    generated::game::game_Entity alias(*machine, entity.getEntityObject());
+    generated::game::Entity alias(*machine, entity.getEntityObject());
     BOOST_TEST(alias.getSpriteX(*machine) == -5.0f);
     BOOST_TEST(alias.getSpriteY(*machine) == 3.0f);
     Entity other(scene, game->getEntityVariables(), 2, 20.0f, 30.0f, 1);
     game->getCurrentContext()->reset(nullptr, &other);
     RuntimeValue receiver;
     receiver.setObjectValue(entity.getEntityObject());
-    interpreter.setVariable("target", runtime.getTypeByName("game.Entity"), receiver);
+    interpreter.setVariable("target", runtime.getTypeByName("Entity"), receiver);
     BOOST_REQUIRE(interpreter.getInterpreter().execute("target.setSpriteAnchor (-7.0) 4.0", interpreter));
     BOOST_TEST(entity.getSpriteX() == -7.0f);
     BOOST_TEST(entity.getSpriteY() == 4.0f);
@@ -103,7 +103,7 @@ BOOST_AUTO_TEST_CASE(source_anchor_overloads_work_without_native_game_resources)
     compileGameEntity(runtime);
     runtime.initializeScripts();
     VirtualMachine machine(&runtime);
-    auto entity = generated::game::game_Entity::create(machine, 7, 11.0f, 13.0f);
+    auto entity = generated::game::Entity::create(machine, 7, 11.0f, 13.0f);
     BOOST_TEST(entity.getSpriteX(machine) == 0.0f);
     BOOST_TEST(entity.getSpriteY(machine) == 0.0f);
     entity.invokeSetSpriteAnchor(machine, 2.0f, 3.0f);
@@ -156,7 +156,7 @@ BOOST_AUTO_TEST_CASE(script_center_sprite_sets_half_width_and_height_offsets)
     BOOST_TEST(entity.getY() == 75.0f);
     BOOST_TEST(entity.getSpriteX() == 16.0f);
     BOOST_TEST(entity.getSpriteY() == 9.0f);
-    const generated::game::game_Entity alias(*machine, entity.getEntityObject());
+    const generated::game::Entity alias(*machine, entity.getEntityObject());
     BOOST_TEST(alias.getSpriteX(*machine) == 16.0f);
     BOOST_TEST(alias.getSpriteY(*machine) == 9.0f);
     BOOST_REQUIRE(entity.getSprite() != nullptr);

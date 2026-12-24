@@ -36,6 +36,9 @@ build steps to a script-only application change.
   selecting `game` loads `system`, not `log`.
 - Module names do not automatically create language namespaces. Public names
   come from the actual declarations.
+- The game module declares root-level `Entity` and `Scene` types.
+  Entity creation uses `Entity.CreationMessage`; `game.entity` and `game.scene`
+  remain hub accessors. Do not use the removed `game.Entity`/`game.Scene` types.
 - Game entry functions take no arguments and return `void`; `game.entry`
   defaults to `main`. Preserve the configured entry and script-derived names.
 - Do not disable assertions, omit failing sources, alter resource exclusions,

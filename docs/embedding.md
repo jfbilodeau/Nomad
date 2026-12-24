@@ -3229,8 +3229,8 @@ All callable categories expose consistent naming metadata:
 | `getQualifiedName()` | `math.clamp` |
 | `getFullName()` | `math$math.clamp` |
 
-Methods include their declaring type, such as `game.Entity.move`. Constructors
-use `init`, such as `game.Entity.init`. Compiler-generated accessors and
+Methods include their declaring type, such as `Entity.move`. Constructors
+use `init`, such as `Entity.init`. Compiler-generated accessors and
 initializers retain their reserved `$` names within the declaring scope.
 `CompositeType::getInitializerName()` returns the owner-local `$init` name.
 
@@ -4001,14 +4001,21 @@ active if captures are needed. Named functions without captures use the same
 API. Closures must belong to the game's Runtime. Scene creation retains its
 parameterless initializer/post-create contract.
 
-Entity creation passes one `game.Entity` reference to both initializer and
+Entity creation passes one `Entity` reference to both initializer and
 post-create handlers. Source callback-taking Scene factories use the
-`game.Entity.CreationCallback` message, whose first invocation argument is its
+`Entity.CreationMessage` message, whose first invocation argument is its
 selected `this`. Named and tile-map initializers are ordinary void script
 functions taking that explicit Entity argument, not message values.
 `Game::getEntityInitializerId(name)` resolves a compatible compiled, capture-free
 script-function overload or returns `CallableId::INVALID` without logging.
 The factory or tile-map caller reports an invalid name/signature before queuing.
+
+The source `Entity` and `Scene` classes are root types supplied by the game
+module. Their generated C++ handles are `nomad::generated::game::Entity` and
+`nomad::generated::game::Scene`; qualify them when native `nomad::Entity` or
+`nomad::Scene` is also in scope. The creation message wrapper is
+`Entity_CreationMessage`. The `game.entity` and `game.scene` source accessors
+retain their names and return these root types.
 
 For a callback already received from Nomad, retain its existing closure instead
 of recapturing it with `createClosure`.
@@ -4194,7 +4201,7 @@ or automatically initialize objects. Native receivers need the existing
 [stored-field storage contract](#script-object-storage) when their scripts add
 fields.
 
-`game.Scene` is an ordinary open class declared in the game module sources.
+`Scene` is an ordinary open class declared in the game module sources.
 Its private constructor prevents direct scene creation from scripts. The
 existing native Scene reference still represents the engine-owned scene and
 becomes unavailable when that scene is removed; it does not keep the scene alive.
@@ -4208,12 +4215,12 @@ scenes. Native hosts can bind the existing methods with
 this step. The source `game.scene` function
 returns the current reference through the generated Game adapter and raises
 `There is no current scene` outside a scene context. Generated C++ callers use
-`gameHub::invokeScene(machine)` and the `game_Scene` handle. Calls through the
+`gameHub::invokeScene(machine)` and the `Scene` handle. Calls through the
 source game hub require its active native Game and fail after hub shutdown.
 
 Scene's `present id:int` field is assigned by its source constructor from
 the host-supplied ID. `Scene::getId()` and the generated
-`game_Scene::getId(machine)` read that same state. Native allocation, signed
+`Scene::getId(machine)` read that same state. Native allocation, signed
 32-bit IDs, lookup, queued ID snapshots, event targeting, and callback context
 selection are unchanged. Retained references cannot read it after removal.
 
@@ -4235,7 +4242,7 @@ builders still produce packed integers, and other integer color APIs accept
 the Color's `.value`. See [Color values](nomad-game.md#color-values).
 
 Native `Scene::getTint()` now returns a `Color` snapshot by value rather than a
-borrowed `const Color&`. Generated `game_Scene::getTint(machine)` returns the
+borrowed `const Color&`. Generated `Scene::getTint(machine)` returns the
 source `generated::game::Color` value; generated callers use its component
 properties or `getValue(machine)` and assign the complete tint to write it back.
 
@@ -4288,7 +4295,7 @@ Native hosts can keep using `Scene::setOnUpdate`, `clearUpdate`,
 `getOnUpdateCallback`, `setOnPostUpdateCallback`, `clearPostUpdateCallback`, and
 `getOnPostUpdateCallback`. They use the same source state; empty callbacks are
 disabled and native getters return an empty `ClosureRef`. Generated callers use
-`game_Scene::invokeOnUpdate(machine, callback)` and
+`Scene::invokeOnUpdate(machine, callback)` and
 `invokeOnPostUpdate(machine, callback)`.
 
 Registration does not select a Scene or retain its caller VM. Scene updates
@@ -4301,12 +4308,12 @@ replacement, and native Scene removal clears stored callbacks/captures.
 See [Scene lifecycle callbacks](nomad-game.md#scene-lifecycle-callbacks).
 
 Entity update registration uses the source
-`onUpdate(callback:game.Entity.UpdateCallback)` method. Native hosts can keep using
+`onUpdate(callback:Entity.UpdateCallback)` method. Native hosts can keep using
 `Entity::setOnUpdate` and `getOnUpdate`; they share the callback selected by
 source registration. Empty callbacks disable the notification, and the native
 getter returns an empty `ClosureRef`. Generated callers use
-`game_Entity::invokeOnUpdate(machine, callback)` with the
-`game_Entity_UpdateCallback` message wrapper. Nonempty update closures must be
+`Entity::invokeOnUpdate(machine, callback)` with the
+`Entity_UpdateCallback` message wrapper. Nonempty update closures must be
 compatible message values, not ordinary parameterless delegates or free functions
 whose first parameter happens to be an Entity. Invalid replacement leaves the
 currently stored handler unchanged.
@@ -4329,16 +4336,16 @@ native Entity is removed during its message, the existing reference-validity
 check prevents later update phases from using the removed native receiver.
 See [Entity update callbacks](nomad-game.md#entity-update-callbacks).
 
-`game.select` and `game.Scene.select` accept the source
-`game.SelectPredicate(entity:game.Entity) -> bool` signature and return the
-ordinary `game.Entity[]` array type. The former searches all Game-owned scenes;
+`game.select` and `Scene.select` accept the source
+`game.SelectPredicate(entity:Entity) -> bool` signature and return the
+ordinary `Entity[]` array type. The former searches all Game-owned scenes;
 the latter searches its own receiver. Both include all layers and the current
 entity if it matches. Native iteration supplies candidate references before
 predicates run. Predicates execute synchronously on the caller's VM without
 implicitly resetting Game's scene/entity/other context or retaining that VM.
 
 Generated hosts use `gameHub::invokeSelect(machine, predicate)` and
-`game_Scene::invokeSelect(machine, predicate)`, returning `Array1dObjectRef`.
+`Scene::invokeSelect(machine, predicate)`, returning `Array1dObjectRef`.
 Native Game hosts can use `Game::select(machine, predicate)`. Compile the
 game module sources before binding; selective hosts must include the canonical
 Entity and SelectPredicate declarations required by the query signatures.
@@ -4355,7 +4362,7 @@ The former ambient selection functions and both count aliases are removed;
 other context/broadcast host APIs retain their existing contracts.
 
 The game module's scene and entity references support stored fields declared by
-host-configured object scripts targeting `game.Scene` or `game.Entity`. Each
+host-configured object scripts targeting `Scene` or `Entity`. Each
 object-script extension field starts at its type default. Scene's and Entity's
 source-declared fields use the normal class field initializers and private
 constructor before the queued initializer/post-create callbacks. References to
@@ -4366,12 +4373,12 @@ For native entities, `Entity::getEntityObject()` returns a borrowed `EntityObjec
 Use `Interpreter::createObjectReceiver` or `InterpreterValue` to retain a reference
 for host invocation. The scene still owns the native entity; retaining its reference
 does not prevent removal. `EntityObject::getEntity()` raises `NomadException` after
-the entity has been removed. Entities cannot be constructed with `new game.Entity`.
+the entity has been removed. Entities cannot be constructed with `new Entity`.
 
 Native C++ entity construction takes a `Scene&` belonging to an initialized
 `Game`. The Game and scene must outlive the entity; sceneless entities and scenes
 without a Game are not supported. The Game's runtime must provide compiled
-`PointF`, `RectangleF`, `body`, `BodyShape`, and `game.Entity` declarations matching the generated
+`PointF`, `RectangleF`, `body`, `BodyShape`, and `Entity` declarations matching the generated
 interfaces. The game module compiles these scripts automatically. Standalone C++
 Game hosts compile them before script initialization or entity construction;
 Entity geometry needs no native implementation binding. Creating a Game still
@@ -4379,7 +4386,7 @@ neither compiles declarations nor executes an entry script.
 
 Entity's `present id:int` field is assigned by its source constructor from
 the host-supplied ID. `Entity::getId()` and the generated
-`game_Entity::getId(machine)` read that same state. Native allocation, signed
+`Entity::getId(machine)` read that same state. Native allocation, signed
 32-bit IDs, lookup, event targeting, queued ID snapshots, and callback context
 selection are unchanged. Both ID fields use ordinary `present` assignment
 visibility, without separate backing fields, forwarding getters, or native
@@ -4630,7 +4637,7 @@ These operations do not retain the caller VM.
 The private Entity constructor takes `id:int x:float y:float` and initializes
 ordinary field storage, including its name, RectangleF, and three PointF values.
 The ID supplies the default name, such as `<entity1>`; ID allocation and ownership
-remain native. Generated `game_Entity::create(machine, id, x, y)` accepts the same
+remain native. Generated `Entity::create(machine, id, x, y)` accepts the same
 inputs. Name and geometry access also work on plain class-internal constructor
 storage. Class-internal construction does not create scene membership or native
 resources.
@@ -4740,10 +4747,10 @@ Use `CallableId::INVALID` or an empty `ClosureRef` to clear it.
 
 The unused callable-ID-only `Entity::getOnAnimationEnd()` is removed. Trusted
 hosts can inspect the complete source-held value through the generated
-`game_Entity::getOnAnimationEnd(machine)` binding instead. Rebuild native
+`Entity::getOnAnimationEnd(machine)` binding instead. Rebuild native
 consumers for this API change.
 
-The generated `game_Entity` handle exposes the same stored `rectangle`,
+The generated `Entity` handle exposes the same stored `rectangle`,
 `previousPosition`, `velocity`, and `destination` values. Struct getters return
 independent inline values; use their generated setters to write a changed value
 back. Direct backing-field writes do not update movement destinations or mark
@@ -4816,7 +4823,7 @@ Remaining `scene.*`, `this.*`, and `other.*` context APIs stay separate.
 Scene name, ordering, tint, and camera access use the explicit Scene members
 described above.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of
-`game.Entity`. Source name, filter, body configuration, presentation, geometry/vector,
+`Entity`. Source name, filter, body configuration, presentation, geometry/vector,
 pause, speed, sprite-anchor, and animation-control state is shared with native accessors and existing legacy contexts. Other engine
 state and callbacks have not yet been migrated.
 Do not switch existing entity initializer files to object scripts until their

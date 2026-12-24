@@ -51,7 +51,7 @@ open hub game
 
     ## Returns the current entity.
     ## Raises a runtime error outside an entity context.
-    foreign fun entity return game.Entity
+    foreign fun entity return Entity
 
     ## Returns true if this function is executing in a scene.
     foreign fun isInScene return bool
@@ -82,7 +82,7 @@ open hub game
 
     ## Returns the current scene.
     ## Raises a runtime error outside a scene context.
-    foreign fun scene return game.Scene
+    foreign fun scene return Scene
 
     ## Finds matching entities across every scene and layer.
     ## Candidates are snapshotted before predicates run, including the current entity if it matches.
@@ -93,7 +93,7 @@ open hub game
     ##
     ## A snapshot array of matching entity references in scene traversal order, then entity insertion order.
     ## The references do not keep native entities or scenes alive.
-    foreign fun select predicate:game.SelectPredicate return game.Entity[]
+    foreign fun select predicate:game.SelectPredicate return Entity[]
 end
 
 ## Global sound-effect volume, automatic pause, and playback controls.
