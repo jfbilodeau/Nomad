@@ -225,63 +225,6 @@ BEGIN_ENTITY_FUNCTION(onTimer)
     NomadDoc("Assign a function or function to be called after a timer expires.")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(playAnimation)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        const auto& variant = interpreter->getStringParameter(0)->getString();
-        auto duration = interpreter->getIntegerParameter(1);
-        auto repeat = interpreter->getBooleanParameter(2);
-        auto reverse = interpreter->getBooleanParameter(3);
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->playAnimation(
-            variant,
-            duration,
-            repeat,
-            reverse
-        );
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("name", m_runtime->getStringType(), NomadParamDoc("Name of the animation to set.")),
-        defParameter("duration", m_runtime->getIntegerType(), NomadParamDoc("Number of frames to display an animation frame.")),
-        defParameter("repeat", m_runtime->getBooleanType(), NomadParamDoc("Whether to repeat the animation.")),
-        defParameter("reverse", m_runtime->getBooleanType(), NomadParamDoc("Whether to reverse the animation.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Play an animation for the entity.")
-END_ENTITY_FUNCTION()
-
-BEGIN_ENTITY_FUNCTION(playAnimationAndThen)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        const auto& variant = interpreter->getStringParameter(0)->getString();
-        auto duration = interpreter->getIntegerParameter(1);
-        auto repeat = interpreter->getBooleanParameter(2);
-        auto reverse = interpreter->getBooleanParameter(3);
-        const auto closure = ClosureRef(interpreter->getParameter(4).asObject<Closure>());
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->playAnimation(
-            variant,
-            duration,
-            repeat,
-            reverse,
-            closure
-        );
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("variant", m_runtime->getStringType(), NomadParamDoc("Variant name of the animation to set.")),
-        defParameter("duration", m_runtime->getIntegerType(), NomadParamDoc("Number of frames to display an animation frame.")),
-        defParameter("repeat", m_runtime->getBooleanType(), NomadParamDoc("Whether to repeat the animation. Callback executed every time the animation ends.")),
-        defParameter("reverse", m_runtime->getBooleanType(), NomadParamDoc("Whether to reverse the animation.")),
-        defParameter("callback", m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()), NomadParamDoc("Callback function or function."))
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Play an animation for the entity, then execute a function or function once the animation completes.")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(removeAllSystems)
     [this, ENTITY_FUNCTION_NAME](const VirtualMachine* /*interpreter*/) {
         BEGIN_ENTITY_BLOCK()

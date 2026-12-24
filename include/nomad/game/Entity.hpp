@@ -253,7 +253,6 @@ public:
     void setAnimationReverse(bool reverse);
     [[nodiscard]] bool getAnimationReverse() const;
 
-    void setOnAnimationEnd(CallableId functionId);
     void setOnAnimationEnd(ClosureRef closure);
 
     void playAnimation(
@@ -261,14 +260,7 @@ public:
         NomadInteger duration,
         NomadBoolean repeat,
         NomadBoolean reverse,
-        CallableId onAnimationEnd = CallableId{}
-    );
-    void playAnimation(
-        const NomadString& variant,
-        NomadInteger duration,
-        NomadBoolean repeat,
-        NomadBoolean reverse,
-        ClosureRef onAnimationEnd
+        ClosureRef onAnimationEnd = {}
     );
 
     void setText(const NomadString& text);

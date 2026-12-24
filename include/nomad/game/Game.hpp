@@ -283,6 +283,7 @@ private:
     void initOtherEntityBodyFunctions();
     void initOtherEntityFontFunctions();
     void initOtherEntityFunctions();
+    void initThisEntityAnimationFunctions();
     void initThisEntityBodyFunctions();
     void initThisEntityFontFunctions();
     void initThisEntityMovementFunctions();

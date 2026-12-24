@@ -8873,6 +8873,55 @@ the remaining callable-ID animation overloads before changing that family.
 Retirement of the remaining other APIs is separate from this movement-only
 increment; future multi-entity work should use Entity[] and explicit loops.
 
+##### Implemented increment: Entity animation-completion message receivers
+
+The user approved Entity.AnimationEndMessage with the animated Entity as this,
+ClosureRef-only native completion APIs, retained this animation context calls,
+and removal of only other.playAnimation/other.playAnimationAndThen.
+
+- Use an ordinary class message and typed default completion field, preserving
+  source playAnimation/playAnimationThen settings and deferred playback.
+- Invoke on the animated Entity through the existing dispatcher, retaining the
+  active handler and receiver. Reject an immediately removed receiver before
+  frame/countdown reload continues.
+- Preserve captures, repeat/reverse boundaries, frame suspension, handler
+  retention, self-replacement/clearing, and stop/rearm ordering.
+- Remove CallableId overloads of Entity::setOnAnimationEnd/playAnimation.
+  Keep the ClosureRef methods with an optional empty completion on playAnimation.
+  Invalid values must not mutate the existing request or handler.
+- Bind this.playAnimation/this.playAnimationAndThen in the existing source-type
+  phase, as for movement. Use Entity[] loops instead of the two removed other
+  animation aliases; other callback/property families remain unchanged.
+- Migrate native callers and Nomad fixtures; cover selected receivers versus
+  explicit owner captures, shared handlers, rejected replacements, immediate
+  removal, retained this calls, and source-only ordinary message invocation.
+- Regenerate game bindings/editor grammar and update purpose/behavior API docs.
+
+Validation:
+
+- The game-state CTest baseline passed before edits or an explicit build.
+- Workspace builds passed for tests, compiler, CLI, runtime, and LSP.
+- All 13 focused animation cases passed, with 397 assertions. Coverage includes
+  repeat/reverse boundaries, frame suspension, shared and selected receivers,
+  explicit owner captures, invalid replacements, lifetime cleanup, rearming,
+  immediate removal, retained this calls, and source-only invocation.
+- The real package-smoke check passed; normal and no-assertions test modes each
+  passed 10 cases / 594 expectations.
+- Retained game bindings are current and exported editor grammar is regenerated.
+- Binding and compiler-export CTests passed. Compiler exports first reached a
+  subprocess timeout, then passed in isolation with unchanged limits.
+- Packaged graphical smoke remains unverified: attempts reached the existing
+  30-second compilation or initialization subprocess timeout, including isolated
+  retries. No timeout limit was increased or check bypassed.
+- Strict documentation validation remains blocked by the previously reported
+  sandbox Python denial. Full startup, broader integration, and manual gameplay
+  are not claimed passing. No commit or push was performed.
+
+Next: resolve the packaged-smoke validation timeout before continuing feature
+migration. Then review timer callback receivers and cancellation/lifetime
+contracts; camera/collision, systems, and remaining other APIs stay separately
+gated.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

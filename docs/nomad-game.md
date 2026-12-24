@@ -795,25 +795,30 @@ Typed Entity references can request playback directly:
 ```nomad
 target.playAnimation "walk" 4 true false
 target.playAnimationThen "walk" 4 false false fun
-    print "Animation completed"
+    print $"Entity {this.id} completed its animation"
 end
 ```
 
-The arguments are variant, duration, repeat, and reverse, followed by a
-parameterless, void-returning callback for `playAnimationThen`. Requests update
-the same controls as the native and legacy APIs and schedule resource lookup
-for the next entity update. They do not immediately select a sprite, advance a
-frame, or reset the current frame index/countdown.
+The arguments are variant, duration, repeat, and reverse, followed by an
+`Entity.AnimationEndMessage` handler for `playAnimationThen`. The message takes
+no ordinary arguments and returns void. Its `this` is the animated Entity;
+ordinary local captures retain their values from registration.
+Requests apply on the next Entity update, without immediately changing the
+displayed sprite, frame index, or countdown.
 
 `playAnimation` clears any previous completion callback. `playAnimationThen`
 retains its callback and captured values until replacement, clearing, or entity
-detachment. Completion alone does not clear it: repeating playback can invoke
+removal. Completion alone does not clear it: repeating playback can invoke
 the same callback again. A callback can replace or clear itself while running.
-Its captured receivers retain their lexical meaning; native dispatch still
-sets the current entity to the animated entity.
+Pass `Entity.AnimationEndMessage.empty` to disable completion notifications.
+Ordinary delegates and functions taking an Entity argument are not implicitly
+converted. If a handler removes its Entity, that update stops with an
+unavailable-Entity error.
 
-Legacy `this.playAnimation` and `this.playAnimationAndThen` keep their existing
-names and context/selection behavior.
+The context calls `this.playAnimation` and `this.playAnimationAndThen` operate on
+the current Entity, using the same settings and completion message.
+For multiple entities, iterate an `Entity[]` and call each Entity's
+`playAnimation` or `playAnimationThen` method.
 
 ### Body filters
 

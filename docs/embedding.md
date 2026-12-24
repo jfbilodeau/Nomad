@@ -4682,34 +4682,31 @@ type changes.
 
 Entity's `animationDuration`, `animationRepeat`, and `animationReverse` are
 source-owned fields, initially `1`, `true`, and `false`. Native setters/getters,
-generated accessors, typed source references, legacy contexts, and both native
-`playAnimation` overloads share those values.
+generated accessors, typed source references, context calls, and native
+`playAnimation` calls share those values.
 
 Control writes do not reset the active frame countdown, restart an animation,
 or request resource lookup. Duration changes apply when the countdown next
 reloads, including changes made by a completion callback before that reload.
-Zero/negative durations remain allowed. Frame counters, resource lookup,
-callback storage/dispatch, and native playback behavior are unchanged.
+Zero and negative durations are allowed.
 
 Source Entity requests use `playAnimation` and `playAnimationThen`, exposed as
 `invokePlayAnimation(machine, ...)` and `invokePlayAnimationThen(machine, ...)`
-by generated bindings. The latter accepts `game_EntityCallback`. The Entity
+by generated bindings. The latter accepts `Entity_AnimationEndMessage`. The Entity
 retains one completion callback; requests without a callback clear it.
-Dispatch retains the active callback through its return, even if it replaces
-or clears the stored value. Detachment releases the stored callback through the
-existing Entity field-storage cleanup.
+A running handler finishes normally if it changes its own registration.
+Removing the Entity releases its handler and captures.
 
-The native `Entity::setOnAnimationEnd` and `playAnimation` overloads continue to
-accept `ClosureRef` or `CallableId`. Callable IDs are converted using the
-receiving runtime's existing closure-capture rules. Both forms must have the
-same parameterless, void-returning signature already required by Nomad;
-incompatible signatures or runtimes are rejected before replacing the callback.
-Use `CallableId::INVALID` or an empty `ClosureRef` to clear it.
+Native `Entity::setOnAnimationEnd` and `playAnimation` accept `ClosureRef`
+containing a compatible `Entity.AnimationEndMessage`. The animated Entity is
+the message's invocation receiver. Ordinary captured values retain their
+registration values, and repeating playback invokes the handler after each
+cycle. Incompatible values are rejected before changing the handler or playback
+settings. An empty `ClosureRef` clears completion; omitting the optional
+completion argument from `playAnimation` also clears it.
 
-The unused callable-ID-only `Entity::getOnAnimationEnd()` is removed. Trusted
-hosts can inspect the complete source-held value through the generated
-`Entity::getOnAnimationEnd(machine)` binding instead. Rebuild native
-consumers for this API change.
+Trusted hosts can inspect the stored message through the generated
+`Entity::getOnAnimationEnd(machine)` binding.
 
 The generated `Entity` handle exposes the same stored `rectangle`,
 `previousPosition`, `velocity`, and `destination` values. Struct getters return

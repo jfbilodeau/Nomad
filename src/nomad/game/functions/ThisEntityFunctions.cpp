@@ -46,6 +46,61 @@ namespace nomad {
     }
 
 
+void Game::initThisEntityAnimationFunctions() {
+    const auto* completionType = m_runtime->getTypeByName("Entity.AnimationEndMessage");
+    if (completionType == nullptr) {
+        throw GameException("Entity animation functions require Entity.AnimationEndMessage");
+    }
+
+    BEGIN_ENTITY_FUNCTION(playAnimation)
+        [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
+            const auto& variant = interpreter->getStringParameter(0)->getString();
+            const auto duration = interpreter->getIntegerParameter(1);
+            const auto repeat = interpreter->getBooleanParameter(2);
+            const auto reverse = interpreter->getBooleanParameter(3);
+
+            BEGIN_ENTITY_BLOCK()
+
+            entity->playAnimation(variant, duration, repeat, reverse);
+
+            END_ENTITY_BLOCK()
+        },
+        {
+            defParameter("variant", m_runtime->getStringType(), NomadParamDoc("Animation variant to play.")),
+            defParameter("duration", m_runtime->getIntegerType(), NomadParamDoc("Number of updates per animation frame.")),
+            defParameter("repeat", m_runtime->getBooleanType(), NomadParamDoc("Whether playback repeats.")),
+            defParameter("reverse", m_runtime->getBooleanType(), NomadParamDoc("Whether frames play in reverse order."))
+        },
+        m_runtime->getVoidType(),
+        NomadDoc("Plays an animation on this entity without a completion handler.")
+    END_ENTITY_FUNCTION()
+
+    BEGIN_ENTITY_FUNCTION(playAnimationAndThen)
+        [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
+            const auto& variant = interpreter->getStringParameter(0)->getString();
+            const auto duration = interpreter->getIntegerParameter(1);
+            const auto repeat = interpreter->getBooleanParameter(2);
+            const auto reverse = interpreter->getBooleanParameter(3);
+            const auto closure = ClosureRef(interpreter->getParameter(4).asObject<Closure>());
+
+            BEGIN_ENTITY_BLOCK()
+
+            entity->playAnimation(variant, duration, repeat, reverse, closure);
+
+            END_ENTITY_BLOCK()
+        },
+        {
+            defParameter("variant", m_runtime->getStringType(), NomadParamDoc("Animation variant to play.")),
+            defParameter("duration", m_runtime->getIntegerType(), NomadParamDoc("Number of updates per animation frame.")),
+            defParameter("repeat", m_runtime->getBooleanType(), NomadParamDoc("Whether playback repeats.")),
+            defParameter("reverse", m_runtime->getBooleanType(), NomadParamDoc("Whether frames play in reverse order.")),
+            defParameter("callback", completionType, NomadParamDoc("Message invoked with this entity as this after each cycle."))
+        },
+        m_runtime->getVoidType(),
+        NomadDoc("Plays an animation on this entity and calls a handler when each cycle completes.")
+    END_ENTITY_FUNCTION()
+}
+
 void Game::initThisEntityBodyFunctions() {
 #include <nomad/game/functions/_EntityBodyFunctions.inl>
 }

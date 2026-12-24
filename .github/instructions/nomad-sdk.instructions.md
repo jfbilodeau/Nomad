@@ -43,6 +43,9 @@ build steps to a script-only application change.
   arriving Entity as `this`.
   For multi-entity movement, iterate `Entity[]`; do not emit `other.moveTo`
   or `other.moveToThen`.
+  Animation completion uses `Entity.AnimationEndMessage` with the animated
+  Entity as `this`. For multiple entities, iterate `Entity[]`; do not emit
+  `other.playAnimation` or `other.playAnimationAndThen`.
   Use explicit references, a message's `this`, or captures to access instances.
   Do not emit `game.entity`, `game.scene`, or hub-qualified Entity/Scene types.
 - Game entry functions take no arguments and return `void`; `game.entry`

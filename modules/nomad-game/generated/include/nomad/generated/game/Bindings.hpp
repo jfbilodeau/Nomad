@@ -50,6 +50,7 @@ class RectangleF;
 class Scene;
 class Sprite;
 class AudioCompletion;
+class Entity_AnimationEndMessage;
 class Entity_ArrivalMessage;
 class Entity_CreationMessage;
 class Entity_UpdateCallback;
@@ -490,12 +491,12 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument
     );
-    [[nodiscard]] ::nomad::generated::game::game_EntityCallback getOnAnimationEnd(
+    [[nodiscard]] ::nomad::generated::game::Entity_AnimationEndMessage getOnAnimationEnd(
         nomad::VirtualMachine& machine
     ) const;
     void setOnAnimationEnd(
         nomad::VirtualMachine& machine,
-        const ::nomad::generated::game::game_EntityCallback& valueArgument
+        const ::nomad::generated::game::Entity_AnimationEndMessage& valueArgument
     );
     [[nodiscard]] ::nomad::generated::game::Entity_ArrivalMessage getOnArriveAtDestination(
         nomad::VirtualMachine& machine
@@ -736,7 +737,7 @@ public:
         nomad::NomadInteger durationArgument,
         nomad::NomadBoolean repeatArgument,
         nomad::NomadBoolean reverseArgument,
-        const ::nomad::generated::game::game_EntityCallback& onAnimationEndArgument
+        const ::nomad::generated::game::Entity_AnimationEndMessage& onAnimationEndArgument
     );
     void invokeReloadAnimationCountdown(
         nomad::VirtualMachine& machine
@@ -1759,6 +1760,27 @@ public:
     [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
     void invoke(
         nomad::VirtualMachine& machine
+    ) const;
+};
+
+class Entity_AnimationEndMessage final : public nomad::CallbackTypeWrapper {
+public:
+    explicit Entity_AnimationEndMessage(
+        nomad::VirtualMachine& machine
+    );
+    Entity_AnimationEndMessage(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    Entity_AnimationEndMessage(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity& instanceArgument
     ) const;
 };
 
@@ -4751,6 +4773,7 @@ struct DeferredTypes {
     const nomad::Type* scene;
     const nomad::Type* sprite;
     const nomad::Type* audioCompletion;
+    const nomad::Type* entityAnimationEndMessage;
     const nomad::Type* entityArrivalMessage;
     const nomad::Type* entityCreationMessage;
     const nomad::Type* entityUpdateCallback;

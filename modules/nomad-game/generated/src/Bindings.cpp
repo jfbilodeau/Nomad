@@ -830,7 +830,7 @@ const nomad::BindingType& typeContract3() {
             {"mask", "int"},
             {"movingToDestination", "bool"},
             {"name", "string"},
-            {"onAnimationEnd", "game.EntityCallback"},
+            {"onAnimationEnd", "Entity.AnimationEndMessage"},
             {"onArriveAtDestination", "Entity.ArrivalMessage"},
             {"onUpdateCallback", "Entity.UpdateCallback"},
             {"opacity", "float"},
@@ -874,7 +874,7 @@ const nomad::BindingType& typeContract3() {
             {"onUpdate", {"Entity.UpdateCallback"}, "void"},
             {"pause", {}, "void"},
             {"playAnimation", {"string", "int", "bool", "bool"}, "void"},
-            {"playAnimationThen", {"string", "int", "bool", "bool", "game.EntityCallback"}, "void"},
+            {"playAnimationThen", {"string", "int", "bool", "bool", "Entity.AnimationEndMessage"}, "void"},
             {"reloadAnimationCountdown", {}, "void"},
             {"setCircleBody", {"body", "float"}, "void"},
             {"setNoBody", {}, "void"},
@@ -1326,12 +1326,12 @@ void Entity::setName(
     nomad::ObjectTypeWrapper::setVariableValue(adapter, 20, value);
 }
 
-::nomad::generated::game::game_EntityCallback Entity::getOnAnimationEnd(
+::nomad::generated::game::Entity_AnimationEndMessage Entity::getOnAnimationEnd(
     nomad::VirtualMachine& machine
 ) const {
     const auto value = nomad::ObjectTypeWrapper::getVariableValue(bind(*machine.getRuntime()), 21);
 
-    return ::nomad::generated::game::game_EntityCallback(
+    return ::nomad::generated::game::Entity_AnimationEndMessage(
         machine,
         value
     );
@@ -1339,7 +1339,7 @@ void Entity::setName(
 
 void Entity::setOnAnimationEnd(
     nomad::VirtualMachine& machine,
-    const ::nomad::generated::game::game_EntityCallback& valueArgument
+    const ::nomad::generated::game::Entity_AnimationEndMessage& valueArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const auto value = valueArgument.nomad::CallbackTypeWrapper::getValue();
@@ -2109,7 +2109,7 @@ void Entity::invokePlayAnimationThen(
     nomad::NomadInteger durationArgument,
     nomad::NomadBoolean repeatArgument,
     nomad::NomadBoolean reverseArgument,
-    const ::nomad::generated::game::game_EntityCallback& onAnimationEndArgument
+    const ::nomad::generated::game::Entity_AnimationEndMessage& onAnimationEndArgument
 ) {
     const auto& adapter = bind(*machine.getRuntime());
     const nomad::Interpreter interpreter(machine);
@@ -5830,6 +5830,68 @@ namespace {
 
 const nomad::BindingType& delegateContract1() {
     static const nomad::BindingType contract{
+        "Entity.AnimationEndMessage",
+        nomad::BindingTypeKind::Class,
+        {
+        },
+        {
+        },
+        {
+            {"invoke", {"Entity"}, "void"},
+        },
+        {
+        },
+        {
+        }
+    };
+
+    return contract;
+}
+
+} // namespace
+
+Entity_AnimationEndMessage::Entity_AnimationEndMessage(
+    nomad::VirtualMachine& machine
+):
+    Entity_AnimationEndMessage(machine, nomad::ClosureRef{})
+{}
+
+Entity_AnimationEndMessage::Entity_AnimationEndMessage(
+    nomad::VirtualMachine& machine,
+    nomad::ClosureRef closure
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), std::move(closure))
+{}
+
+Entity_AnimationEndMessage::Entity_AnimationEndMessage(
+    nomad::VirtualMachine& machine,
+    const nomad::InterpreterValue& value
+):
+    nomad::CallbackTypeWrapper(bind(*machine.getRuntime()), value)
+{}
+
+nomad::TypeReference Entity_AnimationEndMessage::typeReference() {
+    return {"Entity.AnimationEndMessage"};
+}
+
+const nomad::TypeAdapter& Entity_AnimationEndMessage::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract1());
+}
+
+void Entity_AnimationEndMessage::invoke(
+    nomad::VirtualMachine& machine,
+    const ::nomad::generated::game::Entity& instanceArgument
+) const {
+    const std::array<nomad::InterpreterValue, 1> arguments{
+        instanceArgument.toValue(machine)
+    };
+    (void)nomad::CallbackTypeWrapper::invoke(machine, arguments);
+}
+
+namespace {
+
+const nomad::BindingType& delegateContract2() {
+    static const nomad::BindingType contract{
         "Entity.ArrivalMessage",
         nomad::BindingTypeKind::Class,
         {
@@ -5875,7 +5937,7 @@ nomad::TypeReference Entity_ArrivalMessage::typeReference() {
 }
 
 const nomad::TypeAdapter& Entity_ArrivalMessage::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract1());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract2());
 }
 
 void Entity_ArrivalMessage::invoke(
@@ -5890,7 +5952,7 @@ void Entity_ArrivalMessage::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract2() {
+const nomad::BindingType& delegateContract3() {
     static const nomad::BindingType contract{
         "Entity.CreationMessage",
         nomad::BindingTypeKind::Class,
@@ -5937,7 +5999,7 @@ nomad::TypeReference Entity_CreationMessage::typeReference() {
 }
 
 const nomad::TypeAdapter& Entity_CreationMessage::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract2());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract3());
 }
 
 void Entity_CreationMessage::invoke(
@@ -5952,7 +6014,7 @@ void Entity_CreationMessage::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract3() {
+const nomad::BindingType& delegateContract4() {
     static const nomad::BindingType contract{
         "Entity.UpdateCallback",
         nomad::BindingTypeKind::Class,
@@ -5999,7 +6061,7 @@ nomad::TypeReference Entity_UpdateCallback::typeReference() {
 }
 
 const nomad::TypeAdapter& Entity_UpdateCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract3());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract4());
 }
 
 void Entity_UpdateCallback::invoke(
@@ -6014,7 +6076,7 @@ void Entity_UpdateCallback::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract4() {
+const nomad::BindingType& delegateContract5() {
     static const nomad::BindingType contract{
         "PhysicsCollisionHandler",
         nomad::BindingTypeKind::Class,
@@ -6061,7 +6123,7 @@ nomad::TypeReference PhysicsCollisionHandler::typeReference() {
 }
 
 const nomad::TypeAdapter& PhysicsCollisionHandler::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract4());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract5());
 }
 
 void PhysicsCollisionHandler::invoke(
@@ -6076,7 +6138,7 @@ void PhysicsCollisionHandler::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract5() {
+const nomad::BindingType& delegateContract6() {
     static const nomad::BindingType contract{
         "Scene.CreationMessage",
         nomad::BindingTypeKind::Class,
@@ -6123,7 +6185,7 @@ nomad::TypeReference Scene_CreationMessage::typeReference() {
 }
 
 const nomad::TypeAdapter& Scene_CreationMessage::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract5());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract6());
 }
 
 void Scene_CreationMessage::invoke(
@@ -6138,7 +6200,7 @@ void Scene_CreationMessage::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract6() {
+const nomad::BindingType& delegateContract7() {
     static const nomad::BindingType contract{
         "Scene.UpdateCallback",
         nomad::BindingTypeKind::Class,
@@ -6185,7 +6247,7 @@ nomad::TypeReference Scene_UpdateCallback::typeReference() {
 }
 
 const nomad::TypeAdapter& Scene_UpdateCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract6());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract7());
 }
 
 void Scene_UpdateCallback::invoke(
@@ -6200,7 +6262,7 @@ void Scene_UpdateCallback::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract7() {
+const nomad::BindingType& delegateContract8() {
     static const nomad::BindingType contract{
         "game.EntityCallback",
         nomad::BindingTypeKind::Class,
@@ -6247,7 +6309,7 @@ nomad::TypeReference game_EntityCallback::typeReference() {
 }
 
 const nomad::TypeAdapter& game_EntityCallback::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract7());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract8());
 }
 
 void game_EntityCallback::invoke(
@@ -6258,7 +6320,7 @@ void game_EntityCallback::invoke(
 
 namespace {
 
-const nomad::BindingType& delegateContract8() {
+const nomad::BindingType& delegateContract9() {
     static const nomad::BindingType contract{
         "game.SelectPredicate",
         nomad::BindingTypeKind::Class,
@@ -6305,7 +6367,7 @@ nomad::TypeReference game_SelectPredicate::typeReference() {
 }
 
 const nomad::TypeAdapter& game_SelectPredicate::bind(nomad::Runtime& runtime) {
-    return runtime.getScriptBindings().getTypeAdapter(delegateContract8());
+    return runtime.getScriptBindings().getTypeAdapter(delegateContract9());
 }
 
 nomad::NomadBoolean game_SelectPredicate::invoke(
@@ -6705,6 +6767,7 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(Scene::typeReference()),
         compiler.deferType(Sprite::typeReference()),
         compiler.deferType(AudioCompletion::typeReference()),
+        compiler.deferType(Entity_AnimationEndMessage::typeReference()),
         compiler.deferType(Entity_ArrivalMessage::typeReference()),
         compiler.deferType(Entity_CreationMessage::typeReference()),
         compiler.deferType(Entity_UpdateCallback::typeReference()),
@@ -6753,6 +6816,7 @@ void registerBindings(nomad::Runtime& runtime) {
     (void)game_debug_consoleHub::bind(runtime);
     (void)game_musicHub::bind(runtime);
     (void)AudioCompletion::bind(runtime);
+    (void)Entity_AnimationEndMessage::bind(runtime);
     (void)Entity_ArrivalMessage::bind(runtime);
     (void)Entity_CreationMessage::bind(runtime);
     (void)Entity_UpdateCallback::bind(runtime);

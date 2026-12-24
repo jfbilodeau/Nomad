@@ -8,6 +8,9 @@ open class Entity
     ## An arrival handler invoked with the entity that reached its destination as this.
     message ArrivalMessage
 
+    ## A handler invoked with the animated entity as this when an animation cycle ends.
+    message AnimationEndMessage
+
     animationDuration = 1
     animationRepeat = true
     animationReverse = false
@@ -40,7 +43,7 @@ open class Entity
     private bodyTypeValue = body.static
     private bodyWidthValue = 0.0
     private movingToDestination = false
-    private onAnimationEnd = game.EntityCallback.empty
+    private onAnimationEnd:Entity.AnimationEndMessage
     private onArriveAtDestination:Entity.ArrivalMessage
     private onUpdateCallback:Entity.UpdateCallback
     private positionInvalidated = true
@@ -88,11 +91,19 @@ open class Entity
         this.bodyHeightValue = height
     end
 
+    ## Plays an animation without a completion handler.
     fun playAnimation variant:string duration:int repeat:bool reverse:bool
-        this.playAnimationThen variant duration repeat reverse game.EntityCallback.empty
+        this.playAnimationThen variant duration repeat reverse Entity.AnimationEndMessage.empty
     end
 
-    fun playAnimationThen variant:string duration:int repeat:bool reverse:bool onAnimationEnd:game.EntityCallback
+    ## Plays an animation and calls a handler when each cycle completes.
+    ## ---
+    ## - variant: Animation variant to play.
+    ## - duration: Number of updates per animation frame.
+    ## - repeat: Whether playback repeats.
+    ## - reverse: Whether frames play in reverse order.
+    ## - onAnimationEnd: Message invoked with this entity as this. An empty value disables the notification.
+    fun playAnimationThen variant:string duration:int repeat:bool reverse:bool onAnimationEnd:Entity.AnimationEndMessage
         this.animationVariant = variant
         this.animationDuration = duration
         this.animationRepeat = repeat
