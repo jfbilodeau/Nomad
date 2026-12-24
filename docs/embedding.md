@@ -4001,7 +4001,7 @@ active if captures are needed. Named functions without captures use the same
 API. Closures must belong to the game's Runtime.
 
 Scene creation passes one `Scene` reference to both initializer and post-create
-handlers. Source callback-taking game factories use `Scene.CreationMessage`,
+handlers. Source callback-taking game factories use `Scene.OnCreation`,
 receiving that reference as `this`. Named scene initializers are ordinary void
 script functions taking one explicit Scene argument.
 `Game::getSceneInitializerId(name)` resolves a compatible compiled, capture-free
@@ -4009,7 +4009,7 @@ script-function overload or returns `CallableId::INVALID` without logging.
 
 Entity creation passes one `Entity` reference to both initializer and
 post-create handlers. Source callback-taking Scene factories use the
-`Entity.CreationMessage` message, whose first invocation argument is its
+`Entity.OnCreation` message, whose first invocation argument is its
 selected `this`. Named and tile-map initializers are ordinary void script
 functions taking that explicit Entity argument, not message values.
 `Game::getEntityInitializerId(name)` resolves a compatible compiled, capture-free
@@ -4020,7 +4020,7 @@ The source `Entity` and `Scene` classes are root types supplied by the game
 module. Their generated C++ handles are `nomad::generated::game::Entity` and
 `nomad::generated::game::Scene`; qualify them when native `nomad::Entity` or
 `nomad::Scene` is also in scope. The creation message wrapper is
-`Entity_CreationMessage` or `Scene_CreationMessage`, respectively.
+`Entity_OnCreation` or `Scene_OnCreation`, respectively.
 
 For a callback already received from Nomad, retain its existing closure instead
 of recapturing it with `createClosure`.
@@ -4268,8 +4268,8 @@ alone do not resize tile arrays. Cell sizes remain private source fields.
 Map loading, tile IDs/masks, animations, texture ownership, and physics retain
 their existing native contracts.
 
-Scene lifecycle handlers use `onUpdate(callback:Scene.UpdateCallback)` and
-`onPostUpdate(callback:Scene.UpdateCallback)`. Each message receives the Scene
+Scene lifecycle handlers use `onUpdate(callback:Scene.OnUpdate)` and
+`onPostUpdate(callback:Scene.OnUpdate)`. Each message receives the Scene
 being updated as its invocation receiver.
 
 Native hosts can keep using `Scene::setOnUpdate`, `clearUpdate`,
@@ -4277,7 +4277,7 @@ Native hosts can keep using `Scene::setOnUpdate`, `clearUpdate`,
 `getOnPostUpdateCallback`. Empty callbacks disable the notification, and native
 getters return an empty `ClosureRef`. Generated callers use
 `Scene::invokeOnUpdate(machine, callback)` and
-`invokeOnPostUpdate(machine, callback)` with `Scene_UpdateCallback` values.
+`invokeOnPostUpdate(machine, callback)` with `Scene_OnUpdate` values.
 Nonempty closures must be compatible Scene messages; ordinary delegates and
 free functions are not implicitly converted.
 
@@ -4287,12 +4287,12 @@ their registration changes. Removing the Scene releases its handlers and capture
 See [Scene lifecycle callbacks](nomad-game.md#scene-lifecycle-callbacks).
 
 Entity update registration uses the source
-`onUpdate(callback:Entity.UpdateCallback)` method. Native hosts can keep using
+`onUpdate(callback:Entity.OnUpdate)` method. Native hosts can keep using
 `Entity::setOnUpdate` and `getOnUpdate`; they share the callback selected by
 source registration. Empty callbacks disable the notification, and the native
 getter returns an empty `ClosureRef`. Generated callers use
 `Entity::invokeOnUpdate(machine, callback)` with the
-`Entity_UpdateCallback` message wrapper. Nonempty update closures must be
+`Entity_OnUpdate` message wrapper. Nonempty update closures must be
 compatible message values, not ordinary parameterless delegates or free functions
 whose first parameter happens to be an Entity. Invalid replacement leaves the
 currently stored handler unchanged.
@@ -4447,7 +4447,7 @@ These are ordinary Nomad functions and constants: compile the game module
 sources before invoking them. The former native global `rgb` and `rgba`
 functions are removed; use `color.rgb` and `color.rgba`.
 
-`game.createScene` and `game.createSceneThen` accept `Scene.CreationMessage`
+`game.createScene` and `game.createSceneThen` accept `Scene.OnCreation`
 handlers. They return the allocated scene ID immediately; creation and handler
 execution are queued. The initializer receives the new Scene as `this`, followed
 by the optional completion message on that same Scene.
@@ -4455,14 +4455,14 @@ An empty initializer raises `Scene initializer is unbound`; an empty completion
 message is allowed.
 
 Native hosts use `Game::createScene(name, initializer, postCreate)` with compatible
-closure handles. Generated callers pass `Scene_CreationMessage` values to
+closure handles. Generated callers pass `Scene_OnCreation` values to
 `gameHub::invokeCreateScene(machine, initializer)` or
 `invokeCreateSceneThen(machine, initializer, postCreate)`.
 
 `game.createSceneByName` and `game.createSceneByNameThen` resolve a void script
 function taking exactly one Scene argument. Overloads are selected by that
 signature. The supplied name becomes the scene's name. Optional completion
-handlers use `Scene.CreationMessage`.
+handlers use `Scene.OnCreation`.
 Missing or incompatible initializer names are logged and raise a runtime error
 before creation is queued.
 
@@ -4692,13 +4692,13 @@ Zero and negative durations are allowed.
 
 Source Entity requests use `playAnimation` and `playAnimationThen`, exposed as
 `invokePlayAnimation(machine, ...)` and `invokePlayAnimationThen(machine, ...)`
-by generated bindings. The latter accepts `Entity_AnimationEndMessage`. The Entity
+by generated bindings. The latter accepts `Entity_OnAnimationEnd`. The Entity
 retains one completion callback; requests without a callback clear it.
 A running handler finishes normally if it changes its own registration.
 Removing the Entity releases its handler and captures.
 
 Native `Entity::setOnAnimationEnd` and `playAnimation` accept `ClosureRef`
-containing a compatible `Entity.AnimationEndMessage`. The animated Entity is
+containing a compatible `Entity.OnAnimationEnd`. The animated Entity is
 the message's invocation receiver. Ordinary captured values retain their
 registration values, and repeating playback invokes the handler after each
 cycle. Incompatible values are rejected before changing the handler or playback
@@ -4728,7 +4728,7 @@ always refresh. Move and stop cancel active move-to motion, while velocity sette
 do not. The destination, speed, and retained arrival callback are not cleared by
 cancellation.
 
-Arrival handlers use `Entity.ArrivalMessage`. Each invocation receives the
+Arrival handlers use `Entity.OnArrival`. Each invocation receives the
 arriving Entity as `this`; other captured values remain available.
 Completion stops the active movement before calling the handler, which can
 start another request. The handler and its captures remain retained until
@@ -4743,7 +4743,7 @@ Callback failures propagate without automatically retrying the completed request
 The generated `invokeMoveTo(machine, ...)` overloads accept coordinates or a
 generated PointF and a speed, without a callback.
 `invokeMoveToThen(machine, ...)` accepts the same destinations and speed followed
-by an `Entity_ArrivalMessage` value.
+by an `Entity_OnArrival` value.
 See [entity movement](nomad-game.md#entity-movement) for typed and legacy context
 calls.
 

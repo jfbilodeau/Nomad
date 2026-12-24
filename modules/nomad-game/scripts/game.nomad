@@ -18,8 +18,8 @@ open hub game
     ## - function: Message invoked with the newly created scene as this.
     ##
     ## The allocated scene ID. Creation and initialization are queued.
-    fun createScene function:Scene.CreationMessage
-        return game.createSceneThen function Scene.CreationMessage.empty
+    fun createScene function:Scene.OnCreation
+        return game.createSceneThen function Scene.OnCreation.empty
     end
 
     ## Creates a new scene using an exact script-function name.
@@ -29,7 +29,7 @@ open hub game
     ##
     ## The allocated scene ID. Creation and initialization are queued.
     fun createSceneByName functionName:string
-        return game.createSceneByNameThen functionName Scene.CreationMessage.empty
+        return game.createSceneByNameThen functionName Scene.OnCreation.empty
     end
 
     ## Creates a scene by name and executes a function after its initializer.
@@ -39,7 +39,7 @@ open hub game
     ## - postCreateFunction: Message invoked afterward on the same scene. An empty value is ignored.
     ##
     ## The allocated scene ID. Creation and both callbacks are queued.
-    foreign fun createSceneByNameThen functionName:string postCreateFunction:Scene.CreationMessage return int
+    foreign fun createSceneByNameThen functionName:string postCreateFunction:Scene.OnCreation return int
 
     ## Creates a scene and executes a function after its initializer.
     ## ---
@@ -47,7 +47,7 @@ open hub game
     ## - postCreateFunction: Message invoked afterward on the same scene. An empty value is ignored.
     ##
     ## The allocated scene ID. Creation and both callbacks are queued.
-    foreign fun createSceneThen function:Scene.CreationMessage postCreateFunction:Scene.CreationMessage return int
+    foreign fun createSceneThen function:Scene.OnCreation postCreateFunction:Scene.OnCreation return int
 
     ## Returns true if this function is executing in a scene.
     foreign fun isInScene return bool

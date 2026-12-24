@@ -165,7 +165,7 @@ entity properties or automatically write geometry values back to engine objects.
 
 ## Scene lifecycle callbacks
 
-Register `Scene.UpdateCallback` messages on a Scene reference:
+Register `Scene.OnUpdate` messages on a Scene reference:
 
 ```nomad
 fun configureScene target:Scene
@@ -182,7 +182,7 @@ end
 the scene finishes updating. Both messages receive that Scene as `this`;
 ordinary local captures retain their values from registration.
 
-Each method sets one handler. Pass `Scene.UpdateCallback.empty` to disable it.
+Each method sets one handler. Pass `Scene.OnUpdate.empty` to disable it.
 A running handler finishes normally if it changes its own registration; the
 new handler runs next time. A pre-update handler can change the post-update
 handler for the same update. Errors stop the update without rolling back earlier
@@ -200,17 +200,17 @@ fun moveOnUpdate target:Entity
 end
 ```
 
-`onUpdate` accepts a parameterless void `Entity.UpdateCallback` message. Its
+`onUpdate` accepts a parameterless void `Entity.OnUpdate` message. Its
 `this` is the entity being
 updated, not the registering object's lexical receiver. Ordinary captured locals
-remain available after registration returns. Pass `Entity.UpdateCallback.empty`
+remain available after registration returns. Pass `Entity.OnUpdate.empty`
 to disable it.
 
 Ready-to-call delegates, including `game.EntityCallback`, are not implicitly
 rebound as update messages. Use a compatible Entity method reference or inline
 `fun`/`then` body. An existing ordinary function taking an Entity can be called
 explicitly from that body, passing `this`. Creation messages retain the separate
-`Entity.CreationMessage` name and contract.
+`Entity.OnCreation` name and contract.
 
 The handler runs when the Entity updates. Paused entities are skipped.
 
@@ -374,15 +374,15 @@ movement methods:
 | Call | Destination and arrival callback |
 | --- | --- |
 | `entity.moveTo x y speed` | Coordinates, without a callback. |
-| `entity.moveToThen x y speed callback` | Coordinates and an `Entity.ArrivalMessage` handler. |
+| `entity.moveToThen x y speed callback` | Coordinates and an `Entity.OnArrival` handler. |
 | `entity.moveTo destination speed` | A `PointF`, without a callback. |
-| `entity.moveToThen destination speed callback` | A `PointF` and an `Entity.ArrivalMessage` handler. |
+| `entity.moveToThen destination speed callback` | A `PointF` and an `Entity.OnArrival` handler. |
 
-`Entity.ArrivalMessage` is a parameterless void message. Its `this` is the entity
+`Entity.OnArrival` is a parameterless void message. Its `this` is the entity
 that reached its destination, while ordinary local captures retain their values
 from registration. Use an inline handler or a compatible Entity method reference.
 Ordinary delegates and functions taking an Entity argument are not implicitly
-converted. Pass `Entity.ArrivalMessage.empty` for no notification.
+converted. Pass `Entity.OnArrival.empty` for no notification.
 
 Coordinates and speed are floats; speed is measured in pixels per second.
 PointF arguments supply a coordinate snapshot: changing the original PointF later
@@ -406,12 +406,12 @@ Velocity-only setters do not cancel move-to motion.
 
 The context calls `this.moveTo x y speed` and
 `this.moveToThen x y speed callback` target the current entity. The latter also
-accepts `Entity.ArrivalMessage`.
+accepts `Entity.OnArrival`.
 
 For multiple entities, iterate an `Entity[]`:
 
 ```nomad
-fun moveEntities targets:Entity[] destination:PointF speed:float handler:Entity.ArrivalMessage
+fun moveEntities targets:Entity[] destination:PointF speed:float handler:Entity.OnArrival
     for entity in targets
         entity.moveToThen destination speed handler
     end
@@ -592,7 +592,7 @@ sceneId = game.createScene fun
 end
 ```
 
-`game.createScene` and `game.createSceneThen` take `Scene.CreationMessage`
+`game.createScene` and `game.createSceneThen` take `Scene.OnCreation`
 handlers. They return an allocated scene ID immediately; creation is queued.
 The initializer receives the created Scene as `this`, followed by the optional
 completion message on the same Scene. Ordinary local captures remain available
@@ -609,7 +609,7 @@ target.createEntityByName "entities.player" 100.0 100.0 0
 ```
 
 Invoke it with `game.createSceneByName "scenes.level1"`. The optional completion
-handler uses `Scene.CreationMessage`. Missing or incompatible initializer names
+handler uses `Scene.OnCreation`. Missing or incompatible initializer names
 raise a runtime error before creation is queued.
 
 Keep a Scene reference in a parameter, local, field, or capture when later code
@@ -625,7 +625,7 @@ Scene methods include:
 - `pauseAll`, `unpauseAll`, `removeSelf`
 
 Callback-taking Entity creation methods put value inputs before their initializer
-and completion messages. Both handlers use `Entity.CreationMessage`, a
+and completion messages. Both handlers use `Entity.OnCreation`, a
 parameterless void message declared inside `Entity`.
 
 | Call | Callbacks |
@@ -672,7 +672,7 @@ entity.name = "player"
 
 A named function instead declares `fun initializeEntity entity:Entity`.
 Missing or incompatible names are reported before the request is queued.
-Entity updates use `Entity.UpdateCallback` messages. A message's `this` is its
+Entity updates use `Entity.OnUpdate` messages. A message's `this` is its
 invocation receiver; the message does not grant extra private access.
 
 For `createEntityThen`, `then` may be used only for the final `onCreated`
@@ -800,7 +800,7 @@ end
 ```
 
 The arguments are variant, duration, repeat, and reverse, followed by an
-`Entity.AnimationEndMessage` handler for `playAnimationThen`. The message takes
+`Entity.OnAnimationEnd` handler for `playAnimationThen`. The message takes
 no ordinary arguments and returns void. Its `this` is the animated Entity;
 ordinary local captures retain their values from registration.
 Requests apply on the next Entity update, without immediately changing the
@@ -810,7 +810,7 @@ displayed sprite, frame index, or countdown.
 retains its callback and captured values until replacement, clearing, or entity
 removal. Completion alone does not clear it: repeating playback can invoke
 the same callback again. A callback can replace or clear itself while running.
-Pass `Entity.AnimationEndMessage.empty` to disable completion notifications.
+Pass `Entity.OnAnimationEnd.empty` to disable completion notifications.
 Ordinary delegates and functions taking an Entity argument are not implicitly
 converted. If a handler removes its Entity, that update stops with an
 unavailable-Entity error.

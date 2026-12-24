@@ -2,10 +2,10 @@
 ## References become unavailable when the scene is removed.
 open class Scene
     ## A creation callback invoked with the newly created scene as this.
-    message CreationMessage
+    message OnCreation
 
     ## An update callback invoked with the scene being updated as this.
-    message UpdateCallback
+    message OnUpdate
 
     ## The ID assigned to this scene when it was created.
     present id = system.INVALID_ID
@@ -28,8 +28,8 @@ open class Scene
     private cameraFollowEntityId = system.INVALID_ID
     private cameraXValue = 0.0
     private cameraYValue = 0.0
-    private onPostUpdateCallback:Scene.UpdateCallback
-    private onUpdateCallback:Scene.UpdateCallback
+    private onPostUpdateCallback:Scene.OnUpdate
+    private onUpdateCallback:Scene.OnUpdate
     private tileHeight = 0
     private tileWidth = 0
 
@@ -84,8 +84,8 @@ open class Scene
     ## - y: Y position of the entity.
     ## - layer: Layer of the entity.
     ## - initializer: Message invoked with the newly created entity as this.
-    fun createEntity x:float y:float layer:int initializer:Entity.CreationMessage
-        this.createEntityThen x y layer initializer Entity.CreationMessage.empty
+    fun createEntity x:float y:float layer:int initializer:Entity.OnCreation
+        this.createEntityThen x y layer initializer Entity.OnCreation.empty
     end
 
     ## Creates a new entity for this scene by initializer name.
@@ -95,7 +95,7 @@ open class Scene
     ## - y: Y position of the entity.
     ## - layer: Layer of the entity.
     fun createEntityByName functionName:string x:float y:float layer:int
-        this.createEntityByNameThen functionName x y layer Entity.CreationMessage.empty
+        this.createEntityByNameThen functionName x y layer Entity.OnCreation.empty
     end
 
     ## Creates an entity and executes a callback after creation.
@@ -105,7 +105,7 @@ open class Scene
     ## - y: Y position of the entity.
     ## - layer: Layer of the entity.
     ## - function: Message invoked afterward with the created entity as this. An empty value is ignored.
-    foreign fun createEntityByNameThen functionName:string x:float y:float layer:int function:Entity.CreationMessage
+    foreign fun createEntityByNameThen functionName:string x:float y:float layer:int function:Entity.OnCreation
 
     ## Creates an entity and executes a callback after creation.
     ## ---
@@ -114,7 +114,7 @@ open class Scene
     ## - layer: Layer of the entity.
     ## - initializer: Message invoked with the newly created entity as this.
     ## - onCreated: Message invoked afterward on the same entity. An empty value is ignored.
-    foreign fun createEntityThen x:float y:float layer:int initializer:Entity.CreationMessage onCreated:Entity.CreationMessage
+    foreign fun createEntityThen x:float y:float layer:int initializer:Entity.OnCreation onCreated:Entity.OnCreation
 
     ## Creates a text entity for this scene by initializer name.
     ## ---
@@ -124,7 +124,7 @@ open class Scene
     ## - layer: Layer of the entity.
     ## - text: Text to display for the entity.
     fun createTextByNameEntity functionName:string x:float y:float layer:int text:string
-        this.createTextEntityAndThen functionName x y layer text Entity.CreationMessage.empty
+        this.createTextEntityAndThen functionName x y layer text Entity.OnCreation.empty
     end
 
     ## Creates a text entity for this scene.
@@ -134,7 +134,7 @@ open class Scene
     ## - layer: Layer of the entity.
     ## - text: Text to display for the entity.
     ## - initializer: Message invoked with the newly created entity as this.
-    foreign fun createTextEntity x:float y:float layer:int text:string initializer:Entity.CreationMessage
+    foreign fun createTextEntity x:float y:float layer:int text:string initializer:Entity.OnCreation
 
     ## Creates a text entity and executes a callback after creation.
     ## ---
@@ -144,7 +144,7 @@ open class Scene
     ## - layer: Layer of the entity.
     ## - text: Text to display for the entity.
     ## - function: Message invoked afterward with the created entity as this. An empty value is ignored.
-    foreign fun createTextEntityAndThen functionName:string x:float y:float layer:int text:string function:Entity.CreationMessage
+    foreign fun createTextEntityAndThen functionName:string x:float y:float layer:int text:string function:Entity.OnCreation
 
     ## Loads an input mapping for this scene.
     ## ---
@@ -160,14 +160,14 @@ open class Scene
     ## Sets the handler called after each scene update.
     ## ---
     ## - callback: Message invoked with this scene as this. An empty value disables the notification.
-    fun onPostUpdate callback:Scene.UpdateCallback
+    fun onPostUpdate callback:Scene.OnUpdate
         this.onPostUpdateCallback = callback
     end
 
     ## Sets the handler called before each scene update.
     ## ---
     ## - callback: Message invoked with this scene as this. An empty value disables the notification.
-    fun onUpdate callback:Scene.UpdateCallback
+    fun onUpdate callback:Scene.OnUpdate
         this.onUpdateCallback = callback
     end
 

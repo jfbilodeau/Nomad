@@ -47,9 +47,9 @@ namespace nomad {
 
 
 void Game::initThisEntityAnimationFunctions() {
-    const auto* completionType = m_runtime->getTypeByName("Entity.AnimationEndMessage");
+    const auto* completionType = m_runtime->getTypeByName("Entity.OnAnimationEnd");
     if (completionType == nullptr) {
-        throw GameException("Entity animation functions require Entity.AnimationEndMessage");
+        throw GameException("Entity animation functions require Entity.OnAnimationEnd");
     }
 
     BEGIN_ENTITY_FUNCTION(playAnimation)
@@ -110,9 +110,9 @@ void Game::initThisEntityFontFunctions() {
 }
 
 void Game::initThisEntityMovementFunctions() {
-    const auto* arrivalType = m_runtime->getTypeByName("Entity.ArrivalMessage");
+    const auto* arrivalType = m_runtime->getTypeByName("Entity.OnArrival");
     if (arrivalType == nullptr) {
-        throw GameException("Entity movement functions require Entity.ArrivalMessage");
+        throw GameException("Entity movement functions require Entity.OnArrival");
     }
 
     BEGIN_ENTITY_FUNCTION(moveTo)

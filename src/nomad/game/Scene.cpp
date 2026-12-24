@@ -816,7 +816,7 @@ void Scene::setOnUpdate(ClosureRef closure) {
     generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeOnUpdate(
         machine,
-        generated::game::Scene_UpdateCallback(machine, std::move(closure))
+        generated::game::Scene_OnUpdate(machine, std::move(closure))
     );
 }
 
@@ -840,7 +840,7 @@ void Scene::setOnPostUpdateCallback(ClosureRef closure) {
     generated::game::Scene object(machine, m_sceneObject.get());
     object.invokeOnPostUpdate(
         machine,
-        generated::game::Scene_UpdateCallback(machine, std::move(closure))
+        generated::game::Scene_OnUpdate(machine, std::move(closure))
     );
 }
 

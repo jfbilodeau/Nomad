@@ -271,9 +271,20 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
     BOOST_TEST(runtime.getTypeByName("game.Entity") == nullptr);
     BOOST_TEST(runtime.getTypeByName("Entity.CreationCallback") == nullptr);
     BOOST_TEST(runtime.getTypeByName("game.Entity.CreationCallback") == nullptr);
+    for (const auto* previousName : {
+        "Entity.CreationMessage",
+        "Entity.UpdateCallback",
+        "Entity.ArrivalMessage",
+        "Entity.AnimationEndMessage",
+        "Scene.CreationMessage",
+        "Scene.UpdateCallback"
+    }) {
+        BOOST_TEST(runtime.getTypeByName(previousName) == nullptr);
+    }
+
     const auto* entityType = runtime.getTypeByName("Entity");
     BOOST_REQUIRE(entityType != nullptr);
-    const auto* creationType = runtime.getTypeByName("Entity.CreationMessage");
+    const auto* creationType = runtime.getTypeByName("Entity.OnCreation");
     BOOST_REQUIRE(creationType != nullptr);
     BOOST_REQUIRE(creationType->asCallback() != nullptr);
     BOOST_TEST(creationType->asCallback()->getReceiverType() == entityType);
@@ -290,7 +301,7 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
         "A reference to an existing scene.\nReferences become unavailable when the scene is removed.");
     const auto* createEntity = type->getMethod("createEntity");
     BOOST_REQUIRE(createEntity != nullptr);
-    BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("Entity.CreationMessage"));
+    BOOST_TEST(createEntity->getParameters().back().type == runtime.getTypeByName("Entity.OnCreation"));
     runtime.initializeScripts();
     auto& machine = *host->getVirtualMachine();
     auto& hub = generated::game::GameHubInstance<Game>::getInstance(runtime);
@@ -807,7 +818,7 @@ fun entityReference target:Entity
     return target
 end
 fun clearEntityUpdate target:Entity
-    target.onUpdate Entity.UpdateCallback.empty
+    target.onUpdate Entity.OnUpdate.empty
 end
 )nomad");
     selectDummyDrivers();
@@ -850,7 +861,7 @@ end
     BOOST_REQUIRE(method != nullptr);
     BOOST_REQUIRE(method->asScriptMethod() != nullptr);
     BOOST_REQUIRE(method->getParameters().size() == 1U);
-    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("Entity.UpdateCallback"));
+    BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("Entity.OnUpdate"));
     BOOST_TEST(runtime.getNativeFunctionId("this.onUpdate").isInvalid());
     BOOST_TEST(runtime.getNativeFunctionId("other.onUpdate").isInvalid());
     runtime.initializeScripts();
@@ -941,7 +952,7 @@ end
         }
 
         first.reset();
-        const generated::game::Entity_UpdateCallback empty(*machine);
+        const generated::game::Entity_OnUpdate empty(*machine);
         BOOST_CHECK_THROW(retained.invokeOnUpdate(*machine, empty), NomadException);
     }
 
@@ -968,14 +979,14 @@ fun entityLifecycleStep
         observeScenePhase 2 "entity"
     end
 end
-fun retainEntityLifecycleStep callback:Entity.UpdateCallback
+fun retainEntityLifecycleStep callback:Entity.OnUpdate
     return callback
 end
 fun disablePostLifecycle target:Scene
-    target.onPostUpdate Scene.UpdateCallback.empty
+    target.onPostUpdate Scene.OnUpdate.empty
 end
 fun changeSceneLifecycle target:Scene
-    target.onUpdate Scene.UpdateCallback.empty
+    target.onUpdate Scene.OnUpdate.empty
 end
 )nomad");
     selectDummyDrivers();
@@ -1026,7 +1037,7 @@ end
         BOOST_REQUIRE(method != nullptr);
         BOOST_REQUIRE(method->asScriptMethod() != nullptr);
         BOOST_REQUIRE(method->getParameters().size() == 1U);
-        BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("Scene.UpdateCallback"));
+        BOOST_TEST(method->getParameters()[0].type == runtime.getTypeByName("Scene.OnUpdate"));
     }
 
     BOOST_TEST(runtime.getNativeFunctionId("scene.onUpdate").isInvalid());
@@ -1104,7 +1115,7 @@ end
         game.getCurrentContext()->reset(nullptr, nullptr);
         (void)interpreter.runFunction(runtime.getScriptFunctionId("changeSceneLifecycle"), {&reference, 1});
         first.reset();
-        const generated::game::Scene_UpdateCallback empty(*machine);
+        const generated::game::Scene_OnUpdate empty(*machine);
         BOOST_CHECK_THROW(target.invokeOnUpdate(*machine, empty), NomadException);
         BOOST_CHECK_THROW(target.invokeOnPostUpdate(*machine, empty), NomadException);
     }
@@ -1118,7 +1129,7 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
     const TestDirectory directory("nomad_source_scene_creation");
     writeTextCatalogue(directory);
     directory.write("scripts/main.nomad",
-        "fun keepSceneCreation callback:Scene.CreationMessage\nreturn callback\nend\n"
+        "fun keepSceneCreation callback:Scene.OnCreation\nreturn callback\nend\n"
         "fun initializeCreatedScene\n"
         "return keepSceneCreation fun\n"
         "assert game.isInScene\nthis.z = 17\nobserveSceneCreation 1\nend\nend\n"
@@ -1126,9 +1137,9 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
         "return keepSceneCreation fun\n"
         "assert game.isInScene\nassert this.z == 17\n"
         "observeSceneCreation 2\nsystem.exit\nend\nend\n"
-        "fun createWithEmptyInitializer\nreturn game.createScene Scene.CreationMessage.empty\nend\n"
+        "fun createWithEmptyInitializer\nreturn game.createScene Scene.OnCreation.empty\nend\n"
         "fun createThenWithEmptyInitializer\n"
-        "return game.createSceneThen Scene.CreationMessage.empty Scene.CreationMessage.empty\nend\n"
+        "return game.createSceneThen Scene.OnCreation.empty Scene.OnCreation.empty\nend\n"
     );
     selectDummyDrivers();
     const auto host = createGameHost(directory, NomadConfiguration::parse("[game]\ndebug = false\n"));
@@ -1162,12 +1173,12 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
     BOOST_TEST(createScene->getReturnType() == runtime.getIntegerType());
     BOOST_REQUIRE(createScene->getParameters().size() == 1U);
     BOOST_REQUIRE(createSceneThen->getParameters().size() == 2U);
-    BOOST_TEST(createScene->getParameters()[0].type == runtime.getTypeByName("Scene.CreationMessage"));
-    BOOST_TEST(createSceneThen->getParameters()[0].type == runtime.getTypeByName("Scene.CreationMessage"));
-    BOOST_TEST(createSceneThen->getParameters()[1].type == runtime.getTypeByName("Scene.CreationMessage"));
+    BOOST_TEST(createScene->getParameters()[0].type == runtime.getTypeByName("Scene.OnCreation"));
+    BOOST_TEST(createSceneThen->getParameters()[0].type == runtime.getTypeByName("Scene.OnCreation"));
+    BOOST_TEST(createSceneThen->getParameters()[1].type == runtime.getTypeByName("Scene.OnCreation"));
     runtime.initializeScripts();
     const generated::game::gameHub bindings(*machine);
-    const generated::game::Scene_CreationMessage unbound(*machine);
+    const generated::game::Scene_OnCreation unbound(*machine);
     const auto reportsUnbound = [](const NomadException& error) {
         return NomadStringView(error.what()).find("Scene initializer is unbound") != NomadStringView::npos;
     };
@@ -1203,8 +1214,8 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
         );
         initializerClosure = ClosureRef(initializerValue.getValue().asObject<Closure>());
         postCreateClosure = ClosureRef(postCreateValue.getValue().asObject<Closure>());
-        const generated::game::Scene_CreationMessage initializer(caller, initializerClosure);
-        const generated::game::Scene_CreationMessage postCreate(caller, postCreateClosure);
+        const generated::game::Scene_OnCreation initializer(caller, initializerClosure);
+        const generated::game::Scene_OnCreation postCreate(caller, postCreateClosure);
         firstId = toNomadId(bindings.invokeCreateScene(caller, initializer));
         secondId = toNomadId(bindings.invokeCreateSceneThen(caller, initializer, postCreate));
     }
@@ -1237,7 +1248,7 @@ BOOST_AUTO_TEST_CASE(source_scene_creation_preserves_queued_callbacks_and_host_e
     auto sceneCount = NomadIndex{0};
     game.forEachScene([&sceneCount](Scene*) { ++sceneCount; });
     BOOST_TEST(sceneCount == 2U);
-    const generated::game::Scene_CreationMessage initializer(*machine, initializerClosure);
+    const generated::game::Scene_OnCreation initializer(*machine, initializerClosure);
     hub.shutdown();
     BOOST_CHECK_THROW((void)bindings.invokeCreateScene(*machine, initializer), NomadException);
 }
@@ -1293,10 +1304,10 @@ BOOST_AUTO_TEST_CASE(source_named_scene_creation_preserves_exact_lookup_and_queu
     BOOST_REQUIRE(namedThen != nullptr);
     BOOST_REQUIRE(namedThen->getParameters().size() == 2U);
     BOOST_TEST(namedThen->getParameters()[0].type == runtime.getStringType());
-    BOOST_TEST(namedThen->getParameters()[1].type == runtime.getTypeByName("Scene.CreationMessage"));
+    BOOST_TEST(namedThen->getParameters()[1].type == runtime.getTypeByName("Scene.OnCreation"));
     runtime.initializeScripts();
     const generated::game::gameHub bindings(*machine);
-    const generated::game::Scene_CreationMessage empty(*machine);
+    const generated::game::Scene_OnCreation empty(*machine);
     const auto reportsMissing = [](const NomadException& error) {
         return NomadStringView(error.what()).find("Scene initializer function 'missing.namedScene' not found or incompatible") !=
             NomadStringView::npos;

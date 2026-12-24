@@ -37,13 +37,13 @@ build steps to a script-only application change.
 - Module names do not automatically create language namespaces. Public names
   come from the actual declarations.
 - The game module declares root-level `Entity` and `Scene` types.
-  Creation handlers use `Entity.CreationMessage` and `Scene.CreationMessage`;
+  Creation handlers use `Entity.OnCreation` and `Scene.OnCreation`;
   named initializers take one explicit argument of the matching type.
-  Movement arrival handlers use `Entity.ArrivalMessage` and receive the
+  Movement arrival handlers use `Entity.OnArrival` and receive the
   arriving Entity as `this`.
   For multi-entity movement, iterate `Entity[]`; do not emit `other.moveTo`
   or `other.moveToThen`.
-  Animation completion uses `Entity.AnimationEndMessage` with the animated
+  Animation completion uses `Entity.OnAnimationEnd` with the animated
   Entity as `this`. For multiple entities, iterate `Entity[]`; do not emit
   `other.playAnimation` or `other.playAnimationAndThen`.
   Use explicit references, a message's `this`, or captures to access instances.

@@ -31,7 +31,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
             const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(2));
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto functionArgument = ::nomad::generated::game::Entity_CreationMessage(
+            auto functionArgument = ::nomad::generated::game::Entity_OnCreation(
                 *machine,
                 functionArgumentValue
             );
@@ -49,12 +49,12 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
             const auto yArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(1));
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
             const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[3].type, machine->getParameter(callable->getParameterOffset(3)));
-            auto initializerArgument = ::nomad::generated::game::Entity_CreationMessage(
+            auto initializerArgument = ::nomad::generated::game::Entity_OnCreation(
                 *machine,
                 initializerArgumentValue
             );
             const nomad::InterpreterValue onCreatedArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto onCreatedArgument = ::nomad::generated::game::Entity_CreationMessage(
+            auto onCreatedArgument = ::nomad::generated::game::Entity_OnCreation(
                 *machine,
                 onCreatedArgumentValue
             );
@@ -73,7 +73,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(2));
             const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(3));
             const nomad::InterpreterValue initializerArgumentValue(callable->getParameters()[4].type, machine->getParameter(callable->getParameterOffset(4)));
-            auto initializerArgument = ::nomad::generated::game::Entity_CreationMessage(
+            auto initializerArgument = ::nomad::generated::game::Entity_OnCreation(
                 *machine,
                 initializerArgumentValue
             );
@@ -93,7 +93,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
             const auto layerArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(3));
             const auto& textArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(4));
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[5].type, machine->getParameter(callable->getParameterOffset(5)));
-            auto functionArgument = ::nomad::generated::game::Entity_CreationMessage(
+            auto functionArgument = ::nomad::generated::game::Entity_OnCreation(
                 *machine,
                 functionArgumentValue
             );
@@ -262,7 +262,7 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const auto& functionNameArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
             const nomad::InterpreterValue postCreateFunctionArgumentValue(callable->getParameters()[1].type, machine->getParameter(callable->getParameterOffset(1)));
-            auto postCreateFunctionArgument = ::nomad::generated::game::Scene_CreationMessage(
+            auto postCreateFunctionArgument = ::nomad::generated::game::Scene_OnCreation(
                 *machine,
                 postCreateFunctionArgumentValue
             );
@@ -277,12 +277,12 @@ void bindForeignImplementations(nomad::Runtime& runtime) {
         const auto* callable = &nomad::binding::requireForeignFunction(runtime, id);
         runtime.bindNativeFunction(id, [callable](nomad::VirtualMachine* machine) {
             const nomad::InterpreterValue functionArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
-            auto functionArgument = ::nomad::generated::game::Scene_CreationMessage(
+            auto functionArgument = ::nomad::generated::game::Scene_OnCreation(
                 *machine,
                 functionArgumentValue
             );
             const nomad::InterpreterValue postCreateFunctionArgumentValue(callable->getParameters()[1].type, machine->getParameter(callable->getParameterOffset(1)));
-            auto postCreateFunctionArgument = ::nomad::generated::game::Scene_CreationMessage(
+            auto postCreateFunctionArgument = ::nomad::generated::game::Scene_OnCreation(
                 *machine,
                 postCreateFunctionArgumentValue
             );

@@ -26,7 +26,7 @@ namespace nomad {
 NomadInteger Game::createSceneByNameThen(
     VirtualMachine& machine,
     const NomadString& functionName,
-    const generated::game::Scene_CreationMessage& postCreateFunction
+    const generated::game::Scene_OnCreation& postCreateFunction
 ) {
     const auto functionId = getSceneInitializerId(functionName);
     if (functionId.isInvalid()) {
@@ -43,8 +43,8 @@ NomadInteger Game::createSceneByNameThen(
 
 NomadInteger Game::createSceneThen(
     VirtualMachine& machine,
-    const generated::game::Scene_CreationMessage& function,
-    const generated::game::Scene_CreationMessage& postCreateFunction
+    const generated::game::Scene_OnCreation& function,
+    const generated::game::Scene_OnCreation& postCreateFunction
 ) {
     auto initClosure = function.getClosure();
     auto postCreateClosure = postCreateFunction.getClosure();

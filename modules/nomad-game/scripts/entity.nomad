@@ -1,15 +1,15 @@
 open class Entity
     ## A callback invoked on a selected entity, with that entity as this.
-    message CreationMessage
+    message OnCreation
 
     ## An update callback invoked with the entity being updated as this.
-    message UpdateCallback
+    message OnUpdate
 
     ## An arrival handler invoked with the entity that reached its destination as this.
-    message ArrivalMessage
+    message OnArrival
 
     ## A handler invoked with the animated entity as this when an animation cycle ends.
-    message AnimationEndMessage
+    message OnAnimationEnd
 
     animationDuration = 1
     animationRepeat = true
@@ -43,9 +43,9 @@ open class Entity
     private bodyTypeValue = body.static
     private bodyWidthValue = 0.0
     private movingToDestination = false
-    private onAnimationEnd:Entity.AnimationEndMessage
-    private onArriveAtDestination:Entity.ArrivalMessage
-    private onUpdateCallback:Entity.UpdateCallback
+    private onAnimationEnd:Entity.OnAnimationEnd
+    private onArriveAtDestination:Entity.OnArrival
+    private onUpdateCallback:Entity.OnUpdate
     private positionInvalidated = true
     private velocityInvalidated = true
 
@@ -93,7 +93,7 @@ open class Entity
 
     ## Plays an animation without a completion handler.
     fun playAnimation variant:string duration:int repeat:bool reverse:bool
-        this.playAnimationThen variant duration repeat reverse Entity.AnimationEndMessage.empty
+        this.playAnimationThen variant duration repeat reverse Entity.OnAnimationEnd.empty
     end
 
     ## Plays an animation and calls a handler when each cycle completes.
@@ -103,7 +103,7 @@ open class Entity
     ## - repeat: Whether playback repeats.
     ## - reverse: Whether frames play in reverse order.
     ## - onAnimationEnd: Message invoked with this entity as this. An empty value disables the notification.
-    fun playAnimationThen variant:string duration:int repeat:bool reverse:bool onAnimationEnd:Entity.AnimationEndMessage
+    fun playAnimationThen variant:string duration:int repeat:bool reverse:bool onAnimationEnd:Entity.OnAnimationEnd
         this.animationVariant = variant
         this.animationDuration = duration
         this.animationRepeat = repeat
@@ -113,7 +113,7 @@ open class Entity
     end
 
     fun moveTo x:float y:float speed:float
-        this.moveToThen x y speed Entity.ArrivalMessage.empty
+        this.moveToThen x y speed Entity.OnArrival.empty
     end
 
     ## Moves to a destination and calls a handler on arrival.
@@ -122,7 +122,7 @@ open class Entity
     ## - y: Destination y coordinate.
     ## - speed: Movement speed in pixels per second.
     ## - onArriveAtDestination: Message invoked once with this entity as this. An empty value disables the notification.
-    fun moveToThen x:float y:float speed:float onArriveAtDestination:Entity.ArrivalMessage
+    fun moveToThen x:float y:float speed:float onArriveAtDestination:Entity.OnArrival
         this.destination.x = x
         this.destination.y = y
         this.speed = speed
@@ -132,7 +132,7 @@ open class Entity
     end
 
     fun moveTo destination:PointF speed:float
-        this.moveToThen destination.x destination.y speed Entity.ArrivalMessage.empty
+        this.moveToThen destination.x destination.y speed Entity.OnArrival.empty
     end
 
     ## Moves to a destination and calls a handler on arrival.
@@ -140,14 +140,14 @@ open class Entity
     ## - destination: Destination coordinates.
     ## - speed: Movement speed in pixels per second.
     ## - onArriveAtDestination: Message invoked once with this entity as this. An empty value disables the notification.
-    fun moveToThen destination:PointF speed:float onArriveAtDestination:Entity.ArrivalMessage
+    fun moveToThen destination:PointF speed:float onArriveAtDestination:Entity.OnArrival
         this.moveToThen destination.x destination.y speed onArriveAtDestination
     end
 
     ## Sets the handler called when this entity updates.
     ## ---
     ## - callback: Message invoked with this entity as this. An empty value disables the handler.
-    fun onUpdate callback:Entity.UpdateCallback
+    fun onUpdate callback:Entity.OnUpdate
         this.onUpdateCallback = callback
     end
 
@@ -186,7 +186,7 @@ open class Entity
 
     private fun advanceMovement framesPerSecond:float
         if !this.movingToDestination
-            return Entity.ArrivalMessage.empty
+            return Entity.OnArrival.empty
         end
 
         deltaX = this.destination.x - this.rectangle.x
@@ -197,7 +197,7 @@ open class Entity
         if distance > frameSpeed
             angle = math.atan2 deltaY deltaX
             this.setVelocity ((math.cosine angle) * frameSpeed) ((math.sine angle) * frameSpeed)
-            return Entity.ArrivalMessage.empty
+            return Entity.OnArrival.empty
         end
 
         this.rectangle.x = this.destination.x

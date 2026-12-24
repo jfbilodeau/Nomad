@@ -580,7 +580,7 @@ void Entity::moveTo(
 ) {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::Entity object(machine, m_entityObject.get());
-    const generated::game::Entity_ArrivalMessage arrival(machine, std::move(onArriveAtDestination));
+    const generated::game::Entity_OnArrival arrival(machine, std::move(onArriveAtDestination));
     object.invokeMoveToThen(machine, x, y, speed, arrival);
 }
 
@@ -1342,7 +1342,7 @@ bool Entity::getAnimationReverse() const {
 void Entity::setOnAnimationEnd(ClosureRef closure) {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::Entity object(machine, m_entityObject.get());
-    const generated::game::Entity_AnimationEndMessage completion(machine, std::move(closure));
+    const generated::game::Entity_OnAnimationEnd completion(machine, std::move(closure));
     object.setOnAnimationEnd(machine, completion);
 }
 
@@ -1355,7 +1355,7 @@ void Entity::playAnimation(
 ) {
     auto& machine = m_scene->getGame()->getVirtualMachine();
     generated::game::Entity object(machine, m_entityObject.get());
-    const generated::game::Entity_AnimationEndMessage completion(machine, std::move(onAnimationEnd));
+    const generated::game::Entity_OnAnimationEnd completion(machine, std::move(onAnimationEnd));
     object.invokePlayAnimationThen(
         machine,
         variant,
@@ -1516,7 +1516,7 @@ void Entity::setOnUpdate(ClosureRef closure) {
     generated::game::Entity object(machine, m_entityObject.get());
     object.invokeOnUpdate(
         machine,
-        generated::game::Entity_UpdateCallback(machine, std::move(closure))
+        generated::game::Entity_OnUpdate(machine, std::move(closure))
     );
 }
 

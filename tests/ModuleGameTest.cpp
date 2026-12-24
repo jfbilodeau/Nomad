@@ -1125,7 +1125,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         NomadException,
         reportsRemovedScene
     );
-    const generated::game::Entity_CreationMessage unboundInitializer(*virtualMachine);
+    const generated::game::Entity_OnCreation unboundInitializer(*virtualMachine);
     BOOST_CHECK_EXCEPTION(
         firstHandle.invokeCreateEntity(*virtualMachine, 0.0f, 0.0f, 0, unboundInitializer),
         NomadException,
@@ -1151,7 +1151,7 @@ BOOST_AUTO_TEST_CASE(scene_references_expire_after_queued_removal_and_game_destr
         return NomadStringView(error.what()).find("Stored property receiver has no matching field storage") !=
             NomadStringView::npos;
     };
-    const generated::game::Scene_UpdateCallback emptyLifecycle(*virtualMachine);
+    const generated::game::Scene_OnUpdate emptyLifecycle(*virtualMachine);
     BOOST_CHECK_EXCEPTION(
         firstHandle.invokeOnUpdate(*virtualMachine, emptyLifecycle),
         NomadException,
@@ -1278,7 +1278,7 @@ fun installReplacingEntityUpdate target:Entity
         recordEntityUpdate 1
         target.onUpdate fun
             recordEntityUpdate 2
-            target.onUpdate Entity.UpdateCallback.empty
+            target.onUpdate Entity.OnUpdate.empty
             recordEntityUpdate 3
         end
         recordEntityUpdate 4
@@ -1287,7 +1287,7 @@ end
 fun keepEntityUpdate callback:game.EntityCallback
     return callback
 end
-fun keepEntityUpdateMessage callback:Entity.UpdateCallback
+fun keepEntityUpdateMessage callback:Entity.OnUpdate
     return callback
 end
 fun beforeReplacingEntityUpdate target:Entity
@@ -1613,8 +1613,8 @@ fun installReplacingLifecycle target:Scene
         recordLifecycleChange 1
         target.onUpdate fun
             recordLifecycleChange 2
-            target.onUpdate Scene.UpdateCallback.empty
-            target.onPostUpdate Scene.UpdateCallback.empty
+            target.onUpdate Scene.OnUpdate.empty
+            target.onPostUpdate Scene.OnUpdate.empty
         end
         target.onPostUpdate fun
             recordLifecycleChange 3
@@ -1624,7 +1624,7 @@ fun installReplacingLifecycle target:Scene
         recordLifecycleChange 99
     end
 end
-fun keepSceneUpdate callback:Scene.UpdateCallback
+fun keepSceneUpdate callback:Scene.OnUpdate
     return callback
 end
 fun nativeLifecycleUpdate
@@ -3184,7 +3184,7 @@ BOOST_AUTO_TEST_CASE(entity_empty_animation_frames_suspend_and_resume_without_re
         ""
     ).isValid());
     const auto completionFactory = compile("emptyAnimationFrames", R"nomad(
-fun retainEmptyAnimationEnd operation:Entity.AnimationEndMessage
+fun retainEmptyAnimationEnd operation:Entity.OnAnimationEnd
     return operation
 end
 fun removeAnimationFrames value:Animation
@@ -3366,7 +3366,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_requests_share_source_callbacks_and_valida
     BOOST_TEST(runtime.getFunctionId("other.playAnimationAndThen").isInvalid());
     compile(
         "animationRequests",
-        "fun retainAnimationEnd operation:Entity.AnimationEndMessage\nreturn operation\nend\n"
+        "fun retainAnimationEnd operation:Entity.OnAnimationEnd\nreturn operation\nend\n"
         "fun requestAnimation targets:Entity[]\n"
         "completion = retainAnimationEnd fun\nthis.opacity = 0.25\nend\n"
         "for target in targets\n"
@@ -3517,7 +3517,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_callbacks_release_on_replacement_clear_and
     const auto factoryId = compile(
         "makeRetainedAnimationCompletion",
         "params target:Entity\n"
-        "fun retain operation:Entity.AnimationEndMessage\nreturn operation\nend\n"
+        "fun retain operation:Entity.OnAnimationEnd\nreturn operation\nend\n"
         "return retain fun\ntarget.opacity = 0.25\nend"
     );
     runtime.initializeScripts();
@@ -3576,7 +3576,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context
     ).isValid());
     compile(
         "retainAnimationCompletion",
-        "params operation:Entity.AnimationEndMessage\nreturn operation"
+        "params operation:Entity.OnAnimationEnd\nreturn operation"
     );
     compileObjectScript(
         "Entity",
@@ -3644,7 +3644,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_clip_changes_preserve_frame_index_and_reve
     ).isValid());
     const auto completionFactory = compile(
         "animationBoundary",
-        "fun retainAnimationBoundary operation:Entity.AnimationEndMessage\nreturn operation\nend\n"
+        "fun retainAnimationBoundary operation:Entity.OnAnimationEnd\nreturn operation\nend\n"
         "return retainAnimationBoundary fun\nrecordAnimationBoundary\nend"
     );
     runtime.initializeScripts();
@@ -3735,7 +3735,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countd
     ).isValid());
     const auto completionFactory = compile(
         "changeAnimationCompletion",
-        "fun retainAnimationChange operation:Entity.AnimationEndMessage\nreturn operation\nend\n"
+        "fun retainAnimationChange operation:Entity.OnAnimationEnd\nreturn operation\nend\n"
         "return retainAnimationChange fun\nchangeAnimationAtCompletion\nend"
     );
     runtime.initializeScripts();
@@ -3850,7 +3850,7 @@ fun verifyAnimationFrameState
     assert first.animationDirty
     assert first.animationFrameIndex == 3
     assert first.animationCountdown == 3
-    assert (Entity.AnimationEndMessage.isEmpty first.onAnimationEnd)
+    assert (Entity.OnAnimationEnd.isEmpty first.onAnimationEnd)
     first.animationDirty = false
     first.playAnimation "walk" -2 false true
     assert first.animationDirty
@@ -3860,12 +3860,12 @@ fun verifyAnimationFrameState
     end
 
     assert second.opacity == 1.0
-    assert !(Entity.AnimationEndMessage.isEmpty first.onAnimationEnd)
+    assert !(Entity.OnAnimationEnd.isEmpty first.onAnimationEnd)
     first.onAnimationEnd.invoke first
     assert first.opacity == 0.5
     assert second.opacity == 0.25
     first.playAnimation "idle" 3 true false
-    assert (Entity.AnimationEndMessage.isEmpty first.onAnimationEnd)
+    assert (Entity.OnAnimationEnd.isEmpty first.onAnimationEnd)
 end
 )nomad"
     );
@@ -3989,7 +3989,7 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     auto game = createGame();
     const auto arrivalId = compile(
         "plainArrival",
-        "fun retainPlainArrival operation:Entity.ArrivalMessage\nreturn operation\nend\n"
+        "fun retainPlainArrival operation:Entity.OnArrival\nreturn operation\nend\n"
         "return retainPlainArrival fun\nmarkEntryExecuted\nend"
     );
     compileObjectScript(
@@ -4083,7 +4083,7 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     object.setVelocityInvalidated(caller, false);
     const auto callbackValue = interpreter.runFunction(arrivalId, {});
     const ClosureRef callback(callbackValue.getValue().asObject<Closure>());
-    const generated::game::Entity_ArrivalMessage arrival(caller, callback);
+    const generated::game::Entity_OnArrival arrival(caller, callback);
     object.invokeMoveToThen(caller, 5.0f, 13.0f, 150.0f, arrival);
     BOOST_TEST(object.getVelocityInvalidated(caller));
     BOOST_TEST(!object.getPositionInvalidated(caller));
@@ -4249,14 +4249,14 @@ BOOST_AUTO_TEST_CASE(entity_public_move_to_overloads_use_typed_and_lexical_recei
     auto game = createGame();
     const auto arrivalId = compile(
         "sourceMoveArrival",
-        "fun retainSourceMoveArrival operation:Entity.ArrivalMessage\nreturn operation\nend\n"
+        "fun retainSourceMoveArrival operation:Entity.OnArrival\nreturn operation\nend\n"
         "return retainSourceMoveArrival fun\nmarkEntryExecuted\nend"
     );
     compile("sourceMoveToOverloads", R"nomad(
 fun moveCoordinates target:Entity
     target.moveTo 1.0 2.0 60.0
 end
-fun moveCoordinatesWithArrival target:Entity operation:Entity.ArrivalMessage
+fun moveCoordinatesWithArrival target:Entity operation:Entity.OnArrival
     target.moveToThen 3.0 4.0 120.0 operation
 end
 fun movePoint target:Entity
@@ -4264,7 +4264,7 @@ fun movePoint target:Entity
     target.moveTo destination 0.0
     destination.x = 50.0
 end
-fun movePointWithArrival target:Entity operation:Entity.ArrivalMessage
+fun movePointWithArrival target:Entity operation:Entity.OnArrival
     destination = new PointF 7.0 8.0
     target.moveToThen destination (-60.0) operation
     destination.y = 80.0
@@ -4274,18 +4274,18 @@ end
 this.moveTo 2.0 3.0 60.0
 assert this.destination.x == 2.0
 assert this.destination.y == 3.0
-assert Entity.ArrivalMessage.isEmpty this.onArriveAtDestination
+assert Entity.OnArrival.isEmpty this.onArriveAtDestination
 this.moveToThen 4.0 5.0 120.0 fun
     markEntryExecuted
 end
 assert this.destination.x == 4.0
 assert this.destination.y == 5.0
-assert !(Entity.ArrivalMessage.isEmpty this.onArriveAtDestination)
+assert !(Entity.OnArrival.isEmpty this.onArriveAtDestination)
 destination = new PointF 6.0 7.0
 this.moveTo destination 0.0
 assert this.destination.x == 6.0
 assert this.destination.y == 7.0
-assert Entity.ArrivalMessage.isEmpty this.onArriveAtDestination
+assert Entity.OnArrival.isEmpty this.onArriveAtDestination
 destination.x = 8.0
 destination.y = 9.0
 this.moveToThen destination 6000.0 fun
@@ -4389,7 +4389,7 @@ BOOST_AUTO_TEST_CASE(entity_array_movement_evaluates_arguments_once_and_shares_a
     BOOST_TEST(runtime.getFunctionId("other.moveToThen").isInvalid());
     const auto* legacyArrival = runtime.getNativeFunction("this.moveToThen");
     BOOST_REQUIRE(legacyArrival != nullptr);
-    BOOST_TEST(legacyArrival->getParameterTypeName(3) == "Entity.ArrivalMessage");
+    BOOST_TEST(legacyArrival->getParameterTypeName(3) == "Entity.OnArrival");
     game->setFps(1);
     std::vector<NomadInteger> evaluations;
     std::vector<NomadInteger> arrivalSerials;
@@ -4425,7 +4425,7 @@ BOOST_AUTO_TEST_CASE(entity_array_movement_evaluates_arguments_once_and_shares_a
     );
     const auto broadcast = compile("broadcastMovement", R"nomad(
 params targets:Entity[]
-fun retainArrival operation:Entity.ArrivalMessage
+fun retainArrival operation:Entity.OnArrival
     return operation
 end
 fun makeBroadcastArrival
@@ -4434,7 +4434,7 @@ fun makeBroadcastArrival
         recordBroadcastArrival serial this.id
     end
 end
-fun moveSelected targets:Entity[] x:float y:float speed:float operation:Entity.ArrivalMessage
+fun moveSelected targets:Entity[] x:float y:float speed:float operation:Entity.OnArrival
     for entity in targets
         entity.moveToThen x y speed operation
     end
@@ -4617,10 +4617,10 @@ BOOST_AUTO_TEST_CASE(entity_source_arrival_keeps_callback_order_captures_and_own
     compile(
         "steeringCallbacks",
         "fun beforeSteering\nrecordSteeringStage 1\nend\n"
-        "fun retainSteeringUpdate callback:Entity.UpdateCallback\nreturn callback\nend\n"
+        "fun retainSteeringUpdate callback:Entity.OnUpdate\nreturn callback\nend\n"
         "fun makeSteeringUpdate\nreturn retainSteeringUpdate fun\nrecordSteeringStage 2\nend\nend\n"
         "fun afterSteering\nrecordSteeringStage 3\nend\n"
-        "fun retainSteeringArrival operation:Entity.ArrivalMessage\nreturn operation\nend\n"
+        "fun retainSteeringArrival operation:Entity.OnArrival\nreturn operation\nend\n"
         "fun makeSteeringArrival stage:int\n"
         "return retainSteeringArrival fun\nrecordSteeringStage stage\nend\nend\n"
         "fun callableSteeringArrival\n"
@@ -4755,7 +4755,7 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
     );
     const auto arrivalId = compile(
         "movementArrival",
-        "fun retainMovementArrival operation:Entity.ArrivalMessage\nreturn operation\nend\n"
+        "fun retainMovementArrival operation:Entity.OnArrival\nreturn operation\nend\n"
         "return retainMovementArrival fun\nrecordMovementArrival\nend"
     );
     runtime.initializeScripts();
@@ -4836,7 +4836,7 @@ BOOST_AUTO_TEST_CASE(entity_move_controls_cancel_destination_motion_and_allow_ar
 BOOST_AUTO_TEST_CASE(entity_arrival_messages_reject_plain_functions_without_replacing_the_request) {
     auto game = createGame();
     compile("arrivalMessageSignatures", R"nomad(
-fun retainArrivalMessage operation:Entity.ArrivalMessage
+fun retainArrivalMessage operation:Entity.OnArrival
     return operation
 end
 fun makeArrivalMessage
@@ -4919,7 +4919,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_captures_are_released_on_replacement_and_det
     const auto factoryId = compile(
         "makeRetainedArrival",
         "params target:Entity\n"
-        "fun retain operation:Entity.ArrivalMessage\nreturn operation\nend\n"
+        "fun retain operation:Entity.OnArrival\nreturn operation\nend\n"
         "return retain fun\ntarget.opacity = 0.25\nend"
     );
     runtime.initializeScripts();
@@ -4990,7 +4990,7 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_selected_receiver_capture
     );
     const auto nextArrivalId = compile(
         "rearmedArrival",
-        "fun retainArrival operation:Entity.ArrivalMessage\nreturn operation\nend\n"
+        "fun retainArrival operation:Entity.OnArrival\nreturn operation\nend\n"
         "return retainArrival fun\nrecordRearmedArrival 2\nend"
     );
     compileObjectScript(
@@ -5250,7 +5250,7 @@ BOOST_DATA_TEST_CASE_F(
         auto& machine = geometry.getVirtualMachine();
         generated::game::Entity entityState(machine, first.getEntityObject());
         const auto destinationValue = entityState.getDestination(machine);
-        const generated::game::Entity_ArrivalMessage emptyArrival(machine);
+        const generated::game::Entity_OnArrival emptyArrival(machine);
         entityState.invokeMoveTo(machine, 1.0f, 2.0f, 3.0f);
         entityState.invokeMoveTo(machine, destinationValue, 4.0f);
         entityState.invokeMoveToThen(machine, destinationValue, 5.0f, emptyArrival);
@@ -5369,7 +5369,7 @@ BOOST_AUTO_TEST_CASE(native_entity_point_state_preserves_move_to_and_arrival_cal
     );
     const auto onArrival = compile(
         "onArrival",
-        "fun retainPointArrival operation:Entity.ArrivalMessage\nreturn operation\nend\n"
+        "fun retainPointArrival operation:Entity.OnArrival\nreturn operation\nend\n"
         "return retainPointArrival fun\nassert this.x == 10.0\nrecordArrival\nend"
     );
     runtime.initializeScripts();
@@ -6193,7 +6193,7 @@ BOOST_AUTO_TEST_CASE(scene_creation_captures_trailing_callbacks_before_values_an
     compile("sceneCallbackOrder", R"nomad(
 fun emptyScene target:Scene
 end
-fun keep operation:Entity.CreationMessage
+fun keep operation:Entity.OnCreation
     return operation
 end
 fun makeInitializer label:string

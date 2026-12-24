@@ -8922,6 +8922,45 @@ migration. Then review timer callback receivers and cancellation/lifetime
 contracts; camera/collision, systems, and remaining other APIs stay separately
 gated.
 
+##### Completed increment: On-prefixed game message names
+
+The user approved a rename only. On is a naming convention, not a compiler or
+language requirement.
+
+- Entity message names become OnCreation, OnUpdate, OnArrival, and
+  OnAnimationEnd. Scene message names become OnCreation and OnUpdate.
+- Keep registration methods, stored field names, ordinary delegates, generic
+  message fixtures, callback signatures, receivers, captures, lifetime,
+  dispatch order, and all other behavior unchanged. Do not add old-name aliases
+  or naming checks.
+- Update dependent source/native references, generated C++ wrapper names,
+  current API documentation, SDK guidance, and the naming guide. Earlier
+  engineering records retain the spellings used for their historical steps.
+- Regenerate retained game bindings and exported editor grammar. Extend the
+  existing interface regression to verify that previous type names are absent,
+  then validate the renamed source, bindings, and consumer interfaces.
+
+Validation:
+
+- The direct compiler-export CTest baseline passed on clean revision 342a9499
+  before edits or an explicit build.
+- Workspace builds passed for tests, compiler, CLI, runtime, and LSP.
+- Seven focused interface and receiver cases passed, with 369 assertions.
+  The former six type names are absent, while the existing registration
+  methods and representative creation/update/arrival/animation paths work.
+- The regular Nomad runtime passed 149 cases / 668 expectations, including
+  unchanged message declarations without an On prefix.
+- The real consumer check passed; both assertion modes passed 10 cases /
+  594 expectations each.
+- Retained bindings are current, editor grammar is regenerated, and the
+  compiler-export CTest passed after the rename.
+- Old spellings remain only in historical plan records and explicit
+  old-name absence assertions. No compiler, VM, delegate, or naming-enforcement
+  changes were made.
+- The earlier packaged-smoke timeout and sandbox-blocked strict documentation
+  validation remain separate limitations; neither is claimed passing here.
+  No manual gameplay validation, commit, or push was performed.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

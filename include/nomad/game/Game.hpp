@@ -52,7 +52,7 @@ namespace generated::game {
 class Audio;
 class Font;
 class Image;
-class Scene_CreationMessage;
+class Scene_OnCreation;
 class game_SelectPredicate;
 }
 
@@ -203,12 +203,12 @@ public:
     [[nodiscard]] NomadInteger createSceneByNameThen(
         VirtualMachine& machine,
         const NomadString& functionName,
-        const generated::game::Scene_CreationMessage& postCreateFunction
+        const generated::game::Scene_OnCreation& postCreateFunction
     );
     [[nodiscard]] NomadInteger createSceneThen(
         VirtualMachine& machine,
-        const generated::game::Scene_CreationMessage& function,
-        const generated::game::Scene_CreationMessage& postCreateFunction
+        const generated::game::Scene_OnCreation& function,
+        const generated::game::Scene_OnCreation& postCreateFunction
     );
     void removeScene(const Scene* scene);
     [[nodiscard]] Scene* getSceneById(NomadId id) const;
