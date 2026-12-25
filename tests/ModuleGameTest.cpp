@@ -2476,7 +2476,7 @@ BOOST_AUTO_TEST_CASE(entity_id_is_read_only_source_state_and_preserves_native_id
     BOOST_TEST(error->message.find("Cannot assign to present field") != NomadString::npos);
 }
 
-BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_context_storage) {
+BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_and_native_storage) {
     auto game = createGame();
     compile(
         "presentation",
@@ -2805,7 +2805,7 @@ BOOST_AUTO_TEST_CASE(entity_query_candidates_survive_predicate_mutation_and_fail
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == ambientEntity);
 }
 
-BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
+BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_interpreter_storage) {
     auto game = createGame();
     compile(
         "entityNaming",
@@ -2878,7 +2878,10 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     executeEntityArrayFunction(*virtualMachine, renameArray, {first, second});
     BOOST_TEST(alias.getName(*virtualMachine) == "broadcast");
     BOOST_TEST(second->getName() == "broadcast");
-    BOOST_REQUIRE(interpreter.execute("this.name = \"current-name\"", context));
+    RuntimeValue currentEntityValue;
+    currentEntityValue.setObjectValue(second->getEntityObject());
+    context.setVariable("currentEntity", runtime.getTypeByName("Entity"), currentEntityValue);
+    BOOST_REQUIRE(interpreter.execute("currentEntity.name = \"current-name\"", context));
     BOOST_TEST(first->getName() == "broadcast");
     BOOST_TEST(second->getName() == "current-name");
     first->setName("");
@@ -2887,7 +2890,7 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     BOOST_TEST(second->getId() == 2);
 }
 
-BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_legacy_storage) {
+BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_interpreter_storage) {
     auto game = createGame();
     compile(
         "filterStorage",
@@ -2938,7 +2941,10 @@ BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_legacy_storage
     BOOST_TEST(second.getCollisionMask() == 128);
     BOOST_TEST(first.getSensorMask() == 256);
     BOOST_TEST(second.getSensorMask() == 256);
-    BOOST_REQUIRE(interpreter.execute("this.sensorMask = 0", context));
+    RuntimeValue currentEntityValue;
+    currentEntityValue.setObjectValue(second.getEntityObject());
+    context.setVariable("currentEntity", runtime.getTypeByName("Entity"), currentEntityValue);
+    BOOST_REQUIRE(interpreter.execute("currentEntity.sensorMask = 0", context));
     BOOST_TEST(first.getSensorMask() == 256);
     BOOST_TEST(second.getSensorMask() == 0);
     context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
@@ -3116,7 +3122,7 @@ BOOST_AUTO_TEST_CASE(entity_source_body_methods_preserve_rebuild_and_validation_
     BOOST_TEST(!alias.getBodyInvalidated(*virtualMachine));
 }
 
-BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_native_and_legacy_storage) {
+BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_and_native_storage) {
     auto game = createGame();
     compile(
         "animationControls",
@@ -3175,7 +3181,7 @@ BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_native_and_legacy_st
     BOOST_TEST(!second.getAnimationReverse());
 }
 
-BOOST_AUTO_TEST_CASE(entity_animation_identity_shares_source_native_and_legacy_storage) {
+BOOST_AUTO_TEST_CASE(entity_animation_identity_shares_source_and_native_storage) {
     auto game = createGame();
     compile(
         "animationIdentity",
@@ -4383,7 +4389,7 @@ BOOST_AUTO_TEST_CASE(plain_entity_storage_uses_nomad_geometry_without_a_scene_re
     BOOST_TEST(inactive.getClosure().get() == repeatedInactive.getClosure().get());
 }
 
-BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_storage) {
+BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_interpreter_storage) {
     auto game = createGame();
     compile(
         "entityControls",
@@ -4419,7 +4425,10 @@ BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_stora
     BOOST_TEST(!first.isPaused());
     const Interpreter interpreter(caller);
     InterpreterContext context(interpreter);
-    BOOST_REQUIRE(interpreter.execute("this.paused = true", context));
+    RuntimeValue currentEntityValue;
+    currentEntityValue.setObjectValue(second.getEntityObject());
+    context.setVariable("currentEntity", runtime.getTypeByName("Entity"), currentEntityValue);
+    BOOST_REQUIRE(interpreter.execute("currentEntity.paused = true", context));
     BOOST_TEST(second.isPaused());
     BOOST_TEST(!first.isPaused());
     const auto pauseArray = compile(
@@ -5757,7 +5766,10 @@ BOOST_AUTO_TEST_CASE(native_entity_geometry_properties_use_their_receiver_and_pr
     BOOST_TEST(second->getX() == 11.0f);
     BOOST_TEST(second->getY() == 13.0f);
 
-    BOOST_REQUIRE(interpreter.execute("this.x = 77.0", context));
+    RuntimeValue currentEntityValue;
+    currentEntityValue.setObjectValue(second->getEntityObject());
+    context.setVariable("currentEntity", type, currentEntityValue);
+    BOOST_REQUIRE(interpreter.execute("currentEntity.x = 77.0", context));
     BOOST_TEST(second->getX() == 77.0f);
     BOOST_TEST(second->getDestination().getX() == 77.0f);
     BOOST_TEST(first->getX() == -4.25f);
@@ -5833,10 +5845,28 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     BOOST_TEST(secondReceiver->getMemberValue("state.number").getValue().getIntegerValue() == 99);
     BOOST_TEST(first->getX() == 7.0f);
     BOOST_TEST(second->getX() == 11.0f);
-    BOOST_TEST(runtime.getDynamicVariableId("this.x").isValid());
+    BOOST_TEST(runtime.getDynamicVariableId("this.x").isInvalid());
     BOOST_TEST(runtime.getDynamicVariableId("other.x").isInvalid());
     BOOST_TEST(!interpreter.execute("new Entity 1 0.0 0.0", context));
     BOOST_TEST(context.hasError());
+}
+
+BOOST_AUTO_TEST_CASE(entity_dynamic_facades_are_retired_except_for_text_alignment) {
+    auto game = createGame();
+    auto thisDynamicCount = NomadIndex{0};
+    for (auto id = runtime.getFirstDynamicVariableId(); id.isValid(); id = runtime.getNextDynamicVariableId(id)) {
+        const auto& name = runtime.getDynamicVariableName(id);
+        if (name == "this" || name.starts_with("this.")) {
+            BOOST_TEST((name == "this" || name == "this.text.alignment"));
+            ++thisDynamicCount;
+        }
+    }
+
+    BOOST_TEST(thisDynamicCount == 2U);
+    BOOST_TEST(runtime.getDynamicVariableId("this.text.alignment").isValid());
+    BOOST_TEST(runtime.getNativeFunction("this.setSprite") == nullptr);
+    BOOST_TEST(runtime.getNativeFunction("this.setText") == nullptr);
+    BOOST_TEST(runtime.getContextId("this").isValid());
 }
 
 BOOST_AUTO_TEST_CASE(native_entity_removal_releases_fields_and_parent_removal_invalidates_references) {

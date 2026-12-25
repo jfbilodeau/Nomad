@@ -206,7 +206,7 @@ score_1
 Notes:
 
 - Dots are used by the compiler to form function names from file paths (see compilation model). For example, the script `./entities/player.nomad` would be named as `entities.player` in the runtime.
-- Within engine‑provided dynamic variables a full identifier such as `this.x` may be treated as a single identifier by the engine.
+- Within engine‑provided dynamic variables a full identifier such as `this.text.alignment` may be treated as a single identifier by the engine.
 - Since the same rules apply to foreign functions, a foreign function like `log.info` is valid.
 
 ---
@@ -1252,7 +1252,7 @@ Nomad supports three variable kinds:
 
 - Function variables: scoped to the function where they are defined. Type is inferred from first assignment and cannot change. For example, `a = 10` defines `a` as an integer variable and `b = 1.0` defines `b` as a float variable.
 - Context variables: bound to a named context; identified by a prefix and a dot (for example `global.score`). Contexts are provided by the embedding engine and have engine‑specific semantics for storage and persistence. The `global.` context is pre-defined by the default Nomad runtime. The game engine additionally provides `scene.*` and `this.*` contexts, but no built-in `other.*`, `inventory.*`, or `settings.*` contexts.
-- Dynamic variables: engine‑defined identifiers (for example `this.x`) managed directly by engine code; the engine decides read/write permissions and behavior.
+- Dynamic variables: engine‑defined identifiers (for example `this.text.alignment`) managed directly by engine code; the engine decides read/write permissions and behavior.
 
 The interactive interpreter is an exception to compiled-code typing rules. Interpreter variables may be created by assignment and reassigned with a value of a different type. Frame variables and parameters retain their compiled types but may be reassigned. Runtime context variables and engine-defined dynamic variables continue to follow the type rules of their contexts and definitions.
 

@@ -5,8 +5,6 @@
 #include <nomad/game/Entity.hpp>
 #include <nomad/game/Scene.hpp>
 
-#include <nomad/game/resource/FontObject.hpp>
-#include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Sprite.hpp>
 
 #include <nomad/script/Runtime.hpp>
@@ -45,10 +43,6 @@ namespace nomad {
         interpreter->setResult(RuntimeValue(defaultValue)); \
     }
 
-
-void Game::initThisEntityFontFunctions() {
-#include <nomad/game/functions/_EntityFontFunctions.inl>
-}
 
 void Game::initThisEntityFunctions() {
     log::debug("Initializing this entity functions");

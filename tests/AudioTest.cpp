@@ -5,6 +5,7 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
@@ -491,12 +492,12 @@ BOOST_AUTO_TEST_CASE(source_audio_completion_restores_context_and_skips_removed_
             directory.write("scripts/main.nomad",
                 "fun emptyScene target:Scene\nend\n"
                 "fun loadAudioReference\nreturn game.loadAudio \"audio.hit\"\nend\n"
-                "fun beginAudioCompletion sound:Audio\n"
-                "label = $\"{this.name}\"\n"
+                "fun beginAudioCompletion sound:Audio entity:Entity\n"
+                "label = $\"{entity.name}\"\n"
                 "sound.playOnceThen fun\n"
                 "assert label == \"listener\"\n"
                 "assert game.isInScene\n"
-                "assert this.name == \"listener\"\n"
+                "assert entity.name == \"listener\"\n"
                 "observeCompletionContext\n"
                 "end\nend\n"
             );
@@ -552,11 +553,13 @@ BOOST_AUTO_TEST_CASE(source_audio_completion_restores_context_and_skips_removed_
             ScopedLogCapture logCapture;
             RuntimeValue argument;
             argument.setObjectValue(object);
+            RuntimeValue receiver;
+            receiver.setObjectValue(expectedEntity->getEntityObject());
             game->executeFunction(
                 runtime.getScriptFunctionId("beginAudioCompletion"),
                 scene,
                 expectedEntity,
-                std::vector<RuntimeValue>{argument}
+                std::vector<RuntimeValue>{argument, receiver}
             );
             game->getCurrentContext()->reset(nullptr, nullptr);
             if (NomadStringView(mode) == "alive") {

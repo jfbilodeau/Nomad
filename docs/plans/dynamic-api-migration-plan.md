@@ -10743,3 +10743,62 @@ checks, SDK build, and strict MkDocs validation passed. No new VM instructions
 or runtime ownership redesign were introduced. No manual gameplay validation
 was performed. Privacy, hub properties, shortcuts, and geometry conversion
 remain separate increments.
+
+### Redundant Entity facade retirement
+
+Approved sequence:
+
+1. Retire this dynamic properties and functions with complete existing Entity
+   member replacements. Preserve the remaining contexts, callbacks, and APIs.
+2. Add explicit enum numbering and compiler-generated one-int enum structs,
+   private construction, immutable named values, and ordinary conversion
+   members. Preserve strong typing, same-enum equality, collections, and native
+   binding contracts. Unnumbered values start at 1 and continue from the
+   preceding number plus one; reject duplicate numbers and overflow.
+   `EnumType.toValue` accepts any int, including unnamed values; `value.toInt`
+   returns it. Default-initialized enum values are 1 even when unnamed.
+   Existing struct constants, equality, collection, and default-initialization
+   differences must be handled explicitly without enum-specific VM shortcuts.
+3. Move alignment declarations into Nomad, expose typed Entity text alignment,
+   and retire its dynamic facade.
+
+First increment implementation:
+
+- Remove 42 this dynamic property registrations, using existing source fields,
+  properties, and native member bindings rather than retaining aliases.
+- Remove this.setSprite and this.setText. Callers use spriteName and textFont/text.
+- Delete the unused dynamic-property includes and font-facade registration hooks.
+- Keep bare this, this.text.alignment, and the 15 remaining flat this functions.
+  This increment does not change custom-context fallback, enum representation,
+  identifier tokenization, localization, or callback-family semantics.
+- Migrate the packaged consumer, typed compiler fixtures, audio capture, and
+  interpreter tests to explicit Entity references. Tracked velocity setters,
+  raw paused assignment, source geometry setters, and resource ownership retain
+  their existing behavior.
+- Add exact remaining-dynamic-API coverage and retain source/native/interpreter,
+  physics, resource, and callback regression checks.
+
+Validation:
+
+- The game state, storage, and callback CTests passed on the clean a6e30d94
+  baseline before editing or rebuilding.
+- Builds passed for nomad_test, nomadc, nomad-cli, and nomad-runtime. Initial
+  failures identified two obsolete CMake source entries and the audio test's
+  missing EntityObject include; both were corrected, and the approved retry passed.
+- Twenty focused cases passed with 635 assertions, covering the exact remaining
+  dynamic API, source/native/interpreter storage, physics setter behavior, text
+  and Font ownership, typed compiler diagnostics, and audio callback context.
+- The regular Nomad runtime passed 149 cases with 668 expectations.
+- The actual package-smoke consumer check passed, and its Nomad tests passed
+  10 cases with 594 expectations in each assertion mode.
+- Compiler exports and packaged graphical smoke CTests passed.
+- Retained game bindings are current. The regenerated editor grammar is
+  byte-identical to a second generation.
+- The live engine-only API contains only this:int and
+  this.text.alignment:alignment as dynamic variables, plus 15 flat this native
+  functions. No removed sprite/text function or dynamic-property alias remains.
+- Whitespace validation passed. Full unit/startup/distribution checks and strict
+  MkDocs validation were not rerun. No manual gameplay, commit, or push occurred.
+
+Stop for review after this increment; numbered enum structs and their conversion
+members are next.

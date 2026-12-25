@@ -1219,8 +1219,6 @@ void Game::registerBodyFunctions() {
 
 void Game::registerFontFunctions() {
     initGameFontFunctions();
-    initThisEntityFontFunctions();
-    initThisFontDynamicVariables();
 }
 
 void Game::initFunctions() {

@@ -54,6 +54,11 @@ build steps to a script-only application change.
   `Entity.OnBeginCollision`/`Entity.OnEndCollision` with `other:Entity[]`.
   Entity layer, text, selected-sprite information, and movement queries are
   available directly on the receiver. Text alignment remains a separate legacy API.
+  Use `spriteName` to select a sprite and `textFont`/`text` to display text;
+  do not emit the removed `this.setSprite`, `this.setText`, or dynamic
+  animation/body/geometry/presentation/text property names. Use
+  `setVelocityX`/`setVelocityY` for tracked axis writes; direct velocity-field
+  edits do not refresh physics.
   Use explicit references, a message's `this`, or captures to access instances.
   Do not emit `game.entity`, `game.scene`, or hub-qualified Entity/Scene types.
 - Game entry functions take no arguments and return `void`; `game.entry`

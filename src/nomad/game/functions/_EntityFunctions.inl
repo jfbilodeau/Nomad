@@ -223,29 +223,6 @@ BEGIN_ENTITY_FUNCTION(setLocation)
     NomadDoc("Set the x,y location of the entity.")
 END_ENTITY_FUNCTION()
 
-BEGIN_ENTITY_FUNCTION(setSprite)
-    [this, ENTITY_FUNCTION_NAME](VirtualMachine* interpreter) {
-        const auto& spriteName = interpreter->getStringParameter(0)->getString();
-
-        auto sprite = m_resourceManager->getSprites()->getSpriteByName(spriteName);
-
-        if (sprite == nullptr) {
-            log::error("Sprite '" + spriteName + "' not found");
-            return;
-        }
-
-        BEGIN_ENTITY_BLOCK()
-
-        entity->setSprite(sprite);
-
-        END_ENTITY_BLOCK()
-    }, {
-        defParameter("name", m_runtime->getStringType(), NomadParamDoc("Name of the sprite to set.")),
-    },
-    m_runtime->getVoidType(),
-    NomadDoc("Set the sprite of the entity.")
-END_ENTITY_FUNCTION()
-
 BEGIN_ENTITY_FUNCTION(centerSprite)
     [this, ENTITY_FUNCTION_NAME](VirtualMachine* /*interpreter*/) {
         BEGIN_ENTITY_BLOCK()

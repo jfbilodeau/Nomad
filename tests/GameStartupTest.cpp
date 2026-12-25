@@ -303,6 +303,7 @@ BOOST_AUTO_TEST_CASE(source_scene_interface_preserves_reference_identity_and_nat
         "this.velocity.set", "this.velocity.clear",
         "other.velocity.set", "other.velocity.clear",
         "this.setSpriteAnchor", "other.setSpriteAnchor",
+        "this.setSprite", "this.setText",
         "this.moveTo", "this.moveToThen",
         "this.playAnimation", "this.playAnimationAndThen"
     }) {

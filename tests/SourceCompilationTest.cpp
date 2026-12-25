@@ -1373,12 +1373,13 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     TestDirectory directory("nomad_compilation_test_headless");
     directory.write(
         "start.nomad",
+        "params target:Entity\n"
         "game.window.setTitle \"Nomad\"\n"
         "sound = game.loadAudio \"audio.hit\"\n"
         "font = game.loadFont \"font.ttf\" 16\n"
         "image = game.loadImage \"image\"\n"
-        "this.text.font = font\n"
-        "this.setText font \"Nomad\"\n"
+        "target.textFont = font\n"
+        "target.text = \"Nomad\"\n"
         "this.text.alignment = alignment.topLeft\n"
         "fun configureBody target:Entity\ntarget.setCircleBody body.dynamic 1.0\nend\n"
         "return cardinal.north == cardinal.north\n"
@@ -1461,21 +1462,22 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     BOOST_REQUIRE(entityType != nullptr);
     const auto* circleBody = entityType->getMethod("setCircleBody");
     const auto* rectangleBody = entityType->getMethod("setRectangleBody");
-    const auto* thisSetText = runtime->getNativeFunction("this.setText");
+    const auto* textFont = entityType->getProperty("textFont");
     const auto* loadFont = runtime->getNativeFunction("game.loadFont");
     BOOST_TEST(runtime->getNativeFunction("this.body.circle") == nullptr);
     BOOST_TEST(runtime->getNativeFunction("other.body.rectangle") == nullptr);
     BOOST_REQUIRE(circleBody != nullptr);
     BOOST_REQUIRE(rectangleBody != nullptr);
-    BOOST_REQUIRE(thisSetText != nullptr);
+    BOOST_REQUIRE(textFont != nullptr);
+    BOOST_TEST(runtime->getNativeFunction("this.setText") == nullptr);
+    BOOST_TEST(runtime->getNativeFunction("this.setSprite") == nullptr);
     BOOST_TEST(runtime->getNativeFunction("other.setText") == nullptr);
     BOOST_REQUIRE(loadFont != nullptr);
     BOOST_REQUIRE(!circleBody->getParameters().empty());
     BOOST_REQUIRE(!rectangleBody->getParameters().empty());
-    BOOST_REQUIRE(!thisSetText->getParameters().empty());
     BOOST_TEST(circleBody->getParameters()[0].type == bodyType);
     BOOST_TEST(rectangleBody->getParameters()[0].type == bodyType);
-    BOOST_TEST(thisSetText->getParameters()[0].type == fontType);
+    BOOST_TEST(textFont->getValueType() == fontType);
     BOOST_TEST(loadFont->getReturnType() == fontType);
 
     const auto thisAlignmentId = runtime->getDynamicVariableId("this.text.alignment");
@@ -1485,13 +1487,12 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     const auto* debugDrawVisible = runtime->getHubProperty("game.debug.draw");
     BOOST_REQUIRE(thisAlignmentId.isValid());
     BOOST_TEST(otherAlignmentId.isInvalid());
-    BOOST_REQUIRE(thisFontId.isValid());
+    BOOST_TEST(thisFontId.isInvalid());
     BOOST_TEST(otherFontId.isInvalid());
     BOOST_REQUIRE(debugDrawVisible != nullptr);
     BOOST_TEST(runtime->getHubProperty(DEBUG_DRAW_VISIBLE_VARIABLE) == nullptr);
     BOOST_TEST(runtime->getDynamicVariableId(DEBUG_DRAW_VISIBLE_VARIABLE).isInvalid());
     BOOST_TEST(runtime->getDynamicVariableType(thisAlignmentId) == alignmentType);
-    BOOST_TEST(runtime->getDynamicVariableType(thisFontId) == fontType);
     BOOST_TEST(debugDrawVisible->getValueType() == runtime->getBooleanType());
     BOOST_TEST(!game->isDebugDrawVisible());
     game->setDebugDrawVisible(true);
@@ -1507,7 +1508,7 @@ BOOST_AUTO_TEST_CASE(headless_game_exposes_the_engine_api_to_the_compiler)
     BOOST_TEST(result.succeeded());
     BOOST_TEST(result.errorCount == 0U);
 
-    const auto invalidFont = directory.write("invalid-font.nomad", "this.text.font = 1\n");
+    const auto invalidFont = directory.write("invalid-font.nomad", "params target:Entity\ntarget.textFont = 1\n");
     auto invalidFontCompiler = runtime->createCompiler();
     const auto invalidFontResult = compileSources(loadSourcePaths(std::vector{invalidFont}), *invalidFontCompiler);
     BOOST_TEST(!invalidFontResult.succeeded());

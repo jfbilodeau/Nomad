@@ -57,7 +57,6 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/debug/DebugConsole.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/debug/DebugDraw.cpp
 
-    ${NOMAD_SOURCE_DIR}/nomad/game/functions/_EntityFontFunctions.inl
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/AudioFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/EntityMethods.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/GameFunctions.cpp
@@ -86,7 +85,6 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/Texture.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/resource/TextureType.cpp
 
-    ${NOMAD_SOURCE_DIR}/nomad/game/variables/_EntityFontDynamicVariables.inl
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/InputDynamicVariables.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/ThisDynamicVariables.cpp
 )

@@ -278,7 +278,6 @@ private:
     void initFunctions();
     void initGameFontFunctions();
     void initInputFunctions();
-    void initThisEntityFontFunctions();
     void initThisEntityFunctions();
     void initWindowFunctions();
     void initWindowProperties();
@@ -290,7 +289,6 @@ private:
     void initDynamicVariables();
     void initInputDynamicVariables();
     void initThisDynamicVariables();
-    void initThisFontDynamicVariables();
 
     void initDebugConsole();
 

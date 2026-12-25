@@ -749,7 +749,8 @@ not update `target.destination.x` or teleport an existing physics body; use
 assign it back to the entity to update the stored value. Access through a
 retained reference after its entity or scene is removed raises a runtime error.
 
-The `this.*` context remains separate from typed Entity members.
+Use an explicit Entity reference, or typed `this` in an Entity method or message,
+to access its members.
 Project directory configuration and factory invocation for object
 scripts are not connected yet. This increment does not add native `position`,
 `size`, or bounding-box properties.
@@ -776,8 +777,7 @@ These writes refresh text rendering when their value changes.
 
 `target.spriteX` and `target.spriteY` are writable sprite-anchor offsets.
 `target.setSpriteAnchor x y` sets both, and `target.setSpriteAnchor point` accepts
-a PointF value. These source members share the same values as native accessors
-and legacy `this.sprite.x` and Y access.
+a PointF value.
 
 Rendering subtracts the offsets from the entity position. Setting an anchor
 does not move the entity, change its movement destination, or alter its sprite
@@ -788,8 +788,7 @@ methods keep their current behavior; sprite resources and playback remain native
 
 Entity references expose writable string properties `animationName`,
 `animationVariant`, and `animationDirection`, initially `""`, `"idle"`, and
-`"south"`. They share the values used by native accessors and legacy
-`this.animation.*`/`other.animation.*` access.
+`"south"`.
 
 Changing a value requests animation lookup on the next entity update, not at
 assignment time. Assigning the same text does not request another lookup or
@@ -887,8 +886,7 @@ replacement, and removal remain deferred until physics synchronization.
 Setters store dimensions without checking them; the existing native shape API
 validates dimensions when a corresponding shape is actually built. A circle
 radius of zero is accepted. Changing shape does not clear unused dimensions or
-the previously selected type. Existing legacy body APIs use this same state
-and preserve their integer shape values.
+the previously selected type.
 
 ### Pause and speed controls
 
@@ -898,7 +896,7 @@ Pausing preserves the stored velocity for resumption. These are ordinary methods
 on the selected `Entity`, independent of the current entity.
 
 Assigning `target.paused` directly changes the state without scheduling a physics
-velocity refresh, matching the legacy `this.paused`/`other.paused` assignments.
+velocity refresh.
 An existing body keeps its velocity until another operation refreshes it. Use the
 methods when the body's velocity must also change.
 

@@ -3,34 +3,11 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/game/Entity.hpp>
-#include <nomad/game/Scene.hpp>
-#include <nomad/game/resource/FontObject.hpp>
-#include <nomad/game/resource/Sprite.hpp>
 
-#include <nomad/script/VirtualMachine.hpp>
 #include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 namespace nomad {
-
-#define VARIABLE_NAME_PREFIX "this"
-
-#define BEGIN_ENTITY_BLOCK(message) \
-    auto entity = getCurrentContext()->getThisEntity(); \
-    if (entity == nullptr) { \
-        log::error(message);  \
-        return; \
-    }
-
-#define END_ENTITY_BLOCK
-
-#define BEGIN_SINGLE_ENTITY_BLOCK(message) \
-    BEGIN_ENTITY_BLOCK(message)
-
-#define END_SINGLE_ENTITY_BLOCK(default_value)
-
-void Game::initThisFontDynamicVariables() {
-#include <nomad/game/variables/_EntityFontDynamicVariables.inl>
-}
 
 void Game::initThisDynamicVariables() {
     log::debug("Initializing this dynamic variables");
@@ -38,18 +15,43 @@ void Game::initThisDynamicVariables() {
     m_runtime->registerDynamicVariable(
         "this",
         nullptr,
-        [this](VirtualMachine* /*interpreter*/, RuntimeValue& value) {
-            BEGIN_ENTITY_BLOCK("Cannot access 'this' outside of an entity")
+        [this](VirtualMachine* /*machine*/, RuntimeValue& value) {
+            const auto* entity = getCurrentContext()->getThisEntity();
+            if (entity == nullptr) {
+                log::error("Cannot access 'this' outside of an entity");
+                return;
+            }
 
             value.setIntegerValue(entity->getId());
-
-            END_SINGLE_ENTITY_BLOCK(NOMAD_INVALID_ID)
         },
         m_runtime->getIntegerType(),
         "Get the ID of the `this` entity."
     );
 
-    #include "_EntityDynamicVariables.inl"
+    m_runtime->registerDynamicVariable(
+        "this.text.alignment",
+        [this](VirtualMachine* /*machine*/, const RuntimeValue& value) {
+            auto* entity = getCurrentContext()->getThisEntity();
+            if (entity == nullptr) {
+                log::error("Attempted to set text alignment of null entity");
+                return;
+            }
+
+            entity->setTextAlignment(static_cast<Alignment>(value.getIntegerValue()));
+        },
+        [this](VirtualMachine* /*machine*/, RuntimeValue& value) {
+            const auto* entity = getCurrentContext()->getThisEntity();
+            if (entity == nullptr) {
+                log::error("Attempted to get text alignment of null entity");
+                return;
+            }
+
+            value.setIntegerValue(static_cast<NomadInteger>(entity->getTextAlignment()));
+        },
+        m_runtime->getTypeByName("alignment"),
+        NomadDoc("The point of the text anchored at the entity position plus its text offsets. "
+            "topLeft anchors the top-left corner, centerMiddle the center, and bottomRight the bottom-right corner.")
+    );
 }
 
 } // namespace nomad
