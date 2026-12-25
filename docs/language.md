@@ -1279,16 +1279,30 @@ Predefined constant:
 Enumerations define a named type and a set of globally visible, immutable values:
 
 ```nomad
-enum state
+enum State
     idle
-    walking
+    walking = 10
     jumping
 end
 
-this.state = state.idle
+currentState = State.idle
 ```
 
-Enum declarations and their values are globally visible across scripts. A value is referenced by its qualified name, such as `state.walking`, and variables infer the named enum type from assignment.
+Enum declarations and their values are globally visible across scripts. A value is referenced by its qualified name, such as `State.walking`, and variables infer the named enum type from assignment.
+
+An element may specify a signed 64-bit integer literal with `=`, including zero,
+negative values, and hexadecimal literals. Otherwise, the first element is `1`
+and each later element is the preceding element's number plus one. In the example,
+`idle` is `1`, `walking` is `10`, and `jumping` is `11`.
+
+Duplicate numbers are errors, including duplicates introduced by inferred
+numbering. A successor to the largest `int` must specify its own number; an
+inferred successor would overflow and is rejected. Numbers outside the `int`
+range are also rejected.
+
+Default-initialized enum values contain `1`, including stored fields and array
+elements. This does not depend on the first declared element or require an
+element numbered `1`.
 
 Enums are strongly typed:
 
@@ -1302,13 +1316,14 @@ Enums are strongly typed:
 For example, each of these expressions fails to compile:
 
 ```nomad
-this.state = state.idle
-this.state = 1                    # int cannot be assigned to State
-same = state.idle == 1            # State cannot be compared with int
-next = state.idle + state.walking # enums do not support arithmetic
+currentState = State.idle
+currentState = 1                   # int cannot be assigned to State
+same = State.idle == 1             # State cannot be compared with int
+next = State.idle + State.walking  # enums do not support arithmetic
 ```
 
-The embedding engine may register enum members with explicit internal values rather than compiler-assigned sequential values. This preserves corresponding C++ enum values without weakening Nomad's type rules.
+Explicit numbering also preserves corresponding C++ enum values without weakening
+Nomad's type rules.
 
 ---
 

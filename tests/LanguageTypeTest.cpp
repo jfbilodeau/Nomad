@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <string>
 #include <type_traits>
@@ -291,6 +292,76 @@ BOOST_AUTO_TEST_CASE(enum_types_reject_integers_other_enums_and_arithmetic)
     }
 }
 
+BOOST_AUTO_TEST_CASE(numbered_enums_preserve_exact_values_and_infer_successors)
+{
+    LanguageTestFixture fixture;
+    fixture.addFunction(
+        "main",
+        "enum State\n"
+        "    idle\n"
+        "    ## Moves forward.\n"
+        "    walking = 0x11\n"
+        "    running\n"
+        "    backwards = -3\n"
+        "    stillBackwards\n"
+        "    zero = 0\n"
+        "    minimum = -9223372036854775808\n"
+        "    afterMinimum\n"
+        "    maximum = 9223372036854775807\n"
+        "end\n"
+        "return State.maximum"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto* stateType = fixture.getRuntime().getTypeByName("State")->asEnum();
+    BOOST_REQUIRE(stateType != nullptr);
+    const std::vector<NomadInteger> expected{
+        1, 17, 18, -3, -2, 0,
+        std::numeric_limits<NomadInteger>::min(),
+        std::numeric_limits<NomadInteger>::min() + 1,
+        std::numeric_limits<NomadInteger>::max()
+    };
+    BOOST_REQUIRE(stateType->getValueCount() == expected.size());
+    for (auto index = NomadIndex{0}; index < expected.size(); ++index) {
+        BOOST_TEST(stateType->getValue(index).value == expected[index]);
+    }
+
+    BOOST_TEST(stateType->getValue(1).doc == "Moves forward.");
+    const auto outcome = fixture.execute("main");
+    BOOST_TEST(outcome.returnTypeName == "State");
+    BOOST_TEST(outcome.text == "maximum");
+}
+
+BOOST_AUTO_TEST_CASE(enum_defaults_use_one_even_without_a_matching_named_value)
+{
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction(
+        "defaults",
+        "enum State\nonly = 17\nend\n"
+        "class Holder\nstate:State\nend\n"
+        "struct Inner\nstate:State\nend\n"
+        "struct Outer\ninner:Inner\nend\n"
+        "fun classDefault\nholder = new Holder\nreturn holder.state\nend\n"
+        "fun structDefault\nvalue = new Inner\nreturn value.state\nend\n"
+        "fun nestedDefault\nvalue = new Outer\nreturn value.inner.state\nend\n"
+        "fun arrayDefault\nvalues = new State[2]\nreturn values[1]\nend\n"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    auto& runtime = fixture.getRuntime();
+    runtime.initializeScripts();
+    const auto* stateType = runtime.getTypeByName("State");
+    RuntimeValue value;
+    stateType->initValue(&value);
+    BOOST_TEST(value.getIntegerValue() == 1);
+    const Interpreter interpreter(fixture.getVirtualMachine());
+    for (const auto* name : {"classDefault", "structDefault", "nestedDefault", "arrayDefault"}) {
+        BOOST_TEST_CONTEXT(name) {
+            const auto result = interpreter.runFunction(runtime.getScriptFunctionId(name), {});
+            BOOST_TEST(result.getType() == stateType);
+            BOOST_TEST(result.getValue().getIntegerValue() == 1);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(enum_type_diagnostics_include_the_enum_name)
 {
     const NomadString declaration =
@@ -326,6 +397,12 @@ BOOST_AUTO_TEST_CASE(invalid_enum_declarations_are_rejected)
         {"enum Duplicate\n    value\n    value\nend", "already contains value"},
         {"enum Extra token\n    value\nend", "Unexpected token after enum name"},
         {"enum ValueExtra\n    value extra\nend", "Unexpected token after enum value"},
+        {"enum SameNumbers\n    first = 1\n    second = 1\nend", "assigns value 1 more than once"},
+        {"enum SameInferredNumber\n    first = 1\n    second = 0\n    third\nend", "assigns value 1 more than once"},
+        {
+            "enum TooLarge\n    first = 9223372036854775807\n    second\nend",
+            "exceeds the int range"
+        },
         {"enum int\n    value\nend", "already defined"},
         {"enum enum\n    value\nend", "already defined"},
         {
@@ -341,6 +418,24 @@ BOOST_AUTO_TEST_CASE(invalid_enum_declarations_are_rejected)
             BOOST_TEST(errors.find(fragment) != NomadString::npos, errors);
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(enum_numbering_rejects_non_integer_literals_and_out_of_range_numbers)
+{
+    for (const auto* initializer : {
+        "", "1.5", "true", "\"one\"", "missing", "1 + 2",
+        "9223372036854775808", "-9223372036854775809"
+    }) {
+        BOOST_TEST_CONTEXT(initializer) {
+            BOOST_TEST(!compileErrors(
+                NomadString{"enum State\nvalue = "} + initializer + "\nend"
+            ).empty());
+        }
+    }
+
+    BOOST_TEST(compileErrors(
+        "enum State\nmaximum = 9223372036854775807\nminimum = -9223372036854775808\nend"
+    ).empty());
 }
 
 BOOST_AUTO_TEST_CASE(invalid_constants_are_rejected)

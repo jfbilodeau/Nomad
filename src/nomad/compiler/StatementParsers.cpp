@@ -27,6 +27,7 @@
 #include <nomad/system/String.hpp>
 
 #include <algorithm>
+#include <limits>
 
 namespace nomad {
 
@@ -1322,6 +1323,15 @@ bool parseEnumDefinition(
 
         const auto declarationLine = tokens->getLineIndex();
         const auto valueName = tokens->next().textValue;
+        const auto explicitlyNumbered = tokens->is("=");
+        auto value = NomadInteger{1};
+        if (explicitlyNumbered) {
+            tokens->next();
+            if (!tokens->nextInteger(value)) {
+                valid = false;
+                continue;
+            }
+        }
 
         if (!tokens->endOfLine()) {
             context->addError(
@@ -1338,9 +1348,31 @@ bool parseEnumDefinition(
             continue;
         }
 
+        if (!explicitlyNumbered && !values.empty()) {
+            if (values.back().value == std::numeric_limits<NomadInteger>::max()) {
+                context->addError(
+                    "Enum value '" + valueName + "' exceeds the int range",
+                    tokens
+                );
+                valid = false;
+                continue;
+            }
+
+            value = values.back().value + 1;
+        }
+
+        if (std::ranges::find(values, value, &EnumValueDefinition::value) != values.end()) {
+            context->addError(
+                "Enum '" + enumName + "' assigns value " + std::to_string(value) + " more than once",
+                tokens
+            );
+            valid = false;
+            continue;
+        }
+
         values.push_back({
             valueName,
-            static_cast<NomadInteger>(values.size() + 1),
+            value,
             getDeclarationDocumentation(*tokens, declarationLine).value_or("")
         });
     }

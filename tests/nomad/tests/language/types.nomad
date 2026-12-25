@@ -126,6 +126,46 @@ it "reads enum types and values declared in another source file" fun
     expect $"{fixtureWalkingState}" == "walking"
 end
 
+enum MigrationNumberedState
+    initial = 17
+    next
+    negative = -3
+    followingNegative
+    one = 1
+end
+
+class MigrationNumberedHolder
+    state:MigrationNumberedState
+end
+
+struct MigrationNumberedValue
+    state:MigrationNumberedState
+end
+
+struct MigrationNumberedOuter
+    value:MigrationNumberedValue
+end
+
+it "defaults numbered enum fields and arrays to one instead of the first member" fun
+    holder = new MigrationNumberedHolder
+    value = new MigrationNumberedValue
+    outer = new MigrationNumberedOuter
+    values = new MigrationNumberedState[2]
+    expect holder.state == MigrationNumberedState.one
+    expect value.state == MigrationNumberedState.one
+    expect outer.value.state == MigrationNumberedState.one
+    expect values[0] == MigrationNumberedState.one
+    expect values[1] == MigrationNumberedState.one
+    values[0] = MigrationNumberedState.next
+    expect values[0] == MigrationNumberedState.next
+    expect values[1] == MigrationNumberedState.one
+    copied = value
+    copied.state = MigrationNumberedState.negative
+    expect value.state == MigrationNumberedState.one
+    expect copied.state == MigrationNumberedState.negative
+    expect $"{holder.state}" == "one"
+end
+
 it "shares typed context variables across separate functions" fun
     fixtureWriteScore
     expect fixtureReadScore == 26

@@ -29,6 +29,7 @@ public:
 
     [[nodiscard]] NomadString getTypeName() const override;
     void copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const override;
+    void emitInitFunctionVariable(OpCodeEmitter& emitter, NomadIndex offset) const override;
     void toString(const RuntimeValue* value, NomadString& string) const override;
     [[nodiscard]] bool sameType(const Type* other) const override;
     [[nodiscard]] const EnumType* asEnum() const override;

@@ -10802,3 +10802,62 @@ Validation:
 
 Stop for review after this increment; numbered enum structs and their conversion
 members are next.
+
+### Numbered enum and default-value foundation
+
+The user approved splitting the enum increment after checking the shared paths:
+
+1. Implement explicit integer-literal numbering and default-initialized value 1
+   while retaining the existing one-int enum storage and native ABI.
+2. Agree and implement shared inline-value support for constants, collection
+   storage, and operators before lowering enums to ordinary structs.
+3. Generate the private one-int enum struct and its ordinary toValue/toInt
+   members, preserving named values, typing, equality, and native bindings.
+4. Move alignment declarations into Nomad and retire the text-alignment facade.
+
+Ordinary struct constants and type arguments are currently rejected; collection
+element storage and scalar-register operator emission also need explicit review.
+This increment does not bypass those contracts or introduce enum-specific
+struct branches or VM instructions.
+
+Implementation:
+
+- Enum elements accept `name = <int literal>`, using the existing tokenizer.
+  Omitted numbers start at 1 and continue from the previous number plus one.
+- Reject duplicate numbers, including inferred duplicates, and report overflow
+  before computing an inferred successor to the largest int.
+- Default enum storage is 1 even when that number is unnamed. Compiled local
+  initialization uses the existing type-default instruction so enum fields in
+  constructed and nested structs agree with class, array, and host defaults.
+- Preserve current type identity, immutable names, equality, native numeric
+  metadata, and binding storage. Conversions and struct lowering are not added yet.
+- Add focused compiler metadata/rejection coverage and ordinary Nomad behavior
+  coverage for default fields, nested values, arrays, and copies.
+
+Validation:
+
+- The language CTest passed on clean c71c902e before edits or rebuilding.
+- Builds passed for nomad_test, nomadc, nomad-cli, nomad-runtime, and nomad-lsp.
+- Eight focused enum/native-contract cases passed with 91 assertions, including
+  exact signed integer limits, inferred successors, duplicate/overflow errors,
+  documentation metadata, strong typing, and unnamed default values across
+  host, class, struct, nested struct, and array initialization.
+- The regular Nomad runtime passed 150 cases with 678 expectations. Its new
+  source case verifies default 1 instead of the first declared number, array
+  writes, nested fields, and independent struct copies.
+- The actual consumer check passed, followed by 10 cases with 594 expectations
+  in each assertion mode. Retained game bindings are current.
+- Value cleanup, compiler exports, and the LSP process CTests passed. The first
+  selected test call hit a compiler executable file lock during a concurrent
+  grammar check; serial testing resolved it. The LSP process initially timed
+  out, leaving scratch fixtures; a clean isolated retry passed without changing
+  the test or its time limits.
+- The retained editor grammar is byte-identical to generation with the updated
+  SDK; no grammar or exported member-name changes were needed.
+- Whitespace validation passed. Full post-change unit/game suites, strict
+  MkDocs validation, and manual gameplay were not run. No commit or push occurred.
+
+Stop for review. Next, discuss the shared inline-value constant storage,
+collection-element storage, and comparison contracts before implementing that
+foundation. Enum-struct lowering and toValue/toInt follow it; source alignment
+declarations and text-alignment facade retirement follow the enum work.
