@@ -30,6 +30,7 @@ inline SourceBatch loadGameEntitySources(const bool includeFont = false, const b
     });
     std::erase_if(sources.sources, [includeFont, includeAudio](const ScriptSource& source) {
         return source.scriptName != "$game.body" && source.scriptName != "$game.entity" &&
+            source.scriptName != "$game.alignment" && source.scriptName != "$game.font" &&
             source.scriptName != "$game.entityCallback" &&
             source.scriptName != "$game.selectPredicate" &&
             (!includeFont ||
@@ -56,6 +57,18 @@ inline void compileGameEntity(Runtime& runtime) {
     if (runtime.getTypeByName("Image") != nullptr) {
         std::erase_if(sources.sources, [](const auto& source) {
             return source.scriptName == "$game.image";
+        });
+    }
+
+    if (runtime.getTypeByName("Font") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.font";
+        });
+    }
+
+    if (runtime.getTypeByName("alignment") != nullptr) {
+        std::erase_if(sources.sources, [](const auto& source) {
+            return source.scriptName == "$game.alignment";
         });
     }
 
@@ -92,6 +105,7 @@ inline void compileGameEntity(Runtime& runtime) {
         generated::game::bindGameHubMembers<Game>(runtime);
         bindGameAudioHub(runtime);
         bindGameDebugHubs(runtime);
+        bindGameEntityMembers(runtime);
         bindGameMusicHub(runtime);
         bindGameSceneMembers(runtime);
     }

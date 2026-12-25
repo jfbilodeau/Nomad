@@ -58,6 +58,7 @@ void bindGameTypes(Runtime& runtime) {
     generated::game::bindGameHubMembers<Game>(runtime);
     bindGameAudioHub(runtime);
     bindGameDebugHubs(runtime);
+    bindGameEntityMembers(runtime);
     bindGameMusicHub(runtime);
     bindGameSceneMembers(runtime);
     generated::game::bindImageMembers<Texture>(runtime);

@@ -9007,6 +9007,34 @@ Next: review this cleanup, then retire redundant dynamic-variable façades.
 Remaining Entity API gaps, custom contexts, script-entry qualification, and
 dot-token parsing require their own bounded decisions and implementation.
 
+##### Approved increment: explicit collision arrays and complete other retirement
+
+The user approved removing the other variable context and dynamic variables,
+using ordinary Entity[] arguments, messages, and Nomad code wherever possible.
+The approved collision messages are Entity.OnBeginCollision and
+Entity.OnEndCollision, each taking other:Entity[] with the receiving Entity as
+this. Keep one call per existing notification, not per-frame aggregation; an
+absent Entity counterpart is an empty array.
+
+- Store collision handlers and mask registrations in Nomad; perform filtering
+  and explicit multi-entity work with ordinary arrays and loops. Keep C++ at the
+  physics boundary and genuine engine/resource operations.
+- Add the missing direct Entity layer, text, and sprite properties by forwarding
+  existing native setters/getters. Implement movement queries in Nomad.
+- Remove all 44 other dynamic registrations, the 21 flat other functions, the
+  OtherEntityVariableContext and mirrored variable map, and ambient selected-
+  entity-list plumbing in game execution and debugging.
+- Migrate consumers and regression fixtures to explicit references and arrays.
+  Keep this/scene contexts and unrelated timer/input/system callback contracts
+  for separate increments; do not introduce a second routing framework, VM
+  instructions, or compiler special cases.
+- Preserve notification timing, masks, captures, receiver availability, native
+  rendering/physics effects, and host VM ownership. Regenerate bindings/grammar
+  and validate the zero-other-context/API result before stopping for review.
+
+The game-callback CTest baseline passed on clean revision e3b8880c before any
+edit or explicit build. Implementation and validation are in progress.
+
 ##### Pending migration follow-ups
 
 - Review moving function, method, property, type, and parameter documentation

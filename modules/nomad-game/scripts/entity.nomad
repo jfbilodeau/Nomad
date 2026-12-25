@@ -11,6 +11,12 @@ open class Entity
     ## A handler invoked with the animated entity as this when an animation cycle ends.
     message OnAnimationEnd
 
+    ## A handler called when a collision begins.
+    message OnBeginCollision other:Entity[]
+
+    ## A handler called when a collision ends.
+    message OnEndCollision other:Entity[]
+
     animationDuration = 1
     animationRepeat = true
     animationReverse = false
@@ -30,6 +36,51 @@ open class Entity
     visible = true
     z = 0.0
 
+    ## The layer containing this entity.
+    foreign prop layer:int set
+
+    ## The name of the displayed sprite. Assigning it selects that sprite.
+    foreign prop spriteName:string set
+
+    ## The displayed sprite's width in pixels, or zero when no sprite is selected.
+    foreign prop spriteWidth:int
+
+    ## The displayed sprite's height in pixels, or zero when no sprite is selected.
+    foreign prop spriteHeight:int
+
+    ## The text displayed by this entity.
+    foreign prop text:string set
+
+    ## The point of the text anchored at this entity's text position.
+    foreign prop textAlignment:alignment set
+
+    ## The packed RGBA color used to draw the text.
+    foreign prop textColor:int set
+
+    ## The font used to draw the text.
+    foreign prop textFont:Font set
+
+    ## The maximum width of the text.
+    foreign prop textWidth:float set
+
+    ## The maximum height of the text.
+    foreign prop textHeight:float set
+
+    ## The spacing between lines of text.
+    foreign prop textLineSpacing:float set
+
+    ## The horizontal text offset from this entity's position.
+    foreign prop textX:float set
+
+    ## The vertical text offset from this entity's position.
+    foreign prop textY:float set
+
+    ## The distance moved since the previous position was recorded.
+    prop distanceMoved math.hypotenuse (this.x - this.previousPosition.x) (this.y - this.previousPosition.y)
+
+    ## Whether this entity's position differs from its previous position.
+    prop hasMoved this.x != this.previousPosition.x || this.y != this.previousPosition.y
+
     private animationCountdown = 0
     private animationDirectionValue = "south"
     private animationDirty = false
@@ -46,6 +97,12 @@ open class Entity
     private onAnimationEnd:Entity.OnAnimationEnd
     private onArriveAtDestination:Entity.OnArrival
     private onUpdateCallback:Entity.OnUpdate
+    private onBeginCollisionCallback:Entity.OnBeginCollision
+    private onEndCollisionCallback:Entity.OnEndCollision
+    private beginCollisionMasks = new int[0]
+    private beginCollisionHandlers = new Entity.OnBeginCollision[0]
+    private endCollisionMasks = new int[0]
+    private endCollisionHandlers = new Entity.OnEndCollision[0]
     private positionInvalidated = true
     private velocityInvalidated = true
 
@@ -149,6 +206,136 @@ open class Entity
     ## - callback: Message invoked with this entity as this. An empty value disables the handler.
     fun onUpdate callback:Entity.OnUpdate
         this.onUpdateCallback = callback
+    end
+
+    ## Sets the handler called when a collision begins.
+    ## ---
+    ## - callback: Message receiving this entity as this and an array of counterpart entities.
+    fun onBeginCollision callback:Entity.OnBeginCollision
+        this.onBeginCollisionCallback = callback
+    end
+
+    ## Sets the handler called when a collision ends.
+    ## ---
+    ## - callback: Message receiving this entity as this and an array of counterpart entities.
+    fun onEndCollision callback:Entity.OnEndCollision
+        this.onEndCollisionCallback = callback
+    end
+
+    ## Sets the handler for collisions beginning with a matching mask.
+    ## ---
+    ## - mask: Bits matched against the counterpart's collision category.
+    ## - callback: Message receiving this entity as this and the counterpart array. An empty value disables the notification.
+    fun onBeginCollisionWith mask:int callback:Entity.OnBeginCollision
+        count = this.beginCollisionMasks.count
+        for value in this.beginCollisionMasks
+            if value == mask
+                count = count - 1
+            end
+        end
+
+        masks = new int[count + 1]
+        handlers = new Entity.OnBeginCollision[count + 1]
+        destination = 0
+        for index in range 0 this.beginCollisionMasks.count
+            if this.beginCollisionMasks[index] != mask
+                masks[destination] = this.beginCollisionMasks[index]
+                handlers[destination] = this.beginCollisionHandlers[index]
+                destination = destination + 1
+            end
+        end
+
+        masks[destination] = mask
+        handlers[destination] = callback
+        this.beginCollisionMasks = masks
+        this.beginCollisionHandlers = handlers
+    end
+
+    ## Sets the handler for collisions ending with a matching mask.
+    ## ---
+    ## - mask: Bits matched against the counterpart's collision category.
+    ## - callback: Message receiving this entity as this and the counterpart array. An empty value disables the notification.
+    fun onEndCollisionWith mask:int callback:Entity.OnEndCollision
+        count = this.endCollisionMasks.count
+        for value in this.endCollisionMasks
+            if value == mask
+                count = count - 1
+            end
+        end
+
+        masks = new int[count + 1]
+        handlers = new Entity.OnEndCollision[count + 1]
+        destination = 0
+        for index in range 0 this.endCollisionMasks.count
+            if this.endCollisionMasks[index] != mask
+                masks[destination] = this.endCollisionMasks[index]
+                handlers[destination] = this.endCollisionHandlers[index]
+                destination = destination + 1
+            end
+        end
+
+        masks[destination] = mask
+        handlers[destination] = callback
+        this.endCollisionMasks = masks
+        this.endCollisionHandlers = handlers
+    end
+
+    private fun findBeginCollisionHandler mask:int
+        for index in range 0 this.beginCollisionMasks.count
+            if this.beginCollisionMasks[index] == mask
+                return this.beginCollisionHandlers[index]
+            end
+        end
+
+        return Entity.OnBeginCollision.empty
+    end
+
+    private fun findEndCollisionHandler mask:int
+        for index in range 0 this.endCollisionMasks.count
+            if this.endCollisionMasks[index] == mask
+                return this.endCollisionHandlers[index]
+            end
+        end
+
+        return Entity.OnEndCollision.empty
+    end
+
+    private fun notifyBeginCollision other:Entity[]
+        callback = this.onBeginCollisionCallback
+        if !(Entity.OnBeginCollision.isEmpty callback)
+            callback.invoke this other
+        end
+    end
+
+    private fun notifyEndCollision other:Entity[]
+        callback = this.onEndCollisionCallback
+        if !(Entity.OnEndCollision.isEmpty callback)
+            callback.invoke this other
+        end
+    end
+
+    private fun triggerBeginCollision other:Entity[] mask:int
+        this.notifyBeginCollision other
+        masks = this.beginCollisionMasks
+        handlers = this.beginCollisionHandlers
+        for index in range 0 masks.count
+            callback = handlers[index]
+            if (masks[index] & mask) != 0 && !(Entity.OnBeginCollision.isEmpty callback)
+                callback.invoke this other
+            end
+        end
+    end
+
+    private fun triggerEndCollision other:Entity[] mask:int
+        this.notifyEndCollision other
+        masks = this.endCollisionMasks
+        handlers = this.endCollisionHandlers
+        for index in range 0 masks.count
+            callback = handlers[index]
+            if (masks[index] & mask) != 0 && !(Entity.OnEndCollision.isEmpty callback)
+                callback.invoke this other
+            end
+        end
     end
 
     private fun advanceAnimationCountdown

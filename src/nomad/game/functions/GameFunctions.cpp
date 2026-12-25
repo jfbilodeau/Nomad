@@ -85,6 +85,7 @@ void Game::initGameFontFunctions() {
     generated::game::bindGameHubMembers<Game>(*m_runtime);
     bindGameAudioHub(*m_runtime);
     bindGameDebugHubs(*m_runtime);
+    bindGameEntityMembers(*m_runtime);
     bindGameMusicHub(*m_runtime);
     bindGameSceneMembers(*m_runtime);
 }
